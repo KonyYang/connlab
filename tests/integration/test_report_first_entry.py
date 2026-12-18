@@ -814,3 +814,43 @@ def test_explicit_legacy_selection_during_preparation_checks_original_again_at_c
     original.write_bytes(data)
     created = ok(action(client, chosen, 'create'))
     assert (folder / created['live']['file_name']).read_bytes() == original.read_bytes() == data
+
+
+def test_first_entry_builds_one_set_of_matrix_tables_and_reuses_the_pending_draft(lab, monkeypatch):
+    from backend.infrastructure.office import test_report_document_gateway as tables
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    built = []
+    original = tables._fill_test_description_table
+
+    def fill(table, report, **kwargs):
+        built.append(report.confirmed_matrix_id)
+        return original(table, report, **kwargs)
+
+    monkeypatch.setattr(tables, '_fill_test_description_table', fill)
+    prepared = begin(client)
+    restored = begin(client)
+    assert restored['revision'] == prepared['revision']
+    assert len(prepared['outputs']) == 1 and not list(folder.iterdir())
+    assert built == [prepared['context']['matrix_id']]
+
+
+def test_first_entry_rechecks_the_template_after_building_tables(lab, monkeypatch):
+    from backend.infrastructure.office import test_report_document_gateway as tables
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = sync(client)
+    original = tables._fill_test_description_table
+
+    def change_template(table, report, **kwargs):
+        original(table, report, **kwargs)
+        monkeypatch.setattr(tables, '_fill_test_description_table', original)
+        template = Document(lab['template'])
+        template.add_paragraph('External template revision')
+        template.save(lab['template'])
+
+    monkeypatch.setattr(tables, '_fill_test_description_table', change_template)
+    assert action(client, state, 'begin').status_code == 409
+    assert not sync(client)['outputs'] and not list(folder.iterdir())

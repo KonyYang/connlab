@@ -1,6 +1,7 @@
 import type {ImportSource,ImportMode} from './ReportImport';
 import { confirmEquipmentReplacement, finishEquipmentDraftImport, readEquipmentDraftForTemplate } from './ReportEquipmentEditor';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getReportChapters } from '../../api/reportChapters';
 import {
   applyReportPreparation, getReportAuthoring, pickReportSource, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
   type ReportAuthoringState, type ReportPreparationRequest, type ReportPreparationPreview, type ReportProjectInformation,
@@ -44,6 +45,19 @@ export function useReportPreparation(
   const [applyError, setApplyError] = useState('');
   const outputId = state?.outputs.at(-1)?.output_id;
   const available = state?.project_id === projectId;
+  // The chapter editor owns every outline request, including explicit reloads
+  // on the same revision. Its parent can consume the accompanying summary once.
+  const matrixId = state?.context.matrix_id;
+  const pending = useRef<{key:string; request:ReturnType<typeof getReportChapters>} | null>(null);
+  const readOutline = useCallback<typeof getReportChapters>((project, output, revision) => {
+    const key = JSON.stringify([project, matrixId, output, revision]);
+    const request = getReportChapters(project,output,revision).finally(()=>{
+      if (pending.current?.request === request) pending.current = null;
+    });
+    pending.current = {key,request};
+    return request;
+  }, [matrixId]);
+  const revision = state?.revision;
   const owner = useRef<object | null>(null);
   useEffect(() => {
     owner.current = {};
@@ -58,13 +72,26 @@ export function useReportPreparation(
     setInformation(undefined);
     setReadError('');
     if (available) {
-      getReportProjectInformation(projectId).then(
+      async function loadInformation() {
+        const entry = pending.current;
+        if (entry && entry.key === JSON.stringify([projectId, matrixId, outputId, revision])) {
+          pending.current = null;
+          // A missing outline must not prevent diagnosis or template recovery.
+          const outline = await entry.request.catch(()=>undefined);
+          if (outline && outline.output_id === outputId && outline.revision === revision && outline.information) {
+            return outline.information;
+          }
+          if (!current) return;
+        }
+        return getReportProjectInformation(projectId);
+      }
+      void loadInformation().then(
         value => { if (current) setInformation(value); },
         cause => { if (current) setReadError(cause instanceof Error ? cause.message : 'Unable to load project information.'); },
       );
     }
     return () => { current = false; };
-  }, [projectId, available, outputId, attempt]);
+  }, [projectId, available, outputId, revision, matrixId, attempt]);
 
   async function retainCandidate(scope:'library'|'project',candidate_id:string,revision:number,isCurrent:()=>boolean) {
     const retained = await retainReportCandidate(projectId,{scope,candidate_id,expected_revision:revision});
@@ -235,7 +262,7 @@ export function useReportPreparation(
   }
 
   return {
-    information, readError, retry: () => setAttempt(n => n + 1),
+    readOutline, information, readError, retry: () => setAttempt(n => n + 1),
     suggestUpdate: information?.update_available,
     headerOutput,clearHeader:()=>setHeaderOutput(undefined),
     equipmentOutput,clearEquipment:()=>setEquipmentOutput(undefined),

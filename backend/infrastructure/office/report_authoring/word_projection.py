@@ -1,11 +1,11 @@
-"""Bounded reuse of a pure projection of word/document.xml, never a file or a review."""
+"""Bounded reuse of a pure projection of verified Word content, never a file or a review."""
 from copy import deepcopy
 from hashlib import sha256
 from threading import Lock
 
 
 class LastWordProjection:
-    """Each reader retains only its last small body projection, without XML or package bytes."""
+    """Each reader retains only its last small projection, without XML or package bytes."""
 
     def __init__(self):
         self._lock = Lock()

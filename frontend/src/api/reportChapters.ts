@@ -1,5 +1,5 @@
 import { requestBlobResponse, requestJson } from './client';
-import type { ReportAuthoringState, ReportMatrixStep } from './reportAuthoring';
+import type { ReportAuthoringState, ReportMatrixStep, ReportProjectInformation } from './reportAuthoring';
 import type { WordingContext } from './reportWording';
 
 export type ScopeStep = Pick<ReportMatrixStep, 'group_id' | 'row_id' | 'step_token'>;
@@ -62,8 +62,17 @@ export type ChapterPattern = { kind?: 'method_table'; id?: string; chapter: numb
 const base = (projectId: string) => '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring';
 const path = (projectId: string, outputId: string) => base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters';
 
-export function getReportChapters(projectId: string, outputId: string, revision: number) {
-  return requestJson<{ chapters: ReportChapter[]; output_id: string; revision: number }>(path(projectId, outputId) + '?expected_revision=' + revision);
+export function getReportChapters(projectId: string, outputId: string, revision: number): Promise<{
+  chapters:ReportChapter[]; output_id:string; revision:number; information?:ReportProjectInformation;
+}> {
+  type Summary = Omit<ReportProjectInformation, 'template_url'> & {template_sha256:string|null};
+  return requestJson<{ chapters: ReportChapter[]; output_id: string; revision: number; information?: Summary }>(
+    path(projectId, outputId) + '?expected_revision=' + revision
+  ).then(({information, ...outline}) => {
+    const checksum = information?.template_sha256;
+    return {...outline, information: information && {...information,
+      template_url: checksum ? base(projectId)+'/project-information/template/'+encodeURIComponent(checksum) : null}};
+  });
 }
 
 export function previewConclusion(projectId: string, outputId: string, expected_revision: number, scope: ScopeStep[], details?:ConclusionDetails) {

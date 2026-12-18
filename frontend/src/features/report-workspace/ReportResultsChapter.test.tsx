@@ -19,7 +19,7 @@ vi.mock('../../api/reportChapters', async importOriginal => ({
 vi.mock('../../api/reportAuthoring', async importOriginal => ({
   ...await importOriginal<typeof import('../../api/reportAuthoring')>(),
   getReportAuthoring:vi.fn(), syncLiveReport:vi.fn(), getLiveStatus:vi.fn(), liveReportAction:vi.fn(),
-  getReportProjectInformation:async () => ({fields:[], warnings:[], update_available:false}),
+  getReportProjectInformation:vi.fn(async () => ({fields:[], warnings:[], update_available:false})),
 }));
 vi.mock('../../api/reportAuthoringBatch', async importOriginal => ({
   ...await importOriginal<typeof import('../../api/reportAuthoringBatch')>(), getReportCoverage:vi.fn(),
@@ -516,4 +516,27 @@ it('opens the exact step alongside retained wording without enabling Word replac
   expect(await screen.findByRole('textbox',{name:'Conclusions'})).toHaveProperty('value','Retain my uncommitted conclusion.');
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
+});
+
+it('checks the synchronized Matrix in parallel but never edits an obsolete plan',async()=>{
+  let release!:(value:worksheet.WorksheetPlan)=>void;
+  const slow=new Promise<worksheet.WorksheetPlan>(resolve=>{release=resolve;});
+  vi.mocked(worksheet.getWorksheet).mockReturnValueOnce(slow);
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await waitFor(()=>expect(worksheet.getWorksheetWord).toHaveBeenCalledOnce());
+  expect(screen.queryByLabelText('Step 3(a) Result')).toBeNull();
+  await act(async()=>release({project_id:'P',matrix_id:'new',revision:3,groups:[]}));
+  await screen.findByText(/Matrix changed during the check/);
+  expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(worksheet.getWorksheet).toHaveBeenCalledOnce();
+});
+
+it('uses the project details checked with this outline, without a second information request',async()=>{
+  const summary=vi.mocked((await import('../../api/reportAuthoring')).getReportProjectInformation);
+  vi.mocked(getReportChapters).mockResolvedValueOnce({output_id:'W',revision:7,chapters,
+    information:{template_name:'Matched.docx',fields:[],warnings:[],update_available:false} as
+      import('../../api/reportAuthoring').ReportProjectInformation});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await result();
+  expect(summary).not.toHaveBeenCalled();
 });

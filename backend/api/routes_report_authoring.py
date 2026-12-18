@@ -101,7 +101,7 @@ def _state(service, project_id):
     state, context = service.state(project_id)
     payload = asdict(state)
     if service.live and state.live is not None:
-        payload['live'] = service.live.describe(state)
+        payload['live'] = service.live.describe(state, context=context)
     payload["context"] = context
     payload['delivery'] = service.delivery.public_projection(state.delivery)
     payload['applied_result_ids'] = service.active_result_ids(state)

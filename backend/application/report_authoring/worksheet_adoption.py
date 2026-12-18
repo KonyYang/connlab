@@ -223,11 +223,13 @@ def _ticket(state, result, basis):
                      if _active(d) or d.get('word_state')]])
 
 
-def creation_ticket(ws, state, result=None):
+def creation_ticket(ws, state, result=None, *, context=None):
     if not preparing(state) or state.live.get('replacement') or state.live.get('selected_legacy'):
         return ''
     if result is None:
-        matrix = ws.authoring.project_context(state.project_id)['matrix_id']
+        if context is None:
+            context = ws.authoring.project_context(state.project_id)
+        matrix = context['matrix_id']
         if not matrix or not ws.store.rows(state.project_id, matrix):
             return ''
         result = ws.recover(state.project_id, matrix)

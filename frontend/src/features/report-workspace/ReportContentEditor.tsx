@@ -109,6 +109,7 @@ type Props = {
   onReuseReport?: (sourceId: string) => void;
   projectInformationAction?: ReactNode;
   templateInformation?: ReactNode;
+  readOutline:typeof getReportChapters;
   information?: ReportProjectInformation; showHeader:boolean; showImportNotice?:boolean; onHeaderShown:()=>void;
   showEquipment?:boolean; onEquipmentShown?:()=>void;
   handledLink: string; setHandledLink: (key:string)=>void;
@@ -117,7 +118,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
@@ -149,7 +150,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
   const [outline, setOutline] = useState<{ output: string; preferredTitle: string; chapters: ReportChapter[]; error?: string }>();
   useEffect(() => {
     let active = true;
-    getReportChapters(projectId, output.output_id, state.revision).then(
+    readOutline(projectId, output.output_id, state.revision).then(
       result => { if (active) setOutline({ output: output.output_id, preferredTitle, chapters: result.chapters }); },
       error => {
         if (active) setOutline(current => ({
@@ -160,7 +161,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
       }
     );
     return () => { active = false; };
-  }, [projectId, output.output_id, state.revision, preferredTitle, attempt]);
+  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline]);
   const currentChapters = outline?.output === output.output_id ? outline.chapters : undefined;
   const { chapters, options, numberCounts } = useMemo(() => {
     const chapters = currentChapters ?? [];

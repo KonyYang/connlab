@@ -51,9 +51,11 @@ class LiveReports:
         self.compare = compare
         self.purpose = purpose
 
-    def _location(self, state):
+    def _location(self, state, *, context=None):
         location = self.locate(state.project_id)
-        if location.number != self.service.project_context(state.project_id)['dl_number']:
+        if context is None:
+            context = self.service.project_context(state.project_id)
+        if location.number != context['dl_number']:
             raise Conflict('The registered report number changed. Check the project folder and LTR.')
         return location
 
@@ -106,23 +108,25 @@ class LiveReports:
                               'If a file cannot be identified, verify it in Word or set it aside and retry.' if uncertain else ''))
         return 'new', ''
 
-    def status(self, state):
+    def status(self, state, *, context=None):
         result = dict(revision=state.revision, status='blocked', message='', protected=False,
                       busy=False, can_restore_missing=False,
                       file_name=(state.live or {}).get('relative_path', ''))
         try:
-            location = self._location(state)
+            # Reuse only the context of this read response. Commit, poll and
+            # file-change checks continue to acquire their own current snapshot.
+            location = self._location(state, context=context)
         except _FAILURES as exc:
             return dict(result, status='blocked' if bound(state) else 'folder', message=_message(exc))
         try:
             reason = self.protection(state.project_id)
             result['protected'] = bool(reason)
             if first_report.preparing(state):
-                ready = first_report.readiness(self, state, location)
+                ready = first_report.readiness(self, state, location, context=context)
                 result.update(ready)
                 if getattr(self.service, 'worksheet', None):
                     from .worksheet_adoption import creation_ticket
-                    result['worksheet_review'] = creation_ticket(self.service.worksheet(), state)
+                    result['worksheet_review'] = creation_ticket(self.service.worksheet(), state, context=context)
                 if reason:
                     result.update(message=reason, can_create=False)
                 return result
@@ -142,8 +146,8 @@ class LiveReports:
         except _FAILURES as exc:
             return dict(result, message=_message(exc))
 
-    def describe(self, state):
-        result = self.status(state)
+    def describe(self, state, *, context=None):
+        result = self.status(state, context=context)
         versions, retained_names = [], {}
         current_name = ((state.live.get('replacement') or {}).get('binding') or {}).get('relative_path', result['file_name'])
         for output in reversed(state.outputs):

@@ -493,7 +493,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         && !field.closest('.report-results-worksheet,.rt-editor,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog')
         && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
-      <ReportContentEditor initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
+      <ReportContentEditor readOutline={preparation.readOutline} initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,

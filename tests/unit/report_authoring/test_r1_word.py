@@ -204,3 +204,22 @@ def test_reopening_same_path_rechecks_body_headers_and_keeps_edits_local(tmp_pat
     assert chapters.inspect(file) != first
     assert changed[0]['rows'][2][-1] == 'Fail' and next_facts != facts
     assert current[0]['rows'][2][-1] == ''
+
+
+def test_report_outline_keys_the_entire_package_and_never_shares_annotations(tmp_path):
+    from backend.infrastructure.office.report_authoring.chapters import WordChapters
+    from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
+
+    file = tmp_path / 'internal.docx'
+    doc = _book()
+    reader = WordChapters()
+    for number in ('DL-2026-12-003', 'DL-2026-12-009'):
+        doc.sections[0].header.paragraphs[0].text = number
+        doc.save(file)
+        data = file.read_bytes()
+        expected = reader.inspect(file, header_reader=WordHeaders(), table_objects=True)
+        chapters, numbers = reader.report_outline(file, data)
+        assert (chapters, numbers) == (expected, [number])
+        chapters[0]['blocks'].clear()
+        numbers.clear()
+        assert reader.report_outline(file, data) == (expected, [number])

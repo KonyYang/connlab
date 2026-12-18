@@ -40,7 +40,7 @@ export function ReportResultsChapter({projectId, state, step, startAtTarget, onS
   return <>
     <div className="report-results-worksheet">
       <ResultsWorksheet projectId={projectId} target={target} startAtTarget={startAtTarget}
-        reportRevision={state?.revision} reportSave={reportSave} disabled={disabled}
+        matrixId={state?.context.matrix_id} reportRevision={state?.revision} reportSave={reportSave} disabled={disabled}
         onPendingChange={onPendingChange} onStepChange={(next,group)=>{ setCurrent(next); onStepChange?.(next,group); }} />
     </div>
     {state && <ResultTool label="Step evidence and Word differences">

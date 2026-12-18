@@ -17,13 +17,13 @@ import {MeasurementImport} from './MeasurementImport';
 import './resultsWorksheet.css';
 
 type Props = {
-  projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; disabled?:boolean;
+  projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; matrixId?:string; disabled?:boolean;
   onPendingChange?:(pending:boolean)=>void; onStepChange?:(step:StepLink, group:WorksheetGroup)=>void;
   startAtTarget?:boolean;
 };
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
-  return <Sheet key={JSON.stringify([props.projectId,props.target,props.reportRevision,attempt])}
+  return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
     {...props} retry={()=>retry(n=>n+1)}/>;
 }
 const decisionStatus: Record<Outcome,string> = {
@@ -37,9 +37,9 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
+function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
   const [origin]=useState(target);
-  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin);
+  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId);
   const [chosen,choose]=useState<StepLink>();
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
   const initial=useMemo(()=>plan && (startAtTarget && origin ? origin : initialStep(plan,origin)),[plan,origin,startAtTarget]);
