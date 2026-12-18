@@ -77,7 +77,13 @@ class LiveReports:
         return dict(issued=issued, protected=bool(reason), protection_reason=reason, can_revise=can_revise)
 
     def protection(self, project_id):
-        return self.release(self.repo.get(project_id))['protection_reason']
+        # Worksheet autosave already checks active journals and unfinished
+        # deliveries. Only formal history requires resolving the Word ancestry.
+        history = self.repo.completed_deliveries(project_id)
+        if not any(item.get('formal_release') is True for item in history):
+            return self._project_protection(project_id)
+        state = self.repo.get(project_id)
+        return self.release(state)['protection_reason']
 
     def require_write(self, state, *, new_revision=False):
         release = self.release(state)
