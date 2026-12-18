@@ -55,7 +55,7 @@ def _object(claim, tail):
 
 def _names(phrase, names):
     # Match a complete Matrix name before splitting a list ("Polarisation and Coding").
-    value = re.sub(r' (?:test )?requirements?$', '', phrase.strip(' :：,()/').removeprefix('the '))
+    value = re.sub(r' (?:test )?(?:requirements?|results?)$', '', phrase.strip(' :：,()/').removeprefix('the '))
     name = _TEST_SUFFIX.sub('', value)
     for known in names:
         if name == known or name.endswith(' ' + known):
@@ -76,7 +76,7 @@ def _location(subject):
     before = re.fullmatch(r'(steps? .+?) \(([^()]+)\)', subject)
     if before:
         subject = before[2] + ' ' + before[1]
-    steps = _STEPS.search(subject)
+    steps = _STEPS.search(subject.removesuffix(' results').removesuffix(' result'))
     if not steps:
         return groups, [], subject
     tokens = re.split(r'(?:, | and )(?:step )?', steps[1])

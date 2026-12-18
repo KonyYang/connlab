@@ -346,3 +346,20 @@ def test_parentheses_do_not_hide_an_explicit_step_or_strip_its_suffix(citation):
     step["status"] = step["evidence"][0]["outcome"] = "not_applicable"
     assert conflict(citation.replace("Step 2", "Step 2(a)"), coverage, state, {}, info, review)
     assert not conflict("Step 1 (Visual Examination) was successful.", coverage, state, {}, info, review)
+
+
+@pytest.mark.parametrize("claim", [
+    "Thermal Shock test results met the requirements.",
+    "The Thermal Shock test results were satisfactory.",
+    "Thermal Shock results were successful.",
+    "Step 2 results were successful.",
+    "The results of the Thermal Shock test were satisfactory.",
+])
+def test_results_noun_preserves_the_test_it_refers_to(claim):
+    state, info, coverage = thermal_project()
+    review = dict(status="unreviewed")
+    assert not conflict(claim, coverage, state, {}, info, review)
+    step = coverage["rows"][1]
+    step["status"] = step["evidence"][0]["outcome"] = "not_applicable"
+    assert conflict(claim, coverage, state, {}, info, review)
+    assert not conflict("Visual Examination results were successful.", coverage, state, {}, info, review)
