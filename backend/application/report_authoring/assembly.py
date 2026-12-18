@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from uuid import uuid4
 
+from .submission import save_metadata
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import coverage_results, dataset_sha256
 
@@ -147,7 +148,7 @@ class ReportAssembly:
                 'llcr_snapshot': {'dataset_id': dataset.dataset_id, 'sha256': dataset_sha256(dataset)} if dataset else None,
                 'source_snapshots': [asdict(item) for item in state.sources if item.source_id in used_sources]}
         plan['preview_sha256'] = digest(plan)
-        return service.repository.save(replace(state, assembly_plan=plan), state.revision)
+        return save_metadata(service, replace(state, assembly_plan=plan), state.revision)
 
     def apply(self, project_id, request):
         service = self.authoring

@@ -51,6 +51,8 @@ def compose(ws, state, plan, items):
         records.append({**{k: item[k] for k in STEP_KEYS}, 'matrix_id': plan['matrix_id'], 'label': key[0],
                         'version': item['version'], 'signature': _signature(item), 'context': _digest(entry[:2]),
                         'result': item['result'], 'comment': item['comment']})
+        if item.get('verified_manual'):
+            records[-1]['verified_manual'] = True
     content = service.write_worksheet(data, targets) if expected != before else data
     if _index(*service.read_worksheet(content)) != expected:
         raise Conflict('Word readback differs from the reviewed rows. The project file was not replaced.')
@@ -176,8 +178,9 @@ def preview(ws, project_id, matrix, token, manual_review=None):
 
 
 def _receipt(state, saved, written):
-    return dict(saved=saved, written=written, revision=state.revision, output_id=latest(state).source_id,
-                plan_id=state.outputs[-1].get('evidence', {}).get('worksheet_plan'))
+    evidence = state.outputs[-1].get('evidence', {})
+    return dict(saved=saved, written=written, token=evidence.get('worksheet_token'), revision=state.revision, output_id=latest(state).source_id,
+                plan_id=evidence.get('worksheet_plan'))
 
 
 def apply(ws, project_id, request):

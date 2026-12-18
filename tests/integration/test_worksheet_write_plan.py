@@ -123,3 +123,20 @@ def test_original_exact_confirmation_and_external_conflict(lab):
     assert adopt(client, other).status_code == 409
     sync(client)
     assert not any('manual_review' in e for e in ok(preview(client, command(client)))['excluded'])
+
+def test_verifying_original_does_not_grant_future_overwrite(lab):
+    client = lab['client']
+    path, base = manual(lab)
+    before = path.read_bytes()
+    ok(client.post(CONFIRM, json=confirm(result='No detriment', **base)))
+    assert ok(adopt(client, command(client)))['saved'] == 1
+    assert ok(client.get(RECOVER))['rows'][0]['word_state'] == 'written'
+    ok(client.post(CONFIRM, json=confirm(1, result='No damage', **base)))
+    request = command(client)
+    assert adopt(client, request).status_code == 409
+    assert path.read_bytes() == before
+    request['manual_review'] = ok(preview(client, request))['excluded'][0]['manual_review']
+    request['plan_id'] = ok(preview(client, request))['plan_id']
+    receipt = ok(adopt(client, request))
+    assert receipt['saved'] == 1 and receipt['token'] == request['token']
+    assert ok(client.get(WORD))['groups'][0]['rows'][0][4] == 'No damage'

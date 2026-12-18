@@ -29,6 +29,13 @@ def current_issue(state, history):
     return False
 
 
+def save_metadata(service, state, revision):
+    """Evidence-only writes are subject to the same lock as a Word replacement."""
+    if getattr(service, 'live', None):
+        service.live.require_write(state)
+    return service.repository.save(state, revision)
+
+
 def report_protection(state):
     try:
         binding = PublicFolderBinding._read(state) or {}

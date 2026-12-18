@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from uuid import uuid4
 
+from .submission import save_metadata
 from backend.application.report_authoring.assembly import digest
 from backend.application.report_authoring.photo_plan import photo_candidates
 from backend.application.report_authoring.photo_evidence import active_photos
@@ -254,7 +255,7 @@ class ReportDocumentReview:
         collection = 'customer_outputs' if output in state.customer_outputs else 'outputs'
         entries = tuple({**entry, **updates} if entry['output_id'] == output['output_id'] else entry
                         for entry in getattr(state, collection))
-        return self.authoring.repository.save(replace(state, **{collection: entries}), state.revision)
+        return save_metadata(self.authoring, replace(state, **{collection: entries}), state.revision)
 
     def render(self, project_id, request):
         service = self.authoring

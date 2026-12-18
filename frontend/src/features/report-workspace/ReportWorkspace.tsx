@@ -519,7 +519,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending}
         worksheetDisabled={blocked || navigationBusy || interruptedSave} onWorksheetPendingChange={setWorksheetPending}
         disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
-        protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
+        reloadReport={session.reload} protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
         importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
@@ -577,7 +577,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     {!workingCopy && !session.loading && (evidenceStep || authoringState?.context.matrix_id) && (
       evidenceStep || showWorksheet
         ? <section className="report-entry" aria-label="Test results">
-            <ReportResultsChapter key={JSON.stringify(evidenceStep)} projectId={projectId}
+            <ReportResultsChapter key={JSON.stringify([evidenceStep,session.resultEpoch])} projectId={projectId}
               state={authoringState} step={evidenceStep} onPendingChange={setWorksheetPending}
               disabled={navigationBusy || access.locked || interruptedSave} />
           </section>

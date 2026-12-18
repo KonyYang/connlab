@@ -6,6 +6,7 @@ import json
 import re
 from uuid import uuid4
 
+from .submission import save_metadata
 from backend.application.report_authoring.results import decimal
 from backend.domain.force_semantics import force_directions
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -163,4 +164,4 @@ class ForceWorkbook:
                 'preview_sha256':preview['preview_sha256'], 'confirmed_at':self.service._now(), 'confirmed_by':request['confirmed_by'], 'import_key':import_key})
         if not additions:
             return state
-        return self.service.repository.save(replace(state, results=(*state.results, *additions)), state.revision)
+        return save_metadata(self.service, replace(state, results=(*state.results, *additions)), state.revision)

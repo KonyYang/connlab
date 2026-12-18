@@ -1,5 +1,6 @@
 """Read the current Word adoption ledger without changing reviewed source evidence."""
 from dataclasses import replace
+from .submission import save_metadata
 from backend.application.report_authoring.matrix_evidence import invalidated_results, retained_decisions
 from backend.domain.report_authoring import ReportAuthoringConflict
 
@@ -103,4 +104,4 @@ def keep_word(service, project_id, request):
              'confirmed_by':request['confirmed_by']} if row['result_id'] == item['result_id'] else row
             for row in evidence[family]]
     outputs[base_index] = {**base, 'evidence': {**evidence, family:rows}}
-    return service.repository.save(replace(state, outputs=tuple(outputs)), state.revision)
+    return save_metadata(service, replace(state, outputs=tuple(outputs)), state.revision)

@@ -31,11 +31,11 @@ it('uses the all-ready scope only on an actionable current Word version',()=>{
 });
 
 it('rejects a missing, superseded or mismatched receipt even if the project is the same',()=>{
-  const receipt={revision:8,saved:1,written:3,output_id:'v8',plan_id:'plan'};
+  const receipt={token:'a',revision:8,saved:1,written:3,output_id:'v8',plan_id:'plan'};
   const state={project_id:'p',revision:8,outputs:[{output_id:'v8'}]};
-  expect(matchesPublication(receipt,state,'p')).toBe(true);
-  expect(matchesPublication(receipt,{...state,revision:9},'p')).toBe(false);
-  expect(matchesPublication({...receipt,output_id:'v7'},state,'p')).toBe(false);
-  expect(matchesPublication({...receipt,plan_id:null},state,'p')).toBe(false);
-  expect(matchesPublication(receipt,state,'q')).toBe(false);
+  expect(matchesPublication(receipt,state,'p','a')).toBe(true);
+  expect(matchesPublication(receipt,{...state,revision:9},'p','a')).toBe(false);
+  expect(matchesPublication({...receipt,output_id:'v7'},state,'p','a')).toBe(false);
+  expect(matchesPublication({...receipt,plan_id:null},state,'p','a')).toBe(false);
+  expect(matchesPublication(receipt,state,'q','a')).toBe(false);
 });

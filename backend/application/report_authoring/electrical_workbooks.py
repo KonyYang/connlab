@@ -5,6 +5,7 @@ import json
 import re
 from uuid import uuid4
 
+from .submission import save_metadata
 from backend.domain.electrical_workbook_blocks import (
     electrical_blocks, electrical_step_key, explicit_step, step_families, workbook_component,
 )
@@ -198,4 +199,4 @@ def confirm(service, project_id, request, read_workbook):
     current, current_context = service._editable(project_id,state.revision)
     if current_context != context:
         raise ReportAuthoringConflict('The confirmed Matrix changed during electrical review.')
-    return service.repository.save(replace(current,results=(*current.results,*additions)),current.revision)
+    return save_metadata(service, replace(current,results=(*current.results,*additions)),current.revision)

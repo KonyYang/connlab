@@ -161,15 +161,20 @@ class Comparison:
         if _active(draft):
             if owned and receipt['signature'] == _signature(draft):
                 return dict(updated, word_state='written')
-            if not owned and any(values) and values != _cells(draft):
+            # Verifying a matching human result grants credit, never future write ownership.
+            manual = not owned or receipt.get('verified_manual')
+            if manual and any(values) and values != _cells(draft):
                 # Only a fresh, individual engineering decision on this exact original
                 # can be offered for a separate, explicit manual replacement.
                 return dict(updated, word_state='conflict', word_reason='Protected manual Word result. Review in Report.',
                             manual_candidate=(draft['basis'] == self.basis and not draft.get('batch_id')
-                                              and not draft.get('measurement_id') and not receipt
+                                              and not draft.get('measurement_id') and
+                                              (not receipt or owned) and original == values
                                               and all(t.strip() for t in _cells(draft))))
             if not all(text.strip() for text in _cells(draft)):
                 return dict(updated, word_state='conflict', word_reason='Complete Result and Comment before saving.')
+            if manual and any(values):
+                return dict(updated, word_state='ready', verified_manual=True)
             return dict(updated, word_state='ready')
         if receipt or (any(values) and not draft.get('measurement_id')):
             return dict(updated, word_state='outdated', word_reason=_OLD)
@@ -187,7 +192,7 @@ def managed_cells(service, project_id, matrix_id):
     plan = service._plan(project_id, matrix_id)
     comparison = Comparison(service, state, plan, data, latest(state).sha256)
     return {k: _cells(record) for k, record in comparison.records.items()
-            if record['matrix_id'] == matrix_id and (entry := comparison.cache[comparison.basis].get(
+            if not record.get('verified_manual') and record['matrix_id'] == matrix_id and (entry := comparison.cache[comparison.basis].get(
                 (record['label'], record['step_token']))) and entry[2] == _cells(record)
             and _digest(entry[:2]) == record['context']}
 

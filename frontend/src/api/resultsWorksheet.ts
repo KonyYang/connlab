@@ -95,7 +95,7 @@ export function previewWorksheetWrite(id:string, input:Omit<WorksheetApply,'requ
   if (input.manual_review) params.set('manual_review',input.manual_review);
   return requestJson<WorksheetWritePlan>(url(id) + '/write-preview?' + params, {signal});
 }
-export type WorksheetReceipt = {output_id:string; plan_id:string|null; saved: number; written: number; revision: number; snapshot_failed?: boolean};
+export type WorksheetReceipt = {token:string|null; output_id:string; plan_id:string|null; saved: number; written: number; revision: number; snapshot_failed?: boolean};
 export const applyWorksheetResults = (id: string, data: WorksheetApply) =>
   requestJson<WorksheetReceipt>(url(id) + '/apply', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id); return value; });

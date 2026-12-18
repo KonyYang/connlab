@@ -41,6 +41,7 @@ function project(view:View,remote:Approved):Check {
 }
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
+  reloadReport?:()=>void;
   slot:HTMLElement|null; blocked?:string;
   onApplied?:(state:ReportAuthoringState)=>void;
   onReview?:(token:string,coverage?:string,rechecking?:boolean)=>void;
@@ -108,18 +109,22 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     const {project_id,matrix_id}=data;
     if (request.current?.token!==approval.token) request.current={matrix_id,token:approval.token,request_id:crypto.randomUUID()};
     setProblem('');
-    let committed=false;
+    let responded=false;
     let snapshot:boolean|undefined;
     try {
       const receipt=await applyWorksheetResults(project_id,request.current);
-      committed=true;
-      snapshot=receipt.snapshot_failed;
+      responded=true;
+      snapshot=receipt?.snapshot_failed;
+      if (!receipt?.plan_id || !receipt.output_id || receipt.token!==approval.token) {
+        if (mounted.current) setApplied(true);
+        throw new Error('Check the latest report in this project.');
+      }
       if (!mounted.current) return;
       setApplied(true);
       if (report?.onApplied) {
         const next=await getReportAuthoring(project_id);
         if (!mounted.current) return;
-        if (!next.live || next.live.status!=='current' || !matchesPublication(receipt,next,project_id)) {
+        if (!next.live || next.live.status!=='current' || !matchesPublication(receipt,next,project_id,approval.token)) {
           throw new Error('Check the latest report in this project.');
         }
         report.onApplied(next);
@@ -128,7 +133,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     } catch (cause) {
       if (!mounted.current) return;
       if (cause instanceof ApiRequestError && cause.status===409) setConflict(true);
-      setProblem((committed?'Word saved. Reload Report before editing. ':'')+
+      setProblem((responded?'Could not verify the Word receipt. Reload Report before editing. ':'')+
         (cause instanceof Error?cause.message:'Could not verify the save. Check Word and retry.'));
     } finally {
       edits.finishApply(snapshot);

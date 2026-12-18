@@ -397,6 +397,15 @@ def test_issued_report_guards_open_save_and_review_but_allows_successor(lab, pro
             'scope': {'kind': 'final'}, 'formal_release': True,
         }), previous.revision)
     current = sync(client)
+    from tests.integration.test_report_authoring_api import upload
+    assert upload(lab, revision=current['revision']).status_code == 409
+    assert ok(client.get(BASE))['sources'] == current['sources']
+    mapping = client.post(BASE + '/mappings', json={
+        'expected_revision': current['revision'], 'source_id': current['sources'][0]['source_id'],
+        'kind': 'specification', 'source_locator': 'revision record', 'label': 'Specification',
+        'value': '2026-06-18', 'status': 'confirmed', 'reason': 'Reviewed date',
+    })
+    assert mapping.status_code == 409 and ok(client.get(BASE))['revision'] == current['revision']
     assert client.post(BASE + '/outputs/' + current['outputs'][-1]['output_id'] + '/open').status_code == 409
     assert not opened
     assert current['live']['issued'] and current['live']['protected'] and current['live']['can_revise']

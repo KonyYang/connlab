@@ -3,6 +3,7 @@ from dataclasses import replace, asdict
 from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import uuid4
+from .submission import save_metadata
 from .photo_evidence import active_photos, photo_dependencies
 from backend.application.matrix_result_intent import resistance_issue
 from backend.domain.force_semantics import force_direction, force_directions, force_issue
@@ -81,8 +82,10 @@ class ReportAuthoringService:
         if self.live and state.live is not None:
             return self.live.commit(state, expected_revision, before_commit=before_commit)
         if before_commit:
+            if self.live:
+                self.live.require_write(state)
             return self.repository.save_with_file(state, expected_revision, before_commit)
-        return self.repository.save(state, expected_revision)
+        return save_metadata(self, state, expected_revision)
 
     def coverage(self, project_id):
         from .first_report import preparing
@@ -120,13 +123,15 @@ class ReportAuthoringService:
 
     def add_source(self, project_id, *, role, file_name, content, expected_revision, source_locator="", original_path=""):
         state, context = self._editable(project_id, expected_revision)
+        if self.live:
+            self.live.require_write(state)
         source = self._source_candidate(state, context, role, file_name, content, source_locator)
         if source is None:
             return state
         if original_path:
             source = replace(source, original_path=original_path)
         self.assets.retain(project_id, source, content)
-        return self.repository.save(self._with_source(state, source), expected_revision)
+        return save_metadata(self, self._with_source(state, source), expected_revision)
 
     def _source_candidate(self, state, context, role, file_name, content, source_locator):
         if role not in SOURCE_ROLES:
@@ -155,6 +160,8 @@ class ReportAuthoringService:
 
     def retain_inventory(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
+        if self.live:
+            self.live.require_write(state)
         prepared, total, updated = [], 0, state
         for item in request['items']:
             data = self.inventory.read_selected(project_id, root_token=request['root_token'],
@@ -173,7 +180,7 @@ class ReportAuthoringService:
             return state
         for source, content in prepared:
             self.assets.retain(project_id, source, content)
-        return self.repository.save(updated, state.revision)
+        return save_metadata(self, updated, state.revision)
 
     def save_mapping(self, project_id, *, expected_revision, mapping_id="", **values):
         state, context = self._editable(project_id, expected_revision)
@@ -197,7 +204,7 @@ class ReportAuthoringService:
                        option["step_token"] == mapping.step_token for option in context["steps"]):
                 raise ValueError("Choose a Group and Step from the current confirmed Matrix.")
         mappings = tuple(item for item in state.mappings if item.mapping_id != mapping.mapping_id) + (mapping,)
-        return self.repository.save(replace(state, mappings=mappings), expected_revision)
+        return save_metadata(self, replace(state, mappings=mappings), expected_revision)
 
     def source_content(self, project_id, source_id):
         state, _ = self.state(project_id)
@@ -530,7 +537,7 @@ class ReportAuthoringService:
             raise ReportAuthoringConflict("The reviewed result inputs changed. Preview and confirm again.")
         state, _ = self._editable(project_id, request["expected_revision"])
         result = {**preview, "result_id": uuid4().hex, "confirmed_at": self._now(), "confirmed_by": request["confirmed_by"]}
-        return self.repository.save(replace(state, results=(*state.results, result)), request["expected_revision"])
+        return save_metadata(self, replace(state, results=(*state.results, result)), request["expected_revision"])
 
     def preview_facts(self, project_id, request):
         state, _ = self._editable(project_id, request["expected_revision"])
@@ -831,7 +838,7 @@ class ReportAuthoringService:
                           review_notices=self.customer.review_notices(generated.file_path))
         if state.live is not None:
             return self.delivery.retain_customer(state, record, content, request)
-        return self.repository.save(replace(state, customer_outputs=(*state.customer_outputs, record)), request['expected_revision'])
+        return save_metadata(self, replace(state, customer_outputs=(*state.customer_outputs, record)), request['expected_revision'])
 
     def customer_check(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
@@ -904,7 +911,7 @@ class ReportAuthoringService:
         audit['review_context_sha256'] = self._review_context_sha256(state, context, llcr_context, worksheet_stamp)
         record = {**output, 'audit': audit, 'status': 'package_checked' if audit['passed'] else 'needs_review'}
         record.pop('recorded_audit', None)
-        return self.repository.save(replace(state, customer_outputs=tuple(record if item['output_id'] == output['output_id'] else item for item in state.customer_outputs)), request['expected_revision'])
+        return save_metadata(self, replace(state, customer_outputs=tuple(record if item['output_id'] == output['output_id'] else item for item in state.customer_outputs)), request['expected_revision'])
 
     def customer_part(self, project_id, output_id, part_name):
         state, _ = self.state(project_id)

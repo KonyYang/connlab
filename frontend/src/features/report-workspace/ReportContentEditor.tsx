@@ -96,6 +96,7 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 
 type Props = {
   resultEpoch?:number;
+  reloadReport?:()=>void;
   protectedOperation?: () => (() => void) | null;
   initialChapter?: number;
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
@@ -123,7 +124,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ resultEpoch=0, protectedOperation, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const access = reportAccess(state.live);
   const reportFileName = state.live?.file_name || output.file_name;
@@ -453,7 +454,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, readOut
           disabled:disabled || tableLocked || chapterDirty || !!stale || interruptedSave || !!toolEdited ||
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
-        coverageToken={coverageToken} reportSave={{slot:saveSlot,onApplied:onChanged,onReview:recordReview,
+        coverageToken={coverageToken} reportSave={{slot:saveSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
           blocked:photos.dirty?'Save photos first':dirty || held?'Save other edits first':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />

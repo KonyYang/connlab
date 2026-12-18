@@ -421,7 +421,7 @@ it('saves confirmed worksheet results with the full report footer and refreshes 
   vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({
     project_id:'P',matrix_id:'M',editable:true,reason:'',rows:[liveDraft],review_token:'plan',adoption,
   });
-  vi.mocked(worksheet.applyWorksheetResults).mockResolvedValue({revision:8,saved:1,written:1,output_id:'W',plan_id:'p'});
+  vi.mocked(worksheet.applyWorksheetResults).mockResolvedValue({revision:8,saved:1,written:1,token:'first',output_id:'W',plan_id:'p'});
   vi.mocked(getReportAuthoring).mockResolvedValue({...report,revision:8});
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   await result();
@@ -637,4 +637,45 @@ it('uses the project details checked with this outline, without a second informa
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   await result();
   expect(summary).not.toHaveBeenCalled();
+});
+
+it('refreshes an open worksheet without re-preparing a missing template after another tab signs',async()=>{
+  let notify=()=>{};
+  vi.stubGlobal('BroadcastChannel',class {
+    onmessage?:(event:{data:{tab:string}})=>void;
+    constructor(){notify=()=>this.onmessage?.({data:{tab:'other'}});}
+    close(){this.onmessage=undefined;}
+  });
+  try {
+    history.replaceState({},'', '/projects/P/report-workspace?chapter=6');
+    vi.mocked(syncLiveReport).mockResolvedValue({...report,outputs:[],live:{...report.live!,status:'new'}});
+    vi.mocked(liveReportAction).mockRejectedValueOnce(new Error('Template unavailable'));
+    render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
+    await screen.findByRole('textbox',{name:'Step 1 Result'});
+    const before=vi.mocked(worksheet.getWorksheetDrafts).mock.calls.length;
+    act(()=>notify());
+    await waitFor(()=>expect(worksheet.getWorksheetDrafts).toHaveBeenCalledTimes(before+1));
+    expect(liveReportAction).toHaveBeenCalledOnce();
+  } finally {vi.unstubAllGlobals();}
+});
+
+it('never presents a mismatched write receipt as a successful save',async()=>{
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
+    project_id:'P',matrix_id:'M',status:'current',basis:liveDraft.basis,file_name:'Report.docx',notice:'',
+    groups:[{label:'B',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:['1','3(a)'].map(token=>[token,'Visual inspection','No damage','Examine sample','',''])}],
+  });
+  vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({
+    project_id:'P',matrix_id:'M',editable:true,reason:'',rows:[liveDraft],review_token:'plan',adoption,
+  });
+  vi.mocked(worksheet.applyWorksheetResults).mockResolvedValue({revision:8,saved:1,written:1,
+    token:'different',output_id:'W',plan_id:'p'});
+  vi.mocked(getReportAuthoring).mockResolvedValue({...report,revision:8});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await result();
+  fireEvent.click(button('Save report'));
+  await screen.findByText(/Could not verify the Word receipt/);
+  expect(screen.queryByText(/Word saved/)).toBeNull();
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  expect(worksheet.applyWorksheetResults).toHaveBeenCalledOnce();
 });

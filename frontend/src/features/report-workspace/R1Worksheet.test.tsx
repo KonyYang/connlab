@@ -92,7 +92,7 @@ it('keeps original signatures, accepts only the saved environmental result and r
   expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('disabled',true);
   expect(save().disabled).toBe(true);
   drafts={...drafts,adoption:{...drafts.adoption!,token:'written',written:3,ready:0,can_save:false}};
-  await act(async()=>finish({saved:3,written:3,revision:2,output_id:'v2',plan_id:'p'}));
+  await act(async()=>finish({saved:3,written:3,revision:2,output_id:'v2',plan_id:'p',token:'t1'}));
   await screen.findByText(/3 written to Word/);
   expect(save().disabled).toBe(true);
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);

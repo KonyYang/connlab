@@ -195,6 +195,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         Word changed outside ConnLab. Check the current Word file before saving.
       </div>}
       {adoption.issue && <div className="c6-warning" role="alert">{adoption.issue}
+        {adoption.applied && reportSave?.reloadReport && <ActionButton icon="refresh" size="compact"
+          disabled={pending} onClick={reportSave.reloadReport}>Reload report</ActionButton>}
         {!adoption.applied && <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck project</ActionButton>}
       </div>}
       {error && <div role="alert" className="c6-warning">{error}

@@ -32,7 +32,7 @@ export function worksheetAction(approval:WorksheetAdoption|undefined, status:Wor
 }
 
 export function matchesPublication(receipt:WorksheetReceipt,
-    state:{project_id:string;revision:number;outputs:{output_id:string}[]},project:string) {
-  return !!receipt.plan_id && !!receipt.output_id && state.project_id===project &&
+    state:{project_id:string;revision:number;outputs:{output_id:string}[]},project:string,token:string) {
+  return !!token && token===receipt.token && !!receipt.plan_id && !!receipt.output_id && state.project_id===project &&
     state.revision===receipt.revision && state.outputs.at(-1)?.output_id===receipt.output_id;
 }
