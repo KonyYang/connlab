@@ -48,7 +48,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     }
     const result=current.result || step.normal_result;
     const approved=[step.normal_result,...(step.normal_alternatives ?? [])].some(text=>normalize(text)===normalize(result));
-    if (!approved || (current.comment && normalize(current.comment)!=='pass') ||
+    if (current.observation_mode==='separate' || !approved || (current.comment && normalize(current.comment)!=='pass') ||
         (current.observation && current.observation!==current.result)) return {...item,reason:'Review individually'};
     const proposal:Row={...current,result,comment:current.comment || 'Pass',observation:result,observation_mode:'result'};
     return {...item,reason:'',proposal,individual};

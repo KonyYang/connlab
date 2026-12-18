@@ -57,9 +57,9 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
       <select aria-label="Current group" value={group.id} disabled={locked}
         onChange={e=>{const to=groups.find(g=>g.id===e.currentTarget.value);if(to)go(to);}}>
         {groups.map(g=>{
-          const {counts,targets}=progress.groups.get(g.id)!;
+          const {counts,targets,hasFailure}=progress.groups.get(g.id)!;
           return <option key={g.id} value={g.id} disabled={!g.rows.length}>
-            {g.label}{targets?' · '+counts.signed+'/'+counts.total:''}
+            {g.label}{targets?' · '+counts.signed+'/'+counts.total:''}{hasFailure?' · Fail':''}
           </option>;
         })}
       </select>

@@ -8,7 +8,7 @@ import {resultState} from './worksheetState';
 
 type Comparison=ReturnType<typeof compareGroup>;
 export type Counts={total:number; signed:number; written:number; specialist:number; pending:number};
-type GroupProgress={comparison:Comparison; targets:ConfirmTarget[]|undefined; counts:Counts};
+type GroupProgress={comparison:Comparison; targets:ConfirmTarget[]|undefined; counts:Counts; hasFailure:boolean};
 
 // Word rows do not change on keystrokes. Keep this index local to one plan/Word
 // snapshot, so an edit can invalidate a measurement without rematching a table.
@@ -81,15 +81,21 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
     const comparison=comparisons.byGroup.get(group.id)!;
     const targets=word && data?.adoption && groupTargets(group,comparison,word,projection,reserved,professional);
     const total=group.rows.length;
-    let signed=0, written=0, specialist=0;
+    let signed=0, written=0, specialist=0, hasFailure=false;
     for (const item of targets ?? []) {
       if (!item.signed) continue;
       signed++;
-      if (professional(item.key)) specialist++;
-      else if (resultState(projection.get(item.key)?.saved).written) written++;
+      if (professional(item.key)) {
+        specialist++;
+        if (measurementFor(item.key)?.outcome==='fail') hasFailure=true;
+      } else {
+        const state=resultState(projection.get(item.key)?.saved);
+        if (state.written) written++;
+        if (state.outcome==='fail') hasFailure=true;
+      }
     }
     const pending=total-signed;
-    groups.set(group.id,{comparison,targets,counts:{total,signed,written,specialist,pending}});
+    groups.set(group.id,{comparison,targets,hasFailure,counts:{total,signed,written,specialist,pending}});
     counts.total+=total;
     counts.signed+=signed;
     counts.written+=written;

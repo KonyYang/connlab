@@ -275,7 +275,7 @@ it('suppresses a stale verdict when a first Word file arrives and never auto-ado
   expect(screen.queryByText('Decision · Pass')).toBeNull();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Use current Word'));
-  expect(textBox().value).toBe('Crack on latch');
+  await waitFor(()=>expect(textBox().value).toBe('Crack on latch'));
   fireEvent.blur(textBox());
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',
     expect.objectContaining({expected_version:2,basis:word.basis,base_result:'Crack on latch',comment:'Fail',observation:''})));

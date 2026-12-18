@@ -78,7 +78,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const leader=useWorksheetLeader(edits?.batchIssue);
   const progress=useMemo(()=>plan && worksheetProgress(plan,word,edits?.data,projection,blocked,comparisons),
     [plan,word,edits,projection,blocked,comparisons]);
-  const targets=group && progress?.groups.get(group.id)?.targets;
+  const [exception,setException]=useState<string>();
+  const available=group && progress?.groups.get(group.id)?.targets;
+  const targets=useMemo(()=>!exception ? available : available?.map(item=>
+    item.key===exception && item.proposal ? {...item,proposal:undefined,reason:'Review individually'} : item
+  ),[available,exception]);
   const pending=unsaved || writeLocked || adoption.refresh;
   const [batch,setBatch]=useState<'fill'|'review'>();
   const [receipt,showReceipt]=useState('');
@@ -257,10 +261,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
               {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
                 onClick={()=>openImport('all')}>Import data</ActionButton>}
-              {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending}
+              {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
                 title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
                 <span>Fill normal results</span></ActionButton>}
-              {suggestions && <ActionButton icon="list" size="compact" disabled={pending}
+              {suggestions && <ActionButton icon="list" size="compact" disabled={pending || !!exception}
                 onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
             </>}
           </>}
@@ -293,7 +297,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
             })}</tbody>
           </table>
         </div>
-        <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence}
+        <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence} onException={setException}
           open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={()=>setDetail(undefined)}
           signable={!!targetRow?.proposal && !targetRow.individual} withdraw={withdraw && canSign ? undo : undefined}
           measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked || adoption.applied}

@@ -37,6 +37,7 @@ function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review
   if (entry?.status || entry?.needsRefresh || (value && (value.basis!==base.basis ||
     value.base_result!==base.base_result || value.base_comment!==base.base_comment))) return 'Recheck';
   if (entry?.saved?.decision) return 'Decision recorded';
+  if (entry?.saved?.revocation || value?.observation_mode==='separate') return 'Individual review';
   if (review) {
     if (except.has(key)) return 'Excluded by you';
     if (entry?.saved?.suggestion_id!==review.id) return 'Outside batch';

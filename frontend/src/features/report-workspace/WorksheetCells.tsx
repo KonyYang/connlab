@@ -168,7 +168,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   </tr>;
 });
 
-function ObservationReview({value,match,locked,ready,entry,edits}:{
+function ObservationReview({value,match,locked,ready,entry,edits,onException}:{
+  onException:(key?:string)=>void;
   value:Row;match:Match;locked:boolean;ready:boolean;entry?:Entry;edits:WorksheetEdits;
 }) {
   const leader=useWorksheetLeader(entry?.message);
@@ -181,6 +182,13 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
   const reason=choice==='pending' || choice==='not_applicable';
   const blocked=(id:string)=>blockedDecision(match.step,id);
   const independent=!follows || separate || reason;
+  // An unsubmitted exception must not be converted to a routine Pass by a header click.
+  const hasException=separate || (!!choice && choice!=='pass');
+  useLayoutEffect(()=>{
+    if (!hasException) return;
+    onException(key);
+    return ()=>onException();
+  },[key,hasException,onException]);
   const observation=independent ? (follows?'':value.observation) : value.result;
   const status=entry?.status;
   const confirming=status==='confirming';
@@ -228,6 +236,7 @@ function ObservationReview({value,match,locked,ready,entry,edits}:{
 }
 
 export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=>void;signable:boolean;full:boolean;toggleFull:()=>void;
+  onException:(key?:string)=>void;
   open?:{mode:'withdraw'|'review'|'source'};closeDetail:()=>void;withdraw?:()=>void;openEvidence?:()=>void;}) {
   const {edits,entry,match,blocked}=props;
   const {value,key,base,locked,review,allowed,stale}=context(props);
@@ -327,7 +336,8 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
     </div>}
     {expanded && !props.batchOpen && allowed && !review &&
-      <ObservationReview value={value} match={match} locked={locked} ready={ready} entry={entry} edits={edits}/>}
+      <ObservationReview value={value} match={match} locked={locked} ready={ready} entry={entry} edits={edits}
+        onException={props.onException}/>}
     {stale && <div className="c6-warning" role="alert">
       Word has changed. Compare both versions before using the draft. No decision is carried over.
       <div>Previous Word · {value.base_result || '(blank)'} · {value.base_comment || '(blank)'}</div>

@@ -47,6 +47,8 @@ it.each([[2,1],[61,61]])('counts all four groups of %i steps, including Fail and
   expect(groups.get('A')?.counts).toEqual({total:size,signed:written,written,specialist:0,pending:size-written});
   expect(groups.get('D')?.counts).toEqual({total:size,signed:1,written:0,specialist:1,pending:size-1});
   expect(groups.get('D')?.targets?.[0]).toMatchObject({signed:true,reason:'Professional evidence'});
+  expect(groups.get('A')?.hasFailure).toBe(true);
+  expect(groups.get('D')?.hasFailure).toBe(false);
   expect(groups.get('B')?.counts.signed).toBe(0);
 });
 

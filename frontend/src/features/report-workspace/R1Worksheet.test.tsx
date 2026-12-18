@@ -76,6 +76,28 @@ it('previews the three unconfirmed suggestions without writes, then signs all on
   }));
 });
 
+it.each(['', 'No damage'])('keeps an explicitly separate observation (%s) out of the normal batch',async observation=>{
+  drafts.rows=[{...restored()[1],observation,observation_mode:'separate'}];
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+  expect(check(group).disabled).toBe(true);
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','No damage');
+});
+
+it.each(['pending','fail','not_applicable'])('excludes a step under single review for %s until the choice is resolved',async choice=>{
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(screen.getByText('Review step'));
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:choice}});
+  expect(screen.getByRole('button',{name:'Fill normal results'})).toHaveProperty('disabled',true);
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['2','3']);
+});
+
 it('keeps original signatures, accepts only the saved environmental result and rechecks the save token before Word',async()=>{
   drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,ready:2,can_save:true}};
   let finish!:(v:import('../../api/resultsWorksheet').WorksheetReceipt)=>void;
