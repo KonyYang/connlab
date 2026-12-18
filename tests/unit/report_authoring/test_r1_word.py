@@ -170,3 +170,37 @@ def test_protected_copy_stays_encrypted_and_readable(tmp_path):
     assert not output.startswith(b'PK')
     assert read_result_tables(output)[0]['rows'][2][4:] == ['No damage', 'Pass']
     assert source.read_bytes() == original
+
+
+def test_reopening_same_path_rechecks_body_headers_and_keeps_edits_local(tmp_path):
+    from backend.infrastructure.office.report_authoring.chapters import WordChapters
+    from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
+
+    doc = _book()
+    file = tmp_path/'report.docx'
+    doc.save(file)
+    chapters = WordChapters()
+    original = chapters.inspect(file)
+    first = deepcopy(original)
+    original[0]['blocks'].clear()
+    rows, context = read_worksheet(file.read_bytes())
+    rows[0]['rows'].clear()
+    context.clear()
+    assert chapters.inspect(file) == first
+    current, facts = read_worksheet(file.read_bytes())
+    assert current == read_result_tables(file.read_bytes()) and facts
+
+    # The package can change while document.xml stays identical.
+    doc.sections[0].header.paragraphs[0].text = 'DL-2026-12-003'
+    doc.save(file)
+    numbers = []
+    assert chapters.inspect(file, header_reader=WordHeaders(numbers=numbers))[1:] == first
+    assert numbers == ['DL-2026-12-003']
+
+    doc.tables[1].cell(2, 2).text = 'Only ten cycles'
+    doc.tables[2].cell(3, 5).text = 'Fail'
+    doc.save(file)
+    changed, next_facts = read_worksheet(file.read_bytes())
+    assert chapters.inspect(file) != first
+    assert changed[0]['rows'][2][-1] == 'Fail' and next_facts != facts
+    assert current[0]['rows'][2][-1] == ''

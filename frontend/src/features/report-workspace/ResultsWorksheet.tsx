@@ -20,7 +20,6 @@ type Props = {
   projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; disabled?:boolean;
   onPendingChange?:(pending:boolean)=>void; onStepChange?:(step:StepLink, group:WorksheetGroup)=>void;
   startAtTarget?:boolean;
-  onPrepare?:()=>void;
 };
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
@@ -38,7 +37,7 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,target,startAtTarget,onPrepare,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
+function Sheet({projectId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave}: Props & {retry:()=>void}) {
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin);
   const [chosen,choose]=useState<StepLink>();
@@ -182,14 +181,12 @@ function Sheet({projectId,target,startAtTarget,onPrepare,retry,onStepChange,onPe
             {edits?.data.adoption && !reportSave && !needsWord && saveButton}
           </span>}
       </div>
-      {reportSave?.slot && word && createPortal(needsWord && onPrepare ?
-        <ActionButton icon="file" type="button" disabled={pending} onClick={onPrepare}>Prepare report</ActionButton>
-        : saveButton,reportSave.slot)}
+      {reportSave?.slot && word && createPortal(saveButton,reportSave.slot)}
       {approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
         <div className="c6-warning" role="status">Only confirmed changes will be saved.
           {' '}{approval.outdated+approval.conflicts} steps need review. Existing Word text will be kept.</div>}
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
-        Word changed outside ConnLab. Check the current file in Report files before saving.
+        Word changed outside ConnLab. Check the current Word file before saving.
       </div>}
       {adoption.issue && <div className="c6-warning" role="alert">{adoption.issue}
         {!adoption.applied && <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck project</ActionButton>}

@@ -11,6 +11,7 @@ from .narrative import (
     accepted_text, apply_narrative, final_blocks, historical_paragraphs, narrative_block, narrative_edits,
 )
 from .sample_photos import SamplePhotos
+from .word_projection import LastWordProjection
 from .cell_typography import empty_cell_run
 from .table_cells import _paragraph_text, _write_paragraph, cell_protection, cell_text, editable_cell, run_fragments, visible_rows, write_rows
 from .sample_grid import inspect_grid, write_grid
@@ -219,7 +220,11 @@ def _method_sources(body, chapters):
 
 
 def _root(archive):
-    return etree.fromstring(archive.read(PART), parser=etree.XMLParser(resolve_entities=False, no_network=True))
+    return _parse_body(archive.read(PART))
+
+
+def _parse_body(xml):
+    return etree.fromstring(xml, parser=etree.XMLParser(resolve_entities=False, no_network=True))
 
 
 def _replace(p, value, *, in_cell=False):
@@ -291,14 +296,23 @@ def _block_remap(body, originals, written):
     return remap
 
 
+_body_directory = LastWordProjection()
+
+
 class WordChapters:
     def __init__(self, protected=None):
         self.protected = protected or ProtectedWordPackageGateway()
 
     def inspect(self, source, *, header_reader=None, table_objects=False, method_sources=False):
         with self.protected.readable_copy(source) as readable, ZipFile(readable) as archive:
-            root = _root(archive)
-            chapters = _directory(root.find('w:body', NS))
+            xml = archive.read(PART)
+            root = _parse_body(xml)
+
+            def project():
+                return _directory(root.find('w:body', NS))
+
+            # A decrypted temporary copy must never populate the shared projection.
+            chapters = _body_directory.read(xml, project) if readable == source else project()
             if any(c['number'] == 3 for c in chapters):
                 SamplePhotos(archive, root, chapters)
             if method_sources:

@@ -95,8 +95,8 @@ def _on(node):
     return node is not None and node.get(W+'val', 'true').lower() not in {'0', 'false', 'off'}
 
 
-def _header_parts(archive, *, include_inactive=False, part_type='header'):
-    doc = _xml(archive, 'word/document.xml')
+def _header_parts(archive, *, include_inactive=False, part_type='header', document=None):
+    doc = document if document is not None else _xml(archive, 'word/document.xml')
     if 'word/_rels/document.xml.rels' not in archive.namelist():
         return {}, None
     rels = _xml(archive, 'word/_rels/document.xml.rels')
@@ -232,8 +232,8 @@ def replace_header_literal(match, value):
 
 
 class _Headers:
-    def __init__(self, archive):
-        usages, cover = _header_parts(archive)
+    def __init__(self, archive, document=None):
+        usages, cover = _header_parts(archive, document=document)
         self.roots = {}
         self.blocks = []
         self.links = defaultdict(list)
@@ -345,11 +345,13 @@ class _Headers:
         return changed
 
 
-def report_numbers(archive):
+def report_numbers(archive, document=None):
     """Inspect only active Word stories, joining split runs within the same paragraph."""
     numbers = set()
+    if document is None:
+        document = _xml(archive, 'word/document.xml')
     for kind in ('header', 'footer'):
-        parts, _ = _header_parts(archive, part_type=kind)
+        parts, _ = _header_parts(archive, part_type=kind, document=document)
         for name in parts:
             root = _xml(archive, name)
             for p in root.iter(W + 'p'):
@@ -373,9 +375,10 @@ class WordHeaders:
         self.protected = protected or ProtectedWordPackageGateway()
 
     def inspect_archive(self, archive):
+        document = _xml(archive, 'word/document.xml')
         if self.numbers is not None:
-            self.numbers.extend(report_numbers(archive))
-        return _Headers(archive).chapter()
+            self.numbers.extend(report_numbers(archive, document))
+        return _Headers(archive, document).chapter()
 
     def inspect(self, source):
         with self.protected.readable_copy(source) as src, ZipFile(src) as archive:
