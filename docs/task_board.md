@@ -1664,11 +1664,11 @@
   "tasks": {
     "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\bt",
       "branch": "codex/r4-b2-t",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "2ad28b0579e69d2b877e64f820369c8158c147f9",
       "task": {
         "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
         "summary": "3D-R4-B2-T 第6章紧凑结果表格及签认交互",
@@ -1691,9 +1691,84 @@
         ],
         "activation_head": "c0ed550d6701639580ac95aaa467534e431a06da",
         "started_at": "2026-12-18T22:13:22.303595Z",
-        "updated_at": "2026-12-18T22:13:22.303595Z",
+        "updated_at": "2026-12-18T22:53:35.496890Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
+          "subject": "49bbec79e25403940ac0de40319ebf66f2d5aeb6",
+          "summary": "Rev2.1 Chapter 6 compact confirmation, protected single-row Word adoption, and group/report counts. No changes to the full Report lifecycle or backend.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/operational/report_b2_t.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ManualWorksheetReview.css",
+            "frontend/src/features/report-workspace/ManualWorksheetReview.test.tsx",
+            "frontend/src/features/report-workspace/ManualWorksheetReview.tsx",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.ts",
+            "frontend/src/features/report-workspace/worksheetScope.ts"
+          ],
+          "validation": [
+            {
+              "summary": "Production build and 679 tests in 51 Report frontend suites. 455 tests in 8 worksheet backend suites. Documentation links and diff checks passed.",
+              "status": "passed"
+            },
+            {
+              "summary": "Isolated 003 Chrome, SQLite and DOCX readback: eight historical rows retained, three adopted results, single explicit manual replacement, four viewports with matching entry screenshots. Eight offline replay scenarios, 24 checks.",
+              "status": "passed"
+            },
+            {
+              "summary": "003 paired Chrome runs, 30 warm samples per build per path. Final editable P95 222.1/221.9 ms. See B2-T-review.html. Full repository and installed Office suites not run.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "context": "btplan"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "root, btcounts, btmanual, btbrowser"
+            },
+            "reviewer": {
+              "summary": "Full diff and both corrections reviewed, including separate observations and accessible manual review.",
+              "context": "btreview",
+              "status": "passed"
+            },
+            "qa": {
+              "status": "passed",
+              "context": "btqa"
+            },
+            "integrator": {
+              "summary": "Clean subject, scope, board-only primary delta, tests, screenshots, performance records and DOCX checksums verified.",
+              "context": "btintegrate",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "49bbec79e25403940ac0de40319ebf66f2d5aeb6",
+            "primary_before": "50bd235a1fd60383ea2acbeb7bb90eaa7ffa0eb4",
+            "integrated_head": "2ad28b0579e69d2b877e64f820369c8158c147f9",
+            "recovered": false
+          }
+        }
       }
     }
   }
