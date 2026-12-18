@@ -28,10 +28,10 @@ _DRAFT_DESCRIPTIONS = _DRAFT_PLACEHOLDERS | {
 
 
 _UNRELEASED = re.compile(
-    r'(?:(?:initial )?draft |original release |草稿 ?|初稿 ?)?'
+    r'(?:(?:initial )?draft |草稿版? ?|初稿 ?)?'
     r'(?:not (?:yet )?(?:formally )?(?:released|issued)|unreleased|(?:尚|暂)?未(?:正式)?发行)'
 )
-_INTERIM = re.compile(r'(?:original release |首次发行 ?)?(?:interim(?: report| release)?|临时版(?:本)?|中期报告)')
+_INTERIM = re.compile(r'interim(?: report| release| version)?|临时版(?:本)?|中期报告')
 
 
 def _revision_marker(text):
@@ -41,7 +41,8 @@ def _revision_marker(text):
     if marker in _DRAFT_DESCRIPTIONS:
         return marker
     words = re.sub(r'[\s()\[\]\-:,;]+', ' ', marker).strip()
-    if _UNRELEASED.fullmatch(words) or words in {'initial draft', 'draft', '草稿', '初稿'}:
+    words = re.sub(r'^(?:original release |首次发行 ?)', '', words)
+    if _UNRELEASED.fullmatch(words) or words in {'initial draft', 'draft', '草稿', '草稿版', '初稿'}:
         return 'draft'
     if _INTERIM.fullmatch(words):
         return 'original release interim'

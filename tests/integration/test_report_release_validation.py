@@ -16,6 +16,7 @@ from tests.unit.report_authoring.test_release_consistency import DL, pair
 @pytest.mark.parametrize('description', [
     'Draft - not released', 'Not released', 'Initial draft (not released)', '未发行', '未正式发行',
     'Original Release (Interim)', 'Original Release - Interim', 'Interim', 'Original Release（临时版）',
+    'Original Release (Draft - not released)', 'Interim version', '草稿版（未正式发行）',
 ])
 def test_dated_final_preview_rechecks_the_edited_current_word(lab, description):
     path, _, _ = _project_revision(lab)
@@ -63,7 +64,8 @@ def test_dated_prior_history_is_distinct_from_current_status(earlier, blocked):
     assert [i['id'] for i in differences] == (['record-history-draft'] if blocked else [])
 
 
-def test_simulated_pair_cannot_save_with_matching_unreleased_records(lab, monkeypatch):
+@pytest.mark.parametrize('description', ['Original Release', 'Draft - not released', 'Interim version'])
+def test_simulated_final_checks_each_actual_record_before_save(lab, monkeypatch, description):
     from tests.integration import test_report_batch_assembly_api as batches
     upload = batches.upload
 
@@ -74,7 +76,7 @@ def test_simulated_pair_cannot_save_with_matching_unreleased_records(lab, monkey
             table = document.add_table(rows=2, cols=4)
             for row, data in zip(table.rows, [
                 ['Revision Level', 'Affected Pages', 'Description', 'Revision Date'],
-                ['A', 'All', 'Draft - not released', '15/Dec/2026'],
+                ['A', 'All', description, '15/Dec/2026'],
             ], strict=True):
                 for cell, value in zip(row.cells, data, strict=True):
                     cell.text = value
@@ -84,11 +86,16 @@ def test_simulated_pair_cannot_save_with_matching_unreleased_records(lab, monkey
         return upload(lab, **values)
 
     monkeypatch.setattr(batches, 'upload', with_revision)
-    state, path, _ = ready_pair(lab, monkeypatch)
+    state, path, _ = ready_pair(lab, monkeypatch, customer_number=True)
     before = path.read_bytes()
     client = lab['client']
     preview = ok(client.get(BASE+'/delivery'))
-    assert {i['id'] for i in preview['consistency']['items'] if i['blocking']} >= {
+    if description == 'Original Release':
+        assert preview['can_save'], preview['issues']
+        saved = ok(client.post(BASE+'/delivery/save', json=save_request(state, preview)))
+        assert saved['delivery']['status'] == 'completed' and not saved['delivery']['formal_release']
+        return
+    assert {i['id'] for i in preview['consistency']['items'] if i['blocking']} == {
         'record-draft', 'customer-record-draft'}
     assert not preview['can_save']
     rejected = client.post(BASE+'/delivery/save', json=save_request(state, preview))

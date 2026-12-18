@@ -10,9 +10,9 @@ _SEPARATOR = r'[\s_–—-]+'
 _MARKER = r'Rev(?:ision)?(?![A-Z]{3})[\s.:：_–—-]*([A-Z0-9]+(?:\.[A-Z0-9]+|[_-]\d+)*)?'
 _SUFFIX = re.compile(_SEPARATOR + _MARKER + r'\Z', _FLAGS)
 _NAME_LEVEL = re.compile(r'(?:^|[\s_–—-])' + _MARKER, _FLAGS)
-_HEADER_LEVEL = re.compile(r'[\s,;:：(_–—-]+' + _MARKER, _FLAGS)
+_HEADER_LEVEL = re.compile(r'[\s,;:：(\[|/_–—-]+' + _MARKER, _FLAGS)
 _HISTORY = re.compile(r'\b(?:previous|supersedes|reference|related)\b\s*[:：]?'
-                      r'(?:\s+(?:to|report|no\.?|number))*[\s:：#(]*\Z', _FLAGS)
+                      r'(?:\s+(?:to|report|revision|no\.?|number))*[\s:：#(]*\Z', _FLAGS)
 
 
 def split_revision(value: str) -> tuple[str, str]:

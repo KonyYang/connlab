@@ -112,7 +112,7 @@ def test_customer_only_variable_blocks_release_of_checked_pair(lab, monkeypatch,
     assert old.read_bytes() == before
 
 
-def ready_pair(lab, monkeypatch, *, first_step_only=False, customer_note=None):
+def ready_pair(lab, monkeypatch, *, first_step_only=False, customer_note=None, customer_number=False):
     from backend.api import dependencies as deps
     from backend.infrastructure.office.report_authoring.visual_preview import WordReportPreview
     from tests.integration.test_report_authoring_api import docx_bytes
@@ -120,11 +120,11 @@ def ready_pair(lab, monkeypatch, *, first_step_only=False, customer_note=None):
     class Converter:
         def generate_customer_report(self, *, source_path, template_path, output_path, lineage_sha256):
             output_path.write_bytes(source_path.read_bytes())
-            if customer_note or first_step_only:
+            if customer_note or first_step_only or customer_number:
                 from docx import Document
                 customer = Document(output_path)
-                if first_step_only:
-                    # Model the real converter's role-specific DL in the scoped pair.
+                if first_step_only or customer_number:
+                    # Model the real converter's role-specific DL in the reviewed pair.
                     for header in customer.sections[0].header.paragraphs:
                         if header.text.strip() == 'DL-2026-05-001':
                             header.text = 'DL-2026-05-001-CR'

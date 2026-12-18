@@ -39,13 +39,26 @@ def test_explicit_conflict_never_degrades_to_an_unversioned_number(suffix, custo
 
 
 @pytest.mark.parametrize('reference', ['Previous report No.', 'Supersedes', 'Reference:', 'Reference: Report No.',
-                                       'Related report'])
+                                       'Related report', 'Previous revision:', 'Reference to previous report no.'])
 def test_other_report_reference_does_not_hide_a_later_current_conflict(reference):
     copies = pair()
     blocks = copies[0].chapters[0]['blocks']
     blocks.append(dict(header_area='continuation', text=f'{reference} DL-2025-01-123 Rev. D | Report No. {DL}'))
     assert not issues(copies)
     blocks[-1]['text'] += ' Revision B'
+    assert issues(copies) == {'continuation-id'}
+
+
+@pytest.mark.parametrize('suffix', [' | Rev_B', ' / Rev-B', ' | Rev. 2', ' [Rev_B]'])
+def test_separated_continuation_level_must_match_even_before_a_historical_reference(suffix):
+    copies = pair()
+    blocks = copies[0].chapters[0]['blocks']
+    history = '(previous revision: DL-2025-01-123 Rev. D)'
+    blocks.append(dict(header_area='continuation', text=f'Report No. {DL}{suffix} {history}'))
+    assert issues(copies) == {'continuation-id'}
+    blocks[-1]['text'] = f'Report No. {DL} {history}'
+    assert not issues(copies)
+    blocks[-1]['text'] = f'Report No. {DL}{suffix}'
     assert issues(copies) == {'continuation-id'}
 
 
