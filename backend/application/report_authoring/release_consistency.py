@@ -4,6 +4,7 @@ import re
 
 from backend.domain.report_authoring import report_file_revision
 from backend.domain.report_naming import naming_issues
+from backend.domain.report_revision import continuation_conflict, matches_report_number
 from backend.domain.report_equipment import test_period
 from backend.infrastructure.office.report_authoring.revision import is_revision_history_table
 
@@ -58,12 +59,15 @@ def _record_checks(doc, history, interim, strict):
         yield _problem('record-order', 8, 'Check for missing, duplicate or out-of-order revision levels.')
     level, affected, description, revision_date = history[-1]
     marker = _revision_marker(description)
-    if any(_revision_marker(row[2]) in _DRAFT_DESCRIPTIONS and not row[3] for row in history[:-1]):
-        yield _problem('record-history-draft', 8, 'Check the undated draft in the revision history before delivery.')
+    if any(_revision_marker(row[2]) in _DRAFT_DESCRIPTIONS for row in history[:-1]):
+        yield _problem('record-history-draft', 8, 'Check the unreleased draft in the revision history before delivery.')
     initial = level.upper() == 'A' and len(history) == 1
     draft = marker in _DRAFT_DESCRIPTIONS or not marker
-    if (draft and not (initial and interim)) or (not interim and marker == 'original release interim'):
-        yield _problem('record-draft', 8, 'Prepare the current release record before Final delivery. '
+    if not interim and marker == 'original release interim':
+        yield _problem('record-draft', 8, 'The current record is Interim. Check the report scope or prepare '
+                       'the Final revision in Chapter 8.', description)
+    elif draft and not (initial and interim):
+        yield _problem('record-draft', 8, 'Check the unissued record in Chapter 8 before delivery. '
                        'Use Edit initial record for an unissued revision A.', description or '—')
     if not affected:
         yield _problem('record-pages', 8, 'Specify the affected pages in the current revision record.')
@@ -92,19 +96,14 @@ def _identity_checks(doc, registered, level, customer, strict):
     expected = registered + ('-CR' if customer else '')
     number = doc.first('report_number')
     if registered:
-        revision = r'(?:[\s_]+Rev\.?\s*A)?' if level == 'A' else r'[\s_]+Rev\.?\s*' + re.escape(level)
-        if (strict or number) and not re.fullmatch(re.escape(expected) + revision, number, re.I | re.ASCII):
+        if (strict or number) and not matches_report_number(number, expected, level):
             yield _problem('cover-id', 0, 'Match the report number and version to the project and Chapter 8.',
                            number, f'{expected} Rev. {level}')
         for field in doc.headers:
             if field.get('header_area') != 'continuation':
                 continue
             text = _clean(field['text'])
-            text = re.split(r'\b(?:previous|supersedes|reference|related)\b', text, maxsplit=1, flags=re.I)[0]
-            tokens = re.findall(r'\bDL-\d{4}-\d{2}-\d{3,}[A-Z]*(?:-CR)?(?:[\s_]+Rev\.?\s*[A-Z]+)?\b', text, re.I)
-            if re.search(r'\bXX-YY-ZZZ\b', text, re.I) or any(
-                    not re.fullmatch(re.escape(expected) + revision, t, re.I | re.ASCII) for t in tokens) or (
-                    not tokens and re.match(r'^Report\s*(?:no\b|number\b|#)', text, re.I)):
+            if continuation_conflict(text, expected, level):
                 yield _problem('continuation-id', 0, 'Correct the continuation header number and revision.',
                                text, number or expected)
                 break

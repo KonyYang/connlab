@@ -21,6 +21,8 @@
 
 R3-B 处理项目事实与跨章节结论。R3-C 的[设备、标题和发行核对](report_release_consistency.md)沿用完整 Report，在准备首稿、更新设备和审核交付时分别检查当前依据。
 
+R3-C-FIX 的发行检查分别读取内部稿和客户稿。第 8 章有日期仍需核对发行状态，明确未发行的历史行须复核，过去合法的 Interim 和普通修订说明可以保留。Final 不接受当前 Interim。首页、续页、文件名和修订表须对应同一项目及版次。手工版号可供比对，升版写入仍要求受控文件名。第 7 章编号占位符须更正。按当前审核范围和 Matrix 提醒可能缺少的设备类型，只提示一次，不指定实物、不要求签认。验收覆盖[发行接口及模拟交付](../../tests/integration/test_report_release_validation.py)、[版号及历史引用](../../tests/unit/report_authoring/test_release_identity.py)和[设备核实](../../tests/unit/report_authoring/test_equipment_review.py)。
+
 ## 3D-R2-B · 所有入口进入完整 Report（取代 R2 的独立轻量页面）
 
 - [Report 入口](../../frontend/src/pages/ProjectReportWorkspacePage.tsx)识别 `chapter=6`、旧 `worksheet=6` 和完整步骤链接。带步骤参数时必须唯一且齐全。步骤参数只指定初始位置。先核对当前报告、原稿和草稿，安全后才可输入。链接失效时返回 Workspace 重选，不能猜测同名步骤。

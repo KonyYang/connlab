@@ -4,7 +4,9 @@ import re
 
 from backend.application.equipment_report_update_service import normalize_equipment_id, resolve_equipment_rows
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
-from backend.domain.report_equipment import calibration_check, candidate_types, test_period
+from backend.domain.report_equipment import (
+    calibration_check, candidate_types, missing_equipment_id, missing_equipment_types, test_period,
+)
 from backend.infrastructure.office.equipment_report_table import HEADERS
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.application.tools_service import ToolsError
@@ -25,6 +27,16 @@ def _rows(sections):
     if len(tables) != 1:
         return []
     return [[v.strip() for v in r] for r in tables[0][1:] if any(v.strip() for v in r)]
+
+
+def equipment_advisory(sections, steps) -> str:
+    """One optional reminder for the selected report scope, independent of release blockers."""
+    rows = _rows(sections)
+    if not rows or any(len(row) != 5 or not row[0] for row in rows):
+        return ""
+    tests = tuple(step["test_item"] for step in steps if step.get("test_item"))
+    missing = missing_equipment_types(tests, tuple(row[0] for row in rows))
+    return f"Check Chapter 7 for possible omissions ({', '.join(missing)}). Verify actual use." if missing else ""
 
 
 def release_issues(sections):
@@ -48,6 +60,9 @@ def release_issues(sections):
             issue(index, f"Complete equipment row {index} in Chapter 7.", " · ".join(row))
             continue
         _, _, identifier, last, due = row
+        if missing_equipment_id(identifier):
+            issue(index, f"Enter the actual equipment ID in Chapter 7, row {index}.", identifier)
+            continue
         key = normalize_equipment_id(identifier) or identifier.upper()
         if key in seen:
             issue(index, f"Check duplicate equipment ID {key} in Chapter 7.")

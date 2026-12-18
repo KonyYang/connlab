@@ -2,11 +2,21 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 import re
+from unicodedata import normalize
 
 
 _DATE = r"(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[- /]\w{1,3}[- /]\d{4})"
 _PERIOD = re.compile(rf"({_DATE})(?:(?:\s*(?:to|[-~–—～])\s*|\n)({_DATE}))?", re.I)
 _NOT_APPLICABLE = {"na", "n/a", "not applicable"}
+
+
+def missing_equipment_id(value: str) -> bool:
+    """Reject whole-field placeholders, not arbitrary legacy or third-party IDs."""
+    text = " ".join(normalize("NFKC", value).casefold().split()).strip("[]()【】 .")
+    return (not text or text in _NOT_APPLICABLE or text in {
+        "unassigned", "not assigned", "not yet assigned", "to be assigned", "to be confirmed",
+        "to be determined", "unknown", "pending", "none", "未分配", "待分配", "待定", "待确认", "未指定",
+    } or bool(re.fullmatch(r"[-‐‑–—−_/ .]+|t[ .-]*b[ .-]*[cd]|n */ *a", text)))
 
 
 def _day(value: str) -> date | None:
@@ -76,3 +86,28 @@ _EQUIPMENT_TYPES = (
 def candidate_types(tests: tuple[str, ...]) -> dict[str, str]:
     return {label: equipment for test, label, equipment in _EQUIPMENT_TYPES
             if any(re.search(test, item, re.I) for item in tests)}
+
+
+# Historic Word descriptions can differ from the labels in the calibration register.
+# These aliases can suppress a reminder but must never auto-select a catalog entry.
+_REPORT_ALIASES = {
+    "Thermal shock chamber": r"thermal[ -]shock.*tester|(?:冷热|温度|高低温)冲击(?:试验)?箱",
+    "Force gauge": r"\bforce tester\b|\bmaterial[s]? testing machine\b|万能试验机",
+    "Humidity chamber": r"\bclimatic (?:test )?chamber\b|温湿度试验箱",
+    "Temperature cycling chamber": r"\bclimatic (?:test )?chamber\b|温度循环试验箱",
+}
+
+
+def missing_equipment_types(tests: tuple[str, ...], items: tuple[str, ...]) -> list[str]:
+    """Only a directly named test supports a possible missing-equipment reminder."""
+    names = [" ".join(item.split()) for item in items]
+    tests = tuple(re.sub(r"^(?:initial|final) | test(?:ing)?$", "", " ".join(item.casefold().split()))
+                  for item in tests)
+    missing = []
+    for test, label, pattern in _EQUIPMENT_TYPES:
+        if not any(re.fullmatch(test, item, re.I) for item in tests):
+            continue
+        alias = _REPORT_ALIASES.get(label)
+        if not any(re.search(pattern, name, re.I) or (alias and re.search(alias, name, re.I)) for name in names):
+            missing.append(label)
+    return missing

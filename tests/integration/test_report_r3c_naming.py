@@ -78,3 +78,45 @@ def test_oversized_suggestion_stays_editable_and_cannot_publish_a_shortened_name
     path.write_bytes(b'Another file')
     assert action(client, state, 'create').status_code == 409
     assert path.read_bytes() == b'Another file'
+
+
+def test_human_revision_a_cover_allows_protected_successor_without_rebinding_previous_files(lab):
+    from tests.integration.test_report_revision import LIVE, _project_revision, _selection, _revision
+
+    client = lab['client']
+    path, customer, _ = _project_revision(lab)
+    word = Document(path)
+    number = 'DL-2026-05-001 Revision A'
+    word.sections[0].first_page_header.tables[0].cell(1, 0).text = number
+    word.sections[0].header.paragraphs[0].text = 'Report No. ' + number
+    word.save(path)
+    original = path.read_bytes()
+    state = sync(client)
+    items = ok(client.get(BASE + '/delivery'))['consistency']['items']
+    assert not any(item['id'] in ('cover-id', 'continuation-id') for item in items)
+    preview = ok(client.post(LIVE + '/revision/preview', json=_selection(state)))
+    state = ok(client.post(LIVE + '/revision/create', json=_revision(state, preview)))
+    revised = Document(path.with_name(state['live']['file_name']))
+    section = revised.sections[0]
+    assert section.first_page_header.tables[0].cell(1, 0).text == 'DL-2026-05-001 Rev. B'
+    assert section.header.paragraphs[0].text == 'Report No. DL-2026-05-001 Rev. B'
+    assert path.read_bytes() == original and customer.read_bytes() == b'previous customer file'
+
+
+def test_successor_rejects_conflicting_unlinked_number_alongside_current_header(lab):
+    from tests.integration.test_report_revision import LIVE, _project_revision, _selection
+
+    client = lab['client']
+    path, _, _ = _project_revision(lab)
+    word = Document(path)
+    word.sections[0].header.add_paragraph('DL-2026-05-001_Rev_B | Page 2')
+    word.save(path)
+    original = path.read_bytes()
+    state = sync(client)
+    delivery = ok(client.get(BASE + '/delivery'))
+    assert not delivery['can_save']
+    assert any(item['id'] == 'continuation-id' and item['blocking'] for item in delivery['consistency']['items'])
+    preview = client.post(LIVE + '/revision/preview', json=_selection(state))
+    assert preview.status_code == 422 and 'continuation' in preview.text
+    assert path.read_bytes() == original
+    assert not path.with_name(path.name.replace('_Rev_A.', '_Rev_B.')).exists()

@@ -103,3 +103,70 @@ def test_device_keeps_its_manual_runs_when_row_position_changes(action):
     assert tuple(tuple(c.text for c in row.cells) for row in saved.rows[1:]) == values
     maker = saved.cell(values.index(chamber) + 1, 1)
     assert [(r.text, r.bold) for r in maker.paragraphs[0].runs] == [(CHAMBER[1], None), (" · verified", True)]
+
+
+@pytest.mark.parametrize("identifier", [
+    "TBD", "[t.b.d.]", " ＴＢＤ ", "—", "--", "/", "unassigned", "Not assigned", "[To be assigned]",
+    "To be confirmed", "N/A", "未分配", "待确认",
+])
+def test_missing_id_blocks_delivery_even_if_calibration_is_valid(identifier):
+    from backend.application.report_authoring.equipment_review import release_issues
+
+    unresolved = [*CHAMBER[:2], identifier, *CHAMBER[3:]]
+    issue, = release_issues(sections([MICROSCOPE, unresolved]))
+    assert issue["blocking"] and issue["chapter"] == 7 and issue["id"] == "equipment-2"
+    assert "ID" in issue["label"] and identifier.strip() in issue["current"]
+
+
+@pytest.mark.parametrize("identifier", ["LAB-TBD-013", "NA-0816", "Loan unit 7", "Q-0190", "dg-q-0190"])
+def test_legacy_and_manual_ids_with_valid_dates_are_preserved(identifier):
+    from backend.application.report_authoring.equipment_review import release_issues
+
+    manual = [*CHAMBER[:2], identifier, *CHAMBER[3:]]
+    assert not release_issues(sections([MICROSCOPE, manual]))
+
+
+def test_missing_equipment_id_is_not_a_calibration_exemption():
+    from backend.application.report_authoring.equipment_review import release_issues
+
+    manual = ["Fixture", "In-house", "LAB-31", "Not applicable", "N/A"]
+    assert not release_issues(sections([manual]))
+    issue, = release_issues(sections([[*manual[:2], "N/A", *manual[3:]]]))
+    assert issue["blocking"] and "ID" in issue["label"]
+
+
+def test_003_equipment_advisory_is_one_project_hint_without_inventing_use():
+    from backend.application.report_authoring.equipment_review import equipment_advisory, release_issues
+
+    steps = [{"test_item": name} for name in ("Visual Examination", "Thermal Shock",
+                                               "Visual Examination", "Thermal Shock")]
+    only_microscope = sections([MICROSCOPE])
+    hint = equipment_advisory(only_microscope, steps)
+    assert hint.count("Thermal shock chamber") == 1 and "Microscope" not in hint and "DG-" not in hint
+    assert only_microscope == sections([MICROSCOPE]) and not release_issues(only_microscope)
+    assert "Microscope" in equipment_advisory(sections([CHAMBER]), steps)
+    assert not equipment_advisory(sections([MICROSCOPE, CHAMBER]), steps)
+    assert not equipment_advisory(only_microscope, steps[:1])
+    assert not equipment_advisory(sections([]), steps)
+    assert not equipment_advisory([], steps)
+
+
+@pytest.mark.parametrize("name", ["Thermal Shock Test Chamber", "Thermal-shock chamber",
+                                  "Thermal\nshock chamber", "冷热冲击试验箱"])
+def test_equipment_advisory_respects_manual_names_and_other_instruments(name):
+    from backend.application.report_authoring.equipment_review import equipment_advisory
+
+    other = [name, "Other", "DG-Q-0255", *CHAMBER[3:]]
+    assert not equipment_advisory(sections([other]), [{"test_item": "Thermal Shock"}])
+
+
+def test_equipment_advisory_only_suggests_direct_applicable_tests():
+    from backend.application.report_authoring.equipment_review import equipment_advisory
+
+    steps = [{"test_item": name} for name in ("LLCR after Thermal Shock", "No Thermal Shock",
+                                               "Thermal Shock (not applicable)", "Unknown")]
+    assert not equipment_advisory(sections([MICROSCOPE]), steps)
+    assert not equipment_advisory(sections([MICROSCOPE]), [])
+    assert "Thermal shock chamber" in equipment_advisory(sections([MICROSCOPE]), [{"test_item": "冷热冲击"}])
+    tester = ["Universal force tester", *CHAMBER[1:]]
+    assert not equipment_advisory(sections([tester]), [{"test_item": "Retention Force"}])

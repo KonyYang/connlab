@@ -18,7 +18,7 @@ from backend.infrastructure.office.report_authoring.word_headers import WordHead
 
 
 _PREVIEW_KIND = 'connlab.interim-preview.v2'
-_CACHE_KIND = 'connlab.interim-sources.v3'
+_CACHE_KIND = 'connlab.interim-sources.v4'
 _ROLES = ('internal', 'customer')
 
 
