@@ -244,7 +244,6 @@ function LtrWorkbookSyncPanel({
               <span>{preview.target_sheet} · Row {preview.target_row}</span>
             )}
           </div>
-          <p className="runtime-console-ltr-sync-path">{preview.workbook_path ?? "-"}</p>
           {preview.blockers.length > 0 ? (
             <ul className="runtime-console-ltr-sync-list is-blocked">
               {preview.blockers.map((blocker) => (
@@ -273,7 +272,9 @@ function LtrWorkbookSyncPanel({
                         onClick={onOpenWorkbook}
                         disabled={!canOpenWorkbook || commitLoading}
                         busy={openLoading}
-                        title="Open the LTR workbook read-only and select this DL row."
+                        title={preview.workbook_path
+                          ? `Open the LTR workbook read-only and select this DL row.\n${preview.workbook_path}`
+                          : "LTR workbook path is unavailable."}
                       >
                         {openLoading ? "Opening read-only..." : "LTR workbook"}
                       </ActionButton>
