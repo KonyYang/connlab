@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
-    "tier": "micro",
-    "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
-    "summary": "Use a yuan symbol for the Workspace Fee button",
+    "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
+    "tier": "high_risk",
+    "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
+    "summary": "3D-R3-B 项目事实、Purpose、Conclusions 及跨章节一致性",
     "disposition": "completed",
-    "decision_ref": "User accepted the Fee yuan icon and requested closure and remote synchronization on 2026-12-18",
-    "closed_at": "2026-12-17T23:37:43.014510Z"
+    "decision_ref": "User accepted 3D-R3-B and approved local close and R2-B only",
+    "closed_at": "2026-12-18T00:41:02.699817Z"
   },
   "retained_history": [
     {
@@ -1551,144 +1551,63 @@
       "disposition": "completed",
       "decision_ref": "User accepted the final Backup Closed and Encrypt Files revision and requested closure and remote synchronization on 2026-12-18",
       "closed_at": "2026-12-17T23:29:33.304809Z"
+    },
+    {
+      "task_id": "TASK_WORKSPACE_FEE_YUAN_ICON_20261218",
+      "tier": "micro",
+      "subject": "bdd2592b03851545b926c01f89575b1385761e1f",
+      "summary": "Use a yuan symbol for the Workspace Fee button",
+      "disposition": "completed",
+      "decision_ref": "User accepted the Fee yuan icon and requested closure and remote synchronization on 2026-12-18",
+      "closed_at": "2026-12-17T23:37:43.014510Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
+    "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3b-261218\\connlab",
-      "branch": "codex/ui3dr3b-261218",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr2b-261218\\connlab",
+      "branch": "codex/ui3dr2b-261218",
       "resources": [],
-      "integrated_head": "b86134eebfa5949b5e193d377a0bbd938af973cd",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
-        "summary": "3D-R3-B 项目事实、Purpose、Conclusions 及跨章节一致性",
+        "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
+        "summary": "3D-R2-B 删除轻量报告页面，统一完整 Report 入口及编辑流程",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "Use current project facts for Purpose, sample wording and chapter consistency. Require reliable adopted results and Word readback for successful Conclusions and release. Preserve history, formatting, sign-offs, navigation and partial drafts. Isolated QA only. No R3-C or follow-on features.",
+        "scope": "Remove the alternate worksheet shell. Route Workspace, Chapter 6 and historical links through the existing full Report lifecycle and UI. Preserve precise targets, drafts, Word protection, evidence, delivery and return behavior. Measure and improve shared loading; update superseded planning and tests. No redesign or other stages.",
         "scope_paths": [
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/test_report_document_gateway.py",
-          "backend/application/report_authoring",
-          "backend/api/routes_report_authoring.py",
-          "backend/api/dependencies.py",
-          "backend/api/routes_worksheet_drafts.py",
-          "backend/infrastructure/files/report_authoring_assets.py",
-          "backend/interfaces",
-          "tests/unit/report_authoring",
-          "tests/unit/test_report_matrix_sync.py",
-          "tests/unit/test_test_report_document_gateway.py",
-          "tests/integration",
-          "tests/office",
-          "frontend/src/api",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
           "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/api",
           "frontend/src/styles",
+          "backend/api/routes_worksheet_drafts.py",
+          "backend/api/routes_report_authoring.py",
+          "backend/application/report_authoring",
+          "tests/integration",
+          "tests/unit/report_authoring",
           "docs/operational/ui3c_results_worksheet.md",
-          "backend/domain/report_authoring.py",
-          "backend/domain/report_result_semantics.py",
+          "frontend/src/pages",
+          "frontend/src/App.navigation.test.tsx",
           "backend/application/report_workspace_service.py",
-          "backend/application/test_report_draft_service.py",
-          "backend/application/project_customer_report_job_service.py",
-          "backend/application/customer_report_source_resolver.py",
-          "backend/application/current_report_update_service.py",
-          "backend/application/internal_report_generation_service.py",
-          "backend/infrastructure/office/report_purpose.py",
-          "backend/infrastructure/files/report_wording.py",
-          "backend/api/report_authoring_schemas.py",
-          "backend/api/routes_report_wording.py",
           "backend/api/routes_report_workspace.py",
-          "backend/api/routes_report_delivery_history.py",
-          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
-          "frontend/src/pages/ProjectReportWorkspacePage.test.tsx",
-          "tests/unit/test_test_report_draft_service.py",
-          "tests/unit/test_report_workspace_service.py"
+          "backend/infrastructure/office/report_authoring",
+          "tests/unit/test_report_workspace_service.py",
+          "docs/operational/ui3a_step_semantics.md",
+          "docs/FRONTEND_GUIDE.md",
+          "docs/PROJECT_CONTEXT.md",
+          "PRODUCT.md"
         ],
         "risk_reasons": [
-          "Authoritative Word writes, cross-chapter facts, evidence, draft safety and review or delivery decisions"
+          "Report entry lifetime, concurrent draft safety, external Word synchronization and professional evidence protection"
         ],
-        "activation_head": "153ba9ed1eefb26a92acac854e13dc8e6bcb3d18",
-        "started_at": "2026-12-17T22:56:26.884010Z",
-        "updated_at": "2026-12-18T00:18:42.386405Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User review R3-B 2026-12-18: success and compliance claims, named scope and release evidence. R2-B analysis only.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
-          "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
-          "summary": "R3-B Revise: bind success or compliance in manual English conclusions to the actual named test, group and step in the adopted scope. Preserve partial drafts, historical content and signed evidence. Record R2-B boundaries only.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/conclusion_basis.py",
-            "backend/application/report_authoring/conclusion_claims.py",
-            "backend/application/report_authoring/conclusion_consistency.py",
-            "backend/application/report_authoring/wording.py",
-            "backend/application/report_authoring/wording_scope.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "tests/integration/test_report_conclusion_consistency.py",
-            "tests/unit/report_authoring/test_conclusion_consistency.py"
-          ],
-          "validation": [
-            {
-              "check": "Reproduction",
-              "status": "passed",
-              "result": "Initial 43 failed, 36 passed. Five reported 003 sentences and unwritten control escaped all four checks in isolated reports. On final 5608dac9 all six preserve text, surface conflicts and reject customer generation with 409 before template lookup."
-            },
-            {
-              "check": "QA",
-              "status": "passed",
-              "result": "701 initial, 695 passed and all six hard link WinError 5 cases passed outside sandbox with a same-length dedicated path. Final focused 217 passed after result-noun fix. Starlette deprecation warning only."
-            },
-            {
-              "check": "Chrome and Office",
-              "status": "passed",
-              "result": "383ae065: isolated Chrome Chapter 2 to Step 2 Result, 8 to 9 records, 3/3 written after reopening. Real customer generation via local Word and E-4515, 200, verified six cells. Final 5608dac9 customer download and review verified same SHA. 43/43 internal Arial 11. No release."
-            },
-            {
-              "check": "Delivery",
-              "status": "passed",
-              "result": "Different isolated project, revoked thermal signature after customer output. Delivery preview flagged conflict, old save refused 409, both copies unchanged. External Fail preserved. R2-B differing shells documented; not implemented."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent rbrplan verified both faults on unchanged 003 coverage. Chapter authoring, customer revalidation, Document Review and release use one conflict check."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Tests first. Shared affirmative and negative predicate handling, explicit subject/object, group and step intersection, parenthesized suffixes, result nouns and conjunctions. No DB, Word writer or user interface change."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent rbrreview found and retested mixed clauses, group and step identity, named objects and denials. 105 checks passed on 383ae065. 59 checks passed on the last two-line correction 5608dac9."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent rbrqa checked 701 impacted cases on 383ae065. 695 passed initially. All six Windows hard link failures passed with sufficient permission. Identified result noun edge cases. Final affected 217 tests and 174 in-memory comparisons passed on 5608dac9."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent rbrint checked clean worktrees, scope, ancestors and evidence. Primary sole writer to merge locally. No publication."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
-            "primary_before": "ddfb3295c32076988925d64045ad75b57bed9b4b",
-            "integrated_head": "b86134eebfa5949b5e193d377a0bbd938af973cd",
-            "recovered": false
-          }
-        }
+        "activation_head": "d2b701c30bbc08375db6a7541e7adc36e7a04df1",
+        "started_at": "2026-12-18T00:41:03.119926Z",
+        "updated_at": "2026-12-18T00:41:03.119926Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
