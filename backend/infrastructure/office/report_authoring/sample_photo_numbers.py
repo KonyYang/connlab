@@ -87,17 +87,38 @@ class Numbering:
 
 _STANDARD = r'(?:EIA|IEC|ISO|ASTM|DIN|SAE(?:/USCAR)?|JIS|MIL|IEEE|UL|GB/T|EN|ANSI|USCAR|GS|DL)[\s/-]*\d'
 _EXTERNAL_AFTER = re.compile(
-    r'\s+(?:of|from|in|per)\s+(?:the\s+)?(?:' + _STANDARD
+    r'(?:\s*[（(]\s*(?:(?:see|per)\s+)?|\s+(?:of|from|in|per)\s+)(?:the\s+)?(?:' + _STANDARD
     + r'|(?:customer\s+)?(?:specification|standard|drawing)\b)', re.I)
 _EXTERNAL_BEFORE = re.compile(
     _STANDARD + r'(?:[\w ./–§-]*[,，:]\s*|[\w/–.-]*(?:\s+Rev\.?\s*[\w.]+)?\s+)$', re.I)
-_COMPLEX = re.compile(
-    r'^(?:[a-z]|\s*\([a-z0-9]\)|\s*(?:[,，、;；/](?:\s*(?:&|and|or))?|[和及或~～–—&至+-]|and|or|to)\s*\d+|\.\d+)', re.I)
+_NEXT_NUMBER = re.compile(
+    r'\s*(?:(?P<span>[~～–—至-]|to)|[,，、;；/](?:\s*(?:&|and|or))?|[和及或&+]|and|or)\s*(?P<number>\d+)', re.I)
+_COMPLEX = re.compile(r'^(?:[a-z]|\s*\([a-z0-9]\)|\.\d+|' + _NEXT_NUMBER.pattern + r')', re.I)
 
 
 def external_reference(match):
     return (_EXTERNAL_AFTER.match(match.string[match.end():])
             or _EXTERNAL_BEFORE.search(match.string[:match.start()]))
+
+
+def has_changed_reference(text: str, remap: dict[str, int | None]) -> bool:
+    """Check references in unsaved text without inferring a new image from its position."""
+    if not text or not remap:
+        return False
+    for match in _REFERENCE.finditer(text):
+        if external_reference(match):
+            continue
+        previous, pos = int(match['first']), match.end('first')
+        if str(previous) in remap:
+            return True
+        while item := _NEXT_NUMBER.match(text, pos):
+            number = int(item['number'])
+            if str(number) in remap:
+                return True
+            if item['span'] and any(min(previous, number) < int(n) < max(previous, number) for n in remap):
+                return True
+            previous, pos = number, item.end()
+    return False
 
 
 def _reference(match, numbering):
@@ -201,10 +222,14 @@ def _rewrite(p, numbering, *, sample=False, edited=False):
     value = accepted_text(p)
     lead = _LEAD.search(value)
     if edited:
-        # User-edited prose already refers to the new layout. Only expand the
-        # stock lead if the author kept the original reference in this save.
-        if not lead or (lead['first'] and (int(lead['first']) != numbering.start or
-                int(lead['last'] or lead['first']) != numbering.start + numbering.old - 1)):
+        # Only the original stock lead has known scope. A custom reference
+        # could still name an old picture or intentionally use its new number.
+        stock = lead and (not lead['first'] or (int(lead['first']) == numbering.start and
+                           int(lead['last'] or lead['first']) == numbering.start + numbering.old - 1))
+        custom = value[:lead.start()] + ' ' + value[lead.end():] if stock else value
+        if has_changed_reference(custom, numbering.changes()):
+            raise ValueError('Save the sample text and photo changes separately, then check the figure reference.')
+        if not stock:
             return False
     if not lead:
         return _mixed_reference(p, numbering)

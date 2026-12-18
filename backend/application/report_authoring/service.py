@@ -1029,6 +1029,9 @@ class ReportAuthoringService:
             selected_slots = {item['slot_id'] for item in evidence['assignments']}
             slots = self.photos.inspect(result.file_path)
             evidence['applied_photo_slots'] = [slot for slot in slots if slot['slot_id'] in selected_slots]
+            if 'result_group' in evidence:
+                from .group_photos import check_media
+                check_media(slots, evidence['result_group']['slot_ids'], selected_slots)
             if len(evidence['applied_photo_slots']) != len(evidence['assignments']):
                 raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
         # Selecting equipment or a new LLCR authority is durable even if its

@@ -67,6 +67,15 @@ def _protected_row(node, images, targets):
                   '|.//w:pageBreakBefore|.//w:br[@w:type]|.//*[local-name()="AlternateContent"]',
                   namespaces=NS):
         return True
+    # Reflow moves the drawing, not arbitrary neighbouring run contents.
+    # Preserve symbols, footnotes, tracked moves and unknown Word extensions.
+    if node.xpath('descendant-or-self::w:p/*[not(self::w:pPr or self::w:r or self::w:proofErr)]'
+                  '|.//w:r/*[not(self::w:rPr or self::w:t or self::w:drawing or self::w:lastRenderedPageBreak)]'
+                  '|.//w:tc/*[not(self::w:tcPr or self::w:p)]'
+                  '|.//w:tr/*[not(self::w:trPr or self::w:tc or self::w:tblPrEx)]'
+                  '|.//w:pPrChange|.//w:rPrChange|.//w:tcPrChange|.//w:trPrChange|.//w:tblPrChange',
+                  namespaces=NS):
+        return True
     if len(node.xpath('.//w:drawing', namespaces=NS)) != len(images):
         return True
     # Legacy ConnLab labels are bookmarked text below an individual image. Keep

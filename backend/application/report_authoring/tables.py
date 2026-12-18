@@ -68,4 +68,6 @@ def save_tables(service, project_id, output_id, request):
         return changed
 
     validate()
-    return service._updated_copy(state, context, output, 'chapter_update', revision, generate, validate, evidence)
+    from .figure_receipts import guard_drafts
+    return service._updated_copy(state, context, output, 'chapter_update', revision, generate, validate, evidence,
+                                 before_commit=lambda: guard_drafts(service, state, context, evidence))

@@ -535,13 +535,16 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                                    sample_photos=images, photo_result=result)
             if group:
                 verify_group(writer, target, group, images, result)
+                evidence['result_group']['slot_ids'] = result['slot_ids']
             record_sample_photos(evidence, assignments, result, group=bool(group))
             from .figure_receipts import record_references
             record_references(service, state, context, source, target, result, evidence)
             retain_and_check()
             return changed
 
-        return service._updated_copy(state, context, output, 'chapter_update', rev, generate, revalidate, evidence)
+        from .figure_receipts import guard_drafts
+        return service._updated_copy(state, context, output, 'chapter_update', rev, generate, revalidate, evidence,
+                                     before_commit=lambda: guard_drafts(service, state, context, evidence))
 
     if edits:
         revalidate()

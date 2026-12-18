@@ -180,3 +180,45 @@ def test_same_save_method_illustration_and_test_description_use_final_figure_num
     }
     write_tables(source, target, changes, {})
     assert [c.text for c in Document(target).tables[0].rows[0].cells] == ['See Fig. 4', 'Updated text']
+
+
+def test_sample_insertion_only_changes_local_reference_beside_parenthesized_standard(tmp_path):
+    source, target = tmp_path/'source.docx', tmp_path/'target.docx'
+    _report(source, reference='Refer to Fig. 3 (IEC 60512-1) and Figure 3.')
+    evidence = _sample_change(source, target)
+    after = 'Discoloration.\nRefer to Fig. 3 (IEC 60512-1) and Figure 4.'
+    assert Document(target).tables[-1].cell(1, 4).text == after
+    assert evidence['figure_result_changes'][0]['after'] == after
+
+
+def test_edited_sample_prose_with_moving_reference_requires_separate_saves(tmp_path):
+    source, initial, target = (tmp_path/f'{n}.docx' for n in range(3))
+    _report(source)
+    _sample_change(source, initial)
+    doc = Document(initial)
+    lead = next(p for p in doc.paragraphs if p.text.startswith(LEAD))
+    lead.text = 'Contacts are shown in Figure 1.'
+    doc.save(initial)
+    office = WordChapters()
+    chapter = next(c for c in office.inspect(initial) if c['number'] == 3)
+    photos = dict(groups=chapter['photo_plan']['groups'][::-1])
+    edit = dict(id=chapter['blocks'][0]['id'], text='Plated contacts are shown in Figure 1.')
+    with pytest.raises(ValueError, match='separately'):
+        office.apply(initial, tmp_path/'refused.docx', chapter['id'], [edit], sample_photos=photos)
+    edit['text'] = 'Compare Figure 1 (IEC 60512-1) with Figure 5.'
+    office.apply(initial, target, chapter['id'], [edit], sample_photos=photos)
+    assert edit['text'] in [p.text for p in Document(target).paragraphs]
+
+
+def test_draft_reference_check_uses_old_numbers_and_skips_external_standards():
+    from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
+
+    changes = {'2': 3, '4': None}
+    assert has_changed_reference('See Fig.2.', changes)
+    assert has_changed_reference('Removed photo in Figures 1&4.', changes)
+    assert has_changed_reference('Figures 1~3', changes)
+    assert has_changed_reference('Figures 1, 3 and 4', changes)
+    assert not has_changed_reference('Figures 1&3', changes)
+    assert not has_changed_reference('Fig. 2 (IEC 60512-1) and Figure 3.', changes)
+    assert not has_changed_reference('See Figure 4 of EIA-364 and Figure 2 (SAE/USCAR-2 Rev.7).', changes)
+    assert not has_changed_reference('No damage, 2 samples.', changes)

@@ -1,14 +1,36 @@
 """Keep verified Word cell receipts aligned without altering signed observations."""
 
 from backend.domain.report_authoring import ReportAuthoringConflict
-from .worksheet_adoption import _cells, _index, receipts
+from .delivery_scope import step_key
+from .worksheet_adoption import _cells, _index, _signature, receipts
 from .worksheet_drafts import _digest, _label
+
+
+def guard_drafts(service, state, context, evidence):
+    """A reference not yet present in Word cannot follow a Word-only renumbering."""
+    from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
+
+    moves = evidence.get('figure_remap')
+    if not moves or not getattr(service, 'worksheet', None):
+        return
+    matrix = context['matrix_id']
+    published = receipts(state)
+    for row in service.worksheet().store.rows(state.project_id, matrix):
+        record = published.get(step_key(row))
+        if record and record['matrix_id'] == matrix and record['signature'] == _signature(row):
+            continue
+        if any(has_changed_reference(value, moves) for value in _cells(row)):
+            group = next((s['group_label'] for s in context['steps'] if s['group_id'] == row['group_id']), '')
+            raise ReportAuthoringConflict(
+                f"Group {group} Step {row['step_token']} has an unpublished figure reference. "
+                "Save the reviewed result to Word or edit the reference before moving photos.")
 
 
 def record_references(service, state, context, source, target, result, evidence):
     if not result.get('figure_remap'):
         return
     evidence['figure_remap'] = result['figure_remap']
+    guard_drafts(service, state, context, evidence)
     changes = result.get('figure_result_changes')
     if not changes:
         return

@@ -112,6 +112,24 @@ def test_one_group_can_move_replace_rotate_and_remove_photos_without_reimport(tm
         assert not any(name.startswith('word/media/sample-') for name in archive.namelist())
 
 
+@pytest.mark.parametrize('tag', ['sym', 'footnoteReference', 'endnoteReference', 'instrText', 'moveFrom'])
+def test_manual_run_inside_a_managed_gallery_is_never_silently_discarded(tmp_path, tag):
+    from docx.oxml import OxmlElement
+    source, edited, appended = (tmp_path / name for name in ('source.docx', 'edited.docx', 'added.docx'))
+    _base(source, '1')
+    _write(source, edited, '1', [_group(['red'])])
+    manual = Document(edited)
+    manual.tables[-1].cell(0, 0).paragraphs[0].add_run()._r.append(OxmlElement('w:' + tag))
+    manual.save(edited)
+    group, = _chapter(edited)['result_photos'][0]['photo_plan']['groups']
+    assert group['locked']
+    for plan in ([], [dict(group, photos=[dict(group['photos'][0], rotation_degrees=90)])]):
+        with pytest.raises(ValueError, match='Word'):
+            _write(edited, tmp_path / 'unsafe.docx', '1', plan)
+    _write(edited, appended, '1', [group, _group(['blue'])])
+    assert len(Document(appended)._element.xpath('//w:' + tag)) == 1
+
+
 def test_manual_photo_tables_are_visible_and_protected(tmp_path):
     source = tmp_path / 'manual.docx'
     doc = Document()

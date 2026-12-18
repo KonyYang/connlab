@@ -191,8 +191,17 @@ def replace_groups(owner, ident, groups, edited):
         else:
             if results and index and old is None and _blank(marker.getnext()):
                 # E-3707 provides blank body paragraphs for successive sets of photos.
-                marker.getnext().addnext(marker)
+                space = marker.getnext()
+                spacing = space.find('w:pPr/w:spacing', NS)
+                if (spacing is not None and spacing.get(W+'lineRule') == 'auto'
+                        and spacing.get(W+'line') == '360' and len(space[0]) == 1):
+                    # Leave room for a second gallery without squeezing pictures
+                    # or disturbing page breaks and authored paragraph styles.
+                    spacing.attrib.update({W+'line': '120', W+'lineRule': 'exact'})
+                space.addnext(marker)
             title = _new_title(marker, old, caption)
+            if results and old is None:
+                title.find('w:pPr/w:spacing', NS).attrib.update({W+'before': '0', W+'after': '0'})
             result.extend(_render_rows(owner, group, title, shape_ids, sizes, results=results))
         first += len(group['photos'])
         old_first += old.count if old is not None else 0

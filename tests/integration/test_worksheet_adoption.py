@@ -200,6 +200,44 @@ def test_professional_basis_follows_only_unchanged_rows(electrical, lab):
     assert [r['status'] for r in review(electrical)['rows']] == ['review', 'confirmed']
     assert [r['status'] for r in ok(electrical.get(RECOVER))['measurements']] == ['review', 'confirmed']
 
+def test_external_edit_does_not_allow_reinserting_the_same_word_picture(lab):
+    from tests.integration.test_report_group_photos import FILES, chapter, write
+
+    client = lab['client']
+    path = original(lab)
+    pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
+    ok(write(client, ok(client.get(BASE)), pair, FILES[:2]))
+    doc = Document(path)
+    doc.add_paragraph('Manual note')
+    doc.save(path)
+    sync(client)
+    state = ok(client.get(BASE))
+    groups = chapter(client, state)['result_photos'][0]['photo_plan']['groups']
+    before = path.read_bytes()
+    attempt = groups + [dict(caption="New", photos=[dict(file_index=0)])]
+    response = write(client, state, attempt, FILES[:1])
+    assert response.status_code == 422 and 'already' in response.text
+    assert path.read_bytes() == before and ok(client.get(BASE)) == state
+
+
+def test_unpublished_figure_reference_cannot_silently_switch_photographs(lab):
+    from tests.integration.test_report_group_photos import FILES, chapter, write
+
+    client = lab['client']
+    ok(client.post(CONFIRM, json=confirm(result='No damage. See Figure 1.')))
+    path = original(lab)
+    state = ok(client.get(BASE))
+    pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
+    updated = ok(write(client, state, pair, FILES[:2]))
+    groups = chapter(client, updated)['result_photos'][0]['photo_plan']['groups']
+    groups[0]['photos'].reverse()
+    before = path.read_bytes()
+    blocked = write(client, updated, groups)
+    assert blocked.status_code == 409 and 'reference' in blocked.text.lower()
+    assert path.read_bytes() == before
+    assert ok(adopt(client, command(client)))['saved'] == 1
+
+
 def test_renumbering_follows_photo_identity_without_resigning(lab):
     from tests.integration.test_report_group_photos import FILES, chapter, write
 
@@ -227,6 +265,19 @@ def test_renumbering_follows_photo_identity_without_resigning(lab):
     groups = chapter(client, updated)['result_photos'][0]['photo_plan']['groups']
     groups[0]['photos'].pop()
     assert write(client, updated, groups).status_code in (409, 422)
+    assert path.read_bytes() == before
+    drafts = ok(client.get(RECOVER))
+    withdrawal = edit(1, basis=row['basis'], base_result=row['base_result'], base_comment='Pass',
+                      result=signed['result'])
+    cmd = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
+               review_token=drafts['review_token'], rows=[withdrawal])
+    ok(client.post(PLAN + '/batch', json=cmd))
+    pending, = ok(client.get(RECOVER))['rows']
+    assert pending['word_state'] == 'outdated' and pending['result'] == 'No damage. See Figure 2.'
+    signed_again = ok(client.post(CONFIRM, json=confirm(2, result=pending['result'], basis=row['basis'],
+                                                    base_result=row['base_result'], base_comment='Pass')))
+    assert signed_again['result'] == pending['result']
+    assert ok(adopt(client, command(client)))['saved'] == 1
     assert path.read_bytes() == before
 
 

@@ -116,6 +116,15 @@ def prepare_group(service, state, context, output, target, plan, files):
     return state, images, assignments, check
 
 
+def check_media(slots, group_slots, selected):
+    # After an external edit the old source-to-slot map is untrusted. Compare
+    # the actual embedded media, without rejecting historical duplicates.
+    counts = Counter(s['media_sha256'] for s in slots if s['slot_id'] in group_slots)
+    for slot in slots:
+        if slot['slot_id'] in selected and counts[slot['media_sha256']] > 1:
+            raise ValueError('This image is already in this Group. Check the existing Word photos.')
+
+
 def verify_group(writer, path, target, images, result):
     """Verify placement and order before installing a newly produced document."""
     sections = [c for c in writer.inspect(path) if c['number'] == 6]
