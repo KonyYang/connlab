@@ -92,8 +92,8 @@ _EXTERNAL_AFTER = re.compile(
 # Do not consume a local figure in the next sentence or a later clause.
 # Periods inside an identifier, revision or clause are not sentence endings.
 _EXTERNAL_BEFORE = re.compile(
-    _STANDARD + r'[\w/–-]*(?:\.[\w/–-]+)*'
-    r'(?:[ \t]+(?:Rev(?:ision)?\.?|Section|Sec\.?|Clause|Part|§)[ \t]*[\w–-]+(?:\.[\w–-]+)*)*'
+    _STANDARD + r'[\w/–-]*(?:\.[\w/–-]+)*(?::\d{4})?'
+    r'(?:[,，]?[ \t]+(?:Rev(?:ision)?\.?|Section|Sec\.?|Clause|Part|§)[ \t]*[\w–-]+(?:\.[\w–-]+)*)*'
     r'(?:[ \t]*[,，:][ \t]*|[ \t]+)$', re.I)
 _NEXT_NUMBER = re.compile(
     r'\s*(?:(?P<span>[~～–—至-]|to)|[,，、;；/](?:\s*(?:&|and|or))?|[和及或&+]|and|or)\s*(?P<number>\d+)', re.I)
