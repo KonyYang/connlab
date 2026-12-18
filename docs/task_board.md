@@ -1565,11 +1565,11 @@
   "tasks": {
     "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr2b-261218\\connlab",
       "branch": "codex/ui3dr2b-261218",
       "resources": [],
-      "integrated_head": "152b3398138075f60ac6a4f437a806f852f635dc",
+      "integrated_head": "5bd1ff8768dc31d3d9ca9069883dc7d9f89f7e7e",
       "task": {
         "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
         "summary": "3D-R2-B 删除轻量报告页面，统一完整 Report 入口及编辑流程",
@@ -1605,7 +1605,7 @@
         ],
         "activation_head": "d2b701c30bbc08375db6a7541e7adc36e7a04df1",
         "started_at": "2026-12-18T00:41:03.119926Z",
-        "updated_at": "2026-12-18T01:32:49.690433Z",
+        "updated_at": "2026-12-18T02:12:26.918521Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1615,7 +1615,93 @@
           "summary": "User feedback R2-B: optimize first template preparation and daily unified full Report loading, measure 30 visits per route and preserve all safety checks.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
+          "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
+          "summary": "R2-B performance Revise. Preserve the single full Report UI and lifecycle, reuse first-entry template table prototypes within one checked activation, cache only exact content projections, combine project details with the outline and overlap plan and checked reads. No skipped verification.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/first_report.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/infrastructure/office/report_authoring/chapters.py",
+            "backend/infrastructure/office/report_authoring/matrix_sync.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/office/report_authoring/word_headers.py",
+            "backend/infrastructure/office/report_authoring/word_projection.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "tests/integration/test_report_first_entry.py",
+            "tests/integration/test_results_worksheet.py",
+            "tests/unit/report_authoring/test_r1_word.py"
+          ],
+          "validation": [
+            {
+              "check": "Python",
+              "status": "passed",
+              "result": "53 chapter and conclusion, 102 worksheet and batch, 294 authority, Word and measurement, 51 independent QA tests passed, including mid-generation template drift and exact-package header changes."
+            },
+            {
+              "check": "Frontend",
+              "status": "passed",
+              "result": "1049 passed. TS guard corrected after build diagnostic. Final affected 161 passed and production build passed."
+            },
+            {
+              "check": "Isolated Chrome and DOCX",
+              "status": "passed",
+              "result": "003 A and B identical screenshots, 8 to 9 entries, 1 adoption, 3 written, six Arial 11 pt cells and byte-identical DOCX. No-template draft, suffix, human file, professional tools, 503, leave guard and stale link passed. 001 and 244 all 35 package parts match the baseline."
+            },
+            {
+              "check": "Performance evidence",
+              "status": "passed",
+              "result": "Chrome 159, 5 cases x 2 routes x 30 warm per version. Single sync, no duplicate init. Begin medians 6036 to 702 ms and 7440 to 1136 ms (3 independent cold copies each). Warm safe P95 <=400.7 ms ordinary and <=506 ms large. Visibility goal still missed (ordinary 243.8 to 344.2 ms), disclosed in ConnLab-R2B-Performance.html. Return to source focus P95 <=158.4 ms, input P95 2 ms."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "Independent r2bp_plan traced first_report preview/apply, full grid reindexing, entry dependencies and source validity. Profiling confirmed repeated Word table construction dominated preparation."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "Added red regression proofs, isolated frozen template prototypes and exact package/Matrix projections, corrected same-revision refresh ownership and Matrix editor teardown, preserved all safety gates."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent r2bp_review found Matrix-only transitions and same-revision outline reuses. Both fixed and re-reviewed, no outstanding blocking findings. Final build guard explicitly rejects undefined outline."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent r2bp_qa passed 51 isolated first-entry, adoption, recovery and format checks. Combined Python checks 500. Developer tested React, build, browser, Word, performance and request audit."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "Independent r2bp_integrator verified the 25 reserved paths, merge base, clean worktrees, pre-integration board, browser evidence, identical 003 DOCX, and 600 measured warm visits. Local writer integration requested."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
+            "primary_before": "e4d9e6f78492ae5f2b20c4b5053c25cf92e9ec1f",
+            "integrated_head": "5bd1ff8768dc31d3d9ca9069883dc7d9f89f7e7e",
+            "recovered": false
+          }
+        }
       }
     }
   }
