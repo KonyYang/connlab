@@ -26,13 +26,12 @@ type Props = {
   step?: StepLink | null;
   startAtTarget?: boolean;
   onStepChange?: (step:StepLink, group:WorksheetGroup)=>void;
-  onPrepare?:()=>void;
   disabled: boolean;
   onPendingChange: (pending: boolean) => void;
   evidence?: EvidenceActions & {onLocate: LocateEvidence; position?:EvidencePosition};
 };
 
-export function ReportResultsChapter({projectId, state, step, startAtTarget, onStepChange, onPrepare, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {
+export function ReportResultsChapter({projectId, state, step, startAtTarget, onStepChange, disabled, onPendingChange, evidence, reportSave, coverageToken}: Props) {
   // A deep link is consumed by the chapter navigator once. Hold that initial
   // destination for this visit while the worksheet owns subsequent focus.
   const [target] = useState(step ?? null);
@@ -40,7 +39,7 @@ export function ReportResultsChapter({projectId, state, step, startAtTarget, onS
   if (!target && state && !state.context.matrix_id) return <p>Confirm a Matrix to enter test results.</p>;
   return <>
     <div className="report-results-worksheet">
-      <ResultsWorksheet onPrepare={onPrepare} projectId={projectId} target={target} startAtTarget={startAtTarget}
+      <ResultsWorksheet projectId={projectId} target={target} startAtTarget={startAtTarget}
         reportRevision={state?.revision} reportSave={reportSave} disabled={disabled}
         onPendingChange={onPendingChange} onStepChange={(next,group)=>{ setCurrent(next); onStepChange?.(next,group); }} />
     </div>

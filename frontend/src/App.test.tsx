@@ -238,6 +238,24 @@ it("keeps the original Matrix visit when a legacy link opens Report",async()=>{
   expect(history.state.worksheetOrigin).toEqual(position);
 });
 
+it("returns once to the original Matrix after an explicit discard from a step",async()=>{
+  const position = {step:{projectId:"P2",matrix:"M",group:"B",row:"R",token:"3(a)"},view:{search:"Visual",filter:"open"},scroll:[[200,120]]};
+  history.replaceState({connlabRuntimeScope:storageNamespace("history"),fromMatrix:"P2",matrixReturn:{search:"?batch=a",position}},"",
+    "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&worksheet=6");
+  const user=userEvent.setup();
+  render(<App/>);
+  await screen.findByText("Step 3(a)");
+  await user.click(screen.getByText("Begin worksheet save"));
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(true);
+  try {
+    await user.click(screen.getByRole("button",{name:"Back to overview"}));
+    expect(confirm).toHaveBeenCalledOnce();
+  } finally { confirm.mockRestore(); }
+  await screen.findByRole("region",{name:"Project Workbench"});
+  expect(location.search).toBe("?batch=a");
+  expect(history.state.worksheetOrigin).toEqual(position);
+});
+
 it.each(["worksheet","chapter"])("resumes the Report target from Projects with %s", async parameter => {
   const origin = "/projects/P2/report-workspace?matrix=M&group=B&row=R&step=3%28a%29&"+parameter+"=6";
   window.history.replaceState({}, "", origin);

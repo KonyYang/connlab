@@ -17,13 +17,6 @@ export function ReportHeader({identity, back, pending}: {identity:string; back:(
   return root ? createPortal(bar,root) : <header className="report-workspace-header"><h1>Report</h1>{bar}</header>;
 }
 
-// Destinations while the actual Word outline is still unopened. Never use an
-// array index to address a Word chapter or to select between duplicate headings.
-export const reportDestinations = ['Header','Purpose','Conclusions','Sample description','Test description',
-  'Test methods / requirements','Test results','Equipment','Revision record'].map((name,index)=>({
-    name,id:String(index),number:index+'.',label:index+'. '+name,
-  }));
-
 type Option = {id:string; label:string; name:string; number?:string};
 type Layout = {
   options:Option[]; activeId:string; title:string; disabled:boolean; choose:(value:string)=>void;

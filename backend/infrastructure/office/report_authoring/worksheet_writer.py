@@ -14,21 +14,31 @@ from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
 from .cell_typography import format_cell_text
-from .chapters import PART, W, _root
+from .chapters import PART, W, _parse_body, _root
+from .word_projection import LastWordProjection
 from .results_worksheet import _groups, read_result_tables
 from .table_cells import visible_rows, write_cell
 from .word_copy import NS
 from .worksheet_context import group_key, step_context
 
 
+_body_results = LastWordProjection()
+
+
 def read_worksheet(content: bytes) -> tuple[list, dict]:
     """Return the existing final-view projection and per-step basis in one read."""
-    clear = nullcontext(content) if content.startswith(b'PK') else readable_word_bytes(content)
+    plain = content.startswith(b'PK')
+    clear = nullcontext(content) if plain else readable_word_bytes(content)
     try:
         with clear as package, ZipFile(BytesIO(package)) as archive:
-            root = _root(archive)
-            groups = _groups(root)
-            return groups, step_context(root, groups)
+            xml = archive.read(PART)
+
+            def project():
+                root = _parse_body(xml)
+                groups = _groups(root)
+                return groups, step_context(root, groups)
+
+            return _body_results.read(xml, project) if plain else project()
     except (BadZipFile, KeyError, etree.XMLSyntaxError) as exc:
         raise ValueError('Cannot read the Word document.') from exc
 

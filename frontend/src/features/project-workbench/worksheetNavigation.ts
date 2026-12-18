@@ -3,7 +3,7 @@ import type {MatrixView} from "./matrixProgress";
 import type {StepLink} from '../report-workspace/stepLink';
 import {getRuntimeEnvironment, storageNamespace} from '../../runtimeEnvironment';
 
-export const LaunchWorksheet = createContext<((step: StepLink, destination?: "report") => void) | null>(null);
+export const LaunchWorksheet = createContext<((step: StepLink) => void) | null>(null);
 
 type Position = {
   step: StepLink;

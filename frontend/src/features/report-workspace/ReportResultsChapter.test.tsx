@@ -160,7 +160,7 @@ it('recovers the same confirmed step in the full editor and after reopening with
   await screen.findByText('Draft saved');
   expect(screen.queryByText('Open full report')).toBeNull();
   expect(button('6. Test results').getAttribute('aria-current')).toBe('true');
-  expect(syncLiveReport).not.toHaveBeenCalled();
+  expect(syncLiveReport).toHaveBeenCalledOnce();
   visit.unmount();
 
   vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
@@ -367,13 +367,22 @@ it('uses the new worksheet ticket when creating the first Word immediately after
 });
 
 it.each(['chapter=6','worksheet=6','matrix=M&group=b&row=v&step=3%28a%29'])(
-  'shows the Report chapter navigator without preparing or syncing Word for %s',async query=>{
+  'uses the full editor, standard sync and a single worksheet for %s',async query=>{
     history.replaceState({},'', '/projects/P/report-workspace?'+query);
     const open=()=>render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
     const visit=open();
     const field=await screen.findByRole('textbox',{name:query.startsWith('matrix')?'Step 3(a) Result':'Step 1 Result'});
     expect(document.activeElement).toBe(field);
     expect(button('6. Test results').getAttribute('aria-current')).toBe('true');
+    expect(screen.getByLabelText('More tools')).toBeTruthy();
+    expect(screen.getByText('Delivery history')).toBeTruthy();
+    expect(screen.getByText('Word chapter text')).toBeTruthy();
+    expect(screen.getByText('Step evidence and Word differences')).toBeTruthy();
+    expect(screen.queryByText('Report files')).toBeNull();
+    expect(document.querySelectorAll('.report-save-bar')).toHaveLength(1);
+    expect(syncLiveReport).toHaveBeenCalledOnce();
+    expect(worksheet.getWorksheet).toHaveBeenCalledOnce();
+    expect(worksheet.getWorksheetWord).toHaveBeenCalledOnce();
     fireEvent.click(button('Collapse chapters'));
     expect(button('Expand chapters')).toBeTruthy();
     visit.unmount();
@@ -381,17 +390,16 @@ it.each(['chapter=6','worksheet=6','matrix=M&group=b&row=v&step=3%28a%29'])(
     await screen.findByRole('table');
     expect(button('Expand chapters')).toBeTruthy();
     fireEvent.click(button('Expand chapters'));
-    fireEvent.focus(window);
-    expect(syncLiveReport).not.toHaveBeenCalled();
+    expect(syncLiveReport).toHaveBeenCalledTimes(2);
     expect(liveReportAction).not.toHaveBeenCalled();
-    expect(getReportChapters).not.toHaveBeenCalled();
-    expect(fetchReportWorkspace).not.toHaveBeenCalled();
+    expect(getReportChapters).toHaveBeenCalledTimes(2);
+    expect(fetchReportWorkspace).toHaveBeenCalledTimes(2);
     expect(getReportCoverage).not.toHaveBeenCalled();
     expect(screen.queryByText('Import data')).toBeNull();
-    expect(screen.queryByText('LLCR dataset and readings')).toBeNull();
+    expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeTruthy();
   });
 
-it('blocks chapter handoff after a draft failure, then opens just the requested chapter on retry',async()=>{
+it('blocks navigation after a draft failure and reuses the same live session on retry',async()=>{
   history.replaceState({},'', '/projects/P/report-workspace?chapter=6&matrix=M&group=b&row=v&step=3%28a%29');
   vi.mocked(worksheet.saveWorksheetDraft).mockRejectedValueOnce(new Error('Offline'));
   render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
@@ -399,10 +407,10 @@ it('blocks chapter handoff after a draft failure, then opens just the requested 
   fireEvent.change(field,{target:{value:'Retain this observation'}});
   fireEvent.blur(field);
   await screen.findByText('Save failed');
-  const five=button('5. Test methods / requirements');
+  const five=button('5. Test methods');
   expect(five).toHaveProperty('disabled',true);
   fireEvent.click(five);
-  expect(syncLiveReport).not.toHaveBeenCalled();
+  expect(syncLiveReport).toHaveBeenCalledOnce();
   expect(field).toHaveProperty('value','Retain this observation');
   fireEvent.click(button('Retry save'));
   await screen.findByText('Draft saved');
@@ -448,7 +456,7 @@ it('protects pending report chapters before applying results even if the backup 
   await screen.findByText(/Check unsaved chapter changes/);
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
   expect(field).toHaveProperty('disabled',false);
-  expect(syncLiveReport).not.toHaveBeenCalled();
+  expect(syncLiveReport).toHaveBeenCalledOnce();
 });
 
 it('limits workbook tools to applicable groups while keeping legacy access',async()=>{
@@ -464,4 +472,48 @@ it('limits workbook tools to applicable groups while keeping legacy access',asyn
   expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeTruthy();
   fireEvent.click(button('Show all workbook tools'));
   expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeNull();
+});
+
+it.each(['chapter=6','worksheet=6'])('keeps drafts editable without a prepared file on %s',async query=>{
+  history.replaceState({},'', '/projects/P/report-workspace?'+query);
+  vi.mocked(syncLiveReport).mockResolvedValue({...report,outputs:[],live:{...report.live!,status:'new'}});
+  vi.mocked(liveReportAction).mockRejectedValueOnce(new Error('Template unavailable'));
+  render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
+  const field=await screen.findByRole('textbox',{name:'Step 1 Result'});
+  expect(liveReportAction).toHaveBeenCalledExactlyOnceWith('P','begin',7);
+  fireEvent.change(field,{target:{value:'Observation while preparing'}});
+  fireEvent.blur(field);
+  await screen.findByText('Draft saved');
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
+  expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
+});
+
+it('does not pick one of two Word chapters for a step link',async()=>{
+  history.replaceState({},'', '/projects/P/report-workspace?matrix=M&group=b&row=v&step=3%28a%29');
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,chapters:[
+    ...chapters,{...chapters[2],id:'other-six'},
+  ]});
+  render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
+  await screen.findByText(/multiple test results chapters/i);
+  expect(worksheet.getWorksheet).not.toHaveBeenCalled();
+  expect(liveReportAction).not.toHaveBeenCalled();
+});
+
+it('opens the exact step alongside retained wording without enabling Word replacement',async()=>{
+  const conclusion: ReportChapter = {id:'summary',number:2,title:'2. Conclusions',
+    wording:{origin:'manual',templates:[],scenario:'custom',values:{}},
+    blocks:[{id:'text',kind:'paragraph',text:'Original summary.',editable:true}]};
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,chapters:[conclusion,...chapters]});
+  const first=render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByRole('textbox',{name:'Conclusions'});
+  edit('Conclusions','Retain my uncommitted conclusion.');
+  first.unmount();
+  history.replaceState({},'', '/projects/P/report-workspace?matrix=M&group=b&row=v&step=3%28a%29&chapter=6');
+  render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
+  expect(await result()).toBe(document.activeElement);
+  expect(button('Import Word template…').matches(':disabled')).toBe(true);
+  fireEvent.click(button('Return to unsaved Conclusions'));
+  expect(await screen.findByRole('textbox',{name:'Conclusions'})).toHaveProperty('value','Retain my uncommitted conclusion.');
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
 });

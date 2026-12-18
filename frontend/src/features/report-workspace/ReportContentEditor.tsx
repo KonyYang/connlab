@@ -184,11 +184,16 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
   const [issueTarget, setIssueTarget] = useState<StepLink>();
   const evidencePosition: EvidencePosition = useRef(null);
   const [group, setGroup] = useState<WorksheetGroup>();
-  const fromStep = (requested === undefined || requested === 6) && !showHeader && !showEquipment && linkKey && linkKey !== handledLink && (!pending || !!stale);
-  const resultsFallback = fromStep && currentChapters && !numberCounts.has(6);
-  const requestedChapter = requested !== undefined && (!pending || !!stale) && numberCounts.get(requested) === 1
+  // Parked wording has its own tab-scoped recovery and blocks replacement
+  // while held. Other unsaved chapters must be restored before navigation.
+  const canOpenResults = !showHeader && !showEquipment && (!pending || !!stale || !!pending.purposeKey);
+  const fromStep = canOpenResults && (requested === undefined || requested === 6) && linkKey && linkKey !== handledLink;
+  const openResults = fromStep || (requested === 6 && canOpenResults);
+  const resultsFallback = openResults && currentChapters && !numberCounts.has(6);
+  const ambiguousResults = openResults && (numberCounts.get(6) ?? 0) > 1;
+  const requestedChapter = requested !== undefined && (!pending || !!stale || openResults) && numberCounts.get(requested) === 1
     ? chapters.find(item => item.number === requested) : undefined;
-  const chapter = resultsFallback ? undefined : (showHeader && header)
+  const chapter = resultsFallback || ambiguousResults ? undefined : (showHeader && header)
     || equipmentJump
     || (fromStep && chapters.find(item => item.number === 6))
     || requestedChapter
@@ -209,7 +214,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (showHeader && customer) { setCustomer(false); return; }
-    if (currentChapters && requested !== undefined) {
+    if (currentChapters && requested !== undefined && !ambiguousResults) {
       setRequested(undefined);
       setHandledLink(linkKey);
     }
@@ -224,9 +229,9 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
       }
       if (equipmentJump) onEquipmentShown?.();
     }
-  },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,resultsFallback,storageKey,linkKey,setHandledLink]);
+  },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,ambiguousResults,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
-  const activeId = chapter?.id ?? section;
+  const activeId = ambiguousResults ? "" : chapter?.id ?? section;
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
   const tables = useReportTables({projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
@@ -351,6 +356,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
       setOutline(undefined);
       setAttempt(value=>value+1);
     }
+    setRequested(undefined);
     setIssueTarget(target);
     setHandledLink(linkKey);
     setSelection(value);
@@ -521,7 +527,7 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
     setImportNotice(false);
     setCustomer(true);
   };
-  const worksheetAction=!preparing && !dirty && !customer && !!state.context.matrix_id &&
+  const worksheetAction=!ambiguousResults && !preparing && !dirty && !customer && !!state.context.matrix_id &&
     (chapter?.number===6 || (!chapter && section==='results'));
   const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle && !outline.error;
   const importButton=importActions(!!stale);
@@ -605,7 +611,8 @@ export function ReportContentEditor({ initialChapter, projectId, state, disabled
           </header>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
-          {chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
+          {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the Word headings and select a chapter.</p>
+            : chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
       </ReportLayout>}
     <footer className="report-save-bar" hidden={customer}>

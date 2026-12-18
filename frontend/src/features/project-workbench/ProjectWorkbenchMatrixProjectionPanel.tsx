@@ -95,7 +95,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   },[]);
   useGroupEditGuard(guard);
 
-  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,destination?:"report") => {
+  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement) => {
     stopRestore();
     select(cell);
     const step = cell.evidenceStep;
@@ -106,8 +106,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     }
     if (guard()) return;
     rememberPosition(step,button,view);
-    if (destination) launch(step,destination);
-    else launch(step);
+    launch(step);
   },[guard,launch,progress,projectId,view]);
 
   function renderCompletion(item:GroupCompletion["groups"][number]) {

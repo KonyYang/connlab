@@ -74,7 +74,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   },[]);
   const [toolEdited,setToolEdited] = useState(false);
   const [worksheetPending,setWorksheetPending] = useState(false);
-  const [showWorksheet,setShowWorksheet] = useState(false);
+  const [showWorksheet,setShowWorksheet] = useState(initialChapter === 6);
   const [handledLink,setHandledLink] = useState("");
   const [headerReturn,setHeaderReturn] = useState(returnToHeader);
   useEffect(()=>{ if (!evidenceStep) setHandledLink(""); },[evidenceStep]);
