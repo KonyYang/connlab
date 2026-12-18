@@ -27,6 +27,51 @@ def pair():
     return ReleaseCopy(DL + suffix, content), ReleaseCopy(DL + '-CR' + suffix, customer)
 
 
+@pytest.mark.parametrize('description', ['Draft', 'Temporary version', '草稿版', 'Initial draft — not released'])
+def test_interim_projects_a_recognized_draft_from_the_cover_without_editing_it(description):
+    from backend.application.report_authoring.interim_output import _initial_revision
+    internal, customer = pair()
+    for copy in (internal, customer):
+        chapter = copy.chapters[-1]
+        chapter['id'] = 'chapter8'
+        block = chapter['blocks'][0]
+        block.update(id='revision', editable_cells=[[False]*4, [True]*4])
+        block['rows'][1][2:] = [description, '']
+        _, edit = _initial_revision(copy.chapters, True, 'A', [])
+        assert edit['rows'][1][2:] == ['Original Release Interim', '16/Dec/2026']
+        assert block['rows'][1][2:] == [description, '']
+    assert not list(release_differences(internal, customer, DL, True, True))
+    assert any(i['blocking'] for i in release_differences(internal, customer, DL, False, True))
+
+
+@pytest.mark.parametrize('split_dates', [True, False])
+def test_final_report_cannot_predate_test_completion(split_dates):
+    internal, customer = pair()
+    for copy in (internal, customer):
+        if split_dates:
+            copy.headers[0]['text'] = '08/Dec/2026'
+            copy.chapters[0]['blocks'].insert(1, {**copy.headers[0], 'text': '14/Dec/2026'})
+        copy.headers[-1]['text'] = '01/Dec/2026'
+        copy.chapters[-1]['blocks'][0]['rows'][1][3] = '01/Dec/2026'
+    assert any(i['chapter'] == 0 and i['blocking'] for i in release_differences(internal, customer, DL, False, True))
+
+
+def test_continuation_checks_the_current_level_before_a_historical_reference():
+    internal, customer = pair()
+    entry = dict(header_area='continuation', text=f'Report No. {DL} Rev. D (supersedes {DL} Rev. A)')
+    internal.chapters[0]['blocks'].append(entry)
+    assert any(i['id'] == 'continuation-id' for i in release_differences(internal, customer, DL, False, True))
+    entry['text'] = f'Report No. {DL} (reference DL-2026-11-101 Rev. B)'
+    assert not list(release_differences(internal, customer, DL, False, True))
+
+
+def test_unresolved_prior_draft_is_not_release_history():
+    internal, _ = pair()
+    internal.chapters[-1]['blocks'][0]['rows'][1:] = [
+        ['A', 'All', 'Initial draft - not released', ''], ['B', '1', 'Updated', '16/Dec/2026']]
+    assert any(i['chapter'] == 8 and i['blocking'] for i in release_differences(internal, None, DL, False, True))
+
+
 def test_two_line_title_and_customer_without_internal_equipment():
     internal, customer = pair()
     assert not list(release_differences(internal, customer, DL, False, True))

@@ -19,7 +19,14 @@ from backend.infrastructure.office.report_authoring.word_headers import WordHead
 
 _MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 _DRAFT_PLACEHOLDERS = {'initial draft', 'initial draft - not released'}
-_DRAFT_DESCRIPTIONS = _DRAFT_PLACEHOLDERS | {'draft', 'temporary version', '临时版', '临时版本', '草稿', '草稿版'}
+_DRAFT_DESCRIPTIONS = _DRAFT_PLACEHOLDERS | {
+    'draft', 'temporary version', '临时版', '临时版本', '草稿', '草稿版',
+    '[description]', '[to be confirmed]', '[to be assigned]',
+}
+
+
+def _revision_marker(text):
+    return re.sub(r'\s*[-–—]\s*', ' - ', ' '.join(text.casefold().split())).strip(' .')
 
 
 def _display_date(issue_date):
@@ -86,7 +93,7 @@ def _initial_target(service, state, output, chapters):
     if level.upper() not in ('', 'A'):
         return None
     marked_draft = (preparing(state) or not (description or release_date)
-                    or ' '.join(description.casefold().split()) in _DRAFT_DESCRIPTIONS)
+                    or _revision_marker(description) in _DRAFT_DESCRIPTIONS)
     if not marked_draft and not any(
             ancestor['operation'] == 'initial_report_revision'
             and ancestor.get('evidence', {}).get('initial_revision_row') == rows[1]
@@ -107,7 +114,7 @@ def initial_details(service, state, output, chapters):
     _, _, description, release_date = (value.strip() for value in table['rows'][1])
     dates = _first_page_values(chapters, 'report_date')
     chapter['cover_date'] = _iso_report_date(dates[0]) if len(dates) == 1 else ''
-    if not description or (not release_date and ' '.join(description.casefold().split()) in _DRAFT_PLACEHOLDERS):
+    if not description or (not release_date and _revision_marker(description) in _DRAFT_PLACEHOLDERS):
         description = 'Original Release'
     if not release_date:
         release_date = chapter['cover_date']

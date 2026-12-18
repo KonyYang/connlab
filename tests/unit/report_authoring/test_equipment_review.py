@@ -76,3 +76,30 @@ def test_preserves_manual_runs_and_protects_rich_equipment_cells():
     with pytest.raises(ValueError, match="protected Word content"):
         replace_equipment_rows(table, ())
     assert table._tbl.xml == before
+
+
+@pytest.mark.parametrize("action", ["remove", "reorder", "prepend"])
+def test_device_keeps_its_manual_runs_when_row_position_changes(action):
+    from io import BytesIO
+    from docx import Document
+    from backend.infrastructure.office.equipment_report_table import replace_equipment_rows
+
+    document = Document()
+    table = document.add_table(rows=1, cols=5)
+    for fields in (MICROSCOPE, CHAMBER):
+        for cell, value in zip(table.add_row().cells, fields):
+            cell.text = value
+    table.cell(2, 1).paragraphs[0].add_run(" · verified").bold = True
+    chamber = tuple(cell.text for cell in table.rows[2].cells)
+    if action == "prepend":
+        other = (*MICROSCOPE[:2], "DG-L-0003", *MICROSCOPE[3:])
+        values = (other, tuple(MICROSCOPE), chamber)
+    else:
+        values = (chamber,) if action == "remove" else (chamber, tuple(MICROSCOPE))
+    replace_equipment_rows(table, values)
+    out = BytesIO()
+    document.save(out)
+    saved = Document(out).tables[0]
+    assert tuple(tuple(c.text for c in row.cells) for row in saved.rows[1:]) == values
+    maker = saved.cell(values.index(chamber) + 1, 1)
+    assert [(r.text, r.bold) for r in maker.paragraphs[0].runs] == [(CHAMBER[1], None), (" · verified", True)]
