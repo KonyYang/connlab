@@ -1574,14 +1574,14 @@
   "tasks": {
     "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\public-sync-safeguards-261218\\connlab",
       "branch": "codex/public-sync-safeguards-261218",
       "resources": [
         "public-sync-and-closed-archive-filesystem-contract",
         "public-sync-archive-isolated-validation"
       ],
-      "integrated_head": "61a6d4c7f4e9ddd268da26a07d2399805364deaf",
+      "integrated_head": "9bf1d1b92d7c6561c1a8cd5168f857cf7c38e193",
       "task": {
         "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
         "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
@@ -1606,7 +1606,7 @@
         ],
         "activation_head": "1e9d5b6688f4c33bb7fbdb145be804058c158c2d",
         "started_at": "2026-12-18T02:27:49.009563Z",
-        "updated_at": "2026-12-18T03:26:13.199641Z",
+        "updated_at": "2026-12-18T03:27:27.203733Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1616,7 +1616,70 @@
           "summary": "User-approved acceptance revision for the selected simplified Sync to Open design and root AGENTS.md visual acceptance guidance",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
+          "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
+          "summary": "Acceptance revision of Sync to Open review, per-file comparison, one selected replacement, verified local History output, and approved AGENTS.md visual acceptance guidance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "AGENTS.md",
+            "backend/api/routes_public_folder_workflow.py",
+            "backend/application/public_folder_workflow_service.py",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/PublicSyncReview.tsx",
+            "frontend/src/features/project-workbench/workbenchShell.css",
+            "tests/integration/test_public_folder_workflow_api.py",
+            "tests/unit/test_public_folder_workflow_service.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "158 isolated Python sync, Closed, approval and binding cases passed."
+            },
+            {
+              "status": "passed",
+              "summary": "202 Vitest tests passed. TypeScript/Vite build passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Independent real ConnLab Edge QA used isolated SQLite/backend/share and five genuine historical file versions. Four screenshots at 1240x768 and 569x821, two-open replace gate, one addition and one selected replacement, exact dated local backup SHA-256, unchanged unselected/public items and source hashes. Native launcher was stubbed only after target validation."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent Planner validated the approved screenshots and interactive HTML interaction."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented the approved visual and interaction revision with backend/dock integration and targeted regressions."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent Reviewer passed visual and backend review."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent QA passed the exact bundle in real ConnLab Edge and isolated backend and frontend checks."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Independent verification of exact accepted revision, amended reservation, clean worktrees, board-only changes since prior integrated subject and unchanged remote tracking."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "9cad4daf2229e22129d9e529d8213546b934389d",
+            "primary_before": "b9e1e66dde5352827f7ee6b393734cb33b64b3de",
+            "integrated_head": "9bf1d1b92d7c6561c1a8cd5168f857cf7c38e193",
+            "recovered": false
+          }
+        }
       }
     }
   }
