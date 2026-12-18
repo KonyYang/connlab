@@ -1682,11 +1682,11 @@
   "tasks": {
     "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\bt",
       "branch": "codex/r4-b2-t",
       "resources": [],
-      "integrated_head": "2ad28b0579e69d2b877e64f820369c8158c147f9",
+      "integrated_head": "efd4e56533b57cc49288f6d5bb0a5cb86aa3b59a",
       "task": {
         "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
         "summary": "3D-R4-B2-T 第6章紧凑结果表格及签认交互",
@@ -1709,7 +1709,7 @@
         ],
         "activation_head": "c0ed550d6701639580ac95aaa467534e431a06da",
         "started_at": "2026-12-18T22:13:22.303595Z",
-        "updated_at": "2026-12-18T23:30:47.240286Z",
+        "updated_at": "2026-12-18T23:57:58.386115Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1719,7 +1719,85 @@
           "summary": "User approved scoped Revise: direct cancellation, verified atomic Undo for last normal batch, Word comparison and tri-state controls, no push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
+          "subject": "5749d385e1285fcc8b4e0557ef67daccc9cae474",
+          "summary": "Revise B2-T Chapter 6. Direct withdrawal for eligible unwritten signs keeps entered results. Atomic Undo restores successful normal rows from one batch. Inline Word comparison, deliberate withdrawal for protected rows and tri-state group controls. Preserve separate observations, Word and history.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/application/report_authoring/worksheet_undo.py",
+            "docs/operational/report_b2_t.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/WorksheetRowReview.css",
+            "frontend/src/features/report-workspace/WorksheetRowReview.tsx",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetUndo.ts",
+            "tests/integration/test_worksheet_write_plan.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Production TypeScript and Vite build, 685 frontend tests across 51 Report suites, 505 affected Python tests and diff checks passed. See ConnLab-3DR4-B2-T-Revise/qa-{vitest,build,pytest}.log. Full repository, installed Office rendering and release checks were not run."
+            },
+            {
+              "status": "passed",
+              "summary": "Independent Chrome replay of the final build: 9 offline cases, 47 checks, four widths and cross-group isolation. Covered 18 successful confirmations of 20 with two pending, atomic Undo and 244-step navigation. See qa-evidence.json, qa-verify.log and qa-group.log."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated 003 Chrome, SQLite and DOCX: eight historical rows preserved, one Word apply, 3 six-column rows read back, DOCX hash unchanged on withdrawal. Stale Undo rejected with 409, lost-response retry appended only once. Matching two-entry screenshots at four widths with ordinary Report manually focused. See final-docx-sqlite.json, written-audit.json, dual-audit.json and concurrent-audit.json."
+            },
+            {
+              "status": "passed",
+              "summary": "Measured isolated 003 and expanded 244-step round trips, 30 warm runs per frontend version per entry, with one sync per entry. Three rounds of ten for 244 with concurrent Python tests. 003 timing used the interaction build before the legacy observation fix. See timings.json and Revise-review.html. This records measurements only, without a latency target claim."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "context": "undo_plan"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "root, undo_server, undo_inline, undo_browser"
+            },
+            "reviewer": {
+              "summary": "Passed after protecting separate observations, including older saved drafts.",
+              "status": "passed",
+              "context": "undoreview"
+            },
+            "qa": {
+              "summary": "Final affected suites, build and independent offline Chrome checks passed. Audited isolated service evidence, database and Word readback.",
+              "status": "passed",
+              "context": "undoqa"
+            },
+            "integrator": {
+              "summary": "Verified clean task and primary, revision merge base, 18 reserved paths, subject, QA logs, dual-entry hashes, DOCX checksum and timing evidence.",
+              "status": "passed",
+              "context": "undoint"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "5749d385e1285fcc8b4e0557ef67daccc9cae474",
+            "primary_before": "cfbb8fa7542f9cf839815d9b5e452ece3c604e91",
+            "integrated_head": "efd4e56533b57cc49288f6d5bb0a5cb86aa3b59a",
+            "recovered": false
+          }
+        }
       }
     }
   }
