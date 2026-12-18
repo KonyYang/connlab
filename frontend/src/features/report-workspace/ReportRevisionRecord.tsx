@@ -18,7 +18,7 @@ function localDate() {
 export function ReportRevisionRecord({ projectId, state, chapter, disabled, canAddRevision, beginOperation, onChanged, onEditingChange }: {
   projectId: string;
   state: ReportAuthoringState;
-  chapter: ReportChapter & { initial_revision?: InitialReportRevision };
+  chapter: ReportChapter & { initial_revision?: InitialReportRevision; cover_date?: string };
   disabled: boolean;
   canAddRevision: boolean;
   beginOperation: () => (() => void) | null;
@@ -108,6 +108,8 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
     });
   }
 
+  const coverDate = chapter.cover_date;
+  const showDefault = editingInitial && /^(initial draft(\s*[-–—]\s*not released)?|draft|temporary version|临时版|草稿)$/i.test(description.trim());
   const validLevel = /^[A-Za-z]+$/.test(level.trim());
   const invalidLevel = !editingInitial && !!level.trim() && !validLevel;
   const canSave = (editingInitial ? !!initial : validLevel) && !!description.trim() && !!releaseDate;
@@ -154,11 +156,21 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
           <thead><tr><th scope="col">Version</th><th scope="col">Change description</th><th scope="col">Release date</th></tr></thead>
           <tbody>
             {history.map((row, index) => editingInitial && index + 1 === initial?.row_index ? editorRow
-              : row.some(value => value.trim()) && <tr key={index}><td>{row[0]}</td><td>{row[2]}</td><td>{row[3]}</td></tr>)}
+              : row.some(value => value.trim()) && <tr key={index}><td>{row[0]}</td><td>{row[2]}{row[1]?.trim() && !/^all$/i.test(row[1].trim()) &&
+                <small> · Pages {row[1]}</small>}</td><td>{row[3]}</td></tr>)}
             {editing === 'successor' && editorRow}
           </tbody>
         </table></div>
         {editing ? <>
+          {editingInitial && !busy && <div className="report-revision-actions">
+            <span>Updates Chapter 8 only. Release review is separate.</span>
+            {showDefault && <ActionButton type="button" size="compact" icon="edit" disabled={disabled}
+              onClick={() => setDescription('Original Release')}>Use Original Release</ActionButton>}
+            {coverDate && releaseDate !== coverDate && <ActionButton type="button" size="compact" icon="edit" disabled={disabled}
+              onClick={() => setReleaseDate(coverDate)}>Use report date · {coverDate}</ActionButton>}
+          </div>}
+          {review && !editingInitial && level.trim().toUpperCase() === review.next_level &&
+            <p className="report-revision-path">New copy · {review.target_file_name}</p>}
           {busy && <p role="status">{level ? 'Saving revision record…' : 'Loading revision defaults…'}</p>}
           {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
           {error && <p className="report-revision-error" role="alert">{error}</p>}

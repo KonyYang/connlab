@@ -14,6 +14,7 @@ from .worksheet_coverage import stamp as worksheet_stamp
 from .chapters import conclusion_status, unfilled_variables
 from .interim_output import prepare_interim_preview, retained_interim_preview
 from . import consistency
+from .release_consistency import ReleaseCopy, release_differences
 from backend.infrastructure.office.customer_content_review import is_internal_report
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
@@ -201,9 +202,7 @@ class ReportDelivery:
             issue('scope_review_required', 'Check that the conclusions of both reviewed Word files match the selected Interim scope.')
         path = service.assets.path(project_id, ReportSource(**output['artifact']))
         chapters = WordChapters().inspect(path, header_reader=WordHeaders())
-        comparison = consistency.compare(state, output, path, information, scope, chapters)
-        if any(i['blocking'] or not i['reason'] for i in comparison['items']):
-            issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')
+        customer_copy = None
         chapter_two = next((c for c in chapters if c['number'] == 2), {})
         conclusion = conclusion_status(service, state, context, output, chapter_two, coverage=coverage, info=information)
         review = service.document_review.inspect(project_id, output['output_id'], state.revision,
@@ -251,6 +250,9 @@ class ReportDelivery:
             customer_source = ReportSource(**customer['artifact'])
             service.assets.read(project_id, customer_source)
             customer_path = service.assets.path(project_id, customer_source)
+            if matching_customer:
+                customer_copy = ReleaseCopy(customer_source.file_name if state.live else '',
+                                            WordChapters().inspect(customer_path, header_reader=WordHeaders()))
             for region in service.document_review.inspector.inspect(customer_path)['regions']:
                 fields = unfilled_variables(region['text'])
                 if fields:
@@ -265,6 +267,13 @@ class ReportDelivery:
                 issue('customer_visual_required', 'Inspect every page of this exact customer Word preview.')
             else:
                 service.assets.read(project_id, ReportSource(**customer['visual_preview']['artifact']))
+        structured = bool(reviewed.get('template') or any(c['number'] in (4, 5) for c in chapters))
+        registered = (state.live or {}).get('dl_number') or (information.report.report_number if information else '')
+        internal = ReleaseCopy((state.live or {}).get('relative_path') or '', chapters)
+        differences = release_differences(internal, customer_copy, registered, scope['kind'] == 'interim', structured)
+        comparison = consistency.compare(state, output, path, information, scope, chapters, release_items=differences)
+        if any(i['blocking'] or not i['reason'] for i in comparison['items']):
+            issue('report_consistency', 'Resolve report differences or explain equivalent wording before delivery.')
         if selection:
             issues.extend(self._word_scope_issues(project_id, output, customer, coverage, scope))
         used_sources = {item.source_id for item in state.mappings}

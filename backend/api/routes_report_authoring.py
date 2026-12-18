@@ -455,8 +455,11 @@ def _equipment_docx_content(file: UploadFile) -> bytes:
 
 
 @router.get('/working-copy/equipment')
-def working_equipment_seed(project_id: str, expected_revision: int, service=Depends(get_report_authoring_service)):
+def working_equipment_seed(project_id: str, expected_revision: int, review: bool = False, service=Depends(get_report_authoring_service)):
     try:
+        if review:
+            from backend.application.report_authoring import equipment_review
+            return equipment_review.review(service, project_id, expected_revision)
         return {'ids': service.equipment_seed(project_id, expected_revision)}
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
@@ -466,10 +469,13 @@ def working_equipment_seed(project_id: str, expected_revision: int, service=Depe
 def update_working_equipment(project_id: str, expected_revision: int = Form(ge=0),
     expected_sha256: str = Form(pattern=r'^[0-9a-f]{64}$'), references_text: str | None = Form(default=None, max_length=20000),
     report_ids: str | None = Form(default=None, max_length=20000),
+    catalog_sha256: str | None = Form(default=None, pattern=r'^[0-9a-f]{64}$'),
+    replace_reviewed: bool = Form(default=False),
     file: UploadFile | None = File(default=None), service=Depends(get_report_authoring_service)):
     content = _equipment_docx_content(file) if file else None
     try:
-        state = service.update_equipment_copy(project_id, {'expected_revision': expected_revision, 'expected_sha256': expected_sha256},
+        state = service.update_equipment_copy(project_id, {'expected_revision': expected_revision,
+            'expected_sha256': expected_sha256, 'catalog_sha256': catalog_sha256, 'replace_reviewed': replace_reviewed},
             content=content, references_text=references_text, report_ids=report_ids)
         return _state(service, project_id) if state is not None else {'status': 'source_required', 'project_id': project_id}
     except (LookupError, ValueError, OSError) as exc:

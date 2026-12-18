@@ -14,13 +14,11 @@ from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.live_files import _install_new, _staged
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
 from backend.infrastructure.office.report_authoring.revision import is_revision_history_table
+from backend.infrastructure.office.report_authoring.word_headers import WordHeaders
 
 
-_DRAFT_DESCRIPTIONS = {
-    'initial draft', 'initial draft - not released', '[description]', '[to be confirmed]', '[to be assigned]',
-}
-_PREVIEW_KIND = 'connlab.interim-preview.v1'
-_CACHE_KIND = 'connlab.interim-sources.v1'
+_PREVIEW_KIND = 'connlab.interim-preview.v2'
+_CACHE_KIND = 'connlab.interim-sources.v3'
 _ROLES = ('internal', 'customer')
 
 
@@ -76,7 +74,8 @@ def _initial_revision(chapters, is_unissued, named_level, dated_draft_rows):
     index, original = populated[0]
     if len(original) != 4 or original[0].strip().upper() != 'A':
         return None
-    description = ' '.join(original[2].casefold().split())
+    from .revision import _DRAFT_DESCRIPTIONS, _revision_marker
+    description = _revision_marker(original[2])
     manual_row = list(original) in dated_draft_rows
     if description in _DRAFT_DESCRIPTIONS:
         if manual_row:
@@ -87,6 +86,13 @@ def _initial_revision(chapters, is_unissued, named_level, dated_draft_rows):
         raise ValueError('Check that the first issue description in Chapter 8 is editable.')
     new_rows = [list(row) for row in rows]
     new_rows[index][2] = 'Original Release Interim'
+    if not original[3].strip():
+        from .revision import _first_page_values, _iso_report_date
+        dates = _first_page_values(chapters, 'report_date')
+        if len(dates) == 1 and _iso_report_date(dates[0]):
+            if not table['editable_cells'][index][3]:
+                raise ValueError('Check the protected revision date in Chapter 8 before Interim delivery.')
+            new_rows[index][3] = dates[0]
     return chapter['id'], {'id': table['id'], 'rows': new_rows}
 
 
@@ -100,8 +106,17 @@ def _mark_document(source_bytes, source_name, is_unissued, dated_draft_rows):
         original, clear, updated, marked = (root / (name + '.docx') for name in ('source', 'clear', 'updated', 'interim'))
         original.write_bytes(source_bytes)
         protection = gateway.stage_editable_copy(original, clear)
-        revision = _initial_revision(writer.inspect(clear), is_unissued,
-                                     report_file_revision(source_name), dated_draft_rows)
+        chapters = writer.inspect(clear, header_reader=WordHeaders())
+        revision = _initial_revision(chapters, is_unissued, report_file_revision(source_name), dated_draft_rows)
+        # An explicitly retained prior record must never be changed to make a
+        # structured report releasable. Require review if we cannot project it.
+        if not revision and any(c['number'] in (4, 5) for c in chapters):
+            from .release_consistency import ReleaseCopy
+            from .revision import _DRAFT_DESCRIPTIONS, _revision_marker
+            history = ReleaseCopy(source_name, chapters).history
+            if history and len(history[-1]) == 4 and (
+                    not history[-1][3] or not history[-1][2] or _revision_marker(history[-1][2]) in _DRAFT_DESCRIPTIONS):
+                raise ValueError('Review the retained Chapter 8 draft and date before Interim delivery.')
         if revision:
             chapter_id, edit = revision
             writer.apply(clear, updated, chapter_id, [edit])

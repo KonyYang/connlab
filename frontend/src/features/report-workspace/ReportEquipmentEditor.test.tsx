@@ -63,6 +63,48 @@ function enteredIds() {
 }
 
 describe('Chapter 7 equipment editor', () => {
+  it('keeps Matrix suggestions separate until requested and applies the reviewed catalog once', async () => {
+    const original = chapter.blocks[0];
+    if (original.kind !== 'table') throw new Error('Equipment table required');
+    const preview = {
+      ids: [], catalog_sha256: 'f'.repeat(64), period: '08/Dec/2026 to 14/Dec/2026',
+      candidates: [
+        { id: 'DG-L-0002', category: 'Microscope', fields: ['Stereo Microscope', 'Nikon', 'DG-L-0002', 'Not calibrated', 'Not applicable'], notice: '' },
+        { id: 'DG-Q-0190', category: 'Thermal shock chamber', fields: ['Thermal shock chamber', 'Votsch', 'DG-Q-0190', '29-Dec-2025', '28-Dec-2026'], notice: '' },
+      ],
+    };
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(preview);
+    panel({ chapter: { ...chapter, blocks: [{ ...original, rows: [original.rows[0]] }] } });
+    const add = await screen.findByRole('button', { name: /Add suggested/ });
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    fireEvent.click(add);
+    expect(enteredIds()).toEqual(['DG-L-0002', 'DG-Q-0190']);
+    expect(screen.getByText('Votsch')).toBeTruthy();
+    expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Update equipment info' }));
+    expect(updateWorkingCopyEquipment).toHaveBeenCalledExactlyOnceWith('test-project', {
+      expected_revision: 3, expected_sha256: 'before-hash',
+    }, { reportIds: ['DG-L-0002', 'DG-Q-0190'], catalogSha256: preview.catalog_sha256 });
+    expect(await screen.findByText('Equipment information updated.')).toBeTruthy();
+  });
+
+  it('offers multiple meters for individual choice without selecting all alternatives', async () => {
+    const original = chapter.blocks[0];
+    if (original.kind !== 'table') throw new Error('Equipment table required');
+    const preview = {
+      ids: [], candidates: ['DG-Q-0001', 'DG-Q-0002'].map(id => ({
+        id, category: 'Microscope', fields: ['Digital Microscope', 'Brand', id, '2026-01-01', '2026-12-31'], notice: '',
+      })),
+    };
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(preview);
+    panel({ chapter: { ...chapter, blocks: [{ ...original, rows: [original.rows[0]] }] } });
+    const pick = await screen.findByRole('button', { name: /DG-Q-0002/ });
+    expect(screen.queryByRole('button', { name: /Add suggested/ })).toBeNull();
+    fireEvent.click(pick);
+    expect(enteredIds()).toEqual(['DG-Q-0002']);
+    expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  });
+
   it('fills a new ID-only row and uses the entire chosen list for an explicit update', async () => {
     const { props } = panel();
     expect(screen.queryByRole('columnheader', { name: 'Status' })).toBeNull();

@@ -3,11 +3,50 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.report_naming import FileNameReview, file_words, named_report
 from .project_information import digest, last_sync
 
 
 def preparing(state):
     return bool((state.live or {}).get('preparing'))
+
+
+def proposed_name(live, state, report):
+    custom = (state.live or {}).get('draft_file_title')
+    return named_report(report.report_number, custom) if custom else live.filename(report)
+
+
+def retained_name(live, state, report):
+    """An oversized proposal must not prevent editing the draft, or become a publication target."""
+    try:
+        return proposed_name(live, state, report)
+    except FileNameReview:
+        return f'{report.report_number} Report_Rev_A.docx'
+
+
+def set_draft_name(service, project_id, revision, output_id, title):
+    state, _ = service._editable(project_id, revision)
+    output = service._current_output(state, output_id)
+    if not preparing(state) or state.live.get('replacement') or state.live.get('relative_path'):
+        raise Conflict('Only an uncreated report can be named here. Keep existing Word files in their original location.')
+    live = service.live
+    live.require_write(state)
+    location = live._location(state)
+    check_folder(state, location)
+    title = ' '.join(title.split())
+    if not title or title != file_words(title):
+        raise ValueError('Enter a plain filename description without a path or special characters.')
+    name = named_report(location.number, title)
+    if state.live.get('draft_file_title') == title:
+        return
+    if location.path(name).exists():
+        raise Conflict('This report filename is already in use. Review the existing Word file before continuing.')
+    # No file operation, new Word version, or result signature. Creation rechecks
+    # the actual folder, target and project facts under the existing write guard.
+    named = {**output, 'artifact': {**output['artifact'], 'file_name': name}}
+    updated = replace(state, live={**state.live, 'draft_file_title': title},
+                      outputs=(*state.outputs[:-1], named))
+    live.repo.save(updated, revision)
 
 
 def untouched(state):
@@ -78,14 +117,14 @@ def remember(live, previous, updated, *, replacing=False, before_commit=None):
     else:
         if previous.outputs or previous.live is None:
             raise Conflict('Choose how to continue the existing report first.')
-        live._new_path(previous, location)
+        live._check_available(location)
         marker = dict(preparing=True, folder_identity=location.identity, dl_number=location.number,
                       initial_output=updated.outputs[-1]['output_id'])
     # Assets are addressed by digest. Keep temporary generator names out of previews and exports.
     context = live.service.project_context(previous.project_id)
     replacement = marker.get('replacement')
     name = (replacement['binding']['relative_path'] if replacement else
-            live.filename(live.service.read_information(previous.project_id, context).report))
+            retained_name(live, previous, live.service.read_information(previous.project_id, context).report))
     output = updated.outputs[-1]
     named = {**output, 'artifact': {**output['artifact'], 'file_name': name}}
     prepared = replace(updated, live=marker, outputs=(*updated.outputs[:-1], named))
@@ -106,7 +145,10 @@ def readiness(live, state, location, *, include_file_digest=False, context=None)
         context = live.service.project_context(state.project_id)
     info = live.service.read_information(state.project_id, context)
     pending = state.live.get('replacement')
-    target = location.bound(pending['binding']) if pending else location.path(live.filename(info.report))
+    try:
+        target = location.bound(pending['binding']) if pending else location.path(proposed_name(live, state, info.report))
+    except FileNameReview as exc:
+        return dict(status='preparing', file_name=exc.proposed, can_create=False, creation_review='', message=str(exc))
     name = target.name
     result = dict(status='preparing', file_name=name, can_create=False, creation_review='', message='')
     replacement = ''

@@ -7,6 +7,8 @@ import unicodedata
 from docx.oxml.ns import nsmap, qn
 from docx.table import Table, _Cell
 
+from backend.application.equipment_report_update_service import normalize_equipment_id
+
 
 HEADERS = ("Item", "Manufacturer", "ID Number", "Last Cal.", "Cal. Due")
 _WORD_NAMESPACE = "{" + nsmap["w"] + "}"
@@ -157,17 +159,35 @@ def _write_field(cell: _Cell, value: str) -> None:
 
 
 def replace_equipment_rows(table: Table, values: tuple[tuple[str, ...], ...]) -> None:
-    """Remove all old records, retaining only reusable row/cell formatting."""
+    """Keep unchanged runs with their instrument, even after reordering a selection."""
+    if table._tbl.xpath(".//w:fldSimple | .//w:fldChar | .//w:instrText | .//w:hyperlink | .//w:sdt | "
+                        ".//w:drawing | .//w:pict | .//w:object | .//w:sym | .//w:commentReference | "
+                        ".//w:footnoteReference | .//w:tbl | .//m:oMath"):
+        raise ValueError("The Chapter 7 table contains protected Word content. Review it in Word before updating.")
     grid_width = len(table._tbl.tblGrid.gridCol_lst)
-    templates = [deepcopy(row._tr) for row in table.rows[1:] if _usable_row(row, grid_width)]
-    fallback = templates[0] if templates else deepcopy(table.rows[0]._tr)
+    templates = []
+    by_id = {}
+    for row in table.rows[1:]:
+        if not _usable_row(row, grid_width):
+            continue
+        templates.append(row._tr)
+        key = normalize_equipment_id(equipment_row_cells(row)[2].text)
+        if key:
+            # Ambiguous duplicate IDs never authorize reusing another row's runs.
+            by_id[key] = row._tr if key not in by_id else None
+    fallback = templates[0] if templates else table.rows[0]._tr
     for row in list(table.rows[1:]):
         table._tbl.remove(row._tr)
     for index, fields in enumerate(values):
-        template = templates[index] if index < len(templates) else fallback
+        template = by_id.get(normalize_equipment_id(fields[2]))
+        same_record = template is not None
+        if not same_record:
+            template = templates[index] if index < len(templates) else fallback
         row = deepcopy(template)
         for marker in row.xpath("./w:trPr/w:tblHeader"):
             marker.getparent().remove(marker)
         table._tbl.append(row)
-        for cell, value in zip(equipment_row_cells(table.rows[-1]), fields, strict=True):
-            _write_field(cell, value)
+        cells = equipment_row_cells(table.rows[-1])
+        for cell, value in zip(cells, fields, strict=True):
+            if not same_record or cell.text.strip() != value:
+                _write_field(cell, value)

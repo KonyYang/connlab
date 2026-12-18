@@ -72,6 +72,21 @@ class CurrentReportSelection(BaseModel):
     output_id: str = Field(min_length=1)
 
 
+class DraftName(CurrentReportSelection):
+    title: str = Field(min_length=1, max_length=255, pattern=r'^[^\r\n\t]+$')
+
+
+@router.post('/draft-name', dependencies=write)
+def draft_name(project_id: str, request: DraftName, service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _state, _error
+    from backend.application.report_authoring.first_report import set_draft_name
+    try:
+        set_draft_name(service, project_id, request.expected_revision, request.output_id, request.title)
+        return _state(service, project_id)
+    except errors as exc:
+        raise _error(exc) from exc
+
+
 class InitialReportRevision(CurrentReportSelection):
     description: str = Field(min_length=1, max_length=2000)
     revision_date: date

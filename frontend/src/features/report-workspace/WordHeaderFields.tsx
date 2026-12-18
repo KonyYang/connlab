@@ -1,3 +1,4 @@
+import { ActionButton } from '../../components/common/Actions';
 import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
 import {HeaderDate,PreparedTitle,RoleTitleLabel} from './WordHeaderControls';
 import {isHeaderField,isProjectField,projectLabels,type headerTextPlan,type headerDateFeedback} from './wordHeaderValues';
@@ -109,6 +110,9 @@ export function WordHeaderFields({blocks,edits,onEdit,header,textPlan,feedback,d
               <p>{field.text || '—'}</p>
             </div>) : <p>Unavailable in this header</p>}
           </>}
+          {key==='title' && target && header?.project.title && value(target)!==header.project.title &&
+            <ActionButton icon="edit" variant="quiet" size="compact" title={header.project.title}
+              onClick={()=>set(target,header.project.title)}>Use project title</ActionButton>}
           {invalid && <p role="alert">Remove tabs and line breaks from {projectLabels[key]}. Long text wraps automatically.</p>}
         </div>)}
       </div>

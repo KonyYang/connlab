@@ -95,21 +95,38 @@ def _wording_checks(sections, information):
                         blocking=hard or bool(missing))
 
 
+def valid_usage(item, reason):
+    from backend.domain.report_equipment import test_period
+    window = item.get('usage_window')
+    if not window:
+        return True
+    actual, _, source = reason.partition('|')
+    dates = test_period(actual)
+    return bool(dates and window[0] <= dates[0].isoformat() <= dates[1].isoformat() <= window[1]
+                and _specific(source))
+
+
+def _specific(value):
+    token = ''.join(c for c in value.casefold() if c.isalnum())
+    return len(token) > 1 and token not in {
+        'ok', 'na', 'none', 'tbd', 'checked', 'verified', 'approved', 'reviewed', 'confirmed',
+        '确认', '已确认', '已核对', '已检查', '已审核'}
+
+
 def _valid_reason(key, reason):
     if not key.startswith('product-model-'):
         return bool(reason.strip())
     source, _, explanation = reason.partition('|')
     fields = [''.join(c for c in value.casefold() if c.isalnum()) for value in (source, explanation)]
-    generic = {'ok', 'na', 'none', 'tbd', 'checked', 'verified', 'approved', 'reviewed', 'confirmed',
-               '确认', '已确认', '已核对', '已检查', '已审核'}
-    return fields[0] != fields[1] and all(len(field) > 1 and field not in generic for field in fields)
+    return fields[0] != fields[1] and all(_specific(field) for field in fields)
 
 
-def compare(state, output, path, information, scope, sections):
+def compare(state, output, path, information, scope, sections, *, release_items=()):
     chapters = [section['number'] for section in sections]
     previous = last_sync(state)
     structured = bool(previous.get('template') or set(chapters).intersection({4, 5}))
     items, notices = list(_wording_checks(sections, information)), []
+    items.extend(release_items)
     for number, count in Counter(chapters).items():
         if number in range(1, 9) and count > 1:
             items.append(_item(f'duplicate-{number}', number,
@@ -159,7 +176,7 @@ def compare(state, output, path, information, scope, sections):
     reasons = saved.get('reasons', {}) if saved.get('sha256') == stamp else {}
     for item in items:
         reason = reasons.get(item['id'], '')
-        if not item['blocking'] and _valid_reason(item['id'], reason):
+        if not item['blocking'] and _valid_reason(item['id'], reason) and valid_usage(item, reason):
             item['reason'] = reason
     return {'sha256': stamp, 'items': items, 'notices': notices}
 
@@ -177,6 +194,8 @@ def confirm(delivery, project_id, request):
     if (not reasons or set(reasons) != expected or len(reasons) != len(request['decisions'])
             or not all(reasons.values())):
         raise ValueError('Give a reason for each equivalent difference. Resolve blocking conflicts in the report or Matrix.')
+    if not all(valid_usage(item, reasons[item['id']]) for item in check['items'] if not item['blocking']):
+        raise ValueError('Record the equipment usage dates within testing and calibration and cite the certificate or log.')
     if not all(_valid_reason(key, reason) for key, reason in reasons.items()):
         raise ValueError('Cite the supporting document and explain the verified model difference in Chapter 2.')
     records = dict(output.get('consistency_reviews', {}))

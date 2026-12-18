@@ -1,7 +1,7 @@
 import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type ReportAuthoringState } from '../../api/reportAuthoring';
+import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type EquipmentReview, type ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
 import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
 import './reportEquipmentEditor.css';
@@ -22,7 +22,7 @@ const fieldNames = ['item', 'manufacturer', null, 'last_calibration', 'calibrati
 type Row = { key: string; id: string };
 type Draft = { target: string; rows: Row[]; edited: boolean };
 export type EquipmentDraftCapture = { target: string; rows: Row[]; key: string; raw: string };
-type Seed = { target: string; ids: string[]; error?: string };
+type Seed = EquipmentReview & { target: string; error?: string };
 
 function newRow(id: string): Row {
   return { key: 'added-' + (crypto.randomUUID?.() ?? Math.random()), id };
@@ -193,6 +193,8 @@ export function ReportEquipmentEditor({
   const [retained, setRetained] = useState(!!saved.raw);
   const [seed, setSeed] = useState<Seed>();
   const [retry, setRetry] = useState(0);
+  const [reviewTarget, setReviewTarget] = useState('');
+  const [replaceReviewed, setReplaceReviewed] = useState(false);
   const [busy, setBusy] = useState<'import' | 'update'>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -206,6 +208,7 @@ export function ReportEquipmentEditor({
   const dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
   const needsSeed = !!table && !original.length && !!target && !readOnly;
+  const reviewing = needsSeed || (!!target && reviewTarget === target && !readOnly);
   const availableSeed = seed?.target === target ? seed : undefined;
   const baseline = original.length ? sourceRows : (availableSeed?.ids ?? []).map((id, index) => ({ key: 'seed-' + index, id }));
   const stale = !!draft?.edited && draft.target !== target;
@@ -223,7 +226,7 @@ export function ReportEquipmentEditor({
   const selection = (items: Row[]) => items.filter(row => row.id.trim() || existingKeys.has(row.key)).map(row => row.id.trim());
   const changed = (items: Row[]) => JSON.stringify(selection(items)) !== JSON.stringify(selection(baseline));
   const dirty = stale || !!draft && changed(rows);
-  const locked = disabled || readOnly || !!busy || !table || !target || (needsSeed && !availableSeed && !draft);
+  const locked = disabled || readOnly || !!busy || !table || !target || (reviewing && !availableSeed);
   const equipmentRevision = latestEquipmentRevision(state);
   const statistics = equipmentRevision?.operation === 'equipment_update' ? equipmentRevision.evidence?.statistics : undefined;
   const asId = (value: string) => canonicalId(value) ?? value.trim();
@@ -234,18 +237,37 @@ export function ReportEquipmentEditor({
   const incomplete = new Set(statistics?.incomplete.map(asId));
   const expired = new Set(statistics?.expired.map(asId));
   const canUpdate = !locked && !stale && !errors.some(Boolean) && (ids.some(Boolean) || !!baseline.length);
+  const registry = new Map([...(availableSeed?.selected ?? []), ...(availableSeed?.candidates ?? [])]
+    .map(item => [item.id, item]));
+  const included = new Set([...seen].map(id => registry.get(id)?.category).filter(Boolean));
+  const candidates = availableSeed?.candidates?.filter(item => !seen.has(item.id)) ?? [];
+  const suggested = candidates.filter(item => !item.notice && !included.has(item.category)
+    && candidates.filter(entry => entry.category === item.category).length === 1);
+  const choices = candidates.filter(item => !suggested.includes(item));
+  const changes = availableSeed?.changes?.filter(item => seen.has(item.id)) ?? [];
+  const canReplace = changes.some(item => item.can_replace);
+
+  function checkEquipment() {
+    setError('');
+    setNotice('');
+    setReplaceReviewed(false);
+    setSeed(undefined);
+    setReviewTarget(target);
+    setRetry(value => value + 1);
+  }
 
   useEffect(() => {
-    if (!needsSeed) return;
+    if (!reviewing) return;
     let alive = true;
+    setReplaceReviewed(false);
     getReportEquipmentSeed(projectId, state.revision).then(
-      result => { if (alive) setSeed({ target, ids: result.ids }); },
+      result => { if (alive) setSeed({ ...result, target }); },
       reason => {
         if (alive) setSeed({ target, ids: [], error: errorText(reason, 'Unable to read equipment IDs for this report.') });
       },
     );
     return () => { alive = false; };
-  }, [needsSeed, projectId, state.revision, target, retry]);
+  }, [reviewing, projectId, state.revision, target, retry]);
 
   useLayoutEffect(() => { dirtyCallback.current(dirty, retained, lastWritten.current); }, [dirty, retained, draft]);
   useLayoutEffect(() => {
@@ -267,6 +289,7 @@ export function ReportEquipmentEditor({
   }
 
   function edit(next: Row[]) {
+    setReplaceReviewed(false);
     const snapshot = { target, rows: next, edited: changed(next) };
     setDraft(snapshot);
     setError('');
@@ -354,7 +377,11 @@ export function ReportEquipmentEditor({
     try {
       const result = await updateWorkingCopyEquipment(projectId, {
         expected_revision: state.revision, expected_sha256: sha256,
-      }, { reportIds: ids.filter((id): id is string => !!id) });
+      }, {
+        reportIds: ids.filter((id): id is string => !!id),
+        ...(availableSeed?.catalog_sha256 ? { catalogSha256: availableSeed.catalog_sha256 } : {}),
+        ...(canReplace && replaceReviewed ? { replaceReviewed: true } : {}),
+      });
       if (!active.current || currentTarget.current !== target) return;
       if (!('outputs' in result)) throw new Error('Add equipment IDs, then try the update again.');
       discard();
@@ -377,6 +404,9 @@ export function ReportEquipmentEditor({
       <ActionButton icon="file" type="button" disabled={locked || stale} onClick={() => picker.current?.click()}>
         Import EquipmentID.docx…
       </ActionButton>
+      <ActionButton icon="diagnostics" variant="quiet" disabled={locked || stale} onClick={checkEquipment}>
+        Check equipment
+      </ActionButton>
       <input type="file" ref={picker} accept=".docx" hidden aria-label="EquipmentID document"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
@@ -392,13 +422,42 @@ export function ReportEquipmentEditor({
     {error && <p role="alert">{error}</p>}
     {!chapter && <p role="status">Loading equipment list…</p>}
     {chapter && !table && <p role="alert">The current Word report has no compatible Chapter 7 equipment table.</p>}
-    {needsSeed && !availableSeed && !draft && <p role="status">Looking for project equipment IDs…</p>}
+    {reviewing && !availableSeed && <p role="status">Checking project equipment and calibration…</p>}
+    {availableSeed?.catalog_error && <p role="alert">{availableSeed.catalog_error}</p>}
+    {availableSeed?.conflicts?.map(issue => <p key={issue} role="alert">{issue}</p>)}
     {availableSeed?.error && <p role="alert">{availableSeed.error}{' '}
       <button className="report-editor-link" type="button" disabled={disabled || !!busy}
-        onClick={() => { setSeed(undefined); setRetry(value => value + 1); }}>Retry</button></p>}
+        onClick={checkEquipment}>Retry</button></p>}
     {stale && <p role="alert">The report changed. Review these draft IDs before applying them to this report.{' '}
       <button className="report-editor-link" type="button" disabled={locked} onClick={() => edit(rows)}>Use earlier IDs</button>
     </p>}
+    {!stale && availableSeed?.candidates && <div className="report-equipment-review">
+      {availableSeed.period && <span>Dates tested · {availableSeed.period}</span>}
+      {!!availableSeed.ids.length && !original.length && <span>Verify the listed IDs against the equipment used.</span>}
+      {!!suggested.length && <div>
+        <ActionButton icon="plus" size="compact" disabled={locked} onClick={() => append(suggested.map(item => item.id))}>
+          Add suggested ({suggested.length})
+        </ActionButton>
+        <span>{suggested.map(item => item.fields[0] + ' · ' + item.id).join(' / ')}</span>
+      </div>}
+      {!!choices.length && <details open={choices.length <= 3}>
+        <summary>Choose equipment actually used ({choices.length})</summary>
+        {choices.map(item => <div key={item.id}>
+          <ActionButton icon="plus" size="compact" disabled={locked} onClick={() => append([item.id])}>{item.id}</ActionButton>
+          <span>{item.fields[0]} · {item.fields[1]} {item.notice}</span>
+        </div>)}
+      </details>}
+      {availableSeed.categories?.filter(type => !included.has(type) && !candidates.some(item => item.category === type))
+        .map(type => <span key={type}>{type} · No matching entry. Check the equipment ID.</span>)}
+      {!!changes.length && <div className="report-equipment-differences">
+        <strong>Word values retained</strong>
+        {changes.map(item => <span key={item.id}>{item.id} · Catalog · {item.fields.filter((_, i) => i !== 2).join(' / ')} {item.notice}</span>)}
+        {canReplace && <label><input type="checkbox" disabled={locked} checked={replaceReviewed}
+          onChange={event => setReplaceReviewed(event.currentTarget.checked)} />
+          Use verified catalog changes for {changes.filter(item => item.can_replace).map(item => item.id).join(', ')}
+        </label>}
+      </div>}
+    </div>}
     {table && <div className="report-equipment-scroll" role="region" aria-label="Equipment table" tabIndex={0}>
       <table className="report-equipment-table">
         <thead><tr>{columns.map(heading => <th scope="col" key={heading}>{heading}</th>)}
@@ -406,7 +465,9 @@ export function ReportEquipmentEditor({
         <tbody>{rows.map((row, index) => {
           const id = asId(row.id);
           const source = byKey.get(row.key);
-          const value = source && asId(source.id) === id ? source.cells : byId.get(id);
+          const preview = registry.get(id);
+          const wordValue = source && asId(source.id) === id ? source.cells : byId.get(id);
+          const value = wordValue ?? preview?.fields;
           const idIssue = errors[index] || (value && unmatched.has(id) ? 'Equipment ID not found in the calibration workbook.' : '');
           const input = <input aria-label={'Equipment ID, row ' + (index + 1)} aria-invalid={!!idIssue}
             className="report-equipment-id" autoComplete="off" spellCheck={false} value={row.id} disabled={locked || stale}
@@ -434,7 +495,8 @@ export function ReportEquipmentEditor({
               const dateField = field === 'last_calibration' || field === 'calibration_due';
               const partialDate = dateField && /^(?:\d{4}[-/.年]\d{1,2}月?|\d{1,2}[-/.]\d{4})$/.test(value?.[column]?.trim() ?? '');
               const warning = field === null ? idIssue : value && (
-                statistics?.cell_issues?.[id]?.[field] ||
+                (field === 'calibration_due' && (wordValue ? statistics?.calibration_notes?.[id] : preview?.notice)) ||
+                (wordValue && statistics?.cell_issues?.[id]?.[field]) ||
                 (field === 'calibration_due' && expired.has(id) ? 'Calibration expired. Due date: ' + content : '') ||
                 (partialDate ? 'The day is missing. Confirm the calibration date.' : '') ||
                 (!value[column]?.trim() && incomplete.has(id) ? columns[column] + ' is missing from the calibration workbook.' : '')
