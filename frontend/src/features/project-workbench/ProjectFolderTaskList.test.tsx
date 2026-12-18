@@ -60,10 +60,12 @@ describe("ProjectFolderTaskList", () => {
     const openVersion = vi.spyOn(api, "inspectPublicSyncConflict").mockResolvedValue({ message: "Opened" });
     const user = userEvent.setup();
     const changed = { kind: "file", local_path: null, public_path: null, message: null, status: "ready" };
-    const plan = { projectId: "P1", previewHash: "latest", targetPath: "X:/Open/P1", createsFolder: false,
+    const plan = { projectId: "P1", previewHash: "latest", targetPath: "X:/Open/2026/DL-2026-11-004A2 Long Product Description", createsFolder: false,
       additions: ["new.txt"], replacements: [
-        { ...changed, action: "update", relative_path: "doc/local-edit.txt" },
-        { ...changed, action: "conflict", reason: "content_differs", relative_path: "public-edit.txt" },
+        { ...changed, action: "update", change_kind: "local_only" as const, relative_path: "doc/local-edit.txt" },
+        { ...changed, action: "conflict", reason: "content_differs", change_kind: "public_only" as const,
+          local_modified_at: "2026-12-17T14:15:00+00:00", local_size_bytes: 251904,
+          public_modified_at: "2026-12-17T13:42:00+00:00", public_size_bytes: 257024, relative_path: "public-edit.txt" },
       ] };
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, syncPlan: plan }]}
       onTaskConfirm={onTaskConfirm} />);
@@ -72,15 +74,27 @@ describe("ProjectFolderTaskList", () => {
     expect(local.checked).toBe(false);
     expect(conflict.checked).toBe(false);
     expect(conflict.disabled).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Copy 1 new" }));
+    expect(screen.getByTitle("X:/Open/2026/DL-2026-11-004A2 Long Product Description").textContent)
+      .toMatch(/2026\s*›\s*DL-2026-11-004A2$/);
+    expect(screen.getByText("Only the local copy changed.")).toBeTruthy();
+    expect(screen.getByText("The public copy changed.")).toBeTruthy();
+    expect(screen.queryByText("Both copies changed.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy 1 New File" }));
     await user.click(local);
-    await user.click(screen.getByRole("button", { name: "Copy 1 new and Replace 1" }));
+    expect(local.closest("li")?.dataset.selected).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Copy 1 & Replace 1" }));
     expect(onTaskConfirm.mock.calls).toEqual([["sync", []], ["sync", ["doc/local-edit.txt"]]]);
     const conflictRow = within(conflict.closest("li")!);
-    await user.click(conflictRow.getByText("Compare before replacing"));
-    await user.click(conflictRow.getByRole("button", { name: "View local copy" }));
-    await user.click(conflictRow.getByRole("button", { name: "View public copy" }));
+    await user.click(conflictRow.getByRole("button", { name: "Compare first" }));
+    expect(conflictRow.getByText(/246 KB/)).toBeTruthy();
+    expect(conflictRow.getByText(/251 KB/)).toBeTruthy();
+    expect(conflictRow.getByText("Open both copies to enable Replace.")).toBeTruthy();
+    expect(conflict.disabled).toBe(true);
+    await user.click(conflictRow.getByRole("button", { name: "Open local file" }));
+    expect(conflict.disabled).toBe(true);
+    await user.click(conflictRow.getByRole("button", { name: "Open public file" }));
     expect(conflict.disabled).toBe(false);
+    expect(conflictRow.queryByText("Open both copies to enable Replace.")).toBeNull();
     expect(conflictRow.getByText("Opened")).toBeTruthy();
     expect(openVersion.mock.calls).toEqual([["P1", "public-edit.txt", "local_file"], ["P1", "public-edit.txt", "public_file"]]);
     openVersion.mockRestore();

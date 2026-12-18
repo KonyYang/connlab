@@ -341,19 +341,165 @@
   .wb-overview .runtime-console-shell-primary { padding: var(--cl-gap); }
 }
 
-.sync-plan,
-.sync-plan-changes,
-.sync-plan-history { display: grid; gap: 8px; min-width: 0; }
-.sync-plan-target { font-weight: 600; }
-.sync-plan ul { margin: 6px 0 0; padding-inline-start: 20px; }
-.sync-plan-changes > ul { margin: 0; padding: 0; list-style: none; }
-.sync-plan-change { padding: 8px 0; border-top: 1px solid var(--cl-line); }
-.sync-plan-file,
-.sync-plan-compare,
-.sync-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sync-plan-file { justify-content: space-between; }
-.sync-plan-file strong { overflow-wrap: anywhere; }
-.sync-plan-file .sync-plan-replace { display: inline-flex; align-items: center; gap: 5px; }
-.sync-plan-compare { margin-top: 5px; }
-.sync-plan-actions { justify-content: flex-end; }
-.sync-plan-history { justify-items: start; }
+/* The Sync to Open confirmation uses the shared dialog's focus and dismiss behavior. */
+.project-management-dialog-backdrop:has(> .public-sync-operation-dialog) {
+  padding: 14px;
+  background: rgb(20 33 56 / 37%);
+}
+.project-management-dialog.public-sync-operation-dialog {
+  --sync-inset: 24px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(698px, 100%);
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow: hidden;
+  background: var(--cl-paper, #fff);
+  border-color: #ced8e6;
+  box-shadow: 0 16px 48px rgb(11 32 65 / 20%), 0 2px 5px rgb(22 38 75 / 7%);
+}
+.public-sync-operation-dialog > h2 {
+  padding: 20px calc(var(--sync-inset) + 34px) 0 var(--sync-inset);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -.45px;
+  line-height: 1.35;
+}
+.sync-plan-frame { display: contents; }
+.public-sync-operation-dialog .sync-plan-close {
+  position: absolute;
+  inset-block-start: 18px;
+  inset-inline-end: calc(var(--sync-inset) - 6px);
+  width: 30px;
+  min-height: 30px;
+  color: var(--cl-muted);
+}
+.sync-plan { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.sync-plan-content { min-height: 0; overflow: auto; padding: 5px var(--sync-inset, 0px) 19px; }
+.sync-plan-target, .sync-plan-backup { display: flex; align-items: center; gap: 8px; }
+.sync-plan-target, .sync-plan-note, .sync-plan-backup { color: var(--cl-muted); font-size: 13px; }
+.sync-plan-target svg, .sync-plan-backup svg { flex: 0 0 16px; width: 16px; height: 16px; }
+.sync-plan-target span span { padding-inline: 4px; }
+.sync-plan-additions { margin-block: 18px; }
+.sync-plan-additions summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sync-plan-additions summary::-webkit-details-marker { display: none; }
+.sync-plan-additions summary svg {
+  width: 16px;
+  height: 16px;
+  color: var(--cl-muted);
+  transform: rotate(-90deg);
+}
+.sync-plan-additions[open] summary svg { transform: none; }
+.sync-plan-additions ul { margin: 5px 0 0; padding-inline-start: 24px; }
+.sync-plan-note { margin-block: -7px 12px; }
+.sync-plan-changes h3 {
+  margin: 18px 0 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.sync-plan-changes > ul {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--cl-line);
+  border-radius: 8px;
+  overflow: hidden;
+  list-style: none;
+}
+.sync-plan-change {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 11px;
+  padding: 13px 15px;
+}
+.sync-plan-change + .sync-plan-change { border-top: 1px solid var(--cl-line); }
+.sync-plan-change[data-selected="true"] { background: #f0f5ff; }
+.sync-plan-file-icon { display: flex; color: #3463bc; }
+.sync-plan-file-icon.is-sheet { color: #147660; }
+.sync-plan-file-icon svg { width: 23px; height: 25px; }
+.sync-plan-file { min-width: 0; }
+.sync-plan-file > strong { display: block; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.sync-plan-file > small { display: block; color: var(--cl-muted); overflow-wrap: anywhere; }
+.sync-plan-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  margin-top: 4px;
+  color: var(--cl-muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.sync-plan-warning { display: inline-flex; align-items: center; gap: 5px; color: #965000; }
+.sync-plan-warning svg { width: 15px; height: 15px; flex: 0 0 15px; }
+.sync-plan-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cl-accent);
+  font: inherit;
+  text-align: start;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sync-plan-link:hover:enabled { text-decoration: underline; }
+.sync-plan-link:disabled { opacity: .65; cursor: default; }
+.sync-plan-file + .sync-plan-replace { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.sync-plan-replace input { width: 17px; height: 17px; margin: 0; accent-color: var(--cl-accent); }
+.sync-plan-replace:has(:disabled) { color: #737d8d; }
+.sync-plan-replace :checked + span { color: #214cac; font-weight: 600; }
+.sync-plan-compare {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cl-line);
+  color: var(--cl-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sync-plan-compare[hidden] { display: none; }
+.sync-plan-compare strong { color: var(--cl-ink); font-weight: 600; }
+.sync-plan-compare button { margin-top: 5px; }
+.sync-plan-compare-feedback { grid-column: 1 / -1; }
+.sync-plan-compare-feedback:empty { display: none; }
+.sync-plan-compare-feedback small { display: block; margin-top: 4px; }
+.sync-plan-changes > .sync-plan-backup { margin-top: 14px; }
+.sync-plan-actions, .sync-plan-execute {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.public-sync-operation-dialog .sync-plan-actions {
+  padding: 14px var(--sync-inset);
+  border-top: 1px solid var(--cl-line);
+}
+.sync-plan-actions .sync-plan-history { margin-inline-end: auto; min-width: 0; }
+.sync-plan-actions .sync-plan-history .cl-action { padding-inline: 0; }
+.sync-plan-execute .cl-action { min-height: 36px; padding-inline: 14px; }
+.sync-plan-history { display: grid; gap: 5px; justify-items: start; }
+.sync-plan-content [role="alert"], .sync-plan-history [role="alert"] { color: var(--cl-danger); }
+@media (max-width: 600px) {
+  .project-management-dialog.public-sync-operation-dialog { --sync-inset: 17px; }
+  .public-sync-operation-dialog > h2 { font-size: 20px; }
+  .sync-plan-change { padding: 12px; gap: 9px; }
+}
+@media (max-width: 380px) {
+  .sync-plan-change { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 7px; }
+  .sync-plan-compare { grid-column: 1 / -1; grid-template-columns: 1fr; row-gap: 7px; }
+}

@@ -65,6 +65,27 @@ def test_public_folder_workflow_preview_api_returns_paths_and_hash() -> None:
     assert payload["items"][0]["action"] == "add"
 
 
+def test_sync_preview_api_serializes_comparison_metadata(monkeypatch) -> None:
+    from dataclasses import replace
+
+    relative = Path("Submitted Material/report.docx")
+    item = PublicFolderWorkflowItem(
+        "file", relative, Path("local") / relative, Path("public") / relative,
+        "conflict", "conflict", "Changed", reason="content_differs",
+        local_modified_at="2026-12-18T01:00:00+00:00", public_modified_at=None,
+        local_size_bytes=6712, public_size_bytes=8192, change_kind="both_changed",
+    )
+    preview = replace(_preview(), items=(item,))
+    monkeypatch.setitem(app.dependency_overrides, get_public_folder_workflow_service, lambda: _FakeService(preview=preview))
+    response = TestClient(app).post("/api/projects/P1/public-folder-workflow/sync/preview")
+    assert response.status_code == 200, response.text
+    row, = response.json()["items"]
+    assert row["relative_path"] == relative.as_posix()
+    assert row["local_modified_at"] == "2026-12-18T01:00:00+00:00"
+    assert row["public_modified_at"] is None
+    assert (row["local_size_bytes"], row["public_size_bytes"], row["change_kind"]) == (6712, 8192, "both_changed")
+
+
 def test_public_folder_workflow_execute_stale_preview_maps_to_409() -> None:
     service = _FakeService(error=PublicFolderWorkflowConflictError("Public folder preview is stale."))
     app.dependency_overrides[get_public_folder_workflow_service] = lambda: service

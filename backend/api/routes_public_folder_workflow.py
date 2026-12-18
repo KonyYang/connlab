@@ -24,6 +24,7 @@ from backend.application.public_folder_workflow_service import (
     PublicFolderWorkflowResult,
     PublicFolderWorkflowService,
     PublicFolderWorkflowState,
+    SyncChangeKind,
 )
 
 
@@ -45,6 +46,11 @@ class PublicFolderWorkflowItemResponse(BaseModel):
     message: str
     reason: str | None = None
     restore_token: str | None = None
+    local_modified_at: str | None = None
+    public_modified_at: str | None = None
+    local_size_bytes: int | None = None
+    public_size_bytes: int | None = None
+    change_kind: SyncChangeKind | None = None
 
 
 class PublicFolderWorkflowPreviewResponse(BaseModel):
@@ -495,6 +501,11 @@ def _item_response(item: PublicFolderWorkflowItem) -> PublicFolderWorkflowItemRe
         message=item.message,
         reason=item.reason,
         restore_token=item.restore_token,
+        local_modified_at=item.local_modified_at,
+        public_modified_at=item.public_modified_at,
+        local_size_bytes=item.local_size_bytes,
+        public_size_bytes=item.public_size_bytes,
+        change_kind=item.change_kind,
     )
 
 

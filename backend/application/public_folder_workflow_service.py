@@ -6,10 +6,10 @@ import json
 import os
 import stat
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import uuid4
 import hashlib
 
@@ -228,6 +228,9 @@ class PublicFolderWorkflowOperationRecord:
     metadata_json: str | None = None
 
 
+SyncChangeKind = Literal["local_only", "public_only", "both_changed", "unknown"]
+
+
 @dataclass(frozen=True, slots=True)
 class PublicFolderWorkflowItem:
     """One previewed workflow item."""
@@ -243,6 +246,12 @@ class PublicFolderWorkflowItem:
     public_fingerprint: str | None = None
     reason: str | None = None
     restore_token: str | None = None
+    # Display evidence does not participate in preview or binding comparisons for write consent.
+    local_modified_at: str | None = field(default=None, compare=False)
+    public_modified_at: str | None = field(default=None, compare=False)
+    local_size_bytes: int | None = field(default=None, compare=False)
+    public_size_bytes: int | None = field(default=None, compare=False)
+    change_kind: SyncChangeKind | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -603,7 +612,9 @@ class PublicFolderWorkflowService:
             if not _is_local_sync_history(path.relative_to(local_root))
         )
 
-        def inspect_file(local_file: Path) -> tuple[str, str | None] | PublicFolderWorkflowItem:
+        def inspect_file(
+            local_file: Path,
+        ) -> tuple[str, str | None, os.stat_result | None, os.stat_result | None] | PublicFolderWorkflowItem:
             relative = local_file.relative_to(local_root)
             public_file = public_open / relative
             if not _safe_child(local_root, local_file) or not _safe_child(public_root, public_file):
@@ -611,14 +622,23 @@ class PublicFolderWorkflowService:
             if any(parent in blocked_directories for parent in (relative, *relative.parents)):
                 return _file_item(relative, local_file, public_file, "conflict", "conflict", "Parent path is not a directory.")
             try:
+                local_info = _sync_display_stat(local_file)
                 local_digest = self._gateway.fingerprint(local_file)
                 try:
                     public_info = public_file.stat()
                 except FileNotFoundError:
-                    return local_digest, None
+                    return local_digest, None, None, None
                 if not stat.S_ISREG(public_info.st_mode):
                     return _file_item(relative, local_file, public_file, "conflict", "conflict", "Public Open path is not a file.")
-                return local_digest, self._gateway.fingerprint(public_file)
+                public_digest = self._gateway.fingerprint(public_file)
+                if local_digest == public_digest:
+                    return local_digest, public_digest, None, None
+                return (
+                    local_digest,
+                    public_digest,
+                    _stable_sync_display_stat(local_file, local_info),
+                    _stable_sync_display_stat(public_file, public_info),
+                )
             except OSError as exc:
                 return _file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}")
 
@@ -639,7 +659,17 @@ class PublicFolderWorkflowService:
                 except OSError as exc:
                     items.append(_file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
                     continue
-                file = _sync_file_item(relative, local_file, public_file, previous, *inspected)
+                local_digest, public_digest, local_info, public_info = inspected
+                file = _sync_file_item(relative, local_file, public_file, previous, local_digest, public_digest)
+                if _sync_file_is_replaceable(file):
+                    change_kind = (
+                        _sync_change_kind(file, previous)
+                        if local_info is not None and public_info is not None else "unknown"
+                    )
+                    file = replace(file, change_kind=change_kind,
+                                   local_modified_at=_sync_modified_at(local_info), public_modified_at=_sync_modified_at(public_info),
+                                   local_size_bytes=local_info.st_size if local_info is not None else None,
+                                   public_size_bytes=public_info.st_size if public_info is not None else None)
                 if file.reason == "public_missing":
                     if root_identities is None:
                         root_identities = _directory_identity(local_root), _directory_identity(public_open)
@@ -1427,6 +1457,50 @@ def _sync_file_is_replaceable(item: PublicFolderWorkflowItem) -> bool:
         and bool(item.local_fingerprint and item.public_fingerprint)
         and (item.action == "update" or item.reason == "content_differs")
     )
+
+
+def _sync_display_stat(path: Path) -> os.stat_result | None:
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    if (not info.st_ino or not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        return None
+    return info
+
+
+def _stable_sync_display_stat(path: Path, before: os.stat_result | None) -> os.stat_result | None:
+    if before is None:
+        return None
+    after = _sync_display_stat(path)
+    if (after is None or not os.path.samestat(before, after)
+            or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) !=
+               (after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+        return None
+    return after
+
+
+def _sync_modified_at(info: os.stat_result | None) -> str | None:
+    if info is None:
+        return None
+    try:
+        return datetime.fromtimestamp(info.st_mtime, tz=UTC).isoformat()
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def _sync_change_kind(item: PublicFolderWorkflowItem, previous: PublicFolderWorkflowFileRecord | None) -> SyncChangeKind:
+    if previous is None or item.public_path is None or not _same_path(previous.public_path, item.public_path):
+        return "unknown"
+    shared = previous.public_fingerprint
+    if shared != previous.local_fingerprint or len(shared) != 64 or any(c not in "0123456789abcdef" for c in shared):
+        return "unknown"
+    if item.public_fingerprint == shared:
+        return "local_only"
+    if item.local_fingerprint == shared:
+        return "public_only"
+    return "both_changed"
 
 
 def _sync_file_item(
