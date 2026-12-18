@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { AppNavigationContext } from "./AppNavigationContext";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { TopBarActionsProvider } from "./TopBarActionsContext";
@@ -39,29 +40,31 @@ export function AppShell({
   }, [sidebarCollapsed]);
 
   return (
-    <TopBarActionsProvider>
-      <div className={`app-shell${sidebarCollapsed ? " app-shell-sidebar-collapsed" : ""}`}>
-        <Sidebar
-          activeRoute={activeRoute}
-          collapsed={sidebarCollapsed}
-          interactionLocked={interactionLocked}
-          interactionLockedReason={interactionLockedReason}
-          onNavigate={onNavigate}
-          onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
-        />
-        <div className={`app-workspace${activeRoute === "workbench" ? " app-workspace-workbench" : ""}`}>
-          <TopBar
+    <AppNavigationContext.Provider value={onNavigate}>
+      <TopBarActionsProvider>
+        <div className={`app-shell${sidebarCollapsed ? " app-shell-sidebar-collapsed" : ""}`}>
+          <Sidebar
             activeRoute={activeRoute}
-            titleOverride={topBarTitle}
-            projectFolderId={projectFolderId}
-            folderBlockedReason={interactionLocked ? (interactionLockedReason ?? "Current operation is running. Keep this page open.") : undefined}
-            actions={topBarActions}
+            collapsed={sidebarCollapsed}
+            interactionLocked={interactionLocked}
+            interactionLockedReason={interactionLockedReason}
+            onNavigate={onNavigate}
+            onToggleCollapsed={() => setSidebarCollapsed((current) => !current)}
           />
-          <div className="app-main-scroll-region">
-            <main className="main-work-area">{children}</main>
+          <div className={`app-workspace${activeRoute === "workbench" ? " app-workspace-workbench" : ""}`}>
+            <TopBar
+              activeRoute={activeRoute}
+              titleOverride={topBarTitle}
+              projectFolderId={projectFolderId}
+              folderBlockedReason={interactionLocked ? (interactionLockedReason ?? "Current operation is running. Keep this page open.") : undefined}
+              actions={topBarActions}
+            />
+            <div className="app-main-scroll-region">
+              <main className="main-work-area">{children}</main>
+            </div>
           </div>
         </div>
-      </div>
-    </TopBarActionsProvider>
+      </TopBarActionsProvider>
+    </AppNavigationContext.Provider>
   );
 }

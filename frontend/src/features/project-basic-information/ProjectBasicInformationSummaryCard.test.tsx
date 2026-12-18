@@ -7,6 +7,7 @@ import {
   openLtrWorkbookBasicInformationSyncReadonly,
   previewLtrWorkbookBasicInformationSync,
 } from "../../api/client";
+import { AppShell } from "../../components/layout/AppShell";
 import { LtrWorkbookAction } from "./ProjectBasicInformationSummaryCard";
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -80,8 +81,9 @@ describe("LtrWorkbookAction", () => {
     expect(screen.getByRole("button", { name: "LTR" }).hasAttribute("disabled")).toBe(false);
   });
 
-  it("opens the existing LTR update preview from unconfirmed initial Basic Information", async () => {
+  it("opens the LTR preview and links to unconfirmed Basic Information without updating the workbook", async () => {
     const user = userEvent.setup();
+    const navigate = vi.fn();
     previewLtrWorkbookBasicInformationSyncMock.mockResolvedValue({
       status: "ready",
       project_id: "P1",
@@ -120,13 +122,15 @@ describe("LtrWorkbookAction", () => {
     });
 
     render(
-      <LtrWorkbookAction
-        projectId="P1"
-        basicInformation={response("unconfirmed", null, ["Project Leader"])}
-        registeredLtrNumber="DL-2026-05-011"
-        loading={false}
-        error={null}
-      />
+      <AppShell activeRoute="workbench" onNavigate={navigate}>
+        <LtrWorkbookAction
+          projectId="P1"
+          basicInformation={response("unconfirmed", null, ["Project Leader"])}
+          registeredLtrNumber="DL-2026-05-011"
+          loading={false}
+          error={null}
+        />
+      </AppShell>
     );
 
     await user.click(screen.getByRole("button", { name: "LTR" }));
@@ -136,6 +140,10 @@ describe("LtrWorkbookAction", () => {
     expect(screen.queryByText("P:\\LTR\\LTR.xlsx")).toBeNull();
     expect(screen.getByText("Coolpower HDF 3.40mm pin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm update" }).hasAttribute("disabled")).toBe(true);
+    const header = screen.getByRole("columnheader", { name: "LTR of Basic Info" });
+    await user.click(within(header).getByRole("button", { name: "LTR of Basic Info" }));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects/P1/basic-information");
+    expect(screen.queryByRole("dialog", { name: "LTR update preview" })).toBeNull();
     expect(commitLtrWorkbookBasicInformationSyncMock).not.toHaveBeenCalled();
   });
 
