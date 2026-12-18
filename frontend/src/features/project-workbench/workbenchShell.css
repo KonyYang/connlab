@@ -340,3 +340,20 @@
   .wb-management { grid-template-columns: minmax(0, 1fr); }
   .wb-overview .runtime-console-shell-primary { padding: var(--cl-gap); }
 }
+
+.sync-plan,
+.sync-plan-changes,
+.sync-plan-history { display: grid; gap: 8px; min-width: 0; }
+.sync-plan-target { font-weight: 600; }
+.sync-plan ul { margin: 6px 0 0; padding-inline-start: 20px; }
+.sync-plan-changes > ul { margin: 0; padding: 0; list-style: none; }
+.sync-plan-change { padding: 8px 0; border-top: 1px solid var(--cl-line); }
+.sync-plan-file,
+.sync-plan-compare,
+.sync-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sync-plan-file { justify-content: space-between; }
+.sync-plan-file strong { overflow-wrap: anywhere; }
+.sync-plan-file .sync-plan-replace { display: inline-flex; align-items: center; gap: 5px; }
+.sync-plan-compare { margin-top: 5px; }
+.sync-plan-actions { justify-content: flex-end; }
+.sync-plan-history { justify-items: start; }

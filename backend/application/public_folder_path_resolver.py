@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 
 
@@ -100,6 +101,56 @@ def _ensure_under_root(root: Path, candidate: Path) -> None:
         candidate.resolve().relative_to(root)
     except ValueError as exc:
         raise PublicFolderPathError(f"Resolved path escapes Public Project locations: {candidate}") from exc
+
+
+def equivalent_public_root(saved: Path, configured: Path) -> bool:
+    """Accept Windows drive/UNC spelling only when the OS resolves both roots to the same share path."""
+    if saved == configured:
+        return True
+    if os.name != "nt" or not saved.is_absolute() or not configured.is_absolute():
+        return False
+    try:
+        first, second = _network_path(saved), _network_path(configured)
+        return first.is_absolute() and first.drive.startswith("\\\\") and first == second
+    except OSError:
+        return False
+
+
+def _network_path(path: Path) -> Path:
+    if str(path).startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + str(path)[8:])
+    if path.drive.startswith("\\\\"):
+        return path
+    from ctypes import POINTER, WinError, byref, cast, create_string_buffer, windll
+    from ctypes.wintypes import DWORD, LPCWSTR, LPVOID, LPWSTR
+
+    # WNetGetUniversalNameW resolves only a currently connected drive mapping.
+    size = DWORD(0)
+    more_data = 234
+    translate = windll.mpr.WNetGetUniversalNameW
+    translate.argtypes = [LPCWSTR, DWORD, LPVOID, POINTER(DWORD)]
+    translate.restype = DWORD
+    result = translate(str(path), 1, None, byref(size))
+    if result != more_data:
+        raise WinError(result)
+    value = create_string_buffer(size.value)
+    result = translate(str(path), 1, value, byref(size))
+    if result:
+        raise WinError(result)
+    universal_name = cast(value, POINTER(LPWSTR))[0]
+    return Path(universal_name)
+
+
+def project_saved_public_path(value: object, saved_root: object, configured: Path) -> Path | None:
+    if not isinstance(value, str) or not isinstance(saved_root, str):
+        return None
+    root = Path(saved_root)
+    if not equivalent_public_root(root, configured):
+        return None
+    try:
+        return configured / Path(value).relative_to(root)
+    except ValueError:
+        return None
 
 
 def _classify_root(root: Path) -> str:

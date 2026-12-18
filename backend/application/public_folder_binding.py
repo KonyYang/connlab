@@ -6,6 +6,8 @@ from pathlib import Path
 from uuid import uuid4
 from datetime import UTC, datetime
 
+from backend.application.public_closed_archive import ClosedArchiveLocation, find_closed_archive, folder_ltr
+from backend.application.public_folder_path_resolver import project_saved_public_path
 from backend.infrastructure.files.generation_journal import fingerprint
 from backend.infrastructure.files.recoverable_output_publisher import file_identity, require_safe_output_path
 from backend.modules.ltr import parse_ltr_number
@@ -51,12 +53,33 @@ class PublicFolderBinding:
         except (TypeError, KeyError, ValueError) as exc:
             raise ValueError("Saved public folder association is unreadable. Review it before syncing.") from exc
 
-    @staticmethod
-    def _number(path):
+    _number = staticmethod(folder_ltr)
+
+    def closed_location(self, project_id, *, inputs=None, state=None, binding=None, ignore_pending=False):
         try:
-            return parse_ltr_number(path.name.split(maxsplit=1)[0]).normalized
-        except (ValueError, IndexError):
-            return None
+            _, number, paths = inputs or self._inputs(project_id)
+            state = state or self.repository.get_state(project_id)
+            if binding is None:
+                try:
+                    binding = self._read(state)
+                except ValueError:
+                    if state.sync_locked or state.submitted_at or state.submit_operation_id:
+                        raise
+                    # A malformed Open association stays untrusted but can be explicitly rebound.
+                    binding = None
+            if ignore_pending and binding:
+                binding = {key: value for key, value in binding.items() if key != "pending_submit"}
+            return find_closed_archive(paths, number, project_id, state, binding)
+        except (OSError, ValueError) as exc:
+            return ClosedArchiveLocation("blocked", (), str(exc))
+
+    def require_clear_closed(self, project_id, *, inputs=None, state=None, binding=None, ignore_pending=False):
+        location = self.closed_location(project_id, inputs=inputs, state=state, binding=binding,
+                                        ignore_pending=ignore_pending)
+        if location.status == "found":
+            raise ValueError(f"{location.message} {location.path}")
+        if location.status == "blocked":
+            raise ValueError(location.message)
 
     @staticmethod
     def _require_year(year):
@@ -122,12 +145,19 @@ class PublicFolderBinding:
             raise ValueError("Imported public folder association requires confirmation on this installation.")
         workspace = self.workspaces.get_by_project(project_id)
         number = parse_ltr_number(workspace.dl_number).normalized
-        path = Path(binding["path"])
+        path = project_saved_public_path(binding["path"], binding.get("root"), paths.public_root)
         parent = paths.closed_year_path if binding["location"] == "closed" else paths.open_year_path
-        if (binding.get("project_id") != project_id or binding.get("full_ltr_number") != number
-                or not _matches_saved_path(binding.get("root"), paths.public_root) or binding.get("year") != paths.year
-                or self._number(path) != number):
+        if (path is None or binding.get("project_id") != project_id or binding.get("full_ltr_number") != number
+                or binding.get("year") != paths.year or self._number(path) != number):
             raise ValueError("Public folder settings or project identity changed. Review the public folder association.")
+        if binding["location"] == "closed":
+            location = self.closed_location(project_id, inputs=(workspace, number, paths), state=state, binding=binding)
+            if location.status != "found":
+                raise ValueError(location.message)
+            path = location.path
+            assert path is not None
+            return replace(paths, project_folder_name=path.name, closed_year_path=path.parent,
+                           public_open_path=paths.open_year_path / path.name, public_closed_path=path)
         if path.parent != parent:
             path = self._previous_layout_path(binding, paths, path, parent, state.sync_locked)
         if binding.get("pending_submit") and self.pending_moved(project_id, paths=paths):
@@ -159,6 +189,8 @@ class PublicFolderBinding:
                 if saved:
                     result["current_path"] = saved["path"]
                     verified = self.verified(project_id, paths)
+                    if saved["location"] == "open" and not saved.get("pending_submit"):
+                        self.require_clear_closed(project_id, inputs=(workspace, number, paths), state=state, binding=saved)
                     current = str(verified.public_closed_path if saved["location"] == "closed" or self.pending_moved(project_id, paths=paths) else verified.public_open_path)
                     result.update(status="bound", current_path=current, proposed_path=str(verified.public_open_path))
                     return {**result, "expected_context": fingerprint(result)}
@@ -173,6 +205,7 @@ class PublicFolderBinding:
                 if saved is None:
                     raise self._unverified_approval(paths)
                 raise ValueError("Sync is locked after Submit. Review the retained Closed folder association before further work.")
+            self.require_clear_closed(project_id, inputs=(workspace, number, paths), state=state, binding=saved)
             self._require_year(paths.open_year_path)
             result["year_identity"] = file_identity(paths.open_year_path)
             # Do not use exists()/glob() to treat an inaccessible share as an empty result.
@@ -195,7 +228,8 @@ class PublicFolderBinding:
         preview = self.preview(project_id)
         if preview["expected_context"] != expected_context or preview["status"] != "review_required":
             raise ValueError("Public folder choices changed. Review them again before confirming.")
-        _, number, paths = self._inputs(project_id)
+        workspace, number, paths = self._inputs(project_id)
+        self.require_clear_closed(project_id, inputs=(workspace, number, paths))
         self._require_year(paths.open_year_path)
         if file_identity(paths.open_year_path) != preview["year_identity"]:
             raise ValueError("The public year directory changed. Review the destination again.")
@@ -241,11 +275,14 @@ class PublicFolderBinding:
         binding = self._read(state)
         if binding is None:
             raise ValueError("Public folder association is missing after Submit.")
-        binding.update(location="closed", path=str(closed_path), identity=file_identity(closed_path),
-                       year_identity=file_identity(closed_path.parent))
+        _, _, paths = self._inputs(project_id)
+        binding.update(location="closed", root=str(paths.public_root), path=str(closed_path),
+                       identity=file_identity(closed_path), year_identity=file_identity(closed_path.parent))
         pending = binding.pop("pending_submit", None) or {}
         if pending.get("reports"):
             binding["approved_reports"] = pending["reports"]
+        if pending.get("manifest"):
+            binding["approved_manifest"] = pending["manifest"]
         return json.dumps(binding, ensure_ascii=False)
 
     def pending_moved(self, project_id, *, paths=None):
@@ -255,10 +292,10 @@ class PublicFolderBinding:
         if paths is None:
             _, _, paths = self._inputs(project_id)
         intent = binding["pending_submit"]
-        source = Path(binding["path"])
-        target = paths.closed_year_path / source.name
-        if (not _matches_saved_path(binding.get("root"), paths.public_root) or binding.get("year") != paths.year
-                or not _matches_saved_path(intent.get("target"), target)):
+        source = project_saved_public_path(binding["path"], binding.get("root"), paths.public_root)
+        target = paths.closed_year_path / Path(binding["path"]).name
+        if (source is None or binding.get("year") != paths.year
+                or project_saved_public_path(intent.get("target"), binding.get("root"), paths.public_root) != target):
             raise ValueError("Pending approval destination changed; retain files and review recovery.")
         self._require_year(paths.closed_year_path)
         if file_identity(paths.closed_year_path) != intent.get("year_identity"):
@@ -273,20 +310,36 @@ class PublicFolderBinding:
             raise ValueError("Pending approval source is missing or changed; review recovery.")
         return False
 
+    def can_resume_submit(self, project_id):
+        binding = self._read(self.repository.get_state(project_id))
+        if not binding or not binding.get("pending_submit"):
+            return False
+        _, _, paths = self._inputs(project_id)
+        moved = self.pending_moved(project_id, paths=paths)
+        lookup = self.closed_location(project_id, ignore_pending=True)
+        if not moved:
+            return lookup.status == "missing"
+        target = paths.closed_year_path / Path(binding["path"]).name
+        return lookup.status == "found" and lookup.path == target
+
+    def pending_manifest(self, project_id):
+        binding = self._read(self.repository.get_state(project_id)) or {}
+        return (binding.get("pending_submit") or {}).get("manifest")
+
     def pending_reports(self, project_id):
         binding = self._read(self.repository.get_state(project_id)) or {}
         return (binding.get("pending_submit") or {}).get("reports")
 
     def release_unmoved_reports(self, project_id):
-        if not self.pending_reports(project_id) or self.pending_moved(project_id):
-            return
         state = self.repository.get_state(project_id)
         binding = self._read(state)
+        if not binding or not binding.get("pending_submit") or self.pending_moved(project_id):
+            return
         binding.pop("pending_submit")
         self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
         self.commit()
 
-    def prepare_submit(self, project_id, closed_path, reports=None):
+    def prepare_submit(self, project_id, closed_path, reports=None, manifest=None):
         _, _, paths = self._inputs(project_id)
         resolved = self.verified(project_id, paths)
         if resolved.public_closed_path != closed_path:
@@ -299,5 +352,7 @@ class PublicFolderBinding:
         binding["pending_submit"] = {"target": str(closed_path), "year_identity": file_identity(paths.closed_year_path)}
         if reports:
             binding["pending_submit"]["reports"] = reports
+        if manifest:
+            binding["pending_submit"]["manifest"] = manifest
         self.repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
         self.commit()

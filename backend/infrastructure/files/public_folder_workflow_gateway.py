@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import ExitStack
 import errno
 import os
 import shutil
@@ -128,7 +129,19 @@ class PublicFolderWorkflowGateway:
         finally:
             if not moved and _directory_identity(target.parent) == parent_identity and temporary.exists():
                 if os.path.samestat(staged, temporary.lstat()):
-                    temporary.unlink()
+                    _discard_sync_stage_file(temporary, staged, parent_identity, own_copy=True)
+
+    def verify_sync_backup_volume(self, path: Path) -> None:
+        """On Windows, backups must stay on a volume attached to this computer."""
+        if os.name != "nt":
+            return
+        import ctypes
+
+        drive = path.anchor.removeprefix("\\\\?\\")
+        if len(drive) != 3 or drive[1:] != ":\\" or ctypes.windll.kernel32.GetDriveTypeW(drive) not in {2, 3}:
+            raise PublicFolderWorkflowTargetChangedError(
+                "Sync backups require a project folder on a local drive. Move the project or keep the public version."
+            )
 
     def replace_managed_file(
         self,
@@ -139,47 +152,114 @@ class PublicFolderWorkflowGateway:
         expected_source_fingerprint: str,
         backup_path: Path,
         public_root: Path,
-    ) -> None:
-        """Acquire the old file as its backup, verify it and install the reviewed bytes."""
-        archive_root = public_root / "Sync backups"
-        if (not public_root.is_absolute() or not target.is_relative_to(public_root)
-                or not backup_path.is_relative_to(archive_root) or target.is_relative_to(archive_root)
-                or any(".." in path.parts for path in (source, public_root, target, backup_path))):
-            raise PublicFolderWorkflowTargetChangedError("Invalid public file or backup location.")
-        _require_unredirected(source, target, backup_path)
+        local_root: Path,
+        public_project_root: tuple[Path, tuple[int, int]],
+    ) -> str | None:
+        """Install reviewed bytes after local backup, returning any post-install cleanup issue."""
+        project_root, project_identity = public_project_root
+        archive_root = local_root / "History" / "Sync backups"
+        _require_sync_locations(source, target, backup_path, local_root, archive_root, public_root, project_root)
+        self.verify_sync_backup_volume(local_root)
         target_parent = _directory_identity(target.parent)
-        if not target.is_file() or self.fingerprint(target) != expected_public_fingerprint:
-            raise PublicFolderWorkflowTargetChangedError(f"Public file changed before backup: {target}")
-        _prepare_backup_parent(public_root, backup_path.parent)
+        local_identity = _directory_identity(local_root)
+        _require_writable_public_file(target, self._verify_sync_file(target, expected_public_fingerprint))
+        _prepare_backup_parent(local_root, backup_path.parent)
         backup_parent = _directory_identity(backup_path.parent)
-        # An interrupted update must not leave staged documents inside the approval package.
-        temporary = self._copy_to_temporary(source, backup_path)
+        self.copy_new_file(target, backup_path, expected_source_fingerprint=expected_public_fingerprint,
+                           expected_root=(local_root, local_identity), expected_parent_identity=backup_parent)
+        self._verify_sync_file(backup_path, expected_public_fingerprint)
+
+        # Same-share staging allows no-replace renames without putting temporary files in the approval package.
+        _require_parents(target, target_parent, backup_path, backup_parent)
+        if _directory_identity(project_root) != project_identity:
+            raise PublicFolderWorkflowTargetChangedError("The associated public project folder changed.")
+        staging = Path(tempfile.mkdtemp(prefix=".connlab-sync-", dir=project_root.parent))
+        staging_identity = _directory_identity(staging)
+        incoming = staging / "incoming"
+        acquired = staging / "previous"
+        incoming_identity = None
         try:
-            if self.fingerprint(temporary) != expected_source_fingerprint:
-                raise PublicFolderWorkflowTargetChangedError(f"Local file changed during copy: {source}")
+            self.copy_new_file(source, incoming, expected_source_fingerprint=expected_source_fingerprint,
+                               expected_parent_identity=staging_identity)
+            incoming_identity = self._verify_sync_file(incoming, expected_source_fingerprint)
             _require_parents(target, target_parent, backup_path, backup_parent)
-            _rename_directory_no_replace(target, backup_path)
+            self._verify_sync_file(backup_path, expected_public_fingerprint)
+            _require_writable_public_file(target, self._verify_sync_file(target, expected_public_fingerprint))
+            if _directory_identity(project_root) != project_identity or _directory_identity(staging) != staging_identity:
+                raise PublicFolderWorkflowTargetChangedError("The public project or staging folder changed.")
+            _rename_directory_no_replace(target, acquired)
             try:
                 _require_parents(target, target_parent, backup_path, backup_parent)
-                if not backup_path.is_file() or self.fingerprint(backup_path) != expected_public_fingerprint:
-                    raise PublicFolderWorkflowTargetChangedError(f"The public version changed during backup: {target}")
-                _require_unredirected(temporary)
-                _rename_directory_no_replace(temporary, target)
+                if _directory_identity(project_root) != project_identity or _directory_identity(staging) != staging_identity:
+                    raise PublicFolderWorkflowTargetChangedError("The public project or staging folder changed.")
+                captured = self._verify_sync_file(acquired, expected_public_fingerprint)
+                _require_writable_public_file(target, captured)
+                self._verify_sync_file(backup_path, expected_public_fingerprint)
+                self._verify_sync_file(incoming, expected_source_fingerprint)
+                _rename_directory_no_replace(incoming, target)
             except (OSError, PublicFolderWorkflowTargetChangedError) as exc:
-                try:
-                    _require_parents(target, target_parent, backup_path, backup_parent)
-                    # Only a vacant destination may receive the acquired version again.
-                    _rename_directory_no_replace(backup_path, target)
-                except (OSError, PublicFolderWorkflowTargetChangedError) as restore_error:
-                    raise PublicFolderWorkflowTargetChangedError(
-                        f"Update stopped. Check the public file {target} and its retained backup {backup_path}. {exc}"
-                    ) from restore_error
-                raise PublicFolderWorkflowTargetChangedError(
-                    f"Update stopped. The previous public file was restored: {target}. {exc}"
-                ) from exc
+                recovery = self._recover_acquired_sync_file(
+                    target, target_parent, acquired, staging_identity, backup_path, backup_parent,
+                )
+                raise PublicFolderWorkflowTargetChangedError(f"Update stopped. {recovery} {exc}") from exc
+            try:
+                if not _discard_sync_stage_file(acquired, captured, staging_identity):
+                    return f"Replacement installed; the captured file changed before cleanup. Review {acquired}."
+            except (OSError, PublicFolderWorkflowTargetChangedError) as exc:
+                return f"Replacement installed; cleanup needs attention at {acquired}. {exc}"
+            return None
         finally:
-            if temporary.exists() and _directory_identity(backup_path.parent) == backup_parent:
-                temporary.unlink()
+            try:
+                if _directory_identity(staging) == staging_identity:
+                    if incoming_identity is not None and incoming.exists():
+                        _discard_sync_stage_file(incoming, incoming_identity, staging_identity, own_copy=True)
+                    staging.rmdir()
+            except (OSError, PublicFolderWorkflowTargetChangedError):
+                # On interruption the acquired file may be the only copy of a concurrent edit.
+                pass
+
+    def _verify_sync_file(self, path: Path, expected: str) -> os.stat_result:
+        _require_unredirected(path)
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or _redirected(before):
+            raise PublicFolderWorkflowTargetChangedError(f"Expected a regular sync file: {path}")
+        digest = self.fingerprint(path)
+        after = path.lstat()
+        if digest != expected or not _same_sync_file(before, after):
+            raise PublicFolderWorkflowTargetChangedError(f"File content changed during sync: {path}")
+        return after
+
+    def _recover_acquired_sync_file(
+        self, target: Path, target_parent: tuple[int, int], acquired: Path, staging_identity: tuple[int, int],
+        backup_path: Path, backup_parent: tuple[int, int],
+    ) -> str:
+        try:
+            _require_unredirected(target, acquired)
+            if _directory_identity(target.parent) != target_parent or _directory_identity(acquired.parent) != staging_identity:
+                raise PublicFolderWorkflowTargetChangedError("The target or staging folder changed.")
+            _rename_directory_no_replace(acquired, target)
+            return f"The previous public file was restored: {target}. Local backup: {backup_path}."
+        except (OSError, PublicFolderWorkflowTargetChangedError):
+            pass
+        try:
+            _require_unredirected(acquired, backup_path)
+            if _directory_identity(acquired.parent) != staging_identity or _directory_identity(backup_path.parent) != backup_parent:
+                raise PublicFolderWorkflowTargetChangedError("The staging or backup folder changed.")
+            captured_fingerprint = self.fingerprint(acquired)
+            captured = self._verify_sync_file(acquired, captured_fingerprint)
+            try:
+                self._verify_sync_file(backup_path, captured_fingerprint)
+                retained = backup_path
+            except (OSError, PublicFolderWorkflowTargetChangedError):
+                retained_dir = Path(tempfile.mkdtemp(prefix="Concurrent public version - ", dir=backup_path.parent))
+                retained = retained_dir / backup_path.name
+                self.copy_new_file(acquired, retained, expected_source_fingerprint=captured_fingerprint)
+                self._verify_sync_file(retained, captured_fingerprint)
+            if not _discard_sync_stage_file(acquired, captured, staging_identity):
+                return f"Check the public file {target} and the retained versions at {retained} and {acquired}."
+            return f"Check the public file {target}. The acquired public version is retained locally at {retained}."
+        except (OSError, PublicFolderWorkflowTargetChangedError):
+            return f"Check the public file {target}, captured version {acquired}, and local backup {backup_path}."
 
     def move_directory_no_overwrite(self, source: Path, target: Path) -> None:
         """Move one directory only when the target does not already exist."""
@@ -200,26 +280,44 @@ class PublicFolderWorkflowGateway:
                 ) from exc
             raise
 
-    def copy_tree_no_overwrite(self, source: Path, target: Path) -> None:
-        """Publish a completed local copy only when the target is still free."""
+    def copy_tree_no_overwrite(self, source: Path, target: Path, *, verify_source=None, verify_before_publish=None) -> None:
+        """Publish a completed copy only when the target is still free."""
         if not source.is_dir():
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public Closed source is missing: {source}"
             )
+        operation = "Local pull" if verify_before_publish is None else "Closed restore"
         if target.exists():
-            raise PublicFolderWorkflowTargetChangedError(
-                f"Local pull target already exists: {target}"
-            )
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # Copy beside the destination so a failed share read cannot publish a partial tree.
-        with tempfile.TemporaryDirectory(prefix=".cl-", dir=target.parent) as temporary:
+            raise PublicFolderWorkflowTargetChangedError(f"{operation} target already exists: {target}")
+        if verify_before_publish is None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            _require_unredirected(source, target.parent)
+            parent_identity = _directory_identity(target.parent)
+        with ExitStack() as stack:
+            if verify_source is not None:
+                # Filter changed or extra local files before any bytes are copied to the share.
+                local_temp = stack.enter_context(tempfile.TemporaryDirectory(prefix=".cl-", dir=source.parent))
+                local_copy = Path(local_temp) / "copy"
+                shutil.copytree(source, local_copy, symlinks=True)
+                verify_source(local_copy)
+                source = local_copy
+            # Copy beside the destination so a failed share read cannot publish a partial tree.
+            temporary = stack.enter_context(tempfile.TemporaryDirectory(prefix=".cl-", dir=target.parent))
             staged_copy = Path(temporary) / "copy"
-            shutil.copytree(source, staged_copy)
+            if verify_before_publish is None:
+                shutil.copytree(source, staged_copy)
+            else:
+                shutil.copytree(source, staged_copy, symlinks=True)
+                verify_before_publish(staged_copy)
+                _require_unredirected(staged_copy, target.parent)
+                if _directory_identity(target.parent) != parent_identity:
+                    raise PublicFolderWorkflowTargetChangedError("Closed restore destination changed.")
             try:
                 _rename_directory_no_replace(staged_copy, target)
             except FileExistsError as exc:
                 raise PublicFolderWorkflowTargetChangedError(
-                    f"Local pull target already exists: {target}"
+                    f"{operation} target already exists: {target}"
                 ) from exc
 
     def unique_history_target(self, current_local_folder: Path, timestamp: str) -> Path:
@@ -293,6 +391,49 @@ def _directory_identity(path: Path) -> tuple[int, int]:
     if not info.st_ino:
         raise PublicFolderWorkflowTargetChangedError(f"Cannot verify public directory: {path}")
     return info.st_dev, info.st_ino
+
+
+def _require_sync_locations(
+    source: Path, target: Path, backup: Path, local_root: Path, archive_root: Path,
+    public_root: Path, project_root: Path,
+) -> None:
+    paths = (source, target, backup, local_root, public_root, project_root)
+    if any(not path.is_absolute() or ".." in path.parts for path in paths):
+        raise PublicFolderWorkflowTargetChangedError("Invalid public file or local backup location.")
+    _require_unredirected(*paths)
+    local = local_root.resolve(strict=True)
+    public = public_root.resolve(strict=True)
+    if (local.is_relative_to(public) or public.is_relative_to(local)
+            or not project_root.is_relative_to(public_root) or project_root == public_root
+            or not target.is_relative_to(project_root) or not source.is_relative_to(local_root)
+            or not backup.is_relative_to(archive_root) or source.is_relative_to(local_root / "History")):
+        raise PublicFolderWorkflowTargetChangedError("The backup must be inside the local project and outside the public drive.")
+    relative = source.relative_to(local_root)
+    if target.relative_to(project_root) != relative or backup.relative_to(archive_root).parts[1:] != relative.parts:
+        raise PublicFolderWorkflowTargetChangedError("The selected file and backup locations do not match.")
+
+
+def _same_sync_file(before: os.stat_result, after: os.stat_result) -> bool:
+    return (bool(before.st_ino) and not _redirected(after) and os.path.samestat(before, after)
+            and (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns))
+
+
+def _require_writable_public_file(path: Path, info: os.stat_result) -> None:
+    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_READONLY:
+        raise PublicFolderWorkflowTargetChangedError(f"The public file is read-only. Clear read-only or keep the public version: {path}")
+
+
+def _discard_sync_stage_file(path: Path, captured: os.stat_result, folder: tuple[int, int], *, own_copy: bool = False) -> bool:
+    current = path.lstat()
+    if _directory_identity(path.parent) != folder or not _same_sync_file(captured, current):
+        return False
+    if own_copy and current.st_nlink == 1 and getattr(current, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_READONLY:
+        # This is an identified disposable copy. Never clear the captured public file's attributes.
+        path.chmod(current.st_mode | stat.S_IWRITE)
+        if _directory_identity(path.parent) != folder or not _same_sync_file(current, path.lstat()):
+            return False
+    path.unlink()
+    return True
 
 
 def _prepare_backup_parent(root: Path, parent: Path) -> None:

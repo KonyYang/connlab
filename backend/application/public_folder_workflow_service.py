@@ -17,6 +17,14 @@ from backend.application.official_project_folder_check_service import (
     OfficialFolderCheckPreview,
 )
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
+from backend.application.public_closed_archive import (
+    approved_manifest,
+    published_recovery_preview,
+    recovery_preview,
+    verify_approved_manifest,
+)
+from backend.infrastructure.files.generation_journal import fingerprint
+from backend.infrastructure.files.recoverable_output_publisher import file_identity, require_safe_output_path
 from backend.application.public_folder_path_resolver import (
     PublicFolderPathError,
     PublicFolderPathResolver,
@@ -75,6 +83,9 @@ class PublicFolderWorkflowGatewayPort(Protocol):
     def fingerprint(self, path: Path) -> str:
         """Return a file fingerprint."""
 
+    def verify_sync_backup_volume(self, path: Path) -> None:
+        """Ensure the backup resides on a local volume."""
+
     def list_files(self, root: Path) -> tuple[Path, ...]:
         """Return all files under a root."""
 
@@ -98,13 +109,15 @@ class PublicFolderWorkflowGatewayPort(Protocol):
         expected_source_fingerprint: str,
         backup_path: Path,
         public_root: Path,
-    ) -> None:
+        local_root: Path,
+        public_project_root: tuple[Path, tuple[int, int]],
+    ) -> str | None:
         """Retain the verified previous version and publish without overwriting a competing write."""
 
     def move_directory_no_overwrite(self, source: Path, target: Path) -> None:
         """Move a directory without overwrite."""
 
-    def copy_tree_no_overwrite(self, source: Path, target: Path) -> None:
+    def copy_tree_no_overwrite(self, source: Path, target: Path, *, verify_source=None, verify_before_publish=None) -> None:
         """Copy a directory tree without overwrite."""
 
     def unique_history_target(self, current_local_folder: Path, timestamp: str) -> Path:
@@ -146,6 +159,9 @@ class PublicFolderWorkflowRepositoryPort(Protocol):
         updated_at: str,
     ) -> None:
         """Update managed file public paths after Submit move."""
+
+    def recorded_closed_backup(self, project_id: str, operation_id: str) -> Path | None:
+        """Find the audited local copy made by Backup Closed."""
 
     def save_operation(
         self,
@@ -258,6 +274,7 @@ class PublicFolderWorkflowPreview:
     public_open_identity: tuple[int, int] | None = None
     binding_context: str | None = None
     reviewed_reports: dict | None = None
+    approval_manifest_hash: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,6 +298,8 @@ class PublicFolderWorkflowContext:
     local_official_folder_available: bool = False
     public_open_folder_available: bool = False
     public_closed_folder_available: bool = False
+    closed_archive_status: str = "blocked"
+    submit_resume_available: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +312,7 @@ class PublicFolderWorkflowExecuteCommand:
     operator: str | None = None
     confirm_existing_public_folder: bool = False
     confirm_updates: bool = False
+    replace_paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,6 +383,17 @@ class PublicFolderWorkflowService:
         except (ValueError, OSError) as exc:
             raise PublicFolderWorkflowBlockedError(str(exc)) from exc
 
+    def sync_backup_folder(self, project_id: str) -> Path:
+        self._require_project(project_id)
+        workspace = self._workspace(project_id)
+        if not self._workspace_available(workspace):
+            raise PublicFolderWorkflowBlockedError("The local project folder is unavailable.")
+        root = workspace.official_folder_path
+        backup_root = root / "History" / "Sync backups"
+        if not _safe_child(root, backup_root) or not backup_root.is_dir():
+            raise PublicFolderWorkflowBlockedError("No local sync backup folder is available for this project.")
+        return backup_root
+
     def binding_preview(self, project_id):
         self._require_project(project_id)
         return self.bindings.preview(project_id)
@@ -389,12 +420,23 @@ class PublicFolderWorkflowService:
         paths = self._resolve_paths(workspace, year, path_issues, state=state, check_open=False,
                                     check_closed=False, browse_location=location)
         (warnings if paths else blockers).extend(path_issues)
+        archive = self.bindings.closed_location(project_id)
         can_browse = bool(paths and state.binding_json and not path_issues)
+        pending = False
+        resume = False
+        try:
+            saved_binding = self.bindings._read(state)
+            pending = bool((saved_binding or {}).get("pending_submit"))
+            resume = pending and self.bindings.can_resume_submit(project_id)
+        except (OSError, ValueError):
+            pass
+        locked = (state.sync_locked or bool(state.submitted_at or state.submit_operation_id)
+                  or pending or archive.status == "found" or bool(archive.paths))
         local_official_folder_path = workspace.official_folder_path if workspace else None
         return PublicFolderWorkflowContext(
             project_id=project_id,
             auto_sync_enabled=state.auto_sync_enabled,
-            sync_locked=state.sync_locked,
+            sync_locked=locked,
             submitted_at=state.submitted_at,
             public_root=paths.public_root if paths else self._public_root,
             public_root_class=paths.public_root_class if paths else None,
@@ -403,13 +445,94 @@ class PublicFolderWorkflowService:
             year_evidence=year.evidence,
             local_official_folder_path=local_official_folder_path,
             public_open_path=paths.public_open_path if paths else None,
-            public_closed_path=paths.public_closed_path if paths else None,
+            public_closed_path=archive.path or (paths.public_closed_path if paths else None),
             blockers=tuple(blockers),
             warnings=tuple(warnings),
             local_official_folder_available=self._workspace_available(workspace),
-            public_open_folder_available=can_browse and location == "open",
-            public_closed_folder_available=can_browse and location == "closed",
+            public_open_folder_available=can_browse and location == "open" and not locked,
+            public_closed_folder_available=archive.status == "found",
+            closed_archive_status=archive.status,
+            submit_resume_available=resume,
         )
+
+    def closed_archive_preview(self, project_id: str) -> dict:
+        """Look up the exact archive and check the audited local recovery candidate."""
+        self._require_project(project_id)
+        archive = self.bindings.closed_location(project_id)
+        state = self._repository.get_state(project_id)
+        try:
+            binding = self.bindings._read(state)
+        except ValueError:
+            return archive.response()
+        if not binding or binding["location"] != "closed":
+            return archive.response()
+        if archive.status != "missing":
+            if binding.get("pending_closed_restore"):
+                workspace, number, paths = self.bindings._inputs(project_id)
+                if self._workspace_available(workspace):
+                    return published_recovery_preview(archive, paths=paths, project_id=project_id, number=number,
+                                                      binding=binding, file_fingerprint=self._gateway.fingerprint)
+            return archive.response()
+        workspace, _, paths = self.bindings._inputs(project_id)
+        if not self._workspace_available(workspace):
+            return {**archive.response(), "status": "blocked", "message": "The local project folder cannot be verified."}
+        backup = (self._repository.recorded_closed_backup(project_id, state.last_pull_operation_id)
+                  if state.last_pull_operation_id else None)
+        if backup is not None:
+            try:
+                require_safe_output_path(backup)
+                self._gateway.verify_sync_backup_volume(backup)
+            except (OSError, ValueError, RuntimeError) as exc:
+                return {**archive.response(), "status": "blocked", "message": str(exc)}
+        return recovery_preview(archive, paths=paths, binding=binding, workspace=workspace,
+                                file_fingerprint=self._gateway.fingerprint, backup=backup)
+
+    def recover_closed_archive(self, project_id: str, preview_hash: str, confirmed: bool) -> dict:
+        """Restore a verified approved package without reusing the current working copy."""
+        if not confirmed:
+            raise PublicFolderWorkflowBlockedError("Confirm restoration to Closed first.")
+        preview = self.closed_archive_preview(project_id)
+        if preview["status"] != "recoverable" or preview.get("preview_hash") != preview_hash:
+            raise PublicFolderWorkflowConflictError("Closed recovery changed. Review it again before restoring.")
+        state = self._repository.get_state(project_id)
+        binding = self.bindings._read(state)
+        source, target = Path(preview["source_path"]), Path(preview["target_path"])
+        expected = binding["approved_manifest"]
+        if not preview.get("resume"):
+            self._gateway.verify_report_pair(source, binding.get("approved_reports"))
+
+            def verify_before_publish(staged: Path) -> None:
+                verify_approved_manifest(staged, expected, self._gateway.fingerprint)
+                if (self.bindings.closed_location(project_id).status != "missing"
+                        or file_identity(target.parent) != binding["year_identity"]):
+                    raise PublicFolderWorkflowConflictError("A Closed archive appeared or the destination changed during recovery.")
+                _, _, paths = self.bindings._inputs(project_id)
+                binding["pending_closed_restore"] = {"source": str(source), "target": str(target),
+                                                    "root": str(paths.public_root), "identity": file_identity(staged),
+                                                    "request_preview_hash": preview_hash}
+                self._repository.save_state(replace(state, binding_json=json.dumps(binding, ensure_ascii=False)))
+                self._commit()
+
+            self._gateway.copy_tree_no_overwrite(
+                source, target,
+                verify_source=lambda staged: verify_approved_manifest(staged, expected, self._gateway.fingerprint),
+                verify_before_publish=verify_before_publish,
+            )
+        # Reverify the exact published directory before recording the restored identity.
+        pending = binding["pending_closed_restore"]
+        published = self.closed_archive_preview(project_id)
+        if not published.get("resume") or published["target_path"] != str(target):
+            raise PublicFolderWorkflowConflictError("The restored folder requires review. Retain the public and local copies.")
+        _, _, paths = self.bindings._inputs(project_id)
+        binding.pop("pending_closed_restore")
+        binding.update(root=str(paths.public_root), path=str(target), identity=pending["identity"],
+                       year_identity=file_identity(target.parent),
+                       last_closed_recovery={"source_path": str(source), "restored_at": _now(),
+                                             "preview_hash": pending["request_preview_hash"]})
+        self._repository.save_state(replace(state, sync_locked=True, updated_at=_now(),
+                                           binding_json=json.dumps(binding, ensure_ascii=False)))
+        self._commit()
+        return {**self.bindings.closed_location(project_id).response(), "message": "The verified archive was restored to Closed."}
 
     def set_auto_sync(
         self,
@@ -444,6 +567,8 @@ class PublicFolderWorkflowService:
             items.append(_directory_item(Path("."), public_open))
         for directory in self._gateway.list_directories(local_root):
             relative = directory.relative_to(local_root)
+            if _is_local_sync_history(relative):
+                continue
             if not _safe_child(local_root, directory) or not _safe_child(base.public_root, public_open / relative):
                 items.append(PublicFolderWorkflowItem("directory", relative, directory, public_open / relative, "conflict", "conflict", "Redirected folder cannot be synchronized."))
             else:
@@ -457,7 +582,7 @@ class PublicFolderWorkflowService:
         required = list(base.required_confirmations)
         if any(item.kind == "directory" and item.action == "add" for item in items):
             required.append("create_missing_public_directories")
-        if any(item.action == "update" for item in items):
+        if any(_sync_file_is_replaceable(item) for item in items):
             required.append("confirm_updates")
         if public_open.is_dir() and not bound:
             required.append("confirm_existing_public_folder")
@@ -473,7 +598,10 @@ class PublicFolderWorkflowService:
         blocked_directories: set[Path],
         bound: bool,
     ) -> list[PublicFolderWorkflowItem]:
-        local_files = self._gateway.list_files(local_root)
+        local_files = tuple(
+            path for path in self._gateway.list_files(local_root)
+            if not _is_local_sync_history(path.relative_to(local_root))
+        )
 
         def inspect_file(local_file: Path) -> tuple[str, str | None] | PublicFolderWorkflowItem:
             relative = local_file.relative_to(local_root)
@@ -583,9 +711,17 @@ class PublicFolderWorkflowService:
         ProjectLifecycleWriteGuard(self._projects).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
         preview = self.preview_sync(project_id)
         self._validate_execute_preview(preview, command)
+        selected = set(command.replace_paths)
+        eligible = {item.relative_path.as_posix() for item in preview.items if _sync_file_is_replaceable(item)}
+        if len(selected) != len(command.replace_paths) or not selected <= eligible:
+            raise PublicFolderWorkflowConflictError("A selected file cannot be replaced. Preview the sync again.")
         reviewed_preview = preview
         preview, created_root = self._bind_for_sync(project_id, preview, command)
         operation_id = uuid4().hex
+        local_root = preview.local_official_folder_path
+        assert local_root is not None
+        backup_folder = f"{datetime.now().astimezone():%Y-%m-%d_%H-%M-%S} - {operation_id}"
+        backup_root = local_root / "History" / "Sync backups" / backup_folder
         errors: list[str] = []
         outcomes: list[PublicFolderWorkflowItem] = [created_root] if created_root is not None else []
         reconciled = False
@@ -637,14 +773,15 @@ class PublicFolderWorkflowService:
         for item in preview.items:
             if item.kind != "file":
                 continue
-            if item.action not in {"add", "update", "reconcile"}:
+            replacement = item.relative_path.as_posix() in selected
+            if _sync_file_is_replaceable(item) and not replacement:
+                outcomes.append(replace(item, action="skip", status="unconfirmed", message="Kept the existing public file."))
+                continue
+            if not replacement and item.action not in {"add", "reconcile"}:
                 outcomes.append(item)
                 continue
             if any(parent == item.public_path or parent in item.public_path.parents for parent in blocked_directories if item.public_path is not None):
                 outcomes.append(replace(item, action="conflict", status="conflict", message="Parent path is unavailable."))
-                continue
-            if item.action == "update" and not command.confirm_updates:
-                outcomes.append(replace(item, action="skip", status="unconfirmed", message="Update skipped. Confirm backup and update to replace the public copy."))
                 continue
             local_path = _required_local_path(item)
             public_path = _required_public_path(item)
@@ -655,7 +792,8 @@ class PublicFolderWorkflowService:
                 if not _safe_child(preview.local_official_folder_path, local_path) or not _safe_child(preview.public_root, public_path):
                     raise RuntimeError("File path was redirected.")
                 if item.action == "add":
-                    self._gateway.copy_new_file(local_path, public_path, expected_source_fingerprint=item.local_fingerprint)
+                    self._gateway.copy_new_file(local_path, public_path, expected_source_fingerprint=item.local_fingerprint,
+                        expected_root=(project_root, root_identity), expected_parent_identity=_directory_identity(public_path.parent))
                     message = "Copied to the public folder."
                 elif item.action == "reconcile":
                     if self._gateway.fingerprint(local_path) != item.local_fingerprint:
@@ -665,11 +803,13 @@ class PublicFolderWorkflowService:
                     message = "Both copies match. Recorded their common version."
                 else:
                     assert preview.public_root is not None and item.public_fingerprint and item.local_fingerprint
-                    backup = preview.public_root / "Sync backups" / project_root.name.split()[0] / operation_id / item.relative_path
-                    self._gateway.replace_managed_file(local_path, public_path, backup_path=backup,
-                        public_root=preview.public_root, expected_public_fingerprint=item.public_fingerprint,
-                        expected_source_fingerprint=item.local_fingerprint)
-                    message = f"Previous version backed up to {backup}"
+                    backup = backup_root / item.relative_path
+                    cleanup_issue = self._gateway.replace_managed_file(local_path, public_path, backup_path=backup,
+                        public_root=preview.public_root, local_root=local_root, public_project_root=(project_root, root_identity),
+                        expected_public_fingerprint=item.public_fingerprint, expected_source_fingerprint=item.local_fingerprint)
+                    message = f"Previous public version backed up locally to {backup}"
+                    if cleanup_issue:
+                        errors.append(f"{item.relative_path}: {cleanup_issue}")
             except (OSError, RuntimeError, PublicFolderWorkflowConflictError) as exc:
                 if not project_root.parent.is_dir():
                     exc = RuntimeError(_missing_public_directory_message(project_root.parent))
@@ -699,7 +839,7 @@ class PublicFolderWorkflowService:
                 outcomes.append(replace(item, action="skip", status="current", message=message))
                 reconciled = True
             else:
-                outcomes.append(replace(item, status="completed", message=message))
+                outcomes.append(replace(item, action="update" if replacement else item.action, status="completed", message=message))
         file_outcomes = [item for item in outcomes if item.kind == "file"]
         successful = reconciled or any(item.status == "completed" for item in (file_outcomes or outcomes))
         has_conflict = bool(errors) or any(item.status == "conflict" for item in outcomes)
@@ -749,11 +889,15 @@ class PublicFolderWorkflowService:
             reports = self.bindings.pending_reports(project_id)
             try:
                 self._gateway.verify_report_pair(base.public_closed_path, reports)
+                manifest = self.bindings.pending_manifest(project_id)
+                if manifest:
+                    verify_approved_manifest(base.public_closed_path, manifest, self._gateway.fingerprint)
             except (OSError, ValueError, RuntimeError) as exc:
                 return self._final_preview(replace(base, blockers=(str(exc),)))
             item = PublicFolderWorkflowItem("directory", Path("."), base.public_open_path,
                 base.public_closed_path, "move", "ready", "Complete the retained approval move's directory association.")
-            return self._final_preview(replace(base, items=(item,), reviewed_reports=reports))
+            return self._final_preview(replace(base, items=(item,), reviewed_reports=reports,
+                                               approval_manifest_hash=fingerprint(manifest) if manifest else None))
         folder_blockers = _folder_check_blockers(self._folder_check.preview(project_id))
         blockers = list(base.blockers) + list(folder_blockers)
         items = list(base.items)
@@ -779,7 +923,8 @@ class PublicFolderWorkflowService:
                     reports = self._report_submission(project_id, base.public_open_path)
                     self._gateway.verify_report_pair(base.local_official_folder_path, reports)
                     self._gateway.verify_report_pair(base.public_open_path, reports)
-                    base = replace(base, reviewed_reports=reports)
+                    manifest = approved_manifest(base.public_open_path, self._gateway.fingerprint)
+                    base = replace(base, reviewed_reports=reports, approval_manifest_hash=fingerprint(manifest))
                 except (LookupError, OSError, ValueError, RuntimeError) as exc:
                     blockers.append(str(exc))
                 unmanaged_items = self._unmanaged_public_open_submit_items(
@@ -819,6 +964,7 @@ class PublicFolderWorkflowService:
         self._validate_execute_preview(preview, command)
         operation_id = uuid4().hex
         errors: list[str] = []
+        moved_now = False
         try:
             assert preview.public_open_path is not None
             assert preview.public_closed_path is not None
@@ -826,14 +972,33 @@ class PublicFolderWorkflowService:
             if not self.bindings.pending_moved(project_id):
                 if self._report_submission(project_id, preview.public_open_path) != preview.reviewed_reports:
                     raise ValueError("Report review changed before submission. Preview again.")
-                self.bindings.prepare_submit(project_id, preview.public_closed_path, preview.reviewed_reports)
+                manifest = approved_manifest(preview.public_open_path, self._gateway.fingerprint)
+                if fingerprint(manifest) != preview.approval_manifest_hash:
+                    raise ValueError("Approval package changed before submission. Preview again.")
+                self.bindings.prepare_submit(project_id, preview.public_closed_path, preview.reviewed_reports, manifest)
                 self._gateway.verify_report_pair(preview.local_official_folder_path, preview.reviewed_reports)
                 self._gateway.verify_report_pair(preview.public_open_path, preview.reviewed_reports)
+                self.bindings.require_clear_closed(project_id, ignore_pending=True)
                 self._gateway.move_directory_no_overwrite(
                     preview.public_open_path,
                     preview.public_closed_path,
                 )
-            self._gateway.verify_report_pair(preview.public_closed_path, preview.reviewed_reports)
+                moved_now = True
+            try:
+                self._gateway.verify_report_pair(preview.public_closed_path, preview.reviewed_reports)
+                retained_manifest = self.bindings.pending_manifest(project_id)
+                if retained_manifest:
+                    verify_approved_manifest(preview.public_closed_path, retained_manifest, self._gateway.fingerprint)
+            except (OSError, ValueError, RuntimeError):
+                if moved_now:
+                    try:
+                        if not self.bindings.pending_moved(project_id):
+                            raise ValueError("The retained approval move identity was lost.")
+                        self._gateway.move_directory_no_overwrite(preview.public_closed_path, preview.public_open_path)
+                    except (OSError, ValueError, RuntimeError) as rollback_error:
+                        errors.append(f"Unable to return the unverified package from {preview.public_closed_path} "
+                                      f"to {preview.public_open_path}. Retain both paths for review. {rollback_error}")
+                raise
             self._repository.rebase_files(
                 project_id=project_id,
                 old_root=preview.public_open_path,
@@ -842,11 +1007,10 @@ class PublicFolderWorkflowService:
                 updated_at=_now(),
             )
         except (OSError, RuntimeError, ValueError) as exc:
-            if preview.reviewed_reports:
-                try:
-                    self.bindings.release_unmoved_reports(project_id)
-                except (OSError, RuntimeError, ValueError) as recovery_error:
-                    errors.append(str(recovery_error))
+            try:
+                self.bindings.release_unmoved_reports(project_id)
+            except (OSError, RuntimeError, ValueError) as recovery_error:
+                errors.append(str(recovery_error))
             if preview.public_closed_path is not None and not preview.public_closed_path.parent.is_dir():
                 exc = RuntimeError(_missing_public_directory_message(preview.public_closed_path.parent))
             errors.append(str(exc))
@@ -962,8 +1126,19 @@ class PublicFolderWorkflowService:
             blockers.append("Approval is complete. Use the approved folder to retrieve this package.")
         if operation_type == "sync" and state.sync_locked:
             blockers.append("Sync is locked after Submit.")
-        if operation_type == "sync" and state.binding_json and self.bindings._read(state).get("pending_submit"):
-            blockers.append("Finish the interrupted approval Submit before syncing.")
+        if operation_type in {"sync", "submit"} and not blockers:
+            try:
+                saved_binding = self.bindings._read(state)
+                pending = (saved_binding or {}).get("pending_submit")
+                if pending and operation_type == "sync":
+                    blockers.append("Finish the interrupted approval Submit before syncing.")
+                elif pending:
+                    if not self.bindings.can_resume_submit(project_id):
+                        blockers.append("The interrupted approval move cannot be verified. Retain both public locations for review.")
+                else:
+                    self.bindings.require_clear_closed(project_id)
+            except (OSError, ValueError) as exc:
+                blockers.append(str(exc))
         paths = self._resolve_paths(workspace, year, blockers, state=state,
                                     check_open=operation_type != "pull", check_closed=operation_type != "sync")
         if paths:
@@ -1089,7 +1264,10 @@ class PublicFolderWorkflowService:
         if preview.blockers:
             status = "blocked"
             next_action = "none"
-        elif conflicts and preview.operation_type == "sync" and any(item.action in {"add", "update", "reconcile"} and item.kind == "file" for item in items):
+        elif conflicts and preview.operation_type == "sync" and any(
+            item.kind == "file" and (item.action in {"add", "reconcile"} or _sync_file_is_replaceable(item))
+            for item in items
+        ):
             status = "partial"
             next_action = "sync"
         elif conflicts:
@@ -1239,6 +1417,18 @@ def _file_item(
     return PublicFolderWorkflowItem("file", relative, local_path, public_path, action, status, message)
 
 
+def _is_local_sync_history(relative: Path) -> bool:
+    return bool(relative.parts and relative.parts[0].casefold() == "history")
+
+
+def _sync_file_is_replaceable(item: PublicFolderWorkflowItem) -> bool:
+    return (
+        item.kind == "file"
+        and bool(item.local_fingerprint and item.public_fingerprint)
+        and (item.action == "update" or item.reason == "content_differs")
+    )
+
+
 def _sync_file_item(
     relative: Path,
     local_path: Path,
@@ -1250,7 +1440,7 @@ def _sync_file_item(
     if public_fingerprint is None:
         if previous is not None and _same_path(previous.public_path, public_path):
             return replace(_file_item(relative, local_path, public_path, "conflict", "conflict",
-                "Previously synced public file is missing. Check the public folder and Sync backups before restoring it."), local_fingerprint=local_fingerprint, reason="public_missing")
+                "Previously synced public file is missing. Check the public folder and local sync backups before restoring it."), local_fingerprint=local_fingerprint, reason="public_missing")
         return replace(_file_item(relative, local_path, public_path, "add", "ready", "Will be copied to public Open."), local_fingerprint=local_fingerprint)
     if public_fingerprint == local_fingerprint:
         if (previous is not None and _same_path(previous.public_path, public_path)
@@ -1299,6 +1489,7 @@ def _preview_hash(preview: PublicFolderWorkflowPreview) -> str:
 def _preview_snapshot(preview: PublicFolderWorkflowPreview) -> dict[str, object]:
     return {
         **({"reviewed_reports": preview.reviewed_reports} if preview.reviewed_reports else {}),
+        **({"approval_manifest_hash": preview.approval_manifest_hash} if preview.approval_manifest_hash else {}),
         "project_id": preview.project_id,
         "operation_type": preview.operation_type,
         "public_root": _path(preview.public_root),

@@ -44,7 +44,8 @@ describe("deriveProjectFolderTasks", () => {
     });
     expect(tasks[1].folderShortcut?.available).toBe(true);
     expect(tasks[1].detailMessages).toEqual(expect.arrayContaining([
-      expect.stringContaining("新增 2"), expect.stringContaining("更新 1"), expect.stringContaining("冲突 1"), expect.stringContaining("d.txt"), expect.stringContaining("archived/e.txt"),
+      expect.stringContaining("2 added · 1 replaced · 1 unchanged · 1 conflicts"),
+      expect.stringContaining("History\\Sync backups"), expect.stringContaining("d.txt"),
     ]));
   });
   it("uses refreshed conflict facts without duplicating outcomes or inventing a restore action", () => {
@@ -76,7 +77,7 @@ describe("deriveProjectFolderTasks", () => {
       publicFolderWorkflowResults:{sync:result,submit:null,pull:null}})[1];
     expect(task.syncReview?.items.length ?? 0).toBe(blocked ? 0 : 1);
     expect(task.detailMessages?.filter(message => message.includes("first.pdf"))).toHaveLength(blocked ? 1 : 0);
-    expect(task.detailMessages?.filter(message => message.includes("second.pdf"))).toEqual(["跳过 second.pdf · Both versions changed"]);
+    expect(task.detailMessages?.filter(message => message.includes("second.pdf"))).toEqual(["Skipped second.pdf · Both versions changed"]);
     expect(task.detailMessages).toContain("Other error");
   });
 
@@ -84,7 +85,7 @@ describe("deriveProjectFolderTasks", () => {
     const input = readyInput();
     const preview = { operation_type: "sync", status: "current", blockers: [], conflicts: [], warnings: [], items: [], required_confirmations: [] } as never;
     const tasks = deriveProjectFolderTasks({ ...input, publicFolderWorkflowPreviews: { sync: preview, submit: null, pull: null } });
-    expect(tasks[1].detailMessages?.join(" ")).toContain("已是最新");
+    expect(tasks[1].detailMessages?.join(" ")).toContain("Already up to date");
     expect(tasks[2].detailMessages).toEqual([]);
     expect(tasks[3].detailMessages).toEqual([]);
   });
@@ -120,11 +121,24 @@ describe("deriveProjectFolderTasks", () => {
     expect(task.confirmLabel).toBe("Save Local Copy");
   });
 
+  it("keeps the original move reachable after an interrupted submission", () => {
+    const input = readyInput();
+    const rows = deriveProjectFolderTasks({ ...input,
+      publicFolderWorkflowContext: { ...input.publicFolderWorkflowContext!, sync_locked: true,
+        closed_archive_status: "blocked", submit_resume_available: true, blockers: ["Interrupted move"] },
+      publicFolderWorkflowConfirmingOperation: "submit",
+    });
+    expect(rows[1].dockActionDisabledReason).toContain("Closed could not be verified");
+    expect(rows[2].dockActionDisabledReason).toBeUndefined();
+    expect(rows[2].actionTarget).toBe("public_folder_workflow_submit");
+    expect(rows[2].confirmLabel).toBe("Finish Move");
+  });
+
   it("reports a completed sync", () => {
     const input = readyInput();
     const result = { operation_type: "sync", status: "completed", counts: { add: 1 }, errors: [], items: [], preview: {} } as never;
     const tasks = deriveProjectFolderTasks({ ...input, publicFolderWorkflowResults: { sync: result, submit: null, pull: null } });
-    expect(tasks[1].detailMessages?.join(" ")).toContain("新增 1");
+    expect(tasks[1].detailMessages?.join(" ")).toContain("1 added");
   });
   it("returns the quiet four-operation Folder Actions model", () => {
     const tasks = deriveProjectFolderTasks(readyInput());

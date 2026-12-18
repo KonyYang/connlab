@@ -11,7 +11,7 @@ from uuid import uuid4
 from backend.application.public_folder_workflow_service import (
     PublicFolderWorkflowBlockedError, PublicFolderWorkflowError, PublicFolderWorkflowFileRecord,
     PublicFolderWorkflowItem, _directory_identity, _file_item, _now, _safe_child, _same_path,
-    _sync_file_item,
+    _is_local_sync_history, _sync_file_item,
 )
 
 
@@ -20,7 +20,10 @@ def _relative_file(value: str) -> Path:
     if any(not p or p in {".", ".."} or p.endswith((" ", ".")) or PureWindowsPath(p).is_reserved()
            or any(c in '<>:"|?*' or ord(c) < 32 for c in p) for p in parts):
         raise PublicFolderWorkflowBlockedError("请选择项目目录中的文件。")
-    return Path(*parts)
+    relative = Path(*parts)
+    if _is_local_sync_history(relative):
+        raise PublicFolderWorkflowBlockedError("Local project History is excluded from public sync.")
+    return relative
 
 
 _PARENT_REVIEW = "公共文件夹已移走或发生变更。请从工作台打开项目公共目录核对。"

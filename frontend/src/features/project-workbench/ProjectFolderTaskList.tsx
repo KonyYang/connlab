@@ -8,6 +8,8 @@ import type {
   RequestMaterialPreview,
 } from "../../api/client";
 import { PublicSyncConflictReview } from "./PublicSyncConflictReview";
+import { PublicSyncBackupHistory, PublicSyncReview } from "./PublicSyncReview";
+import { PublicClosedArchiveDialog } from "./PublicClosedArchiveDialog";
 import { openProjectFolderAfterAction, ProjectFolderRowHeading } from "./ProjectFolderRowHeading";
 import { UiIcon } from "../../components/common/UiIcon";
 import {
@@ -45,7 +47,7 @@ export function ProjectFolderTaskList({
   selectedTaskKey: ProjectFolderTaskKey;
   onSelectTask: (taskKey: ProjectFolderTaskKey) => void;
   onTaskAction: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
+  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
 
   requestMaterialPreview: RequestMaterialPreview | null;
@@ -81,7 +83,7 @@ export function ProjectFolderActionsSurface({
   tasks: ProjectFolderTaskRow[];
   headerAction?: ProjectFolderHeaderAction;
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
+  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, replacePaths?: string[]) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
 
   readonlyReason?: string;
@@ -149,7 +151,7 @@ type FolderDialogControls = {
 };
 
 export function WorkspaceFolderActions({
-  tasks, dialogOperation, dialogSuspended, onOpenDialog, onCloseDialog, onTaskAction, onTaskConfirm, readonlyReason, children,
+  tasks, dialogOperation, dialogSuspended, onOpenDialog, onCloseDialog, onTaskAction, onTaskConfirm, onArchiveChange, readonlyReason, children,
 }: {
   tasks: ProjectFolderTaskRow[];
   dialogOperation: PublicFolderWorkflowOperationType | null;
@@ -157,8 +159,9 @@ export function WorkspaceFolderActions({
   onOpenDialog: (operation: PublicFolderWorkflowOperationType) => void;
   onCloseDialog: (operation: PublicFolderWorkflowOperationType) => void;
   onTaskAction: (target: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
+  onTaskConfirm: (operation: PublicFolderWorkflowOperationType, replacePaths?: string[]) => void;
   readonlyReason?: string;
+  onArchiveChange?: () => void;
   children?: ReactNode;
 }): ReactElement {
   return (
@@ -171,7 +174,7 @@ export function WorkspaceFolderActions({
         return (
           <FolderOperation key={task.key} task={task} readonlyReason={readonlyReason}
             onTaskAction={onTaskAction} onTaskConfirm={onTaskConfirm} onTaskCancel={close}
-            dialog={{
+            onArchiveChange={onArchiveChange} dialog={{
               visible: selected && !dialogSuspended,
               selected,
               canShowShortcutError: !dialogOperation && !dialogSuspended,
@@ -185,9 +188,10 @@ export function WorkspaceFolderActions({
   );
 }
 
-function OpenPublicFolderShortcut({ shortcut, canShowError }: {
+function OpenPublicFolderShortcut({ shortcut, canShowError, onCheckArchive }: {
   shortcut: DockFolderShortcut;
   canShowError: boolean;
+  onCheckArchive?: () => void;
 }): ReactElement {
   const trigger = useRef<HTMLButtonElement>(null);
   const [opening, setOpening] = useState(false);
@@ -221,7 +225,13 @@ function OpenPublicFolderShortcut({ shortcut, canShowError }: {
             {shortcut.path && <p>{shortcut.path}</p>}
             <p>Check the public drive connection and the project folder link, then try again.</p>
           </div>
-          <ActionButton size="compact" onClick={closeError}>Close</ActionButton>
+          <div className="sync-plan-actions">
+            <ActionButton size="compact" onClick={closeError}>Close</ActionButton>
+            {onCheckArchive && <ActionButton size="compact" onClick={() => {
+              setError(null);
+              onCheckArchive();
+            }}>Check Closed archive</ActionButton>}
+          </div>
         </ProjectManagementDialog>
       )}
     </>
@@ -293,16 +303,19 @@ function FolderOperation({
   onTaskConfirm,
   onTaskCancel,
   readonlyReason,
+  onArchiveChange,
   dialog,
 }: {
   task: ProjectFolderTaskRow;
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
-  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, approveUpdates?: boolean) => void;
+  onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, replacePaths?: string[]) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
 
   readonlyReason?: string;
   dialog?: FolderDialogControls;
+  onArchiveChange?: () => void;
 }): ReactElement {
+  const [archiveProjectId, setArchiveProjectId] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const dialogBody = useRef<HTMLDivElement>(null);
@@ -334,29 +347,29 @@ function FolderOperation({
     }
   }
 
-  const controls = (
+  const plan = task.syncPlan;
+  const controls = plan ? (
+    <PublicSyncReview key={plan.projectId + "/" + plan.previewHash} plan={plan}
+      busy={Boolean(task.confirmationBusy || readonlyReason)} onApply={paths => onTaskConfirm?.("sync", paths)}
+      onCancel={() => dialog ? closeDialog() : onTaskCancel?.("sync")} />
+  ) : (
       <div className="runtime-console-folder-operation-controls">
         {task.confirming && task.operation ? (
           <div className="runtime-console-folder-operation-confirmation">
             <button
               type="button"
               disabled={task.confirmationBusy}
-              onClick={() => task.confirmUpdates ? onTaskConfirm?.("sync", true) : onTaskConfirm?.(task.operation as PublicFolderWorkflowOperationType)}
+              onClick={() => onTaskConfirm?.(task.operation as PublicFolderWorkflowOperationType)}
             >
               {task.confirmLabel ?? "Confirm"}
             </button>
-            {task.allowAddOnly && (
-              <button type="button" disabled={task.confirmationBusy} onClick={() => onTaskConfirm?.("sync", false)}>
-                仅复制新增
-              </button>
-            )}
             <button
               type="button"
               disabled={task.confirmationBusy}
               data-folder-dialog-dismiss={dialog ? true : undefined}
               onClick={() => dialog ? closeDialog() : onTaskCancel?.(task.operation as PublicFolderWorkflowOperationType)}
             >
-              {task.cancelLabel ?? "Cancel"}
+              Cancel
             </button>
           </div>
         ) : null}
@@ -385,17 +398,25 @@ function FolderOperation({
             }}>
             {task.title}
           </ActionButton>
-          {publicShortcut && (
+          {publicShortcut?.canReviewArchive && publicShortcut.projectId ? (
+            <IconButton label="Check Closed archive" icon="folder" aria-haspopup="dialog"
+              title="Check the Closed archive and available recovery options"
+              onClick={() => setArchiveProjectId(publicShortcut.projectId ?? null)} />
+          ) : publicShortcut && (
             <OpenPublicFolderShortcut key={publicShortcut.projectId + ":" + publicShortcut.location}
-              shortcut={publicShortcut} canShowError={dialog.canShowShortcutError} />
+              shortcut={publicShortcut} canShowError={dialog.canShowShortcutError}
+              onCheckArchive={publicShortcut.location === "closed" ? () => setArchiveProjectId(publicShortcut.projectId ?? null) : undefined} />
           )}
         </span>
+        {archiveProjectId && archiveProjectId === publicShortcut?.projectId && <PublicClosedArchiveDialog key={archiveProjectId}
+          projectId={archiveProjectId} onCancel={() => setArchiveProjectId(null)}
+          onChange={() => onArchiveChange?.()} />}
         {dialog.visible && (
           <ProjectManagementDialog title={task.title} onCancel={closeDialog} busy={busy}>
             <div ref={dialogBody} className="folder-action-feedback" aria-live="polite">
               {busy && <p role="status">Working…</p>}
               {issue && <p role="alert">{issue}</p>}
-              {task.confirming && task.context && <p>{task.context}</p>}
+              {task.confirming && task.context && !plan && <p>{task.context}</p>}
               {review}
               {messages.length > 2 && !task.confirming ? (
                 <details>
@@ -409,6 +430,7 @@ function FolderOperation({
                 <p role="status">{task.completedWithoutIssues ? "Completed." : "No changes are needed."}</p>
               )}
             </div>
+            {task.syncHistoryProjectId && !busy && <PublicSyncBackupHistory projectId={task.syncHistoryProjectId} />}
             {task.confirming ? controls : (
               <ActionButton size="compact" onClick={closeDialog} disabled={busy} data-folder-dialog-dismiss>
                 Close
@@ -443,8 +465,9 @@ function FolderOperation({
         <ProjectFolderRowHeading title={task.title} shortcut={task.folderShortcut}
           onUnavailable={() => onTaskAction?.("folder_availability_refresh")} />
         {task.summary ? <p>{task.summary}</p> : null}
-        {task.context ? <small>{task.context}</small> : null}
+        {task.context && !plan ? <small>{task.context}</small> : null}
         {review}
+        {task.syncHistoryProjectId && <PublicSyncBackupHistory projectId={task.syncHistoryProjectId} />}
         {task.detailMessages && task.detailMessages.length > 0 ? (
           <ul className="runtime-console-folder-operation-details" aria-live={task.operation === "sync" ? "polite" : undefined}>
             {task.detailMessages.map((message) => (

@@ -515,18 +515,18 @@ describe("useProjectWorkbenchModel", () => {
     await waitFor(() => expect(result.current.project).toBeTruthy());
     await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
     expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
-    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[0][1]).not.toHaveProperty("confirm_updates");
+    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[0][1]).toMatchObject({replace_paths: []});
     apiMocks.previewPublicFolderWorkflowSync.mockResolvedValue(publicFolderWorkflowPreview("sync", {
       items:[add,{...add,relative_path:"changed.txt",action:"update"}],required_confirmations:["confirm_updates"],
     }));
     await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
     expect(result.current.publicFolderWorkflowConfirmingOperation).toBe("sync");
     expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenCalledTimes(1);
-    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync", false));
-    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[1][1]).not.toHaveProperty("confirm_updates");
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync", []));
+    expect(apiMocks.executePublicFolderWorkflowSync.mock.calls[1][1]).toMatchObject({replace_paths: []});
     await act(() => result.current.onPreviewPublicFolderWorkflowOperation("sync"));
-    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync", true));
-    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenLastCalledWith("project-1",expect.objectContaining({confirm_updates:true}));
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("sync", ["changed.txt"]));
+    expect(apiMocks.executePublicFolderWorkflowSync).toHaveBeenLastCalledWith("project-1",expect.objectContaining({replace_paths:["changed.txt"]}));
   });
   it("remembers matching managed copies when there is nothing to upload", async () => {
     apiMocks.previewPublicFolderWorkflowSync.mockResolvedValue(publicFolderWorkflowPreview("sync", {

@@ -220,19 +220,18 @@ def test_sync_only_needs_open_year_and_requires_creation_confirmation(tmp_path: 
     assert not (paths["public"] / "Closed").exists()
 
 
-def test_sync_ignores_unusable_closed_location(tmp_path: Path) -> None:
+def test_sync_blocks_when_closed_location_cannot_be_checked(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path, existing_years=False)
     (paths["public"] / "Open" / "2026").mkdir(parents=True)
     closed = paths["public"] / "Closed"
     closed.write_text("not a directory", encoding="utf-8")
     (paths["local"] / "file.txt").write_text("data", encoding="utf-8")
-    assert not service.context("P1").blockers
+    assert service.context("P1").closed_archive_status == "blocked"
     preview = service.preview_sync("P1")
-    assert preview.status == "ready"
-    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
-        preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True,
-    ))
-    assert result.status == "completed"
+    assert preview.status == "blocked" and any(str(closed) in reason for reason in preview.blockers)
+    with pytest.raises(PublicFolderWorkflowBlockedError):
+        service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+    assert not preview.public_open_path.exists()
     assert closed.read_text(encoding="utf-8") == "not a directory"
 
 
@@ -396,13 +395,17 @@ def test_legacy_path_record_never_authorizes_replacing_new_target(tmp_path: Path
         updated_at="2026-01-01", operation_id="legacy",
     ))
     preview = service.preview_sync("P1")
-    assert preview.status == "conflict"
-    with pytest.raises(PublicFolderWorkflowConflictError):
-        service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
+    assert preview.status == "partial"
+    item, = preview.items
+    assert (item.action, item.reason) == ("conflict", "content_differs")
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
+        preview_hash=preview.preview_hash, confirmed=True, confirm_existing_public_folder=True, confirm_updates=True,
+    ))
+    assert result.items[0].status == "unconfirmed"
     assert target.read_text(encoding="utf-8") == "old version"
 
 
-def test_sync_leaves_legacy_directories_untouched(tmp_path: Path) -> None:
+def test_sync_leaves_legacy_directories_untouched_and_blocks_duplicate(tmp_path: Path) -> None:
     service, _, paths = _service(tmp_path)
     local = paths["local"] / "file.txt"
     local.write_text("current", encoding="utf-8")
@@ -412,10 +415,10 @@ def test_sync_leaves_legacy_directories_untouched(tmp_path: Path) -> None:
         folder.mkdir(parents=True)
         (folder / "file.txt").write_text("legacy", encoding="utf-8")
     preview = service.preview_sync("P1")
-    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
-        preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True,
-    ))
-    assert (paths["public"] / "Open" / "2026" / paths["local"].name / "file.txt").read_text(encoding="utf-8") == "current"
+    assert preview.status == "blocked" and any(str(old_closed) in reason for reason in preview.blockers)
+    with pytest.raises(PublicFolderWorkflowBlockedError):
+        service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview.preview_hash, True, True))
+    assert not (paths["public"] / "Open" / "2026" / paths["local"].name).exists()
     assert (old_open / "file.txt").read_text(encoding="utf-8") == "legacy"
     assert (old_closed / "file.txt").read_text(encoding="utf-8") == "legacy"
 
@@ -471,7 +474,7 @@ def test_partial_sync_skips_conflict_and_preserves_colleague_files(tmp_path: Pat
     result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True, confirm_existing_public_folder=True))
     assert result.status == "partial"
     assert result.counts["add"] == 1
-    assert result.counts["conflict"] == 1
+    assert result.counts["skip"] == 1
     assert (target / "new.txt").read_text(encoding="utf-8") == "new"
     assert (target / "conflict.txt").read_text(encoding="utf-8") == "colleague"
     assert (target / "extra.txt").read_text(encoding="utf-8") == "extra"
@@ -580,7 +583,7 @@ def test_managed_existing_file_update_is_skipped_without_overwriting(tmp_path: P
     source.write_text("updated", encoding="utf-8")
     (paths["local"] / "new.txt").write_text("new", encoding="utf-8")
     preview = service.preview_sync("P1")
-    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True))
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(preview_hash=preview.preview_hash, confirmed=True, confirm_directory_creation=True, confirm_updates=True))
     target = paths["public"] / "Open" / "2026" / paths["local"].name
     assert result.status == "partial"
     assert (target / "old.txt").read_text(encoding="utf-8") == "first"
@@ -1051,35 +1054,93 @@ class _WorkflowRepository:
         return record
 
 
-def test_confirmed_local_update_saves_restorable_backup_and_keeps_other_public_edits(tmp_path: Path) -> None:
+def test_selected_replacement_backs_up_locally_and_preserves_unselected_edits(tmp_path: Path) -> None:
     service, repository, paths = _service(tmp_path)
-    for name in ("changed", "both", "missing"):
-        (paths["local"] / name).write_bytes(b"first")
+    local = paths["local"]
+    for name in ("changed", "both", "missing", "keep"):
+        (local / name).write_bytes(b"first")
     initial = service.preview_sync("P1")
     service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(initial.preview_hash, True, True))
     target = initial.public_open_path
-    (paths["local"] / "changed").write_bytes(b"second")
-    (paths["local"] / "both").write_bytes(b"new local")
+    (local / "changed").write_bytes(b"second")
+    (local / "both").write_bytes(b"new local")
+    (local / "keep").write_bytes(b"keep the public version")
     (target / "both").write_bytes(b"colleague")
     (target / "missing").unlink()
-    (paths["local"] / "new").write_bytes(b"fresh")
+    (local / "new").write_bytes(b"fresh")
     current = service.preview_sync("P1")
-    assert "confirm_updates" in current.required_confirmations
-    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(current.preview_hash, True, confirm_updates=True))
+    result = service.execute_sync(
+        "P1", PublicFolderWorkflowExecuteCommand(current.preview_hash, True, replace_paths=("changed", "both")),
+    )
+
     assert result.status == "partial"
-    assert (result.counts["add"], result.counts["update"], result.counts["conflict"]) == (1, 1, 2)
+    assert (result.counts["add"], result.counts["update"], result.counts["conflict"], result.counts["skip"]) == (1, 2, 1, 1)
     assert (target / "changed").read_bytes() == b"second"
     assert (target / "new").read_bytes() == b"fresh"
-    assert (target / "both").read_bytes() == b"colleague"
+    assert (target / "both").read_bytes() == b"new local"
+    assert (target / "keep").read_bytes() == b"first"
     assert not (target / "missing").exists()
-    archived, = (p for p in paths["public"].rglob("changed") if p != target / "changed")
-    assert archived.read_bytes() == b"first"
-    assert not archived.is_relative_to(paths["public"] / "Open")
-    assert not archived.is_relative_to(paths["public"] / "Closed")
-    updated, = (i for i in result.items if i.action == "update")
-    assert str(archived) in updated.message
+    backup_root = service.sync_backup_folder("P1")
+    assert backup_root == local / "History" / "Sync backups"
+    backup, = list(backup_root.iterdir())
+    assert backup.name.endswith(result.operation_id)
+    assert (backup / "changed").read_bytes() == b"first"
+    assert (backup / "both").read_bytes() == b"colleague"
+    assert not (paths["public"] / "Sync backups").exists()
+    assert not (target / "History").exists()
+    assert str(backup / "changed") in next(i for i in result.items if i.relative_path == Path("changed")).message
     assert repository.get_file("P1", Path("changed")).public_fingerprint == service._gateway.fingerprint(target / "changed")
-    assert "confirm_updates" not in service.preview_sync("P1").required_confirmations
+    assert not any(item.relative_path.parts[0].casefold() == "history" for item in service.preview_sync("P1").items)
+
+
+@pytest.mark.parametrize("selection", [("missing",), ("only-local",), ("different", "different"), ("../different",)])
+def test_invalid_file_selection_cannot_create_or_bind_public_material(tmp_path: Path, selection) -> None:
+    service, repository, paths = _service(tmp_path)
+    local = paths["local"]
+    (local / "different").write_bytes(b"local")
+    (local / "only-local").write_bytes(b"local")
+    preview = service.preview_sync("P1")
+    target = preview.public_open_path
+    target.mkdir()
+    (target / "different").write_bytes(b"public")
+    preview = service.preview_sync("P1")
+
+    with pytest.raises(PublicFolderWorkflowConflictError, match="selected file"):
+        service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
+            preview.preview_hash, True, confirm_existing_public_folder=True, replace_paths=selection,
+        ))
+    assert not repository.get_state("P1").binding_json
+    assert not (target / "only-local").exists()
+    assert (target / "different").read_bytes() == b"public"
+    assert not (local / "History").exists()
+
+
+def test_only_unmanaged_difference_can_be_selected_but_unreviewed_content_cannot(tmp_path: Path) -> None:
+    service, _, paths = _service(tmp_path)
+    (paths["local"] / "different").write_bytes(b"local")
+    target = service.preview_sync("P1").public_open_path
+    target.mkdir()
+    (target / "different").write_bytes(b"public")
+    preview = service.preview_sync("P1")
+    assert (preview.status, preview.next_action) == ("partial", "sync")
+    command = PublicFolderWorkflowExecuteCommand(
+        preview.preview_hash, True, confirm_existing_public_folder=True, replace_paths=("different",),
+    )
+    (target / "different").write_bytes(b"changed since review")
+    with pytest.raises(PublicFolderWorkflowConflictError, match="stale"):
+        service.execute_sync("P1", command)
+    assert (target / "different").read_bytes() == b"changed since review"
+    with pytest.raises(PublicFolderWorkflowBlockedError, match="No local sync backup"):
+        service.sync_backup_folder("P1")
+
+    preview = service.preview_sync("P1")
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
+        preview.preview_hash, True, confirm_existing_public_folder=True, replace_paths=("different",),
+    ))
+    assert result.status == "completed"
+    assert (target / "different").read_bytes() == b"local"
+    backup, = service.sync_backup_folder("P1").glob("*/different")
+    assert backup.read_bytes() == b"changed since review"
 
 
 def test_binding_cannot_authorize_new_file_added_after_operator_preview(tmp_path: Path, monkeypatch) -> None:
@@ -1398,3 +1459,52 @@ def test_conflict_actions_announce_a_missing_project(tmp_path):
     ):
         with pytest.raises(PublicFolderWorkflowNotFoundError):
             action()
+
+@pytest.mark.parametrize("recreated_open", [False, True])
+def test_submit_does_not_bind_changed_package_if_data_drifted_during_move(tmp_path, monkeypatch, recreated_open):
+    service, repo, paths = _service(tmp_path)
+    (paths["local"] / "report.txt").write_text("reviewed")
+    pre = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(pre.preview_hash, True, True))
+    pre = service.preview_submit("P1")
+    opened, closed = pre.public_open_path, pre.public_closed_path
+    original = service._gateway.move_directory_no_overwrite
+
+    def mutate_then_move(source, target):
+        if source == opened:
+            (source / "report.txt").write_text("changed before move")
+        original(source, target)
+        if source == opened and recreated_open:
+            opened.mkdir()
+            (opened / "keep.txt").write_text("new concurrent Open")
+
+    monkeypatch.setattr(service._gateway, "move_directory_no_overwrite", mutate_then_move)
+    result = service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(pre.preview_hash, True))
+    assert result.status == "failed" and not repo.get_state("P1").sync_locked
+    if recreated_open:
+        assert (opened / "keep.txt").read_text() == "new concurrent Open"
+        assert (closed / "report.txt").read_text() == "changed before move"
+        assert "pending_submit" in json.loads(repo.get_state("P1").binding_json)
+        assert any("Retain both paths" in error for error in result.errors)
+    else:
+        assert (opened / "report.txt").read_text() == "changed before move"
+        assert not closed.exists()
+        assert "pending_submit" not in json.loads(repo.get_state("P1").binding_json)
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows mapped-drive path semantics")
+def test_closed_projection_requires_operating_system_mapping(monkeypatch):
+    from backend.application import public_folder_path_resolver as resolver
+
+    mapped = Path(r"Y:\DG Product Test Laboratory\Lab Projects Folder")
+    unc = Path(r"\\ap-don-lab02\DGRDLAB\DG Product Test Laboratory\Lab Projects Folder")
+    tail = Path("Closed Projects") / "2026" / "DL-2026-11-101 CPI-500 Rec Thermal Shock Testing"
+    monkeypatch.setattr(resolver, "_network_path", lambda _: unc)
+    assert resolver.project_saved_public_path(str(mapped / tail), str(mapped), unc) == unc / tail
+
+    def unavailable(path):
+        if path == mapped:
+            raise PermissionError("Mapped drive not visible in this session")
+        return path
+
+    monkeypatch.setattr(resolver, "_network_path", unavailable)
+    assert resolver.project_saved_public_path(str(mapped / tail), str(mapped), unc) is None

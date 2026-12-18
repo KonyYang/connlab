@@ -51,38 +51,6 @@ class PublicDriveUploadGateway:
             if temporary.exists():
                 temporary.unlink()
 
-    def replace_managed_file(
-        self,
-        source: Path,
-        target: Path,
-        *,
-        expected_public_fingerprint: str | None,
-    ) -> None:
-        """Replace a managed file after verifying it was not changed externally."""
-        if expected_public_fingerprint is None:
-            raise PublicDriveUploadTargetChangedError(
-                "Missing previous upload record for managed update."
-            )
-        if not target.is_file():
-            raise PublicDriveUploadTargetChangedError(
-                f"Public-drive target is no longer a file: {target}"
-            )
-        current = self.fingerprint(target)
-        if current != expected_public_fingerprint:
-            raise PublicDriveUploadTargetChangedError(
-                f"Public-drive file changed before update: {target}"
-            )
-        self._atomic_copy(source, target)
-
-    def _atomic_copy(self, source: Path, target: Path) -> None:
-        """Copy through a same-directory temporary file, then replace atomically."""
-        temporary = self._copy_to_temporary(source, target)
-        try:
-            os.replace(temporary, target)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
-
     def _copy_to_temporary(self, source: Path, target: Path) -> Path:
         """Copy source to a same-directory temporary file."""
         target.parent.mkdir(parents=True, exist_ok=True)
