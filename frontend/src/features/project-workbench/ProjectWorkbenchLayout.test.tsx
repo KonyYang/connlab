@@ -977,8 +977,13 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
     expect(actionBar.textContent).toMatch(
       /Matrix\s*Fee\s*Project Info\s*Create Files\s*Report/
     );
-    await user.click(screen.getByRole("button", { name: "Project Info" }));
+    const projectInfo = screen.getByRole("button", { name: "Project Info" });
+    expect(projectInfo.getAttribute("title")).toBeNull();
+    expect(projectInfo.getAttribute("aria-description")).toBeNull();
+    expect(projectInfo.className).not.toContain("source-review-action");
+    await user.click(projectInfo);
     expect(onOpenBasicInformation).toHaveBeenCalledTimes(1);
+    expect(onOpenBasicInformation).toHaveBeenCalledWith();
     expect(screen.queryByRole("button", { name: "Folder ready" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Generate folder" })).toBeNull();
     expect(actionBar.textContent).not.toContain("project folder");
@@ -1296,21 +1301,23 @@ describe("ProjectWorkbenchLayout lifecycle modes", () => {
   });
 
   it.each([
-    { fields: ["results_format"], label: "Review Results Format" },
-    { fields: ["requested_by", "results_format"], label: "Review 2 fields" },
-    { fields: ["sample_information"], label: "Review Sample Information" },
-  ])("opens the first changed field from the workbench reminder ($label)", async ({ fields, label }) => {
+    { fields: ["results_format"], separateLabel: "Review Results Format", reminder: "1 field needs review." },
+    { fields: ["requested_by", "results_format"], separateLabel: "Review 2 fields", reminder: "2 fields need review." },
+    { fields: ["sample_information"], separateLabel: "Review Sample Information", reminder: "1 field needs review." },
+  ])("opens the first changed field from Project Info ($separateLabel)", async ({ fields, separateLabel, reminder }) => {
     const user = userEvent.setup();
     const onOpenBasicInformation = vi.fn();
     renderWorkbench({
       basicInformation: { ...confirmedBasicInformation, project_id: project.project_id, status: "needs_review", changed_source_fields: fields },
     }, {}, { onOpenBasicInformation });
     const commands = within(screen.getByLabelText("Project Workbench actions"));
-    await user.click(commands.getByRole("button", { name: label }));
-    expect(onOpenBasicInformation).toHaveBeenCalledWith(fields[0]);
-    await user.click(commands.getByRole("button", { name: "Project Info" }));
-    expect(onOpenBasicInformation).toHaveBeenLastCalledWith();
-    expect(screen.queryByText("Needs review")).toBeNull();
+    const projectInfo = commands.getByRole("button", { name: "Project Info" });
+    expect(projectInfo.getAttribute("title")).toBe(reminder + " Click to go to the first changed field.");
+    expect(projectInfo.getAttribute("aria-description")).toBe(projectInfo.getAttribute("title"));
+    expect(projectInfo.className).toContain("source-review-action");
+    expect(commands.queryByRole("button", { name: separateLabel })).toBeNull();
+    await user.click(projectInfo);
+    expect(onOpenBasicInformation).toHaveBeenCalledExactlyOnceWith(fields[0]);
   });
 
   it("puts the on-demand LTR command after Report in the shared header", () => {
