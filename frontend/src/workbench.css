@@ -10193,13 +10193,14 @@
   display: flex;
   min-width: 0;
   align-items: center;
+  justify-self: stretch;
 }
 
 .top-bar-workbench .basic-information-commandbar-identity {
   min-width: 0;
   color: var(--color-ink);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 700;
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
