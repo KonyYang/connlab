@@ -300,9 +300,9 @@ function LtrWorkbookSyncPanel({
                           disabled={commitLoading || openLoading}
                           title="Open Basic Information for this project."
                         >
-                          LTR of Basic Info
+                          Project Info
                         </ActionButton>
-                      ) : "LTR of Basic Info"}
+                      ) : "Project Info"}
                     </th>
                   </tr>
                 </thead>

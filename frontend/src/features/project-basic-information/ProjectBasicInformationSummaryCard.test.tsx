@@ -140,8 +140,8 @@ describe("LtrWorkbookAction", () => {
     expect(screen.queryByText("P:\\LTR\\LTR.xlsx")).toBeNull();
     expect(screen.getByText("Coolpower HDF 3.40mm pin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm update" }).hasAttribute("disabled")).toBe(true);
-    const header = screen.getByRole("columnheader", { name: "LTR of Basic Info" });
-    await user.click(within(header).getByRole("button", { name: "LTR of Basic Info" }));
+    const header = screen.getByRole("columnheader", { name: "Project Info" });
+    await user.click(within(header).getByRole("button", { name: "Project Info" }));
     expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects/P1/basic-information");
     expect(screen.queryByRole("dialog", { name: "LTR update preview" })).toBeNull();
     expect(commitLtrWorkbookBasicInformationSyncMock).not.toHaveBeenCalled();
@@ -367,7 +367,7 @@ describe("LtrWorkbookAction", () => {
     ).toBeNull();
     expect(screen.getByText("2026 · Row 42")).toBeTruthy();
     expect(screen.getByText("LTR workbook")).toBeTruthy();
-    expect(screen.getByText("LTR of Basic Info")).toBeTruthy();
+    expect(screen.getByText("Project Info")).toBeTruthy();
     const previewFields = Array.from(
       dialog.querySelectorAll(".runtime-console-ltr-sync-comparison tbody th")
     ).map((item) => item.textContent);
