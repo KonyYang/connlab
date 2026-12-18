@@ -22,12 +22,15 @@ export function WorksheetConfirm({group,items,disabled,signer,accept}:Props) {
   const normal=eligible(items);
   const all=signed===items.length;
   useLayoutEffect(()=>{if(input.current) input.current.indeterminate=!!signed && !all;});
-  const title=all?'All confirmed · No bulk withdrawal':normal.length?
-    'Confirm '+normal.length+' completed normal results · '+signer:'No normal results eligible';
-  return <label className="c6-confirm" title={title}>
+  const title=all?'All confirmed · Select a row to withdraw individually':
+    !normal.length?'No normal results eligible · Check the listed steps':
+    !signer?'Set Project Leader to confirm results':
+    'Confirm '+normal.length+' completed normal result'+(normal.length===1?'':'s')+' · '+signer;
+  return <label className="c6-confirm" title={title}
+    data-state={all?'complete':!normal.length?'review':disabled || !signer?'locked':'available'}>
     Confirm
     <input ref={input} type="checkbox" aria-label={'Confirm normal results for '+group}
-      checked={all} disabled={disabled || !signer || !normal.length} onChange={()=>accept(normal)}/>
+      title={title} checked={all} disabled={disabled || !signer || !normal.length} onChange={()=>accept(normal)}/>
   </label>;
 }
 
@@ -91,7 +94,7 @@ export function GroupExceptions({items,group,locate,locked}:{
   return <div className={'c6-exceptions'+(skipped.length || notes.size?' risk':'')} role="status">
     <UiIcon name={skipped.length || notes.size?'warning':'list'}/>
     {skipped.length>0 && <details>
-      <summary>{skipped.length} to review
+      <summary>{!count && !locked && 'No eligible rows · '}{skipped.length} to review
         {first && ' · Step '+first.token+' · '+(first.reason || 'Withdrawn')}
         {!!pending.length && ' · Pending · '+pending.slice(0,3).map(item=>'Step '+item.token).join(', ')}
         {pending.length>3 && ' +'+(pending.length-3)}

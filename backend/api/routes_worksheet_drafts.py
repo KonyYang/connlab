@@ -53,7 +53,9 @@ class WorksheetBatch(BaseModel):
 
     batch_id: UUID
     review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
-    action: Literal['save', 'suggest', 'remove', 'confirm', 'accept', 'revoke']
+    action: Literal['save', 'suggest', 'remove', 'confirm', 'accept', 'revoke', 'undo']
+    undo_batch_id: UUID | None = None
+    group_accept: bool | None = Field(default=None, strict=True)
     confirmed_by: str | None = Field(default=None, max_length=120)
     rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
 

@@ -143,7 +143,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     selectStep(next,step);
     if (index===undefined) return;
     if (next!==group) {focusNext.current=true;return;}
-    const row=table.current.querySelectorAll('tbody tr')[index];
+    const row=table.current.querySelectorAll('tbody tr[data-step-row]')[index];
     row?.scrollIntoView?.({block:'nearest'});
     (row?.querySelector<HTMLTextAreaElement>('textarea:enabled') ??
       row?.querySelector<HTMLElement>('td[data-result]'))?.focus({preventScroll:true});
@@ -162,13 +162,16 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   }
   const importAvailable=group?.rows.some(row=>row.metrics?.length) ||
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
-  const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled);
+  const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
   const canSign=!!(edits && !readOnly && !pending && !batch && !adoption.stale && !adoption.applied && leader.signer);
   const sign=useCallback((index:number)=>{
     const target=targets?.[index];
     if (!canSign || !edits || !target || target.reason || edits.snapshot!==entries) return;
-    if (target.signed) {
+    if (target.signed && target.direct) {
+      setDetail(undefined);
+      void edits.batch('revoke',[target.current],leader.signer);
+    } else if (target.signed) {
       if (group) selectStep(group,group.rows[index]);
       setDetail({key:target.key,mode:'withdraw',snapshot:entries});
     }
@@ -177,17 +180,21 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const inspect=useCallback((index:number,mode:'review'|'source')=>{
     if (!group || !comparison) return;
     const key=rowKey(identify(group.id,comparison.rows[index]));
-    selectStep(group,group.rows[index]);
-    setDetail({key,mode});
-  },[group,comparison,selectStep]);
+    if (group.rows[index]!==location?.row) selectStep(group,group.rows[index]);
+    setDetail(old=>mode==='source' && old?.mode===mode && old.key===key ? undefined : {key,mode});
+  },[group,comparison,location,selectStep]);
   const open=detail && detail.key===activeKey ? detail : undefined;
   const targetRow=targets?.find(t=>t.key===activeKey);
   const withdraw=open?.mode==='withdraw' && open.snapshot===entries && targetRow?.signed && !targetRow.reason;
-  const undo=()=>{
+  const closeInline=useCallback(()=>setDetail(undefined),[]);
+  const cancelConfirmation=()=>{
     if (!edits || edits.snapshot!==entries || !canSign || !withdraw || !targetRow) return;
     setDetail(undefined);
     void edits.batch('revoke',[targetRow.current],leader.signer);
   };
+  const last=group && edits?.undoable(group.id,leader.signer,projection);
+  const undoTitle=last ? 'Undo last confirmation · '+groupTitle+' · Steps '+last.rows.map(r=>r.step_token).join(', ')+
+    ' · Restore previous drafts' : 'No recent confirmation to undo in this group';
   const needsWord=state==='none' || state==='preparing';
   const publication=worksheetAction(approval,word?.status,!!(readOnly || pending || batch || adoption.stale || reportSave?.blocked));
   const saveBlocked=publication.action!=='write';
@@ -266,6 +273,14 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
               {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
                 onClick={()=>openImport('all')}>Import data</ActionButton>}
+              {normal && targets && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
+                disabled={!canSign || !last || !!exception || edits?.snapshotFailed}
+                onClick={()=>{
+                  if (last && canSign && edits) {
+                    setDetail(undefined);
+                    void edits.undo(last,entries);
+                  }
+                }}>Undo{last && last.rows.length>1 ? ' ('+last.rows.length+')' : ''}</ActionButton>}
               {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
                 title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
                 <span>Fill normal results</span></ActionButton>}
@@ -290,24 +305,27 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               <th scope="col">{targets && groupTitle ?
                 <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
                   disabled={!canSign} accept={rows=>{if (canSign && edits && edits.snapshot===entries)
-                    void edits.batch('accept',rows,leader.signer);}}/>:'Confirm'}</th>
+                    void edits.batch('accept',rows,leader.signer,true);}}/>:'Confirm'}</th>
             </tr></thead>
             <tbody>{comparison.rows.map((match,index)=>{
               const key=rowKey(identify(group.id,match));
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
                 entry={projection.get(key)} inspect={inspect} measurements={progress.measurementFor(key)} blocked={progress.reserved.has(key)} selected={match===active}
                 index={index} signed={targets?.[index]?.signed} reason={targets?.[index]?.reason}
+                direct={targets?.[index]?.direct} closeInline={closeInline}
+                inline={key!==activeKey ? undefined : withdraw ? 'withdraw' : open?.mode==='source' ? 'source' : undefined}
+                withdraw={key===activeKey && withdraw && canSign ? cancelConfirmation : undefined}
                 suggest={!!targets?.[index]?.proposal} sign={canSign?sign:undefined}
-                select={select} disabled={disabled} writeLocked={writeLocked || adoption.applied}/>;
+                select={select} disabled={disabled || edits?.undoConflict} writeLocked={writeLocked || adoption.applied}/>;
             })}</tbody>
           </table>
         </div>
         <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence} onException={setException}
-          open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={()=>setDetail(undefined)}
-          signable={!!targetRow?.proposal && !targetRow.individual} withdraw={withdraw && canSign ? undo : undefined}
+          open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={closeInline}
+          signable={!!targetRow?.proposal && !targetRow.individual}
           measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked || adoption.applied}
           match={active} group={group.id} word={word} edits={edits}
-          disabled={disabled} blocked={progress.reserved.has(activeKey)} entry={projection.get(activeKey)}/>
+          disabled={disabled || edits?.undoConflict} blocked={progress.reserved.has(activeKey)} entry={projection.get(activeKey)}/>
         <ManualWorksheetReview adoption={adoption} entry={projection.get(activeKey)}
           disabled={!!(readOnly || pending || batch || importing || adoption.stale || reportSave?.blocked)}/>
         {reportSave?.progressSlot ? createPortal(overview,reportSave.progressSlot) : overview}

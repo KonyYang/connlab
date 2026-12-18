@@ -35,6 +35,13 @@ def _values(request):
     return values
 
 
+def preserve_withdrawal(values, previous):
+    # A subsequent text edit does not authorize group re-confirmation.
+    if previous and previous.get('revocation'):
+        values['revocation'] = previous['revocation']
+    return values
+
+
 def _normalized(text):
     return ' '.join(text.lower().split())
 
@@ -239,7 +246,7 @@ class WorksheetDrafts:
         now = self.authoring._now()
         decision = (dict(outcome=request['outcome'], confirmed_by=self._leader(request['confirmed_by']),
                          confirmed_at=now) if confirm else None)
-        saved = values
+        saved = values if confirm else preserve_withdrawal(values, previous)
         if decision:
             saved['reviewed_scope'] = reviewed_scope(row)
         saved.update(version=version + 1, decision=decision)

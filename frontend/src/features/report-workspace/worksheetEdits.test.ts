@@ -25,7 +25,7 @@ function reply(request:WorksheetBatch):WorksheetBatchResult {
     rows:request.rows.map(r=>({
       ...respond(r),batch_id,
       ...action==='suggest'?{suggestion_id:batch_id}:{},
-      ...action==='confirm'?{decision:{outcome:'pass' as const,confirmed_at:'2026-12-16',confirmed_by:request.confirmed_by!}}:{},
+      ...action==='confirm' || action==='accept'?{decision:{outcome:'pass' as const,confirmed_at:'2026-12-16',confirmed_by:request.confirmed_by!}}:{},
       ...action==='remove'?{observation:'',result:'',comment:''}:{},
     })),
   };
@@ -45,6 +45,52 @@ beforeEach(()=>{
   vi.mocked(getWorksheetDrafts).mockResolvedValue(empty);
 });
 afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
+
+it('binds Undo to successful rows and retries a partial receipt with identical request IDs',async()=>{
+  const edits=store();
+  const api=vi.mocked(submitWorksheetBatch);
+  api.mockImplementationOnce(async(_,request)=>{
+    const response=reply(request);
+    response.skipped.push({...response.rows.pop()!,reason:'Newer version'});
+    return response;
+  });
+  await edits.batch('accept',[suggestion(1),suggestion(2),suggestion(3)],'Lee',true);
+  const last=edits.undoable('Aa','Lee',edits.snapshot)!;
+  expect(last.rows.map(r=>r.step_token)).toEqual(['1(b)','2(b)']);
+  expect(edits.undoable('Ab','Lee',edits.snapshot)).toBeUndefined();
+  expect(edits.undoable('Aa','Another',edits.snapshot)).toBeUndefined();
+  api.mockImplementation(async(_,request)=>{
+    const response=reply(request);
+    response.rows=response.rows.map(r=>({...r,result:'',comment:'',observation:'',
+      undo_of:last.id,undone_by:'Lee',undone_at:'2026-12-19'}));
+    if (api.mock.calls.length===2) response.rows.pop();
+    return response;
+  });
+  await edits.undo(last,edits.snapshot);
+  expect(edits.batchRetryable).toBe(true);
+  expect(edits.snapshot.get(rowKey(row(1)))?.saved?.decision?.outcome).toBe('pass');
+  await edits.retryBatch();
+  expect(api.mock.calls[1][1]).toEqual(api.mock.calls[2][1]);
+  expect(api.mock.calls[1][1].rows).toHaveLength(2);
+  expect(edits.batchIssue).toBe('');
+  expect(edits.snapshot.get(rowKey(row(1)))?.saved?.decision).toBeNull();
+  expect(edits.undoable('Aa','Lee',edits.snapshot)).toBeUndefined();
+});
+
+it('requires a fresh review after a stale Undo and will not publish the displayed batch',async()=>{
+  const edits=store();
+  const api=vi.mocked(submitWorksheetBatch);
+  api.mockImplementationOnce(async(_,request)=>reply(request))
+    .mockRejectedValueOnce(new ApiRequestError('Word changed',409,null));
+  await edits.batch('accept',[suggestion(1)],'Lee');
+  const last=edits.undoable('Aa','Lee',edits.snapshot)!;
+  await edits.undo(last,edits.snapshot);
+  expect(edits.batchIssue).toContain('Word changed');
+  expect(edits.beginApply(edits.snapshot)).toBe(false);
+  await edits.undo(last,edits.snapshot);
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(edits.undoable('Aa','Lee',edits.snapshot)).toBeUndefined();
+});
 
 it.each(['verified','wrong leader','wrong version','no receipt','changed Word','changed observation','unsigned','unwritten'])(
   'validates renumbered revocation replies with separate observation · %s',async scenario=>{

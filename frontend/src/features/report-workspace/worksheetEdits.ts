@@ -6,6 +6,7 @@ import {
 } from '../../api/resultsWorksheet';
 import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {checkBatch, checkWrite, rowKey, rowValues, sameText, type Row} from './worksheetReplies';
+import {acceptedBatch, checkUndo, currentAcceptance, type Acceptance} from './worksheetUndo';
 
 export {rowKey,rowValues,type Row};
 type Submission = WorksheetWrite | WorksheetConfirmation;
@@ -50,6 +51,8 @@ export class WorksheetEdits {
   private readonly backup: string;
   private readonly warning: string;
   private batchRetry?:WorksheetBatch;
+  private acceptance?:Acceptance;
+  undoConflict=false;
   batchBusy=false;
   batchIssue='';
   lastBatch?:WorksheetBatchResult;
@@ -71,7 +74,8 @@ export class WorksheetEdits {
   get snapshot() {return this.entries;}
   get batchRetryable() {return !!this.batchRetry;}
   private get locked() {
-    return this.stopped || this.applying || !this.data.editable || this.batchBusy || this.batchRetryable || this.snapshotBusy;
+    return this.stopped || this.applying || !this.data.editable || this.batchBusy || this.batchRetryable ||
+      this.snapshotBusy || this.undoConflict;
   }
   subscribe = (notify:()=>void) => {
     this.listeners.add(notify);
@@ -323,10 +327,21 @@ export class WorksheetEdits {
     this.recordSnapshot(snapshotFailed);
     this.publish();
   }
-  async batch(action:WorksheetReviewAction,values:Row[],leader?:string) {
+  undoable(group:string,leader:string,projection:Map<string,Entry>) {
+    return currentAcceptance(this.acceptance,group,leader,projection);
+  }
+  async undo(receipt:Acceptance,view:Map<string,Entry>) {
+    if (this.locked || this.pending || this.entries!==view ||
+        this.undoable(receipt.group,receipt.leader,view)!==receipt) return;
+    const rows=receipt.rows.map(saved=>this.request({value:saved,saved}));
+    await this.review({...this.batchRequest('undo',rows,receipt.leader),undo_batch_id:receipt.id});
+  }
+  async batch(action:WorksheetReviewAction,values:Row[],leader?:string,groupAccept=false) {
     if (this.locked || this.pending || !values.length) return;
     const rows=values.map(value=>this.request({value:observation(value),saved:this.entries.get(rowKey(value))?.saved}));
-    await this.review(this.batchRequest(action,rows,leader));
+    const command=this.batchRequest(action,rows,leader);
+    if (action==='accept' && groupAccept) command.group_accept=true;
+    await this.review(command);
   }
   async retryBatch() {
     if (this.batchRetry && !this.batchBusy && !this.stopped) await this.review(this.batchRetry);
@@ -340,8 +355,10 @@ export class WorksheetEdits {
     try {
       const result=await submitWorksheetBatch(this.data.project_id,request);
       this.recordSnapshot(result.snapshot_failed);
-      checkBatch(result,request,key=>this.entries.get(key)?.saved);
+      if (request.action==='undo') checkUndo(this.acceptance,request,result);
+      else checkBatch(result,request,key=>this.entries.get(key)?.saved);
       const remote=result.skipped.length?await this.latestRows():undefined;
+      if (result.rows.length) this.acceptance=acceptedBatch(request,result,this.entries);
       this.batchRetry=undefined;
       this.lastBatch=result;
       this.batchSkipped=result.skipped;
@@ -358,6 +375,11 @@ export class WorksheetEdits {
     } catch (cause) {
       const {retryable,message}=failure(cause);
       this.batchIssue=message;
+      if (request.action==='undo' && !retryable) {
+        // The visible signatures may no longer belong to this Word or Matrix.
+        this.acceptance=undefined;
+        this.undoConflict=true;
+      }
       this.batchRetry=retryable?request:undefined;
     } finally {
       this.batchBusy=false;

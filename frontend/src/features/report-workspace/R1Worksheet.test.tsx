@@ -45,9 +45,20 @@ beforeEach(()=>{
   vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:1,groups:[{id:'g',label:'1',rows}]});
   vi.mocked(getWorksheetWord).mockResolvedValue(word);
   vi.mocked(getWorksheetDrafts).mockImplementation(async()=>drafts);
+  const previous=new Map<string,WorksheetDraft[]>();
   vi.mocked(submitWorksheetBatch).mockImplementation(async(_,request)=>{
-    const saved=request.rows.map(row=>({...row,batch_id:request.batch_id,version:row.expected_version+1,
-      decision:request.action==='accept'?{...decision,confirmed_by:'Engineer'}:null}));
+    if (request.action==='accept') previous.set(request.batch_id,drafts.rows);
+    const saved=request.rows.map(row=>{
+      const record={...row,batch_id:request.batch_id,version:row.expected_version+1,decision:null};
+      if (request.action==='undo') {
+        const prior=previous.get(request.undo_batch_id!)?.find(r=>r.row_id===row.row_id);
+        return {...record,result:'',comment:'',observation:'',...prior,version:record.version,batch_id:record.batch_id,
+          undo_of:request.undo_batch_id,undone_by:'Engineer',undone_at:decision.confirmed_at};
+      }
+      if (request.action==='revoke') return {...record,revocation:{confirmed_by:'Engineer',
+        confirmed_at:decision.confirmed_at,version:row.expected_version}};
+      return {...record,decision:request.action==='accept'?{...decision,confirmed_by:'Engineer'}:null};
+    });
     const next=[...drafts.rows.filter(r=>!saved.some(item=>item.row_id===r.row_id)),...saved];
     drafts={...drafts,rows:next,adoption:{...drafts.adoption!,token:'t1',ready:next.filter(r=>r.decision).length,
       can_save:request.action==='accept',message:''}};
@@ -55,6 +66,50 @@ beforeEach(()=>{
   });
 });
 afterEach(cleanup);
+
+it('cancels an unwritten normal row immediately, excludes it from the header and allows a direct recheck',async()=>{
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check('Confirm step 2'));
+  await screen.findByText('1/3 confirmed');
+  fireEvent.click(check('Withdraw confirmation for step 2'));
+  await screen.findByText('0/3 confirmed');
+  expect(drafts.rows[0]).toMatchObject({result:'No damage',comment:'Pass',observation:'No damage',decision:null});
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[2][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+  expect(check(group).disabled).toBe(true);
+  fireEvent.click(check('Confirm step 2'));
+  await screen.findByText('3/3 confirmed');
+  fireEvent.click(check(group));
+  expect(submitWorksheetBatch).toHaveBeenCalledTimes(4);
+});
+
+it.each([false,true])('undo restores only successful normal changes, with existing signatures %s',async previous=>{
+  if (previous) drafts.rows=restored();
+  const initial=drafts.rows;
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText((previous?'2':'0')+'/3 confirmed');
+  fireEvent.click(check(group));
+  await screen.findByText('3/3 confirmed');
+  const undo=await screen.findByRole('button',{name:previous?'Undo':'Undo (3)'});
+  const api=vi.mocked(submitWorksheetBatch);
+  const signed=api.mock.calls[0][1];
+  expect(signed.group_accept).toBe(true);
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'Step 2 Result'}),{key:'z',ctrlKey:true});
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.click(undo);
+  await screen.findByText((previous?'2':'0')+'/3 confirmed');
+  const revert=api.mock.calls[1][1];
+  expect(revert).toMatchObject({action:'undo',undo_batch_id:signed.batch_id,confirmed_by:'Engineer'});
+  expect(revert.rows.map(r=>r.step_token)).toEqual(previous?['2']:['1','2','3']);
+  if (previous) expect(drafts.rows.filter(r=>r.row_id!=='2')).toEqual(initial.filter(r=>r.row_id!=='2'));
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value',previous?'No damage':'');
+  expect(check(group).disabled).toBe(false);
+  fireEvent.click(check(group));
+  await screen.findByText('3/3 confirmed');
+  expect(api).toHaveBeenCalledTimes(3);
+});
 
 it('previews the three unconfirmed suggestions without writes, then signs all once and never toggles them off as a group',async()=>{
   render(<ResultsWorksheet {...props}/>);
@@ -167,6 +222,18 @@ it('excludes Fail, a withdrawn row, linked data, incomplete tests and a measurem
   expect(submitWorksheetBatch).toHaveBeenCalledWith('R1',expect.objectContaining({
     rows:[expect.objectContaining({step_token:'6',expected_version:0})],
   }));
+});
+
+it('protects legacy observations even when the words match the normal result',async()=>{
+  const independent={...restored()[1],observation_mode:undefined};
+  drafts={...drafts,rows:[independent]};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  expect(check('Confirm step 2').disabled).toBe(true);
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+  expect(drafts.rows[0]).toEqual(independent);
 });
 
 it('retries a lost save acknowledgement with the identical authorized request',async()=>{
@@ -287,6 +354,21 @@ it('shows that old Word text survives withdrawal and excludes the withdrawn step
   });
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('1/3 confirmed');
+  const indicator=screen.getByRole('button',{name:'Step 1 · Verified in Word'});
+  fireEvent.click(indicator);
+  const compare=screen.getByRole('region',{name:'Compare Word'});
+  const next=indicator.closest('tr')!.nextElementSibling!;
+  expect(next.contains(compare)).toBe(true);
+  expect(compare.textContent).toContain('Word originalNo detrimentPassWorksheet');
+  fireEvent.keyDown(compare,{key:'Escape'});
+  expect(document.activeElement).toBe(indicator);
+  const checkbox=check('Withdraw confirmation for step 1');
+  fireEvent.click(checkbox);
+  const warning=screen.getByRole('group',{name:'Withdraw step 1'});
+  expect(checkbox.closest('tr')!.nextElementSibling!.contains(warning)).toBe(true);
+  expect(warning.textContent).toContain('stays in Word');
+  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(document.activeElement).toBe(checkbox);
   fireEvent.click(check('Withdraw confirmation for step 1'));
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Withdraw step 1'}));
