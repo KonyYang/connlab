@@ -244,22 +244,7 @@ function LtrWorkbookSyncPanel({
               <span>{preview.target_sheet} · Row {preview.target_row}</span>
             )}
           </div>
-          <dl className="runtime-console-ltr-sync-context">
-            <div>
-              <dt>
-                <button
-                  type="button"
-                  className="runtime-console-ltr-sync-workbook-button"
-                  onClick={onOpenWorkbook}
-                  disabled={!canOpenWorkbook || openLoading || commitLoading}
-                  title="Open the LTR workbook read-only and select this DL row."
-                >
-                  {openLoading ? "Opening read-only..." : "Open read-only workbook"}
-                </button>
-              </dt>
-              <dd>{preview.workbook_path ?? "-"}</dd>
-            </div>
-          </dl>
+          <p className="runtime-console-ltr-sync-path">{preview.workbook_path ?? "-"}</p>
           {preview.blockers.length > 0 ? (
             <ul className="runtime-console-ltr-sync-list is-blocked">
               {preview.blockers.map((blocker) => (
@@ -280,7 +265,19 @@ function LtrWorkbookSyncPanel({
                 <thead>
                   <tr>
                     <th scope="col">Field</th>
-                    <th scope="col">LTR workbook</th>
+                    <th scope="col">
+                      <ActionButton
+                        size="compact"
+                        icon="sheet"
+                        className="runtime-console-ltr-sync-workbook-button"
+                        onClick={onOpenWorkbook}
+                        disabled={!canOpenWorkbook || commitLoading}
+                        busy={openLoading}
+                        title="Open the LTR workbook read-only and select this DL row."
+                      >
+                        {openLoading ? "Opening read-only..." : "LTR workbook"}
+                      </ActionButton>
+                    </th>
                     <th scope="col">LTR of Basic Info</th>
                   </tr>
                 </thead>
