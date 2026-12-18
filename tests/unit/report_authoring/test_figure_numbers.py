@@ -241,6 +241,8 @@ def test_draft_reference_check_uses_old_numbers_and_skips_external_standards():
     'Customer drawing ABC-123, Sheet 2, Figure 3',
     '产品规范 GS-12-2226 第8.3条中的图3',
     '客户图纸 DWG-1302（Rev. B）中的图3',
+    '见客户图纸第2页图3',
+    'GS-12-2226 (Rev.1, 18-Dec-2025), Section 8.3, Figure 3',
     '图3（见客户图纸 ABC-123）',
     'Figure 3 of the customer’s drawing 81121 Rev. B',
     '见客户图纸中的图3',
@@ -255,6 +257,21 @@ def test_each_citation_is_scoped_independently_for_word_and_drafts(tmp_path, ref
         f'Discoloration.\nSee Figure 4 for the setup and {reference}. 本报告图4。')
     assert not has_changed_reference(reference, evidence['figure_remap'])
     assert has_changed_reference(f'{reference}. See Figure 3.', evidence['figure_remap'])
+
+
+@pytest.mark.parametrize('local', [
+    'Per SAE/USCAR-2, Figure 3 of this report shows the setup.',
+    'See Figure 3 of the test setup per IEC 60512.',
+    'See Figure 3 of samples per IEC 60512.',
+])
+def test_local_photo_qualified_by_a_test_method_still_moves_and_cannot_be_deleted(tmp_path, local):
+    from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
+
+    source, target = tmp_path/'source.docx', tmp_path/'target.docx'
+    _report(source, reference=local)
+    _sample_change(source, target)
+    assert local.replace('Figure 3', 'Figure 4') in Document(target).tables[-1].cell(1, 4).text
+    assert has_changed_reference(local, {'3': None})
 
 
 def test_external_number_does_not_block_method_removal_but_local_reference_does(tmp_path):
@@ -275,6 +292,7 @@ def test_external_number_does_not_block_method_removal_but_local_reference_does(
 @pytest.mark.parametrize('ref', ['See Figure 3 of Annex B.', 'See Figure 3(a).',
                                  'See Figure 3 of the manual.',
                                  'SAE/USCAR-2 (customer addendum pending), Figure 3.',
+                                 'GS-12-2226 (unknown addendum) Section 8.3, Figure 3.',
                                  'See IEC 60512, Figure 2 and Figure 3.'])
 def test_unclear_figure_stops_the_edit_with_location_and_context(tmp_path, ref):
     source = tmp_path/'source.docx'

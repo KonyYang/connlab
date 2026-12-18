@@ -13,16 +13,19 @@ _STANDARD = (r'(?<![a-z0-9_])(?:EIA|IEC|ISO|ASTM|DIN|SAE(?:/USCAR)?|JIS|MIL|IEEE
 _DOCUMENT = (r'(?<![a-z0-9_])(?:spec(?:ification)?s?|standards?|drawings?|dwg)\b'
              r'|(?:客户|产品|测试|试验|技术|设计|工程|供应商|企业)*(?:规范|规格书|标准|图纸|图样|图档)')
 _IDENT = r'(?:No\.?\s*|#\s*)?(?=[a-z0-9/‑–.-]*\d)[a-z0-9/‑–-]+(?:\.[a-z0-9/‑–-]+)*'
-_PART = r'(?:Rev(?:ision)?\.?|Version|Section|Sec\.?|Clause|Part|Sheet|§|第)\s*[a-z0-9–-]+(?:\.[a-z0-9–-]+)*[条章节版]?'
-_DATE = r'(?:[a-z]{3,9}\.?\s+(?:\d{1,2},?\s+)?\d{4}|\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?)'
+_PART = r'(?:Rev(?:ision)?\.?|Version|Section|Sec\.?|Clause|Part|Sheet|§|第)\s*[a-z0-9–-]+(?:\.[a-z0-9–-]+)*[条章节版页]?'
+_DATE = (r'(?:[a-z]{3,9}\.?\s+(?:\d{1,2},?\s+)?\d{4}|\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?'
+         r'|\d{1,2}[-/ ](?:[a-z]{3,9}|\d{1,2})[-/ ]\d{4})')
 _REVISION = rf'[（(]\s*(?:{_PART}(?:\s*[,，]?\s*{_DATE})?|{_DATE})\s*[）)]'
 _PREFIX = re.compile(
     rf'(?:{_STANDARD}|(?:{_DOCUMENT})(?:\s*{_IDENT})?)'
     rf'(?:[ \t]*(?:[,，][ \t]*)?(?:{_REVISION}|{_PART}|{_DATE}))*'
     r'(?:\s*[,，:：、]\s*|\s+|\s*(?:中|中所示|所示|中所列|之|的)的?\s*)\Z', re.I)
+_LOCAL = re.compile(r'\s*(?:(?:of|in)\s+(?:this|the present)\s+report\b|[（(]本报告[）)])', re.I)
+_MODIFIER = r"(?!(?:or|and|fig(?:ure)?s?|per|for|as|in|of|from|see|to|report)\b)[a-z0-9-]{1,24}(?:['’]s)?\s+"
 _SUFFIX = re.compile(
     r'(?:\s*[（(]\s*(?:(?:see|per|from|in)\s+|参?见|参考|依据)?|\s+(?:of|from|in|per|as per|according to)\s+)'
-    r"\s*(?!this report\b)(?:the\s+)?(?:(?!(?:or|and|fig(?:ure)?s?)\b)[a-z0-9-]{1,24}(?:['’]s)?\s+){0,3}?(?:" + _STANDARD + '|' + _DOCUMENT + ')', re.I)
+    rf'\s*(?:the\s+)?(?:{_STANDARD}|(?:{_MODIFIER}){{0,3}}?(?:{_DOCUMENT}))', re.I)
 _UNCLEAR = re.compile(
     r'\s*(?:(?:of|in|from|per)\s+(?:the\s+)?(?:annex|appendix|section|clause|document|manual|spec\.|'
     r'(?!this report\b)[a-z]+[-_]\d)|[（(]\s*(?:见|参见|标准|规范|图纸|附录|annex|appendix|spec\.|[a-z]+[-_]\d))', re.I)
@@ -30,7 +33,8 @@ _UNCLEAR = re.compile(
 # Keep the fallback local to an adjacent document identifier with metadata.
 _UNRESOLVED = re.compile(
     rf'(?:{_STANDARD}|(?:{_DOCUMENT})\s*{_IDENT})\s*'
-    r'(?:[（(][^()（）;；。\n]{1,100}[）)]\s*[,，:：]?|[,，]\s*(?:Annex|Appendix)\s+[a-z0-9.]+[,，])\s*\Z', re.I)
+    r'(?:[（(][^()（）;；。\n]{1,100}[）)]|[,，]\s*(?:Annex|Appendix)\s+[a-z0-9.]+)'
+    rf'(?:\s*[,，]?\s*{_PART})*\s*[,，:：]?\s*\Z', re.I)
 _JOIN = re.compile(r'\s*(?:and|or|&|[,，、]|和|及|与)\s*', re.I)
 _TRAILER = re.compile(r'^(?:\s*\([a-z0-9]\)|[a-z](?![a-z])|\.\d+)', re.I)
 
@@ -44,6 +48,8 @@ def _after(match):
 
 
 def external_reference(match):
+    if _LOCAL.match(_after(match)):
+        return False
     before = match.string[:match.start()]
     if match['label'].startswith('图'):
         before += ' '
@@ -53,6 +59,8 @@ def external_reference(match):
 def ambiguous_reference(match):
     """Flag unresolved source names or a source shared across a list."""
     tail = _after(match)
+    if _LOCAL.match(tail):
+        return False
     if _UNCLEAR.match(tail) or _UNRESOLVED.search(match.string[:match.start()]):
         return True
     # An explicit second label starts its own citation. Do not attach
@@ -60,7 +68,5 @@ def ambiguous_reference(match):
     # "IEC ..., Figure 2 and Figure 3" has no unique source for the
     # second number. An intervening sentence or explicit local scope resets it.
     prefix = match.string[:match.start()]
-    if re.match(r'\s+(?:of|in) (?:this|the present) report\b', tail, re.I):
-        return False
     prior = next((m for m in REFERENCE.finditer(prefix) if _JOIN.fullmatch(prefix[m.end():])), None)
     return bool(prior and _PREFIX.search(prefix[:prior.start()]))
