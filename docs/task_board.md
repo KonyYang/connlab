@@ -1574,14 +1574,14 @@
   "tasks": {
     "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\public-sync-safeguards-261218\\connlab",
       "branch": "codex/public-sync-safeguards-261218",
       "resources": [
         "public-sync-and-closed-archive-filesystem-contract",
         "public-sync-archive-isolated-validation"
       ],
-      "integrated_head": null,
+      "integrated_head": "61a6d4c7f4e9ddd268da26a07d2399805364deaf",
       "task": {
         "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
         "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
@@ -1625,9 +1625,91 @@
         ],
         "activation_head": "1e9d5b6688f4c33bb7fbdb145be804058c158c2d",
         "started_at": "2026-12-18T02:27:49.009563Z",
-        "updated_at": "2026-12-18T02:53:09.430232Z",
+        "updated_at": "2026-12-18T02:55:53.886775Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
+          "subject": "69371b08c125c8617f6fd6cd4cb2ca034e2d3bb6",
+          "summary": "Per-file Sync to Open consent with verified local History backup, Closed archive discovery, duplicate approval guards and verified recovery.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_public_folder_workflow.py",
+            "backend/application/public_closed_archive.py",
+            "backend/application/public_drive_upload_service.py",
+            "backend/application/public_folder_binding.py",
+            "backend/application/public_folder_path_resolver.py",
+            "backend/application/public_folder_workflow_service.py",
+            "backend/application/public_sync_conflicts.py",
+            "backend/infrastructure/files/public_drive_upload_gateway.py",
+            "backend/infrastructure/files/public_folder_workflow_gateway.py",
+            "backend/infrastructure/storage/repositories/public_folder_workflow.py",
+            "docs/PROJECT_CONTEXT.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/PublicClosedArchiveDialog.tsx",
+            "frontend/src/features/project-workbench/PublicSyncReview.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+            "frontend/src/features/project-workbench/workbenchShell.css",
+            "tests/integration/test_public_closed_archive_api.py",
+            "tests/integration/test_public_folder_binding_api.py",
+            "tests/integration/test_public_folder_workflow_api.py",
+            "tests/unit/test_live_report_submission.py",
+            "tests/unit/test_public_drive_upload_service.py",
+            "tests/unit/test_public_folder_workflow_gateway.py",
+            "tests/unit/test_public_folder_workflow_service.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "354 unique isolated Python cases passed, including 7 final corrected cases. Separate portability repeat passed 101/101. Baseline limitation: 12 additional first-report template-picker cases return the identical 409/500 on clean preintegration master and were excluded from passing totals."
+            },
+            {
+              "status": "passed",
+              "summary": "235 Vitest cases passed across 9 files, and TypeScript/Vite build passed. Scope used isolated NTFS/SQLite/API and controlled Windows alias/Explorer; company network was not accessed."
+            },
+            {
+              "status": "passed",
+              "summary": "Independent focused Windows read-only and concurrent filesystem tests; git diff --check."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent scope and evidence-bound sync/Closed recovery design."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Per-file consent, verified local backup, guarded Open-to-Closed approval, and evidence-bound archive recovery implemented. Focused Windows fault regressions passed."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review verified Windows read-only handling, exact identity checks and interrupted operation recovery."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent isolated QA passed against the exact product code and corrected rollback fixture."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified exact approved subject, reservation and task-only diff, clean worktrees, and board-only baseline advancement."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "69371b08c125c8617f6fd6cd4cb2ca034e2d3bb6",
+            "primary_before": "e59fd91168c693a9c90c282480e351eaf74c63da",
+            "integrated_head": "61a6d4c7f4e9ddd268da26a07d2399805364deaf",
+            "recovered": false
+          }
+        }
       }
     }
   }
