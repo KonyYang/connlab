@@ -1658,11 +1658,11 @@
     },
     "TASK_LTR_WORKBOOK_PATH_TOOLTIP": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-workbook-path-tooltip\\connlab",
       "branch": "codex/ltr-workbook-path-tooltip",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "cd9fd45c358f160c85848b9a9ceed7e69b961301",
       "task": {
         "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
         "summary": "Move the LTR workbook path into its button tooltip",
@@ -1677,9 +1677,45 @@
         "risk_reasons": [],
         "activation_head": "c56972fd11f827475a62b02fb8b64355a83e9817",
         "started_at": "2026-12-18T13:44:52.062236Z",
-        "updated_at": "2026-12-18T13:44:52.062236Z",
+        "updated_at": "2026-12-18T13:46:57.231236Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
+          "subject": "b788ce940ba62c9189e05f43563c2b0223a6587e",
+          "summary": "Move the full LTR workbook path into the existing read-only workbook button tooltip.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "validation": [
+            {
+              "name": "Targeted Vitest, 117 passes",
+              "status": "passed"
+            },
+            {
+              "name": "TypeScript and exact diff check",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the three-file LTR display change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b788ce940ba62c9189e05f43563c2b0223a6587e",
+            "primary_before": "6f6cb673828f08b88536f48d0418eeea53d7d3f6",
+            "integrated_head": "cd9fd45c358f160c85848b9a9ceed7e69b961301",
+            "recovered": false
+          }
+        }
       }
     }
   }
