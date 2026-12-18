@@ -11,7 +11,7 @@ def issues(copies):
     return {issue['id'] for issue in release_differences(*copies, DL, False, True) if issue['blocking']}
 
 
-@pytest.mark.parametrize('suffix', [' Revision A', ' Rev_A', ' rev-a', ' REVISION : A', '_Rev_A'])
+@pytest.mark.parametrize('suffix', [' Revision A', ' Rev_A', ' rev-a', ' REVISION : A', '_Rev_A', ' | Rev_A', ' / Rev-A'])
 def test_matching_numbers_on_both_copies_and_customer_conversion(suffix):
     copies = pair()
     for doc in copies:

@@ -27,26 +27,35 @@ _DRAFT_DESCRIPTIONS = _DRAFT_PLACEHOLDERS | {
 }
 
 
-_UNRELEASED = re.compile(
-    r'(?:(?:initial )?draft |草稿版? ?|初稿 ?)?'
-    r'(?:not (?:yet )?(?:formally )?(?:released|issued)|unreleased|(?:尚|暂)?未(?:正式)?发行)'
+_STATUS = re.compile(
+    r'(?P<unissued>not (?:yet )?(?:formally )?(?:released|issued)|unreleased|unissued|(?:尚|暂)?未(?:正式)?发行)'
+    r'|(?P<draft>(?:initial )?draft(?: version| report)?|草稿版?|初稿)'
+    r'|(?P<interim>interim(?: report| release| version)?|临时版(?:本)?|中期报告)'
 )
-_INTERIM = re.compile(r'interim(?: report| release| version)?|临时版(?:本)?|中期报告')
 
 
 def _revision_marker(text):
-    # A status occupies the description, unlike a change note mentioning an older draft.
+    # Parse only a complete status, never an explanation that mentions a prior draft.
     normalized = unicodedata.normalize('NFKC', text).casefold()
     marker = re.sub(r'\s*[-–—]\s*', ' - ', ' '.join(normalized.split())).strip(' .。')
     if marker in _DRAFT_DESCRIPTIONS:
         return marker
     words = re.sub(r'[\s()\[\]\-:,;]+', ' ', marker).strip()
     words = re.sub(r'^(?:original release |首次发行 ?)', '', words)
-    if _UNRELEASED.fullmatch(words) or words in {'initial draft', 'draft', '草稿', '草稿版', '初稿'}:
+    statuses = set()
+    offset = 0
+    while offset < len(words):
+        match = _STATUS.match(words, offset)
+        if not match:
+            return marker
+        statuses.add(match.lastgroup)
+        offset = match.end()
+        if words.startswith(' ', offset):
+            offset += 1
+    # An explicit non-issue qualifier takes precedence even on an Interim draft.
+    if statuses & {'draft', 'unissued'}:
         return 'draft'
-    if _INTERIM.fullmatch(words):
-        return 'original release interim'
-    return marker
+    return 'original release interim' if 'interim' in statuses else marker
 
 
 def _display_date(issue_date):

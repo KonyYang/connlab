@@ -17,6 +17,7 @@ from tests.unit.report_authoring.test_release_consistency import DL, pair
     'Draft - not released', 'Not released', 'Initial draft (not released)', '未发行', '未正式发行',
     'Original Release (Interim)', 'Original Release - Interim', 'Interim', 'Original Release（临时版）',
     'Original Release (Draft - not released)', 'Interim version', '草稿版（未正式发行）',
+    'Unissued', 'Initial Draft Version', 'Original Release Interim (not released)',
 ])
 def test_dated_final_preview_rechecks_the_edited_current_word(lab, description):
     path, _, _ = _project_revision(lab)
@@ -50,6 +51,8 @@ def test_matching_wrong_records_are_not_release_evidence(roles, expected):
 
 @pytest.mark.parametrize('earlier,blocked', [
     ('Initial draft (not released)', True), ('未正式发行', True), ('Not released', True),
+    ('Unissued', True), ('Draft version', True), ('Original Release Interim (not released)', True),
+    ('Removed draft version label', False), ('Revised the unissued drawing', False),
     ('Original Release Interim', False), ('Original Release', False),
     ('Updated draft drawing and removed interim note', False), ('修订原草稿中的引用', False),
 ])

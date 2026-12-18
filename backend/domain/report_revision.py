@@ -6,7 +6,7 @@ _FLAGS = re.I | re.ASCII
 REPORT_ID = re.compile(r'(?<![A-Z0-9])DL-\d{4}-\d{2}-\d{3}[A-Z0-9]*(?:-CR)?(?![A-Z0-9])', _FLAGS)
 # Capture malformed numeric or mixed levels too. Otherwise a bad marker can be
 # silently truncated to a bare report number, which means initial revision A.
-_SEPARATOR = r'[\s_–—-]+'
+_SEPARATOR = r'[\s,;:：|/_–—-]+'
 _MARKER = r'Rev(?:ision)?(?![A-Z]{3})[\s.:：_–—-]*([A-Z0-9]+(?:\.[A-Z0-9]+|[_-]\d+)*)?'
 _SUFFIX = re.compile(_SEPARATOR + _MARKER + r'\Z', _FLAGS)
 _NAME_LEVEL = re.compile(r'(?:^|[\s_–—-])' + _MARKER, _FLAGS)
