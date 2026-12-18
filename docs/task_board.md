@@ -1556,11 +1556,11 @@
   "tasks": {
     "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3b-261218\\connlab",
       "branch": "codex/ui3dr3b-261218",
       "resources": [],
-      "integrated_head": "9cdaaaa3e1c16ea4496cfa891c3f7f03eee28632",
+      "integrated_head": "b86134eebfa5949b5e193d377a0bbd938af973cd",
       "task": {
         "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
         "summary": "3D-R3-B 项目事实、Purpose、Conclusions 及跨章节一致性",
@@ -1609,7 +1609,7 @@
         ],
         "activation_head": "153ba9ed1eefb26a92acac854e13dc8e6bcb3d18",
         "started_at": "2026-12-17T22:56:26.884010Z",
-        "updated_at": "2026-12-17T23:53:35.015976Z",
+        "updated_at": "2026-12-18T00:18:42.386405Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1619,7 +1619,76 @@
           "summary": "User review R3-B 2026-12-18: success and compliance claims, named scope and release evidence. R2-B analysis only.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
+          "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
+          "summary": "R3-B Revise: bind success or compliance in manual English conclusions to the actual named test, group and step in the adopted scope. Preserve partial drafts, historical content and signed evidence. Record R2-B boundaries only.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/conclusion_basis.py",
+            "backend/application/report_authoring/conclusion_claims.py",
+            "backend/application/report_authoring/conclusion_consistency.py",
+            "backend/application/report_authoring/wording.py",
+            "backend/application/report_authoring/wording_scope.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "tests/integration/test_report_conclusion_consistency.py",
+            "tests/unit/report_authoring/test_conclusion_consistency.py"
+          ],
+          "validation": [
+            {
+              "check": "Reproduction",
+              "status": "passed",
+              "result": "Initial 43 failed, 36 passed. Five reported 003 sentences and unwritten control escaped all four checks in isolated reports. On final 5608dac9 all six preserve text, surface conflicts and reject customer generation with 409 before template lookup."
+            },
+            {
+              "check": "QA",
+              "status": "passed",
+              "result": "701 initial, 695 passed and all six hard link WinError 5 cases passed outside sandbox with a same-length dedicated path. Final focused 217 passed after result-noun fix. Starlette deprecation warning only."
+            },
+            {
+              "check": "Chrome and Office",
+              "status": "passed",
+              "result": "383ae065: isolated Chrome Chapter 2 to Step 2 Result, 8 to 9 records, 3/3 written after reopening. Real customer generation via local Word and E-4515, 200, verified six cells. Final 5608dac9 customer download and review verified same SHA. 43/43 internal Arial 11. No release."
+            },
+            {
+              "check": "Delivery",
+              "status": "passed",
+              "result": "Different isolated project, revoked thermal signature after customer output. Delivery preview flagged conflict, old save refused 409, both copies unchanged. External Fail preserved. R2-B differing shells documented; not implemented."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "Independent rbrplan verified both faults on unchanged 003 coverage. Chapter authoring, customer revalidation, Document Review and release use one conflict check."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "Tests first. Shared affirmative and negative predicate handling, explicit subject/object, group and step intersection, parenthesized suffixes, result nouns and conjunctions. No DB, Word writer or user interface change."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent rbrreview found and retested mixed clauses, group and step identity, named objects and denials. 105 checks passed on 383ae065. 59 checks passed on the last two-line correction 5608dac9."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent rbrqa checked 701 impacted cases on 383ae065. 695 passed initially. All six Windows hard link failures passed with sufficient permission. Identified result noun edge cases. Final affected 217 tests and 174 in-memory comparisons passed on 5608dac9."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "Independent rbrint checked clean worktrees, scope, ancestors and evidence. Primary sole writer to merge locally. No publication."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
+            "primary_before": "ddfb3295c32076988925d64045ad75b57bed9b4b",
+            "integrated_head": "b86134eebfa5949b5e193d377a0bbd938af973cd",
+            "recovered": false
+          }
+        }
       }
     }
   }
