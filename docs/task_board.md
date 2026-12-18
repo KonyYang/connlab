@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_LTR_PREVIEW_TITLE",
+    "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
     "tier": "micro",
-    "subject": "b42c9341092de7b31c53208a3445e35524493c06",
-    "summary": "Remove redundant LTR preview heading",
+    "subject": "b788ce940ba62c9189e05f43563c2b0223a6587e",
+    "summary": "Move the LTR workbook path into its button tooltip",
     "disposition": "completed",
-    "decision_ref": "User accepted the revision and explicitly requested local-only closure.",
-    "closed_at": "2026-12-18T13:42:27.646825Z"
+    "decision_ref": "User accepted the result and requested local-only closure of this micro task.",
+    "closed_at": "2026-12-18T13:48:51.789369Z"
   },
   "retained_history": [
     {
@@ -1614,6 +1614,15 @@
       "disposition": "completed",
       "decision_ref": "用户已验收 3D-R3-C-FIX，明确批准仅本地关闭 TASK_UI_3DR3C_FIX_RELEASE_VALIDATION，不推送、不接续新任务，保留验收资料和运行环境。",
       "closed_at": "2026-12-18T07:57:56.509825Z"
+    },
+    {
+      "task_id": "TASK_LTR_PREVIEW_TITLE",
+      "tier": "micro",
+      "subject": "b42c9341092de7b31c53208a3445e35524493c06",
+      "summary": "Remove redundant LTR preview heading",
+      "disposition": "completed",
+      "decision_ref": "User accepted the revision and explicitly requested local-only closure.",
+      "closed_at": "2026-12-18T13:42:27.646825Z"
     }
   ],
   "tasks": {
@@ -1654,68 +1663,6 @@
         "updated_at": "2026-12-18T13:33:21.088764Z",
         "checkpoint": null,
         "report": null
-      }
-    },
-    "TASK_LTR_WORKBOOK_PATH_TOOLTIP": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-workbook-path-tooltip\\connlab",
-      "branch": "codex/ltr-workbook-path-tooltip",
-      "resources": [],
-      "integrated_head": "cd9fd45c358f160c85848b9a9ceed7e69b961301",
-      "task": {
-        "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
-        "summary": "Move the LTR workbook path into its button tooltip",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Use the existing workbook button tooltip to display the full path and remove the redundant path row in the LTR preview.",
-        "scope_paths": [
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-          "frontend/src/workbench.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "c56972fd11f827475a62b02fb8b64355a83e9817",
-        "started_at": "2026-12-18T13:44:52.062236Z",
-        "updated_at": "2026-12-18T13:46:57.231236Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_WORKBOOK_PATH_TOOLTIP",
-          "subject": "b788ce940ba62c9189e05f43563c2b0223a6587e",
-          "summary": "Move the full LTR workbook path into the existing read-only workbook button tooltip.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-            "frontend/src/workbench.css"
-          ],
-          "validation": [
-            {
-              "name": "Targeted Vitest, 117 passes",
-              "status": "passed"
-            },
-            {
-              "name": "TypeScript and exact diff check",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the three-file LTR display change."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b788ce940ba62c9189e05f43563c2b0223a6587e",
-            "primary_before": "6f6cb673828f08b88536f48d0418eeea53d7d3f6",
-            "integrated_head": "cd9fd45c358f160c85848b9a9ceed7e69b961301",
-            "recovered": false
-          }
-        }
       }
     }
   }
