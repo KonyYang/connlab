@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
-    "tier": "high_risk",
-    "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
-    "summary": "3D-R4-B2-P1 真实 Word 隔离预览技术验证",
+    "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
+    "tier": "micro",
+    "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
+    "summary": "Merge the source review reminder into Project Info",
     "disposition": "completed",
-    "decision_ref": "User accepted P1; close locally and start only B2-T",
-    "closed_at": "2026-12-18T22:13:21.140793Z"
+    "decision_ref": "User accepted Project Info reminder and requested local-only closure",
+    "closed_at": "2026-12-18T23:21:17.668050Z"
   },
   "retained_history": [
     {
@@ -1659,6 +1659,15 @@
       "disposition": "completed",
       "decision_ref": "User confirmed: close LTR preview performance task",
       "closed_at": "2026-12-18T14:50:22.528214Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B2P1_ISOLATED_WORD_PREVIEW",
+      "tier": "high_risk",
+      "subject": "9a1a9d07b0bcb6f26af5df5003e2439852eefe2c",
+      "summary": "3D-R4-B2-P1 真实 Word 隔离预览技术验证",
+      "disposition": "completed",
+      "decision_ref": "User accepted P1; close locally and start only B2-T",
+      "closed_at": "2026-12-18T22:13:21.140793Z"
     }
   ],
   "tasks": {
@@ -1766,70 +1775,6 @@
             "subject": "49bbec79e25403940ac0de40319ebf66f2d5aeb6",
             "primary_before": "50bd235a1fd60383ea2acbeb7bb90eaa7ffa0eb4",
             "integrated_head": "2ad28b0579e69d2b877e64f820369c8158c147f9",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_PROJECT_INFO_REVIEW_ENTRY": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\project-info-review-entry",
-      "branch": "codex/project-info-review-entry",
-      "resources": [],
-      "integrated_head": "a20d6e2e8a15512cdbd3eb022a91c65463b08440",
-      "task": {
-        "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
-        "summary": "Merge the source review reminder into Project Info",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Project Workbench command only. Merge the separate source review shortcut into Project Info and retain the existing field navigation.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "749e953d41c47c45d6bdb35a77d4c72adf2210fc",
-        "started_at": "2026-12-18T23:11:43.947459Z",
-        "updated_at": "2026-12-18T23:14:14.401277Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_PROJECT_INFO_REVIEW_ENTRY",
-          "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
-          "summary": "Merge the source review reminder into Project Info and retain navigation to the first changed field.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx"
-          ],
-          "validation": [
-            {
-              "name": "Workbench and Project Information Vitest suites, 164 passed",
-              "status": "passed"
-            },
-            {
-              "name": "Frontend TypeScript and Vite build",
-              "status": "passed"
-            },
-            {
-              "name": "Exact diff self-review and whitespace checks",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the consolidated command. Verified default and focused navigation, singular and plural reminders, and the absence of a second action."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "ab0dc3db49ed63c1373af81d662d88458fe52b74",
-            "primary_before": "3d43630261376a2632d857d78d13eb3416061b75",
-            "integrated_head": "a20d6e2e8a15512cdbd3eb022a91c65463b08440",
             "recovered": false
           }
         }
