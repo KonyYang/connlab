@@ -1571,7 +1571,82 @@
       "closed_at": "2026-12-18T00:41:02.699817Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\public-sync-safeguards-261218\\connlab",
+      "branch": "codex/public-sync-safeguards-261218",
+      "resources": [
+        "public-sync-and-closed-archive-filesystem-contract",
+        "public-sync-archive-isolated-validation"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PUBLIC_SYNC_AND_ARCHIVE_SAFEGUARDS_20261218",
+        "summary": "Per-file public sync approvals, local backups and authoritative Closed archive safeguards",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Require explicit per-file consent to overwrite public Open content with a verified recoverable dated backup under the registered local project history. Check authoritative Closed identity and full LTR before sync or submission, prevent duplicate archives, and support explicit evidence-bound archive recovery after confirmed absence. Verify only in isolated workspaces, databases and shares.",
+        "scope_paths": [
+          "backend/api/dependencies.py",
+          "backend/api/routes_public_folder_workflow.py",
+          "backend/api/routes_public_drive_upload.py",
+          "backend/application/public_folder_workflow_service.py",
+          "backend/application/public_folder_binding.py",
+          "backend/application/public_closed_archive.py",
+          "backend/application/public_folder_path_resolver.py",
+          "backend/application/public_sync_conflicts.py",
+          "backend/application/public_drive_upload_service.py",
+          "backend/application/project_folder_open_service.py",
+          "backend/infrastructure/files/public_folder_workflow_gateway.py",
+          "backend/infrastructure/files/public_drive_upload_gateway.py",
+          "backend/infrastructure/files/report_submission_materials.py",
+          "backend/infrastructure/storage/repositories/public_folder_workflow.py",
+          "frontend/src/api/client.ts",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+          "frontend/src/features/project-workbench/ProjectPublicFolderBindingDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectPublicFolderBindingDialog.test.tsx",
+          "frontend/src/features/project-workbench/PublicSyncConflictReview.tsx",
+          "frontend/src/features/project-workbench/PublicSyncConflictReview.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderRowHeading.tsx",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+          "frontend/src/features/project-workbench/useProjectRuntimeConsoleModel.ts",
+          "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
+          "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
+          "frontend/src/features/project-workbench/workbenchShell.css",
+          "frontend/src/features/project-workbench/PublicSyncReview.tsx",
+          "frontend/src/features/project-workbench/PublicClosedArchiveDialog.tsx",
+          "tests/unit/test_public_folder_workflow_service.py",
+          "tests/unit/test_public_folder_workflow_gateway.py",
+          "tests/unit/test_public_folder_binding.py",
+          "tests/unit/test_public_closed_archive.py",
+          "tests/unit/test_public_drive_upload_service.py",
+          "tests/unit/test_project_folder_open_service.py",
+          "tests/unit/test_sync_conflict_inspection.py",
+          "tests/integration/test_public_folder_workflow_api.py",
+          "tests/integration/test_public_folder_binding_api.py",
+          "tests/integration/test_public_closed_archive_api.py",
+          "tests/integration/test_public_drive_upload_api.py",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/operational/public_sync_and_archive_safeguards.md"
+        ],
+        "risk_reasons": [
+          "Authoritative shared-drive writes, recovery and preservation of the previous public file",
+          "Cross-computer archive recognition and repeat submission prevention"
+        ],
+        "activation_head": "1e9d5b6688f4c33bb7fbdb145be804058c158c2d",
+        "started_at": "2026-12-18T02:27:49.009563Z",
+        "updated_at": "2026-12-18T02:27:49.009563Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
