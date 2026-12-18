@@ -1643,7 +1643,36 @@
       "closed_at": "2026-12-18T14:19:53.501538Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_LTR_PREVIEW_SPEED": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\ltr-preview-speed",
+      "branch": "codex/ltr-preview-speed",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LTR_PREVIEW_SPEED",
+        "summary": "Speed up the read-only Workspace LTR preview",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Read saved XLSX values for the Workspace LTR preview without starting Excel where possible. Preserve COM fallbacks and existing transactions.",
+        "scope_paths": [
+          "backend/application/ltr_workbook_basic_information_sync_service.py",
+          "backend/infrastructure/office/ltr_workbook_transaction_gateway.py",
+          "backend/infrastructure/office/saved_ltr_xlsx_preview.py",
+          "tests/unit/test_ltr_workbook_basic_information_sync_service.py",
+          "tests/unit/test_ltr_workbook_transaction_gateway.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "a83ae1b3ecf3e9f672aac14cf172ff16e6ddac36",
+        "started_at": "2026-12-18T14:36:31.483636Z",
+        "updated_at": "2026-12-18T14:36:31.483636Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
