@@ -1583,7 +1583,7 @@
   "tasks": {
     "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr3c-261218\\connlab",
       "branch": "codex/ui3dr3c-261218",
       "resources": [
@@ -1591,7 +1591,7 @@
         "report-delivery",
         "report-equipment"
       ],
-      "integrated_head": null,
+      "integrated_head": "1817b4f66dd30dd29782b83672b347fd5a638d18",
       "task": {
         "task_id": "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE",
         "summary": "3D-R3-C 报告设备、标题命名、修订及发行一致性优化",
@@ -1643,9 +1643,109 @@
         ],
         "activation_head": "d468e6a8d78269d8fed5bc2d74021a35ed433990",
         "started_at": "2026-12-18T03:37:06.650037Z",
-        "updated_at": "2026-12-18T03:37:06.650037Z",
+        "updated_at": "2026-12-18T04:18:18.409568Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR3C_REPORT_EQUIPMENT_NAMING_AND_RELEASE",
+          "subject": "fa79a465d0b97e8fc1b2aaa8a15f0cb601e4714b",
+          "summary": "R3-C: verified equipment and calibration periods, suggested titles and editable initial names, safe revision records, internal/customer and Interim/Final consistency in full Report.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_live_report.py",
+            "backend/api/routes_report_authoring.py",
+            "backend/application/report_authoring/consistency.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/equipment_review.py",
+            "backend/application/report_authoring/first_report.py",
+            "backend/application/report_authoring/header.py",
+            "backend/application/report_authoring/interim_output.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/project_information.py",
+            "backend/application/report_authoring/release_consistency.py",
+            "backend/application/report_authoring/revision.py",
+            "backend/application/report_authoring/sections.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/tools_equipment_report_service.py",
+            "backend/domain/report_equipment.py",
+            "backend/domain/report_naming.py",
+            "backend/infrastructure/office/equipment_report_table.py",
+            "backend/infrastructure/office/report_authoring/live_workspace.py",
+            "docs/operational/report_release_consistency.md",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportAuthoringDelivery.ts",
+            "frontend/src/features/report-workspace/ConsistencyReview.tsx",
+            "frontend/src/features/report-workspace/DraftReportName.test.tsx",
+            "frontend/src/features/report-workspace/DraftReportName.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.test.tsx",
+            "frontend/src/features/report-workspace/WordHeaderFields.tsx",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/reportEquipmentEditor.css",
+            "frontend/src/features/report-workspace/reportRevisionRecord.css",
+            "tests/integration/test_report_delivery_api.py",
+            "tests/integration/test_report_r3c.py",
+            "tests/integration/test_report_r3c_equipment.py",
+            "tests/integration/test_report_r3c_naming.py",
+            "tests/unit/report_authoring/test_equipment_review.py",
+            "tests/unit/report_authoring/test_release_consistency.py",
+            "tests/unit/report_authoring/test_report_naming.py",
+            "tests/unit/test_scoped_report_delivery.py"
+          ],
+          "validation": [
+            {
+              "check": "Backend",
+              "status": "passed",
+              "result": "1642 distinct passes (independent 1549, plus 117 minus 24 overlapping). 3 optional workbook cases skipped. Release chronology, legacy, interrupted and scoped delivery, R1/R3A/R3B. Word COM release diagnostics during teardown, exit 0; independent conversion and readback passed."
+            },
+            {
+              "check": "Frontend",
+              "status": "passed",
+              "result": "612 Vitest tests and production build passed (Report chunk warning). Real Chrome 003 new, existing, external draft, equipment, A to B and delivery blocks. 30 warm visits, P95 visible/edit/back 266.8/307.5/53.2 ms, 9/14 API calls. 200 ms visible target remains open."
+            },
+            {
+              "check": "Office",
+              "status": "passed",
+              "result": "Microsoft Word 16.0.20625 and DOCX verified. Internal A/B and customer A each 43/43 Arial 11 centered. 003 historical copy retained 8 records. Isolated calibration fixtures based on approved values. No formal issue. See ConnLab-3DR3C."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "Independent r3c_planner traced report, calibration, naming, revision, conversion and protected release entry points."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "C1 and C2 in scoped contexts, C3 and real isolated workflows by lead. Corrected draft projection, chronology, continuation ID and row formatting."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent r3c_review verified findings including 13 focused checks and exact final subject. No blockers."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent r3c_qa ran backend suites, frontend and build and read back actual Word and Chrome evidence. Reused verified code at d0cc8735 for documentation-only followups on fa79a465."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "Independent r3c_integrator verified base d468e6a8, primary 3fbe158d, exact subject fa79a465, 44 reserved changes, clean trees, Word hashes, test logs and QA. Guarded local integration through the primary writer."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "fa79a465d0b97e8fc1b2aaa8a15f0cb601e4714b",
+            "primary_before": "3fbe158dada666c3b52a4873f78fc3e8a6bd69aa",
+            "integrated_head": "1817b4f66dd30dd29782b83672b347fd5a638d18",
+            "recovered": false
+          }
+        }
       }
     }
   }
