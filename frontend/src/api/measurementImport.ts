@@ -1,3 +1,4 @@
+import {resultChanged} from './reportEvidenceChanges';
 import {requestJson} from './client';
 import type {ReportInventory} from './reportAuthoringBatch';
 import type {WorksheetIdentity} from './resultsWorksheet';
@@ -87,7 +88,9 @@ export function importSources(project:string,matrix:string,request:string,files:
   body.append('request_id',request);
   body.append('selection',JSON.stringify(selection));
   files.forEach(file=>body.append('files',file));
-  return requestJson<MeasurementReview>(url(project)+'/sources',{method:'POST',body});
+  return requestJson<MeasurementReview>(url(project)+'/sources',{method:'POST',body})
+    .then(review=>{resultChanged(project); return review;});
 }
 export const submitMeasurements=(project:string,action:'preview'|'review'|'confirm',command:ImportCommand,signal?:AbortSignal)=>
-  requestJson<MeasurementReview>(url(project)+'/'+action,{method:'POST',body:JSON.stringify(command),signal});
+  requestJson<MeasurementReview>(url(project)+'/'+action,{method:'POST',body:JSON.stringify(command),signal})
+    .then(review=>{if (action!=='preview') resultChanged(project); return review;});

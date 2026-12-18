@@ -1,3 +1,4 @@
+import {reportAccess} from './reportAccess';
 import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConsistencyReview, type ChapterLinks } from './ConsistencyReview';
@@ -20,6 +21,9 @@ type DeliveryProps = {
 };
 export function ReportDelivery(props: DeliveryProps) {
   const { projectId, state } = props;
+  const access = reportAccess(state.live);
+  const recovering = !props.consistencyOnly && !state.live?.issued && state.delivery && state.delivery.status !== 'completed';
+  if (access.locked && !recovering) return <p role="status">{access.label}</p>;
   const identity = JSON.stringify([projectId, state.context.matrix_id, state.outputs.at(-1)?.output_id, state.customer_outputs?.at(-1)?.output_id]);
   return <ScopedReportDelivery key={identity} {...props} />;
 }

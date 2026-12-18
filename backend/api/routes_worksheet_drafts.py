@@ -130,7 +130,17 @@ class WorksheetApply(BaseModel):
     model_config = ConfigDict(extra='forbid')
     matrix_id: Identity
     token: str = Field(pattern=r'^[0-9a-f]{64}$')
+    plan_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    manual_review: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     request_id: UUID
+
+
+@router.get('/write-preview')
+def preview_results(project_id: str, matrix_id: Identity, token: str, response: Response,
+                    manual_review: str | None = None, service=Depends(get_worksheet_drafts)):
+    from backend.application.report_authoring.worksheet_publish import preview
+    response.headers['Cache-Control'] = 'no-store'
+    return _request(preview, service, project_id, matrix_id, token, manual_review)
 
 
 @router.post('/apply', dependencies=[Depends(require_project_folder_write_slot), *_WRITES])

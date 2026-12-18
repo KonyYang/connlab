@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import re
 
+from .submission import save_metadata
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
 from .sample_photos import prepare_photos, show_sample_links, record_sample_links, record_sample_photos
@@ -573,6 +574,6 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                    or any(prior.get(k) != v for k, v in record.items())):
         revalidate()
         # Attestation is metadata on these exact bytes; do not generate an identical Word file.
-        return service.repository.save(replace(state, outputs=(*state.outputs[:-1],
+        return save_metadata(service, replace(state, outputs=(*state.outputs[:-1],
             {**output, 'conclusion_review': record})), rev)
     return state

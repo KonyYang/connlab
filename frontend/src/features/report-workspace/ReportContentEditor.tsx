@@ -1,3 +1,4 @@
+import {reportAccess} from './reportAccess';
 import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReportProgress } from "./ReportProgress";
@@ -94,6 +95,9 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 }
 
 type Props = {
+  resultEpoch?:number;
+  reloadReport?:()=>void;
+  protectedOperation?: () => (() => void) | null;
   initialChapter?: number;
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
@@ -120,8 +124,9 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
+  const access = reportAccess(state.live);
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
   const replacing = preparing && !!state.live?.replacement_pending;
@@ -165,7 +170,7 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
       }
     );
     return () => { active = false; };
-  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline]);
+  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline, resultEpoch]);
   const currentChapters = outline?.output === output.output_id ? outline.chapters : undefined;
   const { chapters, options, numberCounts } = useMemo(() => {
     const chapters = currentChapters ?? [];
@@ -264,7 +269,7 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
   // A different chapter can be inspected without saving or rebasing the draft.
   // Only its own editor may commit the outstanding Purpose edits.
   const held = !stale && pending?.purposeKey && pending.chapter!==chapter?.id ? pending : undefined;
-  const disabled = workspaceDisabled || !!held;
+  const disabled = workspaceDisabled || access.locked || !!held;
   useLayoutEffect(()=>{
     onHeldPurpose?.(held?.purposeKey ? {token:held.token,purposeKey:held.purposeKey} : undefined);
     return ()=>onHeldPurpose?.(undefined);
@@ -401,14 +406,14 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
       case "facts": return <ReportFactUpdates {...toolProps} />;
       case "sources": return <ReportAuthoringPanel projectId={projectId} sharedState={state} onReuseReport={onReuseReport} disabled={disabled || dirty || interruptedSave} onOperationStart={beginOperation} onChanged={onChanged} />;
       case "batch": return <ReportBatchPreparation {...toolProps} />;
-      case "review": return <ReportDocumentReview {...toolProps} />;
+      case "review": return <ReportDocumentReview key={resultEpoch} {...toolProps} />;
       case "wordingImport": return <WordingImport backLabel={importChapter===2 ? "Back to Conclusions" : "Back to Purpose"} projectId={projectId} onCandidateDone={clearToolEdits} onChange={()=>setAttempt(value=>value+1)}
         back={()=>void choose(chapters.find(item=>item.number===importChapter)?.id ?? "template")}/>;
       case "archivedConclusions":
       case "archivedPurpose": return <ArchivedPurposeTemplates chapter={section==="archivedConclusions" ? 2 : 1} projectId={projectId} changed={()=>setAttempt(value=>value+1)}/>;
-      case "progress": return <ReportProgress state={state} info={information} chapters={chapters}
+      case "progress": return <ReportProgress key={resultEpoch} state={state} info={information} chapters={chapters}
         disabled={disabled || !canNavigate || interruptedSave} choose={choose} />;
-      case "consistency": return <ReportDelivery {...toolProps} chapterLinks={chapterLinks} onOpenSection={openReviewSection} consistencyOnly />;
+      case "consistency": return <ReportDelivery key={resultEpoch} {...toolProps} chapterLinks={chapterLinks} onOpenSection={openReviewSection} consistencyOnly />;
       case "template": {
         const reference = origin?.mode === "similar" && state.sources.find(source => source.source_id === output.base_source_id);
         return <>{reference && <p>Imported report · {reference.file_name}</p>}
@@ -440,7 +445,7 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
     const all = allWorkbooks || toolEdited;
     const electrical = ['llcr','cr','ir','dwv'].some(metric=>metrics.has(metric));
     return <div ref={evidenceTools} className="report-step-tools">
-      <ReportResultsChapter key={linkKey} projectId={projectId} state={state} step={fromStep ? step : issueTarget ?? lastStep.current}
+      <ReportResultsChapter key={JSON.stringify([linkKey,resultEpoch])} projectId={projectId} state={state} step={fromStep ? step : issueTarget ?? lastStep.current}
         startAtTarget={!fromStep && !!issueTarget}
         onStepChange={(selected,next)=>{ lastStep.current=selected; setGroup(next); }}
         disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
@@ -449,7 +454,7 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
           disabled:disabled || tableLocked || chapterDirty || !!stale || interruptedSave || !!toolEdited ||
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
-        coverageToken={coverageToken} reportSave={{slot:saveSlot,onApplied:onChanged,onReview:recordReview,
+        coverageToken={coverageToken} reportSave={{slot:saveSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
           blocked:photos.dirty?'Save photos first':dirty || held?'Save other edits first':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />
@@ -478,10 +483,12 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
   function chapterContent(item: ReportChapter) {
     if (tableChapter(item)) return tables.render(item,disabled || !!stale || interruptedSave || !!toolEdited);
     if (item.number === 8 && state.live?.file_name) {
+      const successor = access.successorOnly && !interruptedSave && !held && !!protectedOperation;
       return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item}
+        beginOperation={successor ? protectedOperation : beginOperation}
         canAddRevision={!preparing} onEditingChange={onRevisionEditingChange}
-        disabled={disabled || interruptedSave || dirty || !!stale || !!toolEdited
-          || (!preparing && state.live.status !== 'current') || !!state.live.protected || !!state.live.busy
+        disabled={(disabled && !successor) || interruptedSave || dirty || !!stale || !!toolEdited
+          || (!preparing && state.live.status !== 'current') || !!state.live.busy
           || numberCounts.get(8) !== 1} />;
     }
     if (item.number === 7) return <ReportEquipmentEditor key={item.id} {...props} chapter={item}
@@ -565,7 +572,7 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
         <div className="report-editor-documents">
           <div className="report-editor-document">
             <div className="report-editor-document-name">
-              <small>Internal report{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
+              <small>Internal report{access.label && <> · <b>{access.label}</b></>}{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}</small>
               <span title={reportFileName}>{reportFileName}</span>
             </div>
             <ActionBar label="Internal Word actions">
@@ -576,7 +583,7 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
               disabled={disabled || !!stale || !!toolEdited || !chapterReady || interruptedSave}
               getEditor={()=>saveRef.current}/>}
             <IconButton icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
-              label="Open report in Word" title={replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+              label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
               onClick={() => onOpenReportInWord(output.output_id)} />
             </ActionBar>
           </div>
@@ -604,7 +611,8 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
         onClick={() => choose("notes")}>Review imported content</button>
     </div>}
     {customer ? <div className="report-editor-detail"><button ref={releaseReviewStart} type="button" className="report-editor-link" disabled={navigationBusy} onClick={() => {if (leaveTool()) setCustomer(false);}}>Back to report content</button>
-      <ReportCustomerCopy {...props} chapterLinks={chapterLinks} onOpenSection={openReviewSection} />{deliveryHistory}</div>
+      <ReportCustomerCopy key={resultEpoch} {...props} {...(interruptedSave && protectedOperation && !held
+        ? {disabled:false,beginOperation:protectedOperation} : {})} chapterLinks={chapterLinks} onOpenSection={openReviewSection} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail report-outline-loading"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <ReportLayout title={chapters.length ? "Word chapters" : "Report content"}
           options={options} activeId={activeId} disabled={!canNavigate} choose={choose} extra={deliveryHistory}
@@ -638,11 +646,11 @@ export function ReportContentEditor({ readOutline, initialChapter, projectId, st
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={generate => <ActionBar label="Customer report and release" className="report-release-actions">
           {generate}
-          {savedCustomer && <ReportCustomerCopy key={savedCustomer.output_id}
+          {savedCustomer && <ReportCustomerCopy key={JSON.stringify([savedCustomer.output_id,coverageToken,resultEpoch])}
             checkOnly projectId={projectId} state={state} disabled={releaseBlocked || interruptedSave}
             beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
           <ActionButton icon="reports" type="button" variant={emphasizeRelease && hasCustomerCopy ? 'primary' : 'secondary'}
-            disabled={releaseBlocked} onClick={reviewDelivery}>Review for release…</ActionButton>
+            disabled={releaseBlocked} title={access.label || undefined} onClick={reviewDelivery}>Review for release…</ActionButton>
         </ActionBar>}/>}
       {held && <button type="button" className="report-editor-link" disabled={!canNavigate}
         onClick={()=>choose(held.chapter)}>Return to unsaved {parkedTitle}</button>}

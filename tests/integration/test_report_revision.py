@@ -353,6 +353,9 @@ def test_initial_row_distinguishes_historical_issuance_from_local_review(lab, in
     state = ok(client.get(BASE))
     chapter = _revision_chapter(client, state)
     assert ('initial_revision' in chapter) is not formally_issued
+    for snapshot in (state['live'], ok(client.get(LIVE + '/status'))):
+        assert snapshot['issued'] is formally_issued
+        assert snapshot['protected'] is formally_issued
     before = path.read_bytes()
     result = client.post(LIVE + '/revision/initial', json={**request, **_selection(state),
                                                          'description': 'Updated original release'})
@@ -376,6 +379,60 @@ def test_initial_row_is_locked_by_recorded_public_submission(lab, initial_releas
         **_selection(state), 'description': 'Rewrite submitted report', 'revision_date': '2026-12-02',
     })
     assert result.status_code == 409 and path.read_bytes() == before
+    status = ok(client.get(LIVE + '/status'))
+    assert status['protected'] and not status['issued'] and not status['can_revise']
+
+
+def test_issued_report_guards_open_save_and_review_but_allows_successor(lab, project_revision, monkeypatch):
+    path, customer, state = project_revision
+    original = path.read_bytes(), customer.read_bytes()
+    client = lab['client']
+    opened = []
+    monkeypatch.setattr(LiveReportFiles, 'open_editable', lambda self, target: opened.append(target))
+    with lab['factory']() as session:
+        repo = ReportAuthoringRepository(session)
+        previous = repo.get('P1')
+        repo.save_durable(replace(previous, delivery={
+            'output_id': state['outputs'][-1]['output_id'], 'status': 'completed',
+            'scope': {'kind': 'final'}, 'formal_release': True,
+        }), previous.revision)
+    current = sync(client)
+    from tests.integration.test_report_authoring_api import upload
+    assert upload(lab, revision=current['revision']).status_code == 409
+    assert ok(client.get(BASE))['sources'] == current['sources']
+    mapping = client.post(BASE + '/mappings', json={
+        'expected_revision': current['revision'], 'source_id': current['sources'][0]['source_id'],
+        'kind': 'specification', 'source_locator': 'revision record', 'label': 'Specification',
+        'value': '2026-06-18', 'status': 'confirmed', 'reason': 'Reviewed date',
+    })
+    assert mapping.status_code == 409 and ok(client.get(BASE))['revision'] == current['revision']
+    assert client.post(BASE + '/outputs/' + current['outputs'][-1]['output_id'] + '/open').status_code == 409
+    assert not opened
+    assert current['live']['issued'] and current['live']['protected'] and current['live']['can_revise']
+    assert client.post(LIVE + '/backup', json={'expected_revision': current['revision']}).status_code == 409
+    review = ok(client.get(BASE + '/delivery'))
+    assert not review['can_save'] and any(i['code'] == 'report_protected' for i in review['issues'])
+    plan = ok(client.post(LIVE + '/revision/preview', json=_selection(current)))
+    successor = ok(client.post(LIVE + '/revision/create', json=_revision(current, plan)))
+    assert not successor['live']['issued'] and not successor['live']['protected']
+    assert ok(client.get(LIVE + '/status'))['issued'] is False
+    assert client.post(BASE + '/outputs/' + successor['outputs'][-1]['output_id'] + '/open').is_success
+    assert opened == [path.with_name(plan['target_file_name'])]
+    assert original == (path.read_bytes(), customer.read_bytes())
+    # A portable current issue may lack an output identity, including on B.
+    with lab['factory']() as session:
+        repo = ReportAuthoringRepository(session)
+        previous = repo.get('P1')
+        issued_b = repo.save_durable(replace(previous, delivery={
+            'status': 'completed', 'scope': {'kind': 'final'}, 'formal_release': True,
+        }), previous.revision)
+    assert ok(client.get(LIVE + '/status'))['issued']
+    doc = Document(opened[0])
+    doc.add_paragraph('External addition')
+    doc.save(opened[0])
+    changed = sync(client)
+    assert changed['revision'] == issued_b.revision and changed['live']['status'] == 'changed'
+    assert changed['live']['issued'] and changed['live']['protected']
 
 
 @pytest.mark.parametrize('description', ['Draft', '临时版', 'Initial draft - not released'])

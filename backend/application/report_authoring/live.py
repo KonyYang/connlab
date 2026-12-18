@@ -6,6 +6,7 @@ from uuid import uuid4
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.llcr_projection import changed_dataset_targets
 from . import first_report
+from .submission import current_issue
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource, report_file_revision
 
 _FAILURES = (OSError, ValueError, CurrentReportFileConflictError)
@@ -46,7 +47,8 @@ class LiveReports:
         self.repo = service.repository
         self.locate = locate
         self.files = files
-        self.protection = protection
+        self._project_protection = protection
+        self._release_history = {}
         self.filename = filename
         self.compare = compare
         self.purpose = purpose
@@ -59,12 +61,34 @@ class LiveReports:
             raise Conflict('The registered report number changed. Check the project folder and LTR.')
         return location
 
-    def require_write(self, state):
-        reason = self.protection(state.project_id)
-        if reason:
-            raise Conflict(reason)
-        if state.delivery and state.delivery.get('status') != 'completed':
-            raise Conflict('Finish the interrupted delivery before editing the report.')
+    def release(self, state, *, recovering=False):
+        # Immutable delivery metadata is shared within one request/revision.
+        # Public submission and project guards are always checked afresh.
+        key = (state.project_id, state.revision)
+        if key not in self._release_history:
+            self._release_history[key] = self.repo.completed_deliveries(state.project_id) if state.outputs else ()
+        issued = current_issue(state, self._release_history[key])
+        reason = self._project_protection(state.project_id)
+        if not recovering and state.delivery and state.delivery.get('status') != 'completed':
+            reason = reason or 'Finish the interrupted delivery before editing the report.'
+        can_revise = not reason and bound(state) and not first_report.preparing(state)
+        if issued and not reason:
+            reason = 'This report has been issued. Create a new revision to edit it.'
+        return dict(issued=issued, protected=bool(reason), protection_reason=reason, can_revise=can_revise)
+
+    def protection(self, project_id):
+        # Worksheet autosave already checks active journals and unfinished
+        # deliveries. Only formal history requires resolving the Word ancestry.
+        history = self.repo.completed_deliveries(project_id)
+        if not any(item.get('formal_release') is True for item in history):
+            return self._project_protection(project_id)
+        state = self.repo.get(project_id)
+        return self.release(state)['protection_reason']
+
+    def require_write(self, state, *, new_revision=False):
+        release = self.release(state)
+        if release['protected'] and not (new_revision and release['can_revise']):
+            raise Conflict(release['protection_reason'])
 
     def _disk(self, state):
         location = self._location(state)
@@ -115,12 +139,12 @@ class LiveReports:
         try:
             # Reuse only the context of this read response. Commit, poll and
             # file-change checks continue to acquire their own current snapshot.
+            result.update(self.release(state))
             location = self._location(state, context=context)
         except _FAILURES as exc:
             return dict(result, status='blocked' if bound(state) else 'folder', message=_message(exc))
         try:
-            reason = self.protection(state.project_id)
-            result['protected'] = bool(reason)
+            reason = result['protection_reason']
             if first_report.preparing(state):
                 ready = first_report.readiness(self, state, location, context=context)
                 result.update(ready)
@@ -246,6 +270,8 @@ class LiveReports:
             except _FAILURES:
                 return  # describe reports a missing, inaccessible or redirected location.
             if sha256(data).hexdigest() != latest(state).sha256:
+                if self.release(state)['protected']:
+                    return  # Preserve the protected baseline. Status reports the external change.
                 updated = self._external(state, path, data, 'Saved outside ConnLab')
                 if self.files.read(path) != data:
                     raise Conflict('Word is still saving. Retry when the file is stable.')

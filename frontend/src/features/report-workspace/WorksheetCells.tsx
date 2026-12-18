@@ -1,3 +1,4 @@
+import {resultState} from './worksheetState';
 import {memo, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react';
 import type {Outcome, WorksheetIdentity, WorksheetWord, WorksheetMeasurement} from '../../api/resultsWorksheet';
 import {ActionButton, IconButton} from '../../components/common/Actions';
@@ -46,7 +47,7 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked}:Com
   const review=!word?.basis || stale || blocked || match.unmatched || match.differences.includes(2);
   // A verified Word receipt can carry renumbered figure references. Present
   // those exact cells while keeping the original signed values for withdrawal.
-  const written=word?.status==='current' && entry?.saved?.word_state==='written' && entry.saved.decision &&
+  const written=word?.status==='current' && entry && resultState(entry.saved).written &&
     !entry.status && !entry.needsRefresh && !stale && !match.unmatched && !match.differences.includes(2);
   const shown=written ? {...value,result:base.result,comment:base.comment,
     observation:value.observation_mode==='result' ? base.result : value.observation} : value;

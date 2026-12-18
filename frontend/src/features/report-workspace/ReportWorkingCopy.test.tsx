@@ -2188,3 +2188,62 @@ it('requires an explicit decision on a linked technical note only for the exact 
   expect(confirmedChoices(inspection,{'table-note-1':'include'})).toBeNull();
   expect(confirmedChoices(inspection,{'table-note-2':'include'})).toEqual({'table-note-2':'include'});
 });
+
+it.each([true,false])('protects the issued output and allows only an authorized successor (%s)',async can_revise=>{
+  const current={...retained,live:{...live,protected:true,issued:true,can_revise}};
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue(current);
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[
+    {id:'record',number:8,title:'8. REVISION RECORD',blocks:[{id:'table',kind:'table',editable:true,layout:[],
+      rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],['A','All','Original Release','31/Aug/2025']],editable_cells:[]}]},
+  ]});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  const add=await screen.findByRole('button',{name:'Add revision'});
+  expect(screen.getByText('Issued · Protected')).toBeTruthy();
+  expect(screen.queryByText(/Not released/i)).toBeNull();
+  expect(screen.getByRole('button',{name:'Open report in Word'})).toHaveProperty('disabled',true);
+  expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
+  expect(add).toHaveProperty('disabled',!can_revise);
+  if (can_revise) {
+    vi.mocked(authoring.previewReportRevision).mockRejectedValueOnce(new Error('Revision check requested'));
+    fireEvent.click(add);
+    expect(await screen.findByText('Revision check requested')).toBeTruthy();
+  }
+});
+
+
+it('refreshes release evidence from another window on the same Word revision without replacing unsaved text',async()=>{
+  let notify=()=>{};
+  vi.stubGlobal('BroadcastChannel',class {
+    onmessage?:(event:{data:{tab:string}})=>void;
+    constructor(){notify=()=>this.onmessage?.({data:{tab:'other'}});}
+    close(){this.onmessage=undefined;}
+  });
+  const customer={...retained.outputs[0],output_id:'customer-1',file_name:'Customer.docx',
+    parent_output_id:'W1',status:'package_checked' as const,
+    audit:{passed:true,issues:[],sensitive_terms:[],forbidden_project_ids:[],reviewed_parts:{},disclosure_scope_confirmed:true}};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue({...retained,customer_outputs:[customer]});
+  purposeChapter('Current wording');
+  const preview={can_save:false,preview_sha256:null,operation:null};
+  const read=vi.spyOn(deliveryApi,'getReportDelivery')
+    .mockResolvedValueOnce({...preview,issues:[{code:'coverage_incomplete',message:'Group A pending'}]})
+    .mockResolvedValue({...preview,issues:[{code:'coverage_incomplete',message:'Step 3 withdrawn'}]});
+  try {
+    render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+    await screen.findByDisplayValue('Current wording');
+    fireEvent.click(screen.getByRole('button',{name:'Review for release…'}));
+    await screen.findByText('Group A pending');
+    act(()=>notify());
+    await screen.findByText('Step 3 withdrawn');
+    expect(screen.queryByText('Group A pending')).toBeNull();
+    expect(authoring.syncLiveReport).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button',{name:'Back to report content'}));
+    fireEvent.change(await screen.findByDisplayValue('Current wording'),{target:{value:'My wording'}});
+    act(()=>notify());
+    expect(screen.getByDisplayValue('My wording')).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',true);
+    expect(screen.getByText(/Results changed in another window/)).toBeTruthy();
+  } finally {
+    read.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

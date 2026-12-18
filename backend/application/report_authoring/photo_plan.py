@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 import re
 from uuid import uuid4
 
+from .submission import save_metadata
 from backend.application.report_authoring.assembly import digest
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 
@@ -80,7 +81,7 @@ class ReportPhotoPlan:
         plan = {'plan_id': uuid4().hex, 'output_sha256': output['artifact']['sha256'],
             'matrix_id': context['matrix_id'], 'assignments': assignments, 'source_snapshots': snapshots,
             'confirmed_by': request['confirmed_by'], 'confirmed_at': service._now()}
-        return service.repository.save(replace(state, outputs=tuple(
+        return save_metadata(service, replace(state, outputs=tuple(
             {**entry, 'photo_plan': plan} if entry['output_id'] == output['output_id'] else entry
             for entry in state.outputs)), state.revision)
 

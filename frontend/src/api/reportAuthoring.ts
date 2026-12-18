@@ -46,7 +46,10 @@ export type ReportAuthoringOutput = {
 };
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
 export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string;file_name?:string;can_restore?:boolean};
-export type LiveReport = {
+type ReleaseAccess = {
+  issued?:boolean; protection_reason?:string; can_revise?:boolean;
+};
+export type LiveReport = ReleaseAccess & {
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
   can_create?:boolean; creation_review?:string; worksheet_review?:string; creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean;
@@ -170,7 +173,7 @@ export const saveDraftReportName = (projectId:string, expected_revision:number, 
     method:'POST',body:JSON.stringify({expected_revision,output_id,title}),
   });
 export const getLiveStatus = (projectId:string) =>
-  requestJson<{revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string; worksheet_review?:string;creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean}>(base(projectId) + '/live/status');
+  requestJson<ReleaseAccess & {revision:number;status:string;message:string;busy?:boolean;protected?:boolean;file_name?:string;can_create?:boolean;creation_review?:string; worksheet_review?:string;creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean}>(base(projectId) + '/live/status');
 export type LiveAction = 'begin'|'create'|'backup'|'restore'|'preview'|'folder'|'migrate';
 export const liveReportAction = (projectId:string, action:LiveAction, revision:number, outputId?:string, creationReview?:string, replaceSha256?:string, worksheetReview?:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/' + action, {

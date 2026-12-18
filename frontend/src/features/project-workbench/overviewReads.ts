@@ -4,6 +4,7 @@ import {
   type GroupCompletion, type ConfirmedMatrixTestRecordPreview, type ProjectLifecycleResponse,
 } from "../../api/client";
 import {getWorksheetDrafts, type WorksheetDrafts} from "../../api/resultsWorksheet";
+import {watchResultChanges} from "../../api/reportEvidenceChanges";
 import {returnPosition} from "./worksheetNavigation";
 
 async function readCompletion(projectId:string) {
@@ -83,13 +84,21 @@ export function useOverviewReads({projectId,preview:provided,lifecycle}:Overview
 
   useEffect(() => {
     if (!matrixId || preview?.project_id !== projectId || preview.preview_status !== "ready") return;
-    const controller = new AbortController();
-    void getWorksheetDrafts(projectId,matrixId,controller.signal,true).then(data => {
-      if (controller.signal.aborted) return;
-      if (data.project_id === projectId && data.matrix_id === matrixId) setDrafts(data);
-      else setUnavailable(true);
-    }).catch(() => { if (!controller.signal.aborted) setUnavailable(true); });
-    return () => controller.abort();
+    let current:AbortController | undefined;
+    const refresh=()=>{
+      current?.abort();
+      const {signal}=current=new AbortController();
+      setDrafts(null);
+      setUnavailable(false);
+      void getWorksheetDrafts(projectId,matrixId,signal,true).then(data => {
+        if (signal.aborted) return;
+        if (data.project_id === projectId && data.matrix_id === matrixId) setDrafts(data);
+        else setUnavailable(true);
+      }).catch(() => { if (!signal.aborted) setUnavailable(true); });
+    };
+    const unsubscribe=watchResultChanges(projectId,refresh);
+    refresh();
+    return ()=>{current?.abort();unsubscribe?.();};
   },[projectId,matrixId,preview?.project_id,preview?.preview_status]);
 
   const authority = lifecycle === undefined ? access : lifecycle;
@@ -100,5 +109,5 @@ export function useOverviewReads({projectId,preview:provided,lifecycle}:Overview
   return {preview:verified, state:verified?.preview_status ?? (preview ? "error" : failure ?? "loading"),
     completion:changed ? null : completion, setCompletion, loadingGroups, canEdit,
     completionError:changed && verified ? "Matrix changed. Refresh the project to update group completion." : completionError,
-    setCompletionError, drafts, unavailable};
+    setCompletionError, drafts:drafts?.project_id===projectId && drafts.matrix_id===matrixId ? drafts : null, unavailable};
 }
