@@ -1610,11 +1610,11 @@
   "tasks": {
     "TASK_LTR_PREVIEW_TITLE": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-preview-title\\connlab",
       "branch": "codex/ltr-preview-title",
       "resources": [],
-      "integrated_head": "923f3da6b19a7984a07bdb5e81c042f8f9019d9b",
+      "integrated_head": "7cb74408e15aa2772f70620de711fd758df2eebe",
       "task": {
         "task_id": "TASK_LTR_PREVIEW_TITLE",
         "summary": "Remove redundant LTR preview heading",
@@ -1630,7 +1630,7 @@
         "risk_reasons": [],
         "activation_head": "c6303855fb69f9328ebfbef4f0272fe7064b3726",
         "started_at": "2026-12-18T13:29:00.366775Z",
-        "updated_at": "2026-12-18T13:35:01.018361Z",
+        "updated_at": "2026-12-18T13:37:46.375493Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1640,7 +1640,47 @@
           "summary": "User requested relocating the existing read-only LTR workbook opener into the workbook column heading.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_LTR_PREVIEW_TITLE",
+          "subject": "b42c9341092de7b31c53208a3445e35524493c06",
+          "summary": "Move the existing read-only LTR workbook action into the workbook column heading and remove the duplicate control.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "validation": [
+            {
+              "name": "Three targeted Vitest suites, 127 passed",
+              "status": "passed"
+            },
+            {
+              "name": "TypeScript tsc -b",
+              "status": "passed"
+            },
+            {
+              "name": "Exact task diff review",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and verified the localized LTR UI change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b42c9341092de7b31c53208a3445e35524493c06",
+            "primary_before": "ad954f0b96211983e609e0528104bfe7adf01098",
+            "integrated_head": "7cb74408e15aa2772f70620de711fd758df2eebe",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT": {
