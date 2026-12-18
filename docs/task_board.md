@@ -1610,11 +1610,11 @@
   "tasks": {
     "TASK_LTR_PREVIEW_TITLE": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-preview-title\\connlab",
       "branch": "codex/ltr-preview-title",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "923f3da6b19a7984a07bdb5e81c042f8f9019d9b",
       "task": {
         "task_id": "TASK_LTR_PREVIEW_TITLE",
         "summary": "Remove redundant LTR preview heading",
@@ -1630,9 +1630,50 @@
         "risk_reasons": [],
         "activation_head": "c6303855fb69f9328ebfbef4f0272fe7064b3726",
         "started_at": "2026-12-18T13:29:00.366775Z",
-        "updated_at": "2026-12-18T13:29:00.366775Z",
+        "updated_at": "2026-12-18T13:31:03.365688Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_LTR_PREVIEW_TITLE",
+          "subject": "ba22583980056984cc417c248e3994175b637b0b",
+          "summary": "Remove the visible LTR preview heading and its divider; preserve the dialog's accessible name and actions.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+            "frontend/src/features/projects-registry/ProjectRegistryManagementDialog.tsx",
+            "frontend/src/workbench.css"
+          ],
+          "validation": [
+            {
+              "name": "Targeted Vitest: 127 passed in three suites",
+              "status": "passed"
+            },
+            {
+              "name": "TypeScript tsc -b",
+              "status": "passed"
+            },
+            {
+              "name": "Exact task diff and whitespace review",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the localized UI change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ba22583980056984cc417c248e3994175b637b0b",
+            "primary_before": "c38e01efaa5b7c02a6415be6a28d76e64466c729",
+            "integrated_head": "923f3da6b19a7984a07bdb5e81c042f8f9019d9b",
+            "recovered": false
+          }
+        }
       }
     }
   }
