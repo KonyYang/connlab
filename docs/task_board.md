@@ -1607,7 +1607,35 @@
       "closed_at": "2026-12-18T06:47:28.924521Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_LTR_PREVIEW_TITLE": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-preview-title\\connlab",
+      "branch": "codex/ltr-preview-title",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LTR_PREVIEW_TITLE",
+        "summary": "Remove redundant LTR preview heading",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Only the LTR update preview heading and adjacent spacing. Preserve the dialog's accessible name and existing interactions.",
+        "scope_paths": [
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+          "frontend/src/features/projects-registry/ProjectRegistryManagementDialog.tsx",
+          "frontend/src/workbench.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "c6303855fb69f9328ebfbef4f0272fe7064b3726",
+        "started_at": "2026-12-18T13:29:00.366775Z",
+        "updated_at": "2026-12-18T13:29:00.366775Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
