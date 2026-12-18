@@ -3,15 +3,13 @@ from collections import Counter
 from dataclasses import dataclass
 import re
 
+from .figure_references import REFERENCE as _REFERENCE, ambiguous_reference, external_reference
 from .narrative import W, _BREAKS, _VISIBLE, accepted_text
 from .photo_slots import NS
 from .sample_content import TABLE_LEAD
 from .sample_figures import _range
 from .table_cells import cell_text, visible_rows
 
-_REFERENCE = re.compile(
-    r'(?P<label>\bfig(?:ure)?s?\.?\s*|图\s*)(?P<first>\d+)'
-    r'(?:(?P<separator>\s*(?:[~～–—&至-]|and|to)\s*)(?P<last>\d+))?', re.I)
 _LEAD = re.compile(re.escape(TABLE_LEAD) + r'(?: and illustrated in '
                    + _REFERENCE.pattern + r')?\.', re.I)
 
@@ -85,24 +83,9 @@ class Numbering:
         return TABLE_LEAD + ' and illustrated in ' + _range(self.start, self.start+self.new-1) + '.'
 
 
-_STANDARD = r'(?:EIA|IEC|ISO|ASTM|DIN|SAE(?:/USCAR)?|JIS|MIL|IEEE|UL|GB/T|EN|ANSI|USCAR|GS|DL)[\s/-]*\d'
-_EXTERNAL_AFTER = re.compile(
-    r'(?:\s*[（(]\s*(?:(?:see|per)\s+)?|\s+(?:of|from|in|per)\s+)(?:the\s+)?(?:' + _STANDARD
-    + r'|(?:customer\s+)?(?:specification|standard|drawing)\b)', re.I)
-# Do not consume a local figure in the next sentence or a later clause.
-# Periods inside an identifier, revision or clause are not sentence endings.
-_EXTERNAL_BEFORE = re.compile(
-    _STANDARD + r'[\w/–-]*(?:\.[\w/–-]+)*(?::\d{4})?'
-    r'(?:[,，]?[ \t]+(?:Rev(?:ision)?\.?|Section|Sec\.?|Clause|Part|§)[ \t]*[\w–-]+(?:\.[\w–-]+)*)*'
-    r'(?:[ \t]*[,，:][ \t]*|[ \t]+)$', re.I)
 _NEXT_NUMBER = re.compile(
     r'\s*(?:(?P<span>[~～–—至-]|to)|[,，、;；/](?:\s*(?:&|and|or))?|[和及或&+]|and|or)\s*(?P<number>\d+)', re.I)
 _COMPLEX = re.compile(r'^(?:[a-z]|\s*\([a-z0-9]\)|\.\d+|' + _NEXT_NUMBER.pattern + r')', re.I)
-
-
-def external_reference(match):
-    return (_EXTERNAL_AFTER.match(match.string[match.end():])
-            or _EXTERNAL_BEFORE.search(match.string[:match.start()]))
 
 
 def has_changed_reference(text: str, remap: dict[str, int | None]) -> bool:
@@ -128,8 +111,9 @@ def has_changed_reference(text: str, remap: dict[str, int | None]) -> bool:
 def _reference(match, numbering):
     if external_reference(match):
         return match[0]
-    if _COMPLEX.match(match.string[match.end():]):
-        raise ValueError(f'Check this special figure reference in Word: {match.string[:90]}')
+    if ambiguous_reference(match) or _COMPLEX.match(match.string[match.end():]):
+        excerpt = match.string[max(0, match.start()-24):match.end()+65]
+        raise ValueError(f'Check this special figure reference in Word before renumbering: {excerpt}')
     return numbering.reference(match)
 
 
@@ -277,6 +261,19 @@ def _result_changes(root, cells):
     return result
 
 
+def reference_location(p):
+    def index(node, tag):
+        return 1 + sum(1 for _ in node.itersiblings(tag=W+tag, preceding=True))
+
+    cell = next(p.iterancestors(W+'tc'), None)
+    if cell is not None:
+        table = next(cell.iterancestors(W+'tbl'), None)
+        row = next(cell.iterancestors(W+'tr'), None)
+        if table is not None and row is not None:
+            return f"Table {index(table, 'tbl')}, row {index(row, 'tr')}, column {index(cell, 'tc')}"
+    return f"Word paragraph {index(p, 'p')}"
+
+
 def _rewrite_document(root, numbering, skip, *, sample=None, edited=()):
     cells = {}
     for p in root.find('w:body', NS).iter(W+'p'):
@@ -290,17 +287,20 @@ def _rewrite_document(root, numbering, skip, *, sample=None, edited=()):
         if p.xpath('ancestor::w:moveFrom|ancestor::w:del|ancestor::w:tr[w:trPr/w:del or '
                    'w:trPr/w:moveFrom]|ancestor::w:tc[w:tcPr/w:cellDel]', namespaces=NS):
             continue
-        fields = ''.join(p.xpath('.//w:instrText/text() | .//w:fldSimple/@w:instr', namespaces=NS))
-        if re.search(r'\bSEQ\s+(?:Figure\b|图)', fields, re.I):
-            raise ValueError('Check automatic Word Figure fields before changing figure numbers.')
-        if p.xpath('ancestor::w:txbxContent | .//w:txbxContent | .//w:vanish', namespaces=NS):
-            if _REFERENCE.sub(lambda m: _reference(m, numbering), text) != text:
-                raise ValueError(f'Check the protected figure reference in Word: {text[:90]}')
-        cell = p.getparent()
-        before = cell_text(cell) if cell.tag == W+'tc' else None
-        if _rewrite(p, numbering, sample=in_sample, edited=in_sample and sample.body_ids[p] in edited):
-            if before is not None:
-                cells.setdefault(cell, before)
+        try:
+            fields = ''.join(p.xpath('.//w:instrText/text() | .//w:fldSimple/@w:instr', namespaces=NS))
+            if re.search(r'\bSEQ\s+(?:Figure\b|图)', fields, re.I):
+                raise ValueError('Check automatic Word Figure fields before changing figure numbers.')
+            if p.xpath('ancestor::w:txbxContent | .//w:txbxContent | .//w:vanish', namespaces=NS):
+                if _REFERENCE.sub(lambda m: _reference(m, numbering), text) != text:
+                    raise ValueError(f'Check the protected figure reference in Word: {text[:90]}')
+            cell = p.getparent()
+            before = cell_text(cell) if cell.tag == W+'tc' else None
+            if _rewrite(p, numbering, sample=in_sample, edited=in_sample and sample.body_ids[p] in edited):
+                if before is not None:
+                    cells.setdefault(cell, before)
+        except ValueError as exc:
+            raise ValueError(f'{reference_location(p)}. {exc}') from exc
     return dict(figure_remap=numbering.changes(), figure_result_changes=_result_changes(root, cells))
 
 

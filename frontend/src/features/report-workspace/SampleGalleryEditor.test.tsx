@@ -5,6 +5,7 @@ import { requestBlobResponse } from '../../api/client';
 import type { ReportSource } from '../../api/reportAuthoring';
 import { alignPhotoPlan, appendPhotoPlan, type PhotoPlan } from '../../api/sampleGallery';
 import { SampleGallery } from './SampleGallery';
+import { PhotoCaptionTemplates } from './PhotoCaptionTemplates';
 
 vi.mock('../../api/client', async importActual => ({
   ...await importActual<typeof import('../../api/client')>(), requestBlobResponse:vi.fn(),
@@ -49,6 +50,43 @@ beforeEach(() => {
   vi.mocked(requestBlobResponse).mockResolvedValue({blob:local[0],fileName:'preview.png'});
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function choices(tests?: string[]) {
+  const group=tests && {id:'g',label:'Group 1',rows:tests.map((test,i)=>
+    ({test,row_id:String(i),token:String(i+1),description:'',requirement:'',qualitative:true}))};
+  const insert=vi.fn();
+  render(<PhotoCaptionTemplates context={{group,samples:[{...samples[0],description:'CPI-500 Rec'}]}}
+    index={0} insert={insert}/>);
+  expect(insert).not.toHaveBeenCalled();
+  const select=screen.getByLabelText('Caption template for photo group 1') as HTMLSelectElement;
+  return Array.from(select.options,option=>option.value).filter(Boolean);
+}
+
+it('offers sample captions only for the described product and its known connector type',()=>{
+  const items=choices();
+  expect(items).toContain('CPI-500 Rec Receptacles');
+  expect(items.join(' ')).not.toMatch(/Plugs|Headers|Testing/);
+});
+
+it('prioritizes the actual test and its final inspection across repeated steps and Test/Testing variants',()=>{
+  const items=choices(['Visual Examination','Thermal Shock','Thermal Shock Test','Thermal Shock Testing','Visual Inspection']);
+  expect(items.slice(0,2)).toEqual(['Setup of Thermal Shock Testing','Visual Examination of Samples after Thermal Shock Testing']);
+  expect(items.filter(value=>value.startsWith('Setup'))).toHaveLength(1);
+  expect(items.join('\n')).not.toMatch(/Group 1 Testing|Test Testing|Testing Testing|Visual (Examination|Inspection) Testing/);
+});
+
+it('keeps visual-only groups free of setup and self-referencing process captions',()=>{
+  const items=choices(['Initial Visual Inspection','Examination of Product','Final Inspection','Visual Examination','外观检查']);
+  expect(items).toContain('Visual Examination of Samples');
+  expect(items.join('\n')).not.toMatch(/Setup|after |before |during /i);
+});
+
+it('offers a group-level inspection for mixed qualification tests without inventing a group setup',()=>{
+  const items=choices(['Examination of Product','LLCR','Thermal Shock','LLCR','Examination of Product']);
+  expect(items).toContain('Visual Examination of Samples after Group 1 Testing');
+  expect(items.filter(value=>value.startsWith('Setup'))).toEqual(['Setup of LLCR Testing','Setup of Thermal Shock Testing']);
+  expect(items.join('\n')).not.toMatch(/Group Group|Examination of Product Testing/);
+});
 
 it('chooses real test wording, keeps manual captions on undo, rotates with Word and moves a whole group',async()=>{
   const {plan}=show({start:3,groups:[{layout:'auto',caption:'Manual setup',photos:[

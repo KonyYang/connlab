@@ -222,9 +222,65 @@ def test_draft_reference_check_uses_old_numbers_and_skips_external_standards():
     assert not has_changed_reference('Fig. 2 (IEC 60512-1) and Figure 3.', changes)
     assert not has_changed_reference('See Figure 4 of EIA-364 and Figure 2 (SAE/USCAR-2 Rev.7).', changes)
     assert not has_changed_reference('No damage, 2 samples.', changes)
+    assert has_changed_reference('Figure 2 and Figure 4 of the product specification.', changes)
     assert not has_changed_reference('Per IEC 60512-1.2 Rev. 2, Figure 2.', changes)
     assert not has_changed_reference('See IEC 60512-1:2022, Figure 2.', changes)
     assert not has_changed_reference('See IEC 60512-1, Clause 5.2, Figure 2.', changes)
     assert has_changed_reference('Tested to IEC 60512. Figure 2 shows damage.', changes)
     assert has_changed_reference('Sample per IEC 60512. For details, Figure 2 shows wear.', changes)
     assert has_changed_reference('Test per SAE/USCAR-2 Rev.7. Figure 2.', changes)
+
+
+@pytest.mark.parametrize('reference', [
+    'Figure 3 of product specification GS-12-2226',
+    'Figure 3 of the test specification GS-12-2226',
+    'Figure 3 in the AFCI product specification GS-12-2226 (Rev.1, 2025/12/18)',
+    'SAE/USCAR-2 (Rev.7, February 2020), Figure 3',
+    'AFCI product specification GS-12-2226 (Rev.1, 2025/12/18) Section 8.3, Figure 3',
+    'Customer drawing 87442 Rev. A, Figure 3',
+    'Customer drawing ABC-123, Sheet 2, Figure 3',
+    '产品规范 GS-12-2226 第8.3条中的图3',
+    '客户图纸 DWG-1302（Rev. B）中的图3',
+    '图3（见客户图纸 ABC-123）',
+    'Figure 3 of the customer’s drawing 81121 Rev. B',
+    '见客户图纸中的图3',
+])
+def test_each_citation_is_scoped_independently_for_word_and_drafts(tmp_path, reference):
+    from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
+
+    source, target = tmp_path/'source.docx', tmp_path/'target.docx'
+    _report(source, reference=f'See Figure 3 for the setup and {reference}. 本报告图3。')
+    evidence = _sample_change(source, target)
+    assert Document(target).tables[-1].cell(1, 4).text == (
+        f'Discoloration.\nSee Figure 4 for the setup and {reference}. 本报告图4。')
+    assert not has_changed_reference(reference, evidence['figure_remap'])
+    assert has_changed_reference(f'{reference}. See Figure 3.', evidence['figure_remap'])
+
+
+def test_external_number_does_not_block_method_removal_but_local_reference_does(tmp_path):
+    source, added, target = (tmp_path/f'{n}.docx' for n in range(3))
+    _report(source)
+    _method_change(source, added, add=True)
+    doc = Document(added)
+    note = doc.add_paragraph('Figure 3 of the product specification GS-12-2226')
+    doc.save(added)
+    _method_change(added, target, add=False)
+    assert Document(target).paragraphs[-1].text == note.text
+    note.add_run(' and Figure 3 of this report.')
+    doc.save(added)
+    with pytest.raises(ValueError, match='still referenced'):
+        _method_change(added, tmp_path/'blocked.docx', add=False)
+
+
+@pytest.mark.parametrize('ref', ['See Figure 3 of Annex B.', 'See Figure 3(a).',
+                                 'See Figure 3 of the manual.',
+                                 'SAE/USCAR-2 (customer addendum pending), Figure 3.',
+                                 'See IEC 60512, Figure 2 and Figure 3.'])
+def test_unclear_figure_stops_the_edit_with_location_and_context(tmp_path, ref):
+    source = tmp_path/'source.docx'
+    _report(source, reference=ref)
+    original = source.read_bytes()
+    with pytest.raises(ValueError, match=r'(?i)(table 2.*row 2.*column 5|group 4.*6\.1a)') as issue:
+        _sample_change(source, tmp_path/'blocked.docx')
+    assert 'Figure 3' in str(issue.value)
+    assert source.read_bytes() == original

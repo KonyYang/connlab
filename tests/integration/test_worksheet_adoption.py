@@ -238,6 +238,23 @@ def test_unpublished_figure_reference_cannot_silently_switch_photographs(lab):
     assert ok(adopt(client, command(client)))['saved'] == 1
 
 
+def test_unpublished_external_citation_does_not_pin_the_local_photo(lab):
+    from tests.integration.test_report_group_photos import FILES, chapter, write
+
+    client = lab['client']
+    text = 'No damage. See Figure 1 of the product specification GS-12-2226.'
+    signed = ok(client.post(CONFIRM, json=confirm(result=text)))
+    original(lab)
+    pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
+    updated = ok(write(client, ok(client.get(BASE)), pair, FILES[:2]))
+    groups = chapter(client, updated)['result_photos'][0]['photo_plan']['groups']
+    groups[0]['photos'].pop(0)
+    ok(write(client, updated, groups))
+    row, = ok(client.get(RECOVER))['rows']
+    assert row['result'] == text and row['decision'] == signed['decision']
+    assert ok(adopt(client, command(client)))['saved'] == 1
+
+
 def test_renumbering_follows_photo_identity_without_resigning(lab):
     from tests.integration.test_report_group_photos import FILES, chapter, write
 
