@@ -46,7 +46,6 @@ import {
 import type { ProjectRuntimeConsoleModel } from "./useProjectRuntimeConsoleModel";
 import { TestReportDraftButton } from "./TestReportDraftButton";
 import { TemporaryProjectRegistrationDialog } from "./TemporaryProjectRegistrationDialog";
-import { sourceReviewFieldLabel } from "../project-basic-information/basicInformationSelectors";
 import { LtrWorkbookAction } from "../project-basic-information/ProjectBasicInformationSummaryCard";
 
 type ProjectWorkbenchLayoutProps = {
@@ -526,6 +525,12 @@ export function ProjectWorkbenchLayout({
     basicInformation?.project_id === project.project_id && basicInformation.status === "needs_review"
     ? basicInformation.changed_source_fields
     : [];
+  const firstReviewField = reviewFields[0];
+  const reviewCount = reviewFields.length;
+  const reviewTooltip = reviewCount > 0
+    ? (reviewCount === 1 ? "1 field needs review." : `${reviewCount} fields need review.`)
+      + " Click to go to the first changed field."
+    : undefined;
 
   const folderTask = projectFolderTasks.find(task => task.key === "project_folder");
   const canOpenFolder = folderTask?.actionTarget === "project_folder_open" && !registeredPath;
@@ -570,17 +575,16 @@ export function ProjectWorkbenchLayout({
         >
           Fee
         </ActionButton>
-        <ActionButton size="compact" icon="file" onClick={() => onOpenBasicInformation()}>
+        <ActionButton
+          size="compact"
+          icon={firstReviewField ? "bell" : "file"}
+          className={firstReviewField ? "source-review-action" : undefined}
+          title={reviewTooltip}
+          aria-description={reviewTooltip}
+          onClick={() => firstReviewField ? onOpenBasicInformation(firstReviewField) : onOpenBasicInformation()}
+        >
           Project Info
         </ActionButton>
-        {reviewFields.length > 0 && (
-          <ActionButton size="compact" icon="bell" className="source-review-action"
-            onClick={() => onOpenBasicInformation(reviewFields[0])}>
-            {reviewFields.length === 1
-              ? `Review ${sourceReviewFieldLabel(reviewFields[0])}`
-              : `Review ${reviewFields.length} fields`}
-          </ActionButton>
-        )}
         <ProjectFilesAction key={project.project_id} projectId={project.project_id}
           readonly={lifecycleReadonlyView.readonly}
           disabled={lifecycleReadonlyView.readonly || !basicWorkspace?.directoryAvailable || basicRecovery ||
