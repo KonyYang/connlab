@@ -1592,11 +1592,11 @@
   "tasks": {
     "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr4-261218\\connlab",
       "branch": "codex/ui3dr4-261218",
       "resources": [],
-      "integrated_head": "04870d516d6fa8615d1124565f8228b2c6b1ed81",
+      "integrated_head": "cfd7c944f52eba456463795c14962d52f160b839",
       "task": {
         "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
         "summary": "3D-R4 Group 测试照片、图组、图注模板及全篇图片编号优化",
@@ -1632,7 +1632,7 @@
         ],
         "activation_head": "87ff1248ebc4490df14b663dc69881249951e900",
         "started_at": "2026-12-18T05:02:47.812836Z",
-        "updated_at": "2026-12-18T05:55:55.081879Z",
+        "updated_at": "2026-12-18T06:36:46.329654Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1642,7 +1642,72 @@
           "summary": "user-r4-revise-external-figure-protection-and-caption-presets-only",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4_GROUP_PHOTOS_AND_FIGURES",
+          "subject": "39e88063920e88a6e970527f473c9216495538f9",
+          "summary": "R4 Revise 逐处区分技术规范、图纸与本地照片引用，保护删除、草稿及回执，按真实测试推荐图注。R3-C 的遗留问题单独记录，未改发行逻辑。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/report_authoring/figure_references.py",
+            "backend/infrastructure/office/report_authoring/sample_figures.py",
+            "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
+            "backend/infrastructure/office/report_authoring/table_objects_figures.py",
+            "docs/operational/ui3c_results_worksheet.md",
+            "frontend/src/features/report-workspace/PhotoCaptionTemplates.tsx",
+            "frontend/src/features/report-workspace/SampleGalleryEditor.test.tsx",
+            "tests/integration/test_worksheet_adoption.py",
+            "tests/unit/report_authoring/test_figure_numbers.py"
+          ],
+          "validation": [
+            {
+              "check": "Backend",
+              "status": "passed",
+              "result": "190 passed initially. Installed Word customer conversion denied by sandbox then passed alone with COM access; RPC diagnostics on teardown. EK200/EK500 original hashes and three Accept. references verified."
+            },
+            {
+              "check": "Frontend",
+              "status": "passed",
+              "result": "83 passed in 7 files, build passed (546.03 kB chunk warning). Chrome confirmed 7-photo save and reopen, 3 signatures and applicable options."
+            },
+            {
+              "check": "Office",
+              "status": "passed",
+              "result": "003 11 mixed citation fixtures 2/11 before and 11/11 after. Word 16.0.20625 exported both and Chrome manuscript as four pages each, seven images verified, XML 43 Arial 11 data cells. Isolated only."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "detail": "r4rplan reproduced external scope bugs, analyzed historical copies and identified guard paths."
+            },
+            "developer": {
+              "status": "passed",
+              "detail": "Lead and r4rcaptions implemented bounded citation detection, contextual errors and filtered template choices. Failing tests and final 37 figure cases pass."
+            },
+            "reviewer": {
+              "status": "passed",
+              "detail": "Independent r4rreview found local qualifier precedence and date/page risks; fixed and reviewed through 39e88063."
+            },
+            "qa": {
+              "status": "passed",
+              "detail": "Independent r4rqa ran affected backend and historical acceptance checks, lead covered Chrome, Vitest, Word and build. Evidence in ConnLab-3DR4/revise."
+            },
+            "integrator": {
+              "status": "passed",
+              "detail": "Independent r4rint validated clean 64d1e295 and 39e88063, merge-base 68dc602b, 9 reserved paths and evidence. Local integration only."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "39e88063920e88a6e970527f473c9216495538f9",
+            "primary_before": "64d1e295fc68cd847dddcb79f59bc3afbb6ff563",
+            "integrated_head": "cfd7c944f52eba456463795c14962d52f160b839",
+            "recovered": false
+          }
+        }
       }
     }
   }
