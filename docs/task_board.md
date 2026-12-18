@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
-    "tier": "high_risk",
-    "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
-    "summary": "3D-R3-C-FIX 报告修订、版本、设备及发行保护补充修复",
+    "task_id": "TASK_LTR_PREVIEW_TITLE",
+    "tier": "micro",
+    "subject": "b42c9341092de7b31c53208a3445e35524493c06",
+    "summary": "Remove redundant LTR preview heading",
     "disposition": "completed",
-    "decision_ref": "用户已验收 3D-R3-C-FIX，明确批准仅本地关闭 TASK_UI_3DR3C_FIX_RELEASE_VALIDATION，不推送、不接续新任务，保留验收资料和运行环境。",
-    "closed_at": "2026-12-18T07:57:56.509825Z"
+    "decision_ref": "User accepted the revision and explicitly requested local-only closure.",
+    "closed_at": "2026-12-18T13:42:27.646825Z"
   },
   "retained_history": [
     {
@@ -1605,84 +1605,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted R4 Revise and authorized local close only and R3-C-FIX as independent high-risk main task. No push.",
       "closed_at": "2026-12-18T06:47:28.924521Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR3C_FIX_RELEASE_VALIDATION",
+      "tier": "high_risk",
+      "subject": "f85e72349147adfa54b3c98958623fdfac43cc01",
+      "summary": "3D-R3-C-FIX 报告修订、版本、设备及发行保护补充修复",
+      "disposition": "completed",
+      "decision_ref": "用户已验收 3D-R3-C-FIX，明确批准仅本地关闭 TASK_UI_3DR3C_FIX_RELEASE_VALIDATION，不推送、不接续新任务，保留验收资料和运行环境。",
+      "closed_at": "2026-12-18T07:57:56.509825Z"
     }
   ],
   "tasks": {
-    "TASK_LTR_PREVIEW_TITLE": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-preview-title\\connlab",
-      "branch": "codex/ltr-preview-title",
-      "resources": [],
-      "integrated_head": "7cb74408e15aa2772f70620de711fd758df2eebe",
-      "task": {
-        "task_id": "TASK_LTR_PREVIEW_TITLE",
-        "summary": "Remove redundant LTR preview heading",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Only the LTR update preview heading and adjacent spacing. Preserve the dialog's accessible name and existing interactions.",
-        "scope_paths": [
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-          "frontend/src/features/projects-registry/ProjectRegistryManagementDialog.tsx",
-          "frontend/src/workbench.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "c6303855fb69f9328ebfbef4f0272fe7064b3726",
-        "started_at": "2026-12-18T13:29:00.366775Z",
-        "updated_at": "2026-12-18T13:37:46.375493Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_LTR_PREVIEW_TITLE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested relocating the existing read-only LTR workbook opener into the workbook column heading.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_PREVIEW_TITLE",
-          "subject": "b42c9341092de7b31c53208a3445e35524493c06",
-          "summary": "Move the existing read-only LTR workbook action into the workbook column heading and remove the duplicate control.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
-            "frontend/src/workbench.css"
-          ],
-          "validation": [
-            {
-              "name": "Three targeted Vitest suites, 127 passed",
-              "status": "passed"
-            },
-            {
-              "name": "TypeScript tsc -b",
-              "status": "passed"
-            },
-            {
-              "name": "Exact task diff review",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and verified the localized LTR UI change."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b42c9341092de7b31c53208a3445e35524493c06",
-            "primary_before": "ad954f0b96211983e609e0528104bfe7adf01098",
-            "integrated_head": "7cb74408e15aa2772f70620de711fd758df2eebe",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT": {
       "slot": "main",
       "state": "running",
