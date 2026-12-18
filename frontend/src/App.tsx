@@ -330,7 +330,7 @@ export default function App(): ReactElement {
       : route.name === "projectFeeEvaluation"
         ? "Fee Evaluation"
       : route.name === "projectBasicInformation"
-        ? "Basic Information"
+        ? "Project Information"
       : route.name === "projectReportWorkspace"
         ? "Report"
       : route.name === "temperatureRise"
