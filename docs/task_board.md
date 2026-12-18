@@ -1649,6 +1649,7 @@
         "route": "sol_direct",
         "scope": "Add a navigation button to the Basic Information column of the LTR preview. Reuse shell navigation outside the active main task's reserved paths.",
         "scope_paths": [
+          "frontend/src/App.tsx",
           "frontend/src/components/layout/AppNavigationContext.ts",
           "frontend/src/components/layout/AppShell.tsx",
           "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
@@ -1658,7 +1659,7 @@
         "risk_reasons": [],
         "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
         "started_at": "2026-12-18T13:52:46.823891Z",
-        "updated_at": "2026-12-18T14:21:56.837778Z",
+        "updated_at": "2026-12-18T14:22:01.043313Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
