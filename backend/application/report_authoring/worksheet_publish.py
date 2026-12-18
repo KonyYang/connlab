@@ -1,5 +1,6 @@
 """Use the existing immutable report chain, folder lock, file backup and SQLite publication."""
 from dataclasses import asdict, replace
+from hashlib import sha256
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
@@ -27,13 +28,13 @@ def _guard(ws, plan, drafts):
     return verify
 
 
-def compose(ws, state, plan, items):
+def compose(ws, state, plan, items, *, data=None):
     """Construct and read back in memory. Never retain an artifact for a preview."""
     if not items:
         raise Conflict('No reviewed results to write.')
     service = ws.authoring
-    previous = latest(state)
-    data = service.assets.read(state.project_id, previous)
+    if data is None:
+        data = service.assets.read(state.project_id, latest(state))
     before = _index(*service.read_worksheet(data))
     targets, records = [], []
     expected = dict(before)
@@ -90,14 +91,19 @@ def for_creation(service, state, path, review, *, replacing=False):
     if token != creation_ticket(ws, state, result):
         raise Conflict('Worksheet changed while preparing the report. Review the updated results.')
     data = service.assets.read(state.project_id, latest(state))
-    comparison = Comparison(ws, state, plan, data, latest(state).sha256)
-    checked = comparison.rows([d for d in result['rows'] if _active(d) and d['basis'] == 'none'])
-    targets, _ = _scope(plan, checked, token, None)
-    if not targets:
+    content, records, _ = creation_projection(ws, state, plan, result, data, token)
+    if not records:
         raise Conflict('No matching empty Word result rows. Check the template and Matrix before creating.')
-    content, records = compose(ws, state, plan, targets)
     return (_prepare(ws, state, path, 'first-' + token, token, content, records, _digest([token, records])),
             _guard(ws, plan, result['rows']))
+
+
+def creation_projection(ws, state, plan, result, data, token):
+    comparison = Comparison(ws, state, plan, data, sha256(data).hexdigest())
+    checked = comparison.rows([d for d in result['rows'] if _active(d) and d['basis'] == 'none'])
+    targets, excluded = _scope(plan, checked, token, None)
+    content, records = compose(ws, state, plan, targets, data=data) if targets else (data, [])
+    return content, records, dict(targets=_target_manifest(targets), excluded=excluded)
 
 
 def _inputs(ws, project, matrix, *, recover=False):
@@ -145,6 +151,15 @@ def _scope(plan, drafts, token, manual_review):
     return targets, excluded
 
 
+def _target_manifest(items, manual_review=None):
+    targets = []
+    for row in items:
+        fields = {k: row[k] for k in (*STEP_KEYS, 'version', 'base_result', 'base_comment', 'result', 'comment')}
+        mode = 'verify' if _cells(row) == (row['base_result'], row['base_comment']) else 'write'
+        targets.append(dict(fields, mode='replace_manual' if manual_review else mode))
+    return targets
+
+
 def _build(ws, state, plan, result, token, manual_review):
     approval = result['adoption']
     if not token or token != approval['token']:
@@ -157,11 +172,7 @@ def _build(ws, state, plan, result, token, manual_review):
     if items and not approval['can_save'] and not manual_review:
         raise Conflict(approval['message'])
     content, records = compose(ws, state, plan, items) if items else (None, [])
-    targets = []
-    for row in items:
-        fields = {k: row[k] for k in (*STEP_KEYS, 'version', 'base_result', 'base_comment', 'result', 'comment')}
-        mode = 'verify' if _cells(row) == (row['base_result'], row['base_comment']) else 'write'
-        targets.append(dict(fields, mode='replace_manual' if manual_review else mode))
+    targets = _target_manifest(items, manual_review)
     manifest = dict(plan_id=_digest([token, manual_review, records]), targets=targets, excluded=excluded,
                     token=token, revision=state.revision, output_id=latest(state).source_id)
     return manifest, content, records

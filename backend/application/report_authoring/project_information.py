@@ -350,6 +350,45 @@ class WorkingReportPreparation:
                                 len(content), service._now(), current.context['dl_number'])
         service.assets.open_preview(project_id, artifact, content)
 
+    def _initial_plan(self, inputs):
+        """Freeze the template and reuse its proposed Matrix tables for both first-entry paths."""
+        from .first_report import initialization_choices
+        if inputs.state.outputs or not inputs.template_bytes:
+            raise ReportAuthoringConflict('Refresh before preparing a new standard report.')
+        options = {'initial_tables': {}}
+        with TemporaryDirectory(prefix='report-preview-') as directory:
+            frozen = Path(directory) / inputs.information.template.name
+            frozen.write_bytes(inputs.template_bytes)
+            preview = self._preview(replace(inputs, information=replace(inputs.information, template=frozen)),
+                                    'standard', **options)
+        return preview, tuple(initialization_choices(preview)), options
+
+    def _prepare_selected(self, inputs, mode, path, template, target, selected, options):
+        info = inputs.information
+        return self.prepare_word(path, template, target, info.report_for_preparation(mode), mode, selected,
+                                 inputs.baseline, approver=info.approver, prepared_title=info.prepared_title, **options)
+
+    def _initial_inputs(self, project_id, revision):
+        from .first_report import ReportStart
+        inputs = self._inputs(project_id, ReportStart(revision))
+        if inputs.state.outputs:
+            raise ReportAuthoringConflict('A report is already available. Preview the current copy instead.')
+        return inputs
+
+    def initial_identity(self, project_id, revision):
+        return self._initial_inputs(project_id, revision).identity
+
+    def preview_initial(self, project_id, revision):
+        """Compose without starting a draft or retaining a source. Recheck identity after rendering."""
+        inputs = self._initial_inputs(project_id, revision)
+        _, selected, options = self._initial_plan(inputs)
+        with TemporaryDirectory(prefix='connlab-initial-preview-') as directory:
+            template = Path(directory) / 'template.docx'
+            template.write_bytes(inputs.template_bytes)
+            target = Path(directory) / 'draft.docx'
+            self._prepare_selected(inputs, 'standard', template, template, target, set(selected), options)
+            return target.read_bytes(), inputs.identity
+
     def apply(self, project_id, request, *, defer_creation=False):
         service = self.authoring
         inputs = self._inputs(project_id, request)
@@ -357,21 +396,12 @@ class WorkingReportPreparation:
         template_bytes, source = inputs.template_bytes, inputs.source
         samples = getattr(request, 'scope', None) == 'samples'
         word_mode = 'samples' if samples else request.mode
-        # Only automatic first entry makes the choices and applies them in one
-        # request. Preview the same frozen bytes as generate, never a moving path.
         options = {}
         if defer_creation:
-            from .first_report import initialization_choices
-            if word_mode != 'standard' or state.outputs or not template_bytes:
+            if word_mode != 'standard':
                 raise ReportAuthoringConflict('Refresh before preparing a new standard report.')
-            options['initial_tables'] = {}
-            with TemporaryDirectory(prefix='report-preview-') as directory:
-                frozen = Path(directory) / info.template.name
-                frozen.write_bytes(template_bytes)
-                preview = self._preview(replace(inputs, information=replace(info, template=frozen)),
-                                        word_mode, **options)
-            request = replace(request, selected=tuple(initialization_choices(preview)),
-                              preview_sha256=preview['preview_sha256'])
+            preview, choices, options = self._initial_plan(inputs)
+            request = replace(request, selected=choices, preview_sha256=preview['preview_sha256'])
         else:
             preview = self._preview(inputs, word_mode)
         if preview['preview_sha256'] != request.preview_sha256:
@@ -457,9 +487,7 @@ class WorkingReportPreparation:
                     for chapter in WordChapters().inspect(path):
                         if chapter['number'] == 3:
                             carry_reviewed_cells(chapter, ancestors, preview['changes'], selected, evidence)
-            result = self.prepare_word(path, template, target, info.report_for_preparation(request.mode),
-                                       word_mode, selected, inputs.baseline,
-                                       approver=info.approver, prepared_title=info.prepared_title, **options)
+            result = self._prepare_selected(inputs, word_mode, path, template, target, selected, options)
             sync['baseline'] = result['baseline']
             evidence['matrix_invalidated_steps'] = result['matrix_invalidated_steps']
             if samples:
