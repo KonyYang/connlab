@@ -298,7 +298,7 @@ function LtrWorkbookSyncPanel({
                           className="runtime-console-ltr-sync-header-button"
                           onClick={onOpenBasicInformation}
                           disabled={commitLoading || openLoading}
-                          title="Open Basic Information for this project."
+                          title="Open Project Information for this project."
                         >
                           Project Info
                         </ActionButton>
