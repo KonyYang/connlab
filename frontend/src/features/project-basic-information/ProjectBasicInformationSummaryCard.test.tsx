@@ -141,7 +141,9 @@ describe("LtrWorkbookAction", () => {
     expect(screen.getByText("Coolpower HDF 3.40mm pin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirm update" }).hasAttribute("disabled")).toBe(true);
     const header = screen.getByRole("columnheader", { name: "Project Info" });
-    await user.click(within(header).getByRole("button", { name: "Project Info" }));
+    const projectInfo = within(header).getByRole("button", { name: "Project Info" });
+    expect(projectInfo.getAttribute("title")).toBe("Open Project Information for this project.");
+    await user.click(projectInfo);
     expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects/P1/basic-information");
     expect(screen.queryByRole("dialog", { name: "LTR update preview" })).toBeNull();
     expect(commitLtrWorkbookBasicInformationSyncMock).not.toHaveBeenCalled();
