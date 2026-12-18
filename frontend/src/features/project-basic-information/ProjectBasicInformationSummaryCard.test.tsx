@@ -340,7 +340,7 @@ describe("LtrWorkbookAction", () => {
 
     expect(previewLtrWorkbookBasicInformationSyncMock).toHaveBeenCalledWith("P1");
     expect(await screen.findByText("DL-2026-05-011")).toBeTruthy();
-    expect(screen.queryByText("LTR workbook update preview")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "LTR update preview" })).toBeNull();
     const dialog = screen.getByRole("dialog", { name: "LTR update preview" });
     const previewHeading = dialog.querySelector(".runtime-console-ltr-sync-heading");
     expect(previewHeading?.textContent).toContain("DL-2026-05-011");
