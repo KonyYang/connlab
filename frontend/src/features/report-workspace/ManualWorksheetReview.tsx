@@ -48,6 +48,12 @@ function Compare({scope,row}:{scope:Scope;row:WorksheetDraft}) {
   const [issue,setIssue]=useState('');
   const [busy,setBusy]=useState(false);
   const request=useRef<AbortController | undefined>(undefined);
+  const panel=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if (!change) return;
+    panel.current?.focus({preventScroll:true});
+    panel.current?.scrollIntoView?.({block:'center'});
+  },[change]);
   useEffect(()=>()=>request.current?.abort(),[]);
   async function review() {
     if (request.current) return;
@@ -67,7 +73,7 @@ function Compare({scope,row}:{scope:Scope;row:WorksheetDraft}) {
       request.current=undefined;
     }
   }
-  return <section className="c6-manual" aria-label={'Word change · Step '+row.step_token}>
+  return <section className="c6-manual" ref={panel} tabIndex={-1} aria-label={'Word change · Step '+row.step_token}>
     {!change ? <ActionBar label="Manual Word result">
       <span>Step {row.step_token} · Original Word text protected</span>
       <ActionButton size="compact" icon="columns" busy={busy} onClick={review}>Review Word change</ActionButton>

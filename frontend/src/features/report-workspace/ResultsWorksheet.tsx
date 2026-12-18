@@ -196,10 +196,15 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     title={reportSave?.blocked || approval?.message || 'Write confirmed results to Word'}
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
+  // A local decision can still be excluded by the server's Word comparison.
+  // Announce the same validity that the active row and report totals show.
+  const checkingDecision=confirmed && !unsaved && current.saved?.decision?.outcome!=='pending' &&
+    (adoption.refresh || adoption.stale || (targetRow && !targetRow.signed));
   const overview=word && progress && <div className="c6-summary">
     {targets && <ReportCounts counts={progress.counts}/>}
     {!readOnly && edits?.data.adoption && <span>{feedback}</span>}
-    {label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>{label}</span>}
+    {checkingDecision ? <span className="c6-assist" role="status">{adoption.refresh?'Checking results…':'Review again'}</span> :
+      label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>{label}</span>}
   </div>;
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>

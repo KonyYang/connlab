@@ -59,6 +59,8 @@ it('shows the protected original without writing, then applies only the explicit
   open();
   fireEvent.click(await review());
   await replace();
+  expect(document.activeElement).toBe(screen.getByRole('region',{name:/Word change/}));
+  expect(screen.queryByText('Result confirmed')).toBeNull();
   expect(preview.mock.calls.map(call=>call[1])).toEqual([
     {matrix_id:'matrix',token:'auth'},{matrix_id:'matrix',token:'auth',manual_review:'scope'}]);
   expect(screen.getByRole('region',{name:/Word change/}).textContent).toContain('Original');
