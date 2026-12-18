@@ -1,0 +1,18 @@
+.c6-manual {
+  margin-block: var(--cl-gap);
+  padding: var(--cl-gap) var(--cl-inset);
+  color: var(--cl-ink);
+  font-size: var(--cl-data);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+  background: var(--cl-head);
+}
+.c6-manual dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr);
+  margin: var(--cl-gap) 0;
+  gap: var(--cl-gap) var(--cl-inset);
+}
+.c6-manual dt { color: var(--cl-muted); }
+.c6-manual dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.c6-manual [role=alert] { color: var(--cl-danger); }

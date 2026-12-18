@@ -76,6 +76,28 @@ it('previews the three unconfirmed suggestions without writes, then signs all on
   }));
 });
 
+it.each(['', 'No damage'])('keeps an explicitly separate observation (%s) out of the normal batch',async observation=>{
+  drafts.rows=[{...restored()[1],observation,observation_mode:'separate'}];
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+  expect(check(group).disabled).toBe(true);
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','No damage');
+});
+
+it.each(['pending','fail','not_applicable'])('excludes a step under single review for %s until the choice is resolved',async choice=>{
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(screen.getByText('Review step'));
+  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:choice}});
+  expect(screen.getByRole('button',{name:'Fill normal results'})).toHaveProperty('disabled',true);
+  fireEvent.click(check(group));
+  await screen.findByText('2/3 confirmed');
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['2','3']);
+});
+
 it('keeps original signatures, accepts only the saved environmental result and rechecks the save token before Word',async()=>{
   drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,ready:2,can_save:true}};
   let finish!:(v:import('../../api/resultsWorksheet').WorksheetReceipt)=>void;
@@ -107,6 +129,8 @@ it('excludes manual exceptions and can withdraw a single signature without clear
   expect(check(group).disabled).toBe(true);
   expect(check('Confirm step 2').disabled).toBe(true);
   fireEvent.click(check('Withdraw confirmation for step 1'));
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Withdraw step 1'}));
   await screen.findByText('1/3 confirmed');
   expect(submitWorksheetBatch).toHaveBeenCalledWith('R1',expect.objectContaining({
     action:'revoke',rows:[expect.objectContaining({result:saved[0].result,comment:'Pass',expected_version:3})],
@@ -219,6 +243,8 @@ it('keeps the verified references on withdrawal without submitting changes to th
   expect(screen.getByRole('textbox',{name:'Step 2 Comment'})).toHaveProperty('value','Pending');
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   fireEvent.click(check('Withdraw confirmation for step 1'));
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Withdraw step 1'}));
   await screen.findByText('0/3 confirmed');
   expect(submitWorksheetBatch).toHaveBeenCalledExactlyOnceWith('R1',expect.objectContaining({
     action:'revoke',rows:[expect.objectContaining({result:first.result,comment:first.comment,observation:first.observation})],
@@ -262,8 +288,10 @@ it('shows that old Word text survives withdrawal and excludes the withdrawn step
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('1/3 confirmed');
   fireEvent.click(check('Withdraw confirmation for step 1'));
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Withdraw step 1'}));
   await screen.findByText('Previous result in Word · Review again');
-  expect(screen.getByText('Confirm 2 normal')).toBeTruthy();
+  expect(screen.getByText(/Confirm 2 normal results/)).toBeTruthy();
   expect(check('Confirm step 1').disabled).toBe(false);
   expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value','No detriment');
   expect(applyWorksheetResults).not.toHaveBeenCalled();
@@ -277,3 +305,46 @@ it('requires a fresh check if Word changes between the two opening reads',async(
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(applyWorksheetResults).not.toHaveBeenCalled();
 });
+
+it('places the approval checkbox in a separate Confirm column',async()=>{
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+  expect(check(group).closest('th')?.textContent).toContain('Confirm');
+  expect(check('Confirm step 1').closest('td')?.cellIndex).toBe(6);
+  expect(screen.getByRole('button',{name:'Pending'})).toBeTruthy();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
+it('keeps two deferred steps out of a single 18-row request and restores only the requested suggestion',async()=>{
+  const twenty=Array.from({length:20},(_,i)=>({...rows[0],token:String(i+1),row_id:'id'+i}));
+  vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:2,groups:[{id:'g',label:'1',rows:twenty}]});
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,status:'none',basis:'none',groups:[]});
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    const saved={...row,version:row.expected_version+1,decision:null};
+    drafts={...drafts,rows:[...drafts.rows.filter(d=>d.row_id!==row.row_id),saved]};
+    return saved;
+  });
+  drafts={...drafts,adoption:{...drafts.adoption!,basis:'none'}};
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/20 confirmed');
+  for (const step of [6,17]) {
+    act(()=>screen.getByLabelText('Step '+step+' Comment').focus());
+    fireEvent.click(screen.getByRole('button',{name:'Pending'}));
+    await screen.findByText('Draft saved');
+    expect(screen.getByLabelText('Step '+step+' Comment')).toHaveProperty('value','Pending');
+  }
+  fireEvent.click(check(group));
+  await screen.findByText('18/20 confirmed');
+  expect(check(group).indeterminate).toBe(true);
+  expect(check(group).disabled).toBe(true);
+  const [batch]=vi.mocked(submitWorksheetBatch).mock.calls;
+  expect(batch[1].rows.map(r=>r.step_token)).toEqual(twenty.map(s=>s.token).filter(t=>!['6','17'].includes(t)));
+  expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
+  await waitFor(()=>expect(screen.getByText('Restore suggestion').closest('button')).toHaveProperty('disabled',false));
+  fireEvent.click(screen.getByText('Restore suggestion'));
+  await waitFor(()=>expect(check(group).disabled).toBe(false));
+  expect(screen.getByLabelText('Step 17 Comment')).toHaveProperty('placeholder','Pass');
+  expect(screen.getByLabelText('Step 6 Comment')).toHaveProperty('value','Pending');
+  expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
+},12000);

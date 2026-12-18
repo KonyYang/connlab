@@ -41,13 +41,14 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     if (!step.qualitative || step.metrics?.length) return {...item,reason:'Professional evidence'};
     if (!step.normal_result) return {...item,reason:'Individual review'};
     if (step.execution_issue) return {...item,reason:'Incomplete testing'};
+    if (normalize(current.comment)==='pending') return {...item,reason:'Pending review'};
     const individual=!!draft?.revocation;
     if (match.differences.includes(3) || (!individual && (base.result || base.comment || draft?.word_state==='outdated'))) {
       return {...item,reason:'Check Word'};
     }
     const result=current.result || step.normal_result;
     const approved=[step.normal_result,...(step.normal_alternatives ?? [])].some(text=>normalize(text)===normalize(result));
-    if (!approved || (current.comment && normalize(current.comment)!=='pass') ||
+    if (current.observation_mode==='separate' || !approved || (current.comment && normalize(current.comment)!=='pass') ||
         (current.observation && current.observation!==current.result)) return {...item,reason:'Review individually'};
     const proposal:Row={...current,result,comment:current.comment || 'Pass',observation:result,observation_mode:'result'};
     return {...item,reason:'',proposal,individual};

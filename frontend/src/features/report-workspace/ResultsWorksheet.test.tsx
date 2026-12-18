@@ -44,7 +44,7 @@ it('focuses the exact blank result and needs no Word output', async () => {
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText(/No project Word report/);
   expect(screen.getByRole('table',{name:'Test results for B'})).toBeTruthy();
-  expect(screen.getAllByRole('columnheader').length).toBe(6);
+  expect(screen.getAllByRole('columnheader').length).toBe(7);
   expect(screen.getByRole('textbox',{name:'Step 10(b) Result'})).toBe(document.activeElement);
   expect(screen.getAllByRole('textbox')).toHaveLength(4);
   expect(screen.queryByDisplayValue('Pass')).toBeNull();
@@ -101,9 +101,9 @@ it('late Word reads cannot steal focus or change the chosen group', async () => 
   let complete!: (value:WorksheetWord) => void;
   vi.mocked(getWorksheetWord).mockReturnValue(new Promise(resolve=>{complete=resolve;}));
   render(<ResultsWorksheet {...props}/>);
-  const tab = await screen.findByRole('button',{name:'A'});
+  const tab = await screen.findByRole('combobox',{name:'Current group'});
   tab.focus();
-  fireEvent.click(tab);
+  fireEvent.change(tab,{target:{value:'idA'}});
   await act(async () => complete(word));
   expect(document.activeElement).toBe(tab);
   expect(screen.getByRole('table',{name:'Test results for A'})).toBeTruthy();
@@ -238,7 +238,7 @@ it('requires a separate verdict, locks both inputs during confirmation and inval
   let release!:()=>void;
   vi.mocked(confirmWorksheetResult).mockReturnValue(new Promise(resolve=>{release=()=>resolve(saved);}));
   render(<ResultsWorksheet {...props}/>);
-  fireEvent.click(await screen.findByText('Confirm result'));
+  fireEvent.click(await screen.findByText('Review step'));
   expect(textBox('Step 10(b) Comment').value).toBe('Pass');
   expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
   fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
@@ -275,7 +275,7 @@ it('suppresses a stale verdict when a first Word file arrives and never auto-ado
   expect(screen.queryByText('Decision · Pass')).toBeNull();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Use current Word'));
-  expect(textBox().value).toBe('Crack on latch');
+  await waitFor(()=>expect(textBox().value).toBe('Crack on latch'));
   fireEvent.blur(textBox());
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',
     expect.objectContaining({expected_version:2,basis:word.basis,base_result:'Crack on latch',comment:'Fail',observation:''})));
@@ -284,6 +284,7 @@ it('suppresses a stale verdict when a first Word file arrives and never auto-ado
 it('undoes a quick choice and respects a locked project',async()=>{
   qualitative();
   const page=render(<ResultsWorksheet {...props}/>);
+  fireEvent.click(await screen.findByText('Review step'));
   fireEvent.change(await screen.findByLabelText('Insert observation wording'),{target:{value:'No damage'}});
   expect(textBox().value).toBe('No damage');
   fireEvent.click(screen.getByRole('button',{name:'Undo quick selection'}));
@@ -293,7 +294,7 @@ it('undoes a quick choice and respects a locked project',async()=>{
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('Project submitted');
   expect(screen.queryByRole('textbox')).toBeNull();
-  expect(screen.queryByText('Confirm result')).toBeNull();
+  expect(screen.queryByText('Review step')).toBeNull();
 });
 
 it('does not restore a previous signature after discarding a Matrix conflict',async()=>{
@@ -361,13 +362,13 @@ it('offers the applicable engagement observations without preselecting a result 
     requirement:'Not be engaged with different codes',wordings,
   }))}))});
   render(<ResultsWorksheet {...props}/>);
+  fireEvent.click(await screen.findByText('Review step'));
   const list=await screen.findByLabelText('Insert observation wording');
   expect(textBox().value).toBe('');
   expect(within(list).getAllByRole('option').map(o=>o.textContent)).toEqual(['Insert wording…',...wordings]);
   fireEvent.change(list,{target:{value:wordings[1]}});
   expect(textBox().value).toBe(wordings[1]);
   expect(textBox('Step 10(b) Comment').value).toBe('');
-  fireEvent.click(screen.getByText('Confirm result'));
   expect(screen.getByText(/80N max,Keep 6 second/)).toBeTruthy();
   expect(screen.queryByLabelText('Actual observation')).toBeNull();
   expect(screen.getByText('Separate observation')).toBeTruthy();
@@ -398,7 +399,7 @@ it('reuses the displayed leader and factual result without a second entry',async
   await screen.findByRole('textbox',{name:'Step 10(b) Result'});
   enter('No damage');
   await screen.findByText('Draft saved');
-  fireEvent.click(screen.getByText('Confirm result'));
+  fireEvent.click(screen.getByText('Review step'));
   expect(screen.queryByText('Use Result')).toBeNull();
   expect(screen.queryByLabelText('Engineer')).toBeNull();
   expect(screen.queryByLabelText('Actual observation')).toBeNull();
@@ -417,7 +418,7 @@ it.each(['Lab   User','TBD','[Unknown]','1234','Not available','Awaiting confirm
   await screen.findByRole('textbox',{name:'Step 10(b) Result'});
   enter('No damage');
   await screen.findByText('Draft saved');
-  fireEvent.click(screen.getByText('Confirm result'));
+  fireEvent.click(screen.getByText('Review step'));
   fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
   expect(screen.getByText('Set Project Leader')).toBeTruthy();
   expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',true);
@@ -428,7 +429,7 @@ it('requires explicit review of a changed local leader before signing',async()=>
   qualitative();
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,decision:null}]});
   const page=render(<ResultsWorksheet {...props}/>);
-  fireEvent.click(await screen.findByText('Confirm result'));
+  fireEvent.click(await screen.findByText('Review step'));
   fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
   profile.profile.display_name='New leader';
   page.rerender(<ResultsWorksheet {...props}/>);
@@ -454,7 +455,7 @@ it('explains conflicting Matrix notes without signing old text or locking a diff
   expect(screen.queryByText('Decision · Pass')).toBeNull();
   expect(await screen.findByText(issue)).toBeTruthy();
   expect(within(input.closest('tr')!).getByText('Check Matrix')).toBeTruthy();
-  fireEvent.click(screen.getByText('Confirm result'));
+  fireEvent.click(screen.getByText('Review step'));
   const choices=()=>Array.from((screen.getByLabelText('Decision') as HTMLSelectElement).options)
     .filter(option=>option.disabled).map(option=>option.value).sort();
   expect(choices()).toEqual(['fail','pass']);
@@ -464,7 +465,7 @@ it('explains conflicting Matrix notes without signing old text or locking a diff
   expect(screen.getByText('Reason for decision')).toBeTruthy();
   fireEvent.focus(textBox('Step 10(a) Result'));
   await waitFor(()=>expect(screen.queryByText(issue)).toBeNull());
-  fireEvent.click(screen.getByText('Confirm result'));
+  fireEvent.click(screen.getByText('Review step'));
   expect(choices()).toEqual([]);
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();

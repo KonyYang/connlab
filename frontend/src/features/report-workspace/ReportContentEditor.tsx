@@ -276,6 +276,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
   },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [saveSlot,setSaveSlot]=useState<HTMLSpanElement|null>(null);
+  const [progressSlot,setProgressSlot]=useState<HTMLDivElement|null>(null);
   const worksheetReview=useRef<{revision:number;token:string;coverage?:string}|null>(null);
   const outdatedConclusion = useRef<number | null>(null);
   const [coverageToken,setCoverageToken]=useState('');
@@ -454,7 +455,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
           disabled:disabled || tableLocked || chapterDirty || !!stale || interruptedSave || !!toolEdited ||
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
-        coverageToken={coverageToken} reportSave={{slot:saveSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
+        coverageToken={coverageToken} reportSave={{slot:saveSlot,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
           blocked:photos.dirty?'Save photos first':dirty || held?'Save other edits first':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />
@@ -639,6 +640,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
         </section>
       </ReportLayout>}
     <footer className="report-save-bar" hidden={customer}>
+      <div ref={setProgressSlot} className="c6-progress-slot"/>
       {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={emphasizeRelease && !hasCustomerCopy}
         disabled={releaseBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,

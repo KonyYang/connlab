@@ -31,7 +31,7 @@ export type WorksheetText = {
 export type WorksheetIdentity = {group_id: string; row_id: string; step_token: string};
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
-  version: number; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
+  version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
   revocation?: {confirmed_by: string; confirmed_at: string; version: number};
   word_state?: 'ready' | 'written' | 'outdated' | 'conflict'; word_reason?: string;
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;

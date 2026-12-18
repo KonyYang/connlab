@@ -46,6 +46,19 @@ beforeEach(()=>{
 });
 afterEach(cleanup);
 
+it('does not prepare over an empty independent observation in a different group',async()=>{
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...docs,rows:[
+    {...draft,group_id:'Ab',result:'',comment:'',observation:'',observation_mode:'separate'},
+  ]});
+  open();
+  await screen.findByText('Fill normal results');
+  click('Fill normal results');
+  click('All groups');
+  click('Fill 3 drafts');
+  await waitFor(()=>expect(api).toHaveBeenCalledTimes(1));
+  expect(api.mock.calls[0][1].rows.some(r=>r.group_id==='Ab' && r.step_token==='1')).toBe(false);
+});
+
 it('fills the chosen scope once, locks while sending and signs the exact untouched suggestions once',async()=>{
   let finish!:()=>void;
   api.mockImplementationOnce((_,request)=>new Promise(resolve=>{finish=()=>resolve(response(request));}));

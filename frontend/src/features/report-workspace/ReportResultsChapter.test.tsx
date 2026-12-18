@@ -117,7 +117,7 @@ it('saves one group under its table, protects pending photos and signatures, and
   const files=['left.png','right.png'].map(name=>new File(['img'],name));
   fireEvent.change(local,{target:{files}});
   edit('Figures 3&4:','Current setup');
-  expect(button('A')).toHaveProperty('disabled',true);
+  expect(screen.getByLabelText('Current group')).toHaveProperty('disabled',true);
   expect(button('5. Test methods')).toHaveProperty('disabled',true);
   expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
   expect(unload()).toBe(false);
@@ -157,7 +157,7 @@ it.each([true,false])('restores only the reviewed group and requires missing loc
   await screen.findByText(/Choose setup.png again/);
   expect(button('Save photos')).toHaveProperty('disabled',true);
   expect(screen.getByLabelText('Figure 3:')).toHaveProperty('value','Manual setup caption');
-  expect(button('B').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByLabelText('Current group')).toHaveProperty('value','b');
   expect(unload()).toBe(false);
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(saveGroupPhotos).not.toHaveBeenCalled();
@@ -185,7 +185,7 @@ it('keeps imported Word captions read-only, allows new groups and explains unmap
   expect(await screen.findByLabelText('Figure 3:')).toHaveProperty('readOnly',true);
   expect(screen.queryByLabelText('Caption template for photo group 1')).toBeNull();
   expect(button('Add group')).toBeTruthy();
-  fireEvent.click(button('A'));
+  fireEvent.change(screen.getByLabelText('Current group'),{target:{value:'a'}});
   await screen.findByText('Check unmatched images in Word.');
   expect(screen.queryByLabelText('Local result photos')).toBeNull();
   expect(saveGroupPhotos).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ it.each(['immediate','delayed'])('refreshes conclusions on the same Word revisio
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   fireEvent.change(await result(),{target:{value:'No damage'}});
   edit('Step 3(a) Comment','Pass');
-  fireEvent.click(button('Confirm result'));
+  fireEvent.click(button('Review step'));
   edit('Decision','pass');
   fireEvent.click(button('Confirm observation'));
   await screen.findByText('Decision · Pass');
@@ -264,9 +264,11 @@ it('recovers the same confirmed step in the full editor and after reopening with
   vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
   const full=render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   expect(await result()).toHaveProperty('value','Surface intact');
+  fireEvent.click(button('Step 3(a) · Not written'));
   expect(screen.getByText('v1')).toBeTruthy();
+  fireEvent.click(button('Close comparison'));
   expect(screen.getAllByRole('table',{name:'Test results for B'})).toHaveLength(1);
-  fireEvent.click(button('Confirm result'));
+  fireEvent.click(button('Review step'));
   expect(screen.queryByText('Use Result')).toBeNull();
   edit('Decision','pass');
   expect(screen.queryByLabelText('Engineer')).toBeNull();
@@ -287,6 +289,7 @@ it('recovers the same confirmed step in the full editor and after reopening with
   expect(restored).toHaveProperty('value','Surface intact');
   expect(screen.getByRole('table',{name:'Test results for B'})).toBeTruthy();
   expect(screen.getByText('Decision · Pass')).toBeTruthy();
+  fireEvent.click(button('Step 3(a) · Not written'));
   expect(screen.getByText('v2')).toBeTruthy();
   expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
   expect(worksheet.confirmWorksheetResult).toHaveBeenCalledOnce();
@@ -378,7 +381,7 @@ it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confi
     fireEvent.click(button('Retry save'));
     await screen.findByText('Draft saved');
     expect(worksheet.getWorksheetWord).toHaveBeenCalledOnce();
-    fireEvent.click(button('Confirm result'));
+    fireEvent.click(button('Review step'));
     expect(screen.queryByText('Use Result')).toBeNull();
     edit('Decision','fail');
     expect(screen.queryByLabelText('Engineer')).toBeNull();
@@ -454,7 +457,7 @@ it('uses the new worksheet ticket when creating the first Word immediately after
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   fireEvent.change(await result(),{target:{value:'No damage'}});
   fireEvent.change(screen.getByRole('textbox',{name:'Step 3(a) Comment'}),{target:{value:'Pass'}});
-  fireEvent.click(button('Confirm result'));
+  fireEvent.click(button('Review step'));
   edit('Decision','pass');
   fireEvent.click(button('Confirm observation'));
   await screen.findByText('Decision · Pass');
@@ -564,7 +567,7 @@ it('limits workbook tools to applicable groups while keeping legacy access',asyn
   await result();
   const force=screen.getByText('Mating and unmating force workbook');
   expect(force.closest('[hidden]')).toBeTruthy();
-  fireEvent.click(button('A'));
+  fireEvent.change(screen.getByLabelText('Current group'),{target:{value:'a'}});
   await screen.findByText('Import data');
   expect(force.closest('[hidden]')).toBeNull();
   expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeTruthy();
