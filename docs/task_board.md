@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
-    "tier": "micro",
-    "subject": "650156d2627a5945323fee352e9ea4e3727e530e",
-    "summary": "Link the LTR comparison header to Basic Information",
+    "task_id": "TASK_LTR_PREVIEW_SPEED",
+    "tier": "standard",
+    "subject": "4c5f1e353b743e21375f8cf0f4a521502b3df5a7",
+    "summary": "Speed up the read-only Workspace LTR preview",
     "disposition": "completed",
-    "decision_ref": "User explicitly accepted and requested completed closure.",
-    "closed_at": "2026-12-18T14:29:05.460899Z"
+    "decision_ref": "User confirmed: close LTR preview performance task",
+    "closed_at": "2026-12-18T14:50:22.528214Z"
   },
   "retained_history": [
     {
@@ -1641,92 +1641,18 @@
       "disposition": "completed",
       "decision_ref": "User approved local closure of 3D-R4-B1 after independent acceptance, no publication or successor",
       "closed_at": "2026-12-18T14:19:53.501538Z"
+    },
+    {
+      "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
+      "tier": "micro",
+      "subject": "650156d2627a5945323fee352e9ea4e3727e530e",
+      "summary": "Link the LTR comparison header to Basic Information",
+      "disposition": "completed",
+      "decision_ref": "User explicitly accepted and requested completed closure.",
+      "closed_at": "2026-12-18T14:29:05.460899Z"
     }
   ],
-  "tasks": {
-    "TASK_LTR_PREVIEW_SPEED": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\ltr-preview-speed",
-      "branch": "codex/ltr-preview-speed",
-      "resources": [],
-      "integrated_head": "cd833cb16c1cc26971655c6f536a6e029ff4d997",
-      "task": {
-        "task_id": "TASK_LTR_PREVIEW_SPEED",
-        "summary": "Speed up the read-only Workspace LTR preview",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Read saved XLSX values for the Workspace LTR preview without starting Excel where possible. Preserve COM fallbacks and existing transactions.",
-        "scope_paths": [
-          "backend/application/ltr_workbook_basic_information_sync_service.py",
-          "backend/infrastructure/office/ltr_workbook_transaction_gateway.py",
-          "backend/infrastructure/office/saved_ltr_xlsx_preview.py",
-          "tests/unit/test_ltr_workbook_basic_information_sync_service.py",
-          "tests/unit/test_ltr_workbook_transaction_gateway.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "a83ae1b3ecf3e9f672aac14cf172ff16e6ddac36",
-        "started_at": "2026-12-18T14:36:31.483636Z",
-        "updated_at": "2026-12-18T14:44:51.171275Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_LTR_PREVIEW_SPEED",
-          "subject": "4c5f1e353b743e21375f8cf0f4a521502b3df5a7",
-          "summary": "Read the saved XLSX annual sheet for the Workspace LTR comparison. Keep Excel fallbacks and write operations.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/ltr_workbook_basic_information_sync_service.py",
-            "backend/infrastructure/office/ltr_workbook_transaction_gateway.py",
-            "backend/infrastructure/office/saved_ltr_xlsx_preview.py",
-            "tests/unit/test_ltr_workbook_basic_information_sync_service.py",
-            "tests/unit/test_ltr_workbook_transaction_gateway.py"
-          ],
-          "validation": [
-            {
-              "name": "Preview startup regression reproduced before and passed after; targeted suite 31 passed",
-              "status": "passed"
-            },
-            {
-              "name": "LTR and Project Information regression suite 180 passed",
-              "status": "passed"
-            },
-            {
-              "name": "Isolated development workbook verified against 17 Excel COM cells; fast median 225 ms; file hashes unchanged",
-              "status": "passed"
-            },
-            {
-              "name": "Git staged diff check",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Reproduced Excel startup on the read-only preview path and implemented saved XLSX preview with fallback."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused review of caller scope, source freshness, Excel fallback, and isolated validation."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Ran 180 affected regressions and compared the real isolated workbook result against Excel COM."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4c5f1e353b743e21375f8cf0f4a521502b3df5a7",
-            "primary_before": "1593c39f6a1a413f5adc0c371e9fb1cf94759490",
-            "integrated_head": "cd833cb16c1cc26971655c6f536a6e029ff4d997",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
