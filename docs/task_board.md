@@ -1782,11 +1782,11 @@
     },
     "TASK_LTR_PROJECT_INFO_TOOLTIP": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\ltr-project-info-tooltip",
       "branch": "codex/ltr-project-info-tooltip",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "59c572be7b95085aca54de92a758ff2da698f090",
       "task": {
         "task_id": "TASK_LTR_PROJECT_INFO_TOOLTIP",
         "summary": "Match the LTR Project Info tooltip to the page title",
@@ -1800,9 +1800,44 @@
         "risk_reasons": [],
         "activation_head": "566daed68d8cf6980dfaa5e20d6fd475e1667008",
         "started_at": "2026-12-18T23:22:56.868640Z",
-        "updated_at": "2026-12-18T23:22:56.868640Z",
+        "updated_at": "2026-12-18T23:23:41.061440Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_LTR_PROJECT_INFO_TOOLTIP",
+          "subject": "476f8cc03e286707663d2465bbe1b409a2a8bbd9",
+          "summary": "Use Project Information in the LTR preview header button tooltip.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx"
+          ],
+          "validation": [
+            {
+              "name": "ProjectBasicInformationSummaryCard Vitest suite, 10 passed",
+              "status": "passed"
+            },
+            {
+              "name": "Exact diff self-review and whitespace checks",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Updated the tooltip literal and verified it in the existing navigation and no-commit regression."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "476f8cc03e286707663d2465bbe1b409a2a8bbd9",
+            "primary_before": "e8338251d7da2515e4c545e09edb8871c2e0444c",
+            "integrated_head": "59c572be7b95085aca54de92a758ff2da698f090",
+            "recovered": false
+          }
+        }
       }
     }
   }
