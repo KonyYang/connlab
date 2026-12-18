@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
+    "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
     "tier": "high_risk",
-    "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
-    "summary": "3D-R3-B 项目事实、Purpose、Conclusions 及跨章节一致性",
+    "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
+    "summary": "3D-R2-B 删除轻量报告页面，统一完整 Report 入口及编辑流程",
     "disposition": "completed",
-    "decision_ref": "User accepted 3D-R3-B and approved local close and R2-B only",
-    "closed_at": "2026-12-18T00:41:02.699817Z"
+    "decision_ref": "用户正式批准 R2-B 本地关闭，侧边窗口独立验收通过，接受当前性能，目标行可见时间留待后续专项优化。不推送，不接续新任务。",
+    "closed_at": "2026-12-18T02:23:00.288724Z"
   },
   "retained_history": [
     {
@@ -1560,151 +1560,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the Fee yuan icon and requested closure and remote synchronization on 2026-12-18",
       "closed_at": "2026-12-17T23:37:43.014510Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR3B_REPORT_FACTS_AND_CONCLUSION_CONSISTENCY",
+      "tier": "high_risk",
+      "subject": "5608dac91f3bf88dcbd01dbba206d34002d8f642",
+      "summary": "3D-R3-B 项目事实、Purpose、Conclusions 及跨章节一致性",
+      "disposition": "completed",
+      "decision_ref": "User accepted 3D-R3-B and approved local close and R2-B only",
+      "closed_at": "2026-12-18T00:41:02.699817Z"
     }
   ],
-  "tasks": {
-    "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\worktrees\\ui3dr2b-261218\\connlab",
-      "branch": "codex/ui3dr2b-261218",
-      "resources": [],
-      "integrated_head": "5bd1ff8768dc31d3d9ca9069883dc7d9f89f7e7e",
-      "task": {
-        "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
-        "summary": "3D-R2-B 删除轻量报告页面，统一完整 Report 入口及编辑流程",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Remove the alternate worksheet shell. Route Workspace, Chapter 6 and historical links through the existing full Report lifecycle and UI. Preserve precise targets, drafts, Word protection, evidence, delivery and return behavior. Measure and improve shared loading; update superseded planning and tests. No redesign or other stages.",
-        "scope_paths": [
-          "frontend/src/App.tsx",
-          "frontend/src/App.test.tsx",
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/project-workbench",
-          "frontend/src/api",
-          "frontend/src/styles",
-          "backend/api/routes_worksheet_drafts.py",
-          "backend/api/routes_report_authoring.py",
-          "backend/application/report_authoring",
-          "tests/integration",
-          "tests/unit/report_authoring",
-          "docs/operational/ui3c_results_worksheet.md",
-          "frontend/src/pages",
-          "frontend/src/App.navigation.test.tsx",
-          "backend/application/report_workspace_service.py",
-          "backend/api/routes_report_workspace.py",
-          "backend/infrastructure/office/report_authoring",
-          "tests/unit/test_report_workspace_service.py",
-          "docs/operational/ui3a_step_semantics.md",
-          "docs/FRONTEND_GUIDE.md",
-          "docs/PROJECT_CONTEXT.md",
-          "PRODUCT.md"
-        ],
-        "risk_reasons": [
-          "Report entry lifetime, concurrent draft safety, external Word synchronization and professional evidence protection"
-        ],
-        "activation_head": "d2b701c30bbc08375db6a7541e7adc36e7a04df1",
-        "started_at": "2026-12-18T00:41:03.119926Z",
-        "updated_at": "2026-12-18T02:12:26.918521Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User feedback R2-B: optimize first template preparation and daily unified full Report loading, measure 30 visits per route and preserve all safety checks.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR2B_UNIFIED_FULL_REPORT_WORKSPACE",
-          "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
-          "summary": "R2-B performance Revise. Preserve the single full Report UI and lifecycle, reuse first-entry template table prototypes within one checked activation, cache only exact content projections, combine project details with the outline and overlap plan and checked reads. No skipped verification.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_authoring.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/first_report.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/word_headers.py",
-            "backend/infrastructure/office/report_authoring/word_projection.py",
-            "docs/operational/ui3c_results_worksheet.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/useReportPreparation.ts",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "tests/integration/test_report_first_entry.py",
-            "tests/integration/test_results_worksheet.py",
-            "tests/unit/report_authoring/test_r1_word.py"
-          ],
-          "validation": [
-            {
-              "check": "Python",
-              "status": "passed",
-              "result": "53 chapter and conclusion, 102 worksheet and batch, 294 authority, Word and measurement, 51 independent QA tests passed, including mid-generation template drift and exact-package header changes."
-            },
-            {
-              "check": "Frontend",
-              "status": "passed",
-              "result": "1049 passed. TS guard corrected after build diagnostic. Final affected 161 passed and production build passed."
-            },
-            {
-              "check": "Isolated Chrome and DOCX",
-              "status": "passed",
-              "result": "003 A and B identical screenshots, 8 to 9 entries, 1 adoption, 3 written, six Arial 11 pt cells and byte-identical DOCX. No-template draft, suffix, human file, professional tools, 503, leave guard and stale link passed. 001 and 244 all 35 package parts match the baseline."
-            },
-            {
-              "check": "Performance evidence",
-              "status": "passed",
-              "result": "Chrome 159, 5 cases x 2 routes x 30 warm per version. Single sync, no duplicate init. Begin medians 6036 to 702 ms and 7440 to 1136 ms (3 independent cold copies each). Warm safe P95 <=400.7 ms ordinary and <=506 ms large. Visibility goal still missed (ordinary 243.8 to 344.2 ms), disclosed in ConnLab-R2B-Performance.html. Return to source focus P95 <=158.4 ms, input P95 2 ms."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "detail": "Independent r2bp_plan traced first_report preview/apply, full grid reindexing, entry dependencies and source validity. Profiling confirmed repeated Word table construction dominated preparation."
-            },
-            "developer": {
-              "status": "passed",
-              "detail": "Added red regression proofs, isolated frozen template prototypes and exact package/Matrix projections, corrected same-revision refresh ownership and Matrix editor teardown, preserved all safety gates."
-            },
-            "reviewer": {
-              "status": "passed",
-              "detail": "Independent r2bp_review found Matrix-only transitions and same-revision outline reuses. Both fixed and re-reviewed, no outstanding blocking findings. Final build guard explicitly rejects undefined outline."
-            },
-            "qa": {
-              "status": "passed",
-              "detail": "Independent r2bp_qa passed 51 isolated first-entry, adoption, recovery and format checks. Combined Python checks 500. Developer tested React, build, browser, Word, performance and request audit."
-            },
-            "integrator": {
-              "status": "passed",
-              "detail": "Independent r2bp_integrator verified the 25 reserved paths, merge base, clean worktrees, pre-integration board, browser evidence, identical 003 DOCX, and 600 measured warm visits. Local writer integration requested."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e24d3c78f9c6999ae670e531060b65bf00cd8723",
-            "primary_before": "e4d9e6f78492ae5f2b20c4b5053c25cf92e9ec1f",
-            "integrated_head": "5bd1ff8768dc31d3d9ca9069883dc7d9f89f7e7e",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
