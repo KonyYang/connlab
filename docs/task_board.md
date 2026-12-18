@@ -1667,11 +1667,11 @@
     },
     "TASK_LTR_BASIC_INFO_BUTTON": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\worktrees\\ltr-basic-info-button\\connlab",
       "branch": "codex/ltr-basic-info-button",
       "resources": [],
-      "integrated_head": "5d5aa7e69aa81c4243bbd4503747c1ee6c0d5c0d",
+      "integrated_head": "b63217e5156464885ca3324d7e9a805aa52fc2d3",
       "task": {
         "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
         "summary": "Link the LTR comparison header to Basic Information",
@@ -1688,7 +1688,7 @@
         "risk_reasons": [],
         "activation_head": "20a3c2f99e3a3c5c335a1fb031891b953b999018",
         "started_at": "2026-12-18T13:52:46.823891Z",
-        "updated_at": "2026-12-18T14:03:36.690680Z",
+        "updated_at": "2026-12-18T14:04:23.599004Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1698,7 +1698,42 @@
           "summary": "User requested changing the LTR comparison header button label to Project Info.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_LTR_BASIC_INFO_BUTTON",
+          "subject": "2c715792e52652d0933a4523f99ea855a417877f",
+          "summary": "Match the LTR comparison button label to the Workbench Project Info action.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationSummaryCard.tsx"
+          ],
+          "validation": [
+            {
+              "name": "10 LTR preview Vitest cases",
+              "status": "passed"
+            },
+            {
+              "name": "Exact literal-only diff and whitespace review",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the label revision."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2c715792e52652d0933a4523f99ea855a417877f",
+            "primary_before": "4a951f16a4f20f1e6f5e5c3fe955f3235b3f9674",
+            "integrated_head": "b63217e5156464885ca3324d7e9a805aa52fc2d3",
+            "recovered": false
+          }
+        }
       }
     }
   }
