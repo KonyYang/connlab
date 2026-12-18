@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from openpyxl import Workbook
 
 from backend.application.ltr_workbook_basic_information_sync_service import (
     CommitLtrWorkbookBasicInformationSyncCommand,
@@ -18,7 +19,12 @@ from backend.application.project_basic_information_output import (
     ConfirmedBasicInformationSnapshot,
 )
 from backend.domain import LtrRecord, LtrStatus
-from backend.infrastructure.office import LtrWorkbookExistingRow, LtrWorkbookRowPointer
+from backend.infrastructure.office import (
+    LtrWorkbookExistingRow,
+    LtrWorkbookRowPointer,
+    LtrWorkbookTransactionConfig,
+    LtrWorkbookTransactionGateway,
+)
 
 
 def test_preview_builds_row_from_confirmed_basic_information_and_existing_workbook_row() -> None:
@@ -94,7 +100,7 @@ def test_preview_locates_exact_ltr_by_dl_column_then_reads_target_row_only() -> 
     assert session.find_calls == []
 
 
-def test_preview_reuses_cache_after_full_exact_dl_scan_and_validates_cached_cell() -> None:
+def test_preview_rescans_exact_dl_on_every_request() -> None:
     service, session = _service()
 
     first_preview = service.preview(
@@ -106,8 +112,8 @@ def test_preview_reuses_cache_after_full_exact_dl_scan_and_validates_cached_cell
 
     assert first_preview.status == "ready"
     assert second_preview.status == "ready"
-    assert session.read_ltr_number_cells_calls == ["2026"]
-    assert session.read_ltr_number_cell_calls == [("2026", 3)]
+    assert session.read_ltr_number_cells_calls == ["2026", "2026"]
+    assert session.read_ltr_number_cell_calls == []
     assert session.read_registration_row_calls == [("2026", 3), ("2026", 3)]
     assert session.read_annual_sheet_calls == []
 
@@ -471,6 +477,55 @@ def test_preview_uses_read_only_transaction_without_saving() -> None:
     assert session.saved is False
 
 
+def test_preview_reads_latest_saved_xlsx_without_starting_excel(tmp_path: Path) -> None:
+    workbook_path = tmp_path / "LTR.xlsx"
+    workbook = Workbook()
+    annual_sheet = workbook.active
+    annual_sheet.title = "2026"
+    annual_sheet["D2"] = "DL-2026-05-011A"
+    annual_sheet["D9"] = " DL-2026-05-011\u00a0"
+    annual_sheet["P9"] = 1200.25
+    other_year = workbook.create_sheet("2025")
+    other_year["D9"] = "DL-2026-05-011"
+    workbook.save(workbook_path)
+    saved_bytes = workbook_path.read_bytes()
+
+    class NoExcel:
+        def open_excel_workbook(self, *args, **kwargs):
+            pytest.fail("A plain XLSX comparison should not start Excel.")
+
+    service = LtrWorkbookBasicInformationSyncService(
+        ltr_store=_LtrStore(),
+        basic_information_reader=_BasicInformationReader(_basic_information()),
+        transaction_gateway=LtrWorkbookTransactionGateway(
+            NoExcel(), LtrWorkbookTransactionConfig(path=workbook_path)
+        ),
+    )
+    command = PreviewLtrWorkbookBasicInformationSyncCommand(project_id="P1")
+
+    preview = service.preview(command)
+
+    assert preview.status == "ready"
+    assert (preview.target_sheet, preview.target_row) == ("2026", 9)
+    assert {item.field_name: item.current_value for item in preview.comparison_values}[
+        "test_fee"
+    ] == 1200.25
+    assert workbook_path.read_bytes() == saved_bytes
+
+    annual_sheet["P9"] = 1500
+    workbook.save(workbook_path)
+    refreshed = service.preview(command)
+    assert {item.field_name: item.current_value for item in refreshed.comparison_values}[
+        "test_fee"
+    ] == 1500
+
+    annual_sheet["D12"] = "DL-2026-05-011"
+    workbook.save(workbook_path)
+    blocked = service.preview(command)
+    assert blocked.status == "blocked"
+    assert "Duplicate exact LTR rows" in blocked.blockers[0]
+
+
 def _service(
     *,
     basic_information: ConfirmedBasicInformationSnapshot | None | object = "__default__",
@@ -577,6 +632,10 @@ class _FakeTransactionGateway:
     def open_read_only_transaction(self):
         self.read_only_open_count += 1
         return _FakeTransaction(self.session, save_on_exit=False)
+
+    def run_basic_information_preview(self, sheet_name, operation):
+        with self.open_read_only_transaction() as context:
+            return operation(context)
 
     def run_short_transaction(self, operation):
         context = _context(self.session)

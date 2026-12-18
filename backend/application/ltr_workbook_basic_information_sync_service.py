@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from numbers import Number
 from pathlib import Path
 import re
-from typing import Protocol
+from typing import Callable, Protocol, TypeVar
 
 from backend.application.ltr_workbook_write_preview_service import (
     LtrWorkbookWriteColumnPreview,
@@ -43,6 +43,9 @@ class LtrRecordStore(Protocol):
         """Return local LTR records for one project."""
 
 
+_PreviewResult = TypeVar("_PreviewResult")
+
+
 class LtrWorkbookTransactionGatewayPort(Protocol):
     """Workbook transaction behavior required by Basic Information sync."""
 
@@ -51,6 +54,11 @@ class LtrWorkbookTransactionGatewayPort(Protocol):
 
     def open_read_only_transaction(self):
         """Open a read-only transaction context for preview."""
+
+    def run_basic_information_preview(
+        self, sheet_name: str, operation: Callable[..., _PreviewResult]
+    ) -> _PreviewResult:
+        """Read one annual sheet for the Workspace preview."""
 
     def run_short_transaction(self, operation):
         """Run one locked write transaction and save after operation success."""
@@ -201,13 +209,16 @@ class LtrWorkbookBasicInformationSyncService:
         ltr = self._latest_registered_ltr(command.project_id)
         try:
             basic = self._preview_basic_information(command.project_id)
-            with self._transaction.open_read_only_transaction() as context:
-                return self._build_preview(
+            return self._transaction.run_basic_information_preview(
+                _target_sheet_name(ltr.ltr_number),
+                lambda context: self._build_preview(
                     project_id=command.project_id,
                     ltr=ltr,
                     basic_information=basic,
                     context=context,
-                )
+                    use_location_cache=False,
+                ),
+            )
         except LtrWorkbookBasicInformationSyncError as exc:
             return _blocked_preview(
                 project_id=command.project_id,
@@ -320,10 +331,12 @@ class LtrWorkbookBasicInformationSyncService:
         ltr: LtrRecord,
         basic_information: BasicInformationPreviewSnapshot,
         context,
+        use_location_cache: bool = True,
     ) -> LtrWorkbookBasicInformationSyncPreview:
         target_sheet, target_row = self._locate_exact_ltr_row(
             ltr=ltr,
             context=context,
+            use_location_cache=use_location_cache,
         )
         current_row = _read_registration_row(
             context.session,
@@ -354,14 +367,15 @@ class LtrWorkbookBasicInformationSyncService:
             ),
         )
 
-    def _locate_exact_ltr_row(self, *, ltr: LtrRecord, context) -> tuple[str, int]:
+    def _locate_exact_ltr_row(
+        self, *, ltr: LtrRecord, context, use_location_cache: bool = True
+    ) -> tuple[str, int]:
         sheet_name = _target_sheet_name(ltr.ltr_number)
-        workbook_path = Path(context.workbook_path)
-        signature = _workbook_signature(workbook_path)
         target = _ltr_lookup_token(ltr.ltr_number)
-        cache_key = (signature.path, sheet_name, target)
-        cached = self._exact_ltr_row_cache.get(cache_key)
-        if cached is not None and cached.signature == signature:
+        signature = _workbook_signature(Path(context.workbook_path)) if use_location_cache else None
+        cache_key = (signature.path, sheet_name, target) if signature is not None else None
+        cached = self._exact_ltr_row_cache.get(cache_key) if cache_key is not None else None
+        if cache_key is not None and cached is not None and cached.signature == signature:
             cached_cell = _read_ltr_number_cell(
                 context.session,
                 sheet_name=sheet_name,
@@ -379,23 +393,24 @@ class LtrWorkbookBasicInformationSyncService:
             )
             if _ltr_lookup_token(value) == target
         ]
-        if len(matches) > 1:
+        if cache_key is not None:
             self._exact_ltr_row_cache.pop(cache_key, None)
+        if len(matches) > 1:
             raise LtrWorkbookBasicInformationSyncError(
                 f"Duplicate exact LTR rows found in workbook: {ltr.ltr_number}"
             )
         if not matches:
-            self._exact_ltr_row_cache.pop(cache_key, None)
             raise LtrWorkbookBasicInformationSyncError(
                 f"Registered LTR row not found in workbook: {ltr.ltr_number}"
             )
         row_number = matches[0]
-        self._exact_ltr_row_cache[cache_key] = _CachedExactLtrRow(
-            signature=signature,
-            sheet_name=sheet_name,
-            row_number=row_number,
-            ltr_number=target,
-        )
+        if cache_key is not None and signature is not None:
+            self._exact_ltr_row_cache[cache_key] = _CachedExactLtrRow(
+                signature=signature,
+                sheet_name=sheet_name,
+                row_number=row_number,
+                ltr_number=target,
+            )
         return sheet_name, row_number
 
     def _latest_registered_ltr(self, project_id: str) -> LtrRecord:
