@@ -1675,6 +1675,45 @@
           }
         }
       }
+    },
+    "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b1",
+      "branch": "codex/r4b1-contract",
+      "resources": [
+        "report-authoring-b1"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR4B1_REPORT_STATE_AND_WRITE_CONTRACT",
+        "summary": "3D-R4-B1 统一报告状态、写入范围与预览契约",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Rev2.1 B1 shared report facts and operations, reviewed all-ready worksheet publication and preview, photo dependencies, manual Word safeguards, release lock and invalidation with focused tests and handoff. No reader or UI redesign.",
+        "scope_paths": [
+          "backend/application/report_authoring",
+          "backend/api",
+          "backend/domain/report_authoring.py",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/App.tsx",
+          "frontend/src/pages",
+          "tests/integration",
+          "tests/unit/report_authoring",
+          "docs/operational"
+        ],
+        "risk_reasons": [
+          "Word publication, signed results and release protection"
+        ],
+        "activation_head": "a9c07e2f9f974f542bdd17eeca044697c1754737",
+        "started_at": "2026-12-18T13:33:21.088764Z",
+        "updated_at": "2026-12-18T13:33:21.088764Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
