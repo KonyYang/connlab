@@ -1688,7 +1688,39 @@
       "closed_at": "2026-12-18T23:27:22.617840Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORKSPACE_SCROLL_LAYOUT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\workspace-scroll-layout",
+      "branch": "codex/workspace-scroll-layout",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
+        "summary": "Keep workspace completion and pagination bars visible with one main vertical scroll",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Projects list, project Fee Evaluation, active Workspace Matrix, Matrix Editor in Project and Tools, and the existing folder recovery entry. Layout and navigation only.",
+        "scope_paths": [
+          "frontend/src/styles.css",
+          "frontend/src/project-dashboard.css",
+          "frontend/src/pages/ProjectListPage.tsx",
+          "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.tsx",
+          "frontend/src/workbench.css",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
+          "frontend/src/features/matrix-editor/matrixEditor.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "cc871a39e6006b49f364a720d5d14210cabbf230",
+        "started_at": "2026-12-19T00:26:05.465603Z",
+        "updated_at": "2026-12-19T00:26:05.465603Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
