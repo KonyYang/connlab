@@ -254,6 +254,7 @@
   clip-path: inset(50%);
 }
 .c6-label.cl-bar { flex-wrap: wrap; gap: 4px 9px; }
+.c6-label.cl-bar:has(.c6-switch) { column-gap: 6px; }
 .c6-label > span, .c6-switch, .c6-exceptions, .c6-sign > div, .c6-confirm, .c6-row-check,
 .c6-summary, .c6-withdraw, .c6-document { display: flex; align-items: center; gap: 5px; }
 .c6-switch { gap: 3px; max-width: 100%; }
@@ -288,8 +289,8 @@
 .c6-group-picker select:disabled + span { color: var(--cl-muted); background: var(--cl-tint); }
 .c6-switch ~ span { max-width: 100%; overflow-wrap: anywhere; }
 .c6-group-actions.cl-bar { display: contents; }
-.c6-switch ~ .c6-group-actions { display: flex; gap: inherit; max-width: 100%; }
-.c6-switch ~ .c6-group-actions > button { flex: none; }
+.c6-switch ~ .c6-group-actions { display: flex; gap: 4px; max-width: 100%; }
+.c6-switch ~ .c6-group-actions > button.cl-action { flex: none; padding-inline: var(--cl-gap); }
 .c6-label svg, .c6-exceptions > svg { width: 15px; height: 15px; flex: none; }
 .c6-space { flex: 1; }
 .c6-exceptions, .c6-withdraw, .c6-source, .c6-summary {
