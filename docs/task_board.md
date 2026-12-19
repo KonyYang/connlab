@@ -1750,11 +1750,11 @@
     },
     "TASK_PROJECTS_PINNED_COLUMNS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\projects-pinned-columns",
       "branch": "codex/projects-pinned-columns",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "27796b93453739f1d6d9370f8bcd6981f2cae0a0",
       "task": {
         "task_id": "TASK_PROJECTS_PINNED_COLUMNS",
         "summary": "Pin Project ID and Action in the Projects list",
@@ -1767,9 +1767,43 @@
         "risk_reasons": [],
         "activation_head": "2e303c796b32ebd324fb0448767a83710c88bc94",
         "started_at": "2026-12-19T23:25:30.997799Z",
-        "updated_at": "2026-12-19T23:25:30.997799Z",
+        "updated_at": "2026-12-19T23:29:34.575270Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_PROJECTS_PINNED_COLUMNS",
+          "subject": "4ef6217fe795bc41fb050cb060698cd99bdbef27",
+          "summary": "Pin both edge columns on the Projects table and make the intervening columns scrollable.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/project-dashboard.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "ProjectListPage 21 tests, production build, and git diff --check."
+            },
+            {
+              "status": "passed",
+              "summary": "Edge on isolated data at 830, 600 and 1280 CSS pixels. Verified initial and scrolled pins, fixed header, pagination, keyboard sort focus, compact cards and working project action."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the confined stylesheet change and its browser behavior."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4ef6217fe795bc41fb050cb060698cd99bdbef27",
+            "primary_before": "9b53aaa0d7ad4189221712f0b59da57b41f52b7f",
+            "integrated_head": "27796b93453739f1d6d9370f8bcd6981f2cae0a0",
+            "recovered": false
+          }
+        }
       }
     }
   }
