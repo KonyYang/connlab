@@ -76,6 +76,8 @@ export function ProjectWorkbenchLayout({
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [showBasicFolderReview, setShowBasicFolderReview] = useState(false);
   const [resolutionProject, setResolutionProject] = useState<string | null>(null);
+  const [folderStatusProject, setFolderStatusProject] = useState<string | null>(null);
+  const [folderRechecked, setFolderRechecked] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
   const [recoveryPreviewCheckedProject, setRecoveryPreviewCheckedProject] = useState<string | null>(null);
   const [folderDialog, setFolderDialog] = useState<{projectId: string; operation: PublicFolderWorkflowOperationType} | null>(null);
@@ -262,7 +264,10 @@ export function ProjectWorkbenchLayout({
   const registeredPath = basicPreview?.project_id === project.project_id && !legacyRecovery &&
     (basicPreview.resolution_required || basicPreview.resolution_operation_id)
     ? basicPreview.registered_folder_path : null;
-  const displayedOfficialWorkspaceError = basicWorkspace?.error
+  useEffect(() => {
+    if (!registeredPath) setFolderStatusProject(null);
+  }, [registeredPath]);
+  const displayedOfficialWorkspaceError = (registeredPath ? null : basicWorkspace?.error)
     ?? (!registeredPath && !lifecycleReadonlyView.readonly &&
         (basicPreview?.status === "blocked" || basicPreview?.status === "recovery_required")
       ? basicPreview.blockers.join("\n") : null)
@@ -503,7 +508,8 @@ export function ProjectWorkbenchLayout({
   }
 
   async function recheckProjectFolder() {
-    await Promise.all([basicWorkspace?.refresh(), runtimeModel.onRefreshPublicFolderWorkflowContext()]);
+    await basicWorkspace?.refresh();
+    await runtimeModel.onRefreshPublicFolderWorkflowContext();
   }
 
   function finishFolderResolution() {
@@ -517,6 +523,7 @@ export function ProjectWorkbenchLayout({
   useEffect(() => {
     setShowBasicFolderReview(false);
     setResolutionProject(null);
+    setFolderStatusProject(null);
     setShowRegistration(false);
   }, [project.project_id]);
 
@@ -534,7 +541,15 @@ export function ProjectWorkbenchLayout({
 
   const folderTask = projectFolderTasks.find(task => task.key === "project_folder");
   const canOpenFolder = folderTask?.actionTarget === "project_folder_open" && !registeredPath;
-  const folderButton = (
+  const folderButton = registeredPath ? (
+    <ActionButton icon="folder" size="compact" className="wb-folder-unavailable"
+      title="Check or resolve the registered project folder" aria-haspopup="dialog" onClick={() => {
+        setFolderRechecked(false);
+        setFolderStatusProject(project.project_id);
+      }}>
+      Folder unavailable
+    </ActionButton>
+  ) : (
     <ProjectFolderButton
       title={canOpenFolder ? `Open project folder\n${folderTask.context}` : "Project folder is not available yet."}
       disabled={!canOpenFolder}
@@ -542,8 +557,11 @@ export function ProjectWorkbenchLayout({
     />
   );
   const titleSlot = topBarActionsRoot?.parentElement?.querySelector(".top-bar-title-slot");
-  const showFolderSetup = !projectFolderHeaderAction.hidePrimary || projectFolderHeaderAction.preparing
-    || projectFolderHeaderAction.resolution || projectFolderHeaderAction.materialArchive || projectFolderHeaderAction.feedback;
+  const showFolderSetup = (!registeredPath && (!projectFolderHeaderAction.hidePrimary || projectFolderHeaderAction.preparing))
+    || projectFolderHeaderAction.materialArchive || projectFolderHeaderAction.feedback;
+  const workbenchFolderAction = registeredPath
+    ? {...projectFolderHeaderAction, hidePrimary: true, resolution: undefined}
+    : projectFolderHeaderAction;
   const folderDialogOperation = folderDialog?.projectId === project.project_id
     ? folderDialog.operation : null;
   const runtimeConsoleTopbar = (
@@ -661,6 +679,31 @@ export function ProjectWorkbenchLayout({
           <button className="primary-action ui-primary-action" type="button" disabled={basicWorkspace.busy} onClick={() => { setShowBasicFolderReview(false); void basicWorkspace.create(true); }}>Use this folder</button>
         </div>
       </ProjectManagementDialog> : null}
+      {registeredPath && folderStatusProject === project.project_id && (
+        <ProjectManagementDialog title="Project folder unavailable" onCancel={() => setFolderStatusProject(null)}>
+          <p>Reconnect the drive, or resolve the registered folder location.</p>
+          <div className="project-management-record">
+            <strong>Registered folder</strong>
+            <span className="project-basic-folder-path">{registeredPath}</span>
+          </div>
+          {folderRechecked && (
+            basicWorkspace?.loading ? <p role="status">Checking project folder…</p>
+              : basicWorkspace?.error ? <p role="alert">{basicWorkspace.error}</p>
+              : <p role="status">The registered folder is still unavailable.</p>
+          )}
+          <div className="project-management-dialog-actions">
+            <ActionButton disabled={projectFolderHeaderAction.resolution?.recheckDisabled} onClick={() => {
+              setFolderRechecked(true);
+              void recheckProjectFolder();
+            }}>Recheck</ActionButton>
+            <ActionButton variant="primary" disabled={projectFolderHeaderAction.disabled} onClick={() => {
+              setFolderStatusProject(null);
+              projectFolderHeaderAction.onClick();
+            }}>{projectFolderHeaderAction.label}</ActionButton>
+            <ActionButton onClick={() => setFolderStatusProject(null)}>Close</ActionButton>
+          </div>
+        </ProjectManagementDialog>
+      )}
       {resolutionProject === project.project_id && registeredPath && !lifecycleReadonlyView.readonly && !folderWriteBusy ?
         <ProjectFolderResolutionDialog key={project.project_id + registeredPath} projectId={project.project_id} registeredPath={registeredPath}
           pendingOperation={basicPreview?.resolution_operation_id ?? null} onCancel={() => setResolutionProject(null)}
@@ -702,7 +745,7 @@ export function ProjectWorkbenchLayout({
           <div className="wb-management">
             <ProjectFolderActionsSurface compact label="Project folder setup"
               tasks={projectFolderTasks.filter(task => task.key === "project_folder")}
-              headerAction={projectFolderHeaderAction} onTaskAction={handleProjectFolderTaskAction} />
+              headerAction={workbenchFolderAction} onTaskAction={handleProjectFolderTaskAction} />
           </div>
         )}
       </section>

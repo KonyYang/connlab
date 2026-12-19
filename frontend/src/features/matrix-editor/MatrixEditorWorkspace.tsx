@@ -209,6 +209,30 @@ function MatrixEditorSession({
   const [scheduleMessage, setScheduleMessage] = useState("");
   const [showSelectedGroupsOnly, setShowSelectedGroupsOnly] = useState(false);
   const editorSurfaceRef = useRef<HTMLElement>(null);
+  const editorScrollRef = useRef<HTMLDivElement>(null);
+  const gridScrollRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const scroll = editorScrollRef.current;
+    const grid = gridScrollRef.current;
+    if (!scroll || !grid) return;
+    // The table also scrolls horizontally. Keep its header aligned to the
+    // vertical editor viewport without creating a second vertical scrollbar.
+    const positionHeader = () => {
+      const offset = scroll.getBoundingClientRect().top - grid.getBoundingClientRect().top;
+      grid.style.setProperty("--matrix-header-offset", Math.max(0, offset) + "px");
+    };
+    positionHeader();
+    scroll.addEventListener("scroll", positionHeader, {passive: true});
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(positionHeader);
+    observer?.observe(scroll);
+    observer?.observe(grid);
+    if (editorSurfaceRef.current) observer?.observe(editorSurfaceRef.current);
+    return () => {
+      scroll.removeEventListener("scroll", positionHeader);
+      observer?.disconnect();
+    };
+  });
   const [errorFocusLabel, setErrorFocusLabel] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (!errorFocusLabel) return;
@@ -1674,6 +1698,7 @@ function MatrixEditorSession({
           if (!standalone || await draftPersistence.retainPlanning()) onBackToWorkbench();
         }} />
       {topBarActionsRoot ? createPortal(matrixCommandbar, topBarActionsRoot) : matrixCommandbar}
+      <div className="matrix-editor-scroll" role="region" aria-label="Matrix editor content" tabIndex={0} ref={editorScrollRef}>
 
       {isLifecycleReadonly ? (
         <div className="matrix-editor-state-banner" role="status">
@@ -1979,7 +2004,7 @@ function MatrixEditorSession({
                 </span>
               ) : null}
             </div>
-          <div className="matrix-editor-main-table-wrap">
+          <div className="matrix-editor-main-table-wrap" ref={gridScrollRef}>
             <table
               className="matrix-editor-main-table"
               style={{ "--mx-group-count": visibleGroupColumns.length } as CSSProperties}
@@ -2288,6 +2313,7 @@ function MatrixEditorSession({
           }}
         />
       </section>
+      </div>
       <footer
         aria-label="Matrix editor completion actions"
         className="matrix-editor-completion-dock"

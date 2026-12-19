@@ -197,6 +197,38 @@ button {
   overflow-y: auto;
 }
 
+/* Fill the work area for pages with local content scrolling. */
+@media (min-height: 440px) {
+  .app-workspace:has(> .app-main-scroll-region > .main-work-area :is(
+    .registry-list-card, .project-fee-layout, .matrix-editor-target-shell,
+    .wb-progress > .runtime-console-matrix-projection-table-wrap
+  )) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .app-main-scroll-region:has(> .main-work-area :is(
+    .registry-list-card, .project-fee-layout, .matrix-editor-target-shell,
+    .wb-progress > .runtime-console-matrix-projection-table-wrap
+  )) {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .main-work-area:has(:is(
+    .registry-list-card, .project-fee-layout, .matrix-editor-target-shell,
+    .wb-progress > .runtime-console-matrix-projection-table-wrap
+  )) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    padding-block: 10px 8px;
+  }
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;

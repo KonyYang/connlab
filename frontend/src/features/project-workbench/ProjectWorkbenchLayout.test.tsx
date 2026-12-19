@@ -74,7 +74,7 @@ it("creates a basic folder without confirmed Matrix, Fee, Basic Information or O
  expect(screen.queryByText("Office template missing")).toBeNull();
 });
 
-it("resolves an unavailable registered folder from its workbench row and leaves cancellation read-only", async () => {
+it("resolves an unavailable registered folder from the header and leaves cancellation read-only", async () => {
   const basic = basicDirectory();
   basic.preview = {
     ...basic.preview!, status: "blocked", resolution_required: true,
@@ -82,13 +82,14 @@ it("resolves an unavailable registered folder from its workbench row and leaves 
     blockers: ["Registered project workspace parent must be an existing folder: D:/Retired"],
   };
   renderWorkbench({basicWorkspace: basic});
-  const row = within(screen.getByRole("heading", {name: "Project folder"}).closest("article")!);
-  expect(screen.getByRole("button", { name: "Open project folder" })).toHaveProperty("disabled", true);
-  expect(row.getByText("D:/Retired/DL-001/Connector")).toBeTruthy();
+  expect(screen.queryByText("D:/Retired/DL-001/Connector")).toBeNull();
   expect(screen.queryByRole("button", {name: "Create folder"})).toBeNull();
-  await userEvent.click(row.getByRole("button", {name: "Recheck"}));
+  await userEvent.click(screen.getByRole("button", {name: "Folder unavailable"}));
+  const folderStatus = within(screen.getByRole("dialog", {name: "Project folder unavailable"}));
+  expect(folderStatus.getByText("D:/Retired/DL-001/Connector")).toBeTruthy();
+  await userEvent.click(folderStatus.getByRole("button", {name: "Recheck"}));
   expect(basic.refresh).toHaveBeenCalled();
-  await userEvent.click(row.getByRole("button", {name: /Resolve folder/}));
+  await userEvent.click(folderStatus.getByRole("button", {name: /Resolve folder/}));
   const dialog = within(screen.getByRole("dialog", {name: "Resolve project folder"}));
   expect(dialog.getByRole("radio", {name: "Link existing project folder"})).toBeTruthy();
   expect(dialog.getByRole("radio", {name: "Create a new working folder"})).toBeTruthy();

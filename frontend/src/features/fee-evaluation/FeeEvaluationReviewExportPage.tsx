@@ -1345,7 +1345,8 @@ export function FeeEvaluationReviewExportPage({
   }
 
   return (
-    <section className="fee-evaluation-page" aria-label="Fee Evaluation review and export">
+    <section className="fee-evaluation-page project-fee-layout" aria-label="Fee Evaluation review and export">
+      <div className="project-fee-scroll" role="region" aria-label="Fee evaluation details" tabIndex={0}>
       <PageBack to="Workbench" onBack={onBackToWorkbench}
         disabled={isCancellingPricingSession || confirmFeeActionState.kind === "confirming"}
         pending={hasPricingDraftLocalChanges || saveState.kind === "saving"}
@@ -1458,6 +1459,7 @@ export function FeeEvaluationReviewExportPage({
           </article>
         </section>
       ) : null}
+      </div>
       <footer
         aria-label="Fee Evaluation completion actions"
         className="fee-evaluation-completion-dock"

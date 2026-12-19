@@ -1,4 +1,35 @@
 /* Only the Matrix editor and its portalled actions use these layout rules. */
+.matrix-editor-scroll {
+  display: grid;
+  align-content: start;
+  gap: var(--cl-gap);
+  min-width: 0;
+}
+
+.matrix-editor-scroll:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: -2px;
+}
+
+@media (min-height: 440px) {
+  .matrix-editor-target-shell.workbench-page {
+    flex: 1;
+    min-height: 0;
+    margin-block: 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .matrix-editor-scroll {
+    overflow: auto;
+    min-height: 0;
+    scroll-padding-block: 44px 8px;
+  }
+
+  .matrix-editor-target-shell .matrix-editor-completion-dock {
+    position: static;
+  }
+}
+
 .matrix-editor-target-shell .matrix-editor-studio {
   grid-template-columns: minmax(0, 1fr) clamp(356px, 29vw, 480px);
   align-items: start;
@@ -21,7 +52,7 @@
 .matrix-editor-target-shell .matrix-editor-filter-toggle { font-weight: 500; color: var(--cl-muted); }
 .matrix-editor-target-shell input[type=checkbox] { accent-color: var(--cl-accent); }
 .matrix-editor-target-shell .matrix-editor-main-table-wrap {
-  overflow: auto; max-height: max(280px, calc(100dvh - 174px));
+  overflow-x: auto; max-height: none;
   scroll-padding: 60px 0 8px 164px;
 }
 .matrix-editor-target-shell .matrix-editor-main-table {
@@ -34,7 +65,7 @@
   padding: 3px; line-height: 1.35; box-sizing: border-box;
 }
 .matrix-editor-target-shell .matrix-editor-main-table th {
-  position: sticky; top: 0; z-index: 3; font-weight: var(--cl-emphasis); color: var(--cl-muted);
+  position: sticky; top: var(--matrix-header-offset, 0px); z-index: 3; font-weight: var(--cl-emphasis); color: var(--cl-muted);
   background: var(--cl-head); box-shadow: inset 0 1px var(--cl-line);
 }
 .matrix-editor-target-shell .matrix-editor-main-table td:nth-child(-n+7) { background: var(--cl-paper); }
@@ -76,7 +107,7 @@
   padding: 0; width: 100%; min-height: 26px; border-radius: 5px; font-weight: 500;
 }
 .matrix-editor-target-shell .matrix-editor-step-workspace {
-  position: sticky; top: 6px; overflow: auto; max-height: max(300px, calc(100dvh - 124px));
+  position: static; overflow: visible; max-height: none;
   scroll-padding: 56px 0 12px; display: block; padding: 0;
   font-size: var(--cl-data); line-height: 1.4; color: var(--cl-ink); overflow-wrap: anywhere;
 }
@@ -196,7 +227,7 @@
 .mx-links { color: var(--cl-warning); }
 @media (max-width: 960px) {
   .matrix-editor-target-shell .matrix-editor-studio { grid-template-columns: minmax(0, 1fr); }
-  .matrix-editor-target-shell .matrix-editor-step-workspace { position: static; grid-row: 1; max-height: 42dvh; }
+  .matrix-editor-target-shell .matrix-editor-step-workspace { grid-row: 1; }
   .matrix-editor-commandbar { grid-template-columns: 1fr; gap: 3px; }
   .top-bar-workbench .matrix-editor-commandbar-actions { justify-content: flex-start; flex-wrap: wrap; }
   .matrix-editor-target-shell .matrix-editor-completion-dock { flex-wrap: wrap; }

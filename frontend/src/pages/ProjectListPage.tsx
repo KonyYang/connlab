@@ -100,6 +100,7 @@ function BusinessProjectListPage({
   const topBarActionsRoot = useTopBarActionsRoot();
   const refreshEpoch = useRef(0);
   const catalogRequest = useRef<AbortController | null>(null);
+  const tableScroll = useRef<HTMLDivElement>(null);
   const management = useProjectRegistryManagement(area, () => {
     setManagedRevision((value) => value + 1);
     void refreshProjects();
@@ -222,6 +223,10 @@ function BusinessProjectListPage({
     if (request === refreshEpoch.current) setLifecycleByProjectId(Object.fromEntries(entries));
   }
 
+  useEffect(() => {
+    if (tableScroll.current) tableScroll.current.scrollTop = 0;
+  }, [currentPage, deferredSearch, selectedView, projectIdSort, dateSort]);
+
   function toggleProjectIdSort(): void {
     setDateSort(null);
     setProjectIdSort((current) => (current === "asc" ? "desc" : "asc"));
@@ -324,7 +329,8 @@ function BusinessProjectListPage({
           />
         )}
         {!loading && filteredRows.length > 0 && (
-          <div className="project-table-wrap">
+          <div className="registry-list-card">
+            <div className="project-table-wrap" role="region" aria-label="Project list" tabIndex={0} ref={tableScroll}>
             <table className="project-table">
               <thead>
                 <tr>
@@ -404,6 +410,7 @@ function BusinessProjectListPage({
                 ); })}
               </tbody>
             </table>
+            </div>
             <div className="registry-footer">
               <span>
                 Showing {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, filteredRows.length)} of {filteredRows.length}{" "}

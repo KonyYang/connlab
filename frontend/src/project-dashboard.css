@@ -65,16 +65,52 @@
   .register-toolbar .cl-search { max-width: none; }
 }
 
-.project-table-wrap {
-  overflow-x: auto;
+.registry-list-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--cl-line);
   border-radius: 10px;
+  background: var(--cl-paper);
+}
+
+.project-table-wrap {
+  overflow: auto;
+  min-width: 0;
+  border-radius: 10px 10px 0 0;
+  scroll-padding-top: 42px;
+}
+
+.project-table-wrap:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: -2px;
+}
+
+@media (min-height: 440px) {
+  .project-dashboard:has(.registry-list-card), .project-register-panel:has(.registry-list-card) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .registry-list-card, .registry-list-card > .project-table-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .project-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }
 
 .project-table {
   width: 100%;
   min-width: 904px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   background: var(--cl-paper);
   font-variant-numeric: tabular-nums;
 }
@@ -156,6 +192,8 @@
 
 .registry-footer {
   display: flex;
+  flex: none;
+  border-top: 1px solid var(--cl-line);
   justify-content: space-between;
   gap: 16px;
   align-items: center;
@@ -287,11 +325,7 @@
 }
 
 @media (max-width: 640px) {
-  .project-table-wrap {
-    overflow-x: visible;
-    border: 0;
-    border-radius: 0;
-  }
+  .project-table-wrap { border-radius: 0; scroll-padding-top: 0; }
 
   .project-table {
     display: block;

@@ -186,7 +186,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       </ActionBar>
       {outside && !waiting && <span role="status">Returned step is outside the filter. Change the filter to hide it.</span>}
       {unavailable && <span role="status">Chapter 6 status unavailable. Reopen the project to check it.</span>}
-      <div className="runtime-console-matrix-projection-table-wrap">
+      <div className="runtime-console-matrix-projection-table-wrap" role="region" aria-label="Matrix steps" tabIndex={0}>
         <table className="runtime-console-matrix-projection-table" ref={table}
           style={{minWidth:`calc(var(--wb-test) + ${columnCount} * var(--wb-group))`}}>
           <colgroup><col className="wb-test"/>{plan.groupColumns.map(group => <col key={group.groupKey}/>)}</colgroup>
