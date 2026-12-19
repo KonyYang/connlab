@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION",
-    "tier": "high_risk",
-    "subject": "cc2e5f634e94b98b966e760a0fa31e0e8569f53f",
-    "summary": "3D-R4-B2-P2 0–8章完整草稿、未保存章节、照片与图号合成及写入预演",
+    "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
+    "tier": "micro",
+    "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
+    "summary": "Use an eye icon for Preview report",
     "disposition": "completed",
-    "decision_ref": "用户确认 3D-R4-B2-P2 已通过侧边窗口独立验收，仅在本地正式关闭，不推送，不接续新任务。",
-    "closed_at": "2026-12-19T05:18:15.115610Z"
+    "decision_ref": "User accepted the Preview report eye icon and requested task closure.",
+    "closed_at": "2026-12-19T06:45:53.965505Z"
   },
   "retained_history": [
     {
@@ -1704,70 +1704,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the layout task and explicitly requested local-only closure without pushing.",
       "closed_at": "2026-12-19T01:05:22.684160Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION",
+      "tier": "high_risk",
+      "subject": "cc2e5f634e94b98b966e760a0fa31e0e8569f53f",
+      "summary": "3D-R4-B2-P2 0–8章完整草稿、未保存章节、照片与图号合成及写入预演",
+      "disposition": "completed",
+      "decision_ref": "用户确认 3D-R4-B2-P2 已通过侧边窗口独立验收，仅在本地正式关闭，不推送，不接续新任务。",
+      "closed_at": "2026-12-19T05:18:15.115610Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_PREVIEW_EYE_ICON": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-preview-eye",
-      "branch": "codex/report-preview-eye",
-      "resources": [],
-      "integrated_head": "44b89b46cf74ac6f23539d9f8c0e09cc5b8cee29",
-      "task": {
-        "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
-        "summary": "Use an eye icon for Preview report",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Replace the magnifier on Preview report with an outline eye. Preserve actions and report behavior.",
-        "scope_paths": [
-          "frontend/src/components/common/UiIcon.tsx",
-          "frontend/src/features/report-workspace/ReportPreview.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "2970a4bd591b171c61078df4fd86db795b76d669",
-        "started_at": "2026-12-19T06:40:26.053228Z",
-        "updated_at": "2026-12-19T06:44:36.054430Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
-          "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
-          "summary": "Show an outline eye instead of a magnifier on Preview report.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/features/report-workspace/ReportPreview.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "104 tests in ReportVisualPreview and ReportWorkingCopy, production build, and git diff --check."
-            },
-            {
-              "status": "passed",
-              "summary": "Edge at 1106 x 821 with isolated report copy. Verified eye icon, unchanged label, and opening and dismissing the preview dialog. Captured screenshot."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed the exact two-file change."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
-            "primary_before": "8e88cfe650bc59cd0d405dcf467ceef5b4b6965c",
-            "integrated_head": "44b89b46cf74ac6f23539d9f8c0e09cc5b8cee29",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
