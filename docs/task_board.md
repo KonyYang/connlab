@@ -1727,7 +1727,7 @@
   "tasks": {
     "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-b3a-unified-plan",
       "branch": "codex/report-b3a-unified-plan",
       "resources": [
@@ -1752,70 +1752,17 @@
         ],
         "activation_head": "0c8b4c1b4fea892e9fa69b397546916ddac33373",
         "started_at": "2026-12-19T15:04:47.276702Z",
-        "updated_at": "2026-12-19T23:40:54.212575Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-19T23:59:18.760936Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
-          "subject": "991b747c8acf29599f7ce33dbd8a078eb39b5e32",
-          "summary": "B3-A 统一内部报告保存计划，冻结版本与输入，隔离构造跨章节、跨组候选文档并核对依赖。生产保存与预览入口保持原路径。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/chapter_projection.py",
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_inputs.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/save_results.py",
-            "docs/operational/report_b3a.md",
-            "tests/integration/test_report_save_dependencies.py",
-            "tests/integration/test_report_save_plan.py"
-          ],
-          "validation": [
-            {
-              "summary": "独立 QA 在干净 991b747c 上运行 11 个报告相关测试文件，139 项通过、0 跳过、1 条弃用警告，235.51 秒。",
-              "status": "passed"
-            },
-            {
-              "summary": "003、004、七图 QA、EK500 镜像及 244 步合成样本完成 15 次基线及 6 次混合隔离构造。核对 DOCX 内容和代码哈希，未测试 Office 渲染或正式写入。",
-              "status": "passed"
-            },
-            {
-              "summary": "git diff --check ea351bf7..991b747c 通过。8 个文件均在登记范围内，任务提交包含当前主线。",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "summary": "独立规划输入、版本、互相依赖的变更和只读边界。",
-              "status": "passed"
-            },
-            "developer": {
-              "summary": "完成输入冻结、0–8 章与跨组结果投影、隔离验证和契约文档。",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "独立复审提出的三个问题均已修复并复验通过。",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "独立 QA 完成报告计划、预览、采用、交付及送审相关回归，139 项通过。",
-              "status": "passed"
-            },
-            "integrator": {
-              "summary": "核对主线、任务提交、8 个路径、干净工作区、QA 日志和隔离样本哈希。由主仓工作流串行本地集成。",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "991b747c8acf29599f7ce33dbd8a078eb39b5e32",
-            "primary_before": "ea351bf74255483802459d4e01ebebed1b1f945d",
-            "integrated_head": "39686bdfd4041ed766c5263c8eab43a91fe1a89a",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User acceptance finding B3-A: preserve independent sample text, tables and photo groups when inputs are unavailable; validate chapter dependencies on isolated DOCX.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
