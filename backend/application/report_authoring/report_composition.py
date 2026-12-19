@@ -26,7 +26,19 @@ def _file_digest(photo):
     return photo['content_sha256']
 
 
-def input_identity(service, snapshot, editor):
+def _conclusion_inputs(service, state):
+    # A specification edit or a missing retained measurement can invalidate
+    # the conclusion even when the Word revision and worksheet are unchanged.
+    try:
+        context = service.project_context(state.project_id)
+        coverage = service.working_coverage(state, context)
+        facts = service.read_information(state.project_id, context) if service.read_information else None
+        return context, coverage, facts, ''
+    except (LookupError, OSError, ValueError) as exc:
+        return None, None, None, str(exc) or 'Evidence unavailable.'
+
+
+def input_identity(service, snapshot, editor, conclusion_inputs=None):
     state, live, plan, _, source_id = snapshot
     source = latest(state) if live['status'] != 'new' else None
     expected = dict(matrix_id=plan['matrix_id'] if plan else None,
@@ -40,10 +52,12 @@ def input_identity(service, snapshot, editor):
         external = chapter_inputs(service, state, edits)
         chapters = [dict(e, files=[(p['name'], _file_digest(p)) for p in e.get('files', [])]) for e in edits]
         editor = dict(editor, chapters=chapters)
-    return digest([source_id, editor, external])
+    _, coverage, facts, problem = conclusion_inputs or _conclusion_inputs(service, state)
+    basis = (facts.signature, facts.basis_review, facts.matrix_basis_conflict) if facts else None
+    return digest([source_id, editor, external, coverage, basis, problem])
 
 
-def _conclusions(service, state, data, info, pending):
+def _conclusions(service, state, data, info, pending, inputs):
     """Check the composed wording against real evidence, never projected signatures."""
     try:
         with TemporaryDirectory(prefix='connlab-conclusion-') as folder:
@@ -54,14 +68,14 @@ def _conclusions(service, state, data, info, pending):
             return
         if len(matches) > 1:
             raise ValueError('Multiple Conclusions sections require review.')
-        context = service.project_context(state.project_id)
-        coverage = service.working_coverage(state, context)
+        context, coverage, facts, problem = inputs
+        if problem:
+            raise ValueError(problem)
         if pending and info['mode'] == 'working':
             for row in coverage['rows']:
                 if step_key(row) in pending:
                     row.update(applied_result_ids=[], status='needs_review',
                                reasons=['Unsaved result. Verify this step before relying on it.'])
-        facts = service.read_information(state.project_id, context) if service.read_information else None
         review = conclusion_status(service, state, context, state.outputs[-1] if state.outputs else {},
                                    matches[0], coverage=coverage, info=facts)
         if reason := review.get('conflict'):
@@ -90,7 +104,7 @@ def _worksheet_write(ws, state, plan, editor, data, info):
     if current.revision != state.revision or latest(current) != latest(state):
         raise Conflict('The current Word file changed. Reopen the report.')
     manifest, content, _ = worksheet_publish._build(
-        ws, current, plan, result, editor.get('token') or result['adoption']['token'], None)
+        ws, current, plan, result, editor.get('token'), None)
     if editor.get('plan_id') and manifest['plan_id'] != editor['plan_id']:
         raise Conflict('The result selection changed. Review the current worksheet.')
     info.update(manifest)
@@ -100,11 +114,13 @@ def _worksheet_write(ws, state, plan, editor, data, info):
 
 
 def _first_write(ws, state, live, plan, result, data, editor, info):
-    ticket = creation_ticket(ws, state, result)
-    if (editor.get('worksheet_review') and editor['worksheet_review'] != ticket
-            or editor.get('creation_review') and editor['creation_review'] != live.get('creation_review')):
+    ticket = creation_ticket(ws, state, result) if plan else ''
+    if (editor.get('worksheet_review', '') != ticket
+            or editor.get('creation_review', '') != live.get('creation_review', '')):
         raise Conflict('The creation review changed. Recheck the current draft.')
     info.update(worksheet_review=ticket, creation_review=live.get('creation_review', ''))
+    if not plan:
+        return data
     content, records, scope = worksheet_publish.creation_projection(ws, state, plan, result, data, ticket)
     if ticket and not records:
         raise Conflict(worksheet_publish.NO_CREATION_MATCH)
@@ -137,8 +153,6 @@ def _project_action(service, state, live, plan, data, result, pending, editor, i
         if live['status'] != 'preparing' or not live.get('can_create'):
             raise Conflict(live.get('message') or 'Prepare the internal draft before previewing creation.')
         data = _chapter_edits(service, state, data, edits, info)
-        if not plan:
-            return data
         return _first_write(ws, state, live, plan, result, data, editor, info)
     allowed = {'photos': {'group'}, 'chapter': {'chapter', 'tables', 'sample'}, 'revision': {'revision'}}
     if len(edits) != 1 or edits[0]['kind'] not in allowed.get(action, set()):
@@ -172,7 +186,8 @@ def _explain_retained(plan, result, pending, info):
 def compose_report(preparation, snapshot, editor):
     service = preparation.authoring
     state, live, plan, _, _ = snapshot
-    identity = input_identity(service, snapshot, editor)
+    inputs = _conclusion_inputs(service, state)
+    identity = input_identity(service, snapshot, editor, inputs)
     data, info = _base(preparation, snapshot, require_matrix=False)
     info.update(source_mode=info['mode'], mode=editor['mode'], action=editor['action'],
                 input_id=identity, warnings=[], edits=[], issues=[])
@@ -200,5 +215,5 @@ def compose_report(preparation, snapshot, editor):
                     dict(group_id=r['group_id'], row_id=r['row_id'], step_token=r['step_token'], status='ready')
                     for r in ready]
             _explain_retained(plan, result, pending, info)
-    _conclusions(service, state, data, info, pending)
+    _conclusions(service, state, data, info, pending, inputs)
     return data, info

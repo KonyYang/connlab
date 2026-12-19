@@ -5,6 +5,7 @@ import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEqu
 import type { ReportChapter } from '../../api/reportChapters';
 import { finishEquipmentDraftImport, readEquipmentDraftForTemplate, ReportEquipmentEditor } from './ReportEquipmentEditor';
 import { runtimeLocalStorage } from '../../runtimeEnvironment';
+import { PreviewContext, type PreviewInputs } from './previewInputs';
 
 vi.mock('../../api/reportAuthoring', () => ({
   getReportEquipmentSeed: vi.fn(),
@@ -63,6 +64,28 @@ function enteredIds() {
 }
 
 describe('Chapter 7 equipment editor', () => {
+  it('projects reviewed catalog changes for unchanged IDs only while selected', async () => {
+    const input: PreviewInputs = { onActiveChange: vi.fn() };
+    const digest = 'e'.repeat(64);
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue({ ids: ['DG-Q-0286'], catalog_sha256: digest, candidates: [],
+      changes: [{ id: 'DG-Q-0286', category: 'Force', fields: ['Force gauge', 'Mark-10', 'DG-Q-0286',
+        '26/Nov/2026', '26/Nov/2027'], notice: '', can_replace: true }] });
+    render(<PreviewContext.Provider value={input}>
+      <ReportEquipmentEditor projectId={state.project_id} state={state} chapter={chapter} disabled={false}
+        beginOperation={() => vi.fn()} onChanged={vi.fn()} onDirtyChange={vi.fn()} />
+    </PreviewContext.Provider>);
+    fireEvent.click(screen.getByRole('button', {name: 'Check equipment'}));
+    const choice = await screen.findByRole('checkbox', {name: /Use verified catalog changes/});
+    const capture = () => input.chapter?.(new AbortController().signal);
+    expect(capture()).toBeUndefined();
+    fireEvent.click(choice);
+    expect(capture()).toMatchObject({kind:'equipment', request:{report_ids:['DG-Q-0286'],
+      replace_reviewed:true, catalog_sha256:digest}});
+    fireEvent.click(choice);
+    expect(capture()).toBeUndefined();
+    expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  });
+
   it('keeps Matrix suggestions separate until requested and applies the reviewed catalog once', async () => {
     const original = chapter.blocks[0];
     if (original.kind !== 'table') throw new Error('Equipment table required');

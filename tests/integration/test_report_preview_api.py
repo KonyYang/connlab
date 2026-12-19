@@ -8,7 +8,7 @@ from backend.infrastructure.office.report_authoring.visual_preview import WordRe
 from tests.integration.test_isolated_report_preview import Recorder, cells
 from tests.integration.test_worksheet_batch import scope
 from tests.integration.test_worksheet_adoption import (
-    BASE, CONFIRM, DRAFTS, WORD, _stored, action, adopt, begin, command, confirm,
+    BASE, CONFIRM, DRAFTS, RECOVER, WORD, _stored, action, adopt, begin, command, confirm,
     configured_profile, edit, empty, lab, ok, original, sync,
 )
 from tests.integration.test_worksheet_write_plan import FILES, chapter, manual, three, write
@@ -44,10 +44,26 @@ def test_unprepared_suggestions_and_first_creation_never_publish(lab, render):
     state = begin(client)
     ok(client.post(CONFIRM, json=confirm(result='No damage')))
     before = _stored(lab)
-    preview = ok(client.post(PREVIEW, json=request(lab, 'write', 'create')))
+    proof = dict(worksheet_review=ok(client.get(RECOVER))['adoption']['worksheet_review'],
+                 creation_review=state['live'].get('creation_review', ''))
+    preview = ok(client.post(PREVIEW, json=request(lab, 'write', 'create', **proof)))
     assert len(preview['targets']) == 1 and not list(folder.iterdir()) and _stored(lab) == before
-    ok(action(client, state, 'create', worksheet_review=preview['worksheet_review']))
+    ok(action(client, state, 'create', worksheet_review=proof['worksheet_review']))
     assert cells(render.docs[-1]) == ok(client.get(WORD))['groups'][0]['rows'][0][-2:]
+
+
+def test_create_preview_never_invents_another_windows_review(lab, render):
+    folder, _ = empty(lab)
+    scope(lab)
+    client = lab['client']
+    state = begin(client)
+    old = request(lab, 'write', 'create', worksheet_review=state['live'].get('worksheet_review', ''),
+                  creation_review=state['live'].get('creation_review', ''))
+    assert not old['worksheet_review']
+    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    assert action(client, state, 'create').status_code == 409
+    assert client.post(PREVIEW, json=old).status_code == 409
+    assert not render.docs and not list(folder.iterdir())
 
 
 def test_current_buffer_beats_draft_but_never_enters_write(lab, render):
@@ -75,6 +91,34 @@ def test_current_buffer_beats_draft_but_never_enters_write(lab, render):
     ok(client.post(CONFIRM, json=confirm(1, basis=basis)))
     assert client.post(PREVIEW + '/validate', json=validate).status_code == 409
     assert client.post(PREVIEW, json=body).status_code == 409
+
+
+@pytest.mark.parametrize('change', ['source', 'specification'])
+def test_validate_requires_current_conclusion_evidence_without_editor_changes(lab, render, change):
+    import json
+    from sqlalchemy import update
+    from backend.infrastructure.storage.models import ProjectBasicInformationRecordModel
+    from tests.integration.test_qualification_wording import qualification
+    from tests.integration.test_report_composition import session
+    client = lab['client']
+    state = qualification(lab)
+    ok(action(client, state, 'create'))
+    payload = request(lab)
+    first = ok(client.post(PREVIEW, json=payload))
+    assert not first['warnings']
+    if change == 'source':
+        with session(lab) as (service, current, _):
+            source = next(s for s in current.sources if s.role == 'cr')
+            service.assets.path('P1', source).write_bytes(b'changed isolated fixture')
+    else:
+        with lab['factory']() as db:
+            facts = {**lab['basic'].values, 'applicable_specifications': 'GS-12-4567 (Rev. C)'}
+            db.execute(update(ProjectBasicInformationRecordModel).values(values_json=json.dumps(facts)))
+            db.commit()
+    assert client.post(PREVIEW + '/validate', json=dict(payload, input_id=first['input_id'])).status_code == 409
+    current = ok(client.post(PREVIEW, json=payload))
+    assert current['input_id'] != first['input_id']
+    assert any('Chapter 2' in message for message in current['warnings'])
 
 
 def test_manual_text_and_external_revision_are_protected(lab, render):

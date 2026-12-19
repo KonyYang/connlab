@@ -260,7 +260,7 @@ export function ReportEquipmentEditor({
   const changes = availableSeed?.changes?.filter(item => seen.has(item.id)) ?? [];
   const canReplace = changes.some(item => item.can_replace);
   usePreviewReader('chapter',()=>{
-    if (!dirty) return;
+    if (!dirty && !(canReplace && replaceReviewed)) return;
     if (stale || errors.some(Boolean) || !sha256) throw new Error('Check the equipment IDs in Chapter 7 before previewing.');
     return {kind:'equipment',request:{expected_revision:state.revision,expected_sha256:sha256,
       report_ids:ids.filter(Boolean),catalog_sha256:availableSeed?.catalog_sha256,
