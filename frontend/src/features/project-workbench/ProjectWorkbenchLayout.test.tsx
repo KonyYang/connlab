@@ -84,7 +84,10 @@ it("resolves an unavailable registered folder from the header and leaves cancell
   renderWorkbench({basicWorkspace: basic});
   expect(screen.queryByText("D:/Retired/DL-001/Connector")).toBeNull();
   expect(screen.queryByRole("button", {name: "Create folder"})).toBeNull();
-  await userEvent.click(screen.getByRole("button", {name: "Folder unavailable"}));
+  const shortcut = screen.getByRole("button", {name: "Project folder unavailable"});
+  expect(shortcut.textContent).toBe("");
+  expect(shortcut.title).toContain("Project folder unavailable");
+  await userEvent.click(shortcut);
   const folderStatus = within(screen.getByRole("dialog", {name: "Project folder unavailable"}));
   expect(folderStatus.getByText("D:/Retired/DL-001/Connector")).toBeTruthy();
   await userEvent.click(folderStatus.getByRole("button", {name: "Recheck"}));
