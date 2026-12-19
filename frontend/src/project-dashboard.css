@@ -102,7 +102,7 @@
   .project-table thead th {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: 2;
   }
 }
 
@@ -139,6 +139,31 @@
   font-weight: var(--cl-emphasis);
   background: var(--cl-head);
   white-space: nowrap;
+}
+
+@media (width > 640px) {
+  .project-table-wrap { scroll-padding-inline: 10rem 7rem; }
+
+  .project-table tr > :is(:first-child, :last-child) {
+    position: sticky;
+    z-index: 1;
+  }
+
+  .project-table tr > :first-child {
+    inset-inline-start: 0;
+    box-shadow: 1px 0 var(--cl-line);
+  }
+
+  .project-table tr > :last-child {
+    inset-inline-end: 0;
+    box-shadow: -1px 0 var(--cl-line);
+  }
+
+  .project-table thead th:is(:first-child, :last-child) { z-index: 3; }
+  .project-table tbody td:is(:first-child, :last-child) { background: var(--cl-paper); }
+  .project-registry-row:is(:hover, :focus-within) > td:is(:first-child, :last-child) {
+    background: var(--cl-head);
+  }
 }
 
 .project-id-sort-button {
