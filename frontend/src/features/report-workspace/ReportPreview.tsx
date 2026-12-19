@@ -177,7 +177,7 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
 
   const busy=!documentView && !error;
   return <>
-    <ActionButton ref={button} icon="search" size="compact" title="Preview report · Alt+P"
+    <ActionButton ref={button} icon="eye" size="compact" title="Preview report · Alt+P"
       aria-keyshortcuts="Alt+P" disabled={disabled || !!trigger} onClick={e=>void render('working',e.currentTarget)}>
       Preview report
     </ActionButton>
