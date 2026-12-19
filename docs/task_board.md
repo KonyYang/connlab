@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
+    "task_id": "TASK_PROJECTS_PINNED_COLUMNS",
     "tier": "micro",
-    "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
-    "summary": "Use an eye icon for Preview report",
+    "subject": "4ef6217fe795bc41fb050cb060698cd99bdbef27",
+    "summary": "Pin Project ID and Action in the Projects list",
     "disposition": "completed",
-    "decision_ref": "User accepted the Preview report eye icon and requested task closure.",
-    "closed_at": "2026-12-19T06:45:53.965505Z"
+    "decision_ref": "User accepted the Projects pinned columns and requested local-only closure without pushing.",
+    "closed_at": "2026-12-19T23:30:49.612716Z"
   },
   "retained_history": [
     {
@@ -1713,9 +1713,51 @@
       "disposition": "completed",
       "decision_ref": "用户确认 3D-R4-B2-P2 已通过侧边窗口独立验收，仅在本地正式关闭，不推送，不接续新任务。",
       "closed_at": "2026-12-19T05:18:15.115610Z"
+    },
+    {
+      "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
+      "tier": "micro",
+      "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
+      "summary": "Use an eye icon for Preview report",
+      "disposition": "completed",
+      "decision_ref": "User accepted the Preview report eye icon and requested task closure.",
+      "closed_at": "2026-12-19T06:45:53.965505Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-b3a-unified-plan",
+      "branch": "codex/report-b3a-unified-plan",
+      "resources": [
+        "report-b3a-isolated"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
+        "summary": "3D-R4-B3-A 全报告统一保存范围、输入版本和隔离构造验证",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "只读统一计划、跨章节业务投影、验证与契约文档。保留生产入口，禁止真实写入。",
+        "scope_paths": [
+          "backend/application/report_authoring",
+          "tests/unit/report_authoring",
+          "tests/integration/test_report_save_plan.py",
+          "tests/integration/test_report_save_dependencies.py",
+          "docs/operational/report_b3a.md"
+        ],
+        "risk_reasons": [
+          "Word版本、工程签认、专业证据和图号跨章节依赖"
+        ],
+        "activation_head": "0c8b4c1b4fea892e9fa69b397546916ddac33373",
+        "started_at": "2026-12-19T15:04:47.276702Z",
+        "updated_at": "2026-12-19T15:04:47.276702Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
