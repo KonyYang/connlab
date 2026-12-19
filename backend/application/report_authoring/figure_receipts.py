@@ -22,8 +22,9 @@ def pending_references(service, state, context, moves):
             yield {k: row[k] for k in STEP_KEYS}
 
 
-def guard_drafts(service, state, context, evidence):
-    pending = next(pending_references(service, state, context, evidence.get('figure_remap')), None)
+def guard_drafts(service, state, context, evidence, *, projected=()):
+    pending = next((row for row in pending_references(service, state, context, evidence.get('figure_remap'))
+                    if step_key(row) not in projected), None)
     if pending:
         group = next((s['group_label'] for s in context['steps'] if s['group_id'] == pending['group_id']), '')
         raise ReportAuthoringConflict(
@@ -31,19 +32,52 @@ def guard_drafts(service, state, context, evidence):
             "Save the reviewed result to Word or edit the reference before moving photos.")
 
 
-def record_references(service, state, context, source, target, result, evidence):
+def _projected_changes(service, context, source, target, projected_rows, changes):
+    """Only a row actually overlaid in this private copy can follow a temporary move."""
+    labels = {step_key(row): _label({'label': row['group_label']}) for row in context['steps']}
+    before, after = (_index(*service.read_worksheet(path.read_bytes())) for path in (source, target))
+    verified = set()
+    for row in projected_rows:
+        identity = step_key(row)
+        key = labels.get(identity), row['step_token']
+        entry = before.get(key)
+        if not entry or entry[2] != _cells(row):
+            continue
+        expected = _updated_cells(entry, changes.get(key, {}))
+        current = after.get(key)
+        # Method edits have their own applicability check. The physical six-column
+        # result cells must still match the proposed renumbering exactly.
+        if not current or current[0] != entry[0] or current[2] != expected:
+            raise ReportAuthoringConflict(f"Check the figure reference at Step {row['step_token']} before regrouping.")
+        # These are private projection values, never the stored draft or a receipt.
+        row['result'], row['comment'] = expected
+        verified.add(identity)
+    return verified
+
+
+def _updated_cells(entry, changes):
+    expected = list(entry[2])
+    for i, field in enumerate(('result', 'comment')):
+        change = changes.get(field)
+        if change and change['before'] == expected[i]:
+            expected[i] = change['after']
+    return tuple(expected)
+
+
+def record_references(service, state, context, source, target, result, evidence, *, projected_rows=()):
     if not result.get('figure_remap'):
         return
     evidence['figure_remap'] = result['figure_remap']
-    guard_drafts(service, state, context, evidence)
-    changes = result.get('figure_result_changes')
-    if not changes:
-        return
-    evidence['figure_result_changes'] = changes
+    changes = result.get('figure_result_changes') or []
     rows = {}
     for change in changes:
         key = _label({'label': change['group_label']}), change['step']
         rows.setdefault(key, {})[change['field']] = change
+    verified = _projected_changes(service, context, source, target, projected_rows, rows) if projected_rows else ()
+    guard_drafts(service, state, context, evidence, projected=verified)
+    if not changes:
+        return
+    evidence['figure_result_changes'] = changes
 
     # A manual result or a different Matrix must never acquire a receipt.
     relevant = [(key, receipt) for receipt in receipts(state).values()
@@ -56,11 +90,7 @@ def record_references(service, state, context, source, target, result, evidence)
         entry = before.get(key)
         if not entry or entry[2] != _cells(receipt) or _digest(entry[:2]) != receipt['context']:
             continue
-        expected = list(entry[2])
-        for i, field in enumerate(('result', 'comment')):
-            change = rows[key].get(field)
-            if change and change['before'] == expected[i]:
-                expected[i] = change['after']
-        if after.get(key) != (*entry[:2], tuple(expected)):
+        expected = _updated_cells(entry, rows[key])
+        if after.get(key) != (*entry[:2], expected):
             raise ReportAuthoringConflict('Word result changed beyond figure references. Review the Group in Word.')
         evidence.setdefault('worksheet_rows', []).append(dict(receipt, result=expected[0], comment=expected[1]))

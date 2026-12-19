@@ -1,12 +1,13 @@
 """Chapter-scoped edits reuse the authoring revision, retained bytes and working-copy chain."""
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
 import json
 import re
 
 from .submission import save_metadata
-from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
+from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
 from .sample_photos import prepare_photos, show_sample_links, record_sample_links, record_sample_photos
 from .sample_grid import restore_grid, record_grid
@@ -396,9 +397,19 @@ def directory(service, project_id, output_id, revision):
     return result
 
 
-def save_chapter(service, project_id, output_id, request, *, files=()):
-    rev = request['expected_revision']
-    state, context, output, path = _read(service, project_id, output_id, rev)
+@dataclass(frozen=True)
+class ChapterEdit:
+    """The copy writer and checks are shared. Only the save path retains new assets."""
+    state: ReportAuthoringState
+    evidence: dict
+    generate: Callable | None
+    revalidate: Callable
+    before_commit: Callable | None = None
+    retain: Callable | None = None
+
+
+def prepare_chapter(service, state, context, output, path, request, *, files=(), projected_rows=()):
+    project_id = state.project_id
     if request['chapter_id'] == HEADER_ID:
         writer = WordHeaders()
         chapter = writer.inspect(path)
@@ -522,7 +533,7 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
         if group:
             prepared = prepare_group(service, state, context, output, group, photos, files)
             if prepared is None:
-                return state
+                return None
             state, images, assignments, retain_and_check = prepared
             evidence['result_group'] = dict(group_id=group['group_id'], group_label=group['group_label'],
                                             matrix_id=context['matrix_id'])
@@ -539,13 +550,13 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                 evidence['result_group']['slot_ids'] = result['slot_ids']
             record_sample_photos(evidence, assignments, result, group=bool(group))
             from .figure_receipts import record_references
-            record_references(service, state, context, source, target, result, evidence)
-            retain_and_check()
+            record_references(service, state, context, source, target, result, evidence,
+                              projected_rows=projected_rows)
             return changed
 
         from .figure_receipts import guard_drafts
-        return service._updated_copy(state, context, output, 'chapter_update', rev, generate, revalidate, evidence,
-                                     before_commit=lambda: guard_drafts(service, state, context, evidence))
+        return ChapterEdit(state, evidence, generate, revalidate,
+                           lambda: guard_drafts(service, state, context, evidence), retain_and_check)
 
     if edits:
         revalidate()
@@ -562,17 +573,36 @@ def save_chapter(service, project_id, output_id, request, *, files=()):
                 guard_method_edit(source, target, information.report)
             return changed
 
-        updated = service._updated_copy(state, context, output, 'chapter_update', rev,
-            write, revalidate, evidence, before_commit=validate_header if header_token else None)
+        return ChapterEdit(state, evidence, write, revalidate, validate_header if header_token else None)
+    return ChapterEdit(state, evidence, None, revalidate)
+
+
+def save_chapter(service, project_id, output_id, request, *, files=()):
+    rev = request['expected_revision']
+    state, context, output, path = _read(service, project_id, output_id, rev)
+    plan = prepare_chapter(service, state, context, output, path, request, files=files)
+    if plan is None:
+        return state
+    evidence = plan.evidence
+    if plan.generate:
+        def generate(source, target):
+            changed = plan.generate(source, target)
+            if plan.retain:
+                plan.retain()
+            return changed
+
+        updated = service._updated_copy(plan.state, context, output, 'chapter_update', rev,
+            generate, plan.revalidate, evidence, before_commit=plan.before_commit)
         if updated.revision != rev:
-            if chapter['number'] in (1,2) and updated.live is None:
+            if evidence['chapter'] in (1,2) and updated.live is None:
                 from .wording_workflow import record_selection
                 record_selection(service,updated,evidence['wording_templates'].values())
             return updated
+    record = evidence.get('conclusion_review')
     prior = _review_record(state, output) if record else None
     if record and (not prior or prior.get('needs_recheck') or prior.get('details') != record.get('details')
                    or any(prior.get(k) != v for k, v in record.items())):
-        revalidate()
+        plan.revalidate()
         # Attestation is metadata on these exact bytes; do not generate an identical Word file.
         return save_metadata(service, replace(state, outputs=(*state.outputs[:-1],
             {**output, 'conclusion_review': record})), rev)

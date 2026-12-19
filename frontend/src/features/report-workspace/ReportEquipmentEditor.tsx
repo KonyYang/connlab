@@ -3,6 +3,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from 'react-dom';
 import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type EquipmentReview, type ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
+import {usePreviewReader} from './previewInputs';
+import type {PreviewChapter} from '../../api/reportPreview';
 import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
 import './reportEquipmentEditor.css';
 
@@ -106,6 +108,17 @@ export function readEquipmentDraftForTemplate(projectId: string, state: ReportAu
   const target = draftTarget(state);
   const { value, raw } = readDraft(key);
   return target && value?.target === target && raw ? { target, rows: value.rows, key, raw } : null;
+}
+
+export function retainedEquipmentPreview(state:ReportAuthoringState):PreviewChapter|undefined {
+  const retained=readEquipmentDraftForTemplate(state.project_id,state);
+  if (!retained) return;
+  const ids=normalizedSelection(retained.rows.map(row=>row.id));
+  if (ids.some(id=>!canonicalId(id)) || new Set(ids).size!==ids.length) {
+    throw new Error('Review the retained equipment IDs in Chapter 7 before previewing.');
+  }
+  return {kind:'equipment',request:{expected_revision:state.revision,
+    expected_sha256:state.outputs.at(-1)?.artifact?.sha256,report_ids:ids}};
 }
 
 export function finishEquipmentDraftImport(
@@ -246,6 +259,13 @@ export function ReportEquipmentEditor({
   const choices = candidates.filter(item => !suggested.includes(item));
   const changes = availableSeed?.changes?.filter(item => seen.has(item.id)) ?? [];
   const canReplace = changes.some(item => item.can_replace);
+  usePreviewReader('chapter',()=>{
+    if (!dirty) return;
+    if (stale || errors.some(Boolean) || !sha256) throw new Error('Check the equipment IDs in Chapter 7 before previewing.');
+    return {kind:'equipment',request:{expected_revision:state.revision,expected_sha256:sha256,
+      report_ids:ids.filter(Boolean),catalog_sha256:availableSeed?.catalog_sha256,
+      replace_reviewed:canReplace && replaceReviewed}};
+  },[draft,availableSeed,replaceReviewed,dirty,stale]);
 
   function checkEquipment() {
     setError('');

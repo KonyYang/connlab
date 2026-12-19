@@ -382,20 +382,24 @@ class ReportAuthoringService:
         self.project_context(project_id)
         return self.sections.equipment_reader.inspect_ids(content)
 
-    def update_equipment_copy(self, project_id, request, *, content=None, references_text=None, report_ids=None):
+    @staticmethod
+    def equipment_ids(values):
         from backend.application.equipment_report_update_service import EQUIPMENT_IDS_HELP, normalize_equipment_id
 
+        if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+            raise ValueError('Provide a list of equipment IDs.')
+        normalized = tuple(normalize_equipment_id(value) for value in values)
+        if None in normalized:
+            raise ValueError(EQUIPMENT_IDS_HELP)
+        return tuple(dict.fromkeys(normalized))
+
+    def update_equipment_copy(self, project_id, request, *, content=None, references_text=None, report_ids=None):
         if report_ids is not None:
             try:
                 values = json.loads(report_ids)
             except ValueError as exc:
                 raise ValueError('Provide a list of equipment IDs.') from exc
-            if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
-                raise ValueError('Provide a list of equipment IDs.')
-            normalized = tuple(normalize_equipment_id(value) for value in values)
-            if None in normalized:
-                raise ValueError(EQUIPMENT_IDS_HELP)
-            report_ids = tuple(dict.fromkeys(normalized))
+            report_ids = self.equipment_ids(values)
             if content is not None or references_text is not None:
                 raise ValueError('Choose the report equipment IDs or a legacy equipment selection.')
 
@@ -1011,6 +1015,18 @@ class ReportAuthoringService:
         return {**self.sections.llcr_review_context(state.project_id, evidence['dataset_id'], context['matrix_id']),
                 'recorded_sha256': evidence['sha256']}
 
+    def check_photo_slots(self, path, evidence):
+        if not evidence.get('assignments'):
+            return
+        selected_slots = {item['slot_id'] for item in evidence['assignments']}
+        slots = self.photos.inspect(path)
+        evidence['applied_photo_slots'] = [slot for slot in slots if slot['slot_id'] in selected_slots]
+        if 'result_group' in evidence:
+            from .group_photos import check_media
+            check_media(slots, evidence['result_group']['slot_ids'], selected_slots)
+        if len(evidence['applied_photo_slots']) != len(evidence['assignments']):
+            raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
+
     def _updated_copy(self, state, context, output, operation, expected_revision, generate, revalidate, evidence, *,
                       issues=None, before_commit=None):
         artifact = ReportSource(**output["artifact"])
@@ -1032,15 +1048,7 @@ class ReportAuthoringService:
         if moved := evidence.get('paragraph_remap'):
             from .sample_photos import relocate_mapping
             state = replace(state, mappings=tuple(relocate_mapping(m, moved) for m in state.mappings))
-        if evidence.get('assignments'):
-            selected_slots = {item['slot_id'] for item in evidence['assignments']}
-            slots = self.photos.inspect(result.file_path)
-            evidence['applied_photo_slots'] = [slot for slot in slots if slot['slot_id'] in selected_slots]
-            if 'result_group' in evidence:
-                from .group_photos import check_media
-                check_media(slots, evidence['result_group']['slot_ids'], selected_slots)
-            if len(evidence['applied_photo_slots']) != len(evidence['assignments']):
-                raise ValueError('The saved Word photo positions changed. Reload the chapter and review the images.')
+        self.check_photo_slots(result.file_path, evidence)
         # Selecting equipment or a new LLCR authority is durable even if its
         # rendered rows are identical. Repeated identical decisions add no version.
         new_selection = (bool(evidence.get('table_wording')) or 'sample_links' in evidence or 'sample_grid' in evidence or

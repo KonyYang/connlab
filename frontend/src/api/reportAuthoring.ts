@@ -419,7 +419,7 @@ export type SamplePhotoDraft = {
   target_id: string; photo: File | ReportSource; caption?: string; group_caption?: string;
 };
 
-function sampleForm(expected_revision: number, chapter_id: string, edits: ChapterEdit[],
+export function sampleForm(expected_revision: number, chapter_id: string, edits: ChapterEdit[],
   drafts: SamplePhotoDraft[], plan?: PhotoPlan) {
   const body = new FormData();
   if (plan && drafts.length) throw new Error('Choose one set of sample photos.');
@@ -441,11 +441,16 @@ export function saveSampleChapter(projectId: string, outputId: string, revision:
     {method: 'POST', body:sampleForm(revision, chapter, edits, drafts, plan)});
 }
 
-export function saveGroupPhotos(projectId:string, outputId:string, expected_revision:number, chapter_id:string,
-  matrix_id:string, group_id:string, plan:PhotoPlan) {
+export function groupPhotoForm(expected_revision:number, chapter_id:string, matrix_id:string, group_id:string, plan:PhotoPlan) {
   const body = new FormData();
   body.set('request', JSON.stringify({expected_revision,chapter_id,edits:[],matrix_id,group_id,
     photo_plan:appendPhotoPlan(body,plan)}));
+  return body;
+}
+
+export function saveGroupPhotos(projectId:string, outputId:string, expected_revision:number, chapter_id:string,
+  matrix_id:string, group_id:string, plan:PhotoPlan) {
+  const body = groupPhotoForm(expected_revision,chapter_id,matrix_id,group_id,plan);
   return requestJson<ReportAuthoringState>(base(projectId) + '/outputs/' + encodeURIComponent(outputId) + '/chapters/group-photos',
     {method:'POST',body});
 }

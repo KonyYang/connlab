@@ -5,8 +5,12 @@ vi.mock('../../api/reportPurpose', async () => ({
   ...await vi.importActual<typeof import('../../api/reportPurpose')>('../../api/reportPurpose'),
   getPurposeDraft:vi.fn(),savePurposeDraft:vi.fn(),
 }));
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { act,cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach,beforeEach, expect, it, vi } from 'vitest';
+import {previewReport,validateReportPreview} from '../../api/reportPreview';
+vi.mock('../../api/reportPreview',async actual=>({
+  ...await actual<typeof import('../../api/reportPreview')>(),previewReport:vi.fn(),validateReportPreview:vi.fn(),
+}));
 import {inspectProjectCustomerSource} from '../../api/customerContent';
 vi.mock('../../api/customerContent', () => ({inspectProjectCustomerSource:vi.fn()}));
 import { getReportChapters, saveWordChapter, saveReportTables, type ReportChapter } from '../../api/reportChapters';
@@ -112,6 +116,80 @@ async function openReportTool(name:string) {
   fireEvent.click(within(tools.closest('details')!).getByRole('button',{name}));
 }
 
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+function previewResponse() {
+  vi.stubGlobal('URL',class extends URL {
+    static createObjectURL=vi.fn(()=>'blob:report');
+    static revokeObjectURL=vi.fn();
+  });
+  vi.mocked(previewReport).mockImplementation(async (_,request)=>({
+    input_id:'1'.repeat(64),mode:request.mode,action:request.action,content_base64:btoa('%PDF-1.4'),page_count:2,
+    targets:[],excluded:[],warnings:[],
+  }));
+}
+
+async function openReadOnly() {
+  previewResponse();
+  fireEvent.click(screen.getByRole('button',{name:'Preview report'}));
+  await screen.findByTitle('Report preview PDF');
+  return vi.mocked(previewReport).mock.lastCall![1];
+}
+
+async function writeScope() {
+  fireEvent.click(screen.getByRole('button',{name:'Write preview'}));
+  await screen.findByTitle('Report preview PDF');
+  return vi.mocked(previewReport).mock.lastCall![1];
+}
+
+function closePreview() {
+  fireEvent.click(screen.getByRole('button',{name:'Back to editor'}));
+}
+
+it('keeps typed edits in a read-only preview and expires it on input and an external Word change',async()=>{
+  purposeChapter('Earlier wording');
+  render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);
+  const field=await screen.findByDisplayValue('Earlier wording');
+  fireEvent.change(field,{target:{value:'Pending observation'}});
+  expect(previewReport).not.toHaveBeenCalled();
+  const draft=await openReadOnly();
+  expect(draft).toMatchObject({mode:'working',action:'chapter',expected_revision:4,output_id:'W1',
+    chapters:[{kind:'chapter',request:{chapter_id:'purpose',edits:[{id:'p',text:'Pending observation'}]}}]});
+  expect(previewReport).toHaveBeenCalledTimes(1);
+  fireEvent.change(field,{target:{value:'Changed during preview'}});
+  expect(screen.queryByTitle('Report preview PDF')).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
+  closePreview();
+  const second=await openReadOnly();
+  expect(second.chapters[0].request.edits).toEqual([{id:'p',text:'Changed during preview'}]);
+  vi.mocked(validateReportPreview).mockResolvedValueOnce({valid:false});
+  fireEvent.focus(window);
+  await screen.findByText(/Preview expired/);
+  expect(validateReportPreview).toHaveBeenCalledWith('P1',second,'1'.repeat(64),expect.anything());
+  expect(screen.queryByTitle('Report preview PDF')).toBeNull();
+  expect(authoring.syncLiveReport).toHaveBeenCalledTimes(1);
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
+  closePreview();
+  expect(field).toHaveProperty('value','Changed during preview');
+});
+
+it('discards a late render after an edit and never turns a preview into a save',async()=>{
+  purposeChapter('Original text');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const field=await screen.findByDisplayValue('Original text');
+  previewResponse();
+  let resolve!:(result:Awaited<ReturnType<typeof previewReport>>)=>void;
+  vi.mocked(previewReport).mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
+  fireEvent.keyDown(document,{code:'KeyP',altKey:true});
+  await waitFor(()=>expect(previewReport).toHaveBeenCalledTimes(1));
+  fireEvent.change(field,{target:{value:'Updated text'}});
+  await act(async()=>resolve({input_id:'a'.repeat(64),content_base64:btoa('%PDF-1.4'),page_count:1,
+    mode:'working',action:'none',warnings:[],excluded:[],targets:[]}));
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByTitle('Report preview PDF')).toBeNull();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+});
+
 it('starts without Basic Information or Matrix confirmation and previews the retained output without creating', async () => {
   const state=await startWithoutReport();
   vi.mocked(authoring.liveReportAction).mockResolvedValue(state);
@@ -121,8 +199,8 @@ it('starts without Basic Information or Matrix confirmation and previews the ret
   await openReportTool('Template information');
   fireEvent.click(await screen.findByRole('button',{name:'View template'}));
   await waitFor(()=>expect(authoring.openReportTemplate).toHaveBeenCalledWith('/approved'));
-  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
-  await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','preview',4,'W1'));
+  expect(await openReadOnly()).toMatchObject({mode:'working',expected_revision:4,output_id:'W1'});
+  expect(authoring.liveReportAction).toHaveBeenCalledTimes(1); // initial template preparation only
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
 });
 
@@ -981,7 +1059,7 @@ it('labels the report as not created and enables the Word icon only after creati
   const initial = preparingReport();
   const created = {...retained, revision: initial.revision + 1};
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(initial);
-  vi.mocked(authoring.liveReportAction).mockResolvedValueOnce(initial).mockResolvedValueOnce(created);
+  vi.mocked(authoring.liveReportAction).mockResolvedValueOnce(created);
   vi.mocked(authoring.openReportOutput).mockResolvedValue({status:'opened'});
   purposeChapter('Original');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
@@ -994,8 +1072,9 @@ it('labels the report as not created and enables the Word icon only after creati
   expect(authoring.liveReportAction).not.toHaveBeenCalled();
   expect(authoring.openReportOutput).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
-  await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','preview',initial.revision,'W1'));
+  expect(await openReadOnly()).toMatchObject({expected_revision:initial.revision,output_id:'W1'});
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
+  closePreview();
   const create = screen.getByRole('button',{name:'Create report'});
   await waitFor(()=>expect(create).toHaveProperty('disabled',false));
   fireEvent.click(create);
@@ -1241,9 +1320,12 @@ it('includes a pending report-number fill in a draft preview from another chapte
   await screen.findByRole('region',{name:'0. Header'});
   fireEvent.click(screen.getByRole('button',{name:'1. Purpose'}));
   await screen.findByRole('region',{name:'1. Purpose'});
-  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
-  await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','preview',5,'W2'));
-  expect(saveWordChapter).toHaveBeenCalledWith('P1','W1',4,'header',[],undefined,undefined,changedHeader.header.source_sha256);
+  const expected={expected_revision:4,output_id:'W1',chapters:[{kind:'chapter',
+    request:{chapter_id:'header',edits:[],header_source_sha256:changedHeader.header.source_sha256}}]};
+  expect(await openReadOnly()).toMatchObject(expected);
+  expect(await writeScope()).toMatchObject({...expected,mode:'write',action:'create'});
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
 });
 
 it('keeps typed tester text when a Schedule change makes Save stale',async()=>{
@@ -1277,7 +1359,8 @@ it.each(['preparing','current'])('groups secondary actions in More tools for a %
   const openWord=screen.getByRole('button',{name:'Open report in Word'});
   const fileControls=within(openWord.closest('.report-editor-filename') as HTMLElement).getAllByRole('button');
   const fileNameActions=current ? [] : [screen.getByRole('button',{name:'Edit draft filename'})];
-  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import Word template…'}),...fileNameActions,openWord]);
+  expect(fileControls).toEqual([screen.getByRole('button',{name:'Import Word template…'}),
+    screen.getByRole('button',{name:'Preview report'}),...fileNameActions,openWord]);
   expect(screen.queryByLabelText('Project information and template')).toBeNull();
   expect(screen.queryByRole('button',{name:'Check chapter consistency'})?.closest('.report-file-options') ?? null)
     .toBe(current ? screen.getByLabelText('More tools').closest('details') : null);
@@ -1582,8 +1665,12 @@ it('allows preview but never writes a staged report without a verified target',a
   await screen.findByDisplayValue('Original');
   expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',true);
   expect(screen.getByText(/Check the original Word file/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
+  fireEvent.change(screen.getByDisplayValue('Original'),{target:{value:'Unsaved edit'}});
+  fireEvent.click(screen.getByRole('button',{name:'Preview retained draft'}));
   await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledExactlyOnceWith('P1','preview',4,'W1'));
+  expect(previewReport).not.toHaveBeenCalled();
+  expect(saveWordChapter).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue('Unsaved edit')).toBeTruthy();
 });
 
 it('returns to Header after choosing the unchanged standard template, even from Matrix, without writing',async()=>{
@@ -1644,8 +1731,14 @@ it.each([
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(authoring.liveReportAction).not.toHaveBeenCalled();
     if (!preparing) expect(screen.getByText('Draft not saved to Word')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Preview'}));
-    await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledWith('P1','preview',6,'W2'));
+    if (preparing) {
+      expect(await openReadOnly()).toMatchObject({expected_revision:6,output_id:'W2'});
+      expect(authoring.liveReportAction).not.toHaveBeenCalled();
+    } else {
+      fireEvent.click(screen.getByRole('button',{name:'Preview retained draft'}));
+      await waitFor(()=>expect(authoring.liveReportAction).toHaveBeenCalledExactlyOnceWith('P1','preview',6,'W2'));
+      expect(previewReport).not.toHaveBeenCalled();
+    }
   } finally {native.mockRestore();}
 });
 
@@ -1886,6 +1979,11 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   initial = within(screen.getByRole('row',{name:'Initial revision'}));
   fireEvent.change(initial.getByLabelText('Change description'),{target:{value:'Reviewed original release'}});
   fireEvent.change(initial.getByLabelText('Release date'),{target:{value:'2026-12-03'}});
+  expect(await openReadOnly()).toMatchObject({chapters:[{kind:'revision',request:{mode:'initial',
+    expected_revision:4,output_id:'W1',description:'Reviewed original release',revision_date:'2026-12-03'}}]});
+  expect(await writeScope()).toMatchObject({action:'none',chapters:[],reason:expect.stringMatching(/revision form/)});
+  expect(authoring.saveInitialReportRevision).not.toHaveBeenCalled();
+  closePreview();
   fireEvent.click(screen.getByRole('button',{name:'Save initial record'}));
   expect(await screen.findByRole('row',{name:/A Reviewed original release 03\/Dec\/2026/})).toBeTruthy();
   expect(vi.mocked(authoring.saveInitialReportRevision)).toHaveBeenCalledWith('P1',{
@@ -2093,6 +2191,13 @@ it('allows inspecting retained equipment with a parked Purpose without unlocking
   fireEvent.change(await screen.findByLabelText('Purpose'),{target:{value:'Check both drafts.'}});
   fireEvent.click(screen.getByRole('button',{name:'7. Equipment'}));
   expect(await screen.findByDisplayValue('DG-Q-0286')).toBeTruthy();
+  expect(await openReadOnly()).toMatchObject({chapters:[
+    {kind:'chapter',request:{chapter_id:'goal',edits:[{id:'a',text:'Check both drafts.'}]}},
+    {kind:'equipment',request:{report_ids:['DG-Q-0148','DG-Q-0286']}},
+  ]});
+  expect(await writeScope()).toMatchObject({action:'none',chapters:[]});
+  expect(authoring.updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  closePreview();
   expect(canImport()).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'Return to unsaved Purpose'}));
   expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Check both drafts.');
@@ -2167,6 +2272,10 @@ it('retains note and method drafts across navigation and retries both in a singl
   fireEvent.click(screen.getByText('Document review'));
   expect((await screen.findByRole('button',{name:/Inspect original coverage/}) as HTMLButtonElement).disabled).toBe(true);
   edit('Report section','purpose');
+  const draft=await openReadOnly();
+  expect(draft.chapters).toMatchObject([{kind:'tables',request:{chapters:[{chapter_id:'description'},{chapter_id:'methods'}]}}]);
+  expect(await writeScope()).toMatchObject({action:'chapter',chapters:draft.chapters});
+  closePreview();
   expect(saveReportTables).not.toHaveBeenCalled();
   expect(saveWordChapter).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));

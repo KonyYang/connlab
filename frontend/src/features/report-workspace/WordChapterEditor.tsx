@@ -7,7 +7,9 @@ import { displayText, initialWording } from './wordingBody';
 import { isMethodTable, MethodTable, methodSources, type MethodCell } from './MethodTable';
 import {clearPending,keepPending,readPending,type PendingChapter} from './pendingChapter';
 import { useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { saveSampleChapter, previewSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
+import { saveSampleChapter, sampleForm, previewSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
+import { previewPhotos } from '../../api/reportPreview';
+import { usePreviewReader } from './previewInputs';
 import { alignPhotoPlan, type PhotoPlan } from '../../api/sampleGallery';
 import { sampleGridProblem, sampleRows } from './sampleGridModel';
 import { receiptProblem } from './sampleReceipt';
@@ -185,6 +187,23 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     const table = chapter.blocks.find(block => block.kind === 'table' && block.sample_grid);
     return alignPhotoPlan(photoPlan, table?.kind === 'table' ? sampleRows(table, edits[table.id]) : []);
   }
+  function draftScope() {
+    if (chapter.number===2 && chapter.wording && !chapter.wording.draft_stale && scope.length > 0 &&
+        (details || scope.length !== state.context.steps.length)) return {scope, details};
+  }
+  usePreviewReader('chapter',signal=>{
+    if (!dirty) return;
+    if (headerBlocked) throw new Error('Check the marked header fields before previewing this change.');
+    if (missingPhotos.length) throw new Error('Reselect the missing sample photos before previewing.');
+    const values=Object.values(edits);
+    const problem=sampleGridProblem(values) || (isSample && receiptProblem(values));
+    if (problem) throw new Error(problem);
+    if (photos.length || photoPlan) return previewPhotos('sample',
+      sampleForm(state.revision,chapter.id,values,photos,currentPlan()),signal);
+    const sources=methodSources(methodCells,edits);
+    return {kind:'chapter',request:{expected_revision:state.revision,chapter_id:chapter.id,edits:values,
+      header_source_sha256:header?.source_sha256,draft_scope:draftScope(),method_sources:sources.length ? sources : undefined}};
+  },[edits,methodCells,photos,photoPlan,missingPhotos,previous,chapter,headerBlocked]);
   useImperativeHandle(saveRef,()=>({save,discardPending:()=>{discardPending();session?.reset();},previewSamples:isSample && output ? async () => {
     if (missingPhotos.length) throw new Error('Check the missing photos before continuing.');
     const problem = sampleGridProblem(Object.values(edits)) || receiptProblem(Object.values(edits));
@@ -203,13 +222,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     setBusy(true); setError('');
     try {
       const sources = methodSources(methodCells,edits);
-      const keepScope = chapter.number === 2 && chapter.wording && !chapter.wording.draft_stale && scope.length > 0 &&
-        (details || scope.length !== state.context.steps.length);
+      const keepScope = draftScope();
       const updated = photos.length || photoPlan
         ? await saveSampleChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits), photos, currentPlan())
         : header ? await saveWordChapter(projectId,output.output_id,state.revision,chapter.id,Object.values(edits),undefined,undefined,header.source_sha256)
         : keepScope ? await saveWordChapter(projectId, output.output_id, state.revision, chapter.id,
-            Object.values(edits), undefined, undefined, undefined, {scope, details})
+            Object.values(edits), undefined, undefined, undefined, keepScope)
         : await saveWordChapter(projectId, output.output_id, state.revision, chapter.id, Object.values(edits),
             undefined, ...(sources.length ? [sources] : []));
       if (active.current) {

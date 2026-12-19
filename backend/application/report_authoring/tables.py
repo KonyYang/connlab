@@ -3,7 +3,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
 from backend.infrastructure.office.report_authoring.table_document import write_tables
-from .chapters import _read
+from .chapters import ChapterEdit, _read
 from .methods import check_method_sources
 from .table_comparison import compare_tables, retained
 
@@ -38,9 +38,8 @@ def _review_changes(chapters, requests, stamps):
                          method_sources=sources, wording_templates=patterns, table_wording=kept)
 
 
-def save_tables(service, project_id, output_id, request):
-    revision = request['expected_revision']
-    state, context, output, path = _read(service, project_id, output_id, revision)
+def prepare_tables(service, state, context, output, path, request, *, projected_rows=()):
+    project_id = state.project_id
     info = service.read_information(project_id, context) if service.read_information else None
     groups = info.report.groups if info else ()
     chapters = WordChapters().inspect(path, table_objects=True)
@@ -62,12 +61,20 @@ def save_tables(service, project_id, output_id, request):
         changed = write_tables(source, target, changes, evidence)
         if changed and evidence.get('figure_remap'):
             from .figure_receipts import record_references
-            record_references(service, state, context, source, target, evidence, evidence)
+            record_references(service, state, context, source, target, evidence, evidence,
+                              projected_rows=projected_rows)
         if changed and groups and 5 in evidence['affected_chapters']:
             guard_method_edit(source, target, info.report)
         return changed
 
     validate()
     from .figure_receipts import guard_drafts
-    return service._updated_copy(state, context, output, 'chapter_update', revision, generate, validate, evidence,
-                                 before_commit=lambda: guard_drafts(service, state, context, evidence))
+    return ChapterEdit(state, evidence, generate, validate, lambda: guard_drafts(service, state, context, evidence))
+
+
+def save_tables(service, project_id, output_id, request):
+    revision = request['expected_revision']
+    state, context, output, path = _read(service, project_id, output_id, revision)
+    plan = prepare_tables(service, state, context, output, path, request)
+    return service._updated_copy(state, context, output, 'chapter_update', revision, plan.generate,
+                                 plan.revalidate, plan.evidence, before_commit=plan.before_commit)

@@ -27,6 +27,9 @@ import {readPending,clearPending} from "./pendingChapter";
 import { tableChapter, showMatrixComparison, useReportTables } from './useReportTables';
 import { WordChapterEditor, type ChapterHandle } from "./WordChapterEditor";
 import { SamplePreview } from "./SamplePreview";
+import { ReportPreview } from "./ReportPreview";
+import { editorPreviewScope } from "./previewScope";
+import { usePreviewInvalidation } from "./previewInputs";
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import { ReportLayout } from "./ReportLayout";
 import { ConclusionIssues } from "./ChapterFacts";
@@ -102,7 +105,8 @@ type Props = {
   projectId: string; state: ReportAuthoringState; disabled: boolean; llcr: ReactNode; equipment: ReactNode;
   onChanged: (state: ReportAuthoringState) => void; beginOperation: () => (() => void) | null;
   saveRef:RefObject<ChapterHandle|null>; importActions:(hasStaleEdits:boolean)=>ReactNode; toolEdited?:boolean;
-  onPrepareAction?:(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
+  onPrepareAction?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>void;
+  retainedPreview?:ReactNode;
   fileActions: ReactNode; onOpenReportInWord: (outputId: string) => void; leaveTool:()=>boolean; clearToolEdits?:()=>void; step?: StepLink | null;
   navigationBusy?:boolean;
   worksheetDisabled:boolean;
@@ -124,7 +128,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const access = reportAccess(state.live);
   const reportFileName = state.live?.file_name || output.file_name;
@@ -315,7 +319,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
     if (saved) setPending(undefined);
     return saved;
   }
-  async function prepare(action:'preview'|'create',trigger:HTMLButtonElement) {
+  async function prepare(trigger:HTMLButtonElement) {
     if (equipmentChapter && dirty && !tables.dirty) return;
     setPrepareError('');
     let current = await flush();
@@ -345,7 +349,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
     if (reviewed?.revision===current.revision && current.live) {
       current={...current,live:{...current.live,worksheet_review:reviewed.token || undefined}};
     }
-    onPrepareAction?.(action,current,trigger);
+    onPrepareAction?.(current,trigger);
   }
   async function choose(value: string, target?: StepLink) {
     if (!canNavigate || !leaveTool()) return;
@@ -550,6 +554,21 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
   const worksheetAction=!ambiguousResults && !preparing && !dirty && !customer && !!state.context.matrix_id &&
     (chapter?.number===6 || (!chapter && section==='results'));
   const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle && !outline.error;
+  const chapterAction=tables.dirty || preparing || !!(chapter && !revisionChapter);
+  const chapterBlocked=disabled || !!stale || tables.stale || !chapterReady ||
+    (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty && !tables.dirty) : !canSaveChapter);
+  const photoBlocked=disabled || !photos.canSave || photos.busy;
+  const previewScope=editorPreviewScope({
+    state,chapter,header,held,photos,tables,worksheetAction,chapterAction,chapterDirty,revisionEditing,
+    worksheetReview:()=>worksheetReview.current?.revision===state.revision ? worksheetReview.current.token : undefined,
+    disabledReason:access.locked ? access.reason || 'The report is protected.' :
+      photos.dirty ? photoBlocked ? 'Check the selected group and photo sources before saving.' : undefined :
+      worksheetAction || !chapterBlocked ? undefined :
+      preparing && !canWriteDraft ? 'Check the target Word file before creating the report.' :
+      'No pending changes for the current Save report action.',
+  });
+  usePreviewInvalidation([activeId,held,photos.draft,tables.draft,chapterDirty,chapterBlocked,photoBlocked,
+    resultEpoch,header,revisionEditing,toolEdited]);
   const importButton=importActions(!!stale);
   const templateName=origin?.template_origin?.file_name ?? (origin?.mode==='similar'
     ? state.sources.find(source=>source.source_id===output.base_source_id)?.file_name
@@ -577,6 +596,10 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
               <span title={reportFileName}>{reportFileName}</span>
             </div>
             <ActionBar label="Internal Word actions">
+            {!customer && (replacing || state.live?.creation_replace_sha256 ? retainedPreview :
+              <ReportPreview state={state} scope={previewScope} chapters={chapters}
+              disabled={!!stale || !!tables.stale || !chapterReady || !!toolEdited || interruptedSave ||
+                (worksheetDisabled && !access.locked)}/>)}
             {creating && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
               disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady}
               beginOperation={beginOperation} onChanged={onChanged} />}
@@ -584,7 +607,7 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
               disabled={disabled || !!stale || !!toolEdited || !chapterReady || interruptedSave}
               getEditor={()=>saveRef.current}/>}
             <IconButton icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
-              label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview to view your draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+              label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
               onClick={() => onOpenReportInWord(output.output_id)} />
             </ActionBar>
           </div>
@@ -674,17 +697,15 @@ export function ReportContentEditor({ resultEpoch=0, protectedOperation, reloadR
           onClick={()=>{if (window.confirm('Discard the unsaved photo changes in this group?')) photos.discard();}}>
           Discard photos…
         </ActionButton>
-        <ActionButton icon="save" variant="primary" disabled={disabled || !photos.canSave} busy={photos.busy}
+        <ActionButton icon="save" variant="primary" disabled={photoBlocked} busy={photos.busy}
           onClick={()=>void photos.save()}>{photos.busy?'Saving photos…':'Save photos'}</ActionButton>
-      </ActionBar> : (tables.dirty || preparing || worksheetAction || (chapter && !revisionChapter)) && <ActionBar label="Report changes" className="report-save-controls">
+      </ActionBar> : (chapterAction || worksheetAction) && <ActionBar label="Report changes" className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></ActionButton>}
-        {preparing && chapter?.number !== 3 && <ActionButton icon="file" type="button" disabled={disabled || !!stale || !!toolEdited || !chapterReady || (equipmentChapter && dirty && !tables.dirty)}
-          onClick={event=>void prepare('preview',event.currentTarget)}>Preview</ActionButton>}
         {worksheetAction ? <span className="c6-save-slot" ref={setSaveSlot}/> :
         <ActionButton icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
-          disabled={disabled || !!stale || tables.stale || !chapterReady || (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty && !tables.dirty) : !canSaveChapter)}
+          disabled={chapterBlocked}
           aria-label={creating ? 'Create report' : 'Save report'}
-          onClick={event=>void (preparing ? prepare('create',event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</ActionButton>}
+          onClick={event=>void (preparing ? prepare(event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</ActionButton>}
       </ActionBar>}
     </footer>
   </section>;

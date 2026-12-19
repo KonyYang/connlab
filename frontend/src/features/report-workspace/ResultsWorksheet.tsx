@@ -13,7 +13,8 @@ import {UiIcon} from '../../components/common/UiIcon';
 import type {StepLink} from './stepLink';
 import {locateTarget} from './worksheetComparison';
 import {initialStep, rememberStep, useWorksheet} from './useWorksheet';
-import {rowKey, type Entry} from './worksheetEdits';
+import {rowKey,rowValues, type Entry} from './worksheetEdits';
+import {usePreviewReader} from './previewInputs';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
 import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
 import {ResultPhotos, type ResultPhotoEditor} from './ResultPhotos';
@@ -203,6 +204,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     title={reportSave?.blocked || approval?.message || 'Write confirmed results to Word'}
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
+  usePreviewReader('worksheet',()=>({
+    pending:Array.from(entries.values()).filter(entry=>entry.status)
+      .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})),
+    token:saveBlocked ? undefined : approval?.token,
+    blocked:saveBlocked ? (unsaved ? 'Unsent results cannot be written to Word.' : feedback || 'Check the worksheet first.') : undefined,
+    pause:edits ? ()=>edits.pauseForPreview() : undefined,
+  }),[entries,approval,word,saveBlocked,feedback]);
   // A local decision can still be excluded by the server's Word comparison.
   // Announce the same validity that the active row and report totals show.
   const checkingDecision=confirmed && !unsaved && current.saved?.decision?.outcome!=='pending' &&

@@ -1,6 +1,10 @@
 import '../../api/runtime.testHelpers';
-import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
-import {beforeEach, expect, it, vi} from 'vitest';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {afterEach,beforeEach, expect, it, vi} from 'vitest';
+import {previewReport} from '../../api/reportPreview';
+vi.mock('../../api/reportPreview',async actual=>({
+  ...await actual<typeof import('../../api/reportPreview')>(),previewReport:vi.fn(),
+}));
 import {fetchReportWorkspace, type Project} from '../../api/client';
 import {getReportChapters, saveReportTables, saveWordChapter, type ReportChapter} from '../../api/reportChapters';
 import {getReportAuthoring, getLiveStatus, liveReportAction, syncLiveReport, saveGroupPhotos, getReportPhotoImage, type ReportAuthoringState} from '../../api/reportAuthoring';
@@ -93,6 +97,25 @@ const result=()=>screen.findByRole('textbox',{name:'Step 3(a) Result'});
 const button=(name:string)=>screen.getByRole('button',{name});
 const unload=()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}));
 
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+function mockPreview() {
+  vi.stubGlobal('URL',class extends URL {
+    static createObjectURL=vi.fn(()=>'blob:preview');
+    static revokeObjectURL=vi.fn();
+  });
+  vi.mocked(previewReport).mockImplementation(async (_,request)=>({
+    input_id:'1'.repeat(64),mode:request.mode,action:request.action,content_base64:btoa('%PDF-1.4'),page_count:2,
+    targets:[{group_id:'a',row_id:'v',step_token:'1',mode:'verify'}],
+    excluded:[{group_id:'b',row_id:'v',step_token:'3(a)',reason:'Original retained'}],warnings:['Check Chapter 2.'],
+  }));
+}
+
+async function showPreview(name='Preview report') {
+  fireEvent.click(button(name));
+  await screen.findByTitle('Report preview PDF');
+  return vi.mocked(previewReport).mock.lastCall![1];
+}
+
 function photosChapter(preparing=false) {
   const groups:ReportChapter['result_photos']=[
     {group_id:'a',group_label:'A',issue:'Check unmatched images in Word.'},
@@ -108,6 +131,54 @@ function photosChapter(preparing=false) {
   });
   return groups;
 }
+
+it('holds the local worksheet debounce until leaving preview and preserves the exact suffixed row',async()=>{
+  mockPreview();
+  photosChapter();
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  fireEvent.change(field,{target:{value:'Pending observation'}});
+  expect(previewReport).not.toHaveBeenCalled();
+  const draft=await showPreview();
+  expect(draft).toMatchObject({mode:'working',action:'none',worksheet:[
+    {group_id:'b',row_id:'v',step_token:'3(a)',result:'Pending observation',version:0,basis:'verified'},
+  ]});
+  expect(await showPreview('Write preview')).toMatchObject({mode:'write',action:'none',
+    reason:expect.stringMatching(/Unsent results/),worksheet:draft.worksheet});
+  fireEvent.click(screen.getByText(/Review scope/));
+  expect(screen.getByText(/Group b · Step 3\(a\) · Original retained/)).toBeTruthy();
+  expect(screen.getByText('Check Chapter 2.')).toBeTruthy();
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,550));});
+  expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
+  fireEvent.click(button('Back to editor'));
+  await screen.findByText('Draft saved');
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
+  expect(field).toHaveProperty('value','Pending observation');
+});
+
+it('previews the local photo order and caption without saving, then expires when the caption changes',async()=>{
+  mockPreview();
+  photosChapter();
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const local=await screen.findByLabelText('Local result photos');
+  const files=['03.png','02.png'].map(name=>new File([name],name));
+  fireEvent.change(local,{target:{files}});
+  edit('Figures 3&4:','Current setup');
+  const draft=await showPreview();
+  expect(draft).toMatchObject({action:'photos',mode:'working',chapters:[{kind:'group',
+    request:{expected_revision:7,chapter_id:'six',group_id:'b',matrix_id:'M',
+      photo_plan:{groups:[{caption:'Current setup',photos:[{file_index:0},{file_index:1}]}]}},
+    files:files.map(file=>({name:file.name,content:btoa(file.name)})),
+  }]});
+  expect(await showPreview('Write preview')).toMatchObject({mode:'write',action:'photos',chapters:draft.chapters});
+  expect(saveGroupPhotos).not.toHaveBeenCalled();
+  edit('Figures 3&4:','New caption');
+  expect(screen.queryByTitle('Report preview PDF')).toBeNull();
+  expect(screen.getByText(/Preview expired/)).toBeTruthy();
+  fireEvent.click(button('Back to editor'));
+  expect(screen.getByLabelText('Figures 3&4:')).toHaveProperty('value','New caption');
+});
 
 it('saves one group under its table, protects pending photos and signatures, and retries once after failure',async()=>{
   photosChapter();
@@ -416,6 +487,7 @@ const liveDraft:worksheet.WorksheetDraft={
 const adoption={basis:liveDraft.basis,token:'first',ready:1,written:0,conflicts:0,outdated:0,can_save:true,message:''};
 
 it('saves confirmed worksheet results with the full report footer and refreshes the Word revision without a chapter edit',async()=>{
+  mockPreview();
   vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
     project_id:'P',matrix_id:'M',status:'current',basis:liveDraft.basis,file_name:'Report.docx',notice:'',
     groups:[{label:'B',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
@@ -429,6 +501,11 @@ it('saves confirmed worksheet results with the full report footer and refreshes 
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   await result();
   expect(button('Save report')).toHaveProperty('disabled',false);
+  await showPreview();
+  expect(await showPreview('Write preview')).toMatchObject({mode:'write',action:'worksheet',token:'first',
+    matrix_id:'M',output_id:'W',expected_revision:7,worksheet:[],chapters:[]});
+  expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
+  fireEvent.click(button('Back to editor'));
   fireEvent.click(button('Save report'));
   await waitFor(()=>expect(getReportAuthoring).toHaveBeenCalledWith('P'));
   expect(worksheet.applyWorksheetResults).toHaveBeenCalledExactlyOnceWith('P',{
@@ -440,6 +517,7 @@ it('saves confirmed worksheet results with the full report footer and refreshes 
 });
 
 it('uses the new worksheet ticket when creating the first Word immediately after a confirmation',async()=>{
+  mockPreview();
   vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
   vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
     project_id:'P',matrix_id:'M',status:'preparing',basis:'none',file_name:'',notice:'',groups:[],
@@ -462,6 +540,10 @@ it('uses the new worksheet ticket when creating the first Word immediately after
   fireEvent.click(button('Confirm observation'));
   await screen.findByText('Decision · Pass');
   await waitFor(()=>expect(button('Create report')).toHaveProperty('disabled',false));
+  await showPreview();
+  expect(await showPreview('Write preview')).toMatchObject({mode:'write',action:'create',worksheet_review:'checked'});
+  expect(liveReportAction).not.toHaveBeenCalled();
+  fireEvent.click(button('Back to editor'));
   fireEvent.click(button('Create report'));
   await waitFor(()=>expect(liveReportAction).toHaveBeenCalledExactlyOnceWith('P','create',7,undefined,undefined,undefined,'checked'));
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();

@@ -145,14 +145,11 @@ def initial_details(service, state, output, chapters):
                      'release_date': _iso_report_date(release_date)}
 
 
-def update_initial(service, project_id, request):
-    revision = request['expected_revision']
-    state, context = service._editable(project_id, revision)
-    output = service._current_output(state, request['output_id'])
-    artifact = latest(state)
-    service.assets.read(project_id, artifact)
+def prepare_initial(service, state, output, path, request):
+    from .chapters import ChapterEdit
+
     writer = WordChapters()
-    chapters = writer.inspect(service.assets.path(project_id, artifact), header_reader=WordHeaders())
+    chapters = writer.inspect(path, header_reader=WordHeaders())
     target = _initial_target(service, state, output, chapters)
     if not target:
         raise ReportAuthoringConflict('Only the initial record of an unpublished A revision can be edited here.')
@@ -162,7 +159,7 @@ def update_initial(service, project_id, request):
     row = ['A', previous[1] if previous[1].strip() else 'All', request['description'],
            _display_date(request['revision_date'])]
     if row == previous:
-        return state
+        return None
     rows = [table['rows'][0], row, *table['rows'][2:]]
 
     def generate(source, target):
@@ -171,9 +168,21 @@ def update_initial(service, project_id, request):
     def verify_unpublished():
         _require_initial_writable(service, state)
 
-    return service._updated_copy(state, context, output, 'initial_report_revision', revision, generate,
-                                 verify_unpublished, {'chapter': 8, 'initial_revision_row': row},
-                                 before_commit=verify_unpublished)
+    return ChapterEdit(state, {'chapter': 8, 'initial_revision_row': row}, generate, verify_unpublished,
+                       verify_unpublished)
+
+
+def update_initial(service, project_id, request):
+    revision = request['expected_revision']
+    state, context = service._editable(project_id, revision)
+    output = service._current_output(state, request['output_id'])
+    artifact = latest(state)
+    service.assets.read(project_id, artifact)
+    plan = prepare_initial(service, state, output, service.assets.path(project_id, artifact), request)
+    if plan is None:
+        return state
+    return service._updated_copy(state, context, output, 'initial_report_revision', revision, plan.generate,
+                                 plan.revalidate, plan.evidence, before_commit=plan.before_commit)
 
 
 def download_draft(service, project_id, expected_revision, output_id):
@@ -252,17 +261,27 @@ def preview(service, project_id, expected_revision, output_id, *, revision_level
     return _plan(service, project_id, expected_revision, output_id, revision_level=revision_level)[-1]
 
 
-def create(service, project_id, request):
+def reviewed_revision(service, project_id, request):
     revision, output_id = request['expected_revision'], request['output_id']
-    state, output, location, source, target, destination, details = _plan(
-        service, project_id, revision, output_id, revision_level=request.get('revision_level'))
+    plan = _plan(service, project_id, revision, output_id, revision_level=request.get('revision_level'))
+    details = plan[-1]
     if request['preview_sha256'] != details['preview_sha256']:
         raise ReportAuthoringConflict('The report or destination changed. Cancel the new row and choose Add revision to review the current report.')
+    return plan
+
+
+def build_revision(source, draft, location, details, request):
     entry = (details['next_level'], request['affected_pages'], request['description'],
              _display_date(request['revision_date']))
+    WordReportRevision().create(source, draft, location.number, details['current_level'], entry, request.get('dates_tested'))
+
+
+def create(service, project_id, request):
+    revision = request['expected_revision']
+    state, output, location, source, target, destination, details = reviewed_revision(service, project_id, request)
     with TemporaryDirectory(prefix='connlab-revision-') as directory:
         draft = Path(directory) / 'report.docx'
-        WordReportRevision().create(source, draft, location.number, details['current_level'], entry, request['dates_tested'])
+        build_revision(source, draft, location, details, request)
         content = draft.read_bytes()
 
     live = service.live

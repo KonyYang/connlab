@@ -1,4 +1,5 @@
 import {reportAccess} from './reportAccess';
+import {usePreviewReader} from './previewInputs';
 import { ActionButton } from "../../components/common/Actions";
 import { useEffect, useRef, useState } from 'react';
 import { createReportRevision, previewReportRevision, saveInitialReportRevision,
@@ -115,17 +116,29 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
   const validLevel = /^[A-Za-z]+$/.test(level.trim());
   const invalidLevel = !editingInitial && !!level.trim() && !validLevel;
   const canSave = (editingInitial ? !!initial : validLevel) && !!description.trim() && !!releaseDate;
+  usePreviewReader('chapter',async signal=>{
+    if (!editing || !output) return;
+    if (!canSave) throw new Error('Complete the revision level, description and date before previewing the revision.');
+    const source={expected_revision:state.revision,output_id:output.output_id};
+    const fields={...source,mode:editing,description:description.trim(),revision_date:releaseDate};
+    if (editingInitial) return {kind:'revision',request:fields};
+    const next=await nextRevision(source);
+    signal.throwIfAborted();
+    return {kind:'revision',request:{...fields,...next}};
+  },[editing,level,description,releaseDate,review]);
 
-  async function saveNewVersion(source: {expected_revision: number; output_id: string}, values: {
-    description: string; revision_date: string;
-  }) {
+  async function nextRevision(source: {expected_revision: number; output_id: string}) {
     const chosenLevel = level.trim().toUpperCase();
     const target = {...source, revision_level: chosenLevel};
     const preview = review?.next_level === chosenLevel ? review : await previewReportRevision(projectId, target);
+    return {...target,preview_sha256:preview.preview_sha256,affected_pages:'All'};
+  }
+  async function saveNewVersion(source: {expected_revision: number; output_id: string}, values: {
+    description: string; revision_date: string;
+  }) {
+    const target=await nextRevision(source);
     if (!mounted.current) return;
-    return createReportRevision(projectId, {
-      ...target, ...values, preview_sha256: preview.preview_sha256, affected_pages: 'All',
-    });
+    return createReportRevision(projectId, {...target,...values});
   }
 
   function save() {
