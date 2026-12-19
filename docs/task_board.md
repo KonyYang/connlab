@@ -1691,7 +1691,7 @@
   "tasks": {
     "TASK_WORKSPACE_SCROLL_LAYOUT": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\workspace-scroll-layout",
       "branch": "codex/workspace-scroll-layout",
       "resources": [],
@@ -1715,77 +1715,17 @@
         "risk_reasons": [],
         "activation_head": "cc871a39e6006b49f364a720d5d14210cabbf230",
         "started_at": "2026-12-19T00:26:05.465603Z",
-        "updated_at": "2026-12-19T00:45:49.548679Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-19T00:53:58.359225Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
-          "subject": "d449febf9ca9c1c4f190468c14293121d51272be",
-          "summary": "Use local scroll regions and fixed completion or pagination bars in Projects, Fee Evaluation, the Workspace Matrix and the shared Matrix Editor. Move project folder recovery to the header.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/styles.css",
-            "frontend/src/project-dashboard.css",
-            "frontend/src/pages/ProjectListPage.tsx",
-            "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.tsx",
-            "frontend/src/workbench.css",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/workbenchShell.css",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
-            "frontend/src/features/matrix-editor/matrixEditor.css"
-          ],
-          "validation": [
-            {
-              "name": "Nine affected frontend suites including adjacent Project Information, 335 passed",
-              "status": "passed"
-            },
-            {
-              "name": "Final TypeScript and Vite build; exact Git diff and whitespace checks passed",
-              "status": "passed"
-            },
-            {
-              "name": "Edge on isolated runtime: all four pages at 1366x768, 615x821, and 1093x614 have visible docks and zero extra vertical overflow; adjacent Project Information dock checked after load",
-              "status": "passed"
-            },
-            {
-              "name": "75-step isolated project: sticky header and left column, saved group note, unavailable and restored folder, both recovery actions, and real Chapter 6 return restored search, token focus and scroll (340,230)",
-              "status": "passed"
-            },
-            {
-              "name": "Isolated browser: Projects search, filter, sort, pagination and sticky header; Fee confirmed and edited states, horizontal table and discard; Matrix Editor project and Tools, validation suites plus schedule and test-point reachability",
-              "status": "passed"
-            },
-            {
-              "name": "Three source Word snapshots match the isolated copies; group note exists only in isolated database",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented route-local scrolling without changes to confirmation, draft, report or directory authority rules."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused diff review checked responsive layout, sticky alignment, dialog ownership, regression boundaries, and data isolation."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Ran 335 regressions and the build, verified real isolated project data in Edge and corrected both narrow toolbar overlap and editor outer overflow."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d449febf9ca9c1c4f190468c14293121d51272be",
-            "primary_before": "0c777a1f29b0be8f31b6cbbed82bcd6d14ff9b36",
-            "integrated_head": "5705400948e187e2791693c2131dad78a4b941a8",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "Acceptance feedback: show the amber bell in the existing icon-only Workspace folder control",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
