@@ -267,26 +267,28 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           {!batch && <>
             {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
             <span className="c6-space"/>
-            {plan.groups.length>1 && targets && <ActionButton icon="arrow-right" variant="quiet" size="compact"
-              disabled={!progress.counts.pending || !!photoEditor?.photos.dirty} onClick={nextPending}>Next pending</ActionButton>}
-            {word && !readOnly && <>
-              {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
-              {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
-                onClick={()=>openImport('all')}>Import data</ActionButton>}
-              {normal && targets && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
-                disabled={!canSign || !last || !!exception || edits?.snapshotFailed}
-                onClick={()=>{
-                  if (last && canSign && edits) {
-                    setDetail(undefined);
-                    void edits.undo(last,entries);
-                  }
-                }}>Undo{last && last.rows.length>1 ? ' ('+last.rows.length+')' : ''}</ActionButton>}
-              {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
-                title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
-                <span>Fill normal results</span></ActionButton>}
-              {suggestions && <ActionButton icon="list" size="compact" disabled={pending || !!exception}
-                onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
-            </>}
+            <div className="cl-bar c6-group-actions">
+              {plan.groups.length>1 && targets && <ActionButton icon="arrow-right" variant="quiet" size="compact"
+                disabled={!progress.counts.pending || !!photoEditor?.photos.dirty} onClick={nextPending}>Next pending</ActionButton>}
+              {word && !readOnly && <>
+                {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
+                {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
+                  onClick={()=>openImport('all')}>Import data</ActionButton>}
+                {normal && targets && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
+                  disabled={!canSign || !last || !!exception || edits?.snapshotFailed}
+                  onClick={()=>{
+                    if (last && canSign && edits) {
+                      setDetail(undefined);
+                      void edits.undo(last,entries);
+                    }
+                  }}>Undo{last && last.rows.length>1 ? ' ('+last.rows.length+')' : ''}</ActionButton>}
+                {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
+                  title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
+                  <span>Fill normal results</span></ActionButton>}
+                {suggestions && <ActionButton icon="list" size="compact" disabled={pending || !!exception}
+                  onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
+              </>}
+            </div>
           </>}
         </ActionBar>}
         {targets && !batch && !importing && !readOnly && <GroupExceptions items={targets} group={group}

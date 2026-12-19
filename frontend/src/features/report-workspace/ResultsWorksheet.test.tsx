@@ -97,6 +97,41 @@ it('never guesses a changed Matrix or a duplicate full identity', async () => {
   expect(getWorksheetWord).not.toHaveBeenCalled();
 });
 
+it('shows the group name separately from the option progress, keeps Fail and updates Matrix quantities on switch',async()=>{
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:[
+    {...plan.groups[0],label:'Group A',rows:rows.map(row=>({...row,samples:'3+2'}))},
+    {...plan.groups[1],rows:rows.map(row=>({...row,samples:'17'}))},
+  ]});
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,
+    adoption:{basis:'none',token:'plan',written:0,ready:0,outdated:0,conflicts:0,can_save:false,message:''},
+    rows:[{group_id:'idB',row_id:'contact',step_token:'10(b)',basis:'none',base_result:'',base_comment:'',
+      result:'Damage',observation:'Damage',comment:'Fail',version:1,
+      decision:{outcome:'fail',confirmed_by:'QA',confirmed_at:'2026-12-20'}}]});
+  render(<ResultsWorksheet {...props}/>);
+  const picker=await screen.findByRole('combobox',{name:'Current group'});
+  await within(picker).findByRole('option',{name:'B · 1/2 · Fail'});
+  expect(screen.getByText('Group B')).toBeTruthy();
+  expect(screen.getByText('17 sets')).toBeTruthy();
+  expect(screen.getByText('1/2 confirmed')).toBeTruthy();
+  expect(screen.getByText('0 written to Word')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Previous group'}));
+  expect(screen.getByText('Group A')).toBeTruthy();
+  expect(screen.getByText('3+2')).toBeTruthy();
+  expect(screen.queryByText('17 sets')).toBeNull();
+  expect(screen.getByText('0/2 confirmed')).toBeTruthy();
+  expect(getWorksheet).toHaveBeenCalledTimes(1);
+});
+
+it.each(['6',undefined])('omits a shared sample count if a row differs or is missing (%s)',async second=>{
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:[plan.groups[0],
+    {...plan.groups[1],rows:rows.map((row,i)=>({...row,samples:i?second:'17'}))}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('Group B');
+  expect(screen.queryByText(/^(17|6) sets$/)).toBeNull();
+});
+
 it('late Word reads cannot steal focus or change the chosen group', async () => {
   let complete!: (value:WorksheetWord) => void;
   vi.mocked(getWorksheetWord).mockReturnValue(new Promise(resolve=>{complete=resolve;}));

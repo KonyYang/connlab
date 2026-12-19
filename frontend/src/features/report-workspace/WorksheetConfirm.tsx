@@ -51,30 +51,34 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
   const previous=groups.slice(0,current).reverse().find(g=>g.rows.length);
   const next=groups.slice(current+1).find(g=>g.rows.length);
   const items=progress.groups.get(group.id)!;
-  const samples=group.rows[0]?.samples;
   const more=groups.length>1;
+  const label=/^group\s/i.test(group.label)?group.label:'Group '+group.label;
+  const samples=group.rows[0]?.samples?.trim();
+  const shared=samples && group.rows.every(row=>row.samples?.trim()===samples);
+  const quantity=more && samples && /^\d+$/.test(samples) ? samples+(samples==='1'?' set':' sets') : samples;
   return <>
     {more?<div className="c6-switch">
       <IconButton label="Previous group" icon="arrow-left" disabled={locked || !previous}
         onClick={()=>previous && go(previous)}/>
-      <select aria-label="Current group" value={group.id} disabled={locked}
-        onChange={e=>{const to=groups.find(g=>g.id===e.currentTarget.value);if(to)go(to);}}>
-        {groups.map(g=>{
-          const {counts,targets,hasFailure}=progress.groups.get(g.id)!;
-          return <option key={g.id} value={g.id} disabled={!g.rows.length}>
-            {g.label}{targets?' · '+counts.signed+'/'+counts.total:''}{hasFailure?' · Fail':''}
-          </option>;
-        })}
-      </select>
+      <div className="c6-group-picker">
+        <select className="cl-select" aria-label="Current group" value={group.id} disabled={locked}
+          onChange={e=>{const to=groups.find(g=>g.id===e.currentTarget.value);if(to)go(to);}}>
+          {groups.map(g=>{
+            const {counts,targets,hasFailure}=progress.groups.get(g.id)!;
+            return <option key={g.id} value={g.id} disabled={!g.rows.length}>
+              {g.label}{targets?' · '+counts.signed+'/'+counts.total:''}{hasFailure?' · Fail':''}
+            </option>;
+          })}
+        </select>
+        <span aria-hidden="true">{label}<UiIcon name="chevron-down"/></span>
+      </div>
       <IconButton label="Next group" icon="arrow-right" disabled={locked || !next}
         onClick={()=>next && go(next)}/>
-    </div>:<>
-      <h3>{/^group\s/i.test(group.label)?group.label:'Group '+group.label}</h3>
-      {samples && group.rows.every(r=>r.samples===samples) && <span>Samples {samples}</span>}
-    </>}
+    </div>:<h3>{label}</h3>}
+    {shared && <span title="Matrix samples">{!more && 'Samples '}{quantity}</span>}
     {items.targets ? <>
       <span><UiIcon name="check"/>{items.counts.signed}/{items.counts.total} confirmed</span>
-      <span><UiIcon name="file"/>{items.counts.written} written</span>
+      <span><UiIcon name="file"/>{items.counts.written} written{more && ' to Word'}</span>
     </>:<span>{group.rows.length} steps</span>}
   </>;
 }
