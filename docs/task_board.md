@@ -1682,11 +1682,11 @@
   "tasks": {
     "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\bt",
       "branch": "codex/r4-b2-t",
       "resources": [],
-      "integrated_head": "efd4e56533b57cc49288f6d5bb0a5cb86aa3b59a",
+      "integrated_head": "5783738484d0bd5bda6d7a4faa12e0d1d4f32c74",
       "task": {
         "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
         "summary": "3D-R4-B2-T 第6章紧凑结果表格及签认交互",
@@ -1709,7 +1709,7 @@
         ],
         "activation_head": "c0ed550d6701639580ac95aaa467534e431a06da",
         "started_at": "2026-12-18T22:13:22.303595Z",
-        "updated_at": "2026-12-18T23:59:00.624601Z",
+        "updated_at": "2026-12-19T00:16:38.826723Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1719,7 +1719,67 @@
           "summary": "User requested local multi-group navigation refinement only. Preserve confirmation and Undo.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
+          "subject": "337231c052ec03b59133bdb6e72ad563f9160fb7",
+          "summary": "Revise B2-T Chapter 6 multi-group navigation. Keep the native picker with progress and Fail, show a concise closed group name and only consistent Matrix quantities, and keep tools together. No changes to confirmation, Undo or statistics.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/resultsWorksheet.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "New navigation regressions failed on the original implementation (3 failed, 40 passed) and passed after the change. Build and typecheck passed. 688 tests across 51 Report suites passed. No full backend or installed Word run for this UI-only revision."
+            },
+            {
+              "status": "passed",
+              "summary": "Chrome replay verified EK500, 244 steps and mixed professional data across four viewports, native keyboard and high-contrast focus, plus 9 confirmation/Undo cases and cross-group isolation. See ConnLab-3DR4-B2-T-GroupNav/Group-navigation.html, qa-nav.json, keyboard.json, cases/qa-cases.json and qa-group.json."
+            },
+            {
+              "status": "passed",
+              "summary": "Real 244-step isolated service compared all 13 group expressions, 90 warm group changes per build over 3 rounds. P75 13.0 to 11.9 ms and P95 14.2 to 12.9 ms until matching table label on animation frame. No switch requests. See cycle.json and the before/after audits. Offline HTML checked all 16 pairs."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "context": "navplan"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "root"
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "navreview",
+              "summary": "Independently reviewed both commits, Matrix source and native navigation. No blocker."
+            },
+            "qa": {
+              "status": "passed",
+              "context": "navqa",
+              "summary": "Production build, 688 tests, Chrome navigation/Undo replays and timing recomputation passed."
+            },
+            "integrator": {
+              "status": "passed",
+              "context": "navint",
+              "summary": "Verified clean master bf44e13d as merge base, clean codex/r4-b2-t at 337231c0, exact four-file diff within the reserved scope, prior stage evidence, build, tests, Chrome cases and timing samples."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "337231c052ec03b59133bdb6e72ad563f9160fb7",
+            "primary_before": "bf44e13dccb47bce681f27c8efe29fbbea8bb126",
+            "integrated_head": "5783738484d0bd5bda6d7a4faa12e0d1d4f32c74",
+            "recovered": false
+          }
+        }
       }
     }
   }
