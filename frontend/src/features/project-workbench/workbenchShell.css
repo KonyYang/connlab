@@ -32,7 +32,12 @@
   color: var(--cl-warning);
   border-color: #e4ca94;
 }
-.wb-commands :is(.source-review-action, .is-review-required):enabled:hover { border-color: currentColor; }
+.wb-commands :is(.source-review-action, .is-review-required):enabled:hover,
+.wb-folder-unavailable.cl-action:enabled:hover { border-color: currentColor; }
+.wb-folder-unavailable.cl-icon-action {
+  width: 34px;
+  border-radius: 8px;
+}
 .wb-overview > .is-compact-bottom .runtime-console-close-action,
 .wb-management :is(.runtime-console-folder-header-action, .runtime-console-folder-operation-controls button) {
   min-height: var(--cl-compact);
