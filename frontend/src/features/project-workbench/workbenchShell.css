@@ -34,8 +34,8 @@
 }
 .wb-commands :is(.source-review-action, .is-review-required):enabled:hover,
 .wb-folder-unavailable.cl-action:enabled:hover { border-color: currentColor; }
-.wb-folder-unavailable.cl-icon-action {
-  width: 34px;
+.wb-folder-unavailable.cl-action {
+  flex: none;
   border-radius: 8px;
 }
 .wb-overview > .is-compact-bottom .runtime-console-close-action,
