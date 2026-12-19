@@ -85,7 +85,7 @@ it("resolves an unavailable registered folder from the header and leaves cancell
   expect(screen.queryByText("D:/Retired/DL-001/Connector")).toBeNull();
   expect(screen.queryByRole("button", {name: "Create folder"})).toBeNull();
   const shortcut = screen.getByRole("button", {name: "Project folder unavailable"});
-  expect(shortcut.textContent).toBe("");
+  expect(shortcut.textContent).toBe("Folder");
   expect(shortcut.title).toContain("Project folder unavailable");
   await userEvent.click(shortcut);
   const folderStatus = within(screen.getByRole("dialog", {name: "Project folder unavailable"}));
@@ -1919,6 +1919,7 @@ describe("ProjectWorkbenchLayout top bar action slot", () => {
     }, {}, {}, AppShellWrapper);
     const slot = screen.getByRole("heading", { name: "Workspace" }).parentElement!;
     const shortcut = within(slot).getByRole("button", { name: "Open project folder" });
+    expect(shortcut.textContent).toBe("");
     expect(shortcut.title).toContain("D:/Test Project/DL-2026-06-001");
     expect(screen.queryByRole("heading", { name: "Project folder" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();

@@ -19,7 +19,7 @@ import { ProjectFolderResolutionDialog } from "./ProjectFolderResolutionDialog";
 import { ProjectPublicFolderBindingDialog } from "./ProjectPublicFolderBindingDialog";
 import { ProjectFolderButton } from "../../components/layout/ProjectFolderAction";
 import { PageBack } from "../../components/layout/PageBack";
-import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
+import { ActionBar, ActionButton } from "../../components/common/Actions";
 import {
   ProjectWorkbenchActiveMatrixWorkspace,
 } from "./ProjectWorkbenchActiveMatrixWorkspace";
@@ -542,12 +542,14 @@ export function ProjectWorkbenchLayout({
   const folderTask = projectFolderTasks.find(task => task.key === "project_folder");
   const canOpenFolder = folderTask?.actionTarget === "project_folder_open" && !registeredPath;
   const folderButton = registeredPath ? (
-    <IconButton icon="bell" label="Project folder unavailable" className="top-bar-folder-action wb-folder-unavailable"
+    <ActionButton icon="bell" size="compact" aria-label="Project folder unavailable" className="wb-folder-unavailable"
       title="Project folder unavailable. Check or resolve the registered project folder."
       aria-haspopup="dialog" onClick={() => {
         setFolderRechecked(false);
         setFolderStatusProject(project.project_id);
-      }} />
+      }}>
+      Folder
+    </ActionButton>
   ) : (
     <ProjectFolderButton
       title={canOpenFolder ? `Open project folder\n${folderTask.context}` : "Project folder is not available yet."}
