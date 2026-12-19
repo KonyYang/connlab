@@ -1700,13 +1700,13 @@
   "tasks": {
     "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\p2",
       "branch": "codex/r4-b2-p2",
       "resources": [
         "p2-isolated-word-and-db"
       ],
-      "integrated_head": null,
+      "integrated_head": "2e8be0808a15bdac73f05f24040efd50a428819f",
       "task": {
         "task_id": "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION",
         "summary": "3D-R4-B2-P2 0–8章完整草稿、未保存章节、照片与图号合成及写入预演",
@@ -1734,9 +1734,96 @@
         ],
         "activation_head": "e40ee74a15354e3db81c7502cdec61d6ac5dc661",
         "started_at": "2026-12-19T01:14:54.867875Z",
-        "updated_at": "2026-12-19T01:14:54.867875Z",
+        "updated_at": "2026-12-19T04:25:40.299567Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION",
+          "subject": "cc2e5f634e94b98b966e760a0fa31e0e8569f53f",
+          "summary": "P2 composes chapters 0-8, unsaved inputs, results, photos and figure references in the single Report editor. Working draft and Write preview use isolated Word copies and existing write rules. No P3 reader, cache or issuance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/api/routes_report_preview.py",
+            "backend/application/report_authoring/chapter_projection.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/figure_receipts.py",
+            "backend/application/report_authoring/isolated_preview.py",
+            "backend/application/report_authoring/preview_rows.py",
+            "backend/application/report_authoring/report_composition.py",
+            "backend/application/report_authoring/revision.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/report_authoring/tables.py",
+            "docs/operational/report_b2_p2.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportPreview.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportPreview.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/previewInputs.ts",
+            "frontend/src/features/report-workspace/previewScope.ts",
+            "frontend/src/features/report-workspace/reportPreview.css",
+            "frontend/src/features/report-workspace/useReportTables.tsx",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "tests/integration/test_report_composition.py",
+            "tests/integration/test_report_preview_api.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Backend 3bc0f84e, unchanged in final cc2e5f63. QA across 14 test files passed 218 on first run. The remaining simulated release case hit WinError 5 at os.link under sandbox, passed on authorized isolated retry and reproduced the permission issue on restricted comparison. See ConnLab-3DR4-B2-P2/qa-python{,-retry,-compare}.log."
+            },
+            {
+              "status": "passed",
+              "summary": "Final UI 694 tests in 51 suites, tsc and Vite passed. Chrome at 1366 and 759 verified modes, unsaved state and keyboard focus including Escape. Build reports 580.34 kB Report chunk warning. See qa-final-ui.log, qa-final-build.log, qa-keys.log and browser/verified-trace.json."
+            },
+            {
+              "status": "passed",
+              "summary": "ConnLab-3DR4-B2-P2/index.html, samples/final_check.json, scene10/comparison.json. Isolated 003 (4 pages, 7 photos) and EK500 with marker (18 pages) matched actual save and reopened Word in document parts and page pixels. Checked 82 database tables, file isolation and process cleanup. Scene 10 DOCX result and photo plans matched separate saves. Source image labels and historical fonts remain as supplied. No production writes or release."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "context": "p2plan"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "root"
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "p2_review",
+              "summary": "Independent review through 3bc0f84e and final focus fix cc2e5f63. Findings addressed and rechecked."
+            },
+            "qa": {
+              "status": "passed",
+              "context": "p2_qa and p2_ui_qa",
+              "summary": "Independent backend and Word verification plus final UI, production build and Chrome checks."
+            },
+            "integrator": {
+              "status": "passed",
+              "context": "p2_integrator",
+              "summary": "Verified master 945704f6 board-only since e40ee74a, clean codex/r4-b2-p2 at cc2e5f63, 31 reserved paths, diff check, review and validation evidence, 83 local file references and matching Word and scene 10 evidence."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "cc2e5f634e94b98b966e760a0fa31e0e8569f53f",
+            "primary_before": "945704f6d8e52a7196987fbcc851f9f13c44a517",
+            "integrated_head": "2e8be0808a15bdac73f05f24040efd50a428819f",
+            "recovered": false
+          }
+        }
       }
     }
   }
