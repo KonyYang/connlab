@@ -1691,11 +1691,11 @@
   "tasks": {
     "TASK_WORKSPACE_SCROLL_LAYOUT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\workspace-scroll-layout",
       "branch": "codex/workspace-scroll-layout",
       "resources": [],
-      "integrated_head": "5705400948e187e2791693c2131dad78a4b941a8",
+      "integrated_head": "7b40be44f110902d2764ac52f35e3263db1be78b",
       "task": {
         "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
         "summary": "Keep workspace completion and pagination bars visible with one main vertical scroll",
@@ -1715,7 +1715,7 @@
         "risk_reasons": [],
         "activation_head": "cc871a39e6006b49f364a720d5d14210cabbf230",
         "started_at": "2026-12-19T00:26:05.465603Z",
-        "updated_at": "2026-12-19T00:53:58.359225Z",
+        "updated_at": "2026-12-19T00:57:07.175036Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1725,7 +1725,51 @@
           "summary": "Acceptance feedback: show the amber bell in the existing icon-only Workspace folder control",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
+          "subject": "d7443892baf5847eeb35c10bb7e0ec2e72bcaaa0",
+          "summary": "Show the Fee-style amber bell in the existing icon-only Workspace folder shortcut.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/workbenchShell.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "ProjectWorkbenchLayout Vitest: 107 passed; Vite production build and git diff --check passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Edge on the isolated 75-step project (747x821): amber bell, 34x32 footprint matching the normal shortcut, tooltip text, existing path, Recheck and Resolve folder dialog controls verified."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reused the shared bell icon and the existing directory dialog handler."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Focused same-agent review of the exact three-file diff."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Ran targeted regression and verified the built UI in Edge using isolated data."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d7443892baf5847eeb35c10bb7e0ec2e72bcaaa0",
+            "primary_before": "93476c402757c17c8a865f0068353fd81c2b89b8",
+            "integrated_head": "7b40be44f110902d2764ac52f35e3263db1be78b",
+            "recovered": false
+          }
+        }
       }
     }
   }
