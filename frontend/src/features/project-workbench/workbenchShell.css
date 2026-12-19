@@ -26,7 +26,8 @@
   color: var(--color-danger);
   overflow-wrap: anywhere;
 }
-.wb-commands :is(.source-review-action, .is-review-required):enabled {
+.wb-commands :is(.source-review-action, .is-review-required):enabled,
+.wb-folder-unavailable.cl-action:enabled {
   background: var(--cl-warning-bg);
   color: var(--cl-warning);
   border-color: #e4ca94;
@@ -98,6 +99,35 @@
   border-radius: var(--cl-radius);
   box-shadow: 0 -2px 6px #17203306;
 }
+@media (min-height: 440px) {
+  .app-workspace-workbench .main-work-area:has(.wb-progress > .runtime-console-matrix-projection-table-wrap) {
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+
+  .workbench-page:has(.wb-progress > .runtime-console-matrix-projection-table-wrap),
+  .wb-overview:has(.wb-progress > .runtime-console-matrix-projection-table-wrap),
+  .wb-overview .workspace-active_matrix:has(.wb-progress > .runtime-console-matrix-projection-table-wrap),
+  .wb-overview .runtime-console-active-matrix:has(.wb-progress),
+  .wb-overview .runtime-console-workbench-canvas:has(.wb-progress),
+  .wb-content:has(.wb-progress), .wb-matrix-main:has(.wb-progress),
+  .wb-progress:has(> .runtime-console-matrix-projection-table-wrap) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .wb-overview > .is-compact-bottom,
+  .wb-progress > :not(.runtime-console-matrix-projection-table-wrap) { flex: none; }
+
+  .wb-progress .runtime-console-matrix-projection-table-wrap {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
 .wb-overview .runtime-console-shell-primary {
   padding: 10px;
   background: var(--cl-paper);
