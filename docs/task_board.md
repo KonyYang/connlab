@@ -1709,11 +1709,11 @@
   "tasks": {
     "TASK_REPORT_PREVIEW_EYE_ICON": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-preview-eye",
       "branch": "codex/report-preview-eye",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "44b89b46cf74ac6f23539d9f8c0e09cc5b8cee29",
       "task": {
         "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
         "summary": "Use an eye icon for Preview report",
@@ -1727,9 +1727,44 @@
         "risk_reasons": [],
         "activation_head": "2970a4bd591b171c61078df4fd86db795b76d669",
         "started_at": "2026-12-19T06:40:26.053228Z",
-        "updated_at": "2026-12-19T06:40:26.053228Z",
+        "updated_at": "2026-12-19T06:44:36.054430Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
+          "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
+          "summary": "Show an outline eye instead of a magnifier on Preview report.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/report-workspace/ReportPreview.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "104 tests in ReportVisualPreview and ReportWorkingCopy, production build, and git diff --check."
+            },
+            {
+              "status": "passed",
+              "summary": "Edge at 1106 x 821 with isolated report copy. Verified eye icon, unchanged label, and opening and dismissing the preview dialog. Captured screenshot."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented and self-reviewed the exact two-file change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0f5fbd74bcbbda077c00f9da8722e161823311ee",
+            "primary_before": "8e88cfe650bc59cd0d405dcf467ceef5b4b6965c",
+            "integrated_head": "44b89b46cf74ac6f23539d9f8c0e09cc5b8cee29",
+            "recovered": false
+          }
+        }
       }
     }
   }
