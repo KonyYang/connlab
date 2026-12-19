@@ -84,13 +84,14 @@ def _files(edit):
     return uploads
 
 
-def _ordered(source, context, edits, working):
+def _ordered(source, context, edits, working, *, chapters=None):
     # Apply wording before renumbering, so a new citation follows the same
     # photograph. Within a stage, later positions go first to keep earlier
     # body indices and drawing slots stable.
     if len(edits) == 1:
         return edits
-    chapters = WordChapters().inspect(source)
+    if chapters is None:
+        chapters = WordChapters().inspect(source)
     positions = {c['id']: i for i, c in enumerate(chapters)}
     numbers = {c['number']: i for i, c in enumerate(chapters)}
     seen, ordered = set(), []
@@ -115,7 +116,6 @@ def _ordered(source, context, edits, working):
         if any(t is None or (t, index) in seen for t in targets):
             raise Conflict('Check the current chapter and remove duplicate selections before previewing.')
         seen.update((t, index) for t in targets)
-        first = targets[0]
         wording = kind == 'chapter'
         plain = (kind == 'tables' and not any('figures' in block for c in request['chapters']
                                               for block in c['edits']))
@@ -207,6 +207,28 @@ def _notes(evidence):
             yield f"Equipment {issue} · {', '.join(stats[issue])}"
 
 
+def _project_edit(service, state, context, source, target, edit, rows, remaining):
+    """One disposable Word update shared by the preview and the isolated save plan."""
+    plan = _prepare(service, state, context, source, edit, rows)
+    if not plan:
+        return source, {}, []
+    warnings = []
+    if plan.generate:
+        changed = plan.generate(source, target)
+        service.check_photo_slots(target, plan.evidence)
+        if changed is not False:
+            if plan.evidence.get('chapter') in (4, 5):
+                warnings.extend(_check_conditions(service, state, context, source, target))
+            if remap := plan.evidence.get('block_remap'):
+                _follow_blocks(remaining, remap)
+            if moves := plan.evidence.get('figure_remap'):
+                _guard_remaining(remaining, moves)
+            source = target
+    plan.revalidate()
+    warnings.extend(_notes(plan.evidence))
+    return source, plan.evidence, warnings
+
+
 def project_chapters(service, state, data, edits, *, working, projected_rows=()):
     """Apply validated chapter requests only. Worksheet scope and creation belong to the caller."""
     if not edits:
@@ -231,21 +253,7 @@ def project_chapters(service, state, data, edits, *, working, projected_rows=())
             return target.read_bytes(), ['This preview does not create a new revision.']
         ordered = _ordered(source, context, edits, working)
         for i, edit in enumerate(ordered):
-            plan = _prepare(service, state, context, source, edit, rows)
-            if not plan:
-                continue
-            if plan.generate:
-                target = Path(folder) / f'{i}.docx'
-                changed = plan.generate(source, target)
-                service.check_photo_slots(target, plan.evidence)
-                if changed is not False:
-                    if plan.evidence.get('chapter') in (4, 5):
-                        warnings.extend(_check_conditions(service, state, context, source, target))
-                    if remap := plan.evidence.get('block_remap'):
-                        _follow_blocks(ordered[i+1:], remap)
-                    if moves := plan.evidence.get('figure_remap'):
-                        _guard_remaining(ordered[i+1:], moves)
-                    source = target
-            plan.revalidate()
-            warnings.extend(_notes(plan.evidence))
+            target = Path(folder) / f'{i}.docx'
+            source, _, notes = _project_edit(service, state, context, source, target, edit, rows, ordered[i+1:])
+            warnings.extend(notes)
         return source.read_bytes(), list(dict.fromkeys(warnings))

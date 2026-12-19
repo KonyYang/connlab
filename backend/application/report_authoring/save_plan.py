@@ -1,0 +1,182 @@
+"""Read-only B3-A handoff. No public route, live synchronization, adoption or output registration."""
+from copy import deepcopy
+from hashlib import sha256
+from io import BytesIO
+from zipfile import BadZipFile, ZipFile
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
+
+from . import worksheet_publish
+from .delivery_scope import step_key
+from .isolated_preview import _base
+from .project_information import digest
+from .report_composition import _conclusions
+from .save_chapters import compose_edits
+from .save_inputs import Unavailable, capture
+from .save_results import check_targets, protected_rows, recheck_preserved, select_rows
+
+
+def _same_package(before, after):
+    # ZIP timestamps and compression are not report content.
+    if before == after:
+        return True
+    with ZipFile(BytesIO(before)) as old, ZipFile(BytesIO(after)) as new:
+        return sorted(old.namelist()) == sorted(new.namelist()) and all(
+            old.read(name) == new.read(name) for name in old.namelist())
+
+
+def _project(service, inputs, source, items):
+    state, _, matrix, _, _ = inputs.snapshot
+    projected = source
+    if items:
+        try:
+            projected, _ = worksheet_publish.compose(service.worksheet(), state, matrix, items, data=source)
+        except Conflict:
+            raise
+        except ValueError:
+            # Only downgrade a failure reproduced on a specific physical row.
+            # Unknown errors and readback mismatches must fail the entire projection.
+            affected = protected_rows(source, matrix, items)
+            if not affected:
+                raise
+            return None, [], [], [], [], affected
+    targets = worksheet_publish._target_manifest(items)
+    edits = [edit for _, edit in inputs.chapters]
+    content, applied, excluded, notes = compose_edits(
+        service, state, projected, edits, targets, inputs.editor.get('worksheet', []))
+    for entry in applied + excluded:
+        entry['index'] = inputs.chapters[entry['index']][0]
+    invalid = check_targets(service, matrix, content, targets)
+    return content, targets, applied, excluded, notes, invalid
+
+
+def _combine(service, inputs, source, info):
+    items = select_rows(service, inputs, source, info)
+    # Rebuild from the untouched base if a method edit changed applicability.
+    # Each retry strictly removes targets. Never undo in-place XML changes.
+    while True:
+        data, targets, applied, excluded, warnings, invalid = _project(service, inputs, source, items)
+        if not invalid:
+            break
+        rejected = {step_key(entry) for entry in invalid}
+        info['excluded'].extend(invalid)
+        items = [item for item in items if step_key(item) not in rejected]
+    info.update(targets=targets, applied=applied, warnings=warnings)
+    # Each operation describes its own XML coordinates. Subsequent edits may
+    # shift the same slots again. Do not expose intermediate IDs as final ones.
+    for i, update in enumerate(applied):
+        group = update.get('result_group')
+        if group and group.get('slot_ids'):
+            slots = group['slot_ids']
+            for later in applied[i + 1:]:
+                moves = later.get('photo_slot_remap', {})
+                slots = [moves.get(slot, slot) for slot in slots]
+            update['final_slot_ids'] = slots
+    for item in excluded:
+        info['retained' if item.get('status') == 'unchanged' else 'excluded'].append(item)
+    if _same_package(source, data):
+        data = source
+        info['applied'] = []
+    recheck_preserved(service, inputs.snapshot[2], data, info)
+    return data
+
+
+def _status(info):
+    changed = info['word_changed']
+    verify = any(t['mode'] == 'verify' for t in info['targets'])
+    if info['excluded']:
+        return 'partial' if changed or verify else 'pending_only'
+    return 'ready' if changed else 'verify_only' if verify else 'unchanged'
+
+
+def _construct(preparation, inputs):
+    service = preparation.authoring
+    state, live, _, _, _ = inputs.snapshot
+    data, info = _base(preparation, inputs.snapshot, require_matrix=False)
+    if info['mode'] == 'source_only':
+        raise Unavailable('protected', info['reason'])
+    if not data.startswith(b'PK'):
+        raise Unavailable('protected', 'Use the protected Word workflow to review this original.')
+    with ZipFile(BytesIO(data)) as archive:
+        try:
+            _check_package(archive)
+        except (ValueError, SyntaxError) as exc:
+            raise Unavailable('protected', str(exc)) from exc
+    create = live['status'] != 'current'
+    name = inputs.file_name
+    if live.get('creation_review'):
+        info.update(creation_review=live['creation_review'], creation_notice=live['message'])
+    info.update(input_id=inputs.input_id, action='create' if create else 'update',
+                file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
+                warnings=[], issues=[], excluded=list(inputs.excluded), mode='working')
+    candidate = _combine(service, inputs, data, info)
+    pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
+    # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
+    context, coverage, facts, problem = inputs.conclusions
+    changed = {step_key(i) for i in info['excluded'] if i['kind'] == 'worksheet'
+               and i['status'] in ('basis_changed', 'measurement_review')}
+    if coverage and changed:
+        for row in coverage['rows']:
+            if step_key(row) in changed:
+                row.update(applied_result_ids=[], status='needs_review',
+                           reasons=['Review the measurement or changed test conditions.'])
+    _conclusions(service, state, candidate, info, pending, (context, coverage, facts, problem))
+    info.pop('mode')
+    info['word_changed'] = create or candidate != data
+    info['status'] = _status(info)
+    # Scope identity excludes ZIP timestamps. The artifact hash binds these exact bytes.
+    info['plan_id'] = digest([inputs.input_id, name, info['action'], info['status'],
+                              info['targets'], info['applied'], info['excluded']])
+    info['document_sha256'] = sha256(candidate).hexdigest()
+    return candidate, info
+
+
+def _blocked(status, reason):
+    return None, dict(status=status, action='none', reason=reason, input_id=None, plan_id=None,
+                      targets=[], applied=[], retained=[], excluded=[], warnings=[], issues=[],
+                      measurements=[], word_changed=False)
+
+
+def plan_report(preparation, project_id, editor, *, expected_plan_id=None):
+    """Compute from validated chapter requests and editor buffers, never from client-supplied eligibility."""
+    frozen = deepcopy(editor)
+    try:
+        inputs = capture(preparation, project_id, frozen)
+        result = _construct(preparation, inputs)
+        if capture(preparation, project_id, frozen).input_id != inputs.input_id:
+            raise Unavailable('blocked', 'Inputs changed during projection. Review the current scope.')
+    except Unavailable as exc:
+        result = _blocked(exc.status, str(exc))
+    except (ValueError, LookupError, OSError, BadZipFile) as exc:
+        result = _blocked('blocked', str(exc))
+    if expected_plan_id is not None and result[1]['plan_id'] != expected_plan_id:
+        raise Conflict('The proposed save changed. Recheck the current input and report before proceeding.')
+    return result
+
+
+class ReportSavePlanner:
+    """Use separate short reads across concurrent editors, just like isolated Word preview."""
+
+    def __init__(self, open_preparation):
+        self.open_preparation = open_preparation
+
+    def compose(self, project_id, editor, *, expected_plan_id=None):
+        frozen = deepcopy(editor)
+        with self.open_preparation() as preparation:
+            content, plan = plan_report(preparation, project_id, frozen, expected_plan_id=expected_plan_id)
+        if content is not None:
+            self.validate(project_id, editor, plan)
+        return content, plan
+
+    def validate(self, project_id, editor, plan):
+        if not plan.get('plan_id'):
+            raise Conflict('A blocked plan cannot be reused.')
+        with self.open_preparation() as preparation:
+            current = capture(preparation, project_id, editor)
+            if current.input_id != plan['input_id']:
+                raise Conflict('Editor or report changed. Discard the previous projection.')
+            state, live, _, _, _ = current.snapshot
+            if live['status'] != 'new':
+                from .live import latest
+                preparation.authoring.assets.read(project_id, latest(state))
