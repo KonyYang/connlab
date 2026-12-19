@@ -1706,7 +1706,33 @@
       "closed_at": "2026-12-19T01:05:22.684160Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_PREVIEW_EYE_ICON": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-preview-eye",
+      "branch": "codex/report-preview-eye",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_PREVIEW_EYE_ICON",
+        "summary": "Use an eye icon for Preview report",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Replace the magnifier on Preview report with an outline eye. Preserve actions and report behavior.",
+        "scope_paths": [
+          "frontend/src/components/common/UiIcon.tsx",
+          "frontend/src/features/report-workspace/ReportPreview.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "2970a4bd591b171c61078df4fd86db795b76d669",
+        "started_at": "2026-12-19T06:40:26.053228Z",
+        "updated_at": "2026-12-19T06:40:26.053228Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
