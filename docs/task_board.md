@@ -1747,6 +1747,30 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_PROJECTS_PINNED_COLUMNS": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\projects-pinned-columns",
+      "branch": "codex/projects-pinned-columns",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_PROJECTS_PINNED_COLUMNS",
+        "summary": "Pin Project ID and Action in the Projects list",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Keep the first and last table columns visible across horizontal scrolling. Preserve the compact cards, fixed header and pagination.",
+        "scope_paths": [
+          "frontend/src/project-dashboard.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "2e303c796b32ebd324fb0448767a83710c88bc94",
+        "started_at": "2026-12-19T23:25:30.997799Z",
+        "updated_at": "2026-12-19T23:25:30.997799Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
