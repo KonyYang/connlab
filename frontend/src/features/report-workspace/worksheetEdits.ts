@@ -46,6 +46,7 @@ export class WorksheetEdits {
   private idle?: number;
   private deadline?: number;
   private due=false;
+  private previewing=false;
   private listeners = new Set<()=>void>();
   private composing = new Set<string>();
   private readonly backup: string;
@@ -160,7 +161,7 @@ export class WorksheetEdits {
     this.idle=this.deadline=undefined;
   }
   private schedule() {
-    if (this.stopped || this.due) return;
+    if (this.stopped || this.due || this.previewing) return;
     window.clearTimeout(this.idle);
     const send=()=>{
       this.clearTimers();
@@ -169,6 +170,17 @@ export class WorksheetEdits {
     };
     this.idle=window.setTimeout(send,450);
     this.deadline??=window.setTimeout(send,4000);
+  }
+  // Moving focus into the preview must not flush the textarea or let its
+  // debounce timer change the document under review. Never cancel an active write.
+  pauseForPreview() {
+    this.previewing=true;
+    this.clearTimers();
+    this.due=false;
+    return ()=>{
+      this.previewing=false;
+      if (Array.from(this.entries.values()).some(e=>e.status==='pending')) this.schedule();
+    };
   }
   // Enter and Tab move focus through adjacent rows. Blur must not split
   // continuous typing into one portable snapshot per row.

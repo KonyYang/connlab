@@ -37,6 +37,11 @@ export function useReportTables({projectId,state,disabled,beginOperation,onChang
     setDraft(undefined);
     setError('');
   }
+  function changes() {
+    return Object.entries(draft?.entries ?? {}).map(([chapter_id,{edits,cells}])=>({
+      chapter_id, edits:Object.values(edits), method_sources:methodSources(cells,edits),
+    }));
+  }
   async function save() {
     if (!draft || disabled || stale || saving.current) return;
     const release=beginOperation();
@@ -44,10 +49,7 @@ export function useReportTables({projectId,state,disabled,beginOperation,onChang
     saving.current=true;
     setError('');
     try {
-      const changes=Object.entries(draft.entries).map(([chapter_id,{edits,cells}])=>({
-        chapter_id, edits:Object.values(edits), method_sources:methodSources(cells,edits),
-      }));
-      const next=await saveReportTables(projectId,draft.output,draft.revision,changes);
+      const next=await saveReportTables(projectId,draft.output,draft.revision,changes());
       if (active.current) {
         discard();
         onChanged(next);
@@ -81,6 +83,6 @@ export function useReportTables({projectId,state,disabled,beginOperation,onChang
         figures={model.edits[block.id]?.figures ?? block.figures}
         onChange={figures=>updateTable(model,block,{figures})}/>}/></section>;
   }
-  return {dirty:!!draft,stale,save,discard,render,error:stale ?
+  return {dirty:!!draft,stale,save,discard,render,changes,draft,error:stale ?
     'The report changed outside this draft. Review the current file before discarding your changes.' : error};
 }

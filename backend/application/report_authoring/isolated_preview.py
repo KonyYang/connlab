@@ -41,7 +41,7 @@ def _snapshot(preparation, project_id):
     return state, live, plan, identity, digest([facts, identity])
 
 
-def _project(preparation, snapshot):
+def _base(preparation, snapshot, *, require_matrix=True):
     state, live, plan, identity, input_id = snapshot
     project_id = state.project_id
     service = preparation.authoring
@@ -59,9 +59,18 @@ def _project(preparation, snapshot):
         data = service.assets.read(project_id, latest(state))
 
     reason = live.get('protection_reason') or ws._protection(project_id)
-    if reason or live.get('busy') or plan is None:
+    if reason or live.get('busy') or (require_matrix and plan is None):
         # Never turn a read-only view into an offer to apply changes.
         info.update(mode='source_only', reason=reason or live.get('message') or 'No confirmed Matrix.')
+    return data, info
+
+
+def _project(preparation, snapshot):
+    state, live, plan, _, _ = snapshot
+    project_id, status = state.project_id, live['status']
+    ws = preparation.authoring.worksheet()
+    data, info = _base(preparation, snapshot)
+    if info['mode'] == 'source_only':
         return data, info
 
     if status == 'current':
@@ -93,27 +102,43 @@ class IsolatedReportPreview:
     def __init__(self, open_preparation):
         self.open_preparation = open_preparation
 
-    def validate(self, project_id, input_id):
+    def validate(self, project_id, input_id, *, composition=None):
         with self.open_preparation() as preparation:
-            state, live, _, _, current = _snapshot(preparation, project_id)
+            snapshot = _snapshot(preparation, project_id)
+            state, live, _, _, current = snapshot
+            if composition is not None:
+                from .report_composition import input_identity
+                current = input_identity(preparation.authoring, snapshot, composition)
             if current != input_id:
                 raise Conflict('Preview inputs changed. Reload the report and preview again.')
             # A retained draft can be lost independently of its immutable SQL metadata.
             if live['status'] != 'new':
                 preparation.authoring.assets.read(project_id, latest(state))
 
-    def render(self, project_id, *, cancel=None):
+    def render(self, project_id, *, cancel=None, composition=None):
+        from time import perf_counter
+        start = perf_counter()
         _check_cancel(cancel)
         with self.open_preparation() as preparation:
             renderer = preparation.authoring.document_review.renderer
             if renderer is None:
                 raise ValueError('Microsoft Word preview is not configured on this computer.')
             snapshot = _snapshot(preparation, project_id)
-            data, info = _project(preparation, snapshot)
+            if composition is None:
+                data, info = _project(preparation, snapshot)
+            else:
+                from .report_composition import compose_report
+                data, info = compose_report(preparation, snapshot, composition)
         _check_cancel(cancel)
+        built = perf_counter()
         pdf = renderer.render(data, review={}, cancel=cancel)
+        rendered = perf_counter()
         _check_cancel(cancel)
-        self.validate(project_id, info['input_id'])
+        self.validate(project_id, info['input_id'], composition=composition)
         _check_cancel(cancel)
+        if composition is not None:
+            info['timing_ms'] = dict(compose=round(1000 * (built - start)),
+                                     render=round(1000 * (rendered - built)),
+                                     validate=round(1000 * (perf_counter() - rendered)))
         return {**info, 'document_sha256': sha256(data).hexdigest(),
                 'content': pdf['content'], 'page_count': pdf['page_count']}

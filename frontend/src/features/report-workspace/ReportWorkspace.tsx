@@ -20,6 +20,8 @@ import {StepForceImport} from "./StepForceImport";
 import {ElectricalWorkbookImport} from "./ElectricalWorkbookImport";
 import type {ChapterHandle} from "./WordChapterEditor";
 import {ReportContentEditor} from "./ReportContentEditor";
+import {ReportPreview} from "./ReportPreview";
+import {PreviewContext,type PreviewInputs} from "./previewInputs";
 import {ReportDialog} from "./ReportDialog";
 import {ReportImport} from "./ReportImport";
 import {ProjectDetails,ReportStart,ReportTemplateInformation} from "./ReportStart";
@@ -91,6 +93,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const [historyError,setHistoryError] = useState('');
   const [pollPaused,setPollPaused] = useState(false);
   const [revisionEditing,setRevisionEditing] = useState(false);
+  const [previewing,setPreviewing] = useState(false);
+  const [previewInputs]=useState<PreviewInputs>(()=>({onActiveChange:setPreviewing}));
   const [loadingError,setLoadingError] = useState('');
   const wordPicker = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -127,7 +131,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   },[projectId,onHeldPurpose]);
   // A result save owns its own version. Avoid replacing the working output
   // during input or a failed save, without creating a Word chapter edit.
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending,unsaved,discardPending);
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending || previewing,unsaved,discardPending);
   const authoringState = session.state;
   const live = authoringState?.live;
   const access = reportAccess(live);
@@ -213,21 +217,15 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     return true;
   }
 
-  function prepareAction(action:'preview'|'create',current:ReportAuthoringState,trigger:HTMLButtonElement) {
+  function prepareAction(current:ReportAuthoringState,trigger:HTMLButtonElement) {
     const output=current.outputs.at(-1);
     if (!output || current.live?.status!=='preparing') return;
-    if (action==='create') {
-      if (offerCreationReplacement(current,trigger)) return;
-      if (current.live.replacement_pending || current.live.creation_replace_sha256 || current.live.can_create===false) {
-        // The live notice explains why the freshly saved draft cannot be written to Word.
-        return;
-      }
+    if (offerCreationReplacement(current,trigger)) return;
+    if (current.live.replacement_pending || current.live.creation_replace_sha256 || current.live.can_create===false) {
+      // The live notice explains why the freshly saved draft cannot be written to Word.
+      return;
     }
     void runAction('authoring',async()=>{
-      if (action==='preview') {
-        await liveReportAction(projectId,'preview',current.revision,output.output_id);
-        return null;
-      }
       const review=current.live?.creation_review;
       if (review && !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return null;
       try {
@@ -470,7 +468,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       return null;
     });
   }
-  return <section className="report-workspace-page" aria-busy={session.loading}>
+  return <PreviewContext.Provider value={previewInputs}><section className="report-workspace-page" aria-busy={session.loading}>
     <ReportHeader identity={identityLabel} back={()=>leave(onBack)}/>
     {session.loading && <p className={workingCopy ? "report-refresh" : "report-loading"} role="status">Checking project report…</p>}
     {error && !importing && error !== liveMessage && <ErrorMessage message={error} />}
@@ -525,6 +523,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
           onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import Word template…</ActionButton>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
+        retainedPreview={<ActionButton icon="file" size="compact" disabled={navigationBusy || worksheetPending || access.locked}
+          title="Review the replacement separately. Unsaved inputs are excluded."
+          onClick={()=>void fileAction('preview',workingCopy.output_id)}>Preview retained draft</ActionButton>}
         information={preparation.information} showHeader={headerReturn || preparation.headerOutput===workingCopy.output_id}
         showEquipment={preparation.equipmentOutput===workingCopy.output_id} onEquipmentShown={preparation.clearEquipment}
         showImportNotice={preparation.headerOutput===workingCopy.output_id}
@@ -563,6 +564,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         </>} />
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
+      {live.status==='new' && <ReportPreview state={authoringState} disabled={navigationBusy || modal}/>}
       {authoringState.beginError && <p role="alert">{authoringState.beginError} <ActionButton icon="refresh" type="button" disabled={worksheetPending} onClick={session.reload}>Retry standard template</ActionButton></p>}
       <ReportStart state={authoringState} preparation={preparation} disabled={locked}
         adoptPrevious={() => void runAction('authoring',async () => {
@@ -653,7 +655,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           <div className="report-workspace-action-row"><ActionButton type="button" onClick={() => setEquipmentResult(null)}>Close</ActionButton></div>
         </ReportDialog>
       ) : null}
-    </section>;
+    </section></PreviewContext.Provider>;
 }
 
 
