@@ -145,6 +145,19 @@ function closePreview() {
   fireEvent.click(screen.getByRole('button',{name:'Back to editor'}));
 }
 
+it('keeps Escape available while switching from the working draft to write preview',async()=>{
+  purposeChapter('Earlier wording');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Earlier wording');
+  await openReadOnly();
+  screen.getByRole('button',{name:'Write preview'}).focus();
+  await writeScope();
+  expect(document.activeElement).toBe(screen.getByRole('button',{name:'Back to editor'}));
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  expect(screen.queryByTitle('Report preview PDF')).toBeNull();
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('button',{name:'Preview report'})));
+});
+
 it('keeps typed edits in a read-only preview and expires it on input and an external Word change',async()=>{
   purposeChapter('Earlier wording');
   render(<StrictMode><ReportWorkspace projectId="P1" onBack={vi.fn()}/></StrictMode>);

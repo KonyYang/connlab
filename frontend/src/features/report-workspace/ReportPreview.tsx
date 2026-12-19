@@ -68,6 +68,7 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
   const session=useRef<Session|undefined>(undefined);
   const resume=useRef<(()=>void)|undefined>(undefined);
   const button=useRef<HTMLButtonElement>(null);
+  const back=useRef<HTMLButtonElement>(null);
   const project=state.project_id;
 
   function release() {
@@ -104,6 +105,9 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
       setTrigger(origin);
       inputs.onActiveChange(true);
       inputs.invalidate=()=>expired();
+    } else {
+      // Mode buttons disable during rendering and Retry disappears. Keep Escape in the dialog.
+      back.current?.focus({preventScroll:true});
     }
     release();
     const current:Session={abort:new AbortController()};
@@ -184,7 +188,7 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
           disabled={disabled || busy || checking} onClick={()=>{if (item!==mode) void render(item);}}>
           {item==='working'?'Working draft':'Write preview'}
         </ActionButton>)}
-        <ActionButton size="compact" icon="close" onClick={close}>Back to editor</ActionButton>
+        <ActionButton ref={back} size="compact" icon="close" onClick={close}>Back to editor</ActionButton>
       </ActionBar>
       {busy && <p role="status">Rendering a copy in Word…</p>}
       {error && <div role="alert">{error} <ActionButton size="compact" icon="refresh" disabled={disabled}
