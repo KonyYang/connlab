@@ -1,8 +1,11 @@
 """Classify Chapter 6 for a disposable document. B1 remains the authority for signatures and Word cells."""
 from copy import deepcopy
 from hashlib import sha256
+from io import BytesIO
+from zipfile import ZipFile
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.infrastructure.office.report_authoring import worksheet_writer
 
 from . import worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
@@ -44,6 +47,15 @@ def _unsigned(row):
     return 'draft', 'Unconfirmed draft. Retain the Word cells.'
 
 
+def _review_measurements(measurements, changed):
+    # A pending change to an initial reading invalidates only its actual dependents.
+    for item in measurements:
+        key = step_key(item)
+        if key in changed or (item.get('baseline') and step_key(item['baseline']) in changed):
+            changed.add(key)
+            item.update(status='review', outcome='pending', basis='')
+
+
 def select_rows(service, inputs, data, info):
     state, live, matrix, _, _ = inputs.snapshot
     changes = inputs.editor.get('worksheet', [])
@@ -60,6 +72,8 @@ def select_rows(service, inputs, data, info):
     if live['status'] == 'current':
         _professional(result, comparison)
     measurements = {step_key(m): m for m in result.get('measurements', [])}
+    affected = set(pending)
+    _review_measurements(measurements.values(), affected)
     linked = {step_key(item) for item in result['blocked']}
     checked = comparison.rows(result['rows'])
     if live['status'] != 'current':
@@ -82,7 +96,7 @@ def select_rows(service, inputs, data, info):
         measure = measurements.get(key)
         if key in linked or measure or (row and row.get('measurement_id')):
             ready.pop(key, None)
-            if coverage.get(key, {}).get('applied_result_ids'):
+            if key not in affected and coverage.get(key, {}).get('applied_result_ids'):
                 info['retained'].append(_notice(item, 'evidence', 'Retain the existing evidence channel.'))
             else:
                 confirmed = measure and measure['status'] == 'confirmed'
@@ -141,11 +155,7 @@ def recheck_preserved(service, matrix, data, info):
         return _compatible(step, index.get(_key(group, step)))
 
     changed = {step_key(m) for m in info['measurements'] if m['status'] == 'confirmed' and not compatible(m)}
-    for measure in info['measurements']:
-        key = step_key(measure)
-        if key in changed or (measure.get('baseline') and step_key(measure['baseline']) in changed):
-            changed.add(key)
-            measure.update(status='review', outcome='pending', basis='')
+    _review_measurements(info['measurements'], changed)
     for row in info['excluded']:
         if row['kind'] == 'worksheet' and step_key(row) in changed:
             row.update(status='measurement_review', reason='Review the changed measurement basis.')
@@ -157,3 +167,25 @@ def recheck_preserved(service, matrix, data, info):
         else:
             keep.append(item)
     info['retained'] = keep
+
+
+def protected_rows(data, matrix, items):
+    """Diagnose a rejected batch on disposable XML, using the writer's own physical row checks."""
+    with ZipFile(BytesIO(data)) as archive:
+        tables = []
+        groups = worksheet_writer._groups(worksheet_writer._root(archive), physical_tables=tables)
+    blocked = []
+    for item in items:
+        group, step = _target(matrix, item)
+        label, _ = _key(group, step)
+        matches = [(g, t) for g, t in zip(groups, tables, strict=True)
+                   if worksheet_writer.group_key(g['label']) == label]
+        if len(matches) != 1:
+            raise Conflict('Cannot isolate an ambiguous Word results table.')
+        original, table = matches[0]
+        candidate = dict(item, test=step['test'], requirement=step['requirement'], description=step['description'])
+        try:
+            worksheet_writer._update(original, table, candidate, worksheet_writer.visible_rows(table))
+        except ValueError as error:
+            blocked.append(_notice(item, 'protected_row', str(error)))
+    return blocked

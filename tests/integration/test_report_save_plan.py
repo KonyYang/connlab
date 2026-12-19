@@ -155,6 +155,11 @@ def test_real_measurement_baseline_and_source_replacement(electrical, lab, delta
     before, initial = run(lab)
     assert before and not initial['targets']
     assert [m['status'] for m in initial['measurements']] == ['confirmed', 'confirmed'], initial
+    key = {k: initial['measurements'][0][k] for k in ('group_id', 'row_id', 'step_token')}
+    pending = dict(edit(**key, result='Rechecking initial readings'), version=1, state='sending')
+    _, reviewing = run(lab, worksheet=[pending])
+    assert [m['status'] for m in reviewing['measurements']] == ['review', 'review' if delta else 'confirmed']
+    assert run(lab)[1]['plan_id'] == initial['plan_id']
     updated = revised('Initial LLCR test aborted', delta=delta)
     upload(electrical, ('readings.xlsx', updated))
     with pytest.raises(ReportAuthoringConflict):
@@ -379,3 +384,50 @@ def test_proposed_method_change_rechecks_written_cells_without_erasing_them(lab)
     assert not any(row['status'] == 'written' for row in info['retained'])
     assert not info['targets'] and path.read_bytes() == before
     assert cells(content) == cells(before) == ['No damage', 'Pass']
+
+
+@pytest.mark.parametrize('restricted', [False, True])
+def test_bookmark_is_local_but_document_protection_blocks_every_edit(lab, restricted):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    client = lab['client']
+    path = three(lab)
+    doc = Document(path)
+    heading = next(p for p in doc.paragraphs if p.text.startswith('6. TEST RESULTS'))
+    heading.insert_paragraph_before('1. PURPOSE')
+    heading.insert_paragraph_before('Keep this text.')
+    result = next(t for t in doc.tables if len(t.columns) == 6).cell(1, 4)
+    for name in ('bookmarkStart', 'bookmarkEnd'):
+        mark = OxmlElement('w:' + name)
+        mark.set(qn('w:id'), '42')
+        if name == 'bookmarkStart':
+            mark.set(qn('w:name'), 'ProtectedResult')
+        result.paragraphs[0]._p.append(mark)
+    if restricted:
+        protection = OxmlElement('w:documentProtection')
+        protection.set(qn('w:enforcement'), '1')
+        protection.set(qn('w:edit'), 'readOnly')
+        doc.settings.element.append(protection)
+    doc.save(path)
+    state = sync(client)
+    basis = ok(client.get(WORD))['basis']
+    if not restricted:
+        for token in ('1', '2'):
+            ok(client.post(CONFIRM, json=confirm(step_token=token, basis=basis, result='No damage')))
+    purpose = chapter(client, state, 1)
+    change = action('chapter', dict(expected_revision=state['revision'], chapter_id=purpose['id'],
+                                    edits=[dict(id=purpose['blocks'][0]['id'], text='Independent edit.')]))
+    before = path.read_bytes()
+    data, info = run(lab, chapters=[change])
+    if restricted:
+        assert data is None and info['status'] == 'protected'
+        return
+    assert info['status'] == 'partial', info
+    assert [t['step_token'] for t in info['targets']] == ['2']
+    assert info['excluded'][0]['step_token'] == '1' and 'bookmark' in info['excluded'][0]['reason']
+    current = Document(BytesIO(data))
+    table = next(t for t in current.tables if len(t.columns) == 6)
+    assert 'ProtectedResult' in table.cell(1, 4)._tc.xml and not table.cell(1, 5).text
+    assert table.cell(2, 5).text == 'Pass'
+    assert 'Independent edit.' in [p.text for p in current.paragraphs]
+    assert before == path.read_bytes()

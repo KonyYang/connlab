@@ -5,6 +5,7 @@ from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
 from . import worksheet_publish
 from .delivery_scope import step_key
@@ -13,7 +14,7 @@ from .project_information import digest
 from .report_composition import _conclusions
 from .save_chapters import compose_edits
 from .save_inputs import Unavailable, capture
-from .save_results import check_targets, recheck_preserved, select_rows
+from .save_results import check_targets, protected_rows, recheck_preserved, select_rows
 
 
 def _same_package(before, after):
@@ -29,7 +30,17 @@ def _project(service, inputs, source, items):
     state, _, matrix, _, _ = inputs.snapshot
     projected = source
     if items:
-        projected, _ = worksheet_publish.compose(service.worksheet(), state, matrix, items, data=source)
+        try:
+            projected, _ = worksheet_publish.compose(service.worksheet(), state, matrix, items, data=source)
+        except Conflict:
+            raise
+        except ValueError:
+            # Only downgrade a failure reproduced on a specific physical row.
+            # Unknown errors and readback mismatches must fail the entire projection.
+            affected = protected_rows(source, matrix, items)
+            if not affected:
+                raise
+            return None, [], [], [], [], affected
     targets = worksheet_publish._target_manifest(items)
     edits = [edit for _, edit in inputs.chapters]
     content, applied, excluded, notes = compose_edits(
@@ -85,6 +96,13 @@ def _construct(preparation, inputs):
     data, info = _base(preparation, inputs.snapshot, require_matrix=False)
     if info['mode'] == 'source_only':
         raise Unavailable('protected', info['reason'])
+    if not data.startswith(b'PK'):
+        raise Unavailable('protected', 'Use the protected Word workflow to review this original.')
+    with ZipFile(BytesIO(data)) as archive:
+        try:
+            _check_package(archive)
+        except (ValueError, SyntaxError) as exc:
+            raise Unavailable('protected', str(exc)) from exc
     create = live['status'] != 'current'
     name = inputs.file_name
     if live.get('creation_review'):
