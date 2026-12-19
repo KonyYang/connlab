@@ -1697,7 +1697,49 @@
       "closed_at": "2026-12-19T00:24:18.091085Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\p2",
+      "branch": "codex/r4-b2-p2",
+      "resources": [
+        "p2-isolated-word-and-db"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UI_3DR4B2P2_REPORT_DRAFT_COMPOSITION",
+        "summary": "3D-R4-B2-P2 0–8章完整草稿、未保存章节、照片与图号合成及写入预演",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Rev2.1 Working draft / Write preview with shared Word projections, isolation, invalidation and focused tests. No reader or cache.",
+        "scope_paths": [
+          "backend/api/routes_report_authoring.py",
+          "backend/api/routes_report_chapters.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/api/routes_report_preview.py",
+          "backend/api/dependencies.py",
+          "backend/application/report_authoring",
+          "backend/infrastructure/office/report_authoring",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api",
+          "tests/integration/test_isolated_report_preview.py",
+          "tests/integration/test_report_composition.py",
+          "tests/integration/test_report_preview_api.py",
+          "tests/unit/report_authoring",
+          "docs/operational/report_b2_p2.md"
+        ],
+        "risk_reasons": [
+          "Authoritative Word projections, uncommitted inputs, signatures and cross-chapter figure protection"
+        ],
+        "activation_head": "e40ee74a15354e3db81c7502cdec61d6ac5dc661",
+        "started_at": "2026-12-19T01:14:54.867875Z",
+        "updated_at": "2026-12-19T01:14:54.867875Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
