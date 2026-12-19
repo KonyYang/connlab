@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
-    "tier": "high_risk",
-    "subject": "337231c052ec03b59133bdb6e72ad563f9160fb7",
-    "summary": "3D-R4-B2-T 第6章紧凑结果表格及签认交互",
+    "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
+    "tier": "standard",
+    "subject": "dba36394517b68dd542138fd9a8015ed9f1cf6c9",
+    "summary": "Keep workspace completion and pagination bars visible with one main vertical scroll",
     "disposition": "completed",
-    "decision_ref": "User accepted 3D-R4-B2-T and both follow-up revisions. Close this task locally only. Do not push.",
-    "closed_at": "2026-12-19T00:24:18.091085Z"
+    "decision_ref": "User accepted the layout task and explicitly requested local-only closure without pushing.",
+    "closed_at": "2026-12-19T01:05:22.684160Z"
   },
   "retained_history": [
     {
@@ -1686,93 +1686,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the LTR Project Info tooltip and requested local-only closure",
       "closed_at": "2026-12-18T23:27:22.617840Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B2T_RESULTS_TABLE_AND_CONFIRMATION",
+      "tier": "high_risk",
+      "subject": "337231c052ec03b59133bdb6e72ad563f9160fb7",
+      "summary": "3D-R4-B2-T 第6章紧凑结果表格及签认交互",
+      "disposition": "completed",
+      "decision_ref": "User accepted 3D-R4-B2-T and both follow-up revisions. Close this task locally only. Do not push.",
+      "closed_at": "2026-12-19T00:24:18.091085Z"
     }
   ],
-  "tasks": {
-    "TASK_WORKSPACE_SCROLL_LAYOUT": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\workspace-scroll-layout",
-      "branch": "codex/workspace-scroll-layout",
-      "resources": [],
-      "integrated_head": "ab5f3203e0b053d1ed70eb3bb383951372cb3f66",
-      "task": {
-        "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
-        "summary": "Keep workspace completion and pagination bars visible with one main vertical scroll",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Projects list, project Fee Evaluation, active Workspace Matrix, Matrix Editor in Project and Tools, and the existing folder recovery entry. Layout and navigation only.",
-        "scope_paths": [
-          "frontend/src/styles.css",
-          "frontend/src/project-dashboard.css",
-          "frontend/src/pages/ProjectListPage.tsx",
-          "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.tsx",
-          "frontend/src/workbench.css",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
-          "frontend/src/features/matrix-editor/matrixEditor.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "cc871a39e6006b49f364a720d5d14210cabbf230",
-        "started_at": "2026-12-19T00:26:05.465603Z",
-        "updated_at": "2026-12-19T01:02:18.483733Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Acceptance feedback: add a stable visible Folder label to the Workspace folder control",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
-          "subject": "dba36394517b68dd542138fd9a8015ed9f1cf6c9",
-          "summary": "Label the amber Workspace warning Folder. Keep the original icon-only normal folder shortcut.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/workbenchShell.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "107 ProjectWorkbenchLayout tests, production build, and git diff --check passed."
-            },
-            {
-              "status": "passed",
-              "summary": "Edge, isolated 75-step and normal project, 747x821. Checked warning label, normal icon-only shortcut, tooltip and recovery dialog."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Added visible Folder text exclusively to the amber recovery button."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused review of the exact three-file diff."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Compared both real headers in Edge and retained screenshots."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "dba36394517b68dd542138fd9a8015ed9f1cf6c9",
-            "primary_before": "e59c20bfcf639ddbf156f1153b39ed146138f5ad",
-            "integrated_head": "ab5f3203e0b053d1ed70eb3bb383951372cb3f66",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
