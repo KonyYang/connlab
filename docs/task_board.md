@@ -1691,11 +1691,11 @@
   "tasks": {
     "TASK_WORKSPACE_SCROLL_LAYOUT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\workspace-scroll-layout",
       "branch": "codex/workspace-scroll-layout",
       "resources": [],
-      "integrated_head": "7b40be44f110902d2764ac52f35e3263db1be78b",
+      "integrated_head": "ab5f3203e0b053d1ed70eb3bb383951372cb3f66",
       "task": {
         "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
         "summary": "Keep workspace completion and pagination bars visible with one main vertical scroll",
@@ -1715,7 +1715,7 @@
         "risk_reasons": [],
         "activation_head": "cc871a39e6006b49f364a720d5d14210cabbf230",
         "started_at": "2026-12-19T00:26:05.465603Z",
-        "updated_at": "2026-12-19T00:59:18.274509Z",
+        "updated_at": "2026-12-19T01:02:18.483733Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1725,7 +1725,51 @@
           "summary": "Acceptance feedback: add a stable visible Folder label to the Workspace folder control",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKSPACE_SCROLL_LAYOUT",
+          "subject": "dba36394517b68dd542138fd9a8015ed9f1cf6c9",
+          "summary": "Label the amber Workspace warning Folder. Keep the original icon-only normal folder shortcut.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/workbenchShell.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "107 ProjectWorkbenchLayout tests, production build, and git diff --check passed."
+            },
+            {
+              "status": "passed",
+              "summary": "Edge, isolated 75-step and normal project, 747x821. Checked warning label, normal icon-only shortcut, tooltip and recovery dialog."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Added visible Folder text exclusively to the amber recovery button."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent focused review of the exact three-file diff."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Compared both real headers in Edge and retained screenshots."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "dba36394517b68dd542138fd9a8015ed9f1cf6c9",
+            "primary_before": "e59c20bfcf639ddbf156f1153b39ed146138f5ad",
+            "integrated_head": "ab5f3203e0b053d1ed70eb3bb383951372cb3f66",
+            "recovered": false
+          }
+        }
       }
     }
   }
