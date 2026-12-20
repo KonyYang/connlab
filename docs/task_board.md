@@ -1896,11 +1896,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "eec8570f14842a5f7dbf43eff9276618cd35b2c6",
+      "integrated_head": "9c2535a5e01b04fdb617b207bc3d2a4a4fcc827a",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1925,7 +1925,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T06:29:26.136563Z",
+        "updated_at": "2026-12-20T06:32:56.440216Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1935,7 +1935,51 @@
           "summary": "Acceptance feedback: place the compact decimal field beside Current Col.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "2f81b8fc5a0aee4cbf5db4a7d163ed5aa7cbf294",
+          "summary": "Placed a compact Decimals field directly after Current Col. with an explanatory tooltip.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge layout at 920x821 and 693x821 with isolated 403-row fixture and current decimals edit/confirmation"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-review of responsive layout, accessible label, rounding range and original event handler."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2f81b8fc5a0aee4cbf5db4a7d163ed5aa7cbf294",
+            "primary_before": "3db7d24b1af2da40009ad89d674df71fdc136a55",
+            "integrated_head": "9c2535a5e01b04fdb617b207bc3d2a4a4fcc827a",
+            "recovered": false
+          }
+        }
       }
     }
   }
