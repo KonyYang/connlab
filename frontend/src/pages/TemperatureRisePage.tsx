@@ -133,8 +133,10 @@ function TemperatureRiseWorkspace(): ReactElement {
     <div className="temperature-analysis-grid">
       <section className="temperature-panel" aria-label="Temperature Rise chart">
         <div className="temperature-analysis-header temperature-rise-header">
-          <div className="temperature-actions"><label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
-            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />T-rise</button></div>
+          <div className="temperature-actions">
+            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />T-rise</button>
+            <label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
+          </div>
           <div className="temperature-current-controls">
             <label>Target Rise (°C)
               <input type="number" min="0" step="any" value={s.targetRise} disabled={busy} onChange={event => tool.editParameter('targetRise', event.target.value)} />
