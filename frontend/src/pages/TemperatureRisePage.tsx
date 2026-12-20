@@ -89,15 +89,24 @@ function TemperatureRiseWorkspace(): ReactElement {
                   <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
               </select>
             </label>
-            <label className="temperature-source-column-field">Current Col.
-              <select value={currentValid ? s.selection.current_column : ''}
-                title={columns.find(column => column.id === s.selection?.current_column)?.original}
-                disabled={busy} onChange={event => tool.changeData({ current_column: Number(event.target.value) })}>
-                {!currentValid && <option value="" disabled>Choose Current Col.</option>}
-                {columns.filter(column => column.kind === 'current').map(column =>
-                  <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
-              </select>
-            </label>
+            <div className="temperature-current-settings">
+              <label className="temperature-source-column-field">Current Col.
+                <select value={currentValid ? s.selection.current_column : ''}
+                  title={columns.find(column => column.id === s.selection?.current_column)?.original}
+                  disabled={busy} onChange={event => tool.changeData({ current_column: Number(event.target.value) })}>
+                  {!currentValid && <option value="" disabled>Choose Current Col.</option>}
+                  {columns.filter(column => column.kind === 'current').map(column =>
+                    <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
+                </select>
+              </label>
+              <label title="Decimal places used to round current readings">Decimals
+                <input type="number" aria-label="Current Decimals" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
+                  onChange={event => {
+                    const decimals = Number(event.target.value);
+                    if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 4) tool.changeData({ current_decimals: decimals });
+                  }} />
+              </label>
+            </div>
             <div className="temperature-sample-settings">
               {s.selection.sample_count != null ? <>
                 <label>Samples
@@ -110,13 +119,6 @@ function TemperatureRiseWorkspace(): ReactElement {
                 <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
                   onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
               </label>}
-              <label>Current Decimals
-                <input type="number" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
-                  onChange={event => {
-                    const decimals = Number(event.target.value);
-                    if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 4) tool.changeData({ current_decimals: decimals });
-                  }} />
-              </label>
             </div>
           </div>} />
       </>}
