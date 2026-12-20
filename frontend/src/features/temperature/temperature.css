@@ -150,7 +150,6 @@
 .temperature-analysis-header > .temperature-actions, .temperature-analysis-header > .temperature-derating-fields { align-items: center; gap: 6px 8px; min-width: 0; }
 .temperature-analysis-header > .temperature-derating-fields { flex: 1 1 auto; }
 .temperature-rise-header { flex-wrap: wrap; }
-.temperature-analysis-header > .temperature-actions { flex: 0 1 auto; justify-content: flex-end; margin-left: auto; }
 .temperature-current-controls { display: flex; flex-wrap: wrap; align-items: center; max-width: 100%; gap: 6px 8px; }
 .temperature-page .temperature-current-controls > label { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
 .temperature-page .temperature-current-controls input { width: 56px; min-height: 30px; padding: 4px 6px; }
@@ -161,7 +160,6 @@
 .temperature-analysis-header > button { flex: 0 0 auto; margin-left: auto; }
 @container (max-width: 300px) {
   .temperature-analysis-header { flex-wrap: wrap; }
-  .temperature-analysis-header > .temperature-actions { flex-grow: 1; justify-content: flex-start; }
   .temperature-analysis-header > .temperature-derating-fields { flex-basis: 100%; }
 }
 .temperature-chart { border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
