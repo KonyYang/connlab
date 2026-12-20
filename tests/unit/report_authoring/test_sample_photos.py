@@ -51,6 +51,12 @@ def test_exact_placeholder_and_replacement_with_multiple_additions_remap_all_slo
                        item(placeholder['id'], 'orange'), item(figure['id'], 'yellow', 'Back')], photo_result=result)
     assert src.read_bytes() == original
     assert result.pop('paragraph_remap') == {'1':None, '2':3, '3':6, '4':7, '5':8}
+    updated, following = office.inspect(out)
+    caption = next(block for block in updated['blocks'] if block.get('text') == 'Figure 1: Current samples')
+    assert result.pop('block_remap') == {
+        placeholder['id']: [], figure['id']: [caption['id']],
+        other['id']: [following['id']], other['blocks'][0]['id']: [following['blocks'][0]['id']],
+    }
     assert result == {'slot_ids':['photo-3','photo-2','photo-1','photo-4'], 'remap':{'photo-2':'photo-5'}}
     for i, color in enumerate(['orange', 'blue', 'green', 'yellow', 'red'], 1):
         assert read_photo_slot(out, f'photo-{i}')[0] == image(color)

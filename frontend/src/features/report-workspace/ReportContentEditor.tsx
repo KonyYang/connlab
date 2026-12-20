@@ -485,7 +485,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
-          onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,
+          onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,onAuthored:saving.recordAuthored,
           blocked:dirty || held?'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />
@@ -594,7 +594,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
       onChanged(next);
     }});
   const sourceOnly=access.locked || !!state.live?.busy;
-  const saveBlocked=worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
+  const saveBlocked=saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
     interruptedSave || composing || !chapterReady || worksheetBusy || (preparing && !canWriteDraft);
   usePreviewInvalidation([activeId,held,photos.draft,tables.draft,drafts.entries,drafts.problem,chapterDirty,chapterBlocked,photoBlocked,
     resultEpoch,header,revisionEditing,toolEdited]);
@@ -719,9 +719,10 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
       {photos.problem && <span role="alert">{photos.problem}</span>}
       {photos.storageError && <span role="alert">Photo recovery is unavailable. Save before leaving.</span>}
       {photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
-      {shared && !saving.busy && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
+      {shared && !saving.busy && !saving.checkReceipt && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
         <span role="status">Unsaved changes</span>}
-      {!customer && (saving.needsReview || !dirty) && saving.feedback}
+      {!customer && !saving.busy && (saving.needsReview || !dirty) && saving.feedback}
+      {!customer && !saving.busy && !saving.checkReceipt && saving.conflictNotice}
       {shared?.localFiles && <span role="status">Reselect local photos after reopening.</span>}
       {!shared && dirty && !photos.dirty && <span role="status">{tables.dirty ? 'Unsaved report tables' : equipmentChapter ? 'Update equipment info before continuing.' :
         editingPurpose && retained ? 'Unsaved '+wordingTitle+' in this tab' : preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}

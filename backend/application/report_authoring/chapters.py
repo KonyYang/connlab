@@ -357,11 +357,13 @@ def directory(service, project_id, output_id, revision):
                     if field.get('report_number_alias'):
                         field['editable'] = False
         if chapter['number'] == 2:
+            from .conclusion_body import body_conflicts
             from .conclusion_consistency import result_issues
             from .wording_workflow import describe
             coverage = service.working_coverage(state, context)
             review = conclusion_status(service, state, context, output, chapter, coverage=coverage, info=information)
             chapter['conclusion_conflict'] = review.pop('conflict', '')
+            chapter['body_conflicts'] = body_conflicts(_conclusion_text(chapter), chapters, coverage, review)
             chapter['review'] = review
             if information:
                 chapter['wording'] = describe(service, state, context, output, chapter, information, coverage=coverage)

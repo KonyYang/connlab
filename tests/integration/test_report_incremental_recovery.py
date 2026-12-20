@@ -116,7 +116,9 @@ def test_receipt_only_refuses_a_new_publication(lab):
     begin(client)
     body = submit(snapshot(lab))
     before = _stored(lab)
-    assert client.post(SAVE, json=dict(body, receipt_only=True)).status_code == 409
+    check = client.post(SAVE, json=dict(body, receipt_only=True))
+    assert check.status_code == 409
+    assert check.json()['detail']['code'] == 'report_receipt_missing'
     assert _stored(lab) == before and not list(folder.iterdir())
 
 
@@ -217,3 +219,25 @@ def test_local_delivery_is_not_a_formal_release_and_a_prior_save_cannot_replay(l
     old = request(lab, 'save', expected_revision=state['revision'])
     assert client.post(SAVE, json=submit(old)).status_code == 409
     assert before == (path.read_bytes(), _stored(lab))
+
+
+def test_readback_interruption_after_install_requires_receipt_check(lab, monkeypatch):
+    client = lab['client']
+    path = original(lab)
+    ok(client.post(DRAFTS, json=edit(result='20N~50N', comment='Fail', observation='',
+                                     basis=ok(client.get(WORD))['basis'])))
+    request = submit(snapshot(lab))
+    publish = LiveReportFiles.publish
+
+    def interrupt(self, *args, **kwargs):
+        publish(self, *args, **kwargs)
+        raise ValueError('Interrupted after replacing the file.')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LiveReportFiles, 'publish', interrupt)
+        response = client.post(SAVE, json=request)
+        assert response.status_code == 409, response.text
+        assert response.json()['detail']['code'] == 'report_receipt_pending'
+    installed = path.read_bytes(), path.stat().st_mtime_ns
+    checked = ok(client.post(SAVE, json=dict(request, receipt_only=True)))
+    assert checked['replayed'] and (path.read_bytes(), path.stat().st_mtime_ns) == installed

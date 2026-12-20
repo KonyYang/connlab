@@ -8,6 +8,7 @@ from . import measurement_summary
 from .chapter_projection import _validate, chapter_inputs
 from .isolated_preview import _snapshot
 from .project_information import digest
+from .save_replan import authority
 from .report_composition import _conclusion_inputs, _file_digest, input_identity
 
 
@@ -27,6 +28,7 @@ class Inputs:
     conclusions: tuple
     input_id: str
     file_name: str
+    authority: str
 
 
 def _check_recovery(service, state):
@@ -166,8 +168,9 @@ def capture(preparation, project, editor):
             adoption = project_drafts(ws, deepcopy(drafts), state=state).get('adoption') or {}
             if editor['token'] != adoption.get('token'):
                 raise Conflict('The worksheet changed. Refresh the current results before saving.')
+    base = authority(service, snapshot, conclusions, drafts, destination, editor, sources)
     return Inputs(snapshot, editor, drafts, chapters, excluded, conclusions,
-                  digest([identity, sources, excluded, drafts, state.live, destination]), name)
+                  digest([identity, sources, excluded, drafts, state.live, destination, base]), name, base)
 
 
 def verify_input(preparation, project, editor, input_id):

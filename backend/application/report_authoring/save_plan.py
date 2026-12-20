@@ -7,7 +7,7 @@ from zipfile import BadZipFile, ZipFile
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
-from . import worksheet_publish
+from . import save_replan, worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
 from .isolated_preview import _base
 from .project_information import digest
@@ -147,6 +147,7 @@ def _construct(preparation, inputs):
     info['plan_id'] = digest([inputs.input_id, name, info['action'], info['status'],
                               info['targets'], info['applied'], info['excluded']])
     info['document_sha256'] = sha256(candidate).hexdigest()
+    save_replan.bind(inputs, info)
     return candidate, info, publication
 
 
@@ -156,7 +157,7 @@ def _blocked(status, reason):
                       measurements=[], word_changed=False)
 
 
-def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publication=None):
+def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publication=None, replan=None):
     """Compute from validated chapter requests and editor buffers, never from client-supplied eligibility."""
     if publication is not None:
         publication.reset()
@@ -173,7 +174,10 @@ def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publi
         result = _blocked('blocked', str(exc))
     if expected_plan_id is not None and result[1]['plan_id'] != expected_plan_id:
         raise Conflict('The proposed save changed. Recheck the current input and report before proceeding.')
+    if result[0] is not None and replan:
+        save_replan.validate_replan(preparation.authoring, inputs, result[1], replan)
     if publication is not None and result[0] is not None:
+        result[1].pop('save_guard', None)
         publication.take(proposed)
     return result
 

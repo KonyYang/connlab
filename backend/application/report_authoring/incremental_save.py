@@ -9,8 +9,12 @@ from .delivery_scope import step_key
 from .live import latest
 from .project_information import digest
 from .save_evidence import Publication
-from .save_inputs import verify_input
+from .save_inputs import capture, verify_input
 from .save_plan import plan_report
+
+
+class ReceiptMissing(Conflict):
+    """No matching publication and the request's original is still current."""
 
 
 def _authority(service, state):
@@ -96,18 +100,21 @@ def _publish(preparation, state, publication, data, plan, editor, guard):
     live._publish(state, updated, path, location, review=editor['creation_review'], before_commit=guard)
 
 
-def save(preparation, open_preparation, project_id, editor, request_id, plan_id, *, receipt_only=False):
+def save(preparation, open_preparation, project_id, editor, request_id, plan_id, *, receipt_only=False, replan=None):
     service = preparation.authoring
     state = service.live.recover_worksheet(service.repository.get(project_id))
-    fingerprint = digest([editor, plan_id])
+    fingerprint = digest([editor, plan_id, replan] if replan else [editor, plan_id])
     if previous := _replay(service, state, request_id, fingerprint):
         return previous, True
     if receipt_only:
-        raise Conflict('No matching save receipt. Check the current report before saving again.')
+        # No receipt is expected for a no-op or a request lost before arrival.
+        # Recheck the source and journal before offering a separate manual save.
+        capture(preparation, project_id, editor)
+        raise ReceiptMissing('No matching save receipt. Check the current report before saving again.')
 
     publication = Publication()
     data, plan = plan_report(preparation, project_id, editor, expected_plan_id=plan_id or None,
-                             publication=publication)
+                             publication=publication, replan=replan)
     if data is None:
         raise Conflict(plan['reason'])
 

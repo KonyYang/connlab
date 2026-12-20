@@ -127,7 +127,7 @@ function previewResponse() {
     static revokeObjectURL=vi.fn();
   });
   vi.mocked(previewReport).mockImplementation(async (_,request)=>({
-    input_id:'1'.repeat(64),plan_id:'previewed',mode:request.mode,action:'update',status:'partial',
+    input_id:'1'.repeat(64),plan_id:'previewed',save_guard:'prior-scope',mode:request.mode,action:'update',status:'partial',
     word_changed:true,retained:[],applied:[],content_base64:btoa('%PDF-1.4'),page_count:2,
     targets:[],excluded:[],warnings:[],
   }));
@@ -186,7 +186,7 @@ it('keeps typed edits in a read-only preview and expires it on input and an exte
   expect(field).toHaveProperty('value','Changed during preview');
 });
 
-it('never retries a stale preview with broader scope and binds the next save to the new preview',async()=>{
+it('saves local wording after preview with a new checked plan and no second render',async()=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(preparingReport());
   purposeChapter('Original text');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
@@ -194,22 +194,30 @@ it('never retries a stale preview with broader scope and binds the next save to 
   await openReadOnly();
   closePreview();
   fireEvent.change(field,{target:{value:'New value'}});
-  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('Plan changed.',409,null));
+  vi.mocked(saveReport).mockImplementationOnce(savedReport({...retained,revision:5},{replaces_plan_id:'previewed'}));
   fireEvent.click(screen.getByRole('button',{name:'Create report'}));
-  await screen.findByText(/preview again before saving/);
-  expect(saveReport).toHaveBeenCalledOnce();
-  expect(vi.mocked(saveReport).mock.calls[0][1].plan_id).toBe('previewed');
-  expect(authoring.liveReportAction).not.toHaveBeenCalled();
-  expect(authoring.syncLiveReport).toHaveBeenCalledOnce();
-  const original=vi.mocked(previewReport).getMockImplementation()!;
-  vi.mocked(previewReport).mockImplementationOnce(async(...args)=>({...await original(...args),plan_id:'checked-again'}));
-  fireEvent.click(screen.getByRole('button',{name:'Preview report'}));
-  await screen.findByTitle('Report preview PDF');
-  closePreview();
-  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
-  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[1]?.[1]).toMatchObject({
-    plan_id:'checked-again',chapters:[{request:{edits:[{text:'New value'}]}}],
+  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[0]?.[1]).toMatchObject({
+    plan_id:'',replan:{plan_id:'previewed',guard:'prior-scope',edits:[]},
+    chapters:[{request:{edits:[{text:'New value'}]}}],
   }));
+  expect(saveReport).toHaveBeenCalledOnce();
+  expect(previewReport).toHaveBeenCalledOnce();
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
+});
+
+it('does not retry an external conflict after editing a preview',async()=>{
+  purposeChapter('Original text');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const field=await screen.findByDisplayValue('Original text');
+  await openReadOnly();closePreview();
+  fireEvent.change(field,{target:{value:'Keep my input'}});
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('The source Word file changed.',409,null));
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  await screen.findByText(/Save failed/);
+  expect(field).toHaveProperty('value','Keep my input');
+  expect(saveReport).toHaveBeenCalledOnce();
+  expect(previewReport).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Report saved.')).toBeNull();
 });
 
 it('discards a late render after an edit and never turns a preview into a save',async()=>{
@@ -539,7 +547,7 @@ it('uses the same report identity across LLCR and equipment updates', async () =
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
 });
 
-it('uses the dedicated equipment editor in chapter 7 and saves its IDs only through its update action', async () => {
+async function editEquipmentBeforeSaving() {
   const rows = [['Item','Manufacturer','ID Number','Last Cal.','Cal. Due'],
     ['Force gauge','Mark-10','DG-Q-0148','18/Sep/2026','18/Sep/2027']];
   vi.mocked(getReportChapters).mockResolvedValue({
@@ -556,6 +564,26 @@ it('uses the dedicated equipment editor in chapter 7 and saves its IDs only thro
   expect(screen.queryByRole('button',{name:'Update Equipment List'})).toBeNull();
   fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
   fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
+}
+
+it('does not discard a newer equipment draft when confirming an earlier save receipt',async()=>{
+  await editEquipmentBeforeSaving();
+  const respond=savedReport({...retained,revision:5});
+  vi.mocked(saveReport).mockRejectedValueOnce(new TypeError('Connection lost.'))
+    .mockImplementationOnce(async(...args)=>({...await respond(...args),replayed:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  const check=await screen.findByRole('button',{name:'Check receipt'});
+  const draft=readEquipmentDraftForTemplate('P1',retained)!;
+  const newer=draft.raw.replace('DG-Q-0286','DG-Q-0639');
+  expect(newer).not.toBe(draft.raw);
+  runtimeLocalStorage.setItem(draft.key,newer);
+  fireEvent.click(check);
+  await screen.findByText(/Earlier save verified/);
+  expect(runtimeLocalStorage.getItem(draft.key)).toBe(newer);
+});
+
+it('uses the dedicated equipment editor in chapter 7 and saves its IDs only through its update action', async () => {
+  await editEquipmentBeforeSaving();
   expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',false);
   expect(screen.getByRole('button',{name:'Convert to customer report'})).toHaveProperty('disabled',true);
   expect(authoring.updateWorkingCopyEquipment).not.toHaveBeenCalled();
@@ -2238,6 +2266,29 @@ it('keeps a parked Purpose from a different Word revision until explicit discard
   sessionStorage.clear();
 });
 
+it.each(['unchanged','superseded'])('reconciles a missing save response before a new write (%s)',async state=>{
+  purposeOutline();
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Keep current text.'}});
+  vi.mocked(saveReport).mockRejectedValueOnce(new TypeError('Network error'))
+    .mockRejectedValueOnce(new api.ApiRequestError('No receipt.',409,
+      state==='unchanged'?{code:'report_receipt_missing'}:null));
+  const save=()=>screen.getByRole('button',{name:'Save report'}) as HTMLButtonElement;
+  fireEvent.click(save());
+  fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
+  await screen.findByText(state==='unchanged'?/No save receipt was found/:/Reopen the report/);
+  expect(vi.mocked(saveReport).mock.calls[1][1]).toEqual({...vi.mocked(saveReport).mock.calls[0][1],receipt_only:true});
+  expect(saveReport).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Keep current text.');
+  expect(save().disabled).toBe(state!=='unchanged');
+  if (state==='unchanged') {
+    fireEvent.click(save());
+    await waitFor(()=>expect(saveReport).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(saveReport).mock.calls[2][1].request_id).not.toBe(vi.mocked(saveReport).mock.calls[0][1].request_id);
+  }
+});
+
 it('checks only the installed receipt with the original id even after the live status poll sees an external change',async()=>{
   purposeOutline();
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
@@ -2263,7 +2314,7 @@ it('keeps the active wording after a failed save and clears it only on successfu
   const view=page();
   fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
   fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Corrected scope.'}});
-  vi.mocked(saveReport).mockRejectedValueOnce(new Error('Word is occupied.'));
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('Word is occupied.',409,null));
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   await screen.findByText('Word is occupied.');
   fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
@@ -2376,7 +2427,7 @@ it('retains note and method drafts across navigation and retries both in a singl
     {id:'purpose',number:1,title:'1. Purpose',blocks:[]},
   ];
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters});
-  vi.mocked(saveReport).mockRejectedValueOnce(new Error('The source Word file changed.'));
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('The source Word file changed.',409,null));
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button',{name:'Add note'}));
   const edit=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});

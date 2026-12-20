@@ -28,10 +28,25 @@
 - 工作表仍使用原逐行版本、签认、撤销及独立自动保存。未送达的内容在提交时参与排除与引用检查。不根据已有文字补造工程判定。建议、主动清空、未确认、撤回、Pending、未核实的专业证据均不产生新的有效 Pass，保留既有人工 Word。Fail 和 N/A 按现有签认与证据规则处理。无法核实的旧值不作为发行依据。
 - [useReportSave](../../frontend/src/features/report-workspace/useReportSave.tsx) 核对请求、项目、版本、计划和文件回执。[reportReceipt](../../frontend/src/features/report-workspace/reportReceipt.ts) 按章节、块、图组及实物槽位回填未采用的部分。一个请求可以同时有已写入与排除项。无法唯一映射时保留早期草稿供核对，不能用新文档的位置猜测原稿身份。
 
+## B3-B.1-R　预览后继续编写
+
+- Preview report 只供查看。保存先等工作表队列落定，带上本页自预览起收到的逐行草稿回执。切章保留这些回执。加载别人的草稿、确认或刷新不能代替本页编辑。
+- [save_replan](../../backend/application/report_authoring/save_replan.py) 复核原预览摘要、项目、来源、目标、Matrix、原稿、照片及专业依据。逐条从已有不可变历史核对请求、步骤及连续版本。新计划只能增加有当前输入依据的正文目标，不能扩大未动项目的采用范围。原稿变动、换版及来历不明的输入保留待核，不会清除限制自动重试。直接保存不运行 PDF 排版。
+- Draft saved 仅表示工作表草稿已存。继续编辑显示 Unsaved changes，提交中显示 Saving report。Report saved 与 Engineering review 分开。Partially saved 展开未写入项并定位，No changes written 不承诺写入成功。明确拒绝显示 Save failed。回执不明用 Check receipt 核对原请求，未核清不重复写入。
+- 第 6 章明确 Fail 与第 2 章成功表述矛盾时，核对实际候选或上次已读 Word，提示可回到两个位置。人工文字仍可保存，不增加判定、不替换结论，不代替正式交付检查。
+
+### 隔离冒烟
+
+仅使用副本。004 的 Group 9 第 2 步先输入并直接保存，再预览、关窗、更改 Result 和 Comment，直接保存。重开核对两格与 Word。试清空一格及输入后马上保存。单独加入存在错误的表格标记时核对未写入的具体章节。外部修改或另一窗口换版时先对照原稿，不重复提交。
+
+004 本次样本 84 步均无普通建议，包含 LLCR 30、CR 2、力值 3 和其他 49。当前组不能批量签认，没有可撤销的普通确认操作。003 历史样本第 1、3 步待 Check Word，第 2 步已有签认。不以整组签认、Undo 或撤回真实签认为本阶段验收条件。
+
+B3-B.2 待批准后独立实现 Tested。普通、专业步骤均可单选、取消、表头全选或取消、半选及执行进度 Undo。进度不依赖 normal_result、专业证据、工程签认或 Word，工程核实另给可定位的入口和具体原因。本轮未改确认控件。
+
 ## 一次构造和发布
 
 1. [路由](../../backend/api/routes_report_preview.py) 的 `POST /preview` 和 `POST /save` 使用同一个 mode=save 请求结构。访问前缀为 `/api/projects/{project_id}/report-workspace/authoring`。预览只在临时副本排版。占用或保护状态下能安全读取时仅查看原稿。原稿查看不产生采用权限。
-2. [save_inputs](../../backend/application/report_authoring/save_inputs.py) 核对关联、版本和外部资料。[save_plan](../../backend/application/report_authoring/save_plan.py) 统一选行，逐项尝试章节和依赖，再核对最终 Word。plan_id 绑定输入与可采用范围。工作表页面卸载不改变有效依据。有预览时重算必须匹配原计划，变化后需重新预演。直接保存时按当前输入计算。禁止接受客户端自行指定的有效结果清单。普通输入、切章、签认不启动 Word 排版。
+2. [save_inputs](../../backend/application/report_authoring/save_inputs.py) 核对关联、版本和外部资料。[save_plan](../../backend/application/report_authoring/save_plan.py) 统一选行，逐项尝试章节和依赖，再核对最终 Word。plan_id 绑定输入与可采用范围。工作表页面卸载不改变有效依据。未编辑时核实原预览计划。本页主动编辑正文后可直接保存最新输入，按下述边界重新计算。未预览时照常计算当前输入。禁止接受客户端自行指定的有效结果清单。普通输入、切章、签认不启动 Word 排版。
 3. [save_evidence](../../backend/application/report_authoring/save_evidence.py) 只向写入方交接最终候选的来源、映射、图号、签认、核实回调和所需回执。失败候选不进入下一轮重构。跨图组调整需追溯每个原图身份，受控引用和签认回执随同变化。严格尾部追加、原图不变且列表内全为既有编号时，保留原列表。复杂、受影响或不明确的引用仍需人工核对。
 4. [incremental_save](../../backend/application/report_authoring/incremental_save.py) 在写锁内核实目标，保留不可变资产，预留下一数据库版本，独立读会话再核实已提交输入。[live](../../backend/application/report_authoring/live.py) 对同一个候选执行一次带原件指纹检查的安装，保留旧版，回读文件身份和完整字节。与已验证候选不同则不确认成功。
 5. 请求标识绑定内容、计划、报告版本和工程依据。同一有效重试返回原回执，旧版、不同输入或不同依据不复用。失败前未安装时保留编辑重试。安装后事务被中断时，[incremental_recovery](../../backend/application/report_authoring/incremental_recovery.py) 使用对应版本的临时日志、文件身份、项目绑定、不可变资产及实际字节，在同步或重试时补交回执。不能核实则停止自动恢复，保留各版待核对。恢复不重复写文件或签认。文件已安装但事务中断时，Check receipt 只重放同一请求的已核实回执，不能创建新文件。旧版本未核对编辑与当前暂未采用的输入分开保留，需明确操作才丢弃旧稿。

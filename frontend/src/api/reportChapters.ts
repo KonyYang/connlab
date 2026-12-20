@@ -50,6 +50,7 @@ export type ReportChapter = { table_notice?:string; purpose_suggestions?:{label:
   fact_sources?: string[];
   inspection_suggestion?: string;
   result_issues?: ResultIssue[];
+  body_conflicts?: import('./reportPreview').BodyConflict[];
   result_photos?: {group_label:string; group_id?:string; photo_plan?:PhotoPlan; issue?:string}[];
   result_photos_warning?: string;
   conclusion_conflict?: string;

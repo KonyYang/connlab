@@ -115,6 +115,14 @@ export function relocateDrafts(remaining:Drafts,next:ReportAuthoringState,
   return result;
 }
 
+export function itemChapter(item:PreviewItem,request:PreviewRequest) {
+  if (item.part && item.part!=='photos') return item.part;
+  const input=item.index!==undefined?request.chapters[item.index]:undefined;
+  const tables=input?.request.chapters;
+  if (input?.kind==='tables' && Array.isArray(tables) && tables.length===1) return tables[0]?.chapter_id;
+  return input?.request.chapter_id;
+}
+
 export function itemLocation(item:PreviewItem,request:PreviewRequest,chapters:ReportChapter[],state:ReportAuthoringState) {
   const input=item.index!==undefined ?request.chapters[item.index]:undefined;
   const group=item.group_id ?? input?.request.group_id;
@@ -123,7 +131,7 @@ export function itemLocation(item:PreviewItem,request:PreviewRequest,chapters:Re
     const title=label?(/^group\s/i.test(label)?label:'Group '+label):'6. Test results';
     return title+(item.step_token?' · Step '+item.step_token:' · Photos'+(item.photo_group?' '+item.photo_group:''));
   }
-  const id=item.part && item.part!=='photos'?item.part:input?.request.chapter_id;
+  const id=itemChapter(item,request);
   const title=chapters.find(c=>c.id===id)?.title ?? (item.kind==='equipment'?'7. Equipment':
     item.kind==='revision'?'8. Revision record':item.kind==='tables'?'4–5. Tables':'Chapter input');
   return title+(item.photo_group?' · Photos '+item.photo_group:'');

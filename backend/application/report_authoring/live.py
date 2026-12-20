@@ -358,8 +358,17 @@ class LiveReports:
                         if not installed or not journal.installed(path, installed) or self.files.read(path) != data:
                             raise Conflict('Cannot verify the installed report. Keep your edits and check recovery.')
                         verified_install = True
-                except _FAILURES:
+                except _FAILURES as exc:
                     journal.discard_uninstalled(path)
+                    if incremental:
+                        # A failed readback may follow a successful replacement.
+                        # Do not acknowledge failure as a safe retry until reconciled.
+                        try:
+                            pending = journal.read() is not None
+                        except _FAILURES as check_error:
+                            raise ReceiptPending('Cannot verify the Word installation. Check recovery.') from check_error
+                        if pending:
+                            raise ReceiptPending('Word may have been installed. Check the receipt.') from exc
                     raise
             else:
                 self.files.publish(path, data, expected, location.history)

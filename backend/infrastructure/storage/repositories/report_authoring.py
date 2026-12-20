@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 import logging
 from backend.domain.report_authoring import ReportAuthoringState, ReportSource, ReportMapping, ReportAuthoringConflict
-from backend.infrastructure.storage.models_report_authoring import ReportAuthoringRevisionModel
+from backend.infrastructure.storage.models_report_authoring import ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel
 
 
 @contextmanager
@@ -55,6 +55,17 @@ class ReportAuthoringRepository:
 
     def __init__(self, session):
         self._session = session
+
+    def worksheet_edits(self, project_id, matrix_id, request_ids):
+        """Resolve every acknowledged write, including revisions superseded since preview."""
+        model = ResultsWorksheetRevisionModel
+        records = {}
+        for offset in range(0, len(request_ids), 500):
+            rows = self._session.execute(select(model.request_id, model.payload_json).where(
+                model.project_id == project_id, model.matrix_id == matrix_id,
+                model.request_id.in_(request_ids[offset:offset + 500])))
+            records.update((request, json.loads(payload)) for request, payload in rows)
+        return records
 
     def get(self, project_id: str) -> ReportAuthoringState:
         row = self._session.scalar(select(ReportAuthoringRevisionModel).where(

@@ -8,7 +8,8 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 
 from . import worksheet_publish
-from .chapters import conclusion_status
+from .chapters import _conclusion_text, conclusion_status
+from .conclusion_body import body_conflicts
 from .conclusion_consistency import result_issues
 from .delivery_scope import step_key
 from .isolated_preview import _base
@@ -59,11 +60,13 @@ def input_identity(service, snapshot, editor, conclusion_inputs=None):
 
 def _conclusions(service, state, data, info, pending, inputs):
     """Check the composed wording against real evidence, never projected signatures."""
+    info['body_conflicts'] = []
     try:
         with TemporaryDirectory(prefix='connlab-conclusion-') as folder:
             source = Path(folder) / 'draft.docx'
             source.write_bytes(data)
-            matches = [c for c in WordChapters().inspect(source) if c['number'] == 2]
+            chapters = WordChapters().inspect(source)
+            matches = [c for c in chapters if c['number'] == 2]
         if not matches:
             return
         if len(matches) > 1:
@@ -78,6 +81,7 @@ def _conclusions(service, state, data, info, pending, inputs):
                                reasons=['Unsaved result. Verify this step before relying on it.'])
         review = conclusion_status(service, state, context, state.outputs[-1] if state.outputs else {},
                                    matches[0], coverage=coverage, info=facts)
+        info['body_conflicts'] = body_conflicts(_conclusion_text(matches[0]), chapters, coverage, review)
         if reason := review.get('conflict'):
             info['warnings'].append('Chapter 2 · Check Conclusions against current Chapter 6 evidence. ' + reason)
             scope = review.get('scope') if review['status'] == 'current' else None

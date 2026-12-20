@@ -1742,7 +1742,7 @@
       "resources": [
         "report-internal-word-publish"
       ],
-      "integrated_head": "712ba598608be94f4428ebab951aa1236ae6c779",
+      "integrated_head": "09da4def5a0023f31a28d4946a981019dc9bb78a",
       "task": {
         "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
         "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
@@ -1779,109 +1779,105 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T11:18:46.556079Z",
+        "updated_at": "2026-12-20T12:52:46.055397Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
           "stage": "revision",
           "status": "running",
-          "summary": "User approved B3-B.0 and B3-B.1 only: internal report text independent from execution and validated evidence, 004 G9/84 and 003 acceptance, initial save feedback, local integration only",
+          "summary": "User requested B3-B.1-R only: direct save after preview and local edits, safety and feedback, nonblocking Fail versus conclusion warning, 004 browser/Word QA, local integration only",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "subject": "b21bd4b3f102c87f2477b74136d696e10ffbe6c5",
-          "summary": "B3-B.0 与 B3-B.1 将第 6 章手工正文写入内部预览与 Word，工程判定与证据独立核实。保留签认历史及专业、客户版与发行检查。仅本地集成，待人工冒烟和侧边窗口验收。",
+          "subject": "3efefaa1776d6bf25d7771bd83d6ba5a98878306",
           "scope_ok": true,
           "changed_paths": [
             "backend/api/routes_report_preview.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/conclusion_body.py",
+            "backend/application/report_authoring/conclusion_claims.py",
             "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/figure_receipts.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_evidence.py",
+            "backend/application/report_authoring/incremental_save.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/report_composition.py",
             "backend/application/report_authoring/save_inputs.py",
             "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_coverage.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/application/report_authoring/worksheet_publish.py",
-            "backend/application/report_authoring/worksheet_undo.py",
+            "backend/application/report_authoring/save_replan.py",
+            "backend/infrastructure/office/report_authoring/word_projection.py",
+            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
+            "backend/infrastructure/storage/repositories/report_authoring.py",
             "docs/operational/report_b3b.md",
+            "frontend/src/api/reportChapters.ts",
             "frontend/src/api/reportPreview.ts",
-            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/api/reportSave.ts",
             "frontend/src/features/report-workspace/ReportContentEditor.tsx",
             "frontend/src/features/report-workspace/ReportPreview.tsx",
             "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
             "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
             "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/WorksheetRowReview.tsx",
-            "frontend/src/features/report-workspace/previewInputs.ts",
-            "frontend/src/features/report-workspace/previewScope.ts",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/reportReceipt.ts",
             "frontend/src/features/report-workspace/useReportSave.tsx",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
             "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
             "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetProgress.ts",
-            "frontend/src/features/report-workspace/worksheetScope.ts",
-            "frontend/src/features/report-workspace/worksheetUndo.ts",
             "tests/integration/test_incremental_report_save.py",
             "tests/integration/test_report_incremental_recovery.py",
-            "tests/integration/test_report_save_dependencies.py",
-            "tests/integration/test_report_save_plan.py"
+            "tests/integration/test_report_incremental_save.py",
+            "tests/unit/report_authoring/test_sample_photos.py",
+            "tests/unit/report_authoring/test_worksheet_projection.py"
           ],
+          "summary": "B3-B.1-R　预览后继续编辑可直接保存，保留版本与来源保护，区分工作草稿、正文写入、待恢复回执和工程核实。手工 Fail 与第 2 章成功表述冲突可双向定位。仅本地交付，等用户复验。",
           "validation": [
             {
               "status": "passed",
-              "summary": "独立后端 QA，97 项核心检查和修复首次建稿前 Undo 后的 519 项定向检查通过，范围有重叠。覆盖签认、专业依据、客户披露和交付保护。"
+              "summary": "后端首批 2144 项通过，2 项失败。收集阶段新增的无回执断言在最终 34 项定向复测通过。旧主线同现的照片映射断言补充了实际重开核对，整文件 11 项通过。分批去重后 2152 项通过。3 项未配置参考工作簿而跳过，2 项 Office 用例未选。安装版 Word 的浏览器实测单列。"
             },
             {
               "status": "passed",
-              "summary": "独立前端 QA，726 项测试和生产构建通过。隔离项目 Chrome 与 Word 五组九次预览 64 页，补修后复验 004 原稿和 003 新稿。004 G9 六格保留拼写，27 条历史不变，84 步回读，30 条 LLCR 仅正文写入。003 现稿、新建、七图、核实和撤回通过。"
+              "summary": "前端首轮 811 通过、6 条旧断言未过。调整两份测试后 89 项受影响用例全部通过。两轮合计覆盖 61 个文件 817 项，未重复累计。原有 React act 警告保留。"
             },
             {
               "status": "passed",
-              "summary": "首轮合入温升页改动后 153 项测试和生产构建通过。第二轮合入独立温升按钮文案后，温升页 60 项通过，42 个报告文件与复审版本一致。证据在 B3B1/index.html、B3B1/*.log 及 B3B1/q6e/*.log。"
+              "summary": "独立生产构建 96379e70，7 组 Chrome 与安装版 Word 浏览器验证通过，另测真实文件锁。004 G9S2 三轮预览后改字直接保存、独立零预览保存、单列清空、切章、星号部分写入、外改、双窗、过期计划及丢响应核对。四份 15 页 PDF 第 13 页对应实际 DOCX。证据 B3B1R/index.html、qa-browser-q2.log、qa-browser-lock.log。没有真实发行。"
+            },
+            {
+              "status": "passed",
+              "summary": "合入主线 adb23b8e 后报告与温升相关前端测试 234 项、生产构建通过。报告 JS 分块 605.18 kB 有体积提醒。合入 58d8a356 的温升界面独立改动后，另跑受影响的 62 项测试和构建通过。浏览器验收版本与合并后的报告生产源码一致。最后仅并入温升页标题间距一行，受影响的生产构建通过。"
             }
           ],
           "roles": {
             "planner": {
               "status": "passed",
-              "summary": "b31plan 独立规划本轮正文写入与工程核实的边界。"
+              "summary": "b31r_plan 独立核对范围及风险。"
             },
             "developer": {
               "status": "passed",
-              "summary": "主窗口、b31ui、b31fixtures 完成 B3-B.0 和 B3-B.1 及范围内补修。"
+              "summary": "主窗口实施保存联动及反馈，b31r_perf、b31r_conclusions、b31r_browser 分别完成解析优化、正文冲突提示和隔离浏览器复现与验证脚本。"
             },
             "reviewer": {
               "status": "passed",
-              "summary": "b31_review 独立复审 e682d3c、c2e810be 和合入主线后的变更通过。"
+              "summary": "b31r_review 独立复核 0ec8aaf1 对比 adb23b8e。旧回执、新输入、独立 LLCR 来源、段落重定位和安装后异常均已补修。已复核合入 58d8a356 后原报告 33 文件逐项相同，另增加 1 个照片映射测试文件的检查。"
             },
             "qa": {
               "status": "passed",
-              "summary": "b31_qa_api、b31_qa_ui 独立执行后端、前端与隔离浏览器及 Word 验证。未进行真实送审或发行。"
+              "summary": "b31r_qa_api、b31r_qa_browser、b31r_qa_vitest 独立验证，首次失败保留日志，并在受影响文件补测。"
             },
             "integrator": {
               "status": "passed",
-              "summary": "b31_integrate 独立核实父提交、版本树、42 条路径、主仓与任务工作树、权限范围及 QA 记录。"
+              "summary": "b31r_integrate 核对控制分支、前置合入、变更范围、验收版本以及证据。实际集成由主仓任务工具串行执行。"
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "b21bd4b3f102c87f2477b74136d696e10ffbe6c5",
-            "primary_before": "4a43ed279eab36dd3c631959b0066cbf690d4a8d",
-            "integrated_head": "712ba598608be94f4428ebab951aa1236ae6c779",
+            "subject": "3efefaa1776d6bf25d7771bd83d6ba5a98878306",
+            "primary_before": "3906129047b0461233e9bdb943768f4569de17ea",
+            "integrated_head": "09da4def5a0023f31a28d4946a981019dc9bb78a",
             "recovered": false
           }
         }
@@ -1893,7 +1889,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "7c7baea0b45f71cad1d068fb0208265297623ccb",
+      "integrated_head": "2a103094e2dce1b425b11b472cbfbc47b0c41799",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1919,14 +1915,14 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:25:01.605446Z",
+        "updated_at": "2026-12-20T12:52:13.612018Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: open Stage Results in a compact modal dialog",
+          "summary": "Acceptance feedback: use bold text for the T-rise fit equations and R-squared values",
           "requires_user": false
         },
         "report": null

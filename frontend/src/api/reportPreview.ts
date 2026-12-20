@@ -20,9 +20,13 @@ export type PreviewRequest = {
 export type PreviewItem = Partial<WorksheetIdentity> & {
   index?:number; kind?:string; part?:string; block_id?:string; photo_group?:number; chapter?:number;
   block_remap?:Record<string,string[]>; photo_slot_remap?:Record<string,string>;
-  reason?:string; status?:string; mode?:string; result?:string; comment?:string;
+  reason?:string; status?:string; mode?:string; body_only?:boolean; result?:string; comment?:string;
 };
+export type BodyConflict = WorksheetIdentity & {group_label:string; reason:string};
+export type DraftReceipt = WorksheetIdentity & {version:number;request_id:string};
+export type Replan = {plan_id:string;guard:string;edits:DraftReceipt[]};
 export type ReportPlan = {
+  save_guard?:string; replaces_plan_id?:string; body_conflicts?:BodyConflict[];
   project_id?:string; revision?:number; matrix_id?:string|null; output_id?:string|null; document_sha256?:string;
   plan_id:string; input_id:string; status:string; action:'create'|'update'|'none'; word_changed:boolean;
   body_review?:PreviewItem[];
