@@ -1803,6 +1803,7 @@
           "frontend/src/features/temperature/DataPreview.tsx",
           "frontend/src/features/temperature/DataRegionCorrection.tsx",
           "frontend/src/features/temperature/RowActions.tsx",
+          "frontend/src/features/temperature/TestInfo.tsx",
           "frontend/src/features/temperature/temperature.css",
           "frontend/src/features/temperature/temperatureWorkspace.tsx",
           "frontend/src/features/temperature/useTemperatureTool.ts",
@@ -1813,7 +1814,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:51:42.232414Z",
+        "updated_at": "2026-12-20T01:51:44.272813Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
