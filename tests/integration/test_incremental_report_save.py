@@ -433,3 +433,19 @@ def test_signed_single_column_na_keeps_text_without_an_adoption_receipt(lab):
     assert reply['plan']['targets'][0]['body_only']
     assert not coverage(client)['applied_result_ids']
     assert ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']['status'] == 'unchanged'
+
+
+@pytest.mark.parametrize('kind', ['external_reference', 'linked_temperature'])
+def test_replacing_result_text_does_not_release_retained_customer_region(kind):
+    from types import SimpleNamespace
+    from backend.application.report_authoring.service import ReportAuthoringService
+    step = dict(group_id='G1', row_id='R1', step_token='2')
+    retained = dict(result_id='A', kind=kind, target=step, data=dict(adoption=dict(customer_reference_allowed=False)))
+    initial = dict(operation='result_update', evidence={'result_id': 'A'})
+    changed = dict(operation='incremental_save', evidence=dict(worksheet_body=[dict(step, comment='Fail')]))
+    state = SimpleNamespace(results=[retained], outputs=[initial, changed])
+    service = SimpleNamespace(active_result_ids=ReportAuthoringService.active_result_ids,
+                              _confirmed_result=lambda *_: retained)
+    assert not service.active_result_ids(state)
+    with pytest.raises(ValueError, match='customer disclosure permission'):
+        ReportAuthoringService._customer_results(service, state, {}, None, [], reviewed=True)

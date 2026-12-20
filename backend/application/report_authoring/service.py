@@ -762,7 +762,7 @@ class ReportAuthoringService:
         return {**review, 'decisions': choices}
 
     def _customer_results(self, state, context, source, selected_ids, *, reviewed):
-        applied = set(self.active_result_ids(state))
+        applied = set(self.active_result_ids(state, include_retained_regions=True))
         if reviewed:
             selected_ids = list(dict.fromkeys([*selected_ids, *(result['result_id'] for result in state.results
                 if result['kind'] == 'temperature' and result['result_id'] in applied)]))
@@ -859,7 +859,7 @@ class ReportAuthoringService:
         base = self._source(state, output['base_source_id'])
         forbidden = [base.report_dl] if base.report_dl and base.report_dl != context['dl_number'] else []
         forbidden += request['forbidden_project_ids']
-        scoped_references = [self._confirmed_result(state, context, key) for key in self.active_result_ids(state)
+        scoped_references = [self._confirmed_result(state, context, key) for key in self.active_result_ids(state, include_retained_regions=True)
             if next(item for item in state.results if item['result_id'] == key)['kind'] in {'external_reference', 'linked_temperature'}]
         audit = self.customer.audit(self.assets.path(project_id, artifact), sensitive_terms=request['sensitive_terms'],
             forbidden_project_ids=forbidden, reviewed_parts=request['reviewed_parts'], expected_project_dl=context['dl_number'],
@@ -875,7 +875,7 @@ class ReportAuthoringService:
             issues.append({'code': 'pending_decisions', 'location': 'review', 'message': 'Report source/mapping decisions remain pending or were invalidated. Resolve them before delivery.', 'sha256': None})
         if not current or request.get('content_review_sha256') != current['artifact']['sha256']:
             issues.append({'code': 'content_review_required', 'location': 'review', 'message': 'Review the exact Internal Report facts, specification, conclusions, photos and completeness; prior-project statements are not current evidence.', 'sha256': None})
-        for key in self.active_result_ids(state):
+        for key in self.active_result_ids(state, include_retained_regions=True):
             try:
                 result = self._confirmed_result(state, context, key)
                 if result['outcome'] == 'pending' or (result['kind'] == 'temperature' and not result['data'].get('sample_ids')):
@@ -928,7 +928,8 @@ class ReportAuthoringService:
         return self.customer.part(self.assets.path(project_id, artifact), part_name)
 
     @staticmethod
-    def active_result_ids(state):
+    def active_result_ids(state, *, include_retained_regions=False):
+        """Cell replacement retires grade authority but leaves separate disclosure regions in Word."""
         from backend.application.report_authoring.matrix_evidence import invalidated_results
 
         results = {item['result_id']: item for item in state.results}
@@ -938,7 +939,9 @@ class ReportAuthoringService:
             evidence = output.get('evidence', {})
             if text := evidence.get('worksheet_body'):
                 replaced = {(r['group_id'], r['row_id'], r['step_token']) for r in text}
-                active = {k: v for k, v in active.items() if k[:3] not in replaced}
+                active = {k: v for k, v in active.items() if k[:3] not in replaced or (
+                    include_retained_regions and results[v]['kind'] in {
+                        'external_reference', 'linked_temperature', 'temperature'})}
             if operation == 'prepare_base':
                 active.clear()
                 rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
@@ -970,7 +973,7 @@ class ReportAuthoringService:
 
     @classmethod
     def _review_context_sha256(cls, state, context, llcr_context=None, worksheet_stamp=''):
-        active_ids = set(cls.active_result_ids(state))
+        active_ids = set(cls.active_result_ids(state, include_retained_regions=True))
         results = [item for item in state.results if item['result_id'] in active_ids]
         used_sources = {item.source_id for item in state.mappings} | {item['source_id'] for item in results}
         ancestors = []
