@@ -1800,6 +1800,30 @@
         },
         "report": null
       }
+    },
+    "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
+      "branch": "codex/temperature-preview-five-rows",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+        "summary": "Compact scanner data preview to five rows",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Limit the visible Scanner Data Preview to five data rows plus its header. Preserve native scrolling and access to all source rows, and verify chart visibility at 807x821.",
+        "scope_paths": [
+          "frontend/src/features/temperature/useSourceRowWindow.ts"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
+        "started_at": "2026-12-20T13:34:01.160543Z",
+        "updated_at": "2026-12-20T13:34:01.160543Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
