@@ -319,7 +319,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
   });
 
-  it('places source columns, sample settings and current precision before LTR', async () => {
+  it('places report information after the sheet selector and retains data parameters in the preview', async () => {
     const data = structuredClone(imported);
     vi.mocked(api.importTemperatureWorkbook).mockResolvedValue({ ...data, selection: { ...data.selection, sample_count: 1 } });
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
@@ -330,19 +330,22 @@ describe('temperature preparation and calculation workflow', () => {
     expect(header.queryByLabelText('Ambient Col.')).toBeNull();
     expect(header.queryByLabelText('Current Col.')).toBeNull();
     const dataPreview = within(screen.getByRole('region', { name: 'Data Preview', exact: true }));
-    const report = within(dataPreview.getByRole('group', { name: 'Report information' }));
-    const ambient = report.getByRole('combobox', { name: 'Ambient Col.' });
-    const current = report.getByRole('combobox', { name: 'Current Col.' });
+    const parameters = within(dataPreview.getByRole('group', { name: 'Data parameters' }));
+    const report = header.getByRole('group', { name: 'Report information' });
+    expect(header.getByLabelText('Sheet Name').compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const reportFields = within(report).getAllByRole('textbox');
+    expect(reportFields).toEqual(['LTR', 'Test Equipment ID', 'Test Condition'].map(name => header.getByRole('textbox', { name })));
+    expect(dataPreview.queryByRole('group', { name: 'Report information' })).toBeNull();
+    const ambient = parameters.getByRole('combobox', { name: 'Ambient Col.' });
+    const current = parameters.getByRole('combobox', { name: 'Current Col.' });
     expect(ambient.title).toBe('Ambient');
     expect(current.title).toBe('Current');
     expect(ambient.closest('label')?.nextElementSibling).toBe(current.closest('label'));
-    const samples = report.getByRole('spinbutton', { name: 'Samples' });
-    const ltr = report.getByLabelText('LTR');
+    const samples = parameters.getByRole('spinbutton', { name: 'Samples' });
     const sampleSettings = samples.closest('label')?.parentElement;
-    expect(current.closest('label')?.nextElementSibling).toBe(sampleSettings?.parentElement);
-    expect(sampleSettings?.nextElementSibling).toBe(ltr.closest('label'));
+    expect(current.closest('label')?.nextElementSibling).toBe(sampleSettings);
     const thermocouples = within(sampleSettings!).getByText('2 TC/Sample');
-    const decimals = report.getByRole('spinbutton', { name: 'Current Decimals' });
+    const decimals = parameters.getByRole('spinbutton', { name: 'Current Decimals' });
     expect(thermocouples.nextElementSibling).toBe(decimals.closest('label'));
     fireEvent.change(samples, { target: { value: '2' } });
     fireEvent.change(decimals, { target: { value: '1' } });
