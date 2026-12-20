@@ -131,7 +131,14 @@ function TemperatureRiseWorkspace(): ReactElement {
     </section>}
     <div className="temperature-analysis-grid">
       <section className="temperature-panel" aria-label="Temperature Rise chart">
-        <div className="temperature-analysis-header">
+        <div className="temperature-analysis-header temperature-rise-header">
+          <div className="temperature-current-controls">
+            <label>Target Rise (°C)
+              <input type="number" min="0" step="any" value={s.targetRise} disabled={busy} onChange={event => tool.editParameter('targetRise', event.target.value)} />
+            </label>
+            <button type="button" disabled={busy || !s.maximum} onClick={() => void tool.current()}><UiIcon name="gauge" />Calculate Current</button>
+            {s.current !== null && <output aria-label="Calculated Current" className="temperature-result temperature-current-result" style={{ color: MAX_COLOR }}>{formatCurrent(s.current, currentDecimals)} A</output>}
+          </div>
           <div className="temperature-actions"><label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
             <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />T-rise</button></div>
         </div>
@@ -140,9 +147,6 @@ function TemperatureRiseWorkspace(): ReactElement {
         {!s.confirmed && <p className="temperature-hint">Confirm Initial Data to generate the chart.</p>}
         {s.analysis?.warnings?.map(warning => <p key={warning} role="status" className="temperature-review-summary" tabIndex={0} title={warning}>{warning}</p>)}
         {s.analysis ? <RiseChart analysis={s.analysis} table={s.table} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The temperature-rise chart will appear here.</p>}
-        <div className="temperature-actions"><label>Target Rise (°C)<input type="number" min="0" step="any" value={s.targetRise} disabled={busy} onChange={event => tool.editParameter('targetRise', event.target.value)} /></label>
-          <button type="button" disabled={busy || !s.maximum} onClick={() => void tool.current()}><UiIcon name="gauge" />Calculate Current</button>
-          {s.current !== null && <output aria-label="Calculated Current" className="temperature-result temperature-current-result" style={{ color: MAX_COLOR }}>{formatCurrent(s.current, currentDecimals)} A</output>}</div>
       </section>
       <section className="temperature-panel">
         <div className="temperature-analysis-header">
