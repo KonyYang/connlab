@@ -1896,11 +1896,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "aff6fd71efb03b6d25e717b1d6db32f895959f3a",
+      "integrated_head": "eec8570f14842a5f7dbf43eff9276618cd35b2c6",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1925,7 +1925,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T05:13:41.150343Z",
+        "updated_at": "2026-12-20T05:15:53.084598Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1935,7 +1935,53 @@
           "summary": "Acceptance comment: align Confirm Data at the right of the Data Preview heading",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "0161b406ed798d451342ab85f06377189385184e",
+          "summary": "Moved Confirm Data to the right end of the Data Preview heading.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/DataPreview.test.tsx",
+            "frontend/src/features/temperature/DataPreview.tsx",
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge layout at 920x821 and 693x821 with isolated 403-row fixture, confirmation, disabled state and reset after editing"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-review of layout, styles, confirmation conditions and preserved download actions."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0161b406ed798d451342ab85f06377189385184e",
+            "primary_before": "81db77c2e329ee29a3e4cfe65de1212252e3aa8d",
+            "integrated_head": "eec8570f14842a5f7dbf43eff9276618cd35b2c6",
+            "recovered": false
+          }
+        }
       }
     }
   }
