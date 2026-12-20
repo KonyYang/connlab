@@ -1745,13 +1745,13 @@
   "tasks": {
     "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
       "branch": "codex/report-b3b-incremental",
       "resources": [
         "report-internal-word-publish"
       ],
-      "integrated_head": "09da4def5a0023f31a28d4946a981019dc9bb78a",
+      "integrated_head": "a0d132ed6dac6efe5dc6060498d827eeaa99957b",
       "task": {
         "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
         "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
@@ -1802,7 +1802,7 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T14:02:47.320001Z",
+        "updated_at": "2026-12-20T14:18:19.060725Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1812,7 +1812,101 @@
           "summary": "User authorized B3-B.2 only: independent Tested execution history, migration, project snapshot restore and export, Report and Workspace UI, tests, review and local integration. Keep open.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+          "subject": "04c6c04e644b517357fa8523de6874d2e2cb9fc6",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/domain/results_worksheet.py",
+            "backend/domain/step_execution.py",
+            "backend/domain/worksheet_exposure.py",
+            "backend/infrastructure/project_library/comparison.py",
+            "backend/infrastructure/project_library/ownership.py",
+            "backend/infrastructure/project_library/portability.py",
+            "backend/infrastructure/storage/models_report_authoring.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "docs/operational/report_b3b.md",
+            "frontend/src/api/reportSave.ts",
+            "frontend/src/api/reportWriteQueue.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/api/tested.test.ts",
+            "frontend/src/api/tested.ts",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/overviewReads.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
+            "tests/integration/test_project_library_portability.py",
+            "tests/integration/test_project_library_step_execution.py",
+            "tests/integration/test_worksheet_tested.py"
+          ],
+          "summary": "仅 B3-B.2。第6章独立 Tested 列、整组选择、取消、单次 Undo 与 Workspace 联动。新增执行历史及项目库兼容。保留签认、报告正文和直接保存。等待人工冒烟和侧边复验，不关闭或推进后续。",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "后端受影响测试去重 822 项。独立 QA 820 项及项目库恢复后已送审和未送审两项。原映射续编断言在 0878e832 和开发候选均遇 409，按实际送审状态分开验证，未放松保护。扩展探索未跑完全部 3742 项，改为上述定向验收。"
+            },
+            {
+              "status": "passed",
+              "summary": "前端全量 2153 通过，1 个 Matrix 性能分析按配置跳过。导入夹具已隔离执行读取。合入温升微任务后再验 323 项和 TypeScript 与 Vite 构建通过，保留脚本体积提示。"
+            },
+            {
+              "status": "passed",
+              "summary": "隔离 Chrome 159 第4轮和 04c6c04e 第5轮均通过 8 组。第5轮 98 次进度请求，94 次写事务，2 次 409、1 次 423 和 1 次幂等重放。004 全部84步、未签认 Fail 直接保存重开、003同一检测行首末步骤与历史签认、无 Word、双窗口、换版、四种视口、244步全覆盖。进度调用未打开 Word。使用哈希及 DOCX XML，未做 Office 实际排版或正式发行。"
+            },
+            {
+              "status": "passed",
+              "summary": "另以已入库 244 步合成项目六次各改变 243 步，每次一次快照并重复请求去重，迁移后完整恢复。证据在原任务树同级 B3B2/index.html 和 browser/candidate.html。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立 b32planner 规划执行身份、历史、事务和隔离验证。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "主窗口开发 Report、请求联动与整合。tested_backend、tested_library、tested_workspace 分担后端、项目库与工作台。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立 tested_reviewer 复核初次发现的五项和 QA 补修至 d1f4c0d2。合入微任务后报告路径字节一致。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 tested_qa 执行后端及样本边界验证，tested_browser 完成隔离 Chrome 操作与回读。主窗口补验恢复、已入库快照、前端和最终构建。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立 tested_integrator 检查 04c6c04e、主仓 9def72e4、范围和证据。集成由主仓任务工具串行执行。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "04c6c04e644b517357fa8523de6874d2e2cb9fc6",
+            "primary_before": "9def72e44a3bfd0235d3748f13dcb1eb8b792b4a",
+            "integrated_head": "a0d132ed6dac6efe5dc6060498d827eeaa99957b",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
