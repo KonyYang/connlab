@@ -1911,11 +1911,11 @@
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "866ed6b27bc468ee8a70ffd255498c78c256cf8d",
+      "integrated_head": "08ed0e9dcc5f9c6faa7974e11ea8b3e8905e7329",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1932,7 +1932,7 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T14:31:05.207250Z",
+        "updated_at": "2026-12-20T16:48:48.475029Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1942,7 +1942,50 @@
           "summary": "Acceptance feedback: show one additional source row and add one row of height to both plots",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "e2b599e2b7238d02ff49a71e1190dd4ea050f8b3",
+          "summary": "Show six source rows and increase both plot heights by one 28-pixel row.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx",
+            "frontend/src/features/temperature/useSourceRowWindow.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "122 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge verified initial and final six rows, chart dimensions and viewport bounds"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed both changes and verified the final screenshots."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e2b599e2b7238d02ff49a71e1190dd4ea050f8b3",
+            "primary_before": "3ac49963e6da858c201a8226d84baaf6bc79e2d6",
+            "integrated_head": "08ed0e9dcc5f9c6faa7974e11ea8b3e8905e7329",
+            "recovered": false
+          }
+        }
       }
     }
   }
