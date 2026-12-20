@@ -414,3 +414,8 @@
 .c6-row-check[data-execution=unknown] input:enabled:not(:checked) { opacity:.72; }
 .c6-grid .c6-entry:has(.c6-document) textarea { display:inline-block; width:calc(100% - 30px); vertical-align:middle; }
 .c6-grid .c6-entry .c6-document { display:inline-flex; vertical-align:middle; }
+
+.c6-excluded { max-width:100%; color:var(--cl-accent); }
+.c6-excluded summary { cursor:pointer; font-weight:var(--cl-emphasis); }
+.c6-excluded[open] { flex-basis:100%; }
+.c6-excluded .cl-action { white-space:normal; text-align:left; height:auto; }

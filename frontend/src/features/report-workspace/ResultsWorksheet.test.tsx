@@ -1,5 +1,6 @@
 import {act, cleanup, fireEvent, waitFor, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {getTested} from '../../api/tested';
 import {ApiRequestError} from '../../api/client';
 import {getWorksheetDrafts, saveWorksheetDraft, confirmWorksheetResult, type WorksheetDraft, getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
@@ -9,6 +10,7 @@ vi.mock('../../api/resultsWorksheet', () => ({
     (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
   getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),confirmWorksheetResult:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
 
+vi.mock('../../api/tested',()=>({getTested:vi.fn(),listenTested:()=>()=>{}}));
 const profile=vi.hoisted(()=>({profile:{display_name:'QA'},loaded:true,busy:false,error:null}));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>profile,refreshCurrentProfile:vi.fn()}));
 
@@ -98,6 +100,12 @@ it('never guesses a changed Matrix or a duplicate full identity', async () => {
 });
 
 it('shows the group name separately from the option progress, keeps Fail and updates Matrix quantities on switch',async()=>{
+  vi.mocked(getTested).mockResolvedValue({
+    project_id:'P1',matrix_id:'M6',revision:1,
+    rows:plan.groups.flatMap(g=>g.rows.map(row=>({
+      group_id:g.id,row_id:row.row_id,step_token:row.token,state:'tested' as const,
+    }))),
+  });
   vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:[
     {...plan.groups[0],label:'Group A',rows:rows.map(row=>({...row,samples:'3+2'}))},
     {...plan.groups[1],rows:rows.map(row=>({...row,samples:'17'}))},
@@ -110,7 +118,7 @@ it('shows the group name separately from the option progress, keeps Fail and upd
       decision:{outcome:'fail',confirmed_by:'QA',confirmed_at:'2026-12-20'}}]});
   render(<ResultsWorksheet {...props}/>);
   const picker=await screen.findByRole('combobox',{name:'Current group'});
-  await within(picker).findByRole('option',{name:'B · 1/2 · Fail'});
+  await within(picker).findByRole('option',{name:'B · 2/2 tested · Fail'});
   expect(screen.getByText('Group B')).toBeTruthy();
   expect(screen.getByText('17 sets')).toBeTruthy();
   expect(screen.getByText('1/2 confirmed')).toBeTruthy();
