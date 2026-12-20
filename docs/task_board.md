@@ -1817,11 +1817,11 @@
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "08ed0e9dcc5f9c6faa7974e11ea8b3e8905e7329",
+      "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1838,7 +1838,7 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T23:38:24.982547Z",
+        "updated_at": "2026-12-20T23:39:42.598938Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1848,7 +1848,49 @@
           "summary": "Acceptance feedback: increase the horizontal gap between the temperature charts and make each chart slightly narrower",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
+          "summary": "Set a 40-pixel horizontal gap between the temperature chart cards while preserving the stacked spacing.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "122 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge measured side-by-side and stacked spacing, label bounds and six-row preview"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the grid rule and checked the 971x821 browser screenshot."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
+            "primary_before": "efc5da860833adc5fbb783fd2e4a860850486a3e",
+            "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
+            "recovered": false
+          }
+        }
       }
     }
   }
