@@ -8,8 +8,7 @@ import { isMethodTable, MethodTable, methodSources, type MethodCell } from './Me
 import {clearPending,keepPending,readPending,type PendingChapter} from './pendingChapter';
 import { useLayoutEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { saveSampleChapter, sampleForm, previewSampleChapter, type ReportAuthoringState, type SampleChapter, type SamplePhotoDraft } from '../../api/reportAuthoring';
-import { previewPhotos } from '../../api/reportPreview';
-import { usePreviewReader } from './previewInputs';
+import type {ReportDrafts} from './reportDrafts';
 import { alignPhotoPlan, type PhotoPlan } from '../../api/sampleGallery';
 import { sampleGridProblem, sampleRows } from './sampleGridModel';
 import { receiptProblem } from './sampleReceipt';
@@ -24,7 +23,7 @@ import { UiIcon } from '../../components/common/UiIcon';
 
 export type ChapterHandle = {discardPending:()=>void;save:()=>Promise<ReportAuthoringState|undefined>;
   previewSamples?:()=>ReturnType<typeof previewSampleChapter>};
-type Props = { saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
+type Props = { drafts?:ReportDrafts; saveRef?:Ref<ChapterHandle>; projectId: string; state: ReportAuthoringState; chapter: SampleChapter; disabled: boolean;
   onChanged: (state: ReportAuthoringState) => void; onDirtyChange?: (dirty: boolean,retained?:boolean) => void;
   beginOperation?: () => (() => void) | null; refreshHeaderSources?: () => Promise<boolean>;
   compareSamples?:()=>void; compareDisabled?:boolean; checkBasis?:()=>void; onFinderError?:(failed:boolean)=>void };
@@ -48,7 +47,7 @@ function previousConditions(pending:PendingChapter|undefined,chapter:SampleChapt
   return {scope,details};
 }
 
-function ChapterContents({ projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, checkBasis, onFinderError }: Props) {
+function ChapterContents({ drafts, projectId, state, chapter, disabled, onChanged, beginOperation, onDirtyChange, saveRef, refreshHeaderSources, compareSamples, compareDisabled, checkBasis, onFinderError }: Props) {
   const output = state.outputs.at(-1);
   const preparing = state.live?.status === 'preparing';
   const purposeKey = (chapter.number===1 || chapter.number===2) && chapter.wording && output
@@ -59,12 +58,12 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     return ()=>onFinderError?.(false);
   },[failed,onFinderError]);
   const [restored] = useState(() => {
-    const entry=preparing || purposeKey ? readPending(projectId,output?.output_id,state.revision) : undefined;
+    const entry=drafts ? drafts.chapter(chapter.id) : preparing || purposeKey ? readPending(projectId,output?.output_id,state.revision) : undefined;
     if (!entry || entry.photoGroup || entry.revision!==state.revision || entry.output!==output?.output_id || entry.chapter!==chapter.id ||
       !!entry.liveWord===preparing || (entry.purposeKey && entry.purposeKey!==purposeKey)) return;
     return entry;
   });
-  const snapshot=useRef(restored?.token);
+  const snapshot=useRef(restored && 'token' in restored ? restored.token as string : undefined);
   function discardPending() {
     try {clearPending(projectId,snapshot.current);snapshot.current=undefined;}
     catch {setStorageError(true);}
@@ -106,7 +105,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   const otherChanges = photos.length > 0 || !!photoPlan || missingPhotos.length > 0;
   const dirty = !!Object.keys(edits).length || otherChanges;
   useLayoutEffect(() => {
-    if ((!preparing && !purposeKey) || !output) {dirtyCallback.current?.(dirty);return;}
+    if (drafts || (!preparing && !purposeKey) || !output) {dirtyCallback.current?.(dirty);return;}
     try {
       if (dirty) snapshot.current=keepPending(projectId,{purposeKey,liveWord:!preparing || undefined,
         automaticPurpose:purposeKey && automatic===edits ? true : undefined,revision:state.revision,output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
@@ -191,19 +190,15 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
     if (chapter.number===2 && chapter.wording && !chapter.wording.draft_stale && scope.length > 0 &&
         (details || scope.length !== state.context.steps.length)) return {scope, details};
   }
-  usePreviewReader('chapter',signal=>{
-    if (!dirty) return;
-    if (headerBlocked) throw new Error('Check the marked header fields before previewing this change.');
-    if (missingPhotos.length) throw new Error('Reselect the missing sample photos before previewing.');
-    const values=Object.values(edits);
-    const problem=sampleGridProblem(values) || (isSample && receiptProblem(values));
-    if (problem) throw new Error(problem);
-    if (photos.length || photoPlan) return previewPhotos('sample',
-      sampleForm(state.revision,chapter.id,values,photos,currentPlan()),signal);
-    const sources=methodSources(methodCells,edits);
-    return {kind:'chapter',request:{expected_revision:state.revision,chapter_id:chapter.id,edits:values,
-      header_source_sha256:header?.source_sha256,draft_scope:draftScope(),method_sources:sources.length ? sources : undefined}};
-  },[edits,methodCells,photos,photoPlan,missingPhotos,previous,chapter,headerBlocked]);
+  useLayoutEffect(()=>{
+    if (!drafts || !output) return;
+    if (!dirty && !drafts.chapter(chapter.id)) return;
+    drafts.update({purposeKey,liveWord:!preparing,
+      automaticPurpose:purposeKey && automatic===edits ? true : undefined,revision:state.revision,
+      output:output.output_id,chapter:chapter.id,title:chapter.title,targetId,
+      edits,methodCells,photos,photoPlan,missingPhotos,...draftScope(),headerSource:header?.source_sha256,
+      invalid:headerBlocked?'Check the marked header fields.':undefined},!dirty);
+  },[drafts,dirty,edits,methodCells,photos,photoPlan,missingPhotos,previous,headerBlocked,header?.source_sha256,targetId]);
   useImperativeHandle(saveRef,()=>({save,discardPending:()=>{discardPending();session?.reset();},previewSamples:isSample && output ? async () => {
     if (missingPhotos.length) throw new Error('Check the missing photos before continuing.');
     const problem = sampleGridProblem(Object.values(edits)) || receiptProblem(Object.values(edits));
@@ -303,7 +298,7 @@ function ChapterContents({ projectId, state, chapter, disabled, onChanged, begin
   }
   return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
     {(storageError || failed) && <p role="alert">This browser cannot retain edits. Save or copy your changes before leaving.</p>}
-    {preparing && hasLocalFiles && <p>Keep changes before leaving. Local photo files cannot be restored by the browser.</p>}
+    {hasLocalFiles && <p>Save before leaving. Local photo files cannot be restored by the browser.</p>}
     {!!missingPhotos.length && <p role="alert">Reselect these local photos and check their captions: {missingPhotos.join(', ')}.{' '}
       <button type="button" onClick={()=>{setMissingPhotos([]);setError('');}}>Continue with the current photo selection</button></p>}
     {pendingFields.length > 0 && <p role="status">Fields to complete · {pendingFields.join(', ')}</p>}

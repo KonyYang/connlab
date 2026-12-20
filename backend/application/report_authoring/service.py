@@ -408,7 +408,8 @@ class ReportAuthoringService:
         if report_ids is None and content is None and not references_text:
             for previous in self._equipment_ancestors(state, output):
                 evidence = previous.get('evidence', {})
-                if previous['operation'] == 'equipment_update':
+                if previous['operation'] == 'equipment_update' or (
+                        previous['operation'] == 'incremental_save' and 'report_ids' in evidence):
                     if 'report_ids' in evidence:
                         report_ids = tuple(evidence['report_ids'])
                         break

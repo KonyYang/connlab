@@ -9,6 +9,17 @@ import {checkBatch, checkWrite, rowKey, rowValues, sameText, type Row} from './w
 import {acceptedBatch, checkUndo, currentAcceptance, type Acceptance} from './worksheetUndo';
 
 export {rowKey,rowValues,type Row};
+const backupKey=(project:string,matrix:string)=>'worksheet-unsent:'+JSON.stringify([project,matrix]);
+
+// A reload can land on a different chapter. Do not let that hide a pending
+// replacement or clear of an older signed row from the document planner.
+export function retainedWorksheetInput(project:string,matrix:string) {
+  if (!matrix) return [];
+  const raw=tab.getItem(backupKey(project,matrix));
+  if (!raw) return [];
+  const copies:{value:Row;version:number}[]=JSON.parse(raw);
+  return copies.map(({value,version})=>({...rowValues(value),version}));
+}
 type Submission = WorksheetWrite | WorksheetConfirmation;
 export type Entry = {
   value: Row;
@@ -63,7 +74,7 @@ export class WorksheetEdits {
   applying=false;
 
   constructor(readonly data: WorksheetDrafts) {
-    this.backup = 'worksheet-unsent:' + JSON.stringify([data.project_id,data.matrix_id]);
+    this.backup = backupKey(data.project_id,data.matrix_id);
     this.warning='worksheet-snapshot:'+data.project_id;
     try {this.snapshotFailed=runtimeLocalStorage.getItem(this.warning)==='failed';} catch { /* Storage may be disabled. */ }
     for (const row of data.rows) {

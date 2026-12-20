@@ -6,10 +6,11 @@ import {MethodFigures} from './MethodFigures';
 import {ReportTablesEditor} from './ReportTablesEditor';
 import {updateTable, type TableDraft} from './reportTables';
 
+import {emptyDraft,type ReportDrafts} from './reportDrafts';
 type Entry = {edits:Record<string,ChapterEdit>; cells:MethodCell[]};
 type Draft = {output:string; revision:number; project:string; entries:Record<string,Entry>};
 type Options = {
-  projectId:string; state:ReportAuthoringState; disabled:boolean;
+  drafts?:ReportDrafts; projectId:string; state:ReportAuthoringState; disabled:boolean;
   beginOperation:()=> (()=>void)|null; onChanged:(next:ReportAuthoringState)=>void;
 };
 
@@ -24,7 +25,7 @@ export function showMatrixComparison(item:ReportChapter) {
 
 // The workspace keeps ownership of the draft even while a different chapter is mounted.
 // Only explicit Save (or draft preview/create) may advance the current Word output.
-export function useReportTables({projectId,state,disabled,beginOperation,onChanged}:Options) {
+export function useReportTables({projectId,state,drafts,disabled,beginOperation,onChanged}:Options) {
   const current=state.outputs.at(-1)!;
   const [draft,setDraft]=useState<Draft>();
   const [error,setError]=useState('');
@@ -63,13 +64,18 @@ export function useReportTables({projectId,state,disabled,beginOperation,onChang
     }
   }
   function render(chapter:ReportChapter,locked:boolean) {
-    const entry=!stale && draft?.entries[chapter.id];
+    const shared=drafts?.chapter(chapter.id);
+    const entry=shared?.table ? {edits:shared.edits,cells:shared.methodCells} : !stale && draft?.entries[chapter.id];
     const model:TableDraft={
       projectId,chapter,source:{source_name:current.file_name,source_sha256:current.artifact?.sha256 || ''},
       edits:entry ? entry.edits : {},cells:entry ? entry.cells : [],
       change(edits,cells) {
         if (locked || stale || saving.current) return;
         setError('');
+        if (drafts) {
+          drafts.update({...emptyDraft(state,chapter),table:true,edits,methodCells:cells},!Object.keys(edits).length);
+          return;
+        }
         setDraft(old=>{
           const entries={...old?.entries};
           if (Object.keys(edits).length) entries[chapter.id]={edits,cells};

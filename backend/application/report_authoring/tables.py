@@ -38,7 +38,7 @@ def _review_changes(chapters, requests, stamps):
                          method_sources=sources, wording_templates=patterns, table_wording=kept)
 
 
-def prepare_tables(service, state, context, output, path, request, *, projected_rows=()):
+def prepare_tables(service, state, context, output, path, request, *, projected_rows=(), prior_rows=()):
     project_id = state.project_id
     info = service.read_information(project_id, context) if service.read_information else None
     groups = info.report.groups if info else ()
@@ -57,19 +57,23 @@ def prepare_tables(service, state, context, output, path, request, *, projected_
                     service.sections.read_source(project_id, original['source_sha256'], original['source_mode'])
                 break
 
+    projected = ()
+
     def generate(source, target):
+        nonlocal projected
         changed = write_tables(source, target, changes, evidence)
         if changed and evidence.get('figure_remap'):
             from .figure_receipts import record_references
-            record_references(service, state, context, source, target, evidence, evidence,
-                              projected_rows=projected_rows)
+            projected = record_references(service, state, context, source, target, evidence, evidence,
+                                          projected_rows=projected_rows, prior_rows=prior_rows)
         if changed and groups and 5 in evidence['affected_chapters']:
             guard_method_edit(source, target, info.report)
         return changed
 
     validate()
     from .figure_receipts import guard_drafts
-    return ChapterEdit(state, evidence, generate, validate, lambda: guard_drafts(service, state, context, evidence))
+    return ChapterEdit(state, evidence, generate, validate,
+                       lambda: guard_drafts(service, state, context, evidence, projected=projected))
 
 
 def save_tables(service, project_id, output_id, request):

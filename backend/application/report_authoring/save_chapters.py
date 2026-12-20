@@ -10,7 +10,9 @@ from backend.infrastructure.office.report_authoring.sample_photo_numbers import 
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID
 
 from .chapter_projection import _guard_remaining, _ordered, _project_edit, _validate
+from .delivery_scope import step_key
 from .group_photos import reviewed_target
+from .save_evidence import Publication
 from .save_parts import (
     check_captions, cites_photo, gallery, original_photos, owner, retained_photos, sample_selection, table_parts,
     tail_append, text_only, unresolved,
@@ -169,23 +171,36 @@ def _missing_photo(excluded):
                and e.get('status') != 'unchanged' and 'block_id' not in e) for e in excluded)
 
 
+def _new_photos(edit):
+    if edit['kind'] not in ('sample', 'group'):
+        return False
+    request = edit['request']
+    groups = (request.get('photo_plan') or {}).get('groups', ())
+    return bool(request.get('photos')) or any(not p.get('slot_id') for g in groups for p in g['photos'])
+
+
 def compose_edits(service, state, data, edits, rows, pending, *, review_photos=False):
     """Only committed projections advance the caller's private worksheet rows and later XML targets."""
     if not edits:
-        return data, [], [], [], []
+        return data, [], [], [], [], Publication()
+    original_state = state
     context = service.project_context(state.project_id)
     applied, excluded, warnings = [], [], []
+    plans, staged, prior_rows = [], {}, {}
     with TemporaryDirectory(prefix='connlab-save-chapters-') as folder:
         source = Path(folder) / 'start.docx'
         source.write_bytes(data)
         ordered, known, stable, guard = _select(service, source, state, context, edits, excluded, review_photos)
         original = [dict(row) for row in rows]
         unbound = []
-        if guard:
-            # A citation already anchored in Word can follow its original picture.
-            # Never bind a new citation to a placeholder or the next surviving group.
+        if rows and (guard or any(_new_photos(e) for e in ordered)):
+            # Signatures can follow a verified original, but a new upload has
+            # no prior identity. Rebuild without rows naming unbound pictures.
+            retained, _ = retained_photos(known, ordered)
             unbound = [dict(row) for row in rows
-                       if any(unresolved(row[key], known) for key in ('result', 'comment'))]
+                       if any(unresolved(row[key], retained) for key in ('result', 'comment'))]
+            if unbound:
+                return data, [], [], [], unbound, Publication()
         after_append = None
         for i, edit in enumerate(ordered):
             owners = edit.get('owners') or [owner(edit)]
@@ -203,11 +218,14 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
             # A writer may adjust both rows and block IDs before a subsequent
             # validation fails. Discard those adjustments along with its private file.
             candidates = [dict(row) for row in rows]
+            staged_next = staged.copy()
             remaining = deepcopy(ordered[i+1:])
             target = Path(folder) / f'{i}.docx'
             try:
-                proposed, evidence, notes = _project_edit(
-                    service, state, context, source, target, edit, candidates, remaining)
+                proposed, plan, notes = _project_edit(
+                    service, state, context, source, target, edit, candidates, remaining,
+                    staged_photos=staged_next, prior_rows=prior_rows.values())
+                evidence = plan.evidence if plan else {}
                 # A missing file doesn't discard its pending caption. Protect the
                 # original editor references even when omitted from this projection.
                 _guard_unsent(context, pending, edits, excluded, evidence.get('figure_remap'))
@@ -229,11 +247,14 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
                 excluded.extend(dict(item, status='unchanged', reason='No Word change.') for item in owners)
                 continue
             _follow_gallery(source, proposed, edit, remaining)
+            plans.append(plan)
+            state, staged = plan.state, staged_next
+            prior_rows.update((step_key(row), row) for row in evidence.get('worksheet_rows', ()))
             rows[:] = candidates
             ordered[i+1:] = remaining
             source = proposed
             item = dict(owners[0])
-            for field in ('chapter', 'affected_chapters', 'figure_remap', 'figure_result_changes',
+            for field in ('chapter', 'affected_chapters', 'block_remap', 'figure_remap', 'figure_result_changes',
                           'photo_slot_remap', 'result_group', 'statistics', 'initial_revision_row'):
                 if field in evidence:
                     item[field] = evidence[field]
@@ -243,5 +264,7 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
         # writer, after an earlier narrative or row has already cited the new photo.
         if not guard and _missing_photo(excluded):
             rows[:] = original
-            return compose_edits(service, state, data, edits, rows, pending, review_photos=True)
-        return source.read_bytes(), applied, excluded, list(dict.fromkeys(warnings)), unbound
+            return compose_edits(service, original_state, data, edits, rows, pending, review_photos=True)
+        publication = Publication()
+        publication.chapters(service, source, plans)
+        return source.read_bytes(), applied, excluded, list(dict.fromkeys(warnings)), unbound, publication

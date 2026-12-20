@@ -21,6 +21,7 @@ class Numbering:
     new: int
     moved: dict[int, int]
     known: set[int]
+    append_only: bool = False
 
     @classmethod
     def build(cls, original, groups, captions):
@@ -34,7 +35,14 @@ class Numbering:
             moved = {original.start+i: original.start+i for i in range(min(count, len(items)))}
         numbers = {n for span in captions.values() for n in span}
         numbers.update(range(original.start, original.start + count))
-        return cls(original.start, count, len(items), moved, numbers)
+        # Appending after the last actual slot preserves existing list
+        # references even when a preceding save already stored the prose.
+        append_only = (len(items) > count == len(known) and bool(known)
+                       and max(numbers) == original.start + count - 1
+                       and [p.get('slot_id') for p in items[:count]] == known
+                       and not any(p.get('replaced_slot_id') for p in items)
+                       and not any(p.get('slot_id') for p in items[count:]))
+        return cls(original.start, count, len(items), moved, numbers, append_only)
 
     def changes(self):
         return {str(n): self._mapped(n) for n in sorted(self.known) if self._mapped(n) != n}
@@ -108,10 +116,25 @@ def has_changed_reference(text: str, remap: dict[str, int | None]) -> bool:
     return False
 
 
+def _unchanged_list(match, numbering):
+    if not numbering.append_only or match['last']:
+        return False
+    pos = match.end()
+    if int(match['first']) not in numbering.known:
+        return False
+    while part := _NEXT_NUMBER.match(match.string, pos):
+        if part['span'] or int(part['number']) not in numbering.known:
+            return False
+        pos = part.end()
+    # Do not reinterpret suffixes, subfigures or ambiguous external citations.
+    return pos > match.end() and match.string[pos:].strip() in ('', '.', '。')
+
+
 def _reference(match, numbering):
     if external_reference(match):
         return match[0]
-    if ambiguous_reference(match) or _COMPLEX.match(match.string[match.end():]):
+    complex_tail = _COMPLEX.match(match.string[match.end():])
+    if ambiguous_reference(match) or (complex_tail and not _unchanged_list(match, numbering)):
         excerpt = match.string[max(0, match.start()-24):match.end()+65]
         raise ValueError(f'Check this special figure reference in Word before renumbering: {excerpt}')
     return numbering.reference(match)

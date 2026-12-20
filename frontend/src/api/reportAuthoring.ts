@@ -36,6 +36,7 @@ export type ReportAuthoringOutput = {
       template_origin?: { file_name: string; directory: string | null };
     };
     chapter?: number;
+    affected_chapters?: number[];
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
     equipment_seed_ids?: string[];
     statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"] & {
@@ -53,7 +54,7 @@ export type LiveReport = ReleaseAccess & {
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
   can_create?:boolean; creation_review?:string; worksheet_review?:string; creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean;
-  busy?:boolean; can_restore_missing?:boolean;
+  busy?:boolean; can_restore_missing?:boolean; selected_legacy?:boolean;
   legacy_source?:{file_name:string;source_sha256:string;source_mode:string}|null;
   customer_target?:{file_name:string;sha256:string}|null;
 };

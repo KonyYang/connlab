@@ -21,9 +21,10 @@ def active_photos(ancestors):
             active = moved
         slots = {slot['slot_id']: slot for slot in evidence.get('applied_photo_slots', [])}
         matrix = (evidence.get('photo_plan') or evidence.get('result_group') or {}).get('matrix_id')
+        matrices = {g['group_id']: g['matrix_id'] for g in evidence.get('result_groups', ())}
         for assignment in evidence.get('assignments', []):
             key = assignment['slot_id']
-            active[key] = (assignment, slots.get(key), matrix)
+            active[key] = (assignment, slots.get(key), matrices.get(assignment.get('group_id')) if matrices else matrix)
     return active
 
 

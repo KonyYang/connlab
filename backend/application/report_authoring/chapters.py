@@ -408,7 +408,8 @@ class ChapterEdit:
     retain: Callable | None = None
 
 
-def prepare_chapter(service, state, context, output, path, request, *, files=(), projected_rows=()):
+def prepare_chapter(service, state, context, output, path, request, *, files=(), projected_rows=(),
+                    staged_photos=None, prior_rows=()):
     project_id = state.project_id
     if request['chapter_id'] == HEADER_ID:
         writer = WordHeaders()
@@ -531,7 +532,8 @@ def prepare_chapter(service, state, context, output, path, request, *, files=(),
 
     if photos:
         if group:
-            prepared = prepare_group(service, state, context, output, group, photos, files)
+            prepared = prepare_group(service, state, context, output, group, photos, files,
+                                     staged_photos=staged_photos)
             if prepared is None:
                 return None
             state, images, assignments, retain_and_check = prepared
@@ -539,9 +541,12 @@ def prepare_chapter(service, state, context, output, path, request, *, files=(),
                                             matrix_id=context['matrix_id'])
         else:
             state, images, assignments, retain_and_check = prepare_photos(
-                service, state, context, output, photos, files, chapter, edits)
+                service, state, context, output, photos, files, chapter, edits, staged_photos=staged_photos)
+
+        projected = ()
 
         def generate(source, target):
+            nonlocal projected
             result = {}
             changed = writer.apply(source, target, chapter['id'], edits,
                                    sample_photos=images, photo_result=result)
@@ -550,13 +555,13 @@ def prepare_chapter(service, state, context, output, path, request, *, files=(),
                 evidence['result_group']['slot_ids'] = result['slot_ids']
             record_sample_photos(evidence, assignments, result, group=bool(group))
             from .figure_receipts import record_references
-            record_references(service, state, context, source, target, result, evidence,
-                              projected_rows=projected_rows)
+            projected = record_references(service, state, context, source, target, result, evidence,
+                                          projected_rows=projected_rows, prior_rows=prior_rows)
             return changed
 
         from .figure_receipts import guard_drafts
         return ChapterEdit(state, evidence, generate, revalidate,
-                           lambda: guard_drafts(service, state, context, evidence), retain_and_check)
+                           lambda: guard_drafts(service, state, context, evidence, projected=projected), retain_and_check)
 
     if edits:
         revalidate()

@@ -76,6 +76,8 @@ def _chapter_sources(service, state, changes):
         try:
             if edit.get('state', 'current') not in ('current', 'retained'):
                 raise Conflict('Reconcile or recover this chapter input before using it.')
+            if request.get('review') is not None:
+                raise Conflict('Use the separate conclusion review workflow to verify these results.')
             if edit['kind'] == 'revision' and request.get('mode') != 'initial':
                 raise Conflict('Use the separate revision workflow.')
             if (edit['kind'] == 'sample' and edit.get('missing_photos')
@@ -133,12 +135,38 @@ def capture(preparation, project, editor):
     conclusions = _conclusion_inputs(service, state)
     # The same P2 identity includes project context, original, Matrix, worksheet,
     # coverage and specification. An unavailable photo excludes only its own edit.
-    identity = input_identity(service, snapshot, dict(editor, chapters=[]), conclusions)
+    binding = dict(editor, chapters=[])
+    if editor.get('mode') == 'save':
+        # The chapter 6 reader unmounts when navigating. Its optional CAS
+        # token is checked below, but the worksheet authority itself is bound
+        # by the snapshot and drafts, regardless of the currently visible tab.
+        binding.pop('token', None)
+    identity = input_identity(service, snapshot, binding, conclusions)
     store = getattr(service, 'measurement_store', None)
     drafts = {}
     if matrix:
         drafts = measurement_summary.recover_plan(ws, store, matrix) if store else ws.recover_plan(matrix)
         if not drafts['editable']:
             raise Unavailable('protected', drafts['reason'])
+    if editor.get('mode') == 'save':
+        if live['status'] == 'preparing' and (
+                editor.get('worksheet_review', '') != live.get('worksheet_review', '')
+                or editor.get('creation_review', '') != live.get('creation_review', '')):
+            raise Conflict('The project or confirmed results changed. Refresh before creating the report.')
+        if matrix and live['status'] == 'current' and editor.get('token'):
+            from .worksheet_adoption import project_drafts
+            adoption = project_drafts(ws, deepcopy(drafts), state=state).get('adoption') or {}
+            if editor['token'] != adoption.get('token'):
+                raise Conflict('The worksheet changed. Refresh the current results before saving.')
     return Inputs(snapshot, editor, drafts, chapters, excluded, conclusions,
                   digest([identity, sources, excluded, drafts, state.live, destination]), name)
+
+
+def verify_input(preparation, project, editor, input_id):
+    current = capture(preparation, project, editor)
+    if current.input_id != input_id:
+        raise Conflict('Editor or report changed. Discard the previous projection.')
+    state, live, _, _, _ = current.snapshot
+    if live['status'] != 'new':
+        from .live import latest
+        preparation.authoring.assets.read(project, latest(state))

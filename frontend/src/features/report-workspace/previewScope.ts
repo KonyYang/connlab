@@ -1,74 +1,88 @@
-import {groupPhotoForm,type ReportAuthoringState} from '../../api/reportAuthoring';
+import {groupPhotoForm,sampleForm,type ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportChapter} from '../../api/reportChapters';
-import {previewPhotos,type PreviewAction,type PreviewChapter} from '../../api/reportPreview';
-import {retainedEquipmentPreview} from './ReportEquipmentEditor';
-import type {PendingChapter} from './pendingChapter';
+import {previewPhotos,type PreviewChapter} from '../../api/reportPreview';
+import {alignPhotoPlan,type PhotoPlan} from '../../api/sampleGallery';
+import {readEquipmentDraftForTemplate,retainedEquipmentPreview} from './ReportEquipmentEditor';
+import {methodSources} from './MethodTable';
+import {sampleRows} from './sampleGridModel';
+import type {Draft,ReportDrafts} from './reportDrafts';
 import type {ScopeReader} from './previewInputs';
-import type {useResultPhotos} from './ResultPhotos';
-import type {useReportTables} from './useReportTables';
 
 type Editor = {
-  state:ReportAuthoringState; chapter?:ReportChapter; header?:ReportChapter; held?:PendingChapter;
-  photos:ReturnType<typeof useResultPhotos>; tables:ReturnType<typeof useReportTables>;
-  worksheetAction:boolean; chapterAction:boolean; chapterDirty:boolean; revisionEditing:boolean;
-  worksheetReview:()=>string|undefined; disabledReason?:string;
+  state:ReportAuthoringState; chapters:ReportChapter[]; drafts:ReportDrafts;
+  equipment?:boolean; equipmentRaw:string|null; worksheetReview:()=>string|undefined;
 };
-
-function heldWording(held:PendingChapter):PreviewChapter {
-  return {kind:'chapter',request:{expected_revision:held.revision,chapter_id:held.chapter,
-    edits:Object.values(held.edits),draft_scope:held.scope?.length ? {scope:held.scope,details:held.details} : undefined}};
+function tableChanges(entries:Draft[]) {
+  const changes=entries.map(({chapter,edits,methodCells})=>({
+    chapter_id:chapter,edits:Object.values(edits),method_sources:methodSources(methodCells,edits),
+  }));
+  return JSON.parse(JSON.stringify(changes,(key,value)=>key==='preview'?undefined:value));
 }
 
-// Use the same branch order and disabled flags as the footer. The chapter-local
-// Equipment and Revision actions are never part of Create report or Save report.
-export function editorPreviewScope(editor:Editor):ScopeReader {
-  const {state,chapter,header,held,photos,tables,worksheetAction,chapterAction,chapterDirty,revisionEditing,
-    worksheetReview,disabledReason}=editor;
-  const expected_revision=state.revision;
-  return (mode,sheet)=>{
-    const working=mode==='working';
-    let action:PreviewAction='none';
-    let reason=disabledReason;
-    if (!reason) {
-      if (photos.dirty) action='photos';
-      else if (worksheetAction) {
-        if (sheet?.token) action='worksheet';
-        else reason=sheet?.blocked || 'Recheck the worksheet before saving results.';
-      }
-      else if (chapterAction) action=state.live?.status==='preparing' ? 'create' : 'chapter';
-      else reason='No pending changes for the current Save report action.';
+function uploadPositions(plan:PhotoPlan,missing:Set<number>) {
+  let index=0;
+  return {...plan,groups:plan.groups.map(group=>({...group,photos:group.photos.map(photo=>{
+    if (photo.missing_file) {
+      missing.add(index++);
+      return {...photo,missing_file:undefined,file:new File([],photo.missing_file)};
     }
-    if (revisionEditing) reason='The revision form has its own save action. Unsaved revision details are excluded.';
-    if (chapter?.number===7 && chapterDirty) reason='Use Update equipment info in Chapter 7. Unsaved equipment changes are excluded.';
-    if (held) reason='Return to the unsaved chapter to save its text. The current action leaves it unchanged.';
-    if (sheet?.pending.length) reason='Unsent results cannot be written to Word.';
-    return {action,reason:working ? undefined : reason,worksheetReview:worksheetReview(),async chapters(signal,read) {
-      const result:PreviewChapter[]=[];
-      if (!working && (action==='none' || action==='worksheet')) return result;
-      if (tables.dirty) {
-        const chapters=JSON.parse(JSON.stringify(tables.changes(),(key,value)=>key==='preview'?undefined:value));
-        result.push({kind:'tables',request:{expected_revision,chapters}});
+    if (photo.file) index++;
+    return photo;
+  })}))};
+}
+
+async function chapterInput(d:Draft, chapter:ReportChapter|undefined, signal:AbortSignal):Promise<PreviewChapter> {
+  const {chapter:chapter_id,revision:expected_revision,output:output_id,edits,photoGroup,initial}=d;
+  if (initial) return {kind:'revision',state:initial.description.trim() && initial.date ? 'current':'missing',
+    request:{expected_revision,output_id,mode:'initial',description:initial.description.trim(),revision_date:initial.date}};
+  const request={expected_revision,chapter_id,edits:Object.values(edits)};
+  if (d.missingPhotos.length) return {kind:'chapter',missing_photos:true,request};
+  if (d.photoPlan || d.photos.length) {
+    const missing=new Set<number>();
+    try {
+      let plan=d.photoPlan && uploadPositions(d.photoPlan,missing);
+      if (plan && !photoGroup) {
+        const table=chapter?.blocks.find(block=>block.kind==='table' && block.sample_grid);
+        plan=alignPhotoPlan(plan,table?.kind==='table'?sampleRows(table,edits[table.id]):[]);
       }
-      if (photos.draft) {
-        const {chapter,id,matrix,plan}=photos.draft;
-        result.push(await previewPhotos('group',groupPhotoForm(expected_revision,chapter,matrix,id,plan),signal));
-      }
-      if (working && held) result.push(heldWording(held));
-      if (working || (chapterDirty && chapter?.number!==7)) {
-        const current=await read?.(signal);
-        if (current?.kind==='revision' && current.request.mode==='successor') return [current];
-        if (current) result.push(current);
-      }
-      if (working && chapter?.number!==7) {
-        const equipment=retainedEquipmentPreview(state);
-        if (equipment) result.push(equipment);
-      }
-      if (header?.header?.pending && (working || action==='create' || (chapter?.number===0 && !tables.dirty)) &&
-          !result.some(item=>item.request.chapter_id===header.id)) {
-        result.push({kind:'chapter',request:{expected_revision,chapter_id:header.id,edits:[],
-          header_source_sha256:header.header.source_sha256}});
-      }
-      return result;
-    }};
-  };
+      if (photoGroup && plan) return await previewPhotos('group',
+        groupPhotoForm(expected_revision,chapter_id,photoGroup.matrix,photoGroup.id,plan),signal,missing);
+      return await previewPhotos('sample',sampleForm(expected_revision,chapter_id,request.edits,d.photos,plan),signal,missing);
+    } catch {
+      signal.throwIfAborted();
+      // A caption without a file, or an unresolved link, must never turn into a deletion.
+      if (photoGroup) return {kind:'group',state:'missing',request:{...request,
+        group_id:photoGroup.id,matrix_id:photoGroup.matrix,photo_plan:{groups:[]}}};
+      return {kind:'chapter',missing_photos:true,request};
+    }
+  }
+  const methods=methodSources(d.methodCells,edits);
+  return {kind:'chapter',state:d.invalid?'missing':undefined,request:{...request,
+    header_source_sha256:d.headerSource,method_sources:methods.length?methods:undefined,
+    draft_scope:d.scope?.length?{scope:d.scope,details:d.details}:undefined}};
+}
+
+// Selection and ordering are independent of the active chapter. Both commands
+// use this reader. Only the server resolves safety and dependencies.
+export function editorPreviewScope({state,chapters,drafts,equipment,equipmentRaw,worksheetReview}:Editor):ScopeReader {
+  return ()=>({action:'none',worksheetReview:worksheetReview(),async chapters(signal,read) {
+    if (!drafts.check()) throw new Error(drafts.problem);
+    const expected_revision=state.revision;
+    const entries=Object.values(drafts.entries);
+    const tables=entries.filter(item=>item.table);
+    const result:PreviewChapter[]=[];
+    const header=chapters.find(item=>item.number===0);
+    if (header?.header?.pending && !drafts.chapter(header.id)) result.push({kind:'chapter',request:{
+      expected_revision,chapter_id:header.id,edits:[],header_source_sha256:header.header.source_sha256}});
+    if (tables.length) result.push({kind:'tables',request:{expected_revision,chapters:tableChanges(tables)}});
+    for (const draft of entries) {
+      if (!draft.table) result.push(await chapterInput(draft,chapters.find(c=>c.id===draft.chapter),signal));
+    }
+    if (!equipment && (readEquipmentDraftForTemplate(state.project_id,state)?.raw ?? null)!==equipmentRaw)
+      throw new Error('The equipment list changed in another window. Review Chapter 7 before saving.');
+    const ids=equipment ? await read?.(signal) : retainedEquipmentPreview(state);
+    if (ids) result.push(ids);
+    if (!drafts.check()) throw new Error(drafts.problem);
+    return result;
+  }});
 }

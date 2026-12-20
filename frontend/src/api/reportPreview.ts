@@ -1,11 +1,13 @@
 import {requestJson} from './client';
 import type {WorksheetBase, WorksheetIdentity, WorksheetText} from './resultsWorksheet';
 
-export type PreviewMode = 'working' | 'write';
+// 'write' with no edits is the existing isolated read-only original path.
+export type PreviewMode = 'save' | 'write';
 export type PreviewAction = 'none' | 'create' | 'chapter' | 'worksheet' | 'photos';
 export type PreviewChapter = {
   kind: 'chapter' | 'tables' | 'sample' | 'group' | 'equipment' | 'revision';
   request: {expected_revision:number; [key:string]:unknown};
+  missing_photos?:boolean; state?:'current'|'retained'|'stale'|'inflight'|'missing';
   files?: {name:string; content?:string; content_sha256?:string}[];
 };
 export type PreviewRow = WorksheetIdentity & WorksheetText & WorksheetBase & {version:number};
@@ -14,24 +16,25 @@ export type PreviewRequest = {
   mode:PreviewMode; action:PreviewAction; reason:string; chapters:PreviewChapter[]; worksheet:PreviewRow[];
   token:string; plan_id:string; creation_review:string; worksheet_review:string;
 };
-export type PreviewItem = WorksheetIdentity & {
+export type PreviewItem = Partial<WorksheetIdentity> & {
+  index?:number; kind?:string; part?:string; block_id?:string; photo_group?:number; chapter?:number;
+  block_remap?:Record<string,string[]>; photo_slot_remap?:Record<string,string>;
   reason?:string; status?:string; mode?:string; result?:string; comment?:string;
 };
-export type ReportPreviewResult = {
-  input_id:string; content_base64:string; page_count:number; mode:PreviewMode; action:PreviewAction;
+export type ReportPlan = {
+  project_id?:string; revision?:number; matrix_id?:string|null; output_id?:string|null; document_sha256?:string;
+  plan_id:string; input_id:string; status:string; action:'create'|'update'|'none'; word_changed:boolean;
+  applied:PreviewItem[]; retained:PreviewItem[];
   targets:PreviewItem[]; excluded:PreviewItem[]; warnings:string[]; reason?:string; edits?:string[];
 };
+
+export type ReportPreviewResult = ReportPlan & {content_base64:string;page_count:number;mode:PreviewMode};
 
 const path = (project:string) => '/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/preview';
 export const previewReport = (project:string, request:PreviewRequest, signal:AbortSignal) =>
   requestJson<ReportPreviewResult>(path(project), {
     method:'POST',body:JSON.stringify(request,(key,value)=>key==='content_sha256'?undefined:value),signal,
   });
-export function validationRequest(request:PreviewRequest):PreviewRequest {
-  return {...request,chapters:request.chapters.map(part=>!part.files ? part : {...part,
-    files:part.files.map(file=>file.content_sha256 ? {name:file.name,content_sha256:file.content_sha256} : file),
-  })};
-}
 export const validateReportPreview = (project:string, request:PreviewRequest, input_id:string, signal:AbortSignal) =>
   requestJson<{valid:boolean}>(path(project)+'/validate', {method:'POST',body:JSON.stringify({...request,input_id}),signal});
 
@@ -52,16 +55,17 @@ function encodeFile(file:File, signal:AbortSignal) {
   });
 }
 
-export async function previewPhotos(kind:'sample'|'group',form:FormData,signal:AbortSignal):Promise<PreviewChapter> {
+export async function previewPhotos(kind:'sample'|'group',form:FormData,signal:AbortSignal,
+    missing=new Set<number>()):Promise<PreviewChapter> {
   const request=JSON.parse(String(form.get('request')));
-  const files=await Promise.all(form.getAll('files').map(async file=>{
+  const files=await Promise.all(form.getAll('files').map(async (file,index)=>{
     if (typeof file==='string') throw new Error('Select the original photo file.');
-    const encoded=await encodeFile(file,signal);
-    // A file's name, timestamp and length cannot identify a replacement.
-    if (!crypto.subtle || !file.arrayBuffer) return encoded;
-    signal.throwIfAborted();
-    const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
-    return {...encoded,content_sha256:Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')};
+    if (!missing.has(index)) {
+      try {return await encodeFile(file,signal);}
+      catch {signal.throwIfAborted();}
+    }
+    // Preserve the index. Never shift later files into the missing position.
+    return {name:file.name};
   }));
   return {kind,request,files};
 }

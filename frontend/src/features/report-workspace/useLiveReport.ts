@@ -87,6 +87,11 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
             (status.creation_review || '') !== (guard.live?.creation_review || '')))
           || (status.file_name !== undefined && status.file_name !== guard.live?.file_name);
         if (status.status === 'current' || status.status === 'preparing') setAdvisory(status.message);
+        if (!different && !!guard.live?.busy!==!!status.busy && guard.live) {
+          const live={...guard.live,busy:status.busy};
+          guard.live=live;
+          setState(previous=>previous && {...previous,live});
+        }
         if (guard.dirty) {
           if (different && status.status==='preparing' && guard.live?.status==='preparing' &&
               status.revision===guard.revision && !status.protected && !status.issued) {

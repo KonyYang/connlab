@@ -43,6 +43,7 @@ function project(view:View,remote:Approved):Check {
 }
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
+  onBusy?:(busy:boolean)=>void;
   progressSlot?:HTMLElement|null;
   reloadReport?:()=>void;
   slot:HTMLElement|null; blocked?:string;
@@ -86,8 +87,8 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   const notifying=report?.onReview;
   useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useLayoutEffect(()=>{
-    if (active) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh);
-  },[active,approval,notifying,refresh]);
+    if (active && !pending) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh);
+  },[active,approval,notifying,refresh,pending]);
   useEffect(()=>{
     if (!refresh || !data?.adoption) return;
     const abort=new AbortController();

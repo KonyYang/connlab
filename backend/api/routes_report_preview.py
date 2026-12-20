@@ -1,14 +1,15 @@
-"""Request-only editor snapshots. No write dependency, document retention or live sync."""
+"""Shared editor snapshot for private Word rendering and explicit internal publication."""
 from base64 import b64encode
 from contextlib import contextmanager
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from backend.api.dependencies import get_report_authoring_service, get_session, get_settings
-from backend.api.routes_live_report import CreateReportRevision, InitialReportRevision
+from backend.api.routes_live_report import CreateReportRevision, InitialReportRevision, write
+from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.isolated_preview import IsolatedReportPreview
 from backend.application.report_authoring.sample_photos import MAX_BATCH_BYTES, MAX_PHOTO_BYTES
 
@@ -33,6 +34,8 @@ class Photo(BaseModel, extra='forbid'):
 class Chapter(BaseModel, extra='forbid'):
     kind: Literal['chapter', 'sample', 'group', 'tables', 'equipment', 'revision']
     request: dict
+    state: Literal['current', 'retained', 'stale', 'inflight', 'missing'] = 'current'
+    missing_photos: bool = False
     files: list[Photo] = Field(default_factory=list, max_length=40)
 
     def validated(self):
@@ -75,7 +78,7 @@ class EditorSnapshot(BaseModel, extra='forbid'):
     output_id: str | None = None
     output_sha256: str | None = None
     matrix_id: str | None = None
-    mode: Literal['working', 'write']
+    mode: Literal['working', 'write', 'save']
     action: Literal['none', 'create', 'chapter', 'worksheet', 'photos', 'revision']
     chapters: list[Chapter] = Field(default_factory=list, max_length=50)
     worksheet: list[UnsavedRow] = Field(default_factory=list, max_length=5000)
@@ -87,15 +90,39 @@ class EditorSnapshot(BaseModel, extra='forbid'):
 
     def snapshot(self, *, checking=False):
         files = [f for c in self.chapters for f in c.files]
-        if any(not f.content and not (checking and f.content_sha256) for f in files):
+        if self.mode != 'save' and any(not f.content and not (checking and f.content_sha256) for f in files):
             raise ValueError('Select the current photo files before previewing.')
         if sum(len(f.content or '') for f in files) > 4 * ((MAX_BATCH_BYTES + 2) // 3 + 40):
             raise ValueError('Preview up to 50 MB of new photos at a time.')
+        if self.mode == 'save':
+            return self.save_snapshot()
         try:
             chapters = [c.validated() for c in self.chapters]
         except ValidationError as exc:
             raise ValueError('Check the edited chapter fields before previewing.') from exc
         return dict(self.model_dump(exclude={'chapters', 'input_id'}), chapters=chapters)
+
+    def save_snapshot(self):
+        if self.action != 'none' or not {'matrix_id', 'output_id', 'output_sha256'} <= self.model_fields_set:
+            raise ValueError('Refresh the complete report and check the current file and Matrix.')
+        chapters = []
+        for chapter in self.chapters:
+            try:
+                item = chapter.validated()
+            except ValueError:
+                # Keep the original input in the identity, but never pass an
+                # invalid chapter request to a writer or trust a client decision.
+                chapters.append(dict(chapter.model_dump(), state='invalid'))
+                continue
+            chapters.append(dict(item, state=chapter.state, missing_photos=chapter.missing_photos))
+        return dict(self.model_dump(exclude={'chapters', 'input_id', 'request_id', 'plan_id', 'receipt_only'}), chapters=chapters)
+
+
+class SaveRequest(EditorSnapshot):
+    mode: Literal['save']
+    receipt_only: bool = Field(default=False, strict=True)
+    request_id: str = Field(min_length=8, max_length=120)
+    plan_id: str = Field(default='', pattern=r'^(?:[a-f0-9]{64})?$')
 
 
 class PreviewCheck(EditorSnapshot):
@@ -125,7 +152,7 @@ def preview_report(project_id: str, request: EditorSnapshot, response: Response,
         result = service.render(project_id, composition=request.snapshot())
         result['content_base64'] = b64encode(result.pop('content')).decode('ascii')
         return result
-    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+    except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:
         raise _error(exc) from exc
 
 
@@ -135,5 +162,23 @@ def validate_preview(project_id: str, request: PreviewCheck, service=Depends(pre
     try:
         service.validate(project_id, request.input_id, composition=request.snapshot(checking=True))
         return {'valid': True}
-    except (LookupError, ValueError, OSError, RuntimeError) as exc:
+    except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/save', dependencies=write)
+def save_report(project_id: str, request: SaveRequest, response: Response,
+                authoring=Depends(get_report_authoring_service), isolated=Depends(preview_service)):
+    from backend.api.routes_report_authoring import get_working_report_preparation, _error, _state
+    from backend.application.report_authoring.incremental_save import save
+    from backend.application.report_authoring.live import ReceiptPending
+
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        plan, replayed = save(get_working_report_preparation(authoring), isolated.open_preparation, project_id,
+                              request.snapshot(), request.request_id, request.plan_id, receipt_only=request.receipt_only)
+        return dict(plan=plan, state=_state(authoring, project_id), request_id=request.request_id, replayed=replayed)
+    except ReceiptPending as exc:
+        raise HTTPException(409, {'code': 'report_receipt_pending', 'message': str(exc)}) from exc
+    except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:
         raise _error(exc) from exc

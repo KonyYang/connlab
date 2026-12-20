@@ -176,14 +176,15 @@ def _check_conditions(service, state, context, source, target):
                        "differ from the Matrix. Recheck the displayed result before relying on it.")
 
 
-def _prepare(service, state, context, source, edit, projected_rows):
+def _prepare(service, state, context, source, edit, projected_rows, staged_photos, prior_rows):
     kind, request = edit['kind'], edit['request']
     output = state.outputs[-1]
     if kind in ('chapter', 'sample', 'group'):
         return prepare_chapter(service, state, context, output, source, request, files=_files(edit),
-                               projected_rows=projected_rows)
+                               projected_rows=projected_rows, staged_photos=staged_photos, prior_rows=prior_rows)
     if kind == 'tables':
-        return prepare_tables(service, state, context, output, source, request, projected_rows=projected_rows)
+        return prepare_tables(service, state, context, output, source, request, projected_rows=projected_rows,
+                              prior_rows=prior_rows)
     if kind == 'equipment':
         generate, revalidate, evidence = service.sections.equipment(
             state.project_id, report_ids=service.equipment_ids(request['report_ids']),
@@ -207,11 +208,12 @@ def _notes(evidence):
             yield f"Equipment {issue} · {', '.join(stats[issue])}"
 
 
-def _project_edit(service, state, context, source, target, edit, rows, remaining):
+def _project_edit(service, state, context, source, target, edit, rows, remaining, *,
+                  staged_photos=None, prior_rows=()):
     """One disposable Word update shared by the preview and the isolated save plan."""
-    plan = _prepare(service, state, context, source, edit, rows)
+    plan = _prepare(service, state, context, source, edit, rows, staged_photos, prior_rows)
     if not plan:
-        return source, {}, []
+        return source, None, []
     warnings = []
     if plan.generate:
         changed = plan.generate(source, target)
@@ -226,7 +228,7 @@ def _project_edit(service, state, context, source, target, edit, rows, remaining
             source = target
     plan.revalidate()
     warnings.extend(_notes(plan.evidence))
-    return source, plan.evidence, warnings
+    return source, plan, warnings
 
 
 def project_chapters(service, state, data, edits, *, working, projected_rows=()):

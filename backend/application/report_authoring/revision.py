@@ -118,7 +118,7 @@ def _initial_target(service, state, output, chapters):
     marked_draft = (preparing(state) or not (description or release_date)
                     or _revision_marker(description) in _DRAFT_DESCRIPTIONS)
     if not marked_draft and not any(
-            ancestor['operation'] == 'initial_report_revision'
+            ancestor['operation'] in ('initial_report_revision', 'incremental_save')
             and ancestor.get('evidence', {}).get('initial_revision_row') == rows[1]
             for ancestor in service.document_review._ancestors(state, output)):
         return None

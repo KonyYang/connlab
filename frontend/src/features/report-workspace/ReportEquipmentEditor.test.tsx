@@ -348,11 +348,13 @@ describe('Chapter 7 equipment editor', () => {
     expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
   });
 
-  it('uses the restored equipment output for keyboard-accessible cell warnings', () => {
+  it.each(['equipment_update', 'incremental_save', 'prepare_base'])(
+    'uses the restored %s equipment output for keyboard-accessible cell warnings', operation => {
     const prepared = state.outputs[0];
     const equipment = {
-      ...prepared, output_id: 'equipment', operation: 'equipment_update', parent_output_id: prepared.output_id,
-      evidence: { statistics: { filled: 1, incomplete: [], unmatched: [], expired: ['DG-Q-0286'] } },
+      ...prepared, output_id: 'equipment', operation, parent_output_id: prepared.output_id,
+      evidence: { affected_chapters: operation === 'equipment_update' ? undefined : [3, 7],
+        statistics: { filled: 1, incomplete: [], unmatched: [], expired: ['DG-Q-0286'] } },
     };
     const restored = {
       ...prepared, output_id: 'restored', operation: 'live_restore', evidence: { restored_output_id: equipment.output_id },

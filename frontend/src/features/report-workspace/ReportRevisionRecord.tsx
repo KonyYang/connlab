@@ -1,7 +1,7 @@
 import {reportAccess} from './reportAccess';
-import {usePreviewReader} from './previewInputs';
+import {emptyDraft,type ReportDrafts} from './reportDrafts';
 import { ActionButton } from "../../components/common/Actions";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createReportRevision, previewReportRevision, saveInitialReportRevision,
   type InitialReportRevision, type ReportAuthoringState, type ReportRevisionPreview } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
@@ -17,7 +17,8 @@ function localDate() {
   return [now.getFullYear(), month, day].join('-');
 }
 
-export function ReportRevisionRecord({ projectId, state, chapter, disabled, canAddRevision, beginOperation, onChanged, onEditingChange }: {
+export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabled, canAddRevision, beginOperation, onChanged, onEditingChange }: {
+  drafts?:ReportDrafts;
   projectId: string;
   state: ReportAuthoringState;
   chapter: ReportChapter & { initial_revision?: InitialReportRevision; cover_date?: string };
@@ -34,12 +35,13 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
   const history = table?.kind === 'table' ? table.rows.slice(1) : [];
   const initial = !reportAccess(state.live).locked && chapter.initial_revision?.table_id === table?.id
     ? chapter.initial_revision : undefined;
-  const [editing, setEditing] = useState<EditingMode>();
+  const saved=drafts?.chapter(chapter.id)?.initial;
+  const [editing, setEditing] = useState<EditingMode|undefined>(saved && initial?'initial':undefined);
   const editingInitial = editing === 'initial';
   const [review, setReview] = useState<ReportRevisionPreview>();
   const [level, setLevel] = useState('');
-  const [description, setDescription] = useState('');
-  const [releaseDate, setReleaseDate] = useState('');
+  const [description, setDescription] = useState(saved?.description ?? '');
+  const [releaseDate, setReleaseDate] = useState(saved?.date ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(false);
@@ -87,7 +89,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
   function startEditing(mode: EditingMode, version: string, change: string, date: string) {
     focusNewRow.current = true;
     setEditing(mode);
-    onEditingChange(true);
+    onEditingChange(!drafts || mode==='successor');
     setReview(undefined);
     setError('');
     setLevel(version);
@@ -116,16 +118,12 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
   const validLevel = /^[A-Za-z]+$/.test(level.trim());
   const invalidLevel = !editingInitial && !!level.trim() && !validLevel;
   const canSave = (editingInitial ? !!initial : validLevel) && !!description.trim() && !!releaseDate;
-  usePreviewReader('chapter',async signal=>{
-    if (!editing || !output) return;
-    if (!canSave) throw new Error('Complete the revision level, description and date before previewing the revision.');
-    const source={expected_revision:state.revision,output_id:output.output_id};
-    const fields={...source,mode:editing,description:description.trim(),revision_date:releaseDate};
-    if (editingInitial) return {kind:'revision',request:fields};
-    const next=await nextRevision(source);
-    signal.throwIfAborted();
-    return {kind:'revision',request:{...fields,...next}};
-  },[editing,level,description,releaseDate,review]);
+  useLayoutEffect(()=>{
+    if (!drafts || !editingInitial || !initial) return;
+    // The explicit Edit action accepts the displayed suggestion for the next
+    // save. It may differ from the original draft row even without keystrokes.
+    drafts.update({...emptyDraft(state,chapter),initial:{description,date:releaseDate}});
+  },[drafts,editingInitial,description,releaseDate]);
 
   async function nextRevision(source: {expected_revision: number; output_id: string}) {
     const chosenLevel = level.trim().toUpperCase();
@@ -142,7 +140,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
   }
 
   function save() {
-    if (!output || !editing || !canSave || (editingInitial && !initial)) return;
+    if ((editingInitial && drafts) || !output || !editing || !canSave || (editingInitial && !initial)) return;
     const source = {expected_revision: state.revision, output_id: output.output_id};
     const values = {description: description.trim(), revision_date: releaseDate};
     void run(async () => {
@@ -178,7 +176,7 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
         </table></div>
         {editing ? <>
           {editingInitial && !busy && <div className="report-revision-actions">
-            <span>Updates Chapter 8 only. Release review is separate.</span>
+            <span>{drafts ? 'Save report includes this record.' : 'Updates Chapter 8 only. Release review is separate.'}</span>
             {showDefault && <ActionButton type="button" size="compact" icon="edit" disabled={disabled}
               onClick={() => setDescription('Original Release')}>Use Original Release</ActionButton>}
             {coverDate && releaseDate !== coverDate && <ActionButton type="button" size="compact" icon="edit" disabled={disabled}
@@ -190,11 +188,12 @@ export function ReportRevisionRecord({ projectId, state, chapter, disabled, canA
           {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
           {error && <p className="report-revision-error" role="alert">{error}</p>}
           <div className="report-revision-actions">
-            <ActionButton icon="save" variant="primary" type="submit" disabled={disabled || busy || !canSave}>
+            {(!drafts || !editingInitial) && <ActionButton icon="save" variant="primary" type="submit" disabled={disabled || busy || !canSave}>
               {editingInitial ? 'Save initial record' : 'Save new version'}
-            </ActionButton>
-            <ActionButton type="button" disabled={busy} onClick={() => {
+            </ActionButton>}
+            <ActionButton type="button" disabled={busy || disabled} onClick={() => {
               const trigger = editingInitial ? editInitialButton : addButton;
+              if (drafts && editingInitial) drafts.update(emptyDraft(state,chapter),true);
               close();
               requestAnimationFrame(() => trigger.current?.focus());
             }}>Cancel</ActionButton>
