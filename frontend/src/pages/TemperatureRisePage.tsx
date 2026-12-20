@@ -149,9 +149,8 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.analysis?.warnings?.map(warning => <p key={warning} role="status" className="temperature-review-summary" tabIndex={0} title={warning}>{warning}</p>)}
         {s.analysis ? <RiseChart analysis={s.analysis} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The temperature-rise chart will appear here.</p>}
       </section>
-      <section className="temperature-panel">
+      <section className="temperature-panel" aria-label="Derating chart">
         <div className="temperature-analysis-header">
-          <h3>Derating</h3>
           <div className="temperature-derating-fields">
             <label>Max work Temp (°C)<input type="number" min="0" step="any" value={s.maxTemperature} disabled={busy} onChange={event => tool.editParameter('maxTemperature', event.target.value)} /></label>
             <label>Step (°C)<input type="number" min="0" step="any" value={s.step} disabled={busy} onChange={event => tool.editParameter('step', event.target.value)} /></label>
