@@ -63,11 +63,14 @@ function useTestedOverview(project:string, matrix?:string) {
         setSnapshot(data);
       }).catch(() => { if (!signal.aborted) setSnapshot(null); });
     };
+    // A later N/A can change eligibility without advancing the Tested revision.
+    const stopResults = watchResultChanges(project,refresh);
     refresh();
     window.addEventListener("focus",refresh);
     return () => {
       current?.abort();
       unsubscribe();
+      stopResults?.();
       window.removeEventListener("focus",refresh);
     };
   },[project,matrix]);

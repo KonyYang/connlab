@@ -36,6 +36,7 @@ export type StepProgress = {
   cell: MatrixProjectionTokenCell;
   unique: boolean;
   execution: TestedRow["state"];
+  executionConflict?: string;
   written: boolean;
   linked?: boolean;
   report: ReportState;
@@ -82,8 +83,9 @@ export function buildProgress(plan: MatrixProjectionViewModel, completion: Group
   for (const cell of cells) {
     const key = cell.tokenReference;
     const unique = !!cell.evidenceStep && counts.get(key) === 1;
-    const execution = unique && cell.evidenceStep?.projectId === tested?.project_id
-      ? executions.get(key)?.state ?? "unknown" : "unknown";
+    const progress = unique && cell.evidenceStep?.projectId === tested?.project_id ? executions.get(key) : undefined;
+    const execution = progress?.state ?? "unknown";
+    const executionConflict = execution === "tested" ? progress?.blocked || undefined : undefined;
     const row = records.get(key);
     // A text receipt says nothing about execution, a specialist source or a decision.
     const written = unique && !!(row?.body_written || row?.word_state === "written");
@@ -93,7 +95,7 @@ export function buildProgress(plan: MatrixProjectionViewModel, completion: Group
       specialist && !needsWordReview ? "linked" : recordStatus(row);
     const words = [cell.testItem, cell.groupLabel, cell.rawToken, cell.description,
       cell.method,cell.condition,cell.requirement,cell.section].join(" ").toLowerCase();
-    steps.set(cell,{cell,unique,execution,written,report,group:groups.get(cell.groupKey),words,linked:specialist,
+    steps.set(cell,{cell,unique,execution,executionConflict,written,report,group:groups.get(cell.groupKey),words,linked:specialist,
       record:unique && row && (!specialist || needsWordReview) ? row : undefined});
   }
   return {steps,groups};
@@ -109,7 +111,7 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
     case "tested":
     case "not_tested": return step.execution === view.filter;
     case "execution_unknown": return step.execution === "unknown";
-    case "attention": return !!group?.needs_review || ["fail","pending","review","word_review","linked"].includes(status);
+    case "attention": return !!step.executionConflict || !!group?.needs_review || ["fail","pending","review","word_review","linked"].includes(status);
     case "fail":
     case "pending": return report === view.filter || (report === "word_review" && step.record?.decision?.outcome === view.filter) || decision===view.filter;
     case "linked": return report === "linked" || (report === "word_review" && !!step.linked);

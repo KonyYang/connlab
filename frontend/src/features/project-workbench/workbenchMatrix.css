@@ -81,6 +81,9 @@
 .wb-step { display: inline-flex; max-width: 100%; }
 .wb-execution { font-size: var(--cl-label); font-weight: var(--cl-emphasis); }
 .wb-execution[data-execution="unknown"] { opacity: .85; }
+.wb-progress-bar > span.wb-execution-conflict, .wb-execution-conflict {
+  color: var(--cl-warning); background: var(--cl-warning-bg); font-weight: var(--cl-emphasis);
+}
 .wb-progress .runtime-console-matrix-token {
   display: inline-flex;
   align-items: center;

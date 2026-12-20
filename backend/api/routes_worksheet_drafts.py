@@ -71,6 +71,7 @@ class TestedCommand(BaseModel):
     row_id: Identity | None = None
     step_token: Identity | None = None
     undo_request_id: UUID | None = None
+    scope: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
 def _request(action, *args, **kwargs):

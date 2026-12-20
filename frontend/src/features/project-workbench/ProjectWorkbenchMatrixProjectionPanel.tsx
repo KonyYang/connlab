@@ -81,7 +81,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const outside = pinned && target && !visible.has(target);
   const byExecution = ["tested","not_tested","execution_unknown"].includes(view.filter);
   const waiting = byExecution ? tested === undefined : view.filter === "open" ? loadingGroups :
-    view.filter !== "all" && ((!drafts && !unavailable) || (view.filter === "attention" && loadingGroups));
+    view.filter !== "all" && ((!drafts && !unavailable) || (view.filter === "attention" && (loadingGroups || tested === undefined)));
   useLayoutEffect(() => {
     if (!restoring.current || !origin || waiting) return;
     const button = table.current?.querySelector<HTMLButtonElement>("button.is-selected");
@@ -153,6 +153,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const statuses = new Set(steps.map(step => step.report));
   const executions = new Set(steps.map(step => step.execution));
   const testedCount = steps.filter(step => step.execution === "tested").length;
+  const conflicts = steps.filter(step => step.executionConflict).length;
   const unknown = steps.filter(step => step.execution === "unknown").length;
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
@@ -173,7 +174,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     {!plan || !progress ? <p>Active confirmed matrix found, but no previewable Matrix tokens are available.</p> : <>
       <ActionBar className="wb-progress-bar" label="Matrix progress">
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
-        <span aria-live="polite">{tested ? `${testedCount}/${steps.length} tested${unknown ? " · "+unknown+" unknown" : ""}`
+        <span aria-live="polite" className={conflicts ? "wb-execution-conflict" : undefined}>
+          {tested ? `${testedCount}/${steps.length} tested${unknown ? " · "+unknown+" unknown" : ""}${conflicts ? " · "+countLabel(conflicts,"conflict") : ""}`
           : tested === null ? "Tested unavailable" : "Tested · …"}</span>
         {completion ? <button type="button" className="wb-jump-groups" title="Go to group completion and descriptions"
           onClick={() => table.current?.querySelector(".wb-group-status")?.scrollIntoView({block:"nearest"})}>

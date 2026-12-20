@@ -14,7 +14,7 @@ from backend.infrastructure.storage.models_confirmed_matrix_authority import (
 from backend.infrastructure.storage.models_report_authoring import StepExecutionRevisionModel
 from tests.fixtures.project_library.full_graph import AT, MATRIX_ID, PROJECT_ID, seed_full_graph
 from tests.integration.test_project_library_portability import app_at, confirm
-from tests.integration.test_worksheet_tested import GROUP, ROW, TESTED, command, states
+from tests.integration.test_worksheet_tested import GROUP, ROW, TESTED, command, group_command, states
 
 
 FAMILY = "step_execution_revisions"
@@ -56,10 +56,10 @@ def source(tmp_path_factory):
             session.add(_historical_revision())
             session.commit()
         client = lab["client"]
-        for revision, token in enumerate(("10(a)", "10(b)")):
-            result = client.post(TESTED, json=command(revision, token=token))
+        for request in (group_command(client, 0), command(1, "clear", "10(a)")):
+            result = client.post(TESTED, json=request)
             assert result.status_code == 200, result.text
-        assert states(result.json()) == {"1": "unknown", "10(a)": "tested", "10(b)": "tested"}
+        assert states(result.json()) == {"1": "tested", "10(a)": "not_tested", "10(b)": "tested"}
         folder = str(graph["project_root"])
         plan = client.post(LIBRARY + "/intake-plan", json={"sources": [folder]}).json()
         batch = client.post(LIBRARY + "/batches", json={
@@ -87,6 +87,8 @@ def test_restore_and_reexport_preserve_step_history_and_detect_legacy_conflict(s
         exported = json.loads((restored / PORTABLE_FILE).read_text(encoding="utf-8"))["body"]
         original = json.loads((source / PORTABLE_FILE).read_text(encoding="utf-8"))["body"]
         assert exported["rows"][FAMILY] == original["rows"][FAMILY]
+        group = next(r for r in exported["rows"][FAMILY] if r["matrix_id"] == MATRIX_ID and r["revision"] == 1)
+        assert len(json.loads(group["payload_json"])["command"]["scope"]) == 64
 
         # An old packet remains readable but cannot silently erase newer progress.
         exported["rows"].pop(FAMILY)
@@ -101,11 +103,13 @@ def test_restore_and_reexport_preserve_step_history_and_detect_legacy_conflict(s
         engine.dispose()
 
 
-@pytest.mark.parametrize("damage", ["lost_suffix", "other_matrix", "other_row", "broken_chain", "gap", "wrong_receipt"])
+@pytest.mark.parametrize("damage", ["lost_suffix", "other_matrix", "other_row", "broken_chain",
+                                     "gap", "wrong_receipt", "missing_scope"])
 def test_restore_review_rejects_inconsistent_step_history_before_copy(source, tmp_path, damage):
     copy = shutil.copytree(source, tmp_path / "incoming")
     body = json.loads((copy / PORTABLE_FILE).read_text(encoding="utf-8"))["body"]
-    record = next(row for row in body["rows"][FAMILY] if row["revision"] == 2)
+    revision = 1 if damage == "missing_scope" else 2
+    record = next(row for row in body["rows"][FAMILY] if row["matrix_id"] == MATRIX_ID and row["revision"] == revision)
     event = json.loads(record["payload_json"])
     if damage == "lost_suffix":
         event["command"]["step_token"] = event["changes"][0]["step_token"] = "10"
@@ -119,6 +123,8 @@ def test_restore_review_rejects_inconsistent_step_history_before_copy(source, tm
         record["revision"] = 3
     elif damage == "wrong_receipt":
         record["request_id"] = str(uuid4())
+    elif damage == "missing_scope":
+        event["command"].pop("scope")
     record["payload_json"] = json.dumps(event)
     _write_packet(copy, body)
     client, settings, engine = app_at(tmp_path / "target")

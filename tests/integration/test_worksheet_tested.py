@@ -33,6 +33,30 @@ def states(result, group=GROUP):
     return {r['step_token']: r['state'] for r in result['rows'] if r['group_id'] == group}
 
 
+def group_command(client, revision, action='test'):
+    return command(revision, action, scope=ok(client.get(PROGRESS))['scopes'][GROUP])
+
+
+def test_group_scope_does_not_expand_when_another_window_removes_an_exclusion(lab):
+    client = lab['client']
+    scope(lab)
+    leader(lab, 'Engineer')
+    ok(client.post(CONFIRM, json=confirm(result='N/A', comment='', outcome='not_applicable',
+                                         observation='Excluded by customer scope')))
+    group = group_command(client, 0)
+    assert client.post(TESTED, json=command(0)).status_code == 422
+    assert client.post(TESTED, json=command(0, token='10(a)', scope=group['scope'])).status_code == 422
+    ok(client.post(DRAFTS, json=edit(1)))
+    assert client.post(TESTED, json=group).status_code == 409
+    current = group_command(client, 0)
+    assert current['scope'] != group['scope']
+    ok(client.post(DRAFTS, json=edit(2, result='A different wording')))
+    saved = ok(client.post(TESTED, json=current))
+    assert saved['changed'] == 3 and saved['scopes'][GROUP] == current['scope']
+    assert client.post(TESTED, json=command(1, 'clear', scope=group['scope'])).status_code == 409
+    assert ok(client.get(PROGRESS))['rows'] == saved['rows']
+
+
 def test_tested_uses_complete_step_identity_and_leaves_report_and_text_alone(lab):
     client = lab['client']
     with lab['factory']() as session:
@@ -61,22 +85,22 @@ def test_group_command_is_atomic_replayable_and_undo_restores_only_its_actual_ch
         session.commit()
     first = command(0, token='1')
     previous = ok(client.post(TESTED, json=first))
-    group = command(1)
+    group = group_command(client, 1)
     full = ok(client.post(TESTED, json=group))
     assert full['revision'] == 2 and full['changed'] == 3
     assert states(full) == {'1': 'tested', '3': 'tested', '5(a)': 'tested', '5(b)': 'tested'}
     assert all(r['state'] == 'unknown' for r in full['rows'] if r['group_id'] != GROUP)
     assert ok(client.post(TESTED, json=group)) == full
-    for late in (command(1, 'clear'), dict(group, action='clear'), dict(group, revision=2),
+    for late in (group_command(client, 1, 'clear'), dict(group, action='clear'), dict(group, revision=2),
                  command(2, 'undo', undo_request_id=first['request_id'])):
         assert client.post(TESTED, json=late).status_code == 409
-    assert ok(client.post(TESTED, json=command(2)))['changed'] == 0
+    assert ok(client.post(TESTED, json=group_command(client, 2)))['changed'] == 0
     undo = command(2, 'undo', undo_request_id=group['request_id'])
     restored = ok(client.post(TESTED, json=undo))
     assert restored['revision'] == 3 and restored['changed'] == 3
     assert restored['rows'] == previous['rows']
     assert ok(client.post(TESTED, json=undo)) == restored
-    clear = command(3, 'clear')
+    clear = group_command(client, 3, 'clear')
     cleared = ok(client.post(TESTED, json=clear))
     assert cleared['changed'] == 1
     assert states(cleared) == {'1': 'not_tested', '3': 'unknown', '5(a)': 'unknown', '5(b)': 'unknown'}
@@ -98,7 +122,7 @@ def test_group_skips_explicit_non_applicability_and_incomplete_run_but_not_pendi
     rows = {row['step_token']: row for row in ok(client.get(PROGRESS))['rows'] if row['group_id'] == GROUP}
     assert rows['1']['blocked'] and rows['10(a)']['blocked'] and not rows['10(b)']['blocked']
     assert client.post(TESTED, json=command(0, token='1')).status_code == 409
-    group = ok(client.post(TESTED, json=command(0)))
+    group = ok(client.post(TESTED, json=group_command(client, 0)))
     assert group['changed'] == 1 and states(group) == {'1': 'unknown', '10(a)': 'unknown', '10(b)': 'tested'}
     assert ok(client.get(RECOVER))['rows'] == [signed, pending]
 
@@ -110,7 +134,7 @@ def test_professional_and_unclassified_steps_need_neither_word_nor_evidence_to_b
         session.get(ConfirmedMatrixRowModel, ROW).test_item = 'LLCR'
         session.get(ConfirmedMatrixGroupModel, GROUP).sample_note = 'Step 10(b): Test aborted'
         session.commit()
-    assert states(ok(client.post(TESTED, json=command(0)))) == {
+    assert states(ok(client.post(TESTED, json=group_command(client, 0)))) == {
         '1': 'tested', '10(a)': 'tested', '10(b)': 'unknown'}
     assert ok(client.get(RECOVER))['rows'] == []
 
@@ -134,7 +158,7 @@ def test_progress_does_not_expire_preview_or_create_engineering_evidence(lab, re
     body = snapshot(lab)
     view = ok(client.post(PREVIEW, json=body))
     before = path.read_bytes(), _stored(lab), len(render.docs)
-    changed = command(0)
+    changed = group_command(client, 0)
     ok(client.post(TESTED, json=changed))
     ok(client.post(TESTED, json=command(1, 'undo', undo_request_id=changed['request_id'])))
     assert (path.read_bytes(), _stored(lab), len(render.docs)) == before
@@ -165,7 +189,7 @@ def test_group_transaction_and_snapshot_failure_retry_have_separate_boundaries(l
 
     monkeypatch.setattr(AutomaticPortableSnapshotService, 'refresh', refresh)
     engine = lab['factory'].kw['bind']
-    request = command(0)
+    request = group_command(client, 0)
     event.listen(engine, 'after_cursor_execute', interrupt)
     try:
         assert client.post(TESTED, json=request).status_code == 503
@@ -185,7 +209,7 @@ def test_readonly_projects_keep_progress_but_block_even_undo(lab, reason):
     from backend.infrastructure.storage.repositories.public_folder_workflow import PublicFolderWorkflowRepository
 
     client = lab['client']
-    request = command(0)
+    request = group_command(client, 0)
     ok(client.post(TESTED, json=request))
     with lab['factory']() as session:
         if reason == 'issued':
@@ -199,7 +223,7 @@ def test_readonly_projects_keep_progress_but_block_even_undo(lab, reason):
             session.commit()
     progress = ok(client.get(PROGRESS))
     assert progress['read_only'] and states(progress) == {'1': 'tested'}
-    for operation in [command(1, 'clear'), command(1, 'undo', undo_request_id=request['request_id'])]:
+    for operation in [group_command(client, 1, 'clear'), command(1, 'undo', undo_request_id=request['request_id'])]:
         assert client.post(TESTED, json=operation).status_code == 423
     assert ok(client.get(PROGRESS)) == progress
 
@@ -219,7 +243,7 @@ def test_legacy_upgrade_and_matrix_supersession_never_infer_or_carry_progress(la
     StepExecutionRevisionModel.__table__.drop(engine)
     init_db(engine)
     assert states(ok(client.get(PROGRESS))) == {'1': 'unknown'}
-    old = command(0)
+    old = group_command(client, 0)
     ok(client.post(TESTED, json=old))
     init_db(engine)
     assert states(ok(client.get(PROGRESS))) == {'1': 'tested'}
@@ -259,7 +283,7 @@ def test_concurrent_edits_stale_replays_and_forged_undo_cannot_change_the_winner
     assert sorted(response.status_code for _, response in results) == [200, 409]
     winner, = [request for request, response in results if response.is_success]
     assert ok(client.get(PROGRESS))['revision'] == 1
-    full = ok(client.post(TESTED, json=command(1)))
+    full = ok(client.post(TESTED, json=group_command(client, 1)))
     assert full['changed'] == 2
     assert client.post(TESTED, json=dict(winner, revision=2)).status_code == 409
     assert client.post(TESTED, json=command(2, 'undo', undo_request_id=winner['request_id'])).status_code == 409
@@ -270,8 +294,8 @@ def test_undo_never_reinstates_tested_over_a_new_explicit_exception(lab):
     client = lab['client']
     scope(lab)
     leader(lab, 'Engineer')
-    ok(client.post(TESTED, json=command(0)))
-    clear = command(1, 'clear')
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    clear = group_command(client, 1, 'clear')
     previous = ok(client.post(TESTED, json=clear))
     ok(client.post(CONFIRM, json=confirm(step_token='10(a)', outcome='not_applicable', result='N/A',
                                          comment='', observation='Excluded by customer scope')))
@@ -287,5 +311,28 @@ def test_matrix_coverage_checks_separate_analysis_and_retests_from_actual_interr
             'Step 1: 结果待核对，缺少测试数据; Step 10(a): Analysis in progress; '
             'Step 10(b): Retest interrupted')
         session.commit()
-    assert states(ok(client.post(TESTED, json=command(0)))) == {
+    assert states(ok(client.post(TESTED, json=group_command(client, 0)))) == {
         '1': 'tested', '10(a)': 'tested', '10(b)': 'unknown'}
+
+
+@pytest.mark.parametrize('condition,contradiction,allowed', [
+    ('100 cycles', 'completed 40 cycles', 'actual 100 cycles'),
+    ('100 cycles', 'actual 40 cycles', 'planned 40 cycles'),
+    ('30 minutes dwell time, 100 cycles', 'actual dwell time 10 min', 'actual dwell time 1800 s'),
+    ('C1', 'Testing not carried out', 'Test completed, analysis not completed'),
+    ('C1', '仅测试了部分样品', '实际完成 40 次循环'),
+])
+def test_group_excludes_only_explicit_execution_conflicts(lab, condition, contradiction, allowed):
+    client = lab['client']
+    scope(lab)
+    with lab['factory']() as session:
+        session.get(ConfirmedMatrixRowModel, ROW).condition = condition
+        session.get(ConfirmedMatrixGroupModel, GROUP).sample_note = (
+            f'Step 1: {contradiction}; Step 10(a): {allowed}; Step 10(b): Test completed, analysis not completed')
+        session.commit()
+    denied = client.post(TESTED, json=command(0, token='1'))
+    assert denied.status_code == 409, denied.text
+    assert ok(client.post(TESTED, json=command(0, token='10(b)')))['changed'] == 1
+    group = ok(client.post(TESTED, json=group_command(client, 1)))
+    assert group['changed'] == 1 and states(group) == {
+        '1': 'unknown', '10(a)': 'tested', '10(b)': 'tested'}

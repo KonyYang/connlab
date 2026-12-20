@@ -2,6 +2,7 @@ import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {getTested,recordTested,type TestedSnapshot} from '../../api/tested';
 import {getWorksheet,checkWorksheet,submitWorksheetBatch,saveWorksheetDraft} from '../../api/resultsWorksheet';
+import {bindRuntime,clearRuntimeBinding} from '../../runtimeEnvironment';
 import ResultsWorksheet from './ResultsWorksheet';
 
 vi.mock('../../api/tested',()=>({getTested:vi.fn(),recordTested:vi.fn(),listenTested:()=>()=>{},publishTested:vi.fn()}));
@@ -15,7 +16,7 @@ const steps=['1','2a','3'].map(token=>({
   test:token==='2a'?'Lateral force':'Examination of Product',metrics:token==='2a'?['force']:[],
 }));
 const rows=steps.map(({token,row_id})=>({row_id,step_token:token,group_id:'g',state:'unknown' as const}));
-const base:TestedSnapshot={...scope,revision:0,rows};
+const base:TestedSnapshot={...scope,revision:0,rows,scopes:{g:'approved'}};
 const show=()=>render(<ResultsWorksheet projectId="T" target={null}/>);
 const tick=(name:string)=>screen.getByRole('checkbox',{name}) as HTMLInputElement;
 const group='Tested · Group 9';
@@ -28,7 +29,7 @@ beforeEach(()=>{
     drafts:{...scope,editable:true,rows:[],reason:'',blocked:[],review_token:'t'},
   });
 });
-afterEach(()=>{cleanup();vi.resetAllMocks();});
+afterEach(()=>{cleanup();clearRuntimeBinding();vi.resetAllMocks();});
 
 it('records a specialist step with its full token before Word or evidence, independently of signatures and text',async()=>{
   vi.mocked(recordTested).mockResolvedValue({...base,revision:1,changed:1,
@@ -67,6 +68,7 @@ it('tests and clears a whole group, then undoes only that last operation with on
   fireEvent.click(screen.getByRole('button',{name:'Undo Tested'}));
   await waitFor(()=>expect(tick(group).checked).toBe(true));
   expect(send.mock.calls.map(([,cmd])=>cmd.action)).toEqual(['test','clear','undo']);
+  expect(send.mock.calls[0][1]).toMatchObject({scope:'approved'});
   expect(send.mock.calls[2][1]).toMatchObject({revision:2,undo_request_id:send.mock.calls[1][1].request_id});
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
@@ -86,4 +88,37 @@ it('keeps execution pending until the reply, and does not write through an ambig
   await screen.findByText('1/3 tested');
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
   expect(tick('Tested · Step 3').checked).toBe(false);
+});
+it('rechecks only the active worksheet on window focus and releases reads after leaving',async()=>{
+  const initial=show();
+  await screen.findByText('0/3 tested');
+  initial.unmount();
+  const active=show();
+  await screen.findByText('0/3 tested');
+  vi.mocked(getTested).mockClear();
+  fireEvent.focus(window);
+  expect(getTested).toHaveBeenCalledTimes(1);
+  active.unmount();
+  expect(vi.mocked(getTested).mock.calls[0][2]?.aborted).toBe(true);
+  fireEvent.focus(window);
+  expect(getTested).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an uncertain request across chapter changes and requires a deliberate retry of that exact request',async()=>{
+  bindRuntime({schema_version:1,environment:'development',instance_id:'tested-retry',default_output_paths:{}});
+  const send=vi.mocked(recordTested);
+  send.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce({...base,revision:1,changed:1,
+    rows:[{...rows[0],state:'tested'},rows[1],rows[2]]});
+  const page=show();
+  await screen.findByText('0/3 tested');
+  fireEvent.click(tick('Tested · Step 1'));
+  await screen.findByText(/Progress not verified/);
+  page.unmount();
+  show();
+  await screen.findByText('0/3 tested');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(tick(group).disabled).toBe(true);
+  fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
+  await screen.findByText('1/3 tested');
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
 });

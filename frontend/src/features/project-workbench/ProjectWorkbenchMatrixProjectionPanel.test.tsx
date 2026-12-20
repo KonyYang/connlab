@@ -379,6 +379,35 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByText(/1 decision · 0 drafts/)).toBeTruthy();
   });
 
+  it("keeps a Tested record visible but flags only the blocked step for review after N/A", async () => {
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview("cm-1",["3","3(a)"]);
+    const identity = {project_id:"P1",matrix_id:"cm-1"};
+    const base = {group_id:"ga",row_id:"r1"};
+    const blocked = "Marked not applicable. Review this step before marking it Tested.";
+    const rows = [{...base,step_token:"3"}, {...base,step_token:"3(a)"}];
+    apiMocks.getWorksheetDrafts.mockResolvedValue({...identity,rows:rows.map((row,i) => ({
+      ...row, basis:"none", decision:{outcome:i ? "not_applicable" : "pass"},
+    }))});
+    apiMocks.getTested.mockResolvedValue({...identity,revision:2,rows:[
+      {...rows[0],state:"tested"},{...rows[1],state:"tested",blocked},
+    ]});
+    const open = vi.fn();
+    render(<LaunchWorksheet.Provider value={open}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
+    await screen.findByText("2/2 tested · 1 conflict");
+    fireEvent.click(screen.getByRole("button",{name:"1 to review"}));
+    expect(screen.queryByRole("button",{name:"3"})).toBeNull();
+    const target = screen.getByRole("button",{name:"3(a)"});
+    expect(target.getAttribute("aria-description")).toContain(blocked);
+    fireEvent.click(target);
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+    act(()=>publishTested({...identity,revision:3,rows:[
+      {...rows[0],state:"tested"},{...rows[1],state:"not_tested",blocked},
+    ]}));
+    expect(screen.getByText("1/2 tested")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"1 to review"})).toBeNull();
+  });
+
   it("keeps the latest Tested progress when a focus refresh races another tab", async () => {
     progressPreview("cm-1", ["3(a)"]);
     const identity = {project_id:"P1",matrix_id:"cm-1"};

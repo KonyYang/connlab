@@ -1,5 +1,6 @@
 """Replay a single Matrix's explicit execution history without inferring any steps."""
 from datetime import datetime
+import re
 from uuid import UUID
 
 
@@ -42,10 +43,12 @@ def _validate_event(event, revision, previous, requests):
                  and command['group_id'] == prior['group_id'] and changes == inverse_changes(previous))
     else:
         _require(command['action'] in ('test', 'clear'))
-        _require(command.keys() in (_COMMAND, _COMMAND | _STEP))
+        _require(command.keys() in (_COMMAND | {'scope'}, _COMMAND | _STEP))
         if 'row_id' in command:
             _require(len(changes) == 1 and isinstance(changes[0], dict)
                      and all(changes[0].get(k) == command[k] for k in _STEP))
+        else:
+            _require(isinstance(command['scope'], str) and re.fullmatch('[0-9a-f]{64}', command['scope']))
 
 
 def validate_history(payloads):

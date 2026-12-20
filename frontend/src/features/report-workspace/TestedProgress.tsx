@@ -1,7 +1,7 @@
 import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {retryWorksheetSnapshot} from '../../api/resultsWorksheet';
 import {ApiRequestError} from '../../api/client';
-import {getRuntimeEnvironment} from '../../runtimeEnvironment';
+import {getRuntimeEnvironment,runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {getTested, recordTested, listenTested, publishTested, type TestedCommand, type TestedSnapshot, type TestedRow} from '../../api/tested';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import {ActionButton} from '../../components/common/Actions';
@@ -10,16 +10,30 @@ import {rowKey} from './worksheetReplies';
 
 type Undo={group:string;revision:number;request:string;count:number};
 type Problem={message:string;retry?:TestedCommand;backup?:boolean};
-type Props={project:string;matrix:string;group:WorksheetGroup;children:ReactNode};
+type Props={project:string;matrix:string;group:WorksheetGroup;exclusions:string;children:ReactNode};
 
 // The server owns the history. This tab remembers only its own latest command
 // so a chapter change cannot turn Undo into a reversal of another user's work.
 const lastChange=new Map<string,Undo>();
-function useProgress({project,matrix,group}:Props) {
+function savedProblem(scope:string):Problem|undefined {
+  try {
+    const raw=tab.getItem('tested:'+scope);
+    return raw ? JSON.parse(raw) : undefined;
+  } catch { return undefined; }
+}
+
+function useProgress({project,matrix,group,exclusions}:Props) {
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
-  const [problem,alert]=useState<Problem>();
+  const [problem,setProblem]=useState<Problem|undefined>(()=>savedProblem(scope));
+  function remember(issue?:Problem) {
+    setProblem(issue);
+    try {
+      if(issue) tab.setItem('tested:'+scope,JSON.stringify(issue));
+      else tab.removeItem('tested:'+scope);
+    } catch { /* Keep the recovery action in this tab if storage is restricted. */ }
+  }
   const [pending,submit]=useState<TestedCommand>();
   const [notice,notify]=useState('');
   useEffect(()=>{
@@ -32,61 +46,73 @@ function useProgress({project,matrix,group}:Props) {
   const busy=useRef(false);
   const refresh=()=>reload(n=>n+1);
   useEffect(()=>{
-
-    const matches=(value:TestedSnapshot)=>value?.project_id===project && value.matrix_id===matrix;
+    let read:AbortController|undefined;
+    const matches=(value:TestedSnapshot)=>value?.project_id===project && value.matrix_id===matrix &&
+      Number.isSafeInteger(value.revision) && Array.isArray(value.rows);
     const update=async()=>{
       if(busy.current) return;
+      read?.abort();
+      read=new AbortController();
+      const {signal}=read;
       const id=++generation.current;
       try {
-        const next=await getTested(project,matrix);
-        if(id!==generation.current) return;
-        if(!matches(next) || !Array.isArray(next.rows) || !Number.isSafeInteger(next.revision)) throw new Error();
+        const next=await getTested(project,matrix,signal);
+        if(id!==generation.current || signal.aborted) return;
+        if(!matches(next)) throw new Error();
         setData(old=>old && old.revision>next.revision?old:next);
-        alert(old=>old?.retry || old?.backup?old:undefined);
+        setProblem(old=>old?.retry || old?.backup?old:undefined);
       } catch {
-        if(id===generation.current) {
+        if(id===generation.current && !signal.aborted) {
           setData(undefined);
-          alert(old=>old?.retry || old?.backup?old:{message:'Cannot load Tested progress. Check the current Matrix.'});
+          setProblem(old=>old?.retry || old?.backup?old:{message:'Cannot load Tested progress. Check the current Matrix.'});
         }
       }
     };
     const stop=listenTested(next=>{
-      if(!matches(next) || busy.current) return;
+      if(!matches(next)) return;
       setData(old=>!old || old.revision<next.revision?next:old);
+      if(busy.current) return;
+      setProblem(savedProblem(scope));
       notify('');
     });
     window.addEventListener('focus',update);
     void update();
     return ()=>{
       generation.current++;
+      read?.abort();
+      window.removeEventListener('focus',update);
       stop();
     };
-  },[project,matrix,attempt]);
+  },[project,matrix,attempt,exclusions]);
 
   async function send(command:TestedCommand) {
     if(busy.current) return;
     busy.current=true;
     generation.current++;
     submit(command);
-    alert(undefined);
+    remember({message:'Check pending Tested progress before another change.',retry:command});
     notify('');
     try {
       const next=await recordTested(project,command);
       if(next?.project_id!==project || next.matrix_id!==matrix || !Number.isInteger(next.changed) ||
         next.revision<command.revision || !Array.isArray(next.rows)) throw new Error();
-      setData(next);
+      setData(old=>old && old.revision>next.revision?old:next);
       if(command.action==='undo') lastChange.delete(scope);
       else if(next.changed && next.revision===command.revision+1) {
         lastChange.set(scope,{group:command.group_id,revision:next.revision,request:command.request_id,count:next.changed});
       }
       notify(command.action==='undo'?'Progress restored':next.changed?'Progress saved':'No progress changes');
-      if(next.snapshot_failed) alert({message:'Progress recorded. Library backup pending.',backup:true});
+      remember(next.snapshot_failed?{message:'Progress recorded. Library backup pending.',backup:true}:undefined);
       publishTested(next);
     } catch(error) {
-      if(error instanceof ApiRequestError && error.status<500) {
-        alert({message:'Progress not changed. '+error.message});
+      const locked=error instanceof ApiRequestError && (error.detail as {code?:string}|null)?.code==='project_registry_busy';
+      if(locked) {
+        remember({message:'Project busy. Retry this progress change.',retry:command});
+      } else if(error instanceof ApiRequestError && error.status<500) {
+        remember();
+        setProblem({message:'Progress not changed. '+error.message});
       } else {
-        alert({message:'Progress not verified. Retry this same request.',retry:command});
+        remember({message:'Progress not verified. Retry this same request.',retry:command});
       }
     } finally {
       busy.current=false;
@@ -98,9 +124,9 @@ function useProgress({project,matrix,group}:Props) {
     if(busy.current) return;
     busy.current=true;
     try {
-      if(!(await retryWorksheetSnapshot(project)).snapshot_failed) alert(undefined);
+      if(!(await retryWorksheetSnapshot(project)).snapshot_failed) remember(undefined);
     } catch {
-      alert({message:'Progress recorded. Retry the library backup.',backup:true});
+      remember({message:'Progress recorded. Retry the library backup.',backup:true});
     } finally { busy.current=false; }
   }
 
@@ -130,10 +156,13 @@ function useProgress({project,matrix,group}:Props) {
     }
     const clear=row?row.state==='tested':all;
     if(row?.blocked && !clear) return;
-    void send({...base,action:clear?'clear':'test',...(row?{row_id:row.row_id,step_token:row.step_token}:{})});
+    const action=clear?'clear':'test';
+    if(row) void send({...base,action,row_id:row.row_id,step_token:row.step_token});
+    else if(data.scopes?.[group.id]) void send({...base,action,scope:data.scopes[group.id]});
   }
   return {data,problem,notice,pending,disabled,items,tested,unknown,all,partial,undo,change,
-    groupReady:eligible.length>0 && rows.every(Boolean) && items.size===rows.length,
+    conflicts:rows.filter(row=>row?.blocked && row.state==='tested').map(row=>row!.step_token),
+    groupReady:!!data?.scopes?.[group.id] && eligible.length>0 && rows.every(Boolean) && items.size===rows.length,
     retry:()=>problem?.backup?void retryBackup():problem?.retry?void send(problem.retry):refresh()};
 }
 
@@ -144,14 +173,16 @@ export function TestedProvider(props:Props) {
 }
 
 export function TestedCount({total}:{total:number}) {
-  const {data,tested,unknown}=useContext(Progress)!;
-  return data?<span title="Execution progress only">{tested}/{total} tested{unknown>0 && <small> · {unknown} unknown</small>}</span>:null;
+  const {data,tested,unknown,conflicts}=useContext(Progress)!;
+  return data?<span title="Execution progress only">{tested}/{total} tested{unknown>0 && <small> · {unknown} unknown</small>}
+    {conflicts.length>0 && <small className="c6-progress-problem">Review Tested · {conflicts.join(', ')}</small>}
+  </span>:null;
 }
 
 export function TestedFeedback() {
   const {data,pending,notice,undo,disabled,problem,retry,change}=useContext(Progress)!;
   return <>
-    {problem?<span className="c6-progress-problem" role="alert">{problem.message}
+    {problem && !pending?<span className="c6-progress-problem" role="alert">{problem.message}
       <ActionButton size="compact" icon="refresh" onClick={retry}>{problem.backup?'Retry backup':problem.retry?'Retry':'Refresh progress'}</ActionButton>
     </span>:<span role="status" className={pending?'c6-testing':'c6-progress-notice'}>{pending?'Saving progress…':notice || data?.read_only}</span>}
     <ActionButton icon="undo" variant="quiet" size="compact" disabled={!undo || disabled}

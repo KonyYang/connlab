@@ -6,7 +6,9 @@ from unicodedata import normalize
 
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import is_mis_mating
-from backend.domain.worksheet_exposure import check_exposure, check_sample_exposure, partial_cycles
+from backend.domain.worksheet_exposure import (
+    check_exposure, check_sample_exposure, conflicting_sample_exposure, partial_cycles,
+)
 from backend.domain.worksheet_sample_notes import sample_execution_text
 
 
@@ -332,17 +334,23 @@ def _incomplete(text):
 
 
 _RUN_INCOMPLETE = re.compile(
-    rf'\b(?:{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected)|'
+    rf'\b(?:{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected|carried out)|'
     rf'{_RUN} (?:was |is )?(?:{_NOT_FINISHED}|not done)|partial(?:ly)? (?:testing|tested|samples? tested))\b'
     r'|未测|未覆盖全部|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
-    r'|(?:仅|只)(?:测|检查|覆盖)(?:了)?部分(?:样品|样本)|^未完成$')
+    r'|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|^未完成$')
+_ANALYSIS_PENDING = re.compile(
+    r'\b(?:data |result )?analysis (?:is |was |has )?(?:not (?:yet )?(?:been )?(?:completed?|finished|carried out)|'
+    r'incomplete|in progress)\b')
 
 
 def incomplete_execution(step, sample_note):
     """Only Matrix statements of non-execution, never a verdict or missing evidence."""
-    for label, raw in (('Sample note', sample_execution_text(sample_note)), ('Condition', step.get('condition')),
+    note = sample_execution_text(sample_note)
+    if note and conflicting_sample_exposure(_current_text(step.get('condition') or ''), _current_text(note)):
+        return 'Actual cycles or dwell time differ from the Matrix. Check the sample note.'
+    for label, raw in (('Sample note', note), ('Condition', step.get('condition')),
                        ('Step Description', step['description']), ('Method', step.get('method'))):
-        text = _DENIED_RUN_CHANGE.sub(' ', _current_text(raw or ''))
+        text = _ANALYSIS_PENDING.sub(' ', _DENIED_RUN_CHANGE.sub(' ', _current_text(raw or '')))
         # A retest can be complete. Missing measurements or analysis in progress
         # also say nothing about execution, unlike an explicit interruption.
         interrupted = any(not match[0].startswith(('re', '复测', '重测')) for match in _REVIEW_RUN.finditer(text))

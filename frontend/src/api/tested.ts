@@ -1,3 +1,4 @@
+import {reportWrite} from './reportWriteQueue';
 import {getRuntimeEnvironment} from '../runtimeEnvironment';
 import {requestJson} from './client';
 import type {WorksheetIdentity} from './resultsWorksheet';
@@ -11,6 +12,7 @@ export type TestedSnapshot = {
   matrix_id:string;
   revision:number;
   rows:TestedRow[];
+  scopes?:Record<string,string>;
   read_only?:string|null;
 };
 export type TestedCommand = {
@@ -19,7 +21,8 @@ export type TestedCommand = {
   revision:number;
   request_id:string;
 } & (
-  | {action:'test'|'clear';row_id?:string;step_token?:string}
+  | {action:'test'|'clear';row_id:string;step_token:string;scope?:never}
+  | {action:'test'|'clear';scope:string;row_id?:never;step_token?:never}
   | {action:'undo';undo_request_id:string}
 );
 export type TestedReceipt = TestedSnapshot & {changed:number;snapshot_failed?:boolean};
@@ -27,7 +30,7 @@ const url=(project:string)=>'/api/projects/'+encodeURIComponent(project)+'/repor
 export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>
   requestJson<TestedSnapshot>(url(project)+'?matrix_id='+encodeURIComponent(matrix),{signal});
 export const recordTested=(project:string,command:TestedCommand)=>
-  requestJson<TestedReceipt>(url(project),{method:'POST',body:JSON.stringify(command)});
+  reportWrite<TestedReceipt>(project,url(project),{method:'POST',body:JSON.stringify(command)});
 
 function scope() {
   const runtime=getRuntimeEnvironment();
