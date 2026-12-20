@@ -1896,7 +1896,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1924,55 +1924,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T04:38:59.072806Z",
+        "updated_at": "2026-12-20T04:41:52.870214Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance comment: LTR, Test Equipment ID and Test Condition after the sheet selector",
+          "summary": "Acceptance comment: change Create Chart button label to T-rise",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "summary": "Placed temperature report metadata after the Initial Data sheet selector in the header.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/DataPreview.tsx",
-            "frontend/src/features/temperature/TestInfo.tsx",
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 focused temperature tests and final production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 693x821 and 1440x821, isolated fixture, verified ordered metadata entry and retention after data confirmation with no header overflow"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-review of field movement, independent preview controls, and responsive layout."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3f97ea5c9f0726587dce651b53d99c3452737227",
-            "primary_before": "792dee07e66f254b882216cb53f4ad1d9c448e0b",
-            "integrated_head": "76d28377fd89e7a5e5742f5415196a06692fc231",
-            "recovered": false
-          },
-          "subject": "3f97ea5c9f0726587dce651b53d99c3452737227"
-        }
+        "report": null
       }
     }
   }
