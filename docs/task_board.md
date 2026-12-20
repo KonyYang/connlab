@@ -1811,11 +1811,11 @@
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "c4a7637fc5c93e653164afeb36782b593a67e401",
+      "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1830,7 +1830,7 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T13:49:48.333538Z",
+        "updated_at": "2026-12-20T13:51:13.180209Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1840,7 +1840,49 @@
           "summary": "Acceptance feedback: restore some plot height on larger windows while preserving the compact narrow layout",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "1eb48580204cc0282a9e5769fd409218e5dcb044",
+          "summary": "Recover up to 56 pixels of plotting height on desktop-sized windows with vertical space.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 1600x836, 1600x810, 1600x768, 1440x900, 971x821, 807x821 and 693x821 with chart bounds and typography checked"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed height adaptation across desktop and compact windows and checked the screenshots."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1eb48580204cc0282a9e5769fd409218e5dcb044",
+            "primary_before": "d2205791f270377378fc204ebadc2ace8b3f76c3",
+            "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
+            "recovered": false
+          }
+        }
       }
     }
   }
