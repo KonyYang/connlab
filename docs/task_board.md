@@ -1798,7 +1798,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "212e527c49a136f438b75ac28e9b4a54fda787a2",
+      "integrated_head": "f3fb89ace3ca47fd769b61a67d81bf5b03b4e5ba",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1823,26 +1823,26 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T06:59:21.681070Z",
+        "updated_at": "2026-12-20T11:09:30.357719Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: remove the visible Data Preview heading",
+          "summary": "Acceptance feedback: move the compact current calculator above the T-rise chart",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "781ffac259899ef5bab7d89fb9b9e9fa9456fee4",
-          "summary": "Removed the visible Data Preview heading and retained the accessible region name.",
+          "subject": "6913c3fbbcfce88feee51a8599401cd6f58fc4c1",
+          "summary": "Moved the compact current calculator above the T-rise chart.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/temperature/DataPreview.test.tsx",
-            "frontend/src/features/temperature/DataPreview.tsx"
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.tsx"
           ],
           "validation": [
             {
@@ -1855,7 +1855,7 @@
             },
             {
               "status": "passed",
-              "name": "Edge layout at 920x821 and 693x821 with an isolated 302-row fixture, no heading gap and working data confirmation"
+              "name": "Edge on isolated 302-row fixture at 807x821 and 971x821, calculator alignment, changed target and recalculation"
             },
             {
               "status": "passed",
@@ -1865,15 +1865,15 @@
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-reviewed heading removal, preserved accessible region labels, and retargeted existing click-outside verification."
+              "review": "Self-reviewed calculator position, compact controls, responsive grouping and retained calculation behavior."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "781ffac259899ef5bab7d89fb9b9e9fa9456fee4",
-            "primary_before": "3a18a9c63c7ad6dc751ef12e863a735413fe167f",
-            "integrated_head": "212e527c49a136f438b75ac28e9b4a54fda787a2",
+            "subject": "6913c3fbbcfce88feee51a8599401cd6f58fc4c1",
+            "primary_before": "4020551b5fcc0f5685aef987facd2473ffb52e7c",
+            "integrated_head": "f3fb89ace3ca47fd769b61a67d81bf5b03b4e5ba",
             "recovered": false
           }
         }

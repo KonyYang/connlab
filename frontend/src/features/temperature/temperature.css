@@ -57,7 +57,6 @@
 .temperature-detail summary span { margin-left: 8px; font-size: 12px; color: var(--color-ink-muted); font-weight: 400; }
 .temperature-detail[open] > :not(summary) { margin-top: 12px; }
 .temperature-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
-.temperature-actions > label:not(.temperature-check) { max-width: 190px; }
 .temperature-page .temperature-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 400; }
 .temperature-page input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--color-primary); }
 .temperature-table-scroll { max-height: 280px; overflow: auto; border: 1px solid var(--color-border); border-radius: 8px; }
@@ -149,6 +148,11 @@
 .temperature-analysis-grid > .temperature-panel { container-type: inline-size; }
 .temperature-analysis-header > h3 { flex: 1 1 auto; min-width: 140px; font-size: 16px; line-height: 1.25; }
 .temperature-analysis-header > .temperature-actions, .temperature-analysis-header > .temperature-derating-fields { flex: 0 1 auto; justify-content: flex-end; align-items: center; gap: 6px 8px; min-width: 0; }
+.temperature-rise-header { flex-wrap: wrap; }
+.temperature-analysis-header > .temperature-actions { margin-left: auto; }
+.temperature-current-controls { display: flex; flex-wrap: wrap; align-items: center; max-width: 100%; gap: 6px 8px; }
+.temperature-page .temperature-current-controls > label { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.temperature-page .temperature-current-controls input { width: 56px; min-height: 30px; padding: 4px 6px; }
 .temperature-analysis-header .temperature-check { white-space: nowrap; font-size: 12px; }
 .temperature-analysis-header button { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
 .temperature-page .temperature-analysis-header .temperature-derating-fields > label { gap: 4px; font-size: 12px; font-weight: 400; }
@@ -166,7 +170,7 @@
 .temperature-equations { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; }
 .temperature-equations p { margin: 0; }
 .temperature-result { color: var(--color-primary-strong); font-size: 16px; margin: 0; }
-.temperature-current-result { font-weight: 700; }
+.temperature-current-result { font-weight: 700; white-space: nowrap; }
 .temperature-derating-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .temperature-page .temperature-derating-fields > label { display: flex; align-items: center; flex: 0 0 auto; gap: 6px; max-width: 100%; }
 .temperature-page .temperature-derating-fields input { width: 64px; flex: 0 0 64px; }
