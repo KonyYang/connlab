@@ -1736,7 +1736,7 @@
   "tasks": {
     "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
       "branch": "codex/report-b3b-incremental",
       "resources": [
@@ -1779,119 +1779,17 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T02:13:08.991512Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-20T10:20:10.267101Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "subject": "2844d00d24dcaac8b268e4054a7d55a00fceade5",
-          "summary": "阶段性创建、跨章联合保存与同源预览，保护原稿、签认、局部草稿及中断恢复。仅本地集成，待工程师人工冒烟。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_preview.py",
-            "backend/application/report_authoring/chapter_projection.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/figure_receipts.py",
-            "backend/application/report_authoring/group_photos.py",
-            "backend/application/report_authoring/incremental_recovery.py",
-            "backend/application/report_authoring/incremental_save.py",
-            "backend/application/report_authoring/interim_output.py",
-            "backend/application/report_authoring/isolated_preview.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/photo_evidence.py",
-            "backend/application/report_authoring/revision.py",
-            "backend/application/report_authoring/sample_photos.py",
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_evidence.py",
-            "backend/application/report_authoring/save_inputs.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/tables.py",
-            "backend/application/report_authoring/worksheet_recovery.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
-            "docs/operational/report_b3b.md",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/reportPreview.ts",
-            "frontend/src/api/reportSave.ts",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportPreview.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultPhotos.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/previewInputs.ts",
-            "frontend/src/features/report-workspace/previewScope.ts",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/reportDraftRecovery.test.tsx",
-            "frontend/src/features/report-workspace/reportDrafts.ts",
-            "frontend/src/features/report-workspace/reportPreview.css",
-            "frontend/src/features/report-workspace/reportReceipt.test.ts",
-            "frontend/src/features/report-workspace/reportReceipt.ts",
-            "frontend/src/features/report-workspace/reportSave.testHelpers.ts",
-            "frontend/src/features/report-workspace/reportWorkspaceModel.ts",
-            "frontend/src/features/report-workspace/useLiveReport.ts",
-            "frontend/src/features/report-workspace/useReportSave.tsx",
-            "frontend/src/features/report-workspace/useReportTables.tsx",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "tests/integration/test_incremental_report_save.py",
-            "tests/integration/test_report_first_entry.py",
-            "tests/integration/test_report_incremental_recovery.py",
-            "tests/integration/test_report_save_dependencies.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "fe9dd63b 独立 QA，26 文件 pytest 369，Vitest 718，tsc/Vite，Chrome q1 空稿、四章联合保存、重开及续改。"
-            },
-            {
-              "status": "passed",
-              "summary": "复核 18 条既有浏览器序列、14 对 DOCX 摘要、9 对 42 页 Word 像素比对、中断恢复和模拟送审及签发锁。未实际送审或发行。"
-            },
-            {
-              "status": "passed",
-              "summary": "2844d00d 合入独立温升改动后净差异不变。温升 60、报告 37、tsc/Vite 通过。报告分包仅引用名变化，CSS 相同。证据 ConnLab-3DR4-B3-B/qa。"
-            }
-          ],
-          "roles": {
-            "integrator": {
-              "status": "passed",
-              "summary": "b3b_integrate 独立核验父提交、树、57 路径、工作区、权限边界、QA 净差异和证据。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "主窗口与 b3b_ui、b3b_evidence 实现联合保存、隔离构造及保护恢复。"
-            },
-            "planner": {
-              "status": "passed",
-              "summary": "b3b_plan 独立规划联合保存、保护与恢复。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "b3b_review 独立复审通过。409 回执重试、旧稿及早期草稿、初版修订、结论核实与失败草稿隔离已修复。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "b3b_qa 独立验证隔离项目和浏览器操作，复核 Word 与中断证据。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "2844d00d24dcaac8b268e4054a7d55a00fceade5",
-            "primary_before": "d0944000e8bea5ecfe890bb862879685984504a8",
-            "integrated_head": "b8a9238cb42543e3de378a6fafbc69f6d62b456b",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User approved B3-B.0 and B3-B.1 only: internal report text independent from execution and validated evidence, 004 G9/84 and 003 acceptance, initial save feedback, local integration only",
+          "requires_user": false
+        },
+        "report": null
       }
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
