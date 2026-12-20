@@ -54,7 +54,6 @@ function TemperatureRiseWorkspace(): ReactElement {
       {s.file && s.table && <TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} />}
     </div>
     <div className="temperature-primary-actions" role="group" aria-label="Data actions">
-      {s.table && s.selection && <button type="button" className="primary-action" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>}
       <button type="button" className="primary-action" disabled={busy || !s.analysis || Boolean(reportHumidityIssue(tool.reportInfo.values.relative_humidity))} onClick={() => void tool.download()}><UiIcon name="download" />Download Excel</button>
       <button type="button" disabled={busy || !s.file || !s.confirmed || !s.analysis || Boolean(reportHumidityIssue(tool.reportInfo.values.relative_humidity))}
         title="Download a reviewed results package. In Report preparation, retain it as a Tools results package, then choose the project’s Matrix Group / Step. This does not publish a report."
@@ -79,6 +78,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.channel_layout?.current_issue && !s.confirmed && <p className="temperature-hint">{s.channel_layout.current_issue}</p>}
         <DataPreview key={s.previewId} workspaceKey={s.previewId}
           table={s.table} selection={s.selection} layout={s.channel_layout} issues={s.review?.issues ?? []} onChange={tool.changeData} disabled={busy}
+          headingAction={<button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>}
           dataParameters={<div className="temperature-preview-parameters" role="group" aria-label="Data parameters">
             <label className="temperature-source-column-field">Ambient Col.
               <select value={ambientValid ? s.selection.ambient_column : ''}

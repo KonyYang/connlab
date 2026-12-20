@@ -141,21 +141,21 @@ describe('column header selection', () => {
 
   it('shows live included and excluded row counts once after Undo in the preview controls', () => {
     render(<Editor />);
-    const titleRow = screen.getByRole('heading', { name: 'Data Preview' }).parentElement!;
-    expect(within(titleRow).getByText('2 Included / 0 Excluded Rows')).toBeTruthy();
+    const preview = within(screen.getByRole('region', { name: 'Data Preview' }));
+    expect(preview.getByText('2 Included / 0 Excluded Rows')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Undo' }).compareDocumentPosition(
-      within(titleRow).getByText('2 Included / 0 Excluded Rows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      preview.getByText('2 Included / 0 Excluded Rows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText('2 Included / 0 Excluded Rows')).toHaveLength(1);
     expect(screen.queryByText(/Samples? · .*TC\/Sample · .*Channels/)).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Scan 1' }));
     excludeSelected();
-    expect(within(titleRow).getByText('1 Included / 1 Excluded Rows')).toBeTruthy();
+    expect(preview.getByText('1 Included / 1 Excluded Rows')).toBeTruthy();
     expect(screen.getAllByText('1 Included / 1 Excluded Rows')).toHaveLength(1);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Scan 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-    expect(within(titleRow).getByText('2 Included / 0 Excluded Rows')).toBeTruthy();
+    expect(preview.getByText('2 Included / 0 Excluded Rows')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(within(titleRow).getByText('1 Included / 1 Excluded Rows')).toBeTruthy();
+    expect(preview.getByText('1 Included / 1 Excluded Rows')).toBeTruthy();
   });
 
   it('preserves desired samples through balanced exclusions, restoration, explicit regrouping and undo', async () => {

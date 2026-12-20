@@ -250,17 +250,19 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.importTemperatureWorkbook).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'scanner.xlsx' }), 'Data', { header_row: 1, start_row: 2, end_row: 5 });
   });
 
-  it('keeps the source tooltip and groups confirmation before download after the source sheet', async () => {
+  it('places Confirm Data beside the preview heading and keeps downloads in the top bar', async () => {
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
     await upload();
     const sheet = screen.getByLabelText('Sheet Name');
     expect(sheet.title).toBe('scanner.xlsx');
     expect(screen.queryByText('scanner.xlsx', { exact: true })).toBeNull();
-    const confirm = screen.getByRole('button', { name: 'Confirm Data' });
+    const preview = within(screen.getByRole('region', { name: 'Data Preview' }));
+    const confirm = preview.getByRole('button', { name: 'Confirm Data' });
+    expect(confirm.parentElement).toBe(preview.getByRole('heading', { name: 'Data Preview' }).parentElement);
     const download = screen.getByRole('button', { name: 'Download Excel' });
     const actions = within(screen.getByRole('banner')).getByRole('group', { name: 'Data actions' });
-    expect(within(actions).getAllByRole('button')).toEqual([confirm, download, screen.getByRole('button', { name: 'Export for Report' })]);
-    expect(sheet.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(actions).getAllByRole('button')).toEqual([download, screen.getByRole('button', { name: 'Export for Report' })]);
+    expect(sheet.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(download.closest('footer')).toBeNull();
     expect((download as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(confirm);

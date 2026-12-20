@@ -14,9 +14,10 @@ import { useTemperatureWorkspace } from './temperatureWorkspace';
 const SELECTOR_WIDTH = 32;
 type ContextMenu = ({ kind: 'column' } & ColumnMenuAnchor) | ({ kind: 'row' } & RowMenuAnchor);
 
-export function DataPreview({ table, selection, layout, issues, disabled, onChange, dataParameters, workspaceKey }: {
+export function DataPreview({ table, selection, layout, issues, disabled, onChange, headingAction, dataParameters, workspaceKey }: {
   table: WorkbookTable; selection: DataSelection; layout?: ChannelLayout | null; issues: DataIssue[];
   disabled: boolean; onChange: (patch: Partial<DataSelection>) => void;
+  headingAction?: ReactNode;
   dataParameters?: ReactNode;
   workspaceKey?: string;
 }) {
@@ -115,12 +116,15 @@ export function DataPreview({ table, selection, layout, issues, disabled, onChan
   }
   function runAction(action: () => void) { action(); menu?.trigger.focus(); closeMenu(); }
   return <section ref={editor} className="temperature-data-editor" aria-label="Data Preview">
+    <div className="temperature-preview-heading">
+      <h3>Data Preview</h3>
+      {headingAction}
+    </div>
     <div className="temperature-data-toolbar">
-      <div className="temperature-preview-controls"><h3>Data Preview</h3>
       <div className="temperature-data-actions">{selectedCount > 0 && <span>{selectedCount} Selected</span>}
         <button type="button" disabled={disabled || !grid.canRestore} onClick={grid.restore}><UiIcon name="refresh" />Restore</button>
         <button type="button" disabled={disabled || !grid.canUndo} onClick={grid.undo}><UiIcon name="undo" />Undo</button>
-        <span>{total - selection.excluded_rows.length} Included / {selection.excluded_rows.length} Excluded Rows</span></div></div>
+        <span>{total - selection.excluded_rows.length} Included / {selection.excluded_rows.length} Excluded Rows</span></div>
       {dataParameters}
     </div>
     {incomplete && <p className="temperature-warning" role="alert">{selection.sample_count != null

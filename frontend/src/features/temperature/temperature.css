@@ -45,7 +45,7 @@
 .temperature-load-initial-data > .ui-icon,
 .temperature-workspace-retry > .ui-icon,
 .temperature-context-menu button > .ui-icon { width: 1.15em; height: 1.15em; }
-.temperature-primary-actions > button { min-height: 32px; padding: 5px 7px; font-size: 12px; white-space: nowrap; }
+.temperature-primary-actions > button, .temperature-page .temperature-preview-heading > .temperature-confirm-data { min-height: 32px; padding: 5px 7px; font-size: 12px; white-space: nowrap; }
 .temperature-region-correction { display: grid; gap: 12px; min-width: 0; }
 .temperature-region-correction > p { margin: 0; font-size: 13px; }
 .temperature-region-correction form { display: grid; gap: 12px; justify-items: start; color: var(--color-ink); }
@@ -66,18 +66,19 @@
 .temperature-table-scroll thead th { position: sticky; top: 0; background: var(--color-surface-muted); z-index: 1; }
 .temperature-table-scroll tbody th { font-weight: 400; }
 .temperature-data-editor { min-width: 0; display: grid; gap: 10px; container-type: inline-size; }
+.temperature-preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.temperature-preview-heading > .temperature-confirm-data { flex: 0 0 auto; }
 .temperature-data-toolbar, .temperature-data-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .temperature-data-toolbar { flex-wrap: nowrap; gap: 8px 16px; }
-.temperature-preview-controls { display: flex; flex: 1 1 360px; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
-.temperature-preview-controls h3 { white-space: nowrap; }
-.temperature-preview-controls span { color: var(--color-ink-muted); font-size: 12px; }
+.temperature-data-actions { flex: 1 1 360px; min-width: 0; }
+.temperature-data-actions span { color: var(--color-ink-muted); font-size: 12px; }
 .temperature-preview-parameters { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin-left: auto; max-width: 100%; gap: 6px 12px; }
 .temperature-page .temperature-preview-parameters label { display: flex; flex: 0 1 auto; align-items: center; max-width: 100%; font-size: 12px; font-weight: 400; }
 .temperature-sample-settings { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 6px; }
 .temperature-page .temperature-data-toolbar .temperature-sample-settings input { width: 48px; flex: 0 1 48px; min-height: 28px; padding: 4px 6px; font-size: 12px; line-height: 1.2; }
 .temperature-sample-settings .temperature-derived-count { font-size: 11px; }
 .temperature-page .temperature-source-column-field select { width: 116px; flex: 0 1 116px; min-height: 28px; padding: 4px 6px; line-height: 1.2; }
-@container (max-width: 600px) { .temperature-data-toolbar { flex-wrap: wrap; } .temperature-preview-controls { flex-basis: 100%; } }
+@container (max-width: 600px) { .temperature-data-toolbar { flex-wrap: wrap; } .temperature-data-actions { flex-basis: 100%; } }
 .temperature-data-actions button { padding: 5px 6px; font-size: 11px; white-space: nowrap; }
 .temperature-data-editor .temperature-table-scroll { max-height: 320px; }
 .temperature-page .temperature-source-table { border-collapse: separate; border-spacing: 0; font-size: 12px; line-height: 1.35; table-layout: fixed; }
