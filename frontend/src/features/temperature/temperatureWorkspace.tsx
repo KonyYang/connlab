@@ -13,7 +13,6 @@ export type TemperatureWorkspaceDraft = {
   grid: { key: string; state: GridEditingState } | null;
   preview?: { key: string; scrollTop: number; scrollLeft: number; activeRow: number | null };
   correction?: { key: string; rows: { header_row: string; start_row: string; end_row: string }; page: number };
-  stageResultsOpen?: boolean;
 };
 type Workspace = {
   initial: TemperatureWorkspaceDraft | null;
