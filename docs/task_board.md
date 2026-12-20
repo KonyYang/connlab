@@ -1831,12 +1831,14 @@
         "scope_paths": [
           "frontend/src/features/temperature/TemperatureCharts.tsx",
           "frontend/src/features/temperature/temperature.css",
-          "frontend/src/features/temperature/useSourceRowWindow.ts"
+          "frontend/src/features/temperature/useSourceRowWindow.ts",
+          "frontend/src/pages/TemperatureRisePage.test.tsx",
+          "frontend/src/pages/TemperatureRisePage.tsx"
         ],
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T14:09:12.594574Z",
+        "updated_at": "2026-12-20T14:09:13.228573Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
