@@ -6,7 +6,12 @@ import type {
   ReportWorkspaceState,
 } from "../../api/client";
 
-import type { ReportAuthoringState } from "../../api/reportAuthoring";
+import type { ReportAuthoringOutput, ReportAuthoringState } from "../../api/reportAuthoring";
+
+export function savedChapter(output: ReportAuthoringOutput, number: number) {
+  return ['chapter_update', 'incremental_save', 'prepare_base'].includes(output.operation)
+    && (output.evidence?.chapter === number || output.evidence?.affected_chapters?.includes(number) === true);
+}
 
 export function currentCustomerCopy(state:ReportAuthoringState) {
   const internal = state.outputs.at(-1);
@@ -23,7 +28,7 @@ export function officialCustomerForHeaderReview(customer: Pick<CustomerReportSta
     const output = state.outputs[i];
     if (output.output_id !== nextId) continue;
     if (generatedFrom && generatedFrom === output.artifact?.sha256.toLowerCase()) return null;
-    if (output.operation === 'chapter_update' && output.evidence?.chapter === 0) return customer.file_name;
+    if (savedChapter(output, 0)) return customer.file_name;
     if (output.operation === 'prepare_base') break;
     nextId = output.parent_output_id;
   }

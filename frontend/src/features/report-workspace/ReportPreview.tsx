@@ -2,19 +2,21 @@ import {useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportChapter} from '../../api/reportChapters';
 import {watchResultChanges} from '../../api/reportEvidenceChanges';
-import {previewReport,validateReportPreview,validationRequest,type PreviewItem,type PreviewMode,type PreviewRequest,type ReportPreviewResult} from '../../api/reportPreview';
+import {previewReport,validateReportPreview,type PreviewItem,type PreviewMode,type PreviewRequest,type ReportPreviewResult} from '../../api/reportPreview';
+import {itemLocation} from './reportReceipt';
 import {ActionBar,ActionButton} from '../../components/common/Actions';
 import {PreviewContext,previewRequest,usePreviewInvalidation,type ScopeReader} from './previewInputs';
 import {ReportDialog} from './ReportDialog';
 import './reportPreview.css';
 
 type Props = {
+  onPlan?:(plan:string)=>void;
+  sourceOnly?:boolean;
   state:ReportAuthoringState; disabled:boolean; scope?:ScopeReader; chapters?:ReportChapter[];
 };
 type DocumentView = {request:PreviewRequest; result:Omit<ReportPreviewResult,'content_base64'>; url:string};
 type Session = {abort:AbortController; checking?:boolean; document?:DocumentView};
-const actions = {create:'Create report',chapter:'Save report · Current chapter edits',photos:'Save photos',
-  worksheet:'Save report · All eligible results',none:'No write · Existing content'};
+const actions = {create:'Create report',update:'Save report',none:'No write · Existing content'};
 const stale='Preview expired. Check the current inputs and preview again.';
 const reasons:Record<string,string>={
   ready:'Confirmed · outside this action',written:'Already in Word · retained',manual:'Manual text retained · review separately',
@@ -24,31 +26,24 @@ const reasons:Record<string,string>={
 
 function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringState;chapters:ReportChapter[]}) {
   const {result,request}=view;
-  const working=request.mode==='working';
   const warnings=[...new Set([result.reason,request.reason,...result.warnings].filter(Boolean))];
   const groups=new Map(state.context.steps.map(step=>[step.group_id,step.group_label]));
-  const retained=result.excluded.filter(item=>item.status==='written');
-  const excluded=result.excluded.filter(item=>item.status!=='written');
-  const title=(id:unknown)=>chapters.find(item=>item.id===id)?.title || 'Edited chapter';
-  const changed=request.chapters.flatMap(({kind,request})=>{
-    if (kind==='tables') return (request.chapters as {chapter_id:string}[]).map(c=>title(c.chapter_id));
-    if (kind==='group') return title(request.chapter_id)+' · Photos';
-    if (kind==='equipment') return '7. Equipment';
-    if (kind==='revision') return '8. Revision record';
-    return title(request.chapter_id);
-  });
+  const retained=result.retained?.filter(item=>item.status==='written') ?? [];
+  const excluded=result.excluded;
+  const changed=[...new Set(result.applied?.map(item=>itemLocation(item,request,chapters,state)))];
   function row(item:PreviewItem,index:number) {
+    if (!item.group_id || !item.step_token) return <li key={index}>{itemLocation(item,request,chapters,state)} · {item.reason}</li>;
     const label=groups.get(item.group_id) || item.group_id;
     const location=(/^group\s/i.test(label)?label:'Group '+label)+' · Step '+item.step_token;
     return <li key={index}>{location} · {item.reason || reasons[item.status || item.mode || ''] || 'Review required'}
       {item.result && <> · {item.result}</>}{item.comment && <> · {item.comment}</>}</li>;
   }
   return <div className="report-preview-details">
-    <div>{working ? 'Suggestions and unsaved edits are unconfirmed' : actions[result.action]}
+    <div>{actions[result.action]}
       {' · '}{result.page_count} {result.page_count===1?'page':'pages'}</div>
-    {!!result.edits?.length && <div>Included · {changed.join(' · ')}</div>}
+    {!!changed.length && <div>Included · {changed.join(' · ')}</div>}
     {warnings.map(note=><div key={note} className="report-preview-warning">{note}</div>)}
-    {!working && (result.targets.length>0 || result.excluded.length>0) && <details>
+    {(result.targets.length>0 || result.excluded.length>0) && <details>
       <summary>{result.targets.length} selected · {retained.length} already in Word · {excluded.length} excluded · Review scope</summary>
       {!!result.targets.length && <ul aria-label="Result targets">{result.targets.map(row)}</ul>}
       {!!excluded.length && <ul aria-label="Excluded results">{excluded.map(row)}</ul>}
@@ -57,11 +52,11 @@ function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringS
   </div>;
 }
 
-export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
+export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnly=false}:Props) {
+  const mode=sourceOnly?'write':'save';
   const inputs=useContext(PreviewContext);
   usePreviewInvalidation([state,disabled]);
   const [trigger,setTrigger]=useState<HTMLElement>();
-  const [mode,setMode]=useState<PreviewMode>('working');
   const [documentView,showDocument]=useState<DocumentView>();
   const [checking,setChecking]=useState(false);
   const [error,setError]=useState('');
@@ -113,7 +108,6 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
     const current:Session={abort:new AbortController()};
     session.current=current;
     const {signal}=current.abort;
-    setMode(next);
     setChecking(false);
     setError('');
     showDocument(undefined);
@@ -121,10 +115,12 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
       const request=await previewRequest(state,next,inputs,scope,signal);
       const {content_base64,...result}=await previewReport(project,request,signal);
       if (signal.aborted) return;
-      if (!result.input_id || result.mode!==next || !result.page_count || !content_base64) throw new Error(stale);
+      if (!result.input_id || result.mode!==next || !result.page_count || !content_base64 ||
+          (next==='save' && !result.plan_id) || (next==='write' && result.action!=='none')) throw new Error(stale);
       const bytes=Uint8Array.from(atob(content_base64),char=>char.charCodeAt(0));
       const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-      current.document={request:validationRequest(request),result,url};
+      current.document={request,result,url};
+      if (next==='save' && onPlan) onPlan(result.plan_id);
       showDocument(current.document);
     } catch (cause) {
       if (!signal.aborted) expired(cause instanceof Error ? cause.message : 'Check Word and retry the preview.');
@@ -169,7 +165,7 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
       if (!event.altKey || event.code!=='KeyP' || event.isComposing || event.repeat ||
         document.querySelector('[role="dialog"],dialog[open]')) return;
       event.preventDefault();
-      void render('working',document.activeElement instanceof HTMLElement ? document.activeElement : button.current!);
+      void render(mode,document.activeElement instanceof HTMLElement ? document.activeElement : button.current!);
     };
     document.addEventListener('keydown',shortcut);
     return ()=>document.removeEventListener('keydown',shortcut);
@@ -178,16 +174,12 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
   const busy=!documentView && !error;
   return <>
     <ActionButton ref={button} icon="eye" size="compact" title="Preview report · Alt+P"
-      aria-keyshortcuts="Alt+P" disabled={disabled || !!trigger} onClick={e=>void render('working',e.currentTarget)}>
+      aria-keyshortcuts="Alt+P" disabled={disabled || !!trigger} onClick={e=>void render(mode,e.currentTarget)}>
       Preview report
     </ActionButton>
     {trigger && <ReportDialog title="Preview report" busy={false} focusHeading returnFocusTarget={trigger} onClose={close}>
       <ActionBar label="Report preview controls" className="report-preview-controls">
-        <strong>Draft preview · Not for release</strong>
-        {(['working','write'] as const).map(item=><ActionButton key={item} size="compact" aria-pressed={item===mode}
-          disabled={disabled || busy || checking} onClick={()=>{if (item!==mode) void render(item);}}>
-          {item==='working'?'Working draft':'Write preview'}
-        </ActionButton>)}
+        <strong>{sourceOnly?'Read-only Word original · Unsaved changes excluded':'Draft preview · Not for release'}</strong>
         <ActionButton ref={back} size="compact" icon="close" onClick={close}>Back to editor</ActionButton>
       </ActionBar>
       {busy && <p role="status">Rendering a copy in Word…</p>}
@@ -195,7 +187,7 @@ export function ReportPreview({state,scope,disabled,chapters=[]}:Props) {
         onClick={()=>void render(mode)}>Preview again</ActionButton></div>}
       {checking && <p role="status">Checking the preview against the latest report…</p>}
       {documentView && <div className="report-preview-document" hidden={checking}>
-        <Details view={documentView} state={state} chapters={chapters}/>
+        {!sourceOnly && <Details view={documentView} state={state} chapters={chapters}/>}
         <iframe title="Report preview PDF" src={documentView.url+'#view=FitH&navpanes=0'}/>
       </div>}
     </ReportDialog>}

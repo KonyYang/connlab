@@ -36,6 +36,7 @@ export type ReportAuthoringOutput = {
       template_origin?: { file_name: string; directory: string | null };
     };
     chapter?: number;
+    affected_chapters?: number[];
     result_id?: string; equipment_source_id?: string | null; references_text?: string | null; selection_sha256?: string | null;
     equipment_seed_ids?: string[];
     statistics?: Extract<EquipmentListOneClickResult, { status: "completed" }>["statistics"] & {

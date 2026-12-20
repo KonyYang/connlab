@@ -1,0 +1,152 @@
+import {useEffect,useMemo,useReducer,useRef} from 'react';
+import type {ReportAuthoringState} from '../../api/reportAuthoring';
+import type {ReportChapter} from '../../api/reportChapters';
+import {pendingPhotoPlan} from '../../api/sampleGallery';
+import {runtimeLocalStorage as storage, runtimeSessionStorage as tab, storageNamespace} from '../../runtimeEnvironment';
+import {clearPending, readPending, type PendingChapter} from './pendingChapter';
+
+export type Draft = PendingChapter & {
+  table?:boolean;
+  initial?:{description:string; date:string};
+  headerSource?:string;
+  invalid?:string;
+  heldGroups?:number[];
+};
+export type Drafts=Record<string,Draft>;
+const keyFor=(draft:Draft)=>draft.photoGroup?'photo:'+draft.photoGroup.id:'chapter:'+draft.chapter;
+export function emptyDraft(state:ReportAuthoringState,chapter:ReportChapter):Draft {
+  return {revision:state.revision,output:state.outputs.at(-1)!.output_id,chapter:chapter.id,
+    title:chapter.title,liveWord:state.live?.status==='current',targetId:'',edits:{},methodCells:[],photos:[],missingPhotos:[]};
+}
+export const draftIdentity=(state:ReportAuthoringState)=>JSON.stringify([
+  state.project_id,state.context.matrix_id,state.revision,state.outputs.at(-1)?.output_id,
+  state.outputs.at(-1)?.base_source_id,state.outputs.at(-1)?.artifact?.sha256,state.live?.status,
+]);
+function serializable(draft:Draft) {
+  return {...draft,photoPlan:draft.photoPlan && pendingPhotoPlan(draft.photoPlan),
+    photos:draft.photos.filter(item=>!(item.photo instanceof File)),
+    missingPhotos:[...draft.missingPhotos,...draft.photos.flatMap(item=>item.photo instanceof File?[item.photo.name]:[])]};
+}
+const conflict='Another window changed the report draft. Copy your changes before reloading the report.';
+const failed='This browser cannot retain edits. Save the report or copy your changes before leaving.';
+
+// The in-memory copy keeps File objects across chapter and group switches. Never
+// reuse a recovered output's revision, image position or authority in another report.
+export class ReportDrafts {
+  entries:Drafts={};
+  problem='';
+  private raw:string|null=null;
+  private readonly key:string;
+  private earlier?:string;
+  private legacy?:string;
+  constructor(readonly state:ReportAuthoringState,private notify:()=>void) {
+    this.key='report-drafts:'+encodeURIComponent(state.project_id);
+    try {
+      this.raw=storage.getItem(this.key);
+      const stored=this.raw && JSON.parse(this.raw);
+      if (stored) {
+        if (stored.identity===draftIdentity(state)) {
+          this.entries=stored.entries;
+          const here=tab.getItem(this.key);
+          // A reloaded tab may have been editing the same revision as a
+          // different window. Keep both versions, never merge by timestamp.
+          if (here && here!==this.raw && JSON.parse(here)?.identity===stored.identity) {
+            this.entries=JSON.parse(here).entries;
+            this.raw=here;
+            this.problem=conflict;
+          }
+        }
+        else this.earlier=this.raw!;
+      }
+      const old=readPending(state.project_id,state.outputs.at(-1)?.output_id,state.revision);
+      if (old && !this.raw && old.revision===state.revision && old.output===state.outputs.at(-1)?.output_id &&
+          !!old.liveWord===(state.live?.status==='current') && (!old.photoGroup || old.photoGroup.matrix===state.context.matrix_id)) {
+        this.entries[keyFor(old)]=old;
+        this.legacy=old.token;
+      }
+    } catch {this.problem=failed;}
+  }
+  get dirty(){return !!Object.keys(this.entries).length;}
+  get stale(){return this.earlier;}
+  get localFiles(){
+    return Object.values(this.entries).some(d=>d.photos.some(p=>p.photo instanceof File) ||
+      d.photoPlan?.groups.some(g=>g.photos.some(p=>p.file)));
+  }
+  chapter(id:string):Draft|undefined{return this.entries['chapter:'+id];}
+  group(id:string):Draft|undefined{return this.entries['photo:'+id];}
+  update=(draft:Draft,remove=false)=>{
+    const key=keyFor(draft);
+    if (remove && !this.entries[key]) return;
+    this.entries={...this.entries,[key]:draft};
+    if (remove) delete this.entries[key];
+    this.persist();
+  };
+  check=()=>{
+    try {
+      if (readPending(this.state.project_id,undefined,-1)?.token!==this.legacy) {
+        this.problem='Check unsaved chapter changes in another window before saving.';this.notify();return false;
+      }
+      if (storage.getItem(this.key)!==this.raw) {this.problem=conflict; this.notify(); return false;}
+    } catch {this.problem=failed;this.notify();}
+    return true;
+  };
+  watch=()=>{
+    const listen=(event:StorageEvent)=>{
+      if (event.key===null || event.key===storageNamespace(this.key)) this.check();
+    };
+    window.addEventListener('storage',listen);
+    return ()=>window.removeEventListener('storage',listen);
+  };
+  // One snapshot, including explicit clears, per editor transaction. A storage
+  // failure leaves live input intact and the leave guard on.
+  persist=()=>{
+    try {
+      const next=this.dirty?JSON.stringify({identity:draftIdentity(this.state),
+        entries:Object.fromEntries(Object.entries(this.entries).map(([k,v])=>[k,serializable(v)]))}):null;
+      try {
+        if (next) tab.setItem(this.key,next);
+        else tab.removeItem(this.key);
+      } catch { /* The shared copy is independently verified below. */ }
+      if (!this.check()) return;
+      if (this.earlier) throw new Error('Review the earlier draft first.');
+      if (next===null) storage.removeItem(this.key);
+      else storage.setItem(this.key,next);
+      if (storage.getItem(this.key)!==next) throw new Error('Unable to verify stored draft');
+      this.raw=next;
+      this.problem='';
+      if (this.legacy) {clearPending(this.state.project_id,this.legacy);this.legacy=undefined;}
+    } catch {this.problem=failed;}
+    this.notify();
+  };
+  discardEarlier=()=>{this.earlier=undefined;this.persist();};
+  discard=()=>{
+    for (const entry of Object.values(this.entries)) {
+      if (entry.purposeKey) tab.removeItem(entry.purposeKey);
+    }
+    this.entries={};
+    if (!this.earlier) this.persist();
+  };
+  next?:ReportDrafts;
+  advance(state:ReportAuthoringState,remaining:Drafts) {
+    if (!this.check()) return false;
+    const next=this.next=new ReportDrafts(state,this.notify);
+    next.entries=remaining;
+    next.earlier=undefined;
+    next.legacy=this.legacy;
+    next.persist();
+    return !next.problem;
+  }
+}
+
+export function useReportDrafts(state:ReportAuthoringState) {
+  const [,notify]=useReducer(n=>n+1,0);
+  const identity=draftIdentity(state);
+  const current=useRef<ReportDrafts|undefined>(undefined);
+  const drafts=useMemo(()=>{
+    const next=current.current?.next;
+    return next && draftIdentity(next.state)===identity ? next : new ReportDrafts(state,notify);
+  },[identity]);
+  current.current=drafts;
+  useEffect(drafts.watch,[drafts]);
+  return drafts;
+}

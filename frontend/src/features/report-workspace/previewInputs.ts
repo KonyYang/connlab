@@ -1,9 +1,10 @@
 import {createContext, useContext, useLayoutEffect, type DependencyList} from 'react';
 import type {PreviewAction, PreviewChapter, PreviewMode, PreviewRequest, PreviewRow} from '../../api/reportPreview';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
+import {retainedWorksheetInput} from './worksheetEdits';
 
 type WorksheetSnapshot = {
-  pending:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void;
+  pending:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void; busy?:boolean;
 };
 type ChapterReader = (signal:AbortSignal)=>PreviewChapter | Promise<PreviewChapter|undefined> | undefined;
 type WorksheetReader = ()=>WorksheetSnapshot;
@@ -40,16 +41,17 @@ export type ScopeReader = (mode:PreviewMode,sheet?:WorksheetSnapshot)=>PreviewSc
 
 export async function previewRequest(state:ReportAuthoringState, mode:PreviewMode, inputs:PreviewInputs,
     scope:ScopeReader|undefined, signal:AbortSignal):Promise<PreviewRequest> {
-  const sheet=inputs.worksheet?.();
-  const plan=scope?.(mode,sheet);
+  const sheet=mode==='save'?inputs.worksheet?.():undefined;
+  const plan=mode==='save'?scope?.(mode,sheet):undefined;
   const output=state.outputs.at(-1);
   const action=plan?.action ?? 'none';
   const chapters=plan ? await plan.chapters(signal,inputs.chapter) : [];
   signal.throwIfAborted();
   return {
     expected_revision:state.revision,output_id:output?.output_id ?? null,output_sha256:output?.artifact?.sha256 ?? null,
-    matrix_id:state.context.matrix_id || null,mode,action,chapters,worksheet:sheet?.pending ?? [],
-    token:action==='worksheet' ? sheet?.token ?? '' : '',plan_id:'',
+    matrix_id:state.context.matrix_id || null,mode,action,chapters,
+    worksheet:mode==='write'?[]:sheet?.pending ?? retainedWorksheetInput(state.project_id,state.context.matrix_id),
+    token:sheet?.token ?? '',plan_id:'',
     worksheet_review:plan?.worksheetReview ?? state.live?.worksheet_review ?? '',
     creation_review:state.live?.creation_review ?? '',
     reason:plan?.reason ?? (scope ? '' : 'No report file is ready to create or update.'),

@@ -1,0 +1,12 @@
+import {requestJson} from './client';
+import type {ReportAuthoringState} from './reportAuthoring';
+import type {PreviewRequest, ReportPlan} from './reportPreview';
+
+export type SaveRequest = PreviewRequest & {request_id:string};
+export type SaveReply = {state:ReportAuthoringState; plan:ReportPlan; request_id:string; replayed:boolean};
+
+export function saveReport(project:string, request:SaveRequest) {
+  return requestJson<SaveReply>('/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/save',{
+    method:'POST',body:JSON.stringify(request),
+  });
+}

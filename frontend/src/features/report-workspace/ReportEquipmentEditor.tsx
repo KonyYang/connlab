@@ -4,11 +4,13 @@ import { createPortal } from 'react-dom';
 import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type EquipmentReview, type ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
 import {usePreviewReader} from './previewInputs';
+import { savedChapter } from './reportWorkspaceModel';
 import type {PreviewChapter} from '../../api/reportPreview';
 import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
 import './reportEquipmentEditor.css';
 
 type Props = {
+  unified?:boolean;
   projectId: string;
   state: ReportAuthoringState;
   chapter?: ReportChapter;
@@ -22,7 +24,7 @@ type Props = {
 const columns = ['Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due'] as const;
 const fieldNames = ['item', 'manufacturer', null, 'last_calibration', 'calibration_due'] as const;
 type Row = { key: string; id: string };
-type Draft = { target: string; rows: Row[]; edited: boolean };
+type Draft = { target: string; rows: Row[]; edited: boolean; catalog?:string; replace?:boolean; include?:boolean };
 export type EquipmentDraftCapture = { target: string; rows: Row[]; key: string; raw: string };
 type Seed = EquipmentReview & { target: string; error?: string };
 
@@ -77,7 +79,7 @@ function latestEquipmentRevision(state: ReportAuthoringState) {
     const restored = evidence && 'restored_output_id' in evidence ? evidence.restored_output_id : undefined;
     if (typeof restored !== 'string') {
       if (output.operation === 'equipment_update' || output.operation === 'prepare_base'
-          || output.operation === 'chapter_update' && evidence?.chapter === 7) return output;
+          || savedChapter(output, 7)) return output;
     }
     const parent = typeof restored === 'string' ? restored : output.parent_output_id;
     if (!parent) break;
@@ -89,7 +91,7 @@ function latestEquipmentRevision(state: ReportAuthoringState) {
 
 export function hasImportedEquipmentToUpdate(state: ReportAuthoringState) {
   const output = latestEquipmentRevision(state);
-  return output?.operation === 'prepare_base' && !!output.evidence?.equipment_seed_ids?.length;
+  return output?.operation === 'prepare_base' && !savedChapter(output, 7) && !!output.evidence?.equipment_seed_ids?.length;
 }
 
 function readDraft(key: string): { value: Draft | null; raw: string | null } {
@@ -114,11 +116,15 @@ export function retainedEquipmentPreview(state:ReportAuthoringState):PreviewChap
   const retained=readEquipmentDraftForTemplate(state.project_id,state);
   if (!retained) return;
   const ids=normalizedSelection(retained.rows.map(row=>row.id));
-  if (ids.some(id=>!canonicalId(id)) || new Set(ids).size!==ids.length) {
-    throw new Error('Review the retained equipment IDs in Chapter 7 before previewing.');
+  const stored:Draft=JSON.parse(retained.raw);
+  if (ids.some(id=>!canonicalId(id)) || new Set(ids).size!==ids.length ||
+      retained.rows.some(row=>row.key.startsWith('word-') && !row.id.trim())) {
+    return {kind:'equipment',state:'missing',request:{expected_revision:state.revision,
+      expected_sha256:state.outputs.at(-1)?.artifact?.sha256,report_ids:ids}};
   }
   return {kind:'equipment',request:{expected_revision:state.revision,
-    expected_sha256:state.outputs.at(-1)?.artifact?.sha256,report_ids:ids}};
+    expected_sha256:state.outputs.at(-1)?.artifact?.sha256,report_ids:ids,
+    catalog_sha256:stored.catalog,replace_reviewed:!!stored.replace}};
 }
 
 export function finishEquipmentDraftImport(
@@ -191,6 +197,7 @@ function CellIssue({ message, children }: { message: string; children: ReactNode
 }
 
 export function ReportEquipmentEditor({
+  unified,
   projectId, state, chapter, readOnly = false, disabled, onChanged, beginOperation, onDirtyChange,
 }: Props) {
   const output = state.outputs.at(-1);
@@ -206,8 +213,8 @@ export function ReportEquipmentEditor({
   const [retained, setRetained] = useState(!!saved.raw);
   const [seed, setSeed] = useState<Seed>();
   const [retry, setRetry] = useState(0);
-  const [reviewTarget, setReviewTarget] = useState('');
-  const [replaceReviewed, setReplaceReviewed] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState(saved.value?.replace?saved.value.target:'');
+  const [replaceReviewed, setReplaceReviewed] = useState(!!saved.value?.replace);
   const [busy, setBusy] = useState<'import' | 'update'>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -238,10 +245,10 @@ export function ReportEquipmentEditor({
   const errors = rows.map(row => issueForId(row, repeated, existingKeys.has(row.key)));
   const selection = (items: Row[]) => items.filter(row => row.id.trim() || existingKeys.has(row.key)).map(row => row.id.trim());
   const changed = (items: Row[]) => JSON.stringify(selection(items)) !== JSON.stringify(selection(baseline));
-  const dirty = stale || !!draft && changed(rows);
+  const dirty = stale || !!draft && (changed(rows) || !!draft.include || !!draft.replace);
   const locked = disabled || readOnly || !!busy || !table || !target || (reviewing && !availableSeed);
   const equipmentRevision = latestEquipmentRevision(state);
-  const statistics = equipmentRevision?.operation === 'equipment_update' ? equipmentRevision.evidence?.statistics : undefined;
+  const statistics = equipmentRevision?.evidence?.statistics;
   const asId = (value: string) => canonicalId(value) ?? value.trim();
   const wordRows = sourceRows.map((row, index) => ({ ...row, cells: original[index] }));
   const byKey = new Map(wordRows.map(row => [row.key, row]));
@@ -261,7 +268,10 @@ export function ReportEquipmentEditor({
   const canReplace = changes.some(item => item.can_replace);
   usePreviewReader('chapter',()=>{
     if (!dirty && !(canReplace && replaceReviewed)) return;
-    if (stale || errors.some(Boolean) || !sha256) throw new Error('Check the equipment IDs in Chapter 7 before previewing.');
+    if (readDraft(key).raw!==lastWritten.current) throw new Error('The equipment draft changed in another window. Review Chapter 7.');
+    if (stale || errors.some(Boolean) || !sha256) return {kind:'equipment',state:stale?'stale':'missing',
+      request:{expected_revision:state.revision,expected_sha256:sha256 || '',report_ids:selection(rows)}};
+    if (unified && retained) return retainedEquipmentPreview(state);
     return {kind:'equipment',request:{expected_revision:state.revision,expected_sha256:sha256,
       report_ids:ids.filter(Boolean),catalog_sha256:availableSeed?.catalog_sha256,
       replace_reviewed:canReplace && replaceReviewed}};
@@ -270,6 +280,7 @@ export function ReportEquipmentEditor({
   function checkEquipment() {
     setError('');
     setNotice('');
+    if (unified && draft?.replace) edit(rows);
     setReplaceReviewed(false);
     setSeed(undefined);
     setReviewTarget(target);
@@ -279,7 +290,7 @@ export function ReportEquipmentEditor({
   useEffect(() => {
     if (!reviewing) return;
     let alive = true;
-    setReplaceReviewed(false);
+    if (!unified) setReplaceReviewed(false);
     getReportEquipmentSeed(projectId, state.revision).then(
       result => { if (alive) setSeed({ ...result, target }); },
       reason => {
@@ -308,9 +319,10 @@ export function ReportEquipmentEditor({
     setRetained(false);
   }
 
-  function edit(next: Row[]) {
-    setReplaceReviewed(false);
-    const snapshot = { target, rows: next, edited: changed(next) };
+  function edit(next:Row[],include=false,replace=false) {
+    setReplaceReviewed(replace);
+    const snapshot:Draft={target,rows:next,edited:changed(next) || include || replace,
+      ...(unified?{include,replace,catalog:availableSeed?.catalog_sha256}:{})};
     setDraft(snapshot);
     setError('');
     setNotice('');
@@ -320,6 +332,7 @@ export function ReportEquipmentEditor({
     }
     try {
       const raw = JSON.stringify(snapshot);
+      if (readDraft(key).raw!==lastWritten.current) throw new Error('Equipment draft changed in another window.');
       storage.setItem(key, raw);
       if (storage.getItem(key) !== raw) throw new Error('Storage unavailable');
       lastWritten.current = raw;
@@ -376,7 +389,7 @@ export function ReportEquipmentEditor({
         throw new Error('The equipment draft changed in another window. Reopen Chapter 7 before importing.');
       }
       edit(incoming.map(newRow));
-      setNotice('Equipment IDs imported. Update equipment info to apply them.');
+      setNotice(unified?'Equipment IDs imported. Check the list before saving the report.':'Equipment IDs imported. Update equipment info to apply them.');
     } catch (reason) {
       if (active.current && currentTarget.current === target) setError(errorText(reason, 'Unable to import EquipmentID.docx.'));
     } finally {
@@ -427,17 +440,19 @@ export function ReportEquipmentEditor({
       <ActionButton icon="diagnostics" variant="quiet" disabled={locked || stale} onClick={checkEquipment}>
         Check equipment
       </ActionButton>
+      {unified && !original.length && !!availableSeed?.ids.length && !dirty &&
+        <ActionButton size="compact" disabled={!canUpdate} onClick={()=>edit(rows,true)}>Use listed IDs</ActionButton>}
       <input type="file" ref={picker} accept=".docx" hidden aria-label="EquipmentID document"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void importIds(file);
         }}/>
-      <ActionButton icon="refresh" variant="primary" className="report-equipment-update" type="button"
+      {!unified && <ActionButton icon="refresh" variant="primary" className="report-equipment-update" type="button"
         disabled={!canUpdate}
         onClick={() => void update()}>
         {busy === 'update' ? 'Updating equipment info…' : 'Update equipment info'}
-      </ActionButton>
+      </ActionButton>}
     </ActionBar>
     {error && <p role="alert">{error}</p>}
     {!chapter && <p role="status">Loading equipment list…</p>}
@@ -473,7 +488,7 @@ export function ReportEquipmentEditor({
         <strong>Word values retained</strong>
         {changes.map(item => <span key={item.id}>{item.id} · Catalog · {item.fields.filter((_, i) => i !== 2).join(' / ')} {item.notice}</span>)}
         {canReplace && <label><input type="checkbox" disabled={locked} checked={replaceReviewed}
-          onChange={event => setReplaceReviewed(event.currentTarget.checked)} />
+          onChange={event => unified?edit(rows,false,event.currentTarget.checked):setReplaceReviewed(event.currentTarget.checked)} />
           Use verified catalog changes for {changes.filter(item => item.can_replace).map(item => item.id).join(', ')}
         </label>}
       </div>}

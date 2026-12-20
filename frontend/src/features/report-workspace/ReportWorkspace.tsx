@@ -121,7 +121,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited || revisionEditing || worksheetPending;
   const saveRef=useRef<ChapterHandle>(null);
+  const discardInputs=useRef<(()=>void)|undefined>(undefined);
   const discardPending=useCallback(()=>{
+    discardInputs.current?.();
     saveRef.current?.discardPending();
     if (parked.current) {
       clearPending(projectId,parked.current.token);
@@ -517,6 +519,16 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending}
         worksheetDisabled={blocked || navigationBusy || interruptedSave} onWorksheetPendingChange={setWorksheetPending}
         disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        discardInputs={discardInputs}
+        onCreationConflict={async(current,trigger)=>{
+          const refreshed=await syncLiveReport(projectId);
+          if (!mounted.current || refreshed.revision!==current.revision ||
+             refreshed.outputs.at(-1)?.output_id!==current.outputs.at(-1)?.output_id ||
+             !offerCreationReplacement(refreshed,trigger)) return false;
+          acceptAuthoringState(refreshed);
+          return true;
+        }}
+        beginSave={()=>blocked || navigationBusy || modal ? null : acquireOperation()}
         reloadReport={session.reload} protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}

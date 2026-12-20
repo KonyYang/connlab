@@ -484,6 +484,17 @@
   box-shadow: 0 -2px 6px #17203306;
 }
 .report-save-bar[hidden] { display: none; }
+.report-save-feedback {
+  min-width: 0;
+  max-width: 100%;
+  max-height: 9rem;
+  overflow: auto;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.report-save-feedback > details:not([open]) {display:inline-block; margin-inline-start:8px;}
+.report-save-feedback > [role="alert"] {display:block; color:var(--cl-danger);}
+.report-save-feedback summary {cursor: pointer; color:#8a540d;}
 .report-save-bar > span { font-size: .88rem; color: var(--color-text-muted, #475569); }
 .report-save-bar > .customer-download-feedback:not(:empty) {
   order: -1;

@@ -85,6 +85,12 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     item.key===exception && item.proposal ? {...item,proposal:undefined,reason:'Review individually'} : item
   ),[available,exception]);
   const pending=unsaved || writeLocked || adoption.refresh;
+  const writing=writeLocked || adoption.refresh || Array.from(entries.values()).some(e=>e.status==='confirming' || e.status==='saving');
+  const onBusy=reportSave?.onBusy;
+  useLayoutEffect(()=>{
+    onBusy?.(writing);
+    return ()=>onBusy?.(false);
+  },[onBusy,writing]);
   const [batch,setBatch]=useState<'fill'|'review'>();
   const [receipt,showReceipt]=useState('');
   useLayoutEffect(()=>{ if (unsaved) showReceipt(''); },[unsaved]);
@@ -207,7 +213,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   usePreviewReader('worksheet',()=>({
     pending:Array.from(entries.values()).filter(entry=>entry.status)
       .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})),
-    token:saveBlocked ? undefined : approval?.token,
+    token:approval?.token,
+    busy:writing,
     blocked:saveBlocked ? (unsaved ? 'Unsent results cannot be written to Word.' : feedback || 'Check the worksheet first.') : undefined,
     pause:edits ? ()=>edits.pauseForPreview() : undefined,
   }),[entries,approval,word,saveBlocked,feedback]);
@@ -217,7 +224,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     (adoption.refresh || adoption.stale || (targetRow && !targetRow.signed));
   const overview=word && progress && <div className="c6-summary">
     {targets && <ReportCounts counts={progress.counts}/>}
-    {!readOnly && edits?.data.adoption && <span>{feedback}</span>}
+    {!readOnly && edits?.data.adoption && !reportSave?.onBusy && <span>{feedback}</span>}
     {checkingDecision ? <span className="c6-assist" role="status">{adoption.refresh?'Checking results…':'Review again'}</span> :
       label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>{label}</span>}
   </div>;
@@ -233,7 +240,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       </div>}
       {reportSave?.slot && word && createPortal(saveButton,reportSave.slot)}
       {approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
-        <div className="c6-warning" role="status">Only confirmed changes will be saved.
+        <div className="c6-warning" role="status">Only confirmed results will be written to Word.
           {' '}{approval.outdated+approval.conflicts} steps need review. Existing Word text will be kept.</div>}
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
         Word changed outside ConnLab. Check the current Word file before saving.
