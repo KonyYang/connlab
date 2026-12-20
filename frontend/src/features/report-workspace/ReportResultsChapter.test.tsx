@@ -8,7 +8,7 @@ import {previewReport} from '../../api/reportPreview';
 vi.mock('../../api/reportPreview',async actual=>({
   ...await actual<typeof import('../../api/reportPreview')>(),previewReport:vi.fn(),
 }));
-import {fetchReportWorkspace, type Project} from '../../api/client';
+import {ApiRequestError, fetchReportWorkspace, type Project} from '../../api/client';
 import {getReportChapters, saveReportTables, saveWordChapter, type ReportChapter} from '../../api/reportChapters';
 import {getReportAuthoring, getLiveStatus, liveReportAction, syncLiveReport, saveGroupPhotos, getReportPhotoImage, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportCoverage} from '../../api/reportAuthoringBatch';
@@ -370,7 +370,7 @@ it('previews the local photo order and caption without saving, then expires when
 
 it('saves one group under its table, protects pending photos and signatures, and retries once after failure',async()=>{
   photosChapter();
-  vi.mocked(saveReport).mockRejectedValueOnce(new Error('Word is busy.'));
+  vi.mocked(saveReport).mockRejectedValueOnce(new ApiRequestError('Word is busy.',409,null));
   const visit=render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   const local=await screen.findByLabelText('Local result photos');
   const files=['left.png','right.png'].map(name=>new File(['img'],name));
@@ -394,7 +394,9 @@ it('saves one group under its table, protects pending photos and signatures, and
   fireEvent.click(save);
   fireEvent.click(save);
   await waitFor(()=>expect(saveReport).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(saveReport).mock.calls[0][1].request_id).toBe(vi.mocked(saveReport).mock.calls[1][1].request_id);
+  const [first,second]=vi.mocked(saveReport).mock.calls.map(call=>call[1]);
+  expect(second.request_id).not.toBe(first.request_id);
+  expect(second).toEqual({...first,request_id:second.request_id});
   const saved={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
   await act(async()=>accept(saved));
@@ -1010,7 +1012,13 @@ it('never presents a mismatched write receipt as a successful save',async()=>{
   fireEvent.click(button('Save report'));
   await screen.findByText(/Could not verify the save receipt/);
   expect(screen.queryByText(/Report saved/)).toBeNull();
-  expect(button('Save report')).toHaveProperty('disabled',false);
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  const original=vi.mocked(saveReport).mock.calls[0][1];
+  fireEvent.click(button('Save report'));
   expect(saveReport).toHaveBeenCalledOnce();
+  const reply=savedReport({...report,revision:8});
+  vi.mocked(saveReport).mockImplementationOnce(async(...args)=>({...await reply(...args),replayed:true}));
+  fireEvent.click(button('Check receipt'));
+  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[1]?.[1]).toEqual({...original,receipt_only:true}));
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
 });
