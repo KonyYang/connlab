@@ -1889,11 +1889,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "a150a2034c9cdad78c281c125e5fbdbd1e1aab14",
+      "integrated_head": "a10cb0b4f723cefd01e0621ddd6fa8eedcefae11",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1919,7 +1919,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:35:38.365807Z",
+        "updated_at": "2026-12-20T11:38:45.122757Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1929,7 +1929,53 @@
           "summary": "Acceptance feedback: place Stage Results after Confirm Data with a stepped measurement icon",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "096c5bdde5f35ebdac5f06fa97db35e0818f2f22",
+          "summary": "Placed Stage Results after Confirm Data and replaced the list icon with a staged measurement chart icon.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/temperature/TemperatureCharts.tsx",
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 971x821 and 807x821, adjacent actions, stage icon, modal content and focus restoration"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the shared action styling, retained availability and dialog behavior, and verified adjacent placement in the preview."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "096c5bdde5f35ebdac5f06fa97db35e0818f2f22",
+            "primary_before": "8d4bf47996267492e40d29227a700b12fa5732ca",
+            "integrated_head": "a10cb0b4f723cefd01e0621ddd6fa8eedcefae11",
+            "recovered": false
+          }
+        }
       }
     }
   }
