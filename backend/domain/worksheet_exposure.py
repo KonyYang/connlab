@@ -89,6 +89,18 @@ _PLANNED = re.compile(r'\b(?:required|planned|target|specified)\b|要求|目标|
 _ACTUAL = re.compile(r'\b(?:actual|completed|finished|only)\b|实际|完成')
 
 
+def conflicting_sample_exposure(condition, text):
+    """Tested needs a comparable contradiction, not the stricter evidence needed for a verdict."""
+    for part in _PART.split(text):
+        if not _ACTUAL.search(part) and (_PLANNED.search(part) or not re.search(_DWELL, part)):
+            continue
+        clause = re.sub(r'^(?:actual\b|实际)\s*[:=]?\s*', '', part.strip())
+        clause = re.sub(r'^cycles completed(?=\s*[:=])', 'cycles', clause)
+        if (fact := _fact(clause)) and (plan := _planned(condition, fact[0])) and fact != plan:
+            return True
+    return False
+
+
 def check_sample_exposure(condition, text):
     for part in _PART.split(text):
         actual = _ACTUAL.search(part)

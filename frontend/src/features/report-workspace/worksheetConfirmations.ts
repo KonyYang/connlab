@@ -35,7 +35,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     if (review) return {...item,reason:'Check Word'};
     const professional=measured(key);
     const state=resultState(draft,professional);
-    if (blocked.has(key) || professional) return {...item,signed:professional && state.signed,reason:'Professional evidence'};
+    if (blocked.has(key) || professional) return {...item,signed:professional && state.signed,reason:'Review linked data'};
     const normal=[step.normal_result,...(step.normal_alternatives ?? [])];
     const approved=(text:string)=>normal.some(example=>!!example && normalize(example)===normalize(text));
     if (draft?.decision) {
@@ -48,7 +48,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
         approved(current.result) && normalize(current.comment)==='pass';
       return {...item,signed:true,direct,reason:''};
     }
-    if (!step.qualitative || step.metrics?.length) return {...item,reason:'Professional evidence'};
+    if (!step.qualitative || step.metrics?.length) return {...item,reason:step.metrics?.length?'Import or review data':'Check test criteria'};
     if (!step.normal_result) return {...item,reason:'Individual review'};
     if (step.execution_issue) return {...item,reason:'Incomplete testing'};
     if (normalize(current.comment)==='pending') return {...item,reason:'Pending review'};

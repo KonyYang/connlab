@@ -372,7 +372,7 @@
   outline: 2px solid var(--cl-accent); outline-offset: 2px;
 }
 .report-workspace-page .c6-grid .c6-row-check input[type=checkbox]:checked { accent-color: #18774f; }
-.report-workspace-page .c6-grid tr[data-outcome=Fail] .c6-row-check input[type=checkbox]:checked { accent-color: var(--cl-danger); }
+
 .c6-sign > div, .c6-row-check, .c6-document { justify-content: center; gap: 0; }
 .c6-row-check, .c6-document, .c6-sign .cl-icon-action {
   width: 29px; min-width: 29px; height: 32px; padding: 0;
@@ -404,3 +404,13 @@
 @container worksheet (max-width: 505px) {
   .c6-grid table { min-width: 498px; }
 }
+
+.c6-label .c6-group-actions { flex-wrap:wrap; align-items:center; }
+.c6-label small { font-size:var(--cl-label); color:var(--cl-muted); }
+.c6-progress-problem { color:var(--cl-danger); }
+.c6-testing, .c6-progress-notice { font-size:var(--cl-label); color:var(--cl-muted); }
+.c6-progress-notice:empty { display:none; }
+.c6-row-check[aria-busy=true] { background:var(--cl-tint); border-radius:var(--cl-radius); }
+.c6-row-check[data-execution=unknown] input:enabled:not(:checked) { opacity:.72; }
+.c6-grid .c6-entry:has(.c6-document) textarea { display:inline-block; width:calc(100% - 30px); vertical-align:middle; }
+.c6-grid .c6-entry .c6-document { display:inline-flex; vertical-align:middle; }

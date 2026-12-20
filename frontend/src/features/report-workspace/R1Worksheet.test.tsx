@@ -10,6 +10,7 @@ vi.mock('../../api/resultsWorksheet',() => ({
   getWorksheetDrafts:vi.fn(), getWorksheetWord:vi.fn(), getWorksheet:vi.fn(),
   saveWorksheetDraft:vi.fn(), submitWorksheetBatch:vi.fn(), applyWorksheetResults:vi.fn(),
 }));
+vi.mock('../../api/tested',()=>({getTested:async()=>({...identity,revision:0,rows:[]}),listenTested:()=>()=>{}}));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
 
 const props={projectId:'R1', target:null, onPrepare:vi.fn()};
@@ -33,7 +34,12 @@ function restored():WorksheetDraft[] {
   });
 }
 let drafts:WorksheetDrafts;
-const check=(name:string)=>screen.getByRole('checkbox',{name}) as HTMLInputElement;
+const check=(name:string)=>{
+  const step=/step (\d+)$/.exec(name)?.[1];
+  if(step) act(()=>screen.getByRole('textbox',{name:'Step '+step+' Result'}).focus());
+  return screen.getByRole('button',{name}) as HTMLButtonElement;
+};
+const canConfirmGroup=()=>!!screen.queryByRole('button',{name:group}) && !check(group).disabled;
 const group='Confirm normal results for Group 1';
 const save=()=>screen.getByRole('button',{name:'Save report'}) as HTMLButtonElement;
 
@@ -78,10 +84,10 @@ it('cancels an unwritten normal row immediately, excludes it from the header and
   fireEvent.click(check(group));
   await screen.findByText('2/3 confirmed');
   expect(vi.mocked(submitWorksheetBatch).mock.calls[2][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
-  expect(check(group).disabled).toBe(true);
+  expect(canConfirmGroup()).toBe(false);
   fireEvent.click(check('Confirm step 2'));
   await screen.findByText('3/3 confirmed');
-  fireEvent.click(check(group));
+  expect(screen.queryByRole('button',{name:group})).toBeNull();
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(4);
 });
 
@@ -92,7 +98,7 @@ it.each([false,true])('undo restores only successful normal changes, with existi
   await screen.findByText((previous?'2':'0')+'/3 confirmed');
   fireEvent.click(check(group));
   await screen.findByText('3/3 confirmed');
-  const undo=await screen.findByRole('button',{name:previous?'Undo':'Undo (3)'});
+  const undo=await screen.findByRole('button',{name:previous?'Undo confirmation':'Undo confirmation (3)'});
   const api=vi.mocked(submitWorksheetBatch);
   const signed=api.mock.calls[0][1];
   expect(signed.group_accept).toBe(true);
@@ -122,8 +128,8 @@ it('previews the three unconfirmed suggestions without writes, then signs all on
   expect(save().disabled).toBe(true);
   fireEvent.click(check(group));
   await screen.findByText('3/3 confirmed');
-  expect(check(group).checked).toBe(true);
-  expect(check(group).disabled).toBe(true);
+  expect(screen.queryByRole('button',{name:group})).toBeNull();
+  expect(canConfirmGroup()).toBe(false);
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
   expect(submitWorksheetBatch).toHaveBeenCalledWith('R1',expect.objectContaining({
     action:'accept',confirmed_by:'Engineer',review_token:'project',
@@ -156,14 +162,14 @@ it('offers group confirmation for the exact owned Word body only and keeps a man
   await screen.findByText('0/3 confirmed');
   expect(screen.getByText('1 written')).toBeTruthy();
   expect(check('Confirm step 2').disabled).toBe(false);
-  expect(screen.getByRole('button',{name:'Review step 1 · Word original'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Step 1 · Word original'})).toBeTruthy();
   fireEvent.click(check(group));
   await waitFor(()=>expect(submitWorksheetBatch).toHaveBeenCalledOnce());
   expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows).toMatchObject([{
     step_token:'2',expected_version:3,result:'No damage',comment:'Pass',observation:'No damage',
   }]);
   await screen.findByText('1/3 confirmed');
-  fireEvent.click(screen.getByRole('button',{name:'Undo'}));
+  fireEvent.click(screen.getByRole('button',{name:'Undo confirmation'}));
   await screen.findByText('0/3 confirmed');
   expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','No damage');
   expect(screen.getByRole('textbox',{name:'Step 2 Comment'})).toHaveProperty('value','Pass');
@@ -193,7 +199,7 @@ it.each(['', 'No damage'])('keeps an explicitly separate observation (%s) out of
   fireEvent.click(check(group));
   await screen.findByText('2/3 confirmed');
   expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
-  expect(check(group).disabled).toBe(true);
+  expect(canConfirmGroup()).toBe(false);
   expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','No damage');
 });
 
@@ -214,7 +220,7 @@ it('keeps original signatures, accepts only the saved environmental result and r
   vi.mocked(applyWorksheetResults).mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('2/3 confirmed');
-  expect(check(group).indeterminate).toBe(true);
+  expect(screen.getByText('Confirm 1 normal result')).toBeTruthy();
   fireEvent.click(check('Confirm step 2'));
   await screen.findByText('3/3 confirmed');
   expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows).toHaveLength(1);
@@ -236,8 +242,9 @@ it('excludes manual exceptions and can withdraw a single signature without clear
   drafts={...drafts,rows:saved};
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('2/3 confirmed');
-  expect(check(group).disabled).toBe(true);
-  expect(check('Confirm step 2').disabled).toBe(true);
+  expect(canConfirmGroup()).toBe(false);
+  act(()=>screen.getByRole('textbox',{name:'Step 2 Result'}).focus());
+  expect(screen.queryByRole('button',{name:'Confirm step 2'})).toBeNull();
   fireEvent.click(check('Withdraw confirmation for step 1'));
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Withdraw step 1'}));
@@ -284,7 +291,8 @@ it('protects legacy observations even when the words match the normal result',as
   drafts={...drafts,rows:[independent]};
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('0/3 confirmed');
-  expect(check('Confirm step 2').disabled).toBe(true);
+  act(()=>screen.getByRole('textbox',{name:'Step 2 Result'}).focus());
+  expect(screen.queryByRole('button',{name:'Confirm step 2'})).toBeNull();
   fireEvent.click(check(group));
   await screen.findByText('2/3 confirmed');
   expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
@@ -417,13 +425,13 @@ it('shows that old Word text survives withdrawal and excludes the withdrawn step
   expect(compare.textContent).toContain('Word originalNo detrimentPassWorksheet');
   fireEvent.keyDown(compare,{key:'Escape'});
   expect(document.activeElement).toBe(indicator);
-  const checkbox=check('Withdraw confirmation for step 1');
-  fireEvent.click(checkbox);
+  const withdraw=check('Withdraw confirmation for step 1');
+  fireEvent.click(withdraw);
   const warning=screen.getByRole('group',{name:'Withdraw step 1'});
-  expect(checkbox.closest('tr')!.nextElementSibling!.contains(warning)).toBe(true);
+  expect(indicator.closest('tr')!.nextElementSibling!.contains(warning)).toBe(true);
   expect(warning.textContent).toContain('stays in Word');
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
-  expect(document.activeElement).toBe(checkbox);
+  expect(document.activeElement).toBe(withdraw);
   fireEvent.click(check('Withdraw confirmation for step 1'));
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Withdraw step 1'}));
@@ -438,17 +446,18 @@ it('requires a fresh check if Word changes between the two opening reads',async(
   drafts={...drafts,rows:restored(),adoption:{...drafts.adoption!,basis:'b'.repeat(64),ready:2,can_save:true}};
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText(/Word changed while opening/);
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button',{name:group})).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(applyWorksheetResults).not.toHaveBeenCalled();
 });
 
-it('places the approval checkbox in a separate Confirm column',async()=>{
+it('keeps the execution checkbox separate from engineering confirmation',async()=>{
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('0/3 confirmed');
   expect(screen.getAllByRole('columnheader')).toHaveLength(7);
-  expect(check(group).closest('th')?.textContent).toContain('Confirm');
-  expect(check('Confirm step 1').closest('td')?.cellIndex).toBe(6);
+  expect(screen.getByRole('checkbox',{name:'Tested · Group 1'}).closest('th')?.textContent).toContain('Tested');
+  expect(screen.getByRole('checkbox',{name:'Tested · Step 1'}).closest('td')?.cellIndex).toBe(6);
+  expect(check('Confirm step 1').closest('table')).toBeNull();
   expect(screen.getByRole('button',{name:'Pending'})).toBeTruthy();
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
 });
@@ -473,15 +482,15 @@ it('keeps two deferred steps out of one normal batch and clearing Pending leaves
   }
   fireEvent.click(check(group));
   await screen.findByText('18/20 confirmed');
-  expect(check(group).indeterminate).toBe(true);
-  expect(check(group).disabled).toBe(true);
+  expect(screen.getByText(/Pending · Step 6/)).toBeTruthy();
+  expect(canConfirmGroup()).toBe(false);
   const [batch]=vi.mocked(submitWorksheetBatch).mock.calls;
   expect(batch[1].rows.map(r=>r.step_token)).toEqual(twenty.map(s=>s.token).filter(t=>!['6','17'].includes(t)));
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
   await waitFor(()=>expect(screen.getByText('Clear pending').closest('button')).toHaveProperty('disabled',false));
   fireEvent.click(screen.getByText('Clear pending'));
   await screen.findByText('Draft saved');
-  expect(check(group).disabled).toBe(true);
+  expect(canConfirmGroup()).toBe(false);
   expect(screen.getByLabelText('Step 17 Comment')).toHaveProperty('value','');
   expect(screen.getByLabelText('Step 17 Comment')).toHaveProperty('placeholder','');
   expect(screen.getByLabelText('Step 6 Comment')).toHaveProperty('value','Pending');

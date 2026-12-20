@@ -978,7 +978,7 @@ it('refreshes an open worksheet without re-preparing a missing template after an
   let notify=()=>{};
   vi.stubGlobal('BroadcastChannel',class {
     onmessage?:(event:{data:{tab:string}})=>void;
-    constructor(){notify=()=>this.onmessage?.({data:{tab:'other'}});}
+    constructor(name:string){if(name.includes('connlab-results')) notify=()=>this.onmessage?.({data:{tab:'other'}});}
     close(){this.onmessage=undefined;}
   });
   try {

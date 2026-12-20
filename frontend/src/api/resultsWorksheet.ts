@@ -1,3 +1,4 @@
+import {reportWrite} from './reportWriteQueue';
 import {resultChanged} from './reportEvidenceChanges';
 import {requestJson} from './client';
 
@@ -63,10 +64,10 @@ export const checkWorksheet = (id:string, matrix:string, signal:AbortSignal) =>
 export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSignal, overview=false) =>
   requestJson<WorksheetDrafts>(url(id) + '/drafts?matrix_id=' + encodeURIComponent(matrix) + (overview?'&overview=true':''), {signal});
 export const saveWorksheetDraft = (id: string, data: WorksheetWrite) =>
-  requestJson<WorksheetDraft>(url(id) + '/drafts', {method:'POST', body:JSON.stringify(data)})
+  reportWrite<WorksheetDraft>(id,url(id) + '/drafts', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id); return value; });
 export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) =>
-  requestJson<WorksheetDraft>(url(id) + '/confirm', {method:'POST', body:JSON.stringify(data)})
+  reportWrite<WorksheetDraft>(id,url(id) + '/confirm', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id); return value; });
 
 export type WorksheetReviewAction = 'suggest' | 'confirm' | 'remove' | 'accept' | 'revoke';
@@ -80,10 +81,10 @@ export type WorksheetBatchResult = {
   batch_id: string; rows: WorksheetDraft[]; skipped: WorksheetSkip[]; snapshot_failed?: boolean | null;
 };
 export const submitWorksheetBatch = (id: string, data: WorksheetBatch) =>
-  requestJson<WorksheetBatchResult>(url(id) + '/batch', {method:'POST', body:JSON.stringify(data)})
+  reportWrite<WorksheetBatchResult>(id,url(id) + '/batch', {method:'POST', body:JSON.stringify(data)})
     .then(value => { if (value.rows.length) resultChanged(id); return value; });
 export const retryWorksheetSnapshot = (id: string) =>
-  requestJson<{snapshot_failed: boolean}>(url(id) + '/snapshot-retry', {method:'POST'});
+  reportWrite<{snapshot_failed: boolean}>(id,url(id) + '/snapshot-retry', {method:'POST'});
 
 export type WorksheetApply = {matrix_id: string; token: string; request_id: string; plan_id?:string; manual_review?: string};
 export type WorksheetWritePlan = {
@@ -99,5 +100,5 @@ export function previewWorksheetWrite(id:string, input:Omit<WorksheetApply,'requ
 }
 export type WorksheetReceipt = {token:string|null; output_id:string; plan_id:string|null; saved: number; written: number; revision: number; snapshot_failed?: boolean};
 export const applyWorksheetResults = (id: string, data: WorksheetApply) =>
-  requestJson<WorksheetReceipt>(url(id) + '/apply', {method:'POST', body:JSON.stringify(data)})
+  reportWrite<WorksheetReceipt>(id,url(id) + '/apply', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id); return value; });

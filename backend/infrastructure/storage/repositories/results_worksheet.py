@@ -7,9 +7,11 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.storage.models import ProjectModel
-from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixVersionModel
+from backend.infrastructure.storage.models_confirmed_matrix_authority import (
+    ConfirmedMatrixGroupModel, ConfirmedMatrixVersionModel,
+)
 from backend.infrastructure.storage.models_report_authoring import (
-    ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel as Revision,
+    ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel as Revision, StepExecutionRevisionModel as Execution,
 )
 
 
@@ -87,15 +89,46 @@ class WorksheetRepository:
     def append(self, project_id, matrix_id, row, request_id, digest, saved_at):
         self.append_many(project_id, matrix_id, [(row, request_id, digest)], saved_at)
 
+    def progress_history(self, project_id, matrix_id):
+        records = self.session.execute(select(Execution.revision, Execution.request_id, Execution.payload_json).where(
+            Execution.project_id == project_id, Execution.matrix_id == matrix_id).order_by(Execution.revision))
+        history = []
+        for revision, request_id, payload in records:
+            event = json.loads(payload)
+            command = event.get('command') if isinstance(event, dict) else None
+            if (revision != len(history) + 1 or not isinstance(command, dict)
+                    or command.get('request_id') != request_id or command.get('matrix_id') != matrix_id):
+                raise ReportAuthoringConflict('Tested history is inconsistent. Review the saved project.')
+            history.append(event)
+        return history
+
+    def progress_request_exists(self, project_id, request_id):
+        return self.session.scalar(select(Execution.revision).where(
+            Execution.project_id == project_id, Execution.request_id == request_id)) is not None
+
+    def group_sample_notes(self, matrix_id):
+        group = ConfirmedMatrixGroupModel
+        return dict(self.session.execute(select(group.confirmed_group_id, group.sample_note).where(
+            group.confirmed_matrix_id == matrix_id, group.sample_note.is_not(None))).all())
+
+    def append_progress(self, project_id, payload):
+        command = payload['command']
+        self._reserve(project_id, command['matrix_id'], [Execution(
+            project_id=project_id, matrix_id=command['matrix_id'], revision=command['revision'] + 1,
+            request_id=command['request_id'], payload_json=json.dumps(payload, ensure_ascii=False))])
+
     def append_many(self, project_id, matrix_id, changes, saved_at):
+        self._reserve(project_id, matrix_id, [Revision(
+            project_id=project_id, matrix_id=matrix_id, group_id=row['group_id'], row_id=row['row_id'],
+            step_token=row['step_token'], version=row['version'], request_id=request_id,
+            request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False))
+            for row, request_id, digest in changes])
+
+    def _reserve(self, project_id, matrix_id, records):
         """Reserve all accepted row versions. The registry guard owns the single commit."""
         version = ConfirmedMatrixVersionModel
         try:
-            self.session.add_all(Revision(
-                project_id=project_id, matrix_id=matrix_id, group_id=row['group_id'], row_id=row['row_id'],
-                step_token=row['step_token'], version=row['version'], request_id=request_id,
-                request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False))
-                for row, request_id, digest in changes)
+            self.session.add_all(records)
             self.session.flush()
             # The INSERT acquired SQLite's write reservation. Recheck the active
             # authority under it before acknowledging a durable version.

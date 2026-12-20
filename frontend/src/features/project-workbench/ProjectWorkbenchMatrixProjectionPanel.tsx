@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, IconButton, SearchField} from "../../components
 import {UiIcon} from "../../components/common/UiIcon";
 import {LaunchWorksheet, rememberPosition, restorePosition, returnPosition} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, filters, matchesProgress, reports, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, executionLabels, executionMarks, filters, matchesProgress, reports, type Filter, type MatrixView} from "./matrixProgress";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
 import {useGroupEditGuard} from "./groupEditGuard";
@@ -50,7 +50,8 @@ type OverviewProps = Props & {
 
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
   const {completion,setCompletion,completionError,setCompletionError,loadingGroups,canEdit,drafts,unavailable} = reads;
-  const progress = useMemo(() => plan && buildProgress(plan,completion,drafts),[plan,completion,drafts]);
+  const {tested} = reads;
+  const progress = useMemo(() => plan && buildProgress(plan,completion,drafts,tested),[plan,completion,drafts,tested]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
   const [view,setView] = useState<MatrixView>(() => target && origin?.view && Object.hasOwn(filters,origin.view.filter)
@@ -78,8 +79,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     return matches;
   },[progress,view]);
   const outside = pinned && target && !visible.has(target);
-  const waiting = view.filter === "open" ? loadingGroups :
-    view.filter !== "all" && ((!drafts && !unavailable) || (view.filter === "attention" && loadingGroups));
+  const byExecution = ["tested","not_tested","execution_unknown"].includes(view.filter);
+  const waiting = byExecution ? tested === undefined : view.filter === "open" ? loadingGroups :
+    view.filter !== "all" && ((!drafts && !unavailable) || (view.filter === "attention" && (loadingGroups || tested === undefined)));
   useLayoutEffect(() => {
     if (!restoring.current || !origin || waiting) return;
     const button = table.current?.querySelector<HTMLButtonElement>("button.is-selected");
@@ -149,6 +151,11 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   };
   const steps = Array.from(progress?.steps.values() ?? []);
   const statuses = new Set(steps.map(step => step.report));
+  const executions = new Set(steps.map(step => step.execution));
+  const testedCount = steps.filter(step => step.execution === "tested").length;
+  const conflicts = steps.filter(step => step.executionConflict).length;
+  const unknown = steps.filter(step => step.execution === "unknown").length;
+  const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
@@ -167,25 +174,32 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     {!plan || !progress ? <p>Active confirmed matrix found, but no previewable Matrix tokens are available.</p> : <>
       <ActionBar className="wb-progress-bar" label="Matrix progress">
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
+        <span aria-live="polite" className={conflicts ? "wb-execution-conflict" : undefined}>
+          {tested ? `${testedCount}/${steps.length} tested${unknown ? " · "+unknown+" unknown" : ""}${conflicts ? " · "+countLabel(conflicts,"conflict") : ""}`
+          : tested === null ? "Tested unavailable" : "Tested · …"}</span>
         {completion ? <button type="button" className="wb-jump-groups" title="Go to group completion and descriptions"
           onClick={() => table.current?.querySelector(".wb-group-status")?.scrollIntoView({block:"nearest"})}>
           <span>{completed}/{countLabel(completion.groups.length,"group")} completed</span><UiIcon name="arrow-down"/>
         </button> : <span>{countLabel(columnCount,'group')} · {loadingGroups ? "…" : "Unknown"}</span>}
-        <span className="wb-chapter-progress" title="Recorded decisions and drafts only. Open the step to verify Word.">
+        <span className="wb-chapter-progress" title="Engineering decisions and drafts. Check linked measurements in Report.">
           <UiIcon name="reports"/>Ch. 6{drafts ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : unavailable ? " · Unknown" : " · …"}
         </span>
+        {drafts && <span>{written} written to Word</span>}
         {attention > 0 && <ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
           onClick={() => setFilter({search:"",filter:view.filter === "attention" ? "all" : "attention"})}
           aria-pressed={view.filter === "attention"}>{attention} to review</ActionButton>}
-        <SearchField label="Search Matrix" placeholder="Test, group, step…" value={view.search}
-          onChange={event => setFilter({...view,search:event.target.value})}/>
-        <select className="cl-select" aria-label="Filter steps" value={view.filter}
-          onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
-          {Object.entries(filters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        <div className="wb-step-filters">
+          <SearchField label="Search Matrix" placeholder="Test, group, step…" value={view.search}
+            onChange={event => setFilter({...view,search:event.target.value})}/>
+          <select className="cl-select" aria-label="Filter steps" value={view.filter}
+            onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
+            {Object.entries(filters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </div>
       </ActionBar>
       {outside && !waiting && <span role="status">Returned step is outside the filter. Change the filter to hide it.</span>}
       {unavailable && <span role="status">Chapter 6 status unavailable. Reopen the project to check it.</span>}
+      {tested === null && <span role="status">Refresh the project to check step execution.</span>}
       <div className="runtime-console-matrix-projection-table-wrap" role="region" aria-label="Matrix steps" tabIndex={0}>
         <table className="runtime-console-matrix-projection-table" ref={table}
           style={{minWidth:`calc(var(--wb-test) + ${columnCount} * var(--wb-group))`}}>
@@ -242,7 +256,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         </table>
       </div>
       <div className="wb-key">
-        <span>Step execution · Unknown</span>
+        <span>{(Object.keys(executionLabels) as (keyof typeof executionLabels)[]).filter(state => executions.has(state))
+          .map(state => executionMarks[state]+" "+executionLabels[state]).join(" · ")}</span>
         {Array.from(statuses).map(status => {
           const [label,mark] = reports[status];
           return mark ? <span key={status}>{mark} {label}</span> : null;

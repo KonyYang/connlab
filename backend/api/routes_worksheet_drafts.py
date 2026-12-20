@@ -60,6 +60,20 @@ class WorksheetBatch(BaseModel):
     rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
 
 
+class TestedCommand(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    matrix_id: Identity
+    group_id: Identity
+    request_id: UUID
+    revision: int = Field(ge=0, strict=True)
+    action: Literal['test', 'clear', 'undo']
+    row_id: Identity | None = None
+    step_token: Identity | None = None
+    undo_request_id: UUID | None = None
+    scope: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+
+
 def _request(action, *args, **kwargs):
     try:
         return action(*args, **kwargs)
@@ -102,6 +116,25 @@ def _receipt(request, project_id, saved):
     if project_id in statuses:
         return dict(saved, snapshot_failed=statuses[project_id])
     return saved
+
+
+@router.get('/tested')
+def tested_progress(project_id: str, matrix_id: Identity, response: Response,
+                    service=Depends(get_worksheet_drafts)):
+    from backend.application.report_authoring.step_execution import progress
+
+    response.headers['Cache-Control'] = 'no-store'
+    return _request(progress, service, project_id, matrix_id)
+
+
+@router.post('/tested', dependencies=_WRITES)
+def update_tested_progress(request: Request, project_id: str, command: TestedCommand,
+                           service=Depends(get_worksheet_drafts)):
+    from backend.application.report_authoring.step_execution import change_progress
+
+    # An explicitly null row must never expand into a whole-group request.
+    saved = _request(change_progress, service, project_id, command.model_dump(mode='json', exclude_unset=True))
+    return _receipt(request, project_id, saved)
 
 
 @router.post('/drafts', dependencies=_WRITES)

@@ -1,0 +1,70 @@
+import {reportWrite} from './reportWriteQueue';
+import {getRuntimeEnvironment} from '../runtimeEnvironment';
+import {requestJson} from './client';
+import type {WorksheetIdentity} from './resultsWorksheet';
+
+export type TestedRow = WorksheetIdentity & {
+  state:'unknown'|'tested'|'not_tested';
+  blocked?:string|null;
+};
+export type TestedSnapshot = {
+  project_id:string;
+  matrix_id:string;
+  revision:number;
+  rows:TestedRow[];
+  scopes?:Record<string,string>;
+  read_only?:string|null;
+};
+export type TestedCommand = {
+  matrix_id:string;
+  group_id:string;
+  revision:number;
+  request_id:string;
+} & (
+  | {action:'test'|'clear';row_id:string;step_token:string;scope?:never}
+  | {action:'test'|'clear';scope:string;row_id?:never;step_token?:never}
+  | {action:'undo';undo_request_id:string}
+);
+export type TestedReceipt = TestedSnapshot & {changed:number;snapshot_failed?:boolean};
+const url=(project:string)=>'/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/worksheet/tested';
+export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>
+  requestJson<TestedSnapshot>(url(project)+'?matrix_id='+encodeURIComponent(matrix),{signal});
+export const recordTested=(project:string,command:TestedCommand)=>
+  reportWrite<TestedReceipt>(project,url(project),{method:'POST',body:JSON.stringify(command)});
+
+function scope() {
+  const runtime=getRuntimeEnvironment();
+  return JSON.stringify(['connlab-tested',runtime?.environment,runtime?.instance_id]);
+}
+// BroadcastChannel also delivers to other channel instances in the sender tab.
+// The synchronous window event has already delivered that receipt here.
+let publisher:string|undefined;
+function channel(topic:string) {
+  try {
+    return typeof BroadcastChannel==='function'?new BroadcastChannel(topic):undefined;
+  } catch {
+    // In restricted browser contexts the normal focus refresh remains available.
+    return undefined;
+  }
+}
+export function listenTested(receive:(data:TestedSnapshot)=>void) {
+  const topic=scope();
+  const bus=channel(topic);
+  if(bus) bus.onmessage=({data})=>{
+    if(data?.publisher && data.publisher!==publisher) receive(data.receipt);
+  };
+  const local=(e:Event)=>receive((e as CustomEvent<TestedSnapshot>).detail);
+  window.addEventListener(topic,local);
+  return ()=>{
+    window.removeEventListener(topic,local);
+    bus?.close();
+  };
+}
+export function publishTested(data:TestedSnapshot) {
+  const topic=scope();
+  window.dispatchEvent(new CustomEvent(topic,{detail:data}));
+  const bus=channel(topic);
+  try { bus?.postMessage({publisher:publisher??=crypto.randomUUID(),receipt:data}); }
+  catch { /* A delivery failure cannot undo an acknowledged change. */ }
+  finally { bus?.close(); }
+}

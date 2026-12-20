@@ -317,7 +317,8 @@ class ProjectPortability:
             raise ProjectLibraryError("This portable snapshot version is not supported by this ConnLab.")
         required = {"member_id", "project_id", "ltr_number", "title", "rows", "files", "assets", "source_signature", "created_at", "operation_history"}
         # These families were added to the v1 envelope after its first release.
-        optional = {*MEASUREMENT_TABLES, "group_completion_events", "report_purpose_revisions", "results_worksheet_revisions"}
+        optional = {*MEASUREMENT_TABLES, "group_completion_events", "report_purpose_revisions",
+                    "results_worksheet_revisions", "step_execution_revisions"}
         if (not required.issubset(body) or not isinstance(body["rows"], dict)
                 or not TABLES - optional <= set(body["rows"]) <= TABLES):
             raise ProjectLibraryError("The portable snapshot does not include the supported project data contract.")
@@ -376,6 +377,8 @@ class ProjectPortability:
                     "_legacy_measurements": True}
         if "results_worksheet_revisions" not in body["rows"]:
             body = {**body, "rows": {**body["rows"], "results_worksheet_revisions": []}, "_legacy_worksheet": True}
+        if "step_execution_revisions" not in body["rows"]:
+            body = {**body, "rows": {**body["rows"], "step_execution_revisions": []}, "_legacy_execution": True}
         if "report_purpose_revisions" not in body["rows"]:
             body = {**body, "rows": {**body["rows"], "report_purpose_revisions": []}, "_legacy_purpose": True}
         if "group_completion_events" not in body["rows"]:
@@ -409,6 +412,10 @@ class ProjectPortability:
             if legacy_rows.get("results_worksheet_revisions"):
                 return False
             legacy_rows.pop("results_worksheet_revisions", None)
+        if body.get("_legacy_execution"):
+            if legacy_rows.get("step_execution_revisions"):
+                return False
+            legacy_rows.pop("step_execution_revisions", None)
         if body.get("_legacy_purpose"):
             if legacy_rows.get("report_purpose_revisions"):
                 return False
@@ -423,7 +430,8 @@ class ProjectPortability:
                 if row["event_id"] in legacy_ids and row.get("description") is None else row
                 for row in legacy_rows["group_completion_events"]
             ], key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False))
-        elif not any(body.get(key) for key in ("_legacy_purpose", "_legacy_worksheet", "_legacy_measurements")):
+        elif not any(body.get(key) for key in (
+                "_legacy_purpose", "_legacy_worksheet", "_legacy_measurements", "_legacy_execution")):
             return False
         return fingerprint({**current, "rows": legacy_rows}) == body["source_signature"]
 

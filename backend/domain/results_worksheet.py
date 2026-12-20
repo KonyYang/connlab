@@ -6,7 +6,9 @@ from unicodedata import normalize
 
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import is_mis_mating
-from backend.domain.worksheet_exposure import check_exposure, check_sample_exposure, partial_cycles
+from backend.domain.worksheet_exposure import (
+    check_exposure, check_sample_exposure, conflicting_sample_exposure, partial_cycles,
+)
 from backend.domain.worksheet_sample_notes import sample_execution_text
 
 
@@ -16,6 +18,7 @@ DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)
 # A note such as "TBD" about a secondary detail alone does not prove a skipped test.
 _TO_BE = r'to[\s_‐–—-]+be[\s_‐–—-]+'
 _NOT_PERFORMED = r'not (?:yet )?(?:performed|conducted|measured)'
+_NO_TEST = r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run)'
 _NOT_FINISHED = r'incomplete|on[ -]?going|in progress|not (?:yet )?(?:completed?|tested|started)'
 PLACEHOLDER = re.compile(
     rf'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|{_TO_BE}'
@@ -55,7 +58,7 @@ _NOT_OBSERVED = re.compile(
     rf'\b(?:{_NOT_PERFORMED}|{_NOT_FINISHED}|no observations?|'
     r'not (?:yet )?(?:checked|inspected|examined|executed|carried out|run)|'
     r'(?:tests?|testing|inspection) (?:was )?not (?:yet )?done|did not (?:perform|conduct|execute) (?:the )?test|'
-    r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run))\b'
+    rf'{_NO_TEST})\b'
     rf'|^(?:未执行|待测|{_TO_BE}tested)[。.!]?$'
     r'|未测|未完成|未覆盖全部|条件不满足|未按要求'
     r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?\s*(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
@@ -329,6 +332,35 @@ def _interrupted_or_repeated(text):
 def _incomplete(text):
     return (_partial_count(text) or _INCOMPLETE_TEST.search(text)
             or _NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', text)))
+
+
+_RUN_INCOMPLETE = re.compile(
+    rf'\b(?:{_NO_TEST}|only some {_SAMPLE_UNIT} (?:were )?(?:tested|inspected)|'
+    rf'{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected|carried out)|'
+    rf'{_RUN} (?:was |is )?(?:{_NOT_FINISHED}|not done)|partial(?:ly)? (?:testing|tested|samples? tested))\b'
+    r'|未测|未覆盖全部|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
+    r'|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)'
+    rf'|^(?:未完成|待测|{_TO_BE}tested)[。.!]?$')
+_ANALYSIS_PENDING = re.compile(
+    r'\b(?:data |result )?analysis (?:is |was |has )?(?:not (?:yet )?(?:been )?(?:completed?|finished|carried out)|'
+    r'incomplete|in progress)\b')
+
+
+def incomplete_execution(step, sample_note):
+    """Only Matrix statements of non-execution, never a verdict or missing evidence."""
+    note = sample_execution_text(sample_note)
+    if note and conflicting_sample_exposure(_current_text(step.get('condition') or ''), _current_text(note)):
+        return 'Actual cycles or dwell time differ from the Matrix. Check the sample note.'
+    for label, raw in (('Sample note', note), ('Condition', step.get('condition')),
+                       ('Step Description', step['description']), ('Method', step.get('method'))):
+        text = _ANALYSIS_PENDING.sub(' ', _DENIED_RUN_CHANGE.sub(' ', _current_text(raw or '')))
+        # A retest can be complete. Missing measurements or analysis in progress
+        # also say nothing about execution, unlike an explicit interruption.
+        interrupted = any(not match[0].startswith(('re', '复测', '重测')) for match in _REVIEW_RUN.finditer(text))
+        if (_partial_count(text) or partial_cycles(text) or _INCOMPLETE_RUN.search(text)
+                or _RUN_INCOMPLETE.search(text) or interrupted):
+            return f'{label} indicates incomplete execution. Check the Matrix.'
+    return None
 
 
 def _execution_issue(*, condition, description, method, sample_note, qualitative=False):
