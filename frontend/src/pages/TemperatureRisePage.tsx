@@ -103,7 +103,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         <div className="temperature-analysis-header">
           <h3>Temperature Rise (T-riseChart)</h3>
           <div className="temperature-actions"><label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
-            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />Generate T-riseChart</button></div>
+            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />Create Chart</button></div>
         </div>
         {extraStableCurrent && !s.manualZeroIntercept &&
           <p className="temperature-hint">Extra stable current detected; Zero Intercept defaults off.</p>}
@@ -124,8 +124,8 @@ function TemperatureRiseWorkspace(): ReactElement {
           </div>
           <button type="button" disabled={busy || !s.average || !s.zeroIntercept} onClick={() => void tool.derating()}><UiIcon name="chart-fall" />Derating</button>
         </div>
-        {!s.zeroIntercept ? <p className="temperature-hint">Enable Zero Intercept and regenerate T-riseChart to use Derating.</p>
-          : !s.average && <p className="temperature-hint">Generate T-riseChart first.</p>}
+        {!s.zeroIntercept ? <p className="temperature-hint">Enable Zero Intercept, then select Create Chart to use Derating.</p>
+          : !s.average && <p className="temperature-hint">Select Create Chart first.</p>}
         {s.derating ? <DeratingChart result={s.derating} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The Basic and 80% Derating curves will appear here.</p>}
       </section>
     </div>
