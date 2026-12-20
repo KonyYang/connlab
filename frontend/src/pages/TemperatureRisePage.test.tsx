@@ -319,7 +319,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
   });
 
-  it('places both source column selectors before LTR and keeps the other data parameters in the header', async () => {
+  it('places source columns and sample settings before LTR and keeps current decimals in the header', async () => {
     const data = structuredClone(imported);
     vi.mocked(api.importTemperatureWorkbook).mockResolvedValue({ ...data, selection: { ...data.selection, sample_count: 1 } });
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
@@ -328,10 +328,9 @@ describe('temperature preparation and calculation workflow', () => {
     const parameters = header.getByRole('group', { name: 'Data parameters' });
     const load = header.getByRole('button', { name: 'Load Data' });
     expect(load.compareDocumentPosition(parameters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const name of ['Samples', 'Current Decimals']) {
-      expect(within(parameters).getByLabelText(name)).toBeTruthy();
-      expect(within(screen.getByRole('main')).queryByLabelText(name)).toBeNull();
-    }
+    expect(within(parameters).getByLabelText('Current Decimals')).toBeTruthy();
+    expect(within(screen.getByRole('main')).queryByLabelText('Current Decimals')).toBeNull();
+    expect(header.queryByLabelText('Samples')).toBeNull();
     expect(header.queryByLabelText('Ambient Col.')).toBeNull();
     expect(header.queryByLabelText('Current Col.')).toBeNull();
     const dataPreview = within(screen.getByRole('region', { name: 'Data Preview', exact: true }));
@@ -341,11 +340,13 @@ describe('temperature preparation and calculation workflow', () => {
     expect(ambient.title).toBe('Ambient');
     expect(current.title).toBe('Current');
     expect(ambient.closest('label')?.nextElementSibling).toBe(current.closest('label'));
-    expect(current.closest('label')?.nextElementSibling).toBe(report.getByLabelText('LTR').closest('label'));
-    const thermocouples = within(parameters).getByText('2 TC/Sample');
-    const decimals = within(parameters).getByLabelText('Current Decimals').closest('label')!;
-    expect(thermocouples.nextElementSibling).toBe(decimals);
-    fireEvent.change(within(parameters).getByLabelText('Samples'), { target: { value: '2' } });
+    const samples = report.getByRole('spinbutton', { name: 'Samples' });
+    const ltr = report.getByLabelText('LTR');
+    const sampleSettings = samples.closest('label')?.parentElement;
+    expect(current.closest('label')?.nextElementSibling).toBe(sampleSettings?.parentElement);
+    expect(sampleSettings?.nextElementSibling).toBe(ltr.closest('label'));
+    expect(within(sampleSettings!).getByText('2 TC/Sample')).toBeTruthy();
+    fireEvent.change(samples, { target: { value: '2' } });
     fireEvent.change(within(parameters).getByLabelText('Current Decimals'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });

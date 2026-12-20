@@ -42,10 +42,6 @@ function TemperatureRiseWorkspace(): ReactElement {
   const backButton = <PageBack to="Tools" label="Back To Tools" disabled={workspace.exiting}
     onBack={() => workspace.requestExit(tool.cancelPending)} />;
   const dataParameters = s.table && s.selection && <div className="temperature-import-fields" role="group" aria-label="Data parameters">
-    {s.selection.sample_count != null ? <label className="temperature-sample-count">Samples<input type="number" min="1" max="254" value={s.selection.sample_count} disabled={busy}
-      onChange={event => tool.changeData({ sample_count: Number(event.target.value) })} /></label>
-      : <label className="temperature-sample-count">Thermocouples/Sample<input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy} onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} /></label>}
-    {s.selection.sample_count != null && <span className="temperature-derived-count">{incompleteSampleGroups(s.selection, s.channel_layout) ? 'TC/Sample: pending' : `${s.selection.thermocouples_per_sample} TC/Sample`}</span>}
     <label className="temperature-sample-count">Current Decimals<input type="number" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
       onChange={event => {
         const decimals = Number(event.target.value);
@@ -110,7 +106,19 @@ function TemperatureRiseWorkspace(): ReactElement {
                   <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
               </select>
             </label>
-          </>} />} />
+          </>} sampleFields={<div className="temperature-sample-settings">
+            {s.selection.sample_count != null ? <>
+              <label>Samples
+                <input type="number" min="1" max="254" value={s.selection.sample_count} disabled={busy}
+                  onChange={event => tool.changeData({ sample_count: Number(event.target.value) })} />
+              </label>
+              <span className="temperature-derived-count">{incompleteSampleGroups(s.selection, s.channel_layout)
+                ? 'TC/Sample: pending' : `${s.selection.thermocouples_per_sample} TC/Sample`}</span>
+            </> : <label>Thermocouples/Sample
+              <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
+                onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
+            </label>}
+          </div>} />} />
       </>}
     </section>}
     <div className="temperature-analysis-grid">

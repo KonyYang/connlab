@@ -50,7 +50,6 @@
 .temperature-import-fields select, .temperature-import-fields input, .temperature-page .temperature-import-fields select, .temperature-page .temperature-import-fields input { box-sizing: border-box; width: 64px; min-width: 0; padding: 4px 5px; min-height: 30px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: inherit; font-weight: 400; }
 .temperature-import-fields select, .temperature-page .temperature-import-fields select { width: 128px; }
 .temperature-import-fields .temperature-sample-count input { width: 40px; }
-.temperature-import-fields .temperature-derived-count { flex-shrink: 0; font-size: 11px; }
 .temperature-import-fields input:focus-visible, .temperature-import-fields select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .temperature-region-correction { display: grid; gap: 12px; min-width: 0; }
 .temperature-region-correction > p { margin: 0; font-size: 13px; }
@@ -81,6 +80,11 @@
 .temperature-data-toolbar .temperature-test-info-fields { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .temperature-page .temperature-data-toolbar .temperature-test-info-fields label { display: flex; flex: 0 1 auto; justify-content: flex-end; max-width: 100%; }
 .temperature-page .temperature-data-toolbar .temperature-test-info-fields input { width: 100px; flex: 0 1 100px; }
+.temperature-samples-and-ltr,
+.temperature-sample-settings { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 6px 12px; }
+.temperature-sample-settings { gap: 6px; }
+.temperature-page .temperature-data-toolbar .temperature-sample-settings input { width: 48px; flex: 0 1 48px; }
+.temperature-sample-settings .temperature-derived-count { font-size: 11px; }
 .temperature-page .temperature-source-column-field select { width: 116px; flex: 0 1 116px; min-height: 28px; padding: 4px 6px; line-height: 1.2; }
 @container (min-width: 1000px) { .temperature-data-toolbar > .temperature-test-info:has(.temperature-source-column-field) { flex-basis: 940px; } }
 @container (max-width: 600px) { .temperature-data-toolbar { flex-wrap: wrap; } .temperature-preview-controls { flex-basis: 100%; } }
