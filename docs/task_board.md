@@ -1889,11 +1889,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "d63aadff345fdb92df4a447cec9c20c668fcbaae",
+      "integrated_head": "fed98a95d113b927b2b72474a2390f5fe6a2d9fb",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1919,7 +1919,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:51:21.862702Z",
+        "updated_at": "2026-12-20T11:53:21.376025Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1929,7 +1929,49 @@
           "summary": "Acceptance feedback: remove the standalone legend below the Derating chart",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "2cb1add03874dcf0d139cba7120011f02d19abcc",
+          "summary": "Removed the standalone visible legend below the Derating chart.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "60 TemperatureRisePage Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 807x821, both curves and markers, accessible series labels and current summary retained"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the one-line removal and verified the plots and result summary."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2cb1add03874dcf0d139cba7120011f02d19abcc",
+            "primary_before": "13f43941fe709884ae92cf4c12c77472c8d7ff65",
+            "integrated_head": "fed98a95d113b927b2b72474a2390f5fe6a2d9fb",
+            "recovered": false
+          }
+        }
       }
     }
   }
