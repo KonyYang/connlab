@@ -1798,7 +1798,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "849a1550b7e59e32c44f9cfc39d03e16fd225671",
+      "integrated_head": "864cf36eefe951cf37cb923abc1ea3c0162bbc7d",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1824,26 +1824,26 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:28:33.041723Z",
+        "updated_at": "2026-12-20T12:40:10.181963Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: match rendered typography of both temperature charts to the page at narrow and wide widths",
+          "summary": "Acceptance feedback: make Zero Intercept and T-rise the leftmost controls",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "4bd0a7824a859b41ee2e2f21790ba232099e783f",
-          "summary": "Match rendered T-rise and Derating labels to the page typography.",
+          "subject": "410d23158978620f882f17835bd61c37244e97ce",
+          "summary": "Move the Zero Intercept and T-rise group before the target-rise controls.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/temperature/TemperatureCharts.tsx",
-            "frontend/src/features/temperature/temperature.css"
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.tsx"
           ],
           "validation": [
             {
@@ -1856,7 +1856,7 @@
             },
             {
               "status": "passed",
-              "name": "Edge 971x821 and 807x821 with 302 isolated test rows and both charts generated"
+              "name": "Edge at 971x821 and 807x821 with both curves generated, layout and tab order"
             },
             {
               "status": "passed",
@@ -1866,15 +1866,15 @@
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-reviewed typography, fit notes and chart label margins."
+              "review": "Self-reviewed DOM and visual order and checked the finished layout photo."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "4bd0a7824a859b41ee2e2f21790ba232099e783f",
-            "primary_before": "4850abb27e975096e376bb8477a3e72cb914d844",
-            "integrated_head": "849a1550b7e59e32c44f9cfc39d03e16fd225671",
+            "subject": "410d23158978620f882f17835bd61c37244e97ce",
+            "primary_before": "77320dddb4d7cad9ebd25ba3a0b7be0787e6bf35",
+            "integrated_head": "864cf36eefe951cf37cb923abc1ea3c0162bbc7d",
             "recovered": false
           }
         }
