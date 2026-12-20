@@ -1786,11 +1786,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "b0aca3d183943831e1138ca8a44f0ed5f3eadb81",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1810,9 +1810,54 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:32:19.509981Z",
+        "updated_at": "2026-12-20T01:37:19.261079Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "9bdc1a82f21e72c6a0907de21b809a552f3544d3",
+          "summary": "Added leading action icons while preserving existing button labels, handlers, and disabled logic.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/temperature/ColumnActions.tsx",
+            "frontend/src/features/temperature/DataPreview.tsx",
+            "frontend/src/features/temperature/DataRegionCorrection.tsx",
+            "frontend/src/features/temperature/RowActions.tsx",
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/features/temperature/temperatureWorkspace.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Temperature frontend Vitest (113 tests)"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 923x821 on isolated 403-row workbook fixture, verified icons, button bounds, confirmation state, and row exclusion/Undo"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-review of committed scoped diff."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "9bdc1a82f21e72c6a0907de21b809a552f3544d3",
+            "primary_before": "1145b54f81c462b1773032335af81595a92b5799",
+            "integrated_head": "b0aca3d183943831e1138ca8a44f0ed5f3eadb81",
+            "recovered": false
+          }
+        }
       }
     }
   }
