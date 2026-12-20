@@ -1794,11 +1794,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "212e527c49a136f438b75ac28e9b4a54fda787a2",
+      "integrated_head": "10f509f8e85cf0d9cff28aa52aa622f829352016",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1823,7 +1823,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:00:26.963247Z",
+        "updated_at": "2026-12-20T11:03:22.138339Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1833,7 +1833,50 @@
           "summary": "Acceptance feedback: remove the visible title from the left T-rise chart card",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "972876b591c54f59f27add64f54957020655906f",
+          "summary": "Removed the visible heading from the left Temperature Rise chart card.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 971x821 on a 302-row fixture, both charts and current calculation"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed heading removal, retained chart labeling and control alignment, and existing right chart behavior."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "972876b591c54f59f27add64f54957020655906f",
+            "primary_before": "d34a6c972cb97c59dfc5106f4c0e28e0aaf66bc8",
+            "integrated_head": "10f509f8e85cf0d9cff28aa52aa622f829352016",
+            "recovered": false
+          }
+        }
       }
     }
   }
