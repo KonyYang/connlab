@@ -165,7 +165,7 @@
 .temperature-chart { border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
 .temperature-chart svg { display: block; width: 100%; height: auto; }
 .temperature-chart text { font: inherit; }
-.temperature-fit-notes { display: grid; gap: .25em; line-height: 1.15; overflow-wrap: anywhere; }
+.temperature-fit-notes { display: grid; gap: .25em; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .temperature-fit-notes p { margin: 0; }
 .temperature-chart text:not([fill]) { fill: var(--color-ink); }
 .temperature-chart .chart-title { font-weight: 600; font-size: 14px; }
