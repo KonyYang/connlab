@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 export type UiIconName =
   | "undo" | "eye" | "eye-off" | "column-width" | "insert"
   | "image" | "calendar" | "grip" | "more" | "layout" | "close" | "plus"
-  | "arrow-up" | "arrow-down" | "arrow-right" | "chart-rise" | "chart-fall"
+  | "arrow-up" | "arrow-down" | "arrow-right" | "chart-rise" | "chart-fall" | "chart-stages"
   | "archive"
   | "arrow-left"
   | "bell"
@@ -72,6 +72,16 @@ const PATHS: Record<UiIconName, ReactElement> = {
   "arrow-right": <path d="M4 12h16m-7-7 7 7-7 7" />,
   "chart-rise": <path d="M3 3v18h18M6 18C12 17.8 16 12.8 18.5 4M6 18C13 18 18 16 21 10" />,
   "chart-fall": <path d="M3 3v18h18M6 5C15 6 19 11 21 19M6 11C15 12 19 15 21 19" />,
+  "chart-stages": (
+    <>
+      <path d="M3 3v18h18M6 17h7v-5h7V7" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="6" cy="17" r="1.7" />
+        <circle cx="13" cy="12" r="1.7" />
+        <circle cx="20" cy="7" r="1.7" />
+      </g>
+    </>
+  ),
   save: <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v6h9V3M7 21v-8h10v8" />,
   "file-export": <path d="M12 21H5V3h9l5 5v3m-5-8v6h5m-7 7h10m-4-4 4 4-4 4" />,
   "arrow-left": <path d="M20 12H4m7-7-7 7 7 7" />,
