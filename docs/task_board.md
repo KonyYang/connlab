@@ -1727,13 +1727,13 @@
   "tasks": {
     "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-b3a-unified-plan",
       "branch": "codex/report-b3a-unified-plan",
       "resources": [
         "report-b3a-isolated"
       ],
-      "integrated_head": "5f17d3af98a71d18f5e65b4aee61cc0df563c997",
+      "integrated_head": "425effe54b3040bf209c0b7e0ed6adcd6f5059d0",
       "task": {
         "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
         "summary": "3D-R4-B3-A 全报告统一保存范围、输入版本和隔离构造验证",
@@ -1752,7 +1752,7 @@
         ],
         "activation_head": "0c8b4c1b4fea892e9fa69b397546916ddac33373",
         "started_at": "2026-12-19T15:04:47.276702Z",
-        "updated_at": "2026-12-20T00:43:05.632625Z",
+        "updated_at": "2026-12-20T01:04:46.251940Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1762,7 +1762,67 @@
           "summary": "User B3-A final figure dependency correction: allow independent references to verified unchanged original figures when an unrelated later upload is missing; preserve identity checks and validate isolated DOCX.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
+          "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
+          "summary": "B3-A 定点修订图号依赖。缺失尾图时允许核实过且不受影响的原图引用，保持缺图、替换、换序及身份冲突保护，补回尾图后按实际构造结果核对列表。仅限隔离计划与回归测试，未接入生产保存和预览。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/save_chapters.py",
+            "backend/application/report_authoring/save_parts.py",
+            "tests/integration/test_report_save_dependencies.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "开发者复现图 1、1&2、表格、补图、列表及替换问题，修复后定向 11 项通过。独立复审核对最终提交。"
+            },
+            {
+              "status": "passed",
+              "summary": "独立 QA 在 4f5c3d18 上执行 7 个相关测试文件，122 项通过、0 失败、0 跳过，1 条 Starlette 弃用警告，109.14 秒。"
+            },
+            {
+              "status": "passed",
+              "summary": "003 七图隔离样本 15 组相同编辑输入前后对照及 1 组列表补回，共 31 份 DOCX。核对旧计划拒用、原七图、签认历史和结论保护。证据存放于 ConnLab-3DR4-B3-A/figure-revise。未执行真实项目写入或 Office 渲染。"
+            },
+            {
+              "status": "passed",
+              "summary": "集成核对 fa7ca271..4f5c3d18 三处变更、git diff --check、源码哈希、31 份 DOCX 文件哈希、样品文字、原七图逐张哈希及顺序。主线自基点仅看板变更。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立评估原图身份、稳定位置、缺图及依赖边界。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "完成 B3-A 依赖修正、回归及隔离 DOCX 对照。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立复审发现尾图补回后的列表误拦，修复后复核最终提交无阻断。首次新增且尚无原图身份的签认行仍可能暂缓。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 在最终提交核对计划、构造、表格、图号及组别照片回归，122 项通过。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立核对主线、任务提交、登记范围、工作区、QA、源码与 003 隔离 DOCX 证据，使用主仓工作流本地集成。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
+            "primary_before": "3436eaa43f21fe261edf9105caf8bcb71f4c915a",
+            "integrated_head": "425effe54b3040bf209c0b7e0ed6adcd6f5059d0",
+            "recovered": false
+          }
+        }
       }
     }
   }
