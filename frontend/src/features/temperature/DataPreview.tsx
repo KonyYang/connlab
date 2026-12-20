@@ -115,7 +115,6 @@ export function DataPreview({ table, selection, layout, issues, disabled, onChan
   }
   function runAction(action: () => void) { action(); menu?.trigger.focus(); closeMenu(); }
   return <section ref={editor} className="temperature-data-editor" aria-label="Data Preview">
-    <h3>Data Preview</h3>
     <div className="temperature-data-toolbar">
       <div className="temperature-data-actions">{selectedCount > 0 && <span>{selectedCount} Selected</span>}
         <button type="button" disabled={disabled || !grid.canRestore} onClick={grid.restore}><UiIcon name="refresh" />Restore</button>

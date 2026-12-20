@@ -656,7 +656,7 @@ describe('unified scanner data editing', () => {
     expect(document.activeElement).toBe(within(menu).getByRole('button', { name: 'Move Before', exact: true }));
     await user.tab();
     expect(document.activeElement).toBe(exclude);
-    await user.click(screen.getByRole('heading', { name: 'Data Preview' }));
+    await user.click(screen.getByRole('region', { name: 'Data Preview', exact: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
     openColumn('C');
     await user.keyboard('{Escape}');
