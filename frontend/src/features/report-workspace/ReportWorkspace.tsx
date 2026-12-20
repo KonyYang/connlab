@@ -528,7 +528,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           acceptAuthoringState(refreshed);
           return true;
         }}
-        beginSave={receiptOnly=>(blocked && !receiptOnly) || navigationBusy || modal || worksheetPending ? null : acquireOperation()}
+        beginSave={receiptOnly=>(blocked && !receiptOnly) || navigationBusy || modal ? null : acquireOperation()}
         reloadReport={session.reload} protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}

@@ -506,6 +506,29 @@ it.each(['no folder','no chapter'])('opens the selected step when there is %s',a
   expect(liveReportAction).not.toHaveBeenCalled();
 });
 
+it('publishes independent table edits after a worksheet draft failure and keeps the unsent row',async()=>{
+  vi.mocked(worksheet.saveWorksheetDraft).mockRejectedValueOnce(new Error('Offline'));
+  vi.mocked(saveReport).mockImplementationOnce(savedReport({...report,revision:8},{
+    status:'partial',excluded:[{kind:'worksheet',group_id:'b',row_id:'v',step_token:'3(a)',reason:'Unsent'}],
+  }));
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Add note'}));
+  edit('Note','Independent note');
+  edit('Report section','six');
+  const field=await result();
+  act(()=>field.focus());
+  fireEvent.change(field,{target:{value:'Cracked'}});
+  fireEvent.blur(field);
+  await screen.findByText(/Save failed/);
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[0]?.[1]).toMatchObject({
+    chapters:[{kind:'tables',request:{chapters:[{chapter_id:'description'}]}}],
+    worksheet:[{result:'Cracked'}],
+  }));
+  await screen.findByText(/1 not applied/);
+  expect(await result()).toHaveProperty('value','Cracked');
+});
+
 it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confirmation in Chapter 6',async()=>{
   let rejectSave!:(reason:Error)=>void;
   vi.mocked(worksheet.saveWorksheetDraft).mockImplementationOnce(()=>new Promise((_,reject)=>{rejectSave=reject;}));
