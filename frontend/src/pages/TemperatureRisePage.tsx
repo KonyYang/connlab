@@ -1,5 +1,6 @@
 import { useMemo, useRef, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
+import { UiIcon } from '../components/common/UiIcon';
 import { PageBack } from '../components/layout/PageBack';
 import { useTopBarActionsRoot } from '../components/layout/TopBarActionsContext';
 import { incompleteSampleGroups } from '../features/temperature/sourceColumns';
@@ -59,7 +60,7 @@ function TemperatureRiseWorkspace(): ReactElement {
     {backButton}
     <div className="temperature-header-inputs">
       <div className="temperature-import-actions">
-        <button type="button" className="temperature-load-initial-data" disabled={workspace.exiting} onClick={() => fileInput.current?.click()}>Load Initial Data</button>
+        <button type="button" className="temperature-load-initial-data" disabled={workspace.exiting} onClick={() => fileInput.current?.click()}><UiIcon name="tray-import" />Load Initial Data</button>
         {s.file && s.table && <select className="temperature-sheet-select" aria-label="Sheet Name" title={s.file.name}
           value={s.table.sheet_name} disabled={busy} onChange={event => tool.load(s.file, event.target.value)}>
           {s.table.sheet_names.map(name => <option key={name}>{name}</option>)}
@@ -68,11 +69,11 @@ function TemperatureRiseWorkspace(): ReactElement {
       {dataParameters}
     </div>
     <div className="temperature-primary-actions" role="group" aria-label="Data actions">
-      {s.table && s.selection && <button type="button" className="primary-action" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}>Confirm Data</button>}
-      <button type="button" className="primary-action" disabled={busy || !s.analysis || Boolean(reportHumidityIssue(tool.reportInfo.values.relative_humidity))} onClick={() => void tool.download()}>Download Excel</button>
+      {s.table && s.selection && <button type="button" className="primary-action" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>}
+      <button type="button" className="primary-action" disabled={busy || !s.analysis || Boolean(reportHumidityIssue(tool.reportInfo.values.relative_humidity))} onClick={() => void tool.download()}><UiIcon name="download" />Download Excel</button>
       <button type="button" disabled={busy || !s.file || !s.confirmed || !s.analysis || Boolean(reportHumidityIssue(tool.reportInfo.values.relative_humidity))}
         title="Download a reviewed results package. In Report preparation, retain it as a Tools results package, then choose the project’s Matrix Group / Step. This does not publish a report."
-        onClick={() => void tool.exportForReport()}>Export for Report</button>
+        onClick={() => void tool.exportForReport()}><UiIcon name="file-export" />Export for Report</button>
     </div>
   </div>;
   return <section className="temperature-page" aria-label="Temperature Rise & Derating">
@@ -85,7 +86,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         event.target.value = '';
       }} />
     {s.file && <section className="temperature-panel temperature-initial">
-      {!s.table && <button type="button" disabled={busy} onClick={() => tool.load(s.file)}>Retry Import</button>}
+      {!s.table && <button type="button" disabled={busy} onClick={() => tool.load(s.file)}><UiIcon name="refresh" />Retry Import</button>}
       {s.table && !s.selection && <TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} />}
       {roleIssue && <p role="alert" className="temperature-error">{roleIssue}</p>}
       {s.table && s.region_issue && <DataRegionCorrection key={s.previewId} workspaceKey={s.previewId} table={s.table} message={s.region_issue}
@@ -102,7 +103,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         <div className="temperature-analysis-header">
           <h3>Temperature Rise (T-riseChart)</h3>
           <div className="temperature-actions"><label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
-            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}>Generate T-riseChart</button></div>
+            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />Generate T-riseChart</button></div>
         </div>
         {extraStableCurrent && !s.manualZeroIntercept &&
           <p className="temperature-hint">Extra stable current detected; Zero Intercept defaults off.</p>}
@@ -110,7 +111,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.analysis?.warnings?.map(warning => <p key={warning} role="status" className="temperature-review-summary" tabIndex={0} title={warning}>{warning}</p>)}
         {s.analysis ? <RiseChart analysis={s.analysis} table={s.table} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The temperature-rise chart will appear here.</p>}
         <div className="temperature-actions"><label>Target Rise (°C)<input type="number" min="0" step="any" value={s.targetRise} disabled={busy} onChange={event => tool.editParameter('targetRise', event.target.value)} /></label>
-          <button type="button" disabled={busy || !s.maximum} onClick={() => void tool.current()}>Calculate Current</button>
+          <button type="button" disabled={busy || !s.maximum} onClick={() => void tool.current()}><UiIcon name="gauge" />Calculate Current</button>
           {s.current !== null && <output aria-label="Calculated Current" className="temperature-result temperature-current-result" style={{ color: MAX_COLOR }}>{formatCurrent(s.current, currentDecimals)} A</output>}</div>
       </section>
       <section className="temperature-panel">
@@ -121,7 +122,7 @@ function TemperatureRiseWorkspace(): ReactElement {
             <label>Step (°C)<input type="number" min="0" step="any" value={s.step} disabled={busy} onChange={event => tool.editParameter('step', event.target.value)} /></label>
             <label>Ambient Point (°C)<input type="number" min="0" step="any" value={s.ambientPoint} disabled={busy} onChange={event => tool.editParameter('ambientPoint', event.target.value)} /></label>
           </div>
-          <button type="button" disabled={busy || !s.average || !s.zeroIntercept} onClick={() => void tool.derating()}>Derating</button>
+          <button type="button" disabled={busy || !s.average || !s.zeroIntercept} onClick={() => void tool.derating()}><UiIcon name="chart-fall" />Derating</button>
         </div>
         {!s.zeroIntercept ? <p className="temperature-hint">Enable Zero Intercept and regenerate T-riseChart to use Derating.</p>
           : !s.average && <p className="temperature-hint">Generate T-riseChart first.</p>}
