@@ -1759,36 +1759,44 @@
         "route": "full_chain",
         "scope": "将 B3-A 计划接入完整报告编辑、预览、内部 Word 发布与中断恢复。隔离测试和契约文档，仅本地交付。",
         "scope_paths": [
-          "backend/application/report_authoring",
-          "backend/api/routes_report_preview.py",
-          "backend/api/routes_live_report.py",
-          "backend/api/routes_report_chapters.py",
-          "backend/api/report_authoring_schemas.py",
-          "backend/infrastructure/files/report_authoring_assets.py",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/storage/repositories/report_authoring.py",
-          "frontend/src/features/report-workspace",
-          "frontend/src/api/reportPreview.ts",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/api/reportChapters.ts",
-          "frontend/src/api/reportSave.ts",
-          "tests/unit/report_authoring",
-          "tests/integration/test_incremental_report_save.py",
-          "tests/integration/test_report_save_plan.py",
-          "tests/integration/test_report_save_dependencies.py",
-          "tests/integration/test_report_composition.py",
-          "tests/integration/test_report_preview_api.py",
-          "tests/integration/test_report_incremental_recovery.py",
-          "tests/integration/test_report_first_entry.py",
-          "tests/integration/test_report_incremental_save.py",
-          "docs/operational/report_b3b.md"
+          "backend/api/routes_worksheet_drafts.py",
+          "backend/application/report_authoring/step_execution.py",
+          "backend/domain/results_worksheet.py",
+          "backend/domain/step_execution.py",
+          "backend/infrastructure/project_library/comparison.py",
+          "backend/infrastructure/project_library/ownership.py",
+          "backend/infrastructure/project_library/portability.py",
+          "backend/infrastructure/storage/models_report_authoring.py",
+          "backend/infrastructure/storage/repositories/results_worksheet.py",
+          "docs/operational/report_b3b.md",
+          "frontend/src/api/tested.ts",
+          "frontend/src/features/project-workbench/MatrixStep.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+          "frontend/src/features/project-workbench/matrixProgress.test.ts",
+          "frontend/src/features/project-workbench/matrixProgress.ts",
+          "frontend/src/features/project-workbench/overviewReads.ts",
+          "frontend/src/features/project-workbench/workbenchMatrix.css",
+          "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+          "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+          "frontend/src/features/report-workspace/TestedProgress.test.tsx",
+          "frontend/src/features/report-workspace/TestedProgress.tsx",
+          "frontend/src/features/report-workspace/WorksheetCells.tsx",
+          "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+          "frontend/src/features/report-workspace/resultsWorksheet.css",
+          "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+          "frontend/src/features/report-workspace/worksheetProgress.test.ts",
+          "tests/integration/test_project_library_portability.py",
+          "tests/integration/test_project_library_step_execution.py",
+          "tests/integration/test_worksheet_tested.py"
         ],
         "risk_reasons": [
           "内部 Word 写入、签认回执、跨章节变更、并发保护及中断恢复"
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T13:30:03.838381Z",
+        "updated_at": "2026-12-20T13:46:52.422686Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1799,6 +1807,82 @@
           "requires_user": false
         },
         "report": null
+      }
+    },
+    "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
+      "slot": "micro",
+      "state": "ready_for_close",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
+      "branch": "codex/temperature-preview-five-rows",
+      "resources": [],
+      "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
+      "task": {
+        "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+        "summary": "Compact scanner data preview to five rows",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Limit the visible Scanner Data Preview to five data rows plus its header. Preserve native scrolling and access to all source rows, and verify chart visibility at 807x821.",
+        "scope_paths": [
+          "frontend/src/features/temperature/TemperatureCharts.tsx",
+          "frontend/src/features/temperature/temperature.css",
+          "frontend/src/features/temperature/useSourceRowWindow.ts"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
+        "started_at": "2026-12-20T13:34:01.160543Z",
+        "updated_at": "2026-12-20T13:51:13.180209Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "stage": "revision",
+          "status": "running",
+          "summary": "Acceptance feedback: restore some plot height on larger windows while preserving the compact narrow layout",
+          "requires_user": false
+        },
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "1eb48580204cc0282a9e5769fd409218e5dcb044",
+          "summary": "Recover up to 56 pixels of plotting height on desktop-sized windows with vertical space.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 1600x836, 1600x810, 1600x768, 1440x900, 971x821, 807x821 and 693x821 with chart bounds and typography checked"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed height adaptation across desktop and compact windows and checked the screenshots."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1eb48580204cc0282a9e5769fd409218e5dcb044",
+            "primary_before": "d2205791f270377378fc204ebadc2ace8b3f76c3",
+            "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
+            "recovered": false
+          }
+        }
       }
     }
   }
