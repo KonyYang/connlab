@@ -1885,11 +1885,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "5716c7b6264db0b038a572d1f08db7803f6249fe",
+      "integrated_head": "840c57d21a7bd00708a2088b4c3cc95106c2aee1",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1915,7 +1915,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T13:14:08.969412Z",
+        "updated_at": "2026-12-20T13:16:32.132367Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1925,7 +1925,49 @@
           "summary": "Acceptance feedback: use regular weight for the Target Rise label",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
+          "summary": "Match the Target Rise label font weight to the adjacent controls.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "67 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 971x821 and 807x821 with the modified label and chart annotations measured"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the label rule and verified regular label weight and preserved formula weight in Edge."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
+            "primary_before": "40454c8c6b3c10513180ee9484faafedbb7e1908",
+            "integrated_head": "840c57d21a7bd00708a2088b4c3cc95106c2aee1",
+            "recovered": false
+          }
+        }
       }
     }
   }
