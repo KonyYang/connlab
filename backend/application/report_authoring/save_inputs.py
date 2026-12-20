@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
 from . import measurement_summary
-from .chapter_projection import chapter_inputs
+from .chapter_projection import _validate, chapter_inputs
 from .isolated_preview import _snapshot
 from .project_information import digest
 from .report_composition import _conclusion_inputs, _file_digest, input_identity
@@ -41,6 +41,34 @@ def _check_recovery(service, state):
         raise Unavailable('recovery_required', 'Resolve the interrupted publication or delivery before saving.')
 
 
+def _photo_sources(service, state, edit):
+    """Bind each complete group to its actual bytes. Never infer a missing upload's position by name."""
+    _validate(state, edit)
+    request, files = edit['request'], edit.get('files', [])
+    groups = (request.get('photo_plan') or {}).get('groups', [])
+    legacy = request.get('photos') or []
+    selections = [legacy] if legacy else [group['photos'] for group in groups]
+    indexes = {p['file_index'] for photos in selections for p in photos if p.get('file_index') is not None}
+    issues, signatures = {}, []
+    if edit.get('missing_photos') or indexes != set(range(len(files))):
+        issues[None] = 'Reselect the original photos. Cannot verify the upload positions.'
+    for i, photos in enumerate(selections):
+        try:
+            # Keep the original chapter validator and retained-source role / byte checks.
+            fragment = request if legacy else dict(request, photo_plan=dict(groups=[groups[i]]))
+            signatures.append(chapter_inputs(service, state, [dict(edit, request=fragment)]))
+            for photo in photos:
+                index = photo.get('file_index')
+                if index is not None and not issues.get(None):
+                    if not files[index].get('content'):
+                        raise Conflict('Reselect the original photo. A filename or checksum is not a photo.')
+                    _file_digest(files[index])
+        except (LookupError, ValueError, OSError) as error:
+            issues[i] = str(error)
+    # Hash even the unavailable inputs so restoring a file always expires the old plan.
+    return dict(edit, photo_issues=issues), (digest(edit), signatures, list(issues.items()))
+
+
 def _chapter_sources(service, state, changes):
     accepted, excluded, signatures = [], [], []
     for index, edit in enumerate(changes):
@@ -50,7 +78,21 @@ def _chapter_sources(service, state, changes):
                 raise Conflict('Reconcile or recover this chapter input before using it.')
             if edit['kind'] == 'revision' and request.get('mode') != 'initial':
                 raise Conflict('Use the separate revision workflow.')
-            if edit.get('missing_photos') or any(not f.get('content') for f in edit.get('files', ())):
+            if (edit['kind'] == 'sample' and edit.get('missing_photos')
+                    and not request.get('photos') and request.get('photo_plan') is None):
+                # After a reload only the buffer and missing filenames may remain.
+                edit = dict(edit, kind='chapter')
+            if edit['kind'] in ('sample', 'group'):
+                selection, signature = _photo_sources(service, state, edit)
+                accepted.append((index, selection))
+                signatures.append(signature)
+                continue
+            if edit['kind'] == 'chapter' and edit.get('missing_photos'):
+                signature = chapter_inputs(service, state, [edit])
+                accepted.append((index, dict(edit, photo_issues={None: 'Reselect the missing sample photos.'})))
+                signatures.append((signature, digest(edit)))
+                continue
+            elif edit.get('missing_photos') or any(not f.get('content') for f in edit.get('files', ())):
                 raise Conflict('Reselect the original photo. A filename or checksum is not a photo.')
             signature = chapter_inputs(service, state, [edit])
             files = [(p['name'], _file_digest(p)) for p in edit.get('files', ())]
