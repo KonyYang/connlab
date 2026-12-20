@@ -7,6 +7,7 @@ import {rowKey, type Entry, type Row} from './worksheetEdits';
 type Comparison=ReturnType<typeof compareGroup>;
 export type ConfirmTarget={
   key:string; token:string; signed:boolean; reason:string; current:Row; proposal?:Row; individual?:boolean; direct?:boolean;
+  bodyWritten?:boolean;
 };
 const normalize=(s:string)=>s.trim().toLowerCase().replace(/[.。]+$/,'').trim();
 
@@ -23,10 +24,13 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     const entry=entries.get(key);
     const current=entry?.value ?? base;
     const draft=entry?.saved;
-    const item={key,token:step.token,current,signed:false};
+    const bodyWritten=!!draft?.body_written && !entry?.status && !entry?.needsRefresh &&
+      word.status==='current' && !match.unmatched && current.basis===base.basis &&
+      current.base_result===base.result && current.base_comment===base.comment;
+    const item={key,token:step.token,current,signed:false,bodyWritten};
     const review=!word.basis || match.unmatched || match.differences.includes(2) ||
       current.basis!==base.basis || current.base_result!==base.result || current.base_comment!==base.comment ||
-      draft?.word_state==='conflict';
+      draft?.word_state==='conflict' || draft?.body_basis_review;
     if (entry?.status || entry?.needsRefresh) return {...item,reason:'Check draft'};
     if (review) return {...item,reason:'Check Word'};
     const professional=measured(key);
@@ -49,9 +53,14 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     if (step.execution_issue) return {...item,reason:'Incomplete testing'};
     if (normalize(current.comment)==='pending') return {...item,reason:'Pending review'};
     const individual=!!draft?.revocation;
-    if (match.differences.includes(3) || (!individual && (base.result || base.comment || draft?.word_state==='outdated'))) {
+    const owned=bodyWritten && current.result===base.result && current.comment===base.comment;
+    if (match.differences.includes(3) || (!individual && !owned && (base.result || base.comment || draft?.word_state==='outdated'))) {
       return {...item,reason:'Check Word'};
     }
+    // Only a genuinely untouched row can borrow both grey hints. A real
+    // single-column entry or an intentional clear must stay as entered.
+    if ((!current.result || !current.comment) && (current.result || current.comment || bodyWritten ||
+        draft?.body_fields?.result || draft?.body_fields?.comment)) return {...item,reason:'Review individually'};
     const result=current.result || step.normal_result;
     const independent=current.observation_mode==='separate' || (current.observation && current.observation_mode!=='result');
     if (independent || !approved(result) || (current.comment && normalize(current.comment)!=='pass') ||

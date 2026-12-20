@@ -1,6 +1,6 @@
 import {groupPhotoForm,sampleForm,type ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportChapter} from '../../api/reportChapters';
-import {previewPhotos,type PreviewChapter} from '../../api/reportPreview';
+import {previewPhotos,type PreviewChapter,type PreviewRequest} from '../../api/reportPreview';
 import {alignPhotoPlan,type PhotoPlan} from '../../api/sampleGallery';
 import {readEquipmentDraftForTemplate,retainedEquipmentPreview} from './ReportEquipmentEditor';
 import {methodSources} from './MethodTable';
@@ -11,6 +11,7 @@ import type {ScopeReader} from './previewInputs';
 type Editor = {
   state:ReportAuthoringState; chapters:ReportChapter[]; drafts:ReportDrafts;
   equipment?:boolean; equipmentRaw:string|null; worksheetReview:()=>string|undefined;
+  worksheetVersions?:()=>PreviewRequest['worksheet_versions'];
 };
 function tableChanges(entries:Draft[]) {
   const changes=entries.map(({chapter,edits,methodCells})=>({
@@ -64,8 +65,8 @@ async function chapterInput(d:Draft, chapter:ReportChapter|undefined, signal:Abo
 
 // Selection and ordering are independent of the active chapter. Both commands
 // use this reader. Only the server resolves safety and dependencies.
-export function editorPreviewScope({state,chapters,drafts,equipment,equipmentRaw,worksheetReview}:Editor):ScopeReader {
-  return ()=>({action:'none',worksheetReview:worksheetReview(),async chapters(signal,read) {
+export function editorPreviewScope({state,chapters,drafts,equipment,equipmentRaw,worksheetReview,worksheetVersions}:Editor):ScopeReader {
+  return ()=>({action:'none',worksheetReview:worksheetReview(),worksheetVersions:worksheetVersions?.(),async chapters(signal,read) {
     if (!drafts.check()) throw new Error(drafts.problem);
     const expected_revision=state.revision;
     const entries=Object.values(drafts.entries);

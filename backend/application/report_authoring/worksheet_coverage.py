@@ -7,7 +7,7 @@ from collections import Counter
 
 from backend.domain.report_authoring import ReportSource
 from .delivery_scope import step_key
-from .worksheet_adoption import Comparison, _active, _digest, _label, _professional, _signature, receipts
+from .worksheet_adoption import Comparison, _active, _digest, _label, _professional, _signature, current_receipts
 
 
 def stamp(service, state, context):
@@ -98,11 +98,12 @@ def _entry(row, draft, receipt):
 def include(service, state, context, coverage, issues):
     if not getattr(service, 'worksheet', None) or not context.get('matrix_id'):
         return
-    records = receipts(state)
+    records, text = current_receipts(state)
     current, measurements = _current(service, state, context, records)
-    if not current and not measurements and not records:
+    if not current and not measurements and not records and not text:
         return
     former = {(r['label'], r['step_token']): r for r in records.values() if r['matrix_id'] != context['matrix_id']}
+    old_text = {(r['label'], r['step_token']) for r in text.values() if r['matrix_id'] != context['matrix_id']}
     for row in coverage['rows']:
         key = step_key(row)
         draft, receipt = current.get(key), records.get(key)
@@ -110,7 +111,13 @@ def include(service, state, context, coverage, issues):
             # A same-number step on a new Matrix can warn about old Word content,
             # but can never inherit its signature or ownership.
             receipt = former.get((_label({'label': row.get('group_label', '')}), row['step_token']))
-        if draft or receipt:
+        body = key in text or (_label({'label': row.get('group_label', '')}), row['step_token']) in old_text
+        if body and not (draft and _active(draft)) and not row['applied_result_ids']:
+            # In particular, never fall back to a Word-only Pass for this row.
+            reason = 'Internal report wording only. Verify the observation or measurement before release.'
+            row.update(status='needs_review', reasons=[reason], usable_result_ids=[], applied_result_ids=[],
+                       body_review=reason)
+        elif draft or receipt:
             _entry(row, draft, receipt)
         if key in measurements:
             _measurement_issue(row, measurements[key])
@@ -122,6 +129,9 @@ def include(service, state, context, coverage, issues):
 
 def checks(coverage):
     for row in coverage['rows']:
+        if row.get("body_review"):
+            yield dict(code='worksheet_review', location=f"{row['group_label']} / {row['step_token']}",
+                       message=row['body_review'])
         for item in row.get('evidence', ()):
             if item.get('component') != 'observation' or item['status'] == 'applied':
                 continue

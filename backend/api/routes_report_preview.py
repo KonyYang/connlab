@@ -59,11 +59,14 @@ class Chapter(BaseModel, extra='forbid'):
         return dict(kind=self.kind, request=request, files=[f.model_dump(exclude_none=True) for f in self.files])
 
 
-class UnsavedRow(BaseModel, extra='forbid'):
+class WorksheetVersion(BaseModel, extra='forbid'):
     group_id: str
     row_id: str
     step_token: str
     version: int = Field(ge=0)
+
+
+class UnsavedRow(WorksheetVersion):
     result: str = Field(max_length=20000)
     comment: str = Field(max_length=20000)
     basis: str
@@ -81,6 +84,7 @@ class EditorSnapshot(BaseModel, extra='forbid'):
     mode: Literal['working', 'write', 'save']
     action: Literal['none', 'create', 'chapter', 'worksheet', 'photos', 'revision']
     chapters: list[Chapter] = Field(default_factory=list, max_length=50)
+    worksheet_versions: list[WorksheetVersion] | None = Field(default=None, max_length=5000)
     worksheet: list[UnsavedRow] = Field(default_factory=list, max_length=5000)
     reason: str = Field(default='', max_length=2000)
     token: str = ''

@@ -14,6 +14,7 @@ export type PreviewRow = WorksheetIdentity & WorksheetText & WorksheetBase & {ve
 export type PreviewRequest = {
   expected_revision:number; output_id:string|null; output_sha256:string|null; matrix_id:string|null;
   mode:PreviewMode; action:PreviewAction; reason:string; chapters:PreviewChapter[]; worksheet:PreviewRow[];
+  worksheet_versions?:(WorksheetIdentity & {version:number})[];
   token:string; plan_id:string; creation_review:string; worksheet_review:string;
 };
 export type PreviewItem = Partial<WorksheetIdentity> & {
@@ -24,6 +25,7 @@ export type PreviewItem = Partial<WorksheetIdentity> & {
 export type ReportPlan = {
   project_id?:string; revision?:number; matrix_id?:string|null; output_id?:string|null; document_sha256?:string;
   plan_id:string; input_id:string; status:string; action:'create'|'update'|'none'; word_changed:boolean;
+  body_review?:PreviewItem[];
   applied:PreviewItem[]; retained:PreviewItem[];
   targets:PreviewItem[]; excluded:PreviewItem[]; warnings:string[]; reason?:string; edits?:string[];
 };

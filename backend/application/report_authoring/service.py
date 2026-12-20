@@ -936,6 +936,9 @@ class ReportAuthoringService:
         for output in state.outputs:
             operation = output['operation']
             evidence = output.get('evidence', {})
+            if text := evidence.get('worksheet_body'):
+                replaced = {(r['group_id'], r['row_id'], r['step_token']) for r in text}
+                active = {k: v for k, v in active.items() if k[:3] not in replaced}
             if operation == 'prepare_base':
                 active.clear()
                 rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]

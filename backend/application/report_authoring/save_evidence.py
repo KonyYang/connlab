@@ -85,7 +85,7 @@ def _merge_chapters(plans):
                 evidence.setdefault(key, []).extend(dict(a) for a in value)
             elif key in {'wording', 'sample_links', 'wording_templates'}:
                 evidence.setdefault(key, {}).update(value)
-            elif key in {'figure_result_changes', 'target_blocks', 'method_sources', 'table_wording', 'worksheet_rows'}:
+            elif key in {'figure_result_changes', 'target_blocks', 'method_sources', 'table_wording', 'worksheet_rows', 'worksheet_body'}:
                 evidence.setdefault(key, []).extend(value)
             elif key != 'chapter_title' or len(plans) == 1:
                 evidence[key] = value
@@ -138,8 +138,10 @@ class Publication:
         if moved := self.evidence.get('paragraph_remap'):
             self.state = replace(self.state, mappings=tuple(relocate_mapping(m, moved) for m in self.state.mappings))
         previous = self.evidence.pop('worksheet_rows', ())
-        if rows := _verified_rows(service, data, previous, records, targets):
-            self.evidence['worksheet_rows'] = rows
+        for row in _verified_rows(service, data, [*previous, *self.evidence.pop('worksheet_body', ())],
+                                  records, targets):
+            kind = 'worksheet_rows' if 'signature' in row else 'worksheet_body'
+            self.evidence.setdefault(kind, []).append(row)
         if matrix:
             self._guard = _guard(service.worksheet(), matrix, inputs.drafts['rows'])
 

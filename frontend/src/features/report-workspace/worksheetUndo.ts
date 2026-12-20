@@ -7,9 +7,16 @@ import type {Entry} from './worksheetEdits';
 export function acceptedBatch(request:WorksheetBatch, result:WorksheetBatchResult, entries:Map<string,Entry>) {
   const group=result.rows[0]?.group_id;
   if (request.action!=='accept' || !request.confirmed_by || !group ||
-      result.rows.some(row=>row.group_id!==group || row.base_result || row.base_comment ||
+      result.rows.some(row=>row.group_id!==group ||
         row.observation_mode!=='result' || row.word_state==='written')) return;
   const before=new Map(result.rows.map(row=>[rowKey(row),entries.get(rowKey(row))?.saved]));
+  for (const row of result.rows) {
+    if (!row.base_result && !row.base_comment) continue;
+    const prior=before.get(rowKey(row));
+    if (!prior?.body_written || prior.revocation || prior.body_basis_review ||
+        prior.result!==row.base_result || prior.comment!==row.base_comment ||
+        row.result!==row.base_result || row.comment!==row.base_comment) return;
+  }
   if (Array.from(before.values()).some(row=>row && row.observation_mode!=='result' && row.observation)) return;
   return {id:request.batch_id,leader:request.confirmed_by,group,rows:result.rows,before};
 }

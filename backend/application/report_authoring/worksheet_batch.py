@@ -4,7 +4,7 @@ from backend.domain.results_worksheet import check_normal_observation
 from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import read_word_source
 from .worksheet_drafts import (
-    WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, preserve_withdrawal, _target,
+    WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, preserve_withdrawal, record_body, same_body_edit, _target,
     _validate, _values, reviewed_scope,
 )
 from .worksheet_undo import remember_accept, undo_accept
@@ -54,12 +54,15 @@ def _normal_values(action, item, previous, row, batch_id):
     if issue := row.get('execution_issue'):
         raise ValueError(issue)
     check_normal_observation(row, values)
-    if values['base_result'].strip() or values['base_comment'].strip():
+    if (values['base_result'].strip() or values['base_comment'].strip()) and not (
+            action == 'confirm' and previous and previous.get('body_written')
+            and not previous.get('body_basis_review')):
         raise ValueError('Original Word content is protected.')
     if action == 'suggest':
         if values['result'] != row['normal_result'] or values['comment'] != 'Pass':
             raise ValueError('Review this step separately. Only the planned normal wording is eligible.')
         if previous and (previous['decision'] or previous.get('revocation') or previous['basis'] != item['basis']
+                         or 'clear' in previous.get('body_fields', {}).values()
                          or previous.get('observation_mode') == 'separate'
                          or any(previous[k] for k in ('result', 'comment', 'observation', 'base_result', 'base_comment'))):
             raise ValueError('This step already has content or a different Word baseline.')
@@ -81,15 +84,20 @@ def _accept(item, previous, row, individual, managed):
     withdrawn = previous and previous.get('revocation')
     if withdrawn and not individual:
         raise Conflict('This result was withdrawn. Confirm it individually.')
-    if any(original) and not (withdrawn and individual and managed.get(step_key(item)) == original):
+    managed_original = any(original) and managed.get(step_key(item)) == original
+    verify_text = (managed_original and previous and not withdrawn and
+                   original == (item['result'], item['comment']) == (previous['result'], previous['comment']))
+    if any(original) and not (verify_text or (withdrawn and individual and managed_original)):
         raise Conflict('Original Word content is protected. Check this result separately.')
     if previous:
         # Older drafts did not record a link. Equal wording is not consent to replace a separate fact.
+        if not individual and 'clear' in previous.get('body_fields', {}).values():
+            raise Conflict('An entry was explicitly cleared. Review this step individually.')
         if previous['observation'] and previous.get('observation_mode') != 'result':
             raise Conflict('Review the independent observation or explicitly save it linked to Result first.')
         if previous['decision'] or previous.get('measurement_id'):
             raise Conflict('Check the existing decision or measurement separately.')
-        if (previous['base_result'], previous['base_comment']) != original:
+        if not verify_text and (previous['base_result'], previous['base_comment']) != original:
             raise Conflict('The original Word values changed. Check this step separately.')
         for key in ('result', 'comment', 'observation'):
             if previous[key] and previous[key] != values[key]:
@@ -134,7 +142,7 @@ def _row_change(item, current, *, action, batch_id, plan, group, row, word, link
     decision = None
     if action == 'save':
         values = _values(item)
-        if previous and _values(previous) == values:
+        if same_body_edit(previous, values):
             return current_decision(previous, row, linked), False
         preserve_withdrawal(values, previous)
     else:
@@ -151,6 +159,8 @@ def _row_change(item, current, *, action, batch_id, plan, group, row, word, link
             values['reviewed_scope'] = reviewed_scope(row)
             decision = dict(outcome='pass', confirmed_by=signer, confirmed_at=timestamp)
             _validate({**values, **decision}, row)
+    if action in {'save', 'suggest', 'accept', 'confirm'}:
+        record_body(values, previous)
     return dict(values, version=version + 1, batch_id=batch_id, decision=decision), True
 
 
@@ -182,9 +192,8 @@ def save_batch(service, project_id, command):
     if action == 'revoke' and not history and command['rows'][0]['basis'] != 'none':
         from .worksheet_adoption import receipts
         managed = receipts(service.authoring.repository.get(project_id))
-    if action == 'accept' and individual and not history:
-        candidate = command['rows'][0]
-        if candidate['base_result'] or candidate['base_comment']:
+    if action == 'accept' and not history:
+        if any(item['base_result'] or item['base_comment'] for item in command['rows']):
             from .worksheet_adoption import managed_cells
             managed = managed_cells(service, project_id, matrix_id)
     timestamp = service.authoring._now()
@@ -195,7 +204,7 @@ def save_batch(service, project_id, command):
         prior = current.get(key, (None, None, None))
         try:
             group, row = _target(plan, item)
-            if action == 'save':
+            if action in ('save', 'confirm'):
                 prior = prior[0], prior[1], baseline(prior[2], item)
             if history:
                 # An unchanged manual row contributes no INSERT to a mixed save.

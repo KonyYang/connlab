@@ -194,7 +194,13 @@ it('keeps only the excluded table after saving its sibling and restores the excl
   expect(screen.getByText(/^Included/).textContent).toBe('Included · 4. Test description');
   fireEvent.click(button('Back to editor'));
   fireEvent.click(button('Save report'));
-  expect((await screen.findByText(/1 not applied/)).closest('.report-save-bar')).toBeTruthy();
+  const footer=(await screen.findByText(/1 not applied/)).closest('.report-save-bar')!;
+  expect(footer.textContent).toContain('Partially saved');
+  await screen.findByDisplayValue('Not yet accepted');
+  edit('DWV · Condition','Still pending');
+  expect(footer.textContent).toContain('Unsaved changes');
+  expect(footer.textContent).not.toContain('Partially saved');
+  edit('DWV · Condition','Not yet accepted');
   view.unmount();
   sessionStorage.clear();
   vi.mocked(syncLiveReport).mockResolvedValue(next);
@@ -216,28 +222,127 @@ it('keeps an unsent worksheet clear in scope after reopening directly in a diffe
   expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
 });
 
-it('holds the local worksheet debounce until leaving preview and preserves the exact suffixed row',async()=>{
+it('flushes the exact suffixed row once before preview and keeps its reviewed version across chapters',async()=>{
   mockPreview();
   photosChapter();
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   const field=await result();
+  fireEvent.compositionStart(field);
   fireEvent.change(field,{target:{value:'Pending observation'}});
+  expect(button('Preview report')).toHaveProperty('disabled',true);
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  fireEvent.compositionEnd(field);
+  const resultText='外观检查\n No dertriment   ';
+  fireEvent.change(field,{target:{value:resultText}});
   expect(previewReport).not.toHaveBeenCalled();
   const draft=await showPreview();
-  expect(draft).toMatchObject({mode:'save',action:'none',worksheet:[
-    {group_id:'b',row_id:'v',step_token:'3(a)',result:'Pending observation',version:0,basis:'verified'},
-  ]});
+  const versions=[{group_id:'b',row_id:'v',step_token:'3(a)',version:1}];
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
+    group_id:'b',row_id:'v',step_token:'3(a)',result:resultText,comment:'',expected_version:0,basis:'verified',
+  }));
+  expect(draft).toMatchObject({mode:'save',action:'none',worksheet:[],worksheet_versions:versions});
   expect(screen.queryByText('Write preview')).toBeNull();
   fireEvent.click(screen.getByText(/Review scope/));
   expect(screen.getByText(/Group b · Step 3\(a\) · Original retained/)).toBeTruthy();
   expect(screen.getByText('Check Chapter 2.')).toBeTruthy();
-  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,550));});
-  expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
   fireEvent.click(button('Back to editor'));
   await screen.findByText('Draft saved');
+  expect(field).toHaveProperty('value',resultText);
+  edit('Report section','methods');
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(saveReport).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
+    worksheet_versions:versions,worksheet:[],plan_id:'previewed',
+  })));
   expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
-  expect(field).toHaveProperty('value','Pending observation');
+  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
+it.each(['Preview report','Save report'])('waits for the last edit during an in-flight draft before %s',async action=>{
+  mockPreview();
+  photosChapter();
+  let finish!:()=>void;
+  vi.mocked(worksheet.saveWorksheetDraft).mockImplementationOnce((_,request)=>new Promise(resolve=>{
+    finish=()=>resolve({...request,version:1,decision:null});
+  }));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  fireEvent.change(field,{target:{value:'20N'}});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
+  fireEvent.change(field,{target:{value:'20N~30N'}});
+  edit('Step 3(a) Comment','Pass');
+  expect(button(action)).toHaveProperty('disabled',false);
+  fireEvent.click(button(action));
+  expect(saveReport).not.toHaveBeenCalled();
+  expect(previewReport).not.toHaveBeenCalled();
+  await act(async()=>finish());
+  await waitFor(()=>expect(action==='Save report'?saveReport:previewReport).toHaveBeenCalledOnce());
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(worksheet.saveWorksheetDraft).mock.lastCall![1]).toMatchObject({
+    result:'20N~30N',comment:'Pass',expected_version:1,
+  });
+  const request=(action==='Save report'?vi.mocked(saveReport):vi.mocked(previewReport)).mock.lastCall![1];
+  expect(request).toMatchObject({worksheet:[],worksheet_versions:[
+    {group_id:'b',row_id:'v',step_token:'3(a)',version:2},
+  ]});
+  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
+it('keeps entered professional text, a single-column clear and an untouched suggestion distinct on immediate save',async()=>{
+  const id={project_id:'P',matrix_id:'M'};
+  const rows=['1','2','3(a)'].map(token=>({row_id:'v',token,test:'Exam',description:'Check',
+    requirement:'No damage',qualitative:token!=='2',normal_result:token==='2'?'':'No damage',
+    metrics:token==='2'?['force']:[]}));
+  vi.mocked(worksheet.getWorksheet).mockResolvedValue({...id,revision:2,groups:[{id:'b',label:'B',rows}]});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({...id,status:'current',basis:'verified',notice:'',file_name:'P.docx',
+    groups:[{label:'B',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:rows.map(r=>[r.token,r.test,r.requirement,r.description,...(r.token==='3(a)'?['Original','Pass']:['',''])])}]});
+  vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({...id,review_token:'r',editable:true,reason:'',rows:[],
+    blocked:[{group_id:'b',row_id:'v',step_token:'2'}]});
+  vi.mocked(worksheet.submitWorksheetBatch).mockImplementation(async(_,request)=>({
+    batch_id:request.batch_id,rows:request.rows.map(row=>({...row,version:1,decision:null})),skipped:[],
+  }));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  expect(await result()).toHaveProperty('value','Original');
+  expect(screen.getByPlaceholderText('No damage')).toHaveProperty('value','');
+  fireEvent.change(screen.getByRole('textbox',{name:'Step 2 Result'}),{target:{value:'20N~30N\nRef.'}});
+  edit('Step 3(a) Comment','');
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(saveReport).toHaveBeenCalledOnce());
+  expect(worksheet.submitWorksheetBatch).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
+    action:'save',rows:[
+      expect.objectContaining({step_token:'2',result:'20N~30N\nRef.',comment:''}),
+      expect.objectContaining({step_token:'3(a)',base_result:'Original',result:'Original',base_comment:'Pass',comment:''}),
+    ],
+  }));
+  expect(vi.mocked(saveReport).mock.lastCall![1]).toMatchObject({worksheet:[],worksheet_versions:[
+    {group_id:'b',row_id:'v',step_token:'2',version:1},{group_id:'b',row_id:'v',step_token:'3(a)',version:1},
+  ]});
+});
+
+it.each(['text','photo'])('separates engineering review from a complete Word receipt and prioritizes a new %s edit',async kind=>{
+  mockPreview();
+  photosChapter();
+  vi.mocked(saveReport).mockImplementationOnce(savedReport(report,{
+    body_review:[{group_id:'b',row_id:'v',step_token:'3(a)',status:'draft',reason:'Check evidence'}],
+  }));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await result();
+  fireEvent.click(button('Save report'));
+  const receipt=await screen.findByText('Report saved.');
+  expect(screen.queryByText(/not applied|Partially saved/)).toBeNull();
+  expect(screen.getByText(/Engineering review/)).toBeTruthy();
+  if (kind==='text') fireEvent.change(await result(),{target:{value:'Fail'}});
+  else {
+    fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['new'],'setup.png')]}});
+    await screen.findByAltText(/setup\.png/);
+  }
+  expect(screen.getByText('Unsaved changes')).toBeTruthy();
+  expect(document.body.contains(receipt)).toBe(false);
+  if (kind==='text') {
+    await screen.findByText('Draft saved');
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+  }
 });
 
 it('previews the local photo order and caption without saving, then expires when the caption changes',async()=>{
@@ -548,8 +653,7 @@ it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confi
     fireEvent.blur(field);
     await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
     expect(button('4. Test description')).toHaveProperty('disabled',true);
-    expect(button('Save report')).toHaveProperty('disabled',true);
-    fireEvent.click(button('Save report'));
+    expect(button('Save report')).toHaveProperty('disabled',false);
     expect(saveReport).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Report section')).toHaveProperty('disabled',true);
     fireEvent.focus(window);
@@ -597,6 +701,38 @@ const liveDraft:worksheet.WorksheetDraft={
   decision:{outcome:'pass',confirmed_by:'Engineer',confirmed_at:'2026-12-17'},version:5,word_state:'ready',
 };
 const adoption={basis:liveDraft.basis,token:'first',ready:1,written:0,conflicts:0,outdated:0,can_save:true,message:''};
+
+it('edits a written signed row directly and waits for the revised review ticket before saving its new text',async()=>{
+  const original={...liveDraft,base_result:liveDraft.result,base_comment:liveDraft.comment,word_state:'written' as const};
+  const id={project_id:'P',matrix_id:'M'};
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
+    ...id,status:'current',basis:original.basis,file_name:'Report.docx',notice:'',
+    groups:[{label:'B',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:['1','3(a)'].map(token=>[token,'Visual inspection','No damage','Examine sample',
+        ...(token==='1'?['','']:[original.result,original.comment])])}],
+  });
+  const drafts={...id,editable:true,reason:'',rows:[original],review_token:'plan',adoption};
+  let review!:()=>void;
+  vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValueOnce(drafts).mockImplementationOnce(()=>new Promise(resolve=>{
+    review=()=>resolve({...drafts,rows:[{...original,version:6,decision:null,result:'Crack',observation:'Crack',word_state:'outdated'}],
+      adoption:{...adoption,token:'after-change',outdated:1,ready:0,can_save:false}});
+  }));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  expect(field).toHaveProperty('disabled',false);
+  fireEvent.change(field,{target:{value:'Crack'}});
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(worksheet.getWorksheetDrafts).toHaveBeenCalledTimes(2));
+  expect(saveReport).not.toHaveBeenCalled();
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
+    expected_version:5,step_token:'3(a)',result:'Crack',base_result:'No damage',comment:'Pass',
+  }));
+  await act(async()=>review());
+  await waitFor(()=>expect(saveReport).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
+    token:'after-change',worksheet:[],worksheet_versions:[{group_id:'b',row_id:'v',step_token:'3(a)',version:6}],
+  })));
+  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+});
 
 it('saves confirmed worksheet results with the full report footer and refreshes the Word revision without a chapter edit',async()=>{
   mockPreview();

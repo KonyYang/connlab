@@ -10,6 +10,7 @@ const states={
   none:{label:'Not written',icon:'file'},
   ready:{label:'Ready for Word',icon:'file-export'},
   verified:{label:'Verified in Word',icon:'file',mark:'check'},
+  written:{label:'Text in Word',icon:'file'},
   manual:{label:'Word original',icon:'file',mark:'edit'},
   previous:{label:'Previous result in Word',icon:'file',mark:'clock'},
   conflict:{label:'Word conflict',icon:'file',mark:'warning'},

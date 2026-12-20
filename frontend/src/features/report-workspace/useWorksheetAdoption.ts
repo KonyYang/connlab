@@ -2,6 +2,7 @@ import {matchesPublication} from './worksheetState';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {getReportAuthoring, type ReportAuthoringState} from '../../api/reportAuthoring';
+import type {PreviewRequest} from '../../api/reportPreview';
 import {
   applyWorksheetResults, getWorksheetDrafts, type WorksheetAdoption, type WorksheetApply, type WorksheetDrafts,
 } from '../../api/resultsWorksheet';
@@ -27,7 +28,8 @@ function reuse(previous:Check,view:View) {
       if (old) projection.set(key,old);
       continue;
     }
-    if (old?.saved?.decision || old?.saved?.word_state || current?.saved?.decision ||
+    if (old?.saved?.decision || old?.saved?.word_state || old?.saved?.body_written || current?.saved?.decision ||
+        current?.saved?.base_result || current?.saved?.base_comment ||
         current?.saved?.word_state || current?.saved?.revocation) return;
   }
   return {...previous,view,projection};
@@ -44,11 +46,12 @@ function project(view:View,remote:Approved):Check {
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
   onBusy?:(busy:boolean)=>void;
+  onEdit?:()=>void;
   progressSlot?:HTMLElement|null;
   reloadReport?:()=>void;
   slot:HTMLElement|null; blocked?:string;
   onApplied?:(state:ReportAuthoringState)=>void;
-  onReview?:(token:string,coverage?:string,rechecking?:boolean)=>void;
+  onReview?:(token:string,coverage?:string,rechecking?:boolean,versions?:PreviewRequest['worksheet_versions'])=>void;
 };
 
 // A newer approval must never authorize rows that aren't shown in this editor.
@@ -85,10 +88,15 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   const approval=pending || applied?undefined:current?.approval;
   const refresh=active && !pending && !applied && !current;
   const notifying=report?.onReview;
+  const versions=useMemo(()=>data && Array.from(view.values()).flatMap(({saved})=>{
+    if (!saved) return [];
+    const {group_id,row_id,step_token,version}=saved;
+    return [{group_id,row_id,step_token,version}];
+  }),[data,view]);
   useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useLayoutEffect(()=>{
-    if (active && !pending) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh);
-  },[active,approval,notifying,refresh,pending]);
+    if (data && !pending) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh,versions);
+  },[data,approval,notifying,refresh,pending,versions]);
   useEffect(()=>{
     if (!refresh || !data?.adoption) return;
     const abort=new AbortController();
@@ -175,5 +183,5 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   }
   const projection=current?.projection ?? view;
   const retryManual=uncertain ? ()=>submit(uncertain) : undefined;
-  return {save,manual,retryManual,approval,projection,refresh,applied,issue:problem || current?.issue,stale:conflict || !!current?.issue};
+  return {save,manual,retryManual,approval,projection,versions,refresh,applied,issue:problem || current?.issue,stale:conflict || !!current?.issue};
 }

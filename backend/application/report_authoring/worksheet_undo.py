@@ -5,11 +5,11 @@ from .worksheet_drafts import _check_original, _target, _values, current_decisio
 
 
 def remember_accept(saved, previous, context):
-    if saved['base_result'] or saved['base_comment']:
+    if (saved['base_result'] or saved['base_comment']) and (not previous or previous.get('revocation')):
         return
     # Store only the changed inputs. Never nest the previous version, audit or signature.
     before = previous or dict(result='', comment='', observation='', observation_mode='result')
-    fields = ('result', 'comment', 'observation', 'observation_mode', 'suggestion_id', 'removed_from', 'revocation')
+    fields = ('result', 'comment', 'observation', 'observation_mode', 'suggestion_id', 'removed_from', 'revocation', 'body_fields')
     saved['undo_restore'] = {k: before.get(k) for k in fields if before.get(k) != saved.get(k)}
     saved['undo_context'] = context
 
@@ -23,6 +23,8 @@ def _restore(previous, item, row, linked, signer, timestamp, command):
             or any(item.get(key) != value for key, value in signed.items())):
         raise Conflict('The signed results changed. Reload this group before continuing.')
     values = {**signed, **previous['undo_restore']}
+    if values.get('body_fields') is None:
+        values.pop('body_fields', None)
     if values.get('observation_mode') is None:
         values.pop('observation_mode', None)
     return dict(values, version=previous['version'] + 1, decision=None, batch_id=command['batch_id'],

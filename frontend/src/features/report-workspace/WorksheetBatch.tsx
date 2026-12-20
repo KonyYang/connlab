@@ -78,7 +78,7 @@ function ScopeDetails({rows,review,locked,toggle}:{
       {rows.map((row,i)=>{
         const {step,group,value,reason}=row;
         const name=label(group)+' · '+step.token;
-        const include=!review && reason==='Excluded by you';
+        const include=reason==='Excluded by you';
         return <div key={row.key+i} className="c6-item" data-excluded={!!reason}>
           <strong>{name}</strong>
           <span>{step.test} · {step.phase || 'Unspecified'}<br/>Samples · {step.samples || 'Not specified'}{step.sample_note && <><br/>{step.sample_note}</>}</span>
@@ -88,7 +88,7 @@ function ScopeDetails({rows,review,locked,toggle}:{
           <span>{reason==='Incomplete testing'?step.execution_issue:reason || value.result}</span>
           {(!reason || include) && <ActionButton size="compact" icon={include?'plus':'close'} variant="quiet"
             disabled={locked} aria-label={(include?'Include ':'Exclude ')+name}
-            title={review?'Remove this unsigned suggestion':undefined} onClick={()=>toggle(row)}>
+            title={review && !value.base_result?'Remove this unsigned suggestion':undefined} onClick={()=>toggle(row)}>
             {include?'Include':'Exclude'}
           </ActionButton>}
         </div>;
@@ -134,6 +134,7 @@ export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,cl
   const [except,setExcept]=useState(new Set<string>());
   const rows=previewRows(candidates,entries,group.id,filter,except,review);
   const included=rows.filter(row=>!row.reason);
+  const removable=included.filter(row=>!row.base.result && !row.base.comment);
   const locked=pending || edits.batchBusy || edits.batchRetryable || edits.snapshotBusy;
   const action=useRef<{type:WorksheetReviewAction;keys:Set<string>}|undefined>(undefined);
   const response=edits.lastBatch;
@@ -152,7 +153,7 @@ export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,cl
     void edits.batch(type,selection.map(row=>row.value),leader);
   }
   function toggle(row:Preview) {
-    if (review) return submit('remove',[row]);
+    if (review && !row.base.result && !row.base.comment) return submit('remove',[row]);
     const next=new Set(except);
     if (next.has(row.key)) next.delete(row.key);
     else next.add(row.key);
@@ -181,10 +182,10 @@ export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,cl
     <div className="c6-submit">
       <span className="c6-intent">{review ?
         'I completed these tests under the stated conditions, covered all assigned samples and observed these results.' :
-        'Select only completed tests. Suggested Pass drafts require confirmation.'}</span>
+        'Fill adds text to the internal report. Confirm separately after testing.'}</span>
       {review ? <>
-        <ActionButton icon="undo" size="compact" disabled={locked || !included.length}
-          onClick={()=>submit('remove',included)}>Undo suggestions</ActionButton>
+        {removable.length>0 && <ActionButton icon="undo" size="compact" disabled={locked}
+          onClick={()=>submit('remove',removable)}>Undo suggestions</ActionButton>}
         <ConfirmScope fresh={initial==='fill'} included={included} locked={locked} issue={edits.batchIssue}
           busy={edits.batchBusy && action.current?.type==='confirm'} confirm={signer=>submit('confirm',included,signer)}/>
       </> : <ActionButton size="compact" variant="primary" icon="insert" busy={edits.batchBusy}

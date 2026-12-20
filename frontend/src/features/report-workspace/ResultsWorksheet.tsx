@@ -12,7 +12,7 @@ import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {StepLink} from './stepLink';
 import {locateTarget} from './worksheetComparison';
-import {initialStep, rememberStep, useWorksheet} from './useWorksheet';
+import {initialStep, rememberStep, useWorksheet, useWorksheetFlush} from './useWorksheet';
 import {rowKey,rowValues, type Entry} from './worksheetEdits';
 import {usePreviewReader} from './previewInputs';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
@@ -85,7 +85,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     item.key===exception && item.proposal ? {...item,proposal:undefined,reason:'Review individually'} : item
   ),[available,exception]);
   const pending=unsaved || writeLocked || adoption.refresh;
-  const writing=writeLocked || adoption.refresh || Array.from(entries.values()).some(e=>e.status==='confirming' || e.status==='saving');
+  const writing=writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
+  const flush=useWorksheetFlush(edits,entries,adoption.refresh);
+  const onEdit=reportSave?.onEdit;
+  const editing=Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving' || e.status==='confirming');
+  useLayoutEffect(()=>{
+    if (editing || edits?.lastBatch?.rows.length) onEdit?.();
+  },[editing,edits?.lastBatch,onEdit]);
   const onBusy=reportSave?.onBusy;
   useLayoutEffect(()=>{
     onBusy?.(writing);
@@ -211,9 +217,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
   usePreviewReader('worksheet',()=>({
-    pending:Array.from(entries.values()).filter(entry=>entry.status)
-      .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})),
+    pending:edits?Array.from(entries.values()).filter(entry=>entry.status)
+      .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})):undefined,
     token:approval?.token,
+    versions:adoption.versions,
+    flush,
     busy:writing,
     blocked:saveBlocked ? (unsaved ? 'Unsent results cannot be written to Word.' : feedback || 'Check the worksheet first.') : undefined,
     pause:edits ? ()=>edits.pauseForPreview() : undefined,
@@ -239,7 +247,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck Word</ActionButton> : null}
       </div>}
       {reportSave?.slot && word && createPortal(saveButton,reportSave.slot)}
-      {approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
+      {!reportSave?.onBusy && approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
         <div className="c6-warning" role="status">Only confirmed results will be written to Word.
           {' '}{approval.outdated+approval.conflicts} steps need review. Existing Word text will be kept.</div>}
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
