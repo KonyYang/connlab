@@ -1727,7 +1727,7 @@
   "tasks": {
     "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-b3a-unified-plan",
       "branch": "codex/report-b3a-unified-plan",
       "resources": [
@@ -1752,80 +1752,17 @@
         ],
         "activation_head": "0c8b4c1b4fea892e9fa69b397546916ddac33373",
         "started_at": "2026-12-19T15:04:47.276702Z",
-        "updated_at": "2026-12-20T00:34:36.774835Z",
+        "updated_at": "2026-12-20T00:43:05.632625Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
           "stage": "revision",
           "status": "running",
-          "summary": "User acceptance finding B3-A: preserve independent sample text, tables and photo groups when inputs are unavailable; validate chapter dependencies on isolated DOCX.",
+          "summary": "User B3-A final figure dependency correction: allow independent references to verified unchanged original figures when an unrelated later upload is missing; preserve identity checks and validate isolated DOCX.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
-          "subject": "fa7ca271d9116f9ec7dc20eab35c551c386dc7c0",
-          "summary": "B3-A 修订仅调整隔离构造。缺图时保留同章独立文字、表格和完整图组，保护样品行、重复目标和图号依赖。生产保存与预览入口不变。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_inputs.py",
-            "backend/application/report_authoring/save_parts.py",
-            "backend/application/report_authoring/save_plan.py",
-            "docs/operational/report_b3a.md",
-            "tests/integration/test_report_save_dependencies.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "开发者复现缺图和关联引用失败，修复后 24 项依赖回归通过。独立复审通过，另有 8 项内存核查。"
-            },
-            {
-              "status": "passed",
-              "summary": "独立 QA 在 fa7ca271 上运行 11 个报告相关测试文件，160 项通过、0 跳过、1 条弃用警告，370.58 秒。"
-            },
-            {
-              "status": "passed",
-              "summary": "003 隔离样本 rev-before4 与 rev-verified 共 11 组同输入对照、22 份 DOCX 回读。核对输入、文件哈希与提交源码。未运行 Office 渲染或实际保存。"
-            },
-            {
-              "status": "passed",
-              "summary": "git diff --check 991b747c..fa7ca271 通过，6 个路径均在登记范围，主线自合并基点仅看板变化。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立复核同章变更范围、可分离的编辑目标和必须共同保护的依赖。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "完成 B3-A 同章局部排除、依赖与图号保护、文档和隔离对照。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审最终提交及 8 项内存核查通过，范围符合原修订。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 验证报告计划、预览、表格、照片、引用与工作表等相关回归，160 项通过。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "核对主线与修订提交、6 个变更路径、工作区、QA 日志、003 对照及源码哈希。使用主仓工作流本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fa7ca271d9116f9ec7dc20eab35c551c386dc7c0",
-            "primary_before": "42e79162de6c99bbdee8887815819249788ff9ba",
-            "integrated_head": "5f17d3af98a71d18f5e65b4aee61cc0df563c997",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
