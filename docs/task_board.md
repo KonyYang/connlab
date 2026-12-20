@@ -1889,7 +1889,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1919,61 +1919,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:50:12.290137Z",
+        "updated_at": "2026-12-20T11:51:21.862702Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: keep Stage Results visible and disable it when no results are available",
+          "summary": "Acceptance feedback: remove the standalone legend below the Derating chart",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "2a62ab3c6de42b556d967783c0386d7defd881d7",
-          "summary": "Kept Stage Results beside Confirm Data and disabled it whenever results are unavailable.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/TemperatureCharts.tsx",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 807x821 on an isolated fixture, stable position, disabled and enabled states after confirming and editing parameters, and modal dismissal"
-            },
-            {
-              "status": "passed",
-              "name": "Git diff whitespace check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed persistent placement, native disabled semantics and conditional dialog content."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "2a62ab3c6de42b556d967783c0386d7defd881d7",
-            "primary_before": "284fdfbf6692ec660d2bcae8092bc16c85d32764",
-            "integrated_head": "d63aadff345fdb92df4a447cec9c20c668fcbaae",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
