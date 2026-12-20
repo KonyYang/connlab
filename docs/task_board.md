@@ -1786,11 +1786,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "03d6e6d1bf53076f816647f5bd95cedda9d4efd6",
+      "integrated_head": "a28b66cc3cfbdf0a2910d1e7184748196178bead",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1813,7 +1813,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:45:00.208750Z",
+        "updated_at": "2026-12-20T01:48:42.497193Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1823,7 +1823,43 @@
           "summary": "Acceptance comment: shorten the Load Initial Data button to Load Data",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "15de377496562160060e4f95615827d38305a005",
+          "summary": "Shortened the Temperature Rise import button label to Load Data.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "67 targeted frontend tests and build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 1279x821 isolated fixture, verified Load Data file chooser and data preview"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-review of label and test changes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "15de377496562160060e4f95615827d38305a005",
+            "primary_before": "ef46731a627d1ad586dccdff87d5ae3d7a3eb9f2",
+            "integrated_head": "a28b66cc3cfbdf0a2910d1e7184748196178bead",
+            "recovered": false
+          }
+        }
       }
     }
   }
