@@ -1,4 +1,4 @@
-"""Read-only B3-A handoff. No public route, live synchronization, adoption or output registration."""
+"""Build one private candidate. Only the caller can retain or publish the verified projection."""
 from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
@@ -13,6 +13,7 @@ from .isolated_preview import _base
 from .project_information import digest
 from .report_composition import _conclusions
 from .save_chapters import compose_edits
+from .save_evidence import Publication
 from .save_inputs import Unavailable, capture
 from .save_results import check_targets, protected_rows, recheck_preserved, select_rows
 
@@ -28,10 +29,10 @@ def _same_package(before, after):
 
 def _project(service, inputs, source, items):
     state, _, matrix, _, _ = inputs.snapshot
-    projected = source
+    projected, records = source, []
     if items:
         try:
-            projected, _ = worksheet_publish.compose(service.worksheet(), state, matrix, items, data=source)
+            projected, records = worksheet_publish.compose(service.worksheet(), state, matrix, items, data=source)
         except Conflict:
             raise
         except ValueError:
@@ -40,10 +41,10 @@ def _project(service, inputs, source, items):
             affected = protected_rows(source, matrix, items)
             if not affected:
                 raise
-            return None, [], [], [], [], affected
+            return None, [], [], [], [], affected, None
     targets = worksheet_publish._target_manifest(items)
     edits = [edit for _, edit in inputs.chapters]
-    content, applied, excluded, notes, unbound = compose_edits(
+    content, applied, excluded, notes, unbound, publication = compose_edits(
         service, state, projected, edits, targets, inputs.editor.get('worksheet', []))
     for entry in applied + excluded:
         entry['index'] = inputs.chapters[entry['index']][0]
@@ -52,8 +53,12 @@ def _project(service, inputs, source, items):
     for row in unbound:
         if step_key(row) not in already_held:
             invalid.append(dict({k: row[k] for k in STEP_KEYS}, kind='worksheet', status='figure_pending',
-                                reason='Restore the referenced photograph before adopting this result.'))
-    return content, targets, applied, excluded, notes, invalid
+                                reason='Check the referenced photograph in Word before adopting this result.'))
+    if not invalid:
+        if _same_package(source, content):
+            content, applied, publication = source, [], Publication()
+        publication.finish(service, inputs, content, records, targets)
+    return content, targets, applied, excluded, notes, invalid, publication
 
 
 def _combine(service, inputs, source, info):
@@ -61,7 +66,7 @@ def _combine(service, inputs, source, info):
     # Rebuild from the untouched base if a method or photo edit changed applicability.
     # Each retry strictly removes targets. Never undo in-place XML changes.
     while True:
-        data, targets, applied, excluded, warnings, invalid = _project(service, inputs, source, items)
+        data, targets, applied, excluded, warnings, invalid, publication = _project(service, inputs, source, items)
         if not invalid:
             break
         rejected = {step_key(entry) for entry in invalid}
@@ -80,11 +85,8 @@ def _combine(service, inputs, source, info):
             update['final_slot_ids'] = slots
     for item in excluded:
         info['retained' if item.get('status') == 'unchanged' else 'excluded'].append(item)
-    if _same_package(source, data):
-        data = source
-        info['applied'] = []
     recheck_preserved(service, inputs.snapshot[2], data, info)
-    return data
+    return data, publication
 
 
 def _status(info):
@@ -115,7 +117,7 @@ def _construct(preparation, inputs):
     info.update(input_id=inputs.input_id, action='create' if create else 'update',
                 file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
                 warnings=[], issues=[], excluded=list(inputs.excluded), mode='working')
-    candidate = _combine(service, inputs, data, info)
+    candidate, publication = _combine(service, inputs, data, info)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions
@@ -134,7 +136,7 @@ def _construct(preparation, inputs):
     info['plan_id'] = digest([inputs.input_id, name, info['action'], info['status'],
                               info['targets'], info['applied'], info['excluded']])
     info['document_sha256'] = sha256(candidate).hexdigest()
-    return candidate, info
+    return candidate, info, publication
 
 
 def _blocked(status, reason):
@@ -143,12 +145,15 @@ def _blocked(status, reason):
                       measurements=[], word_changed=False)
 
 
-def plan_report(preparation, project_id, editor, *, expected_plan_id=None):
+def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publication=None):
     """Compute from validated chapter requests and editor buffers, never from client-supplied eligibility."""
+    if publication is not None:
+        publication.reset()
     frozen = deepcopy(editor)
     try:
         inputs = capture(preparation, project_id, frozen)
-        result = _construct(preparation, inputs)
+        content, info, proposed = _construct(preparation, inputs)
+        result = content, info
         if capture(preparation, project_id, frozen).input_id != inputs.input_id:
             raise Unavailable('blocked', 'Inputs changed during projection. Review the current scope.')
     except Unavailable as exc:
@@ -157,6 +162,8 @@ def plan_report(preparation, project_id, editor, *, expected_plan_id=None):
         result = _blocked('blocked', str(exc))
     if expected_plan_id is not None and result[1]['plan_id'] != expected_plan_id:
         raise Conflict('The proposed save changed. Recheck the current input and report before proceeding.')
+    if publication is not None and result[0] is not None:
+        publication.take(proposed)
     return result
 
 

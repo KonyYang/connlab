@@ -1,7 +1,9 @@
 """B3-A. Compose private Word copies with real Group, chapter and worksheet writers."""
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 from io import BytesIO
+import json
 from types import SimpleNamespace
 
 from docx import Document
@@ -669,3 +671,126 @@ def test_duplicate_original_slot_or_number_cannot_supply_a_reference():
 
     chapter = dict(number=6, result_photos=[group(1, 'a'), group(2, 'a'), group(3, 'b'), group(3, 'c'), group(4, 'd')])
     assert original_photos([chapter]) == {4}
+
+
+@pytest.mark.parametrize('previously_written', [False, True])
+def test_private_receipt_follows_each_move_without_resigning(lab, galleries, previously_written):
+    from backend.api.routes_report_authoring import get_working_report_preparation
+    from backend.application.report_authoring.photo_evidence import active_photos
+    from backend.application.report_authoring.save_evidence import Publication
+    from backend.application.report_authoring.save_plan import plan_report
+    from backend.application.report_authoring.worksheet_adoption import Comparison
+    from backend.domain.report_authoring import ReportAuthoringConflict
+    from tests.integration.test_worksheet_adoption import adopt, command
+
+    path, edits = galleries
+    before, client = path.read_bytes(), lab['client']
+    basis = ok(client.get(WORD))['basis']
+    signed = ok(client.post(CONFIRM, json=confirm(basis=basis, result='No damage. See Figure 3.')))
+    if previously_written:
+        ok(adopt(client, command(client)))
+        before = path.read_bytes()
+        for edit in edits:
+            edit['request']['expected_revision'] = _stored(lab).revision
+    state = _stored(lab)
+    _, preview = run(lab, chapters=edits)
+    publication = Publication()
+    with lab['factory']() as db:
+        service = dependencies.get_report_authoring_service(db, lab['settings'])
+        prepare = get_working_report_preparation(service)
+        editor = dict(expected_revision=state.revision, chapters=edits)
+        data, info = plan_report(prepare, 'P1', editor, expected_plan_id=preview['plan_id'], publication=publication)
+        assert data and info['status'] == 'ready', info
+        assert info['applied'][0]['block_remap']
+        publication.verify()
+        assert len(publication.state.sources) == len(state.sources) + 1
+        assert publication.state.outputs == state.outputs
+        evidence = publication.evidence
+        assert evidence['wording']['1']['origin'] == 'manual'
+        assert len(evidence['result_groups']) == 2 and len(json.dumps(evidence)) < 50000
+        record, = evidence['worksheet_rows']
+        assert record['result'] == 'No damage. See Figure 5.'
+        output = dict(output_id='isolated', artifact=dict(sha256='digest'), operation='incremental_save',
+                      parent_output_id=state.outputs[-1]['output_id'], evidence=evidence)
+        staged = replace(publication.state, outputs=(*state.outputs, output))
+        ws = service.worksheet()
+        matrix = ws._plan('P1', 'cmv-1')
+        result = Comparison(ws, staged, matrix, data, 'digest').check(signed)
+        assert result['word_state'] == 'written' and result['decision'] == signed['decision']
+        photos = active_photos(service.document_review._ancestors(staged, output))
+        assert set(photos) == {f'photo-{i}' for i in range(1, 6)}
+        assert photos['photo-1'][2] is None and photos['photo-5'][2] == 'cmv-1'
+        assert path.read_bytes() == before and _stored(lab) == state
+        with pytest.raises(ReportAuthoringConflict):
+            plan_report(prepare, 'P1', editor, expected_plan_id='old', publication=publication)
+        assert not publication.evidence and publication.state is None
+
+
+def test_joint_upload_stages_one_source_and_keeps_the_final_slot_in_each_group(lab):
+    from backend.api.routes_report_authoring import get_working_report_preparation
+    from backend.application.report_authoring.save_evidence import Publication
+    from backend.application.report_authoring.save_plan import plan_report
+
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    edits = [_sample(client, state, [], [_gallery(0, 'Sample')], FILES[:1])]
+    for group in chapter(client, state)['result_photos']:
+        edit = group_edit(client, state, [_gallery(0, group['group_label'])], FILES[:1])
+        edit['request']['group_id'] = group['group_id']
+        edits.append(edit)
+    _, preview = run(lab, chapters=edits)
+    before = _stored(lab)
+    publication = Publication()
+    with lab['factory']() as db:
+        service = dependencies.get_report_authoring_service(db, lab['settings'])
+        editor = dict(expected_revision=before.revision, chapters=edits)
+        data, plan = plan_report(get_working_report_preparation(service), 'P1', editor,
+                                 expected_plan_id=preview['plan_id'], publication=publication)
+        assert plan['status'] == 'ready' and len(Document(BytesIO(data)).inline_shapes) == len(edits)
+        photo, = publication.state.sources[len(before.sources):]
+        assert not service.assets.path('P1', photo).exists()
+        assignments = publication.evidence['assignments']
+        assert {a['source_id'] for a in assignments} == {photo.source_id}
+        assert {a['slot_id'] for a in assignments} == {f'photo-{i+1}' for i in range(len(edits))}
+        for item in plan['applied']:
+            if 'result_group' in item:
+                assert item['final_slot_ids'] == [f"photo-{item['index'] + 1}"]
+        publication.retain()
+        publication.verify()
+        assert service.assets.read('P1', photo) == FILES[0][1]
+    assert before == _stored(lab)
+
+
+def test_new_upload_does_not_lend_its_number_to_a_signature_or_replace_a_staged_photo(lab):
+    from backend.api.routes_report_authoring import get_working_report_preparation
+    from backend.application.report_authoring.save_evidence import Publication
+    from backend.application.report_authoring.save_plan import plan_report
+    from backend.domain.report_authoring import ReportAuthoringConflict
+
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    ok(client.post(CONFIRM, json=confirm(result='See Figure 1.')))
+    sample = _sample(client, state, [_paragraph(client, state)], [_gallery(0, 'Conflict')],
+                     [(FILES[0][0], FILES[1][1])])
+    group = group_edit(client, state, [_gallery(0, 'Accepted')], FILES[:1])
+    before = _stored(lab)
+    publication = Publication()
+    with lab['factory']() as db:
+        service = dependencies.get_report_authoring_service(db, lab['settings'])
+        editor = dict(expected_revision=before.revision, chapters=[sample, group])
+        data, plan = plan_report(get_working_report_preparation(service), 'P1', editor, publication=publication)
+        assert plan['status'] == 'partial' and not plan['targets']
+        assert any(item['status'] == 'figure_pending' for item in plan['excluded'])
+        assert any('filename' in item['reason'] for item in plan['excluded']), '\n'.join(
+            item['reason'] for item in plan['excluded'])
+        doc = Document(BytesIO(data))
+        assert _pictures(doc) == [FILES[0][1]] and 'Received lot A.' in _paragraphs(doc)
+        assert 'worksheet_rows' not in publication.evidence
+        photo, = publication.state.sources[len(before.sources):]
+        assert not service.assets.path('P1', photo).exists()
+        publication.verify()
+        ok(client.post(DRAFTS, json=edit(1, result='Edited while preparing')))
+        with pytest.raises(ReportAuthoringConflict, match='Worksheet or Matrix changed'):
+            publication.verify()

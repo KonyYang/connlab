@@ -82,7 +82,7 @@ def _validate_links(item, rows):
     return dict(sample_rows=links, linked_values=[rows[link['row']] for link in links])
 
 
-def _prepare_plan(service, state, context, output, plan, files, chapter, edits):
+def _prepare_plan(service, state, context, output, plan, files, chapter, edits, staged_photos):
     if 'photo_plan' not in chapter:
         raise ValueError('Review the existing photos and labels in Word before changing the layout.')
     photo_items = [item for group in plan['groups'] for item in group['photos']]
@@ -92,7 +92,8 @@ def _prepare_plan(service, state, context, output, plan, files, chapter, edits):
                for g, group in enumerate(plan['groups']) for i, item in enumerate(group['photos'])
                if not item.get('slot_id')]
     state, images, assignments, check = _prepare_uploads(
-        service, state, context, output, uploads, files, chapter, edits, replacing=replaced)
+        service, state, context, output, uploads, files, chapter, edits, replacing=replaced,
+        staged_photos=staged_photos)
     rows = sample_rows(chapter, edits)
     generated = iter(zip(images, assignments, strict=True))
     groups, decisions = [], []
@@ -124,18 +125,22 @@ def record_sample_photos(evidence, assignments, result, *, group=False):
         evidence['sample_links'] = links
     if result.get('slot_changes'):
         evidence['sample_slot_changes'] = result['slot_changes']
+    if result.get('block_remap'):
+        evidence['block_remap'] = result['block_remap']
     evidence.update(assignments=uploaded, photo_slot_remap=remap, paragraph_remap=result['paragraph_remap'])
 
 
-def prepare_photos(service, state, context, output, selections, files, chapter, edits):
+def prepare_photos(service, state, context, output, selections, files, chapter, edits, *, staged_photos=None):
     if state.delivery and state.delivery.get('status') != 'completed':
         raise ReportAuthoringConflict('Resume the unfinished report save before changing sample photos.')
     if isinstance(selections, dict):
-        return _prepare_plan(service, state, context, output, selections, files, chapter, edits)
-    return _prepare_uploads(service, state, context, output, selections, files, chapter, edits)
+        return _prepare_plan(service, state, context, output, selections, files, chapter, edits, staged_photos)
+    return _prepare_uploads(service, state, context, output, selections, files, chapter, edits,
+                            staged_photos=staged_photos)
 
 
-def _prepare_uploads(service, state, context, output, selections, files, chapter, edits, *, replacing=None):
+def _prepare_uploads(service, state, context, output, selections, files, chapter, edits, *,
+                     replacing=None, staged_photos=None):
     indexes = {item['file_index'] for item in selections if item.get('file_index') is not None}
     if indexes != set(range(len(files))):
         raise ValueError('Match every uploaded photo to a sample location.')
@@ -160,6 +165,9 @@ def _prepare_uploads(service, state, context, output, selections, files, chapter
                 if alias and service._source_family(source) not in origins:
                     source = alias
                 else:
+                    prior = origins.get(service._source_family(source))
+                    if prior and staged_photos and prior.source_id in staged_photos:
+                        raise ValueError('This filename already identifies a different selected photo. Rename it.')
                     state = service._with_source(state, source)
                     pending[source.source_id] = content
         if source.role != 'photo' or Path(source.file_name).suffix.lower() not in {'.png', '.jpg', '.jpeg'}:
@@ -185,8 +193,12 @@ def _prepare_uploads(service, state, context, output, selections, files, chapter
         if latest[service._source_family(source)] != source.source_id:
             raise ValueError('Choose the latest photo version. Give different photos distinct filenames.')
         content = pending.get(source.source_id)
+        if content is None and staged_photos:
+            content = staged_photos.get(source.source_id)
         if content is None:
             content = service.assets.read(state.project_id, source)
+        if staged_photos is not None:
+            staged_photos[source.source_id] = content
         images.append(dict(target_id=item['target_id'], content=content, caption=item['caption'],
                            group_caption=item['group_caption']))
         assignments.append(dict(source_id=source.source_id, source_sha256=source.sha256,

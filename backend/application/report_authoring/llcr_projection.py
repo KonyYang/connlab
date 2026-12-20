@@ -95,6 +95,12 @@ def _retained_entries(state, dataset, digest, source_sha):
             return remaining
         if operation == 'result_update':
             written = [receipt.get('result_id')]
+        elif operation == 'incremental_save':
+            # Ordinary worksheet rows cannot grant or retire LLCR credit for unrelated steps.
+            replaced = {(row['group_id'], row['row_id'], row['step_token'])
+                        for row in receipt.get('worksheet_rows', ())}
+            remaining.difference_update(key for key, target in entries.items() if target in replaced)
+            written = []
         elif 'matrix_invalidated_steps' in receipt:
             retired = invalidated_steps(receipt)
             remaining.difference_update(entry_id(dataset, item) for item in dataset.payload.entries

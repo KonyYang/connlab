@@ -103,6 +103,11 @@ class IsolatedReportPreview:
         self.open_preparation = open_preparation
 
     def validate(self, project_id, input_id, *, composition=None):
+        if composition and composition['mode'] == 'save':
+            from .save_inputs import verify_input
+            with self.open_preparation() as preparation:
+                verify_input(preparation, project_id, composition, input_id)
+            return
         with self.open_preparation() as preparation:
             snapshot = _snapshot(preparation, project_id)
             state, live, _, _, current = snapshot
@@ -123,12 +128,19 @@ class IsolatedReportPreview:
             renderer = preparation.authoring.document_review.renderer
             if renderer is None:
                 raise ValueError('Microsoft Word preview is not configured on this computer.')
-            snapshot = _snapshot(preparation, project_id)
-            if composition is None:
-                data, info = _project(preparation, snapshot)
+            if composition and composition['mode'] == 'save':
+                from .save_plan import plan_report
+                data, info = plan_report(preparation, project_id, composition)
+                if data is None:
+                    raise Conflict(info['reason'])
+                info['mode'] = 'save'
             else:
-                from .report_composition import compose_report
-                data, info = compose_report(preparation, snapshot, composition)
+                snapshot = _snapshot(preparation, project_id)
+                if composition is None:
+                    data, info = _project(preparation, snapshot)
+                else:
+                    from .report_composition import compose_report
+                    data, info = compose_report(preparation, snapshot, composition)
         _check_cancel(cancel)
         built = perf_counter()
         pdf = renderer.render(data, review={}, cancel=cancel)

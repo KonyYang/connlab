@@ -1,0 +1,131 @@
+"""One explicit, recoverable internal publication for the exact B3 save plan."""
+from dataclasses import asdict, replace
+from hashlib import sha256
+from uuid import uuid4
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+from . import first_report, worksheet_coverage
+from .delivery_scope import step_key
+from .live import latest
+from .project_information import digest
+from .save_evidence import Publication
+from .save_inputs import verify_input
+from .save_plan import plan_report
+
+
+def _authority(service, state):
+    context = service.project_context(state.project_id)
+    return digest([context.get('matrix_id'), worksheet_coverage.stamp(service, state, context)])
+
+
+def _replay(service, state, request_id, fingerprint):
+    for record in reversed(state.outputs):
+        receipt = record.get('evidence', {}).get('incremental_save') or {}
+        if receipt.get('id') != request_id:
+            continue
+        if (receipt['request'] != fingerprint or receipt['revision'] != state.revision
+                or record is not state.outputs[-1] or receipt['authority'] != _authority(service, state)):
+            raise Conflict('That save has changed or been superseded. Reopen the current report.')
+        service.live.require_write(state)
+        if not service.live.ensure_current(state):
+            raise Conflict('Check the previously saved file before continuing.')
+        return receipt['plan']
+
+
+def _initial_origin(preparation, state, artifact, evidence):
+    """The direct, unprepared case has no prepare_base output to carry template provenance."""
+    from .wording_workflow import first_origins
+    inputs = preparation._initial_inputs(state.project_id, state.revision)
+    preview, selected, _ = preparation._initial_plan(inputs)
+    info, data = inputs.information, inputs.template_bytes
+    service = preparation.authoring
+    source = ReportSource(uuid4().hex, 'template', info.template.name, sha256(data).hexdigest(),
+                          len(data), service._now())
+    service.assets.retain(state.project_id, source, data)
+    evidence['project_information'] = dict(
+        signature=info.signature, selected=sorted(selected), mode='standard', template=asdict(source),
+        matrix_id=inputs.context['matrix_id'], preview_sha256=preview['preview_sha256'],
+        template_origin=dict(file_name=info.template.name, directory=str(info.template.parent)),
+        standard_initialization=preparation._standard_initialization_key(inputs, preview, selected))
+    evidence.setdefault('wording', first_origins(info.report, 'standard', selected))
+    original = replace(artifact, source_id=uuid4().hex, role='original')
+    return replace(state, sources=(*state.sources, original), base_source_id=original.source_id)
+
+
+def _verify_only(service, state, publication, guard):
+    # Record verified manual values against the same immutable artifact. Retain
+    # earlier receipts in this output and do not create another Word version.
+    record = state.outputs[-1]
+    previous = record.get('evidence', {})
+    rows = {step_key(row): row for row in previous.get('worksheet_rows', ())}
+    rows.update({step_key(row): row for row in publication.evidence['worksheet_rows']})
+    updated = dict(record, evidence=dict(previous, worksheet_rows=list(rows.values()),
+                                         incremental_save=publication.evidence['incremental_save']))
+    retained = replace(state, outputs=(*state.outputs[:-1], updated))
+
+    def verify():
+        guard()
+        service.live.require_write(state)
+        service.live.ensure_current(state)
+
+    service.repository.save_with_file(retained, state.revision, verify)
+
+
+def _publish(preparation, state, publication, data, plan, editor, guard):
+    live = preparation.authoring.live
+    location = live._location(state)
+    if first_report.preparing(state):
+        path, _ = first_report.verify_create(live, state, location, editor['creation_review'])
+    elif state.outputs:
+        path = live.ensure_current(state)
+    else:
+        path = live._new_path(state, location)
+    if not path or path.name != plan['file_name'] or sha256(data).hexdigest() != plan['document_sha256']:
+        raise Conflict('The destination or the reviewed Word candidate changed.')
+    publication.retain()
+    artifact = live._artifact(state, path, data)
+    updated = publication.state
+    if not state.outputs:
+        updated = _initial_origin(preparation, updated, artifact, publication.evidence)
+    record = dict(output_id=artifact.source_id, artifact=asdict(artifact),
+                  base_source_id=updated.base_source_id, operation='incremental_save' if state.outputs else 'prepare_base',
+                  parent_output_id=latest(state).source_id if state.outputs else None,
+                  status='needs_review', issues=state.outputs[-1].get('issues', []) if state.outputs else [],
+                  live_reason='Saved internal report', evidence=publication.evidence)
+    updated = replace(updated, outputs=(*state.outputs, record))
+    live._publish(state, updated, path, location, review=editor['creation_review'], before_commit=guard)
+
+
+def save(preparation, open_preparation, project_id, editor, request_id, plan_id):
+    service = preparation.authoring
+    state = service.live.recover_worksheet(service.repository.get(project_id))
+    fingerprint = digest([editor, plan_id])
+    if previous := _replay(service, state, request_id, fingerprint):
+        return previous, True
+
+    publication = Publication()
+    data, plan = plan_report(preparation, project_id, editor, expected_plan_id=plan_id or None,
+                             publication=publication)
+    if data is None:
+        raise Conflict(plan['reason'])
+
+    def guard():
+        # save_with_file holds the writer slot and has staged the *next* SQL
+        # revision. Check the previous committed inputs in a separate reader.
+        with open_preparation() as reader:
+            verify_input(reader, project_id, editor, plan['input_id'])
+
+    if not plan['word_changed'] and not plan['targets']:
+        guard()
+        return plan, False
+
+    service.live.require_write(state)
+    publication.verify()
+    publication.evidence['incremental_save'] = dict(
+        id=request_id, request=fingerprint, revision=state.revision + 1,
+        authority=_authority(service, state), plan=plan)
+    if plan['word_changed']:
+        _publish(preparation, state, publication, data, plan, editor, guard)
+    else:
+        _verify_only(service, state, publication, guard)
+    return plan, False

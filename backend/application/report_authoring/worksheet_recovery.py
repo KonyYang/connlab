@@ -41,6 +41,11 @@ def recover(live, state):
     receipt = journal.read()
     if receipt is None:
         return state
+    if receipt.get('incremental'):
+        from .incremental_recovery import recover_incremental
+        return recover_incremental(live, state, journal, receipt)
+    if not state.outputs:
+        return state
     previous = latest(state)
     first = first_report.preparing(state)
     if (receipt['revision'] != state.revision or receipt['project'] != state.project_id

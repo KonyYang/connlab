@@ -250,8 +250,8 @@ class LiveReports:
         return self.repo.save_with_file(updated, state.revision, verify_selection)
 
     def recover_worksheet(self, state):
-        if not (state.outputs and getattr(self.service, 'worksheet', None)
-                and (bound(state) or first_report.preparing(state))):
+        if not (getattr(self.service, 'worksheet', None)
+                and (not state.outputs or bound(state) or first_report.preparing(state))):
             return state
         from .worksheet_recovery import recover
         return recover(self, state)
@@ -315,7 +315,8 @@ class LiveReports:
         updated = replace(updated, live=binding, outputs=(*updated.outputs[:-1], record))
 
         journal = None
-        if record['operation'] == 'worksheet_update' and record.get('evidence', {}).get('worksheet_rows'):
+        incremental = 'incremental_save' in record.get('evidence', {})
+        if incremental or (record['operation'] == 'worksheet_update' and record.get('evidence', {}).get('worksheet_rows')):
             journal = self.service.assets.worksheet_publication(previous.project_id, previous.revision)
 
         def write():
@@ -335,11 +336,19 @@ class LiveReports:
             from .wording_workflow import verify_auto_drafts
             verify_auto_drafts(self.service, updated, first=first_report.preparing(previous))
             if journal:
-                from .worksheet_recovery import stage_receipt
-                receipt = stage_receipt(previous, record, binding)
+                if incremental:
+                    from .incremental_recovery import intent
+                    receipt = intent(previous, updated)
+                else:
+                    from .worksheet_recovery import stage_receipt
+                    receipt = stage_receipt(previous, record, binding)
                 try:
                     self.files.publish(path, data, expected, location.history,
                                        on_staged=lambda stage: journal.stage(stage, receipt))
+                    if incremental:
+                        installed = journal.read()
+                        if not installed or not journal.installed(path, installed) or self.files.read(path) != data:
+                            raise Conflict('Cannot verify the installed report. Keep your edits and check recovery.')
                 except _FAILURES:
                     journal.discard_uninstalled(path)
                     raise

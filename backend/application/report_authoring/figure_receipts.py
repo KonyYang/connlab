@@ -64,9 +64,10 @@ def _updated_cells(entry, changes):
     return tuple(expected)
 
 
-def record_references(service, state, context, source, target, result, evidence, *, projected_rows=()):
+def record_references(service, state, context, source, target, result, evidence, *,
+                      projected_rows=(), prior_rows=()):
     if not result.get('figure_remap'):
-        return
+        return ()
     evidence['figure_remap'] = result['figure_remap']
     changes = result.get('figure_result_changes') or []
     rows = {}
@@ -76,15 +77,19 @@ def record_references(service, state, context, source, target, result, evidence,
     verified = _projected_changes(service, context, source, target, projected_rows, rows) if projected_rows else ()
     guard_drafts(service, state, context, evidence, projected=verified)
     if not changes:
-        return
+        return verified
     evidence['figure_result_changes'] = changes
 
     # A manual result or a different Matrix must never acquire a receipt.
-    relevant = [(key, receipt) for receipt in receipts(state).values()
+    # The source of a later chapter is the preceding private copy. Only carry
+    # forward receipts that already passed the exact Word comparison there.
+    current = receipts(state)
+    current.update((step_key(row), row) for row in prior_rows)
+    relevant = [(key, receipt) for receipt in current.values()
                 if receipt['matrix_id'] == context.get('matrix_id')
                 and (key := (receipt['label'], receipt['step_token'])) in rows]
     if not relevant:
-        return
+        return verified
     before, after = (_index(*service.read_worksheet(path.read_bytes())) for path in (source, target))
     for key, receipt in relevant:
         entry = before.get(key)
@@ -94,3 +99,4 @@ def record_references(service, state, context, source, target, result, evidence,
         if after.get(key) != (*entry[:2], expected):
             raise ReportAuthoringConflict('Word result changed beyond figure references. Review the Group in Word.')
         evidence.setdefault('worksheet_rows', []).append(dict(receipt, result=expected[0], comment=expected[1]))
+    return verified

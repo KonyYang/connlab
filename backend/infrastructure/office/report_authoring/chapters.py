@@ -379,7 +379,7 @@ class WordChapters:
             track_structure = structured or any(e.get('rows') or e.get('table_after') for e in edits)
             track = photos is None and photo_result is not None and track_structure
             paragraphs = root.xpath('//w:p', namespaces=NS) if track else []
-            if track and structured:
+            if (track and structured) or (photos is not None and photo_result is not None):
                 originals = {ident: body[int(ident.removeprefix('after-').split('-')[0])]
                              for c in chapters for b in [c, *c['blocks']]
                              for ident in b.get('source_ids', [b['id']])}
@@ -458,6 +458,8 @@ class WordChapters:
                     photo_result['block_remap'] = _block_remap(body, originals, written)
             if photos is not None:
                 result = photos.write(chapter_id, sample_photos, seen)
+                if photo_result is not None:
+                    result['block_remap'] = _block_remap(body, originals, written)
                 parts.update(photos.parts)
                 changed = True
             if changed:

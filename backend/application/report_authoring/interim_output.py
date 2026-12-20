@@ -144,7 +144,7 @@ def prepare_interim_preview(service, state, output, customer, snapshot, scope_id
     formal = any(entry.get('formal_release') is True for entry in (*past, state.delivery or {}))
     dated_draft_rows = [entry['evidence']['initial_revision_row']
                         for entry in service.document_review._ancestors(state, output)
-                        if entry['operation'] == 'initial_report_revision'
+                        if entry['operation'] in ('initial_report_revision', 'incremental_save')
                         and (entry.get('evidence') or {}).get('initial_revision_row')]
     originals = {role: ReportSource(**version['artifact'])
                  for role, version in (('internal', output), ('customer', customer))}

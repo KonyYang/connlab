@@ -90,7 +90,7 @@ def _validate_sources(service, state, output, plan, assignments):
             kept.add(digest)
 
 
-def prepare_group(service, state, context, output, target, plan, files):
+def prepare_group(service, state, context, output, target, plan, files, *, staged_photos=None):
     from .sample_photos import prepare_photos
 
     original = target['photo_plan']
@@ -105,7 +105,8 @@ def prepare_group(service, state, context, output, target, plan, files):
     if not files and _same_layout(original, plan):
         return None
     local = dict(blocks=[], photo_plan=original, sample_photos=retained)
-    state, images, assignments, check = prepare_photos(service, state, context, output, plan, files, local, [])
+    state, images, assignments, check = prepare_photos(service, state, context, output, plan, files, local, [],
+                                                       staged_photos=staged_photos)
     _validate_sources(service, state, output, plan, assignments)
     images['group_label'] = target['group_label']
     for assignment in assignments:
