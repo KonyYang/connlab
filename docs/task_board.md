@@ -1794,7 +1794,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1824,59 +1824,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:15:13.957668Z",
+        "updated_at": "2026-12-20T12:19:50.844953Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: match T-rise fit annotation typography to chart labels",
+          "summary": "Acceptance feedback: match rendered typography of both temperature charts to the page at narrow and wide widths",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "a7781c6ad407e242e83a6b471120e9ff31264f56",
-          "summary": "Matched the fit note font size and weight to the chart axis labels.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "60 TemperatureRisePage Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 807x821 and 971x821, computed SVG note typography matches axis ticks at 12px and normal weight"
-            },
-            {
-              "status": "passed",
-              "name": "Git diff whitespace check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the single CSS rule removal and verified matched chart typography."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a7781c6ad407e242e83a6b471120e9ff31264f56",
-            "primary_before": "e1a497412c027e3be222712b7b402b4511b8c301",
-            "integrated_head": "3b47f0d28ed52fa7a7fe11080d92972ebf51bc5f",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
