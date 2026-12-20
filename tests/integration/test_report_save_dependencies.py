@@ -621,17 +621,17 @@ def test_missing_eighth_does_not_approve_changed_or_replaced_sample_slot(lab, se
     assert path.read_bytes() == original_bytes
 
 
-def test_restored_eighth_can_be_cited_only_after_the_actual_append(lab, seven_photos):
+@pytest.mark.parametrize('text, retained', [('See Figures 1 and 8.', False), ('See Figures 1, 3 and 7.', True)])
+def test_restored_eighth_preserves_verified_citations_and_checks_the_actual_append(lab, seven_photos, text, retained):
     from backend.domain.report_authoring import ReportAuthoringConflict
 
     client = lab['client']
     state, path, group, upload = seven_photos
     before = path.read_bytes(), _stored(lab)
-    text = 'See Figures 1 and 8.'
     sample = action('chapter', dict(expected_revision=state['revision'],
                     chapter_id=chapter(client, state, 3)['id'], edits=[_paragraph(client, state, text)]))
     data, held = run(lab, chapters=[sample, group])
-    assert text not in _paragraphs(Document(BytesIO(data)))
+    assert (text in _paragraphs(Document(BytesIO(data)))) == retained
     group['files'][0]['content'] = upload
     with pytest.raises(ReportAuthoringConflict):
         run(lab, held['plan_id'], chapters=[sample, group])

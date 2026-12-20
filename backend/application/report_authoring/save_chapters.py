@@ -99,24 +99,24 @@ def _select(service, source, state, context, edits, excluded, retry):
             eligible.append(edit)
     ordered = _ordered(source, context, eligible, working=True, chapters=chapters)
     if not missing:
-        _defer_new_citations(ordered, known)
+        _defer_tail_citations(ordered, known)
     return ordered, known, stable, missing
 
 
-def _cites_unknown(edit, known):
+def _references_outside(edit, known):
     request = edit['request']
     return any(cites_photo(b, known) for s in request.get('chapters', [request]) for b in s['edits'])
 
 
-def _defer_new_citations(ordered, known):
-    # Normally text precedes renumbering. A restored tail photo has no old
-    # number to follow, so verify the actual gallery before using its number.
+def _defer_tail_citations(ordered, known):
+    # A pure tail append cannot shift old numbers. Validate draft citations
+    # (including lists) against the resulting Word instead of renumbering them.
     layouts = [e for e in ordered if e['kind'] in ('sample', 'group') or
                (e['kind'] == 'tables' and any('figures' in b for s in e['request']['chapters'] for b in s['edits']))]
     if len(layouts) != 1 or layouts[0]['kind'] != 'group' or not tail_append(layouts[0], known):
         return
     for edit in ordered:
-        if edit['kind'] in ('chapter', 'tables') and _cites_unknown(edit, known):
+        if edit['kind'] in ('chapter', 'tables') and _references_outside(edit, ()):
             edit['after_append'] = True
     ordered.sort(key=lambda item: item.get('after_append', False))
 
@@ -192,7 +192,7 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
             if edit.get('after_append') and after_append is None:
                 after_append = original_photos(WordChapters().inspect(source))
             available = after_append if edit.get('after_append') else known
-            if (guard or edit.get('after_append')) and edit['kind'] in ('chapter', 'tables') and _cites_unknown(
+            if (guard or edit.get('after_append')) and edit['kind'] in ('chapter', 'tables') and _references_outside(
                     edit, available):
                 if edit['kind'] == 'tables' and (parts := table_parts(edit, available)):
                     ordered[i+1:i+1] = _ordered(source, context, parts, working=True)
