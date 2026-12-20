@@ -1794,7 +1794,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1824,60 +1824,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:40:10.181963Z",
+        "updated_at": "2026-12-20T12:42:01.890690Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: make Zero Intercept and T-rise the leftmost controls",
+          "summary": "Acceptance feedback: move the Derating button to the left edge of its chart card",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "410d23158978620f882f17835bd61c37244e97ce",
-          "summary": "Move the Zero Intercept and T-rise group before the target-rise controls.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "67 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 971x821 and 807x821 with both curves generated, layout and tab order"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed DOM and visual order and checked the finished layout photo."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "410d23158978620f882f17835bd61c37244e97ce",
-            "primary_before": "77320dddb4d7cad9ebd25ba3a0b7be0787e6bf35",
-            "integrated_head": "864cf36eefe951cf37cb923abc1ea3c0162bbc7d",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
