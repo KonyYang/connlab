@@ -12,7 +12,8 @@ from backend.infrastructure.office.report_authoring.word_headers import HEADER_I
 from .chapter_projection import _guard_remaining, _ordered, _project_edit, _validate
 from .group_photos import reviewed_target
 from .save_parts import (
-    check_captions, cites_photo, gallery, original_photos, owner, sample_selection, table_parts, text_only, unresolved,
+    check_captions, cites_photo, gallery, original_photos, owner, retained_photos, sample_selection, table_parts,
+    tail_append, text_only, unresolved,
 )
 
 
@@ -32,7 +33,7 @@ def _locations(edit, by_id, counts, context):
         if not set(numbers) <= allowed[kind] or len(numbers) != len(set(numbers)):
             raise Conflict('Select the appropriate chapter once for this edit.')
     if kind == 'group':
-        reviewed_target(by_id[request['chapter_id']], context, request)
+        edit['original_plan'] = reviewed_target(by_id[request['chapter_id']], context, request)['photo_plan']
         return [(6, request['group_id'])]
     return [(n, None) for n in numbers]
 
@@ -60,6 +61,7 @@ def _select(service, source, state, context, edits, excluded, retry):
                 request = edit['request']
                 if any(request.get(k) for k in ('review', 'draft_scope', 'method_sources', 'header_source_sha256')):
                     raise Conflict('Use a sample edit without another chapter’s review or sources.')
+                edit['original_plan'] = by_id[request['chapter_id']].get('photo_plan')
                 samples.append(edit)
                 continue
             if edit['kind'] == 'chapter' and edit.get('missing_photos'):
@@ -71,12 +73,15 @@ def _select(service, source, state, context, edits, excluded, retry):
 
     known = original_photos(chapters)
     missing = retry or any(e['photo_issues'] for e in queue)
+    retained, stable = retained_photos(known, queue)
     if missing:
+        known = retained
         check_captions(queue, known)
     eligible = []
     if samples:
         chapter = by_id[samples[0]['request']['chapter_id']]
-        if sample := sample_selection(service, state, context, samples, chapter, excluded, missing=missing):
+        sample = sample_selection(service, state, context, samples, chapter, excluded, missing=missing, stable=stable)
+        if sample:
             eligible.append(sample)
     for edit, targets in locations:
         if any(claims[key] != 1 for key in targets):
@@ -92,7 +97,28 @@ def _select(service, source, state, context, edits, excluded, retry):
             edit = gallery(service, state, context, edit, chapter, excluded)
         if edit:
             eligible.append(edit)
-    return _ordered(source, context, eligible, working=True, chapters=chapters), known, missing
+    ordered = _ordered(source, context, eligible, working=True, chapters=chapters)
+    if not missing:
+        _defer_tail_citations(ordered, known)
+    return ordered, known, stable, missing
+
+
+def _references_outside(edit, known):
+    request = edit['request']
+    return any(cites_photo(b, known) for s in request.get('chapters', [request]) for b in s['edits'])
+
+
+def _defer_tail_citations(ordered, known):
+    # A pure tail append cannot shift old numbers. Validate draft citations
+    # (including lists) against the resulting Word instead of renumbering them.
+    layouts = [e for e in ordered if e['kind'] in ('sample', 'group') or
+               (e['kind'] == 'tables' and any('figures' in b for s in e['request']['chapters'] for b in s['edits']))]
+    if len(layouts) != 1 or layouts[0]['kind'] != 'group' or not tail_append(layouts[0], known):
+        return
+    for edit in ordered:
+        if edit['kind'] in ('chapter', 'tables') and _references_outside(edit, ()):
+            edit['after_append'] = True
+    ordered.sort(key=lambda item: item.get('after_append', False))
 
 
 def _guard_unsent(context, pending, edits, excluded, moves):
@@ -152,7 +178,7 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
     with TemporaryDirectory(prefix='connlab-save-chapters-') as folder:
         source = Path(folder) / 'start.docx'
         source.write_bytes(data)
-        ordered, known, guard = _select(service, source, state, context, edits, excluded, review_photos)
+        ordered, known, stable, guard = _select(service, source, state, context, edits, excluded, review_photos)
         original = [dict(row) for row in rows]
         unbound = []
         if guard:
@@ -160,12 +186,15 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
             # Never bind a new citation to a placeholder or the next surviving group.
             unbound = [dict(row) for row in rows
                        if any(unresolved(row[key], known) for key in ('result', 'comment'))]
+        after_append = None
         for i, edit in enumerate(ordered):
             owners = edit.get('owners') or [owner(edit)]
-            if (guard and edit['kind'] in ('chapter', 'tables')
-                    and any(cites_photo(b, known) for s in edit['request'].get('chapters', [edit['request']])
-                            for b in s['edits'])):
-                if edit['kind'] == 'tables' and (parts := table_parts(edit)):
+            if edit.get('after_append') and after_append is None:
+                after_append = original_photos(WordChapters().inspect(source))
+            available = after_append if edit.get('after_append') else known
+            if (guard or edit.get('after_append')) and edit['kind'] in ('chapter', 'tables') and _references_outside(
+                    edit, available):
+                if edit['kind'] == 'tables' and (parts := table_parts(edit, available)):
                     ordered[i+1:i+1] = _ordered(source, context, parts, working=True)
                     continue
                 excluded.extend(dict(o, status='conflict', reason='Check the missing Figure before using this text.')
@@ -188,7 +217,7 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
                     continue
                 if edit['kind'] == 'sample' and edit['request']['edits']:
                     excluded.append(dict(owner(edit), part='photos', status='conflict', reason=str(error)))
-                    retry = text_only(edit['sample_parts'], excluded)
+                    retry = text_only(edit['sample_parts'], excluded, stable)
                     if retry:
                         ordered.insert(i+1, retry)
                     continue

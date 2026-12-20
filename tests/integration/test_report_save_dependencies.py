@@ -499,3 +499,173 @@ def test_mixed_method_captions_and_unnumbered_sample_tail_are_not_evidence():
     assert cites_photo(dict(text='See Figures 1~3.'), {1, 3})
     assert not cites_photo(dict(text='See Figures 1&3.'), {1, 3})
     assert not cites_photo(dict(text='Figure 3 of the product specification GS-12-2226.'), known)
+
+
+@pytest.fixture
+def seven_photos(lab):
+    """003 layout in the isolated lab. Use the real gallery writer, then reopen the seven-picture copy."""
+    from tests.integration.test_report_first_entry import action as live_action
+    from tests.integration.test_report_sample_chapter import png
+
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = begin(client)
+    images = [(f'image-{i}.png', png((25 * i, 30, 50))) for i in range(1, 9)]
+    pair = dict(caption='Samples', photos=[dict(file_index=i) for i in (0, 1)])
+    sample = _sample(client, state, [], [pair], images[:2])
+    groups = [dict(caption='Setup', photos=[dict(file_index=i) for i in (0, 1)]),
+              dict(caption='After testing', photos=[dict(file_index=i) for i in (2, 4, 3)])]
+    data, plan = run(lab, chapters=[sample, group_edit(client, state, groups, images[2:7])])
+    assert plan['status'] == 'ready' and len(Document(BytesIO(data)).inline_shapes) == 7
+    created = ok(live_action(client, state, 'create'))
+    path = folder / created['live']['file_name']
+    path.write_bytes(data)
+    state = sync(client)
+    original_groups = chapter(client, state)['result_photos'][0]['photo_plan']['groups']
+    update = group_edit(client, state, [*original_groups, _gallery(0, 'Extra')], images[-1:])
+    upload = update['files'][0].pop('content')
+    return state, path, update, upload
+
+
+def _pictures(doc):
+    return [doc.part.related_parts[p._inline.graphic.graphicData.pic.blipFill.blip.embed].blob
+            for p in doc.inline_shapes]
+
+
+def test_seven_original_photos_keep_independent_sample_citations_when_eighth_missing(lab, seven_photos):
+    from backend.domain.report_authoring import ReportAuthoringConflict
+
+    client = lab['client']
+    state, path, group, upload = seven_photos
+    before = path.read_bytes(), _stored(lab)
+    pictures = _pictures(Document(path))
+    for text, accept in [('See Figure 1.', True), ('See Figures 1&2.', True),
+                         ('See Figures 1, 3 and 7.', True), ('See Figures 1~7.', True),
+                         ('See Figure 8.', False), ('See Figures 2 and 8.', False),
+                         ('See Figure 1 of the manual.', False),
+                         ('See Figures 6~8.', False), ('See Figure 1 and Figure 8 of IEC 60512.', True)]:
+        wording = action('chapter', dict(expected_revision=state['revision'],
+                         chapter_id=chapter(client, state, 3)['id'], edits=[_paragraph(client, state, text)]))
+        data, plan = run(lab, chapters=[wording, group])
+        doc = Document(BytesIO(data))
+        assert (text in _paragraphs(doc)) == accept, (text, plan['excluded'])
+        assert _pictures(doc) == pictures
+        assert any(e.get('photo_group') == 3 for e in plan['excluded'])
+    group['files'][0]['content'] = upload
+    with pytest.raises(ReportAuthoringConflict):
+        run(lab, plan['plan_id'], chapters=[wording, group])
+    recovered, plan = run(lab, chapters=[wording, group])
+    doc = Document(BytesIO(recovered))
+    assert text in _paragraphs(doc) and 'Figure 8: Extra' in _paragraphs(doc)
+    assert _pictures(doc)[:7] == pictures and len(doc.inline_shapes) == 8
+    assert not plan['excluded']
+    assert before == (path.read_bytes(), _stored(lab))
+
+
+def test_missing_eighth_only_holds_table_section_with_a_missing_reference(lab, seven_photos):
+    client = lab['client']
+    state, path, group, _ = seven_photos
+    original_bytes = path.read_bytes()
+    sections = []
+    for n in (4, 5):
+        section = chapter(client, state, n)
+        block = next(b for b in section['blocks'] if b['kind'] == 'table')
+        block['rows'][0][0] = 'Description. See Figure 1.' if n == 4 else 'Methods. See Figure 8.'
+        sections.append(dict(chapter_id=section['id'], edits=[dict(id=block['id'], rows=block['rows'])],
+                             method_sources=[]))
+    tables = action('tables', dict(expected_revision=state['revision'], chapters=sections))
+    purpose = _text(client, state, 1, 'Inspection. See Figures 1&2.')
+    doc, _, _, excluded = _project(lab, [purpose, tables, group])
+    assert 'Inspection. See Figures 1&2.' in _paragraphs(doc)
+    cells = {c.text for t in doc.tables for c in t._cells}
+    assert 'Description. See Figure 1.' in cells and 'Methods. See Figure 8.' not in cells, excluded
+    sections[1]['edits'][0]['rows'][0][0] = 'Methods. See Figure 3.'
+    doc, _, _, _ = _project(lab, [purpose, tables, group])
+    assert {'Description. See Figure 1.', 'Methods. See Figure 3.'} <= {c.text for t in doc.tables for c in t._cells}
+    assert path.read_bytes() == original_bytes
+
+
+def test_missing_eighth_preserves_signed_reference_and_sample_text_with_retained_layout(lab, seven_photos):
+    client = lab['client']
+    state, path, group, _ = seven_photos
+    original_bytes = path.read_bytes()
+    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 7.')))
+    current = chapter(client, state, 3)['photo_plan']['groups']
+    sample = _sample(client, state, [_paragraph(client, state, 'See Figures 1&2.')], current)
+    doc, rows, _, excluded = _project(lab, [sample, group])
+    assert rows[0]['result'] == 'No damage. See Figure 7.'
+    assert 'See Figures 1&2.' in _paragraphs(doc), excluded
+    assert _pictures(doc) == _pictures(Document(path))
+    assert path.read_bytes() == original_bytes
+
+
+def test_missing_eighth_does_not_approve_changed_or_replaced_sample_slot(lab, seven_photos):
+    client = lab['client']
+    state, path, group, _ = seven_photos
+    current = chapter(client, state, 3)['photo_plan']['groups']
+    original_bytes = path.read_bytes()
+    for change in ('delete', 'swap', 'replace'):
+        layout = deepcopy(current)
+        photos = layout[0]['photos']
+        if change == 'delete':
+            photos.pop(0)
+        elif change == 'swap':
+            photos.reverse()
+        else:
+            photos[0] = dict(file_index=0, replaced_slot_id=photos[0]['slot_id'])
+        sample = _sample(client, state, [_paragraph(client, state, 'Check Figure 1.')], layout,
+                         FILES[:1] if change == 'replace' else ())
+        doc, _, _, excluded = _project(lab, [sample, group])
+        assert 'Check Figure 1.' not in _paragraphs(doc), (change, excluded)
+        assert any(e.get('block_id') for e in excluded)
+    assert path.read_bytes() == original_bytes
+
+
+@pytest.mark.parametrize('text, retained', [('See Figures 1 and 8.', False), ('See Figures 1, 3 and 7.', True)])
+def test_restored_eighth_preserves_verified_citations_and_checks_the_actual_append(lab, seven_photos, text, retained):
+    from backend.domain.report_authoring import ReportAuthoringConflict
+
+    client = lab['client']
+    state, path, group, upload = seven_photos
+    before = path.read_bytes(), _stored(lab)
+    sample = action('chapter', dict(expected_revision=state['revision'],
+                    chapter_id=chapter(client, state, 3)['id'], edits=[_paragraph(client, state, text)]))
+    data, held = run(lab, chapters=[sample, group])
+    assert (text in _paragraphs(Document(BytesIO(data)))) == retained
+    group['files'][0]['content'] = upload
+    with pytest.raises(ReportAuthoringConflict):
+        run(lab, held['plan_id'], chapters=[sample, group])
+    recovered, plan = run(lab, chapters=[sample, group])
+    doc = Document(BytesIO(recovered))
+    assert not plan['excluded'], plan['excluded']
+    assert text in _paragraphs(doc) and 'Figure 8: Extra' in _paragraphs(doc)
+    assert _pictures(doc)[:7] == _pictures(Document(path)) and len(doc.inline_shapes) == 8
+    assert before == (path.read_bytes(), _stored(lab))
+
+
+def test_missing_replacement_does_not_borrow_the_old_number_for_wording_or_a_signed_result(lab, seven_photos):
+    client = lab['client']
+    state, path, group, _ = seven_photos
+    target = group['request']['photo_plan']['groups']
+    target.pop()
+    photos = target[0]['photos']
+    photos[0] = dict(file_index=0, replaced_slot_id=photos[0]['slot_id'])
+    purpose = _text(client, state, 1, 'New setup. See Figure 3.')
+    sample = action('chapter', dict(expected_revision=state['revision'],
+                    chapter_id=chapter(client, state, 3)['id'], edits=[_paragraph(client, state, 'See Figure 2.')]))
+    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 3.')))
+    doc, rows, _, excluded = _project(lab, [purpose, sample, group])
+    assert 'See Figure 2.' in _paragraphs(doc)
+    assert 'New setup. See Figure 3.' not in _paragraphs(doc) and not rows, excluded
+    assert next(t for t in doc.tables if len(t.columns) == 6).cell(1, 4).text == ''
+    assert _pictures(doc) == _pictures(Document(path))
+
+
+def test_duplicate_original_slot_or_number_cannot_supply_a_reference():
+    from backend.application.report_authoring.save_parts import original_photos
+
+    def group(start, slot):
+        return dict(photo_plan=dict(start=start, groups=[dict(photos=[dict(slot_id=slot)])]))
+
+    chapter = dict(number=6, result_photos=[group(1, 'a'), group(2, 'a'), group(3, 'b'), group(3, 'c'), group(4, 'd')])
+    assert original_photos([chapter]) == {4}

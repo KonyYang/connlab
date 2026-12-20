@@ -4,7 +4,9 @@ from copy import deepcopy
 import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
-from backend.infrastructure.office.report_authoring.figure_references import REFERENCE
+from backend.infrastructure.office.report_authoring.figure_references import (
+    REFERENCE, ambiguous_reference, external_reference,
+)
 from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
 
 from .group_photos import reviewed_target
@@ -13,7 +15,7 @@ from .sample_photos import show_sample_links
 
 def original_photos(chapters):
     """Use the original numbered Word slots, never a template caption or a newly assigned number."""
-    numbers = Counter()
+    numbered = []
     for chapter in chapters:
         for target in [chapter, *chapter.get('result_photos', [])]:
             plan = target.get('photo_plan')
@@ -26,13 +28,57 @@ def original_photos(chapters):
                                  and REFERENCE.match((b.get('text') or '').strip()))
                     groups = groups[:titled]
                 photos = [p for group in groups for p in group['photos']]
-                numbers.update(i for i, p in enumerate(photos, plan['start']) if p.get('slot_id'))
-    return {n for n in numbers if numbers[n] == 1}
+                numbered.extend((i, p['slot_id']) for i, p in enumerate(photos, plan['start']) if p.get('slot_id'))
+    numbers = Counter(n for n, _ in numbered)
+    slots = Counter(slot for _, slot in numbered)
+    return {n for n, slot in numbered if numbers[n] == slots[slot] == 1}
+
+
+def _identities(plan):
+    # A replacement inherits the position, not the original image identity.
+    return [p.get('slot_id') if not p.get('replaced_slot_id') else None
+            for group in plan['groups'] for p in group['photos']]
+
+
+def retained_photos(known, edits):
+    """Word anchors can follow a unique original slot. Pending sample text needs it in place."""
+    retained, stable = set(known), set(known)
+    for edit in edits:
+        if edit['kind'] not in ('sample', 'group') and not edit.get('missing_photos'):
+            continue
+        before, after = edit.get('original_plan'), edit['request'].get('photo_plan')
+        if not before or not after:
+            stable.clear()
+            continue
+        old, new = _identities(before), _identities(after)
+        counts = Counter(new)
+        start = before['start']
+        for i, slot in enumerate(old):
+            if not slot or counts[slot] != 1:
+                retained.discard(start + i)
+            if i >= len(new) or new[i] != slot:
+                stable.discard(start + i)
+        if len(new) != len(old):
+            stable = {n for n in stable if n < start + len(old)}
+    return retained, stable & retained
+
+
+def tail_append(edit, known):
+    """Only a pure append after the last verified slot can supply a new, unshifted number."""
+    before, after = edit.get('original_plan'), edit['request'].get('photo_plan')
+    if not before or not after or not known:
+        return False
+    old, new = _identities(before), _identities(after)
+    return (before['start'] + len(old) == max(known) + 1 and len(new) > len(old)
+            and all(n in known for n in range(before['start'], before['start'] + len(old)))
+            and new[:len(old)] == old and not any(new[len(old):]))
 
 
 def unresolved(text, known=()):
     if not text or not REFERENCE.search(text):
         return False
+    if any(not external_reference(m) and ambiguous_reference(m) for m in REFERENCE.finditer(text)):
+        return True
     # Let the Word reference guard handle lists, ranges and external citations.
     # Any gap inside a range starts immediately after a known number. Include
     # that boundary rather than expanding a potentially huge range from Word.
@@ -53,11 +99,11 @@ def cites_photo(block, known=()):
             or any(unresolved(f['caption'], known) for f in block.get('figures') or []))
 
 
-def table_parts(edit):
-    """Only retry separately when at least one section is independent of all Figures."""
+def table_parts(edit, known=()):
+    """Only retry separately when at least one section is independent of unresolved Figures."""
     sections = edit['request']['chapters']
     if (len(sections) != 2 or len({s['chapter_id'] for s in sections}) != 2
-            or all(any('figures' in b or cites_photo(b) for b in s['edits']) for s in sections)):
+            or all(any('figures' in b or cites_photo(b, known) for b in s['edits']) for s in sections)):
         return []
     return [dict(edit, request=dict(edit['request'], chapters=[s]), part=s['chapter_id']) for s in sections]
 
@@ -160,11 +206,11 @@ def _photo_blocks(chapter):
     return ids
 
 
-def _sample_content(parts, excluded, *, hold_refs):
+def _sample_content(parts, excluded, allowed):
     blocks, owners = [], []
     for edit, block in parts:
-        if hold_refs and cites_photo(block):
-            _hold(excluded, edit, 'Review this Figure reference after restoring the sample photos.',
+        if allowed is not None and cites_photo(block, allowed):
+            _hold(excluded, edit, 'Check this Figure reference against the missing or changed photos.',
                   block_id=block['id'])
             continue
         blocks.append(block)
@@ -173,14 +219,14 @@ def _sample_content(parts, excluded, *, hold_refs):
     return blocks, owners
 
 
-def text_only(parts, excluded, *, hold_refs=True):
-    blocks, owners = _sample_content(parts, excluded, hold_refs=hold_refs)
+def text_only(parts, excluded, allowed):
+    blocks, owners = _sample_content(parts, excluded, allowed)
     if blocks:
         request = dict(parts[0][0]['request'], edits=blocks, photos=[], photo_plan=None)
         return dict(kind='chapter', request=request, index=owners[0]['index'], owners=owners)
 
 
-def sample_selection(service, state, context, edits, chapter, excluded, *, missing=False):
+def sample_selection(service, state, context, edits, chapter, excluded, *, missing, stable):
     """A sample gallery owns its layout, not every paragraph or table in Chapter 3."""
     photos = [e for e in edits if e['kind'] == 'sample' or e.get('missing_photos')]
     counts = Counter(b['id'] for e in edits for b in e['request']['edits'])
@@ -213,7 +259,7 @@ def sample_selection(service, state, context, edits, chapter, excluded, *, missi
     elif photos:
         selected = gallery(service, state, context, photos[0], chapter, excluded)
         if selected:
-            blocks, owners = _sample_content(parts, excluded, hold_refs=missing or bool(selected['photo_issues']))
+            blocks, owners = _sample_content(parts, excluded, stable if missing or selected['photo_issues'] else None)
             lost_grid |= any(b.get('rows') is not None and b not in blocks for _, b in parts)
             if not lost_grid:
                 request = dict(selected['request'], edits=blocks)
@@ -222,4 +268,4 @@ def sample_selection(service, state, context, edits, chapter, excluded, *, missi
                             sample_parts=[(o, b) for o, b in parts if b in blocks])
             _hold(excluded, selected, 'Resolve the sample table before replacing its photo links.', part='photos')
             parts = [(e, b) for e, b in parts if b in blocks]
-    return text_only(parts, excluded, hold_refs=missing or bool(photos))
+    return text_only(parts, excluded, stable if missing or photos else None)
