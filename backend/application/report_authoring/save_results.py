@@ -11,7 +11,7 @@ from . import worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
 from .preview_rows import pending_edits
 from .worksheet_adoption import Comparison, _compatible, _index, _key, _professional, _cells, matches_table
-from .worksheet_drafts import _digest, _target
+from .worksheet_drafts import _digest, _target, authored_fields
 
 
 def _notice(row, status, reason):
@@ -47,20 +47,9 @@ def _unsigned(row):
     return 'draft', 'Report wording only. Engineering review is pending.'
 
 
-def _body_fields(row):
-    if 'body_fields' in row:
-        return row['body_fields']
-    # Before B3-B.1 plain autosaves carried no origin flag. Never adopt a
-    # legacy suggestion, inferred deletion, or unedited professional projection.
-    if row.get('suggestion_id') or row.get('removed_from') or row.get('undo_of'):
-        return {}
-    return {name: 'set' for name in ('result', 'comment')
-            if row[name] and row[name] != row['base_' + name] and not row['base_' + name]}
-
-
 def _body_target(row, original, current, live, previous):
     """The author edits text. A receipt is neither approval nor a specialist source."""
-    fields = _body_fields(original)
+    fields = authored_fields(original)
     if not fields or row.get('measurement_id') or row.get('body_written'):
         return None
     before = original['base_result'], original['base_comment']
@@ -152,8 +141,8 @@ def select_rows(service, inputs, data, info):
                 continue
             elif (not row.get('measurement_id') and not row.get('body_written') and
                   _cells(row) != (row['base_result'], row['base_comment']) and
-                  not any(row.get(k) for k in ('removed_from', 'undo_of')) and
-                  (not row.get('suggestion_id') or row.get('body_fields'))):
+                  not row.get('removed_from') and
+                  (row.get('body_fields') or not (row.get('suggestion_id') or row.get('undo_of')))):
                 info['excluded'].append(_notice(item, 'conflict', 'Review the exact original cells and template.'))
                 continue
         if specialist and key not in ready and key not in affected and coverage.get(key, {}).get('applied_result_ids'):

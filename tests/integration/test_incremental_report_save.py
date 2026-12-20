@@ -288,6 +288,45 @@ def test_body_manual_one_column_clear_and_external_collision(lab):
     assert plan['status'] == 'pending_only' and result_cells(path) == ['', 'External']
 
 
+@pytest.mark.parametrize('legacy', [False, True])
+def test_undo_before_creation_retains_only_previously_adopted_body(lab, render, legacy):
+    import json
+    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
+    from tests.integration.test_worksheet_batch import BATCH, scope, prepare
+    from tests.integration.test_worksheet_write_plan import _accept, _undo
+    folder, _ = empty(lab)
+    client = lab['client']
+    scope(lab)
+    begin(client)
+    token = ok(client.get(RECOVER))['review_token']
+    for action, step in (('save', '1'), ('suggest', '10(a)')):
+        assert len(ok(client.post(BATCH, json=prepare(token, action, (step,))))['rows']) == 1
+    if legacy:
+        # Plain pre-B3-B.1 autosave, before column intent was recorded.
+        with lab['factory']() as db:
+            record = db.query(ResultsWorksheetRevisionModel).filter_by(step_token='1').one()
+            old = json.loads(record.payload_json)
+            old.pop('body_fields')
+            record.payload_json = json.dumps(old)
+            db.commit()
+    request = dict(_accept(token), group_accept=True)
+    for row in request['rows'][:2]:
+        row['expected_version'] = 1
+    signed = ok(client.post(BATCH, json=request))
+    assert len(signed['rows']) == 3
+    ok(client.post(BATCH, json=_undo(request, signed)))
+    assert not any(r['decision'] for r in ok(client.get(RECOVER))['rows'])
+    body = snapshot(lab)
+    preview = ok(client.post(PREVIEW, json=body))
+    state = ok(client.post(SAVE, json=submit(body, plan_id=preview['plan_id'])))['state']
+    path = folder / state['live']['file_name']
+    for doc in (BytesIO(render.docs[-1]), path):
+        assert [result_cells(doc, s) for s in ('1', '10(a)', '10(b)')] == [
+            ['No damage', 'Pass'], ['No damage', 'Pass'], ['', '']]
+    rows = ok(client.get(RECOVER))['rows']
+    assert sum(bool(r.get('body_written')) for r in rows) == 2 and not any(r['decision'] for r in rows)
+
+
 @pytest.mark.parametrize('source', ['typed', 'group', 'fill'])
 def test_body_fill_then_group_verify_unchanged_doc(lab, source):
     from tests.integration.test_worksheet_batch import BATCH, scope, prepare

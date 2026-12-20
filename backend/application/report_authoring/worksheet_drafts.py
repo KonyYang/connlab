@@ -42,6 +42,17 @@ def same_body_edit(previous, values):
     return previous and not candidate and _values(previous) == values
 
 
+def authored_fields(row):
+    if 'body_fields' in row:
+        return row['body_fields']
+    # Before B3-B.1 plain autosaves carried no origin flag. Never adopt a
+    # legacy suggestion, inferred deletion, or unedited professional projection.
+    if row.get('suggestion_id') or row.get('removed_from') or row.get('undo_of'):
+        return {}
+    return {name: 'set' for name in ('result', 'comment')
+            if row[name] and row[name] != row['base_' + name] and not row['base_' + name]}
+
+
 def record_body(values, previous):
     """Persist authorship separately from the decision. Missing keys are untouched."""
     edits = {}
