@@ -1889,11 +1889,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "7c7baea0b45f71cad1d068fb0208265297623ccb",
+      "integrated_head": "a150a2034c9cdad78c281c125e5fbdbd1e1aab14",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1919,7 +1919,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:25:01.605446Z",
+        "updated_at": "2026-12-20T11:32:19.782346Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1929,7 +1929,52 @@
           "summary": "Acceptance feedback: open Stage Results in a compact modal dialog",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "36358c7f06f242b8a483ba3e1f5d3764b8024988",
+          "summary": "Replaced the Stage Results disclosure with a compact button and a scrollable modal table.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx",
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/features/temperature/temperatureWorkspace.tsx",
+            "frontend/src/pages/TemperatureRisePage.test.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases on the merged task head"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build on the merged task head"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 807x821 and 615x821 with 40 stage results, fixed header, unchanged workbench height and scroll, Escape, Close and focus restoration"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace and scope review after merging current master"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the native modal and unchanged result rendering, keeping the dialog closed until requested."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "36358c7f06f242b8a483ba3e1f5d3764b8024988",
+            "primary_before": "4db10f6f4c9b83390cd147443e07c960acbbffbb",
+            "integrated_head": "a150a2034c9cdad78c281c125e5fbdbd1e1aab14",
+            "recovered": false
+          }
+        }
       }
     }
   }
