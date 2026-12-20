@@ -1,9 +1,11 @@
 """Resolve subtargets of a single Word section before invoking the existing chapter writers."""
 from collections import Counter
 from copy import deepcopy
+import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
-from backend.infrastructure.office.report_authoring.figure_references import REFERENCE, external_reference
+from backend.infrastructure.office.report_authoring.figure_references import REFERENCE
+from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
 
 from .group_photos import reviewed_target
 from .sample_photos import show_sample_links
@@ -16,30 +18,39 @@ def original_photos(chapters):
         for target in [chapter, *chapter.get('result_photos', [])]:
             plan = target.get('photo_plan')
             if plan:
-                photos = [p for group in plan['groups'] for p in group['photos']]
+                groups = plan['groups']
+                if chapter['number'] == 3:
+                    # Sample galleries may end in an unnumbered row. An image
+                    # occurrence alone cannot establish a numbered reference.
+                    titled = sum(1 for b in chapter['blocks'] if b['id'] in plan['caption_ids']
+                                 and REFERENCE.match((b.get('text') or '').strip()))
+                    groups = groups[:titled]
+                photos = [p for group in groups for p in group['photos']]
                 numbers.update(i for i, p in enumerate(photos, plan['start']) if p.get('slot_id'))
     return {n for n in numbers if numbers[n] == 1}
 
 
 def unresolved(text, known=()):
-    for match in REFERENCE.finditer(text or ''):
-        if external_reference(match):
-            continue
-        first = int(match['first'])
-        last = int(match['last'] or first)
-        if first not in known or last not in known:
-            return True
-        if match['last'] and match['separator'].strip().lower() not in ('&', 'and'):
-            if last < first or last-first >= len(known) or any(n not in known for n in range(first, last+1)):
-                return True
-    return False
+    if not text or not REFERENCE.search(text):
+        return False
+    # Let the Word reference guard handle lists, ranges and external citations.
+    # Any gap inside a range starts immediately after a known number. Include
+    # that boundary rather than expanding a potentially huge range from Word.
+    try:
+        numbers = {int(token) for token in re.findall(r'\d+', text)}
+        numbers.update(n + 1 for n in known)
+        missing = {str(n): None for n in numbers if n not in known}
+        return has_changed_reference(text, missing)
+    except ValueError:
+        return True  # An unparseable number cannot establish photo identity.
 
 
 def cites_photo(block, known=()):
     return (unresolved(block.get('text'), known) or any(unresolved(p, known) for p in block.get('paragraphs') or [])
             or any(unresolved(cell, known) for key in ('rows', 'table_after')
                    for row in block.get(key) or [] for cell in row)
-            or any(unresolved(n['text'], known) for n in block.get('notes') or []))
+            or any(unresolved(n['text'], known) for n in block.get('notes') or [])
+            or any(unresolved(f['caption'], known) for f in block.get('figures') or []))
 
 
 def table_parts(edit):

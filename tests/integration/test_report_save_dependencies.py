@@ -471,3 +471,31 @@ def test_missing_sample_does_not_supply_a_figure_for_a_different_gallery_or_meth
     assert 'Refer to Figure 1.' not in {c.text for t in doc.tables for c in t._cells}
     assert len(doc.inline_shapes) == 1 and 'Setup' in _paragraphs(doc) and 'See Figure 1.' not in _paragraphs(doc)
     assert {x['index'] for x in applied} == {0, 1} and {x['index'] for x in excluded} == {0, 1, 2}
+
+
+def test_partial_projection_checks_lists_and_ranges_against_real_original_photos(lab, galleries):
+    _, (sample, _, _, _) = galleries
+    client = lab['client']
+    state = sync(client)
+    sample['files'][0].pop('content')
+    for text, include in [('See Figures 1, 3 and 5.', False), ('See Figures 1~3.', True),
+                          ('See Figures 1, 3 and 4.', True), ('See Figure 5 of IEC 60512.', True)]:
+        purpose = _text(client, state, 1, text)
+        doc, _, _, _ = _project(lab, [sample, purpose])
+        assert (text in _paragraphs(doc)) == include
+        assert len(doc.inline_shapes) == 4
+
+
+def test_mixed_method_captions_and_unnumbered_sample_tail_are_not_evidence():
+    from backend.application.report_authoring.save_parts import original_photos, cites_photo
+
+    chapter = dict(number=3, blocks=[dict(id='a', text='Figure 1: Samples')],
+                   photo_plan=dict(start=1, caption_ids=['a'], groups=[
+                       dict(photos=[dict(slot_id='photo-1')]), dict(photos=[dict(slot_id='photo-2')])]))
+    known = original_photos([chapter])
+    assert known == {1}
+    block = dict(figures=[dict(id='local-1', caption='Compare with Figures 1, 3 and 4.')])
+    assert cites_photo(block, known)
+    assert cites_photo(dict(text='See Figures 1~3.'), {1, 3})
+    assert not cites_photo(dict(text='See Figures 1&3.'), {1, 3})
+    assert not cites_photo(dict(text='Figure 3 of the product specification GS-12-2226.'), known)
