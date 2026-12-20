@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { ChannelLayout, DataIssue, DataSelection, WorkbookTable } from '../../api/temperature';
+import { UiIcon } from '../../components/common/UiIcon';
 import { ColumnActions, type ColumnMenuAnchor } from './ColumnActions';
 import { RowActions, type RowMenuAnchor } from './RowActions';
 import { incompleteSampleGroups } from './sourceColumns';
@@ -117,8 +118,8 @@ export function DataPreview({ table, selection, layout, issues, disabled, onChan
     <div className="temperature-data-toolbar">
       <div className="temperature-preview-controls"><h3>Data Preview</h3>
       <div className="temperature-data-actions">{selectedCount > 0 && <span>{selectedCount} Selected</span>}
-        <button type="button" disabled={disabled || !grid.canRestore} onClick={grid.restore}>Restore</button>
-        <button type="button" disabled={disabled || !grid.canUndo} onClick={grid.undo}>Undo</button>
+        <button type="button" disabled={disabled || !grid.canRestore} onClick={grid.restore}><UiIcon name="refresh" />Restore</button>
+        <button type="button" disabled={disabled || !grid.canUndo} onClick={grid.undo}><UiIcon name="undo" />Undo</button>
         <span>{total - selection.excluded_rows.length} Included / {selection.excluded_rows.length} Excluded Rows</span></div></div>
       {reportInformation}
     </div>

@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 export type UiIconName =
   | "undo" | "eye" | "eye-off" | "column-width" | "insert"
   | "image" | "calendar" | "grip" | "more" | "layout" | "close" | "plus"
-  | "arrow-up" | "arrow-down" | "arrow-right"
+  | "arrow-up" | "arrow-down" | "arrow-right" | "chart-rise" | "chart-fall"
   | "archive"
   | "arrow-left"
   | "bell"
@@ -70,6 +70,8 @@ const PATHS: Record<UiIconName, ReactElement> = {
   "arrow-up": <path d="M12 20V4m-7 7 7-7 7 7" />,
   "arrow-down": <path d="M12 4v16m-7-7 7 7 7-7" />,
   "arrow-right": <path d="M4 12h16m-7-7 7 7-7 7" />,
+  "chart-rise": <path d="M3 3v18h18M6 16l5-5 4 2 5-7" />,
+  "chart-fall": <path d="M3 3v18h18M6 7l5 4 4 1 5 5" />,
   save: <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v6h9V3M7 21v-8h10v8" />,
   "file-export": <path d="M12 21H5V3h9l5 5v3m-5-8v6h5m-7 7h10m-4-4 4 4-4 4" />,
   "arrow-left": <path d="M20 12H4m7-7-7 7 7 7" />,

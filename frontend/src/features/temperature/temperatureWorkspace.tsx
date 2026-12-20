@@ -3,6 +3,7 @@ import type { TemperatureToolState } from './useTemperatureTool';
 import type { GridEditingState } from './useDataGridEditing';
 import type { ReportInfoFields } from './reportInfo';
 import { readTemperatureWorkspace, writeTemperatureWorkspace } from './temperatureWorkspaceStorage';
+import { UiIcon } from '../../components/common/UiIcon';
 import { PageBack } from '../../components/layout/PageBack';
 
 export type TemperatureWorkspaceDraft = {
@@ -111,7 +112,7 @@ export function TemperatureWorkspace({ children, onBack }: { children: ReactNode
   return <>
     {!loaded && !error && <p role="status">Restoring workspace…</p>}
     {error && <div role="alert" className="temperature-error">{error}{' '}
-      <button type="button" disabled={exiting} onClick={() => loaded ? flush() : void load()}>Retry</button>
+      <button type="button" className="temperature-workspace-retry" disabled={exiting} onClick={() => loaded ? flush() : void load()}><UiIcon name="refresh" />Retry</button>
       {!loaded && <PageBack to="Tools" label="Back To Tools" onBack={() => void requestExit()} />}</div>}
     {loaded && <Context.Provider value={{ initial: loaded.draft, update, requestExit, exiting }}>{children}</Context.Provider>}
   </>;

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import type { DataRegion, WorkbookTable } from '../../api/temperature';
+import { UiIcon } from '../../components/common/UiIcon';
 import { columnLetter } from './sourceColumns';
 import { useTemperatureWorkspace } from './temperatureWorkspace';
 
@@ -32,7 +33,7 @@ export function DataRegionCorrection({ table, message, disabled, onApply, worksp
           <label key={key}>{label}<input type="number" min={key === 'header_row' ? 1 : 2} max={table.rows.length}
             value={rows[key]} disabled={disabled} onChange={event => setRows(old => ({ ...old, [key]: event.target.value }))} /></label>)}
       </div>
-      <button type="submit" disabled={disabled || !valid}>Apply Data Rows</button>
+      <button type="submit" disabled={disabled || !valid}><UiIcon name="check" />Apply Data Rows</button>
     </form>
     <details className="temperature-detail" open>
       <summary>Source Rows</summary>
@@ -44,9 +45,9 @@ export function DataRegionCorrection({ table, message, disabled, onApply, worksp
         </table>
       </div>
       <div className="temperature-pagination">
-        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous Rows</button>
+        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}><UiIcon name="arrow-left" />Previous Rows</button>
         <span>Rows {table.rows.length ? start + 1 : 0}–{Math.min(start + 50, table.rows.length)} / {table.rows.length}</span>
-        <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Next Rows</button>
+        <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}><UiIcon name="arrow-right" />Next Rows</button>
       </div>
     </details>
   </section>;
