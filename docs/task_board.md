@@ -1815,12 +1815,14 @@
         "route": "sol_direct",
         "scope": "Limit the visible Scanner Data Preview to five data rows plus its header. Preserve native scrolling and access to all source rows, and verify chart visibility at 807x821.",
         "scope_paths": [
+          "frontend/src/features/temperature/TemperatureCharts.tsx",
+          "frontend/src/features/temperature/temperature.css",
           "frontend/src/features/temperature/useSourceRowWindow.ts"
         ],
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T13:41:16.083525Z",
+        "updated_at": "2026-12-20T13:41:16.852115Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
