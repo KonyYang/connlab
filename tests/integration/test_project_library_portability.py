@@ -568,13 +568,22 @@ def test_same_ltr_different_identity_can_be_retained_as_read_only_history(tmp_pa
     eb.dispose()
 
 
-def test_nonempty_complete_graph_restores_and_continues_without_computer_a(tmp_path, monkeypatch):
+@pytest.mark.parametrize("submitted", [True, False])
+def test_nonempty_complete_graph_restores_and_continues_without_computer_a(tmp_path, monkeypatch, submitted):
+    from backend.infrastructure.storage.models import ProjectPublicFolderWorkflowStateModel
+    from tests.integration.test_worksheet_tested import PROGRESS, TESTED, group_command
     from tests.fixtures.project_library.full_graph import seed_full_graph
     from backend.domain import ExternalResourceType
     from backend.infrastructure.project_library.ownership import TABLES
     from sqlalchemy import text
     with seed_full_graph(tmp_path / "A") as graph:
         lab = graph["lab"]
+        if not submitted:
+            # Seed an editable source separately. Restore must never unlock a submitted report.
+            with lab["factory"]() as session:
+                workflow = session.get(ProjectPublicFolderWorkflowStateModel, "P1")
+                workflow.submitted_at = workflow.submit_operation_id = None
+                session.commit()
         client_a = lab["client"]
         source = str(graph["project_root"])
         plan = client_a.post("/api/project-library/intake-plan", json={"sources": [source]}).json()
@@ -689,8 +698,20 @@ def test_nonempty_complete_graph_restores_and_continues_without_computer_a(tmp_p
             assert download.status_code == 200
             assert sha256(download.content).hexdigest() == source["sha256"]
             updated = client.post("/api/projects/P1/report-workspace/authoring/mappings", json={"expected_revision": state["revision"], "source_id": source["source_id"], "kind":"specification", "source_locator":"Target computer review", "label":"Restored specification", "value":"Review continued on B", "status":"confirmed", "reason":"Operator continued from carried history"})
-            assert updated.status_code == 200, updated.text
-            assert updated.json()["revision"] == state["revision"] + 1
+            progress = client.get(PROGRESS)
+            assert progress.status_code == 200, progress.text
+            assert {row["state"] for row in progress.json()["rows"]} == {"unknown"}
+            assert bool(progress.json()["read_only"]) == submitted
+            execution = client.post(TESTED, json=group_command(client, 0))
+            if submitted:
+                assert updated.status_code == 409 and "submitted" in updated.text
+                assert execution.status_code == 423 and "submitted" in execution.text
+                assert client.get(PROGRESS).json() == progress.json()
+                assert client.get("/api/projects/P1/report-workspace/authoring").json()["revision"] == state["revision"]
+            else:
+                assert updated.status_code == 200, updated.text
+                assert updated.json()["revision"] == state["revision"] + 1
+                assert execution.status_code == 200 and execution.json()["changed"] == 1
             draft = client.get("/api/projects/P1/matrix-drafts/qa-working-matrix")
             assert draft.status_code == 200, draft.text
             data = draft.json()
