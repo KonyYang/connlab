@@ -1806,13 +1806,14 @@
           "frontend/src/features/temperature/temperature.css",
           "frontend/src/features/temperature/temperatureWorkspace.tsx",
           "frontend/src/features/temperature/useTemperatureTool.ts",
+          "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
           "frontend/src/pages/TemperatureRisePage.test.tsx",
           "frontend/src/pages/TemperatureRisePage.tsx"
         ],
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:44:59.775075Z",
+        "updated_at": "2026-12-20T01:45:00.208750Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
