@@ -168,7 +168,6 @@
 .temperature-chart .chart-title { font-weight: 600; font-size: 14px; }
 .temperature-chart .chart-grid { stroke: var(--color-border); stroke-width: .7; }
 .temperature-chart .chart-axis { stroke: var(--color-ink-muted); }
-.temperature-chart text.temperature-fit-note { font-size: 15px; font-weight: 600; }
 .temperature-result { color: var(--color-primary-strong); font-size: 16px; margin: 0; }
 .temperature-current-result { font-weight: 700; white-space: nowrap; }
 .temperature-stage-dialog {
