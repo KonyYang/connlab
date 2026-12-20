@@ -31,6 +31,18 @@ class ResultsWorksheetRevisionModel(Base):
     payload_json: Mapped[str] = mapped_column(Text)
 
 
+class StepExecutionRevisionModel(Base):
+    """One atomic progress command, including the exact steps changed and their prior states."""
+
+    __tablename__ = "step_execution_revisions"
+    __table_args__ = (UniqueConstraint("project_id", "request_id", name="uq_step_execution_request"),)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.project_id"), primary_key=True)
+    matrix_id: Mapped[str] = mapped_column(ForeignKey("confirmed_matrix_versions.confirmed_matrix_id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[str] = mapped_column(Text)
+    payload_json: Mapped[str] = mapped_column(Text)
+
+
 class MeasurementSourceRevisionModel(Base):
     """Parsed evidence is immutable and can be reused after a Matrix revision."""
 

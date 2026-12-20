@@ -5,6 +5,7 @@ import {ProjectWorkbenchCloseConfirmation} from "./ProjectWorkbenchCloseConfirma
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {publishTested,type TestedSnapshot} from "../../api/tested";
 import { ApiRequestError } from "../../api/client";
 import { ProjectWorkbenchMatrixProjectionPanel } from "./ProjectWorkbenchMatrixProjectionPanel";
 
@@ -12,6 +13,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchConfirmedMatrixTestRecordPreview: vi.fn(),
   getGroupCompletion: vi.fn(),
   getWorksheetDrafts: vi.fn(),
+  getTested: vi.fn(),
   getReportCoverage: vi.fn(),
   getProjectLifecycle: vi.fn(),
   updateGroupCompletion: vi.fn(),
@@ -19,6 +21,9 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock("../../api/reportAuthoringBatch", () => ({getReportCoverage: apiMocks.getReportCoverage}));
 vi.mock("../../api/resultsWorksheet", () => ({getWorksheetDrafts: apiMocks.getWorksheetDrafts}));
+vi.mock("../../api/tested", async importOriginal => ({
+  ...await importOriginal<typeof import("../../api/tested")>(),getTested:apiMocks.getTested,
+}));
 vi.mock("../../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/client")>();
   return {
@@ -33,6 +38,7 @@ vi.mock("../../api/client", async (importOriginal) => {
 describe("ProjectWorkbenchMatrixProjectionPanel", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    apiMocks.getTested.mockResolvedValue({project_id:"P1",matrix_id:"cm-1",revision:0,rows:[]});
     apiMocks.getWorksheetDrafts.mockResolvedValue({project_id:"P1", matrix_id:"cm-1", rows:[]});
     apiMocks.getProjectLifecycle.mockResolvedValue({readonly: false, registry_state: "active"});
     apiMocks.getGroupCompletion.mockResolvedValue({confirmed_matrix_id: "cm-1", groups: [
@@ -334,6 +340,74 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     return summary;
   }
 
+  it("refreshes Tested on return without losing the exact step or filter, independent of decisions, text and completion", async () => {
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview("cm-1", ["3","3(a)","4"]);
+    const key = {group_id:"ga",row_id:"r1"};
+    const row = {...key,step_token:"3(a)"};
+    const before = {project_id:"P1",matrix_id:"cm-1",revision:1,rows:[
+      {...row,state:"tested"}, {...key,step_token:"3",state:"not_tested"}, {...key,step_token:"4",state:"unknown"},
+    ]};
+    apiMocks.getTested.mockResolvedValue(before);
+    apiMocks.getWorksheetDrafts.mockResolvedValue({...before,rows:[
+      {...key,step_token:"3",word_state:"written",decision:{outcome:"fail"}},
+      {...key,step_token:"4",result:"20N~30N",comment:"Pass",basis:"word",body_written:true,decision:null},
+    ]});
+    const open = vi.fn();
+    const view = <LaunchWorksheet.Provider value={open}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>;
+    const page = render(view);
+    await screen.findByText("1/3 tested · 1 unknown");
+    expect(screen.getByText(/1 decision · 0 drafts/)).toBeTruthy();
+    expect(screen.getByText(/2 written to Word/)).toBeTruthy();
+    expect(screen.getByText(/0\/2 groups completed/)).toBeTruthy();
+    const token = (name:string) => screen.getByRole("button",{name});
+    expect(token("4").getAttribute("aria-description")).toContain("Written to Word");
+    expect(token("3").getAttribute("aria-description")).toContain("Not tested");
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"tested"}});
+    expect(screen.queryByRole("button",{name:"3"})).toBeNull();
+    fireEvent.click(token("3(a)"));
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+    page.unmount();
+
+    apiMocks.getTested.mockResolvedValue({...before,revision:2,rows:[{...row,state:"not_tested"},...before.rows.slice(1)]});
+    render(view);
+    await screen.findByText("0/3 tested · 1 unknown");
+    expect(screen.getByRole("combobox")).toHaveProperty("value","tested");
+    expect(document.activeElement).toBe(token("3(a)"));
+    expect(screen.getByText(/outside the filter/)).toBeTruthy();
+    expect(screen.getByText(/2 written to Word/)).toBeTruthy();
+    expect(screen.getByText(/1 decision · 0 drafts/)).toBeTruthy();
+  });
+
+  it("keeps the latest Tested progress when a focus refresh races another tab", async () => {
+    progressPreview("cm-1", ["3(a)"]);
+    const identity = {project_id:"P1",matrix_id:"cm-1"};
+    const row = {group_id:"ga",row_id:"r1",step_token:"3(a)"};
+    const initial:TestedSnapshot = {...identity, revision:0, rows:[{...row,state:"unknown"}]};
+    const latest:TestedSnapshot = {...identity, revision:2, rows:[{...row,state:"tested"}]};
+    let finish!: () => void;
+    apiMocks.getTested.mockResolvedValueOnce(initial).mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve(initial);
+    }));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByText("0/1 tested · 1 unknown");
+    fireEvent(window,new Event("focus"));
+    const notify = (detail:TestedSnapshot) => act(()=>publishTested(detail));
+    notify(latest);
+    notify({...initial,revision:1});
+    notify({...initial,revision:3,matrix_id:"other"});
+    notify({...initial,revision:4,project_id:"other"});
+    await act(async () => finish());
+    expect(screen.getByText("1/1 tested")).toBeTruthy();
+    apiMocks.getTested.mockRejectedValueOnce(new Error("Unavailable"));
+    fireEvent(window,new Event("focus"));
+    await screen.findByText("Tested unavailable");
+    expect(screen.getByRole("button",{name:"3(a)"}).getAttribute("aria-description")).toContain("Execution unknown");
+    apiMocks.getTested.mockResolvedValueOnce({...identity,revision:3,rows:[{...row,state:"not_tested"}]});
+    fireEvent(window,new Event("focus"));
+    await screen.findByText("0/1 tested");
+  });
+
   it("keeps recorded decisions, suggestions and incomplete execution distinct, even on completed groups", async () => {
     const summary = progressPreview();
     let deliver!: () => void;
@@ -439,7 +513,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     fireEvent.change(search,{target:{value:"10x"}});
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"fail"}});
     expect(screen.queryByRole("button",{name:"3"})).toBeNull();
-    fireEvent.click(screen.getByRole("button",{name:"3(a)"}));
+    fireEvent.click(await screen.findByRole("button",{name:"3(a)"}));
     expect(open).toHaveBeenCalledTimes(1);
     page.unmount();
     apiMocks.getWorksheetDrafts.mockResolvedValue({project_id:"P1",matrix_id:"cm-1",rows:[]});

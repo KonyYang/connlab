@@ -27,6 +27,7 @@ DIRECT_TABLES = (
     "project_schedule_revisions", "result_dataset_revisions", "report_draft_revisions",
     "report_authoring_revisions",
     "group_completion_events", "report_purpose_revisions", "results_worksheet_revisions",
+    "step_execution_revisions",
     *MEASUREMENT_TABLES,
 )
 PARENTS = {
@@ -289,7 +290,64 @@ def validate_explicit_references(rows):
             _validate_measurements(rows)
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
             issues.append("Invalid measurement source or review history: " + str(exc))
+    if rows.get("step_execution_revisions"):
+        try:
+            _validate_step_execution(rows)
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            issues.append("Invalid step execution history: " + str(exc))
     return issues
+
+
+def _execution_step_keys(rows, version):
+    """Use the same suffix authorities as the worksheet, including for superseded versions."""
+    from types import SimpleNamespace
+    from backend.application.matrix_step_cell_projection import confirmed_cell_values
+    from backend.domain.matrix_contact_measurement_models import point_overrides_from_json
+    from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
+
+    matrix_id = version["confirmed_matrix_id"]
+
+    def members(name):
+        return [SimpleNamespace(**row) for row in rows[name] if row["confirmed_matrix_id"] == matrix_id]
+
+    snapshot = SimpleNamespace(
+        version=SimpleNamespace(confirmed_matrix_id=matrix_id,
+                                point_overrides=point_overrides_from_json(version.get("point_overrides_json"))),
+        groups=members("confirmed_matrix_groups"), rows=members("confirmed_matrix_rows"),
+        cells=members("confirmed_matrix_cells"), step_quantities=members("confirmed_matrix_step_quantities"),
+        step_text_overrides=members("confirmed_matrix_step_text_overrides"),
+        duration_authorities=members("confirmed_matrix_duration_authorities"),
+    )
+    groups = {group.confirmed_group_id for group in snapshot.groups}
+    row_ids = {row.confirmed_row_id for row in snapshot.rows}
+    return {(group, row, str(token.sequence) + (token.suffix_note or ""))
+            for (group, row), value in confirmed_cell_values(snapshot).items()
+            if group in groups and row in row_ids
+            for token in parse_step_tokens(value)[0]}
+
+
+def _validate_step_execution(rows):
+    from backend.domain.step_execution import validate_history
+
+    versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
+    histories, receipts = {}, set()
+    for record in sorted(rows["step_execution_revisions"], key=lambda row: row["revision"]):
+        matrix_id = record["matrix_id"]
+        if matrix_id not in versions or versions[matrix_id]["project_id"] != record["project_id"]:
+            raise ValueError("The Matrix does not belong to this project.")
+        history = histories.setdefault(matrix_id, [])
+        event = json.loads(record["payload_json"])
+        command = event["command"]
+        if (type(record["revision"]) is not int or record["revision"] != len(history) + 1
+                or command["matrix_id"] != matrix_id or command["request_id"] != record["request_id"]
+                or record["request_id"] in receipts):
+            raise ValueError("An execution revision or request is missing, duplicated or inconsistent.")
+        receipts.add(record["request_id"])
+        history.append(event)
+    for matrix_id, history in histories.items():
+        states = validate_history(history)
+        if not states.keys() <= _execution_step_keys(rows, versions[matrix_id]):
+            raise ValueError("The recorded step does not exist in its original Matrix.")
 
 
 def _validate_measurements(rows):

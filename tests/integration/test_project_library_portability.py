@@ -454,6 +454,9 @@ def test_newer_snapshot_requires_update_without_restoring_or_downgrading(tmp_pat
 @pytest.mark.parametrize("missing", [("group_completion_events",), ("report_purpose_revisions",),
                                      ("group_completion_events", "report_purpose_revisions"),
                                      ("results_worksheet_revisions",),
+                                     ("step_execution_revisions",),
+                                     ("step_execution_revisions", "measurement_source_revisions",
+                                      "measurement_review_revisions", "results_worksheet_revisions"),
                                      ("group_completion_events", "report_purpose_revisions", "results_worksheet_revisions")])
 def test_legacy_portable_snapshot_without_optional_families_restores(tmp_path, missing):
     from backend.infrastructure.project_library.portability import fingerprint

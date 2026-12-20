@@ -331,6 +331,27 @@ def _incomplete(text):
             or _NOT_OBSERVED.search(_ABSENT_VISUAL_DEFECT.sub(' ', text)))
 
 
+_RUN_INCOMPLETE = re.compile(
+    rf'\b(?:{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected)|'
+    rf'{_RUN} (?:was |is )?(?:{_NOT_FINISHED}|not done)|partial(?:ly)? (?:testing|tested|samples? tested))\b'
+    r'|未测|未覆盖全部|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
+    r'|(?:仅|只)(?:测|检查|覆盖)(?:了)?部分(?:样品|样本)|^未完成$')
+
+
+def incomplete_execution(step, sample_note):
+    """Only Matrix statements of non-execution, never a verdict or missing evidence."""
+    for label, raw in (('Sample note', sample_execution_text(sample_note)), ('Condition', step.get('condition')),
+                       ('Step Description', step['description']), ('Method', step.get('method'))):
+        text = _DENIED_RUN_CHANGE.sub(' ', _current_text(raw or ''))
+        # A retest can be complete. Missing measurements or analysis in progress
+        # also say nothing about execution, unlike an explicit interruption.
+        interrupted = any(not match[0].startswith(('re', '复测', '重测')) for match in _REVIEW_RUN.finditer(text))
+        if (_partial_count(text) or partial_cycles(text) or _INCOMPLETE_RUN.search(text)
+                or _RUN_INCOMPLETE.search(text) or interrupted):
+            return f'{label} indicates incomplete execution. Check the Matrix.'
+    return None
+
+
 def _execution_issue(*, condition, description, method, sample_note, qualitative=False):
     """Keep evidence of non-execution separate from eligibility for suggested wording."""
     if qualitative and sample_note:

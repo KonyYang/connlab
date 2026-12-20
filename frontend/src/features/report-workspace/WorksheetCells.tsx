@@ -1,3 +1,4 @@
+import {TestedCell} from './TestedProgress';
 import {resultState} from './worksheetState';
 import {memo, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react';
 import type {Outcome, WorksheetIdentity, WorksheetWord, WorksheetMeasurement} from '../../api/resultsWorksheet';
@@ -97,16 +98,16 @@ function CellInput({field,value,edits,locked,hint}:{field:Field;hint?:string;val
 }
 export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   selected:boolean; select:(match:Match)=>void;
-  inline?:'withdraw'|'source'; closeInline:()=>void; withdraw?:()=>void; direct?:boolean;
+  inline?:'withdraw'|'source'; closeInline:()=>void; withdraw?:()=>void;
   // Keep row props primitive so editing one cell doesn't invalidate the whole table.
-  inspect:(index:number,mode:'review'|'source')=>void; index:number; signed?:boolean; reason?:string; suggest:boolean; sign?:(index:number)=>void;
+  inspect:(index:number,mode:'review'|'source')=>void; index:number; signed?:boolean; suggest:boolean;
 }) {
   const {match,selected,edits,entry}=props;
   const {step,values,baseline,differences,unmatched}=match;
   const {base,value,candidate,allowed,locked,review,stale}=context(props);
-  const actions=useRef<HTMLTableCellElement>(null);
+  const actions=useRef<HTMLTableRowElement>(null);
   const measurement=props.measurements;
-  const {signed,reason,suggest}=props;
+  const {signed,suggest}=props;
   const bodyWritten=!!entry?.saved?.body_written && !stale && !entry.status && !entry.needsRefresh && props.word?.status==='current';
   const previous=entry?.saved?.word_state==='outdated' ||
     (entry?.status && (entry.saved?.word_state==='written' || entry.saved?.body_written));
@@ -123,14 +124,13 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const documentState:DocumentState=conflict?'conflict':written?'verified':previous?'previous':bodyWritten?'written':
     fresh?'specialist':manual?'manual':signed?'ready':'none';
   const vacant=(props.word?.status==='none' || props.word?.status==='preparing') && !base.result && !base.comment;
-  const specialist=props.blocked || !!step.metrics?.length;
-  const showReview=flag || manual || (specialist && !signed);
-  const approve=()=>props.inspect(props.index,'review');
   const closeInline=()=>{
     props.closeInline();
-    actions.current?.querySelector<HTMLElement>(props.inline==='source'?'.c6-document':'input[type=checkbox]')?.focus();
+    const target=props.inline==='source' ? actions.current?.querySelector<HTMLElement>('.c6-document')
+      : actions.current?.closest('.c6-editor')?.querySelector<HTMLElement>('[data-sign-step]');
+    target?.focus();
   };
-  return <><tr data-step-row="" data-outcome={fresh?labels[measurement.outcome]:signed || signed===undefined?verdict:undefined}
+  return <><tr ref={actions} data-step-row="" data-outcome={fresh?labels[measurement.outcome]:signed || signed===undefined?verdict:undefined}
     data-suggested={suggest || !!candidate} className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
     {values.map((text,i)=>{
       const field=i===4?'result':i===5?'comment':undefined;
@@ -142,6 +142,9 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}
           hint={candidate?.[field] ?? (suggest?(field==='result'?step.normal_result:'Pass'):undefined)}/> :
           field && entry && !unmatched ? value[field] : text}
+        {i===4 && props.word && (selected || conflict || previous || manual) &&
+          <WordIndicator state={documentState} token={step.token} vacant={vacant}
+            open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
         {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
         {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">
           {entry.saved.word_reason || 'Word conflict · Review again'}</span>}
@@ -161,21 +164,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
           <span>{baseline[i] || '(blank)'}</span></details>}
       </td>;
     })}
-    <td className="c6-sign" ref={actions}>
-      <div>
-        {!props.word ? null : showReview ? <IconButton icon={flag?'warning':specialist?'sheet':allowed?'edit':'lock'} variant="quiet"
-          label={'Review step '+step.token+(manual?' · Word original':'')} onClick={approve}/> :
-          <label className="c6-row-check" title={reason || (signed ?
-            (props.direct?'Withdraw confirmation and keep the input':'Review before withdrawing confirmation'):
-            'Confirm the displayed observation and Pass')}>
-            <input type="checkbox" checked={!!signed}
-              aria-label={(signed?'Withdraw confirmation for step ':'Confirm step ')+step.token}
-              disabled={!props.sign || !!reason || !allowed || locked}
-              onChange={()=>props.sign?.(props.index)}/>
-          </label>}
-        {props.word && <WordIndicator state={documentState} token={step.token} vacant={vacant}
-          open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
-      </div>
+    <td className="c6-sign">
+      <div><TestedCell identity={rowKey(base)} token={step.token}/></div>
     </td>
   </tr>
   {props.inline && props.word && <WorksheetRowReview mode={props.inline} state={documentState}
@@ -256,6 +246,7 @@ function ObservationReview({value,match,locked,ready,entry,edits,onException}:{
 
 export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=>void;signable:boolean;full:boolean;toggleFull:()=>void;
   onException:(key?:string)=>void;
+  confirm?:{signed:boolean;disabled:boolean;act:()=>void};
   open?:{mode:'withdraw'|'review'|'source'};closeDetail:()=>void;openEvidence?:()=>void;}) {
   const {edits,entry,match,blocked}=props;
   const {value,key,base,locked,review,allowed,stale}=context(props);
@@ -297,11 +288,17 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
         disabled={locked || !props.openImport} onClick={props.openImport}>
         {props.measurements?'Review data':'Import for step'} · {match.step.token}
       </ActionButton>}
+      {allowed && props.confirm && <ActionButton data-sign-step="" icon={props.confirm.signed?'undo':'check'} size="compact"
+        variant="quiet" disabled={locked || props.confirm.disabled} onClick={props.confirm.act}>
+        {props.confirm.signed?'Withdraw confirmation for step ':'Confirm step '}{match.step.token}
+      </ActionButton>}
       {allowed && match.step.qualitative && !review &&
         <ActionButton icon="edit" size="compact" variant="quiet"
           aria-expanded={expanded} disabled={locked} onClick={()=>{props.closeDetail();expand(!expanded);}}>
           {expanded?'Close review':'Review step'}
         </ActionButton>}
+      {allowed && !match.step.qualitative && !match.step.metrics?.length && !blocked && !props.measurements &&
+        <span className="c6-note">Check test criteria before engineering review.</span>}
       {props.openEvidence && <ActionButton icon="list" variant="quiet" size="compact"
         onClick={props.openEvidence}>Evidence</ActionButton>}
       {expanded && <div className="c6-tools c6-choices">

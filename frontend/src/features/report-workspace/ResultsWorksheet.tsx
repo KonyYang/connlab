@@ -1,3 +1,4 @@
+import {TestedProvider,TestedCount,TestedHeader,TestedFeedback} from './TestedProgress';
 import {worksheetAction} from './worksheetState';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -270,7 +271,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {error && <div role="alert" className="c6-warning">{error}
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
-      {plan && progress && group && comparison && active && activeKey && <>
+      {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])} project={projectId} matrix={plan.matrix_id} group={group}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
@@ -294,24 +295,29 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         {!importing && <ActionBar label="Result groups" className="c6-label">
           <GroupNavigation groups={plan.groups} group={group} progress={progress}
             locked={!!photoEditor?.photos.dirty} go={navigate}/>
+          <TestedCount total={group.rows.length}/>
           {!batch && <>
             {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
             <span className="c6-space"/>
             <div className="cl-bar c6-group-actions">
+              <TestedFeedback/>
               {plan.groups.length>1 && targets && <ActionButton icon="arrow-right" variant="quiet" size="compact"
                 disabled={!progress.counts.pending || !!photoEditor?.photos.dirty} onClick={nextPending}>Next pending</ActionButton>}
               {word && !readOnly && <>
                 {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
                 {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
                   onClick={()=>openImport('all')}>Import data</ActionButton>}
-                {normal && targets && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
+                {last && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
                   disabled={!canSign || !last || !!exception || edits?.snapshotFailed}
                   onClick={()=>{
                     if (last && canSign && edits) {
                       setDetail(undefined);
                       void edits.undo(last,entries);
                     }
-                  }}>Undo{last && last.rows.length>1 ? ' ('+last.rows.length+')' : ''}</ActionButton>}
+                  }}>Undo confirmation{last.rows.length>1 ? ' ('+last.rows.length+')' : ''}</ActionButton>}
+                {targets && normal && groupTitle && <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
+                  disabled={!canSign} accept={rows=>{if (canSign && edits && edits.snapshot===entries)
+                    void edits.batch('accept',rows,leader.signer,true);}}/>}
                 {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
                   title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
                   <span>Fill normal results</span></ActionButton>}
@@ -334,20 +340,17 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           role="region" aria-label="Group test results" tabIndex={0}>
           <table aria-label={'Test results for '+group.label}>
             <thead><tr>{comparison.headers.map((label,i)=><th key={i} scope="col">{label}</th>)}
-              <th scope="col">{targets && groupTitle ?
-                <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
-                  disabled={!canSign} accept={rows=>{if (canSign && edits && edits.snapshot===entries)
-                    void edits.batch('accept',rows,leader.signer,true);}}/>:'Confirm'}</th>
+              <th scope="col"><TestedHeader title={groupTitle!}/></th>
             </tr></thead>
             <tbody>{comparison.rows.map((match,index)=>{
               const key=rowKey(identify(group.id,match));
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
                 entry={projection.get(key)} inspect={inspect} measurements={progress.measurementFor(key)} blocked={progress.reserved.has(key)} selected={match===active}
-                index={index} signed={targets?.[index]?.signed} reason={targets?.[index]?.reason}
-                direct={targets?.[index]?.direct} closeInline={closeInline}
+                index={index} signed={targets?.[index]?.signed}
+                closeInline={closeInline}
                 inline={key!==activeKey ? undefined : withdraw ? 'withdraw' : open?.mode==='source' ? 'source' : undefined}
                 withdraw={key===activeKey && withdraw && canSign ? cancelConfirmation : undefined}
-                suggest={!!targets?.[index]?.proposal} sign={canSign?sign:undefined}
+                suggest={!!targets?.[index]?.proposal}
                 select={select} disabled={disabled || edits?.undoConflict} writeLocked={writeLocked || adoption.applied}/>;
             })}</tbody>
           </table>
@@ -355,6 +358,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence} onException={setException}
           open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={closeInline}
           signable={!!targetRow?.proposal && !targetRow.individual}
+          confirm={targetRow && !targetRow.reason && (targetRow.proposal || targetRow.signed) ? {
+            signed:targetRow.signed, disabled:!canSign, act:()=>sign(comparison.rows.indexOf(active)),
+          } : undefined}
           measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked || adoption.applied}
           match={active} group={group.id} word={word} edits={edits}
           disabled={disabled || edits?.undoConflict} blocked={progress.reserved.has(activeKey)} entry={projection.get(activeKey)}/>
@@ -369,7 +375,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           <OriginalTables groups={comparison.extra}/>
         </details>}
         </div>
-      </>}
+      </TestedProvider>}
     </div>
   </section>;
 }

@@ -34,6 +34,7 @@ def business_differences(before, after):
         "project_matrix_draft_records": "Matrix drafts", "result_dataset_revisions": "Test result revisions",
         "measurement_plan_revisions": "Measurement plan revisions", "project_schedule_revisions": "Schedule revisions",
         "group_completion_events": "Group completion records",
+        "step_execution_revisions": "Step execution progress",
         "report_purpose_revisions": "Report Purpose drafts",
         "results_worksheet_revisions": "Chapter 6 results worksheet",
         "measurement_source_revisions": "Chapter 6 measurement sources",

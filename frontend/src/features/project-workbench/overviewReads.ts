@@ -4,6 +4,7 @@ import {
   type GroupCompletion, type ConfirmedMatrixTestRecordPreview, type ProjectLifecycleResponse,
 } from "../../api/client";
 import {getWorksheetDrafts, type WorksheetDrafts} from "../../api/resultsWorksheet";
+import {getTested, listenTested, type TestedSnapshot} from "../../api/tested";
 import {watchResultChanges} from "../../api/reportEvidenceChanges";
 import {returnPosition} from "./worksheetNavigation";
 
@@ -34,6 +35,45 @@ export type OverviewSource = {
   lifecycle?: ProjectLifecycleResponse | null;
 };
 
+function useTestedOverview(project:string, matrix?:string) {
+  const [snapshot,setSnapshot] = useState<TestedSnapshot | null>();
+  useEffect(() => {
+    if (!matrix) return;
+    let current:AbortController | undefined;
+    let revision = -1;
+    const matches = (data:TestedSnapshot) => data?.project_id === project && data.matrix_id === matrix &&
+      Number.isSafeInteger(data.revision) && Array.isArray(data.rows);
+    const unsubscribe = listenTested(data => {
+      if (!matches(data) || data.revision <= revision) return;
+      // A write may be acknowledged while the previous overview read is in flight.
+      current?.abort();
+      revision = data.revision;
+      setSnapshot(data);
+    });
+    const refresh = () => {
+      current?.abort();
+      const {signal} = current = new AbortController();
+      void getTested(project,matrix,signal).then(data => {
+        if (signal.aborted) return;
+        if (!matches(data) || data.revision < revision) {
+          setSnapshot(null);
+          return;
+        }
+        revision = data.revision;
+        setSnapshot(data);
+      }).catch(() => { if (!signal.aborted) setSnapshot(null); });
+    };
+    refresh();
+    window.addEventListener("focus",refresh);
+    return () => {
+      current?.abort();
+      unsubscribe();
+      window.removeEventListener("focus",refresh);
+    };
+  },[project,matrix]);
+  if (!snapshot || snapshot.project_id === project && snapshot.matrix_id === matrix) return snapshot;
+}
+
 export function useOverviewReads({projectId,preview:provided,lifecycle}:OverviewSource) {
   const visit = useContext(OverviewVisit);
   const [loaded, setLoaded] = useState<ConfirmedMatrixTestRecordPreview>();
@@ -46,6 +86,7 @@ export function useOverviewReads({projectId,preview:provided,lifecycle}:Overview
   const [unavailable,setUnavailable] = useState(false);
   const preview = provided ?? loaded;
   const matrixId = preview?.confirmed_matrix_id;
+  const tested = useTestedOverview(projectId,preview?.project_id === projectId && preview.preview_status === "ready" ? matrixId : undefined);
 
   // The routed Workbench supplies both reads. Standalone projections can still
   // resolve them independently. An explicit null means access is unverified.
@@ -107,7 +148,7 @@ export function useOverviewReads({projectId,preview:provided,lifecycle}:Overview
   const verified = preview?.project_id === projectId && matrixId ? preview : null;
   const changed = completion && completion.confirmed_matrix_id !== matrixId;
   return {preview:verified, state:verified?.preview_status ?? (preview ? "error" : failure ?? "loading"),
-    completion:changed ? null : completion, setCompletion, loadingGroups, canEdit,
+    completion:changed ? null : completion, setCompletion, loadingGroups, canEdit, tested,
     completionError:changed && verified ? "Matrix changed. Refresh the project to update group completion." : completionError,
     setCompletionError, drafts:drafts?.project_id===projectId && drafts.matrix_id===matrixId ? drafts : null, unavailable};
 }

@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {reportLabel, reports, type StepProgress} from "./matrixProgress";
+import {executionLabels, executionMarks, reportLabel, reports, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 };
 
 function StepFacts({step}: {step:StepProgress}) {
-  const {cell,group,record,report} = step;
+  const {cell,group,record} = step;
   return <>
     <strong>{cell.groupLabel} · Step {cell.rawToken} · {cell.testItem}</strong>
     <dl>
@@ -24,8 +24,8 @@ function StepFacts({step}: {step:StepProgress}) {
       <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
       <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
       <dt>Group</dt><dd>{!group ? "Unknown" : group.needs_review ? "Review needed" : group.completed ? "Completed" : "Open"}</dd>
-      <dt>Execution</dt><dd>Unknown</dd>
-      <dt>Chapter 6</dt><dd>{reportLabel(step)}{report !== "word" ? " · Word unchecked" : " · Review source before relying on this entry"}</dd>
+      <dt>Execution</dt><dd>{executionLabels[step.execution]}</dd>
+      <dt>Chapter 6</dt><dd>{reportLabel(step)}</dd>
       {record?.result && <><dt>Saved result</dt><dd>{record.result}</dd></>}
     </dl>
   </>;
@@ -92,7 +92,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const hide = () => { clearTimeout(timer.current); setShow(false); };
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
-  const {cell,report,unique} = step;
+  const {cell,report,unique,execution} = step;
   const label = reportLabel(step);
   const mark = report === "word" && step.record?.decision?.outcome === "fail" ? "×!" : reports[report][1];
   return <span className="wb-step"
@@ -102,7 +102,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
       ref={button} type="button" data-report={report}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
-      aria-description={`${cell.groupLabel} · ${cell.testItem} · Execution unknown · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
+      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${execution === "unknown" ? "Execution unknown" : executionLabels[execution]} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
       aria-keyshortcuts="F2"
       onFocus={() => { if (!restoring.current && !details) setShow(true); }}
       onBlur={hide}
@@ -113,6 +113,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
         if (event.key === "F2") {event.preventDefault(); inspect();}
       }}
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
+      <span aria-hidden="true" className="wb-execution" data-execution={execution}>{executionMarks[execution]}</span>
       {cell.rawToken}{mark && <span aria-hidden="true">{mark}</span>}
     </button>
     {show && !details && button.current && createPortal(

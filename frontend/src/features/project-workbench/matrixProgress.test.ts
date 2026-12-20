@@ -16,6 +16,25 @@ const row:WorksheetDraft={
   result:'No damage',comment:'Pass',observation:'No damage',version:3,
   decision:{outcome:'pass',confirmed_by:'QA',confirmed_at:'2026-12-17'},
 };
+
+it('uses only one matching Tested record, independently of a Pass and a Word receipt', () => {
+  const drafts = {project_id:'p',matrix_id:'m',editable:true,reason:'',rows:[{...row,word_state:'written' as const}]};
+  const match = {group_id:'g',row_id:'r',step_token:'2(a)',state:'tested' as const};
+  const snapshot = {project_id:'p',matrix_id:'m',revision:1,rows:[match]};
+  const stepFor = (tested:typeof snapshot) =>
+    Array.from(buildProgress(plan,null,drafts,tested).steps.values())[0];
+  const step = stepFor(snapshot);
+  expect(step.execution).toBe('tested');
+  expect(matchesProgress(step,{search:'',filter:'tested'})).toBe(true);
+  for (const invalid of [{project_id:'other'}, {matrix_id:'other'}, {rows:[match,match]},
+    {rows:[{...match,step_token:'2'}]}, {rows:[{...match,row_id:'other'}]}, {rows:[{...match,group_id:'other'}]}]) {
+    const unknown = stepFor({...snapshot,...invalid});
+    expect(unknown.execution).toBe('unknown');
+    expect(matchesProgress(unknown,{search:'',filter:'not_tested'})).toBe(false);
+    expect(reportLabel(unknown)).toBe('Recorded Pass · Written to Word');
+  }
+});
+
 it.each([
   ['ready','Recorded Pass · Not yet written',true],
   ['written','Recorded Pass · Written to Word',true],

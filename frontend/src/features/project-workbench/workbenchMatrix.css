@@ -79,6 +79,8 @@
 .wb-progress tbody tr:is(:hover,:focus-within) > * { background-color: #f0f5ff; }
 .wb-progress .runtime-console-matrix-token-stack { align-items: center; justify-content: center; gap: 3px; }
 .wb-step { display: inline-flex; max-width: 100%; }
+.wb-execution { font-size: var(--cl-label); font-weight: var(--cl-emphasis); }
+.wb-execution[data-execution="unknown"] { opacity: .85; }
 .wb-progress .runtime-console-matrix-token {
   display: inline-flex;
   align-items: center;
@@ -207,14 +209,6 @@ dialog.wb-evidence { width: min(600px, calc(100vw - 24px)); max-height: 84dvh; }
 .wb-group-status th span { color: var(--cl-ink); font-weight: var(--cl-emphasis); }
 .wb-group-status .runtime-console-group-completion .runtime-console-group-completion-check {
   flex-wrap: wrap; justify-content: center; gap: 3px; font-size: 11px;
-}
-@media (max-width: 855px) {
-  .wb-progress-bar { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .wb-progress-bar .cl-search { grid-column: 1 / 3; width: 100%; }
-  .wb-progress-bar select.cl-select { grid-column: 3 / -1; width: 100%; }
-}
-@media (max-width: 660px) {
-  .wb-progress-bar { display: flex; }
 }
 
 
