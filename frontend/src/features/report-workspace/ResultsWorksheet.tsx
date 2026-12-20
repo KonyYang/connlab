@@ -1,4 +1,4 @@
-import {TestedProvider,TestedCount,TestedHeader,TestedFeedback} from './TestedProgress';
+import {TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
 import {worksheetAction} from './worksheetState';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -167,16 +167,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     if (index===undefined) return;
     if (next!==group) {focusNext.current=true;return;}
     const row=table.current.querySelectorAll('tbody tr[data-step-row]')[index];
-    row?.scrollIntoView?.({block:'nearest'});
-    (row?.querySelector<HTMLTextAreaElement>('textarea:enabled') ??
-      row?.querySelector<HTMLElement>('td[data-result]'))?.focus({preventScroll:true});
-  }
-  function nextPending() {
-    if (!plan || !progress || !group) return;
-    const rows=plan.groups.flatMap(g=>(progress.groups.get(g.id)?.targets ?? []).map((item,index)=>({g,item,index})));
-    const current=rows.findIndex(({item})=>item.key===activeKey);
-    const next=rows.slice(current+1).concat(rows.slice(0,current+1)).find(({item})=>!item.signed);
-    if (next) navigate(next.g,next.index);
+    // The Result cell reserves space for both the sticky header and the report footer.
+    const cell=row?.querySelector<HTMLElement>('td[data-result]');
+    (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
+    cell?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
   function closeImport(reload:boolean) {
     openImport(undefined);
@@ -274,7 +268,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {error && <div role="alert" className="c6-warning">{error}
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
-      {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])} project={projectId} matrix={plan.matrix_id} group={group} exclusions={exclusions}>
+      {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
@@ -298,14 +292,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         {!importing && <ActionBar label="Result groups" className="c6-label">
           <GroupNavigation groups={plan.groups} group={group} progress={progress}
             locked={!!photoEditor?.photos.dirty} go={navigate}/>
-          <TestedCount total={group.rows.length}/>
+          <TestedCount key={group.id} locate={index=>navigate(group,index)}/>
           {!batch && <>
             {receipt && !pending && <span className="c6-receipt" role="status">{receipt}</span>}
             <span className="c6-space"/>
             <div className="cl-bar c6-group-actions">
               <TestedFeedback/>
-              {plan.groups.length>1 && targets && <ActionButton icon="arrow-right" variant="quiet" size="compact"
-                disabled={!progress.counts.pending || !!photoEditor?.photos.dirty} onClick={nextPending}>Next pending</ActionButton>}
+              {plan.groups.length>1 && <NextUntested activeKey={activeKey} locked={!!photoEditor?.photos.dirty} go={navigate}/>}
               {word && !readOnly && <>
                 {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
                 {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}

@@ -122,3 +122,73 @@ it('keeps an uncertain request across chapter changes and requires a deliberate 
   await screen.findByText('1/3 tested');
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
 });
+
+function twoGroups(snapshot:TestedSnapshot['rows']) {
+  vi.mocked(getWorksheet).mockResolvedValue({...scope,revision:1,groups:[
+    {id:'g',label:'9',rows:steps},{id:'h',label:'10',rows:steps},
+  ]});
+  vi.mocked(getTested).mockResolvedValue({...base,rows:snapshot,scopes:{g:'first',h:'second'}});
+  show();
+}
+const both=rows.concat(rows.map(row=>({...row,group_id:'h'})));
+const tested=both.map(row=>({...row,state:'tested' as const}));
+const next=()=>screen.getByRole('button',{name:'Next untested'}) as HTMLButtonElement;
+
+it('stops progress navigation when every step is tested even with zero engineering decisions',async()=>{
+  twoGroups(tested);
+  await screen.findByRole('option',{name:'9 · 3/3 tested'});
+  expect(screen.getByRole('option',{name:'10 · 3/3 tested'})).toBeTruthy();
+  expect(next().disabled).toBe(true);
+  expect(getTested).toHaveBeenCalledTimes(1);
+});
+
+it('skips exclusions, locates their reasons and cycles through Unknown and Not tested by full identity',async()=>{
+  const excluded={...rows[1],blocked:'Partial sample coverage'};
+  twoGroups([rows[0],excluded,tested[2],tested[3],tested[4],{...both[5],state:'not_tested'}].reverse());
+  await screen.findByText('1/3 tested');
+  expect(tick(group).indeterminate).toBe(true);
+  fireEvent.click(screen.getByText('1 excluded'));
+  fireEvent.click(screen.getByRole('button',{name:/Step 2a.*Partial sample coverage/}));
+  expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 2a Result'}));
+  fireEvent.click(next());
+  expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 3 Result'}));
+  expect(screen.getByText('Group 10')).toBeTruthy();
+  fireEvent.click(next());
+  expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 1 Result'}));
+  expect(screen.getByText('Group 9')).toBeTruthy();
+  expect(getTested).toHaveBeenCalledTimes(1);
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
+it('checks the header for all applicable steps and disables all-excluded groups',async()=>{
+  const excluded=both.map(row=>({...row,blocked:'Not applicable'}));
+  twoGroups([tested[0],excluded[1],tested[2],...excluded.slice(3)]);
+  await screen.findByText('2/3 tested');
+  expect(screen.getByRole('option',{name:'9 · 2/3 tested · 1 excluded'})).toBeTruthy();
+  expect(tick(group).checked).toBe(true);
+  expect(next().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Next group'}));
+  expect(screen.getByText('3 excluded')).toBeTruthy();
+  expect(tick('Tested · Group 10').disabled).toBe(true);
+  expect(tick('Tested · Group 10').checked).toBe(false);
+  expect(tick('Tested · Group 10').closest('label')?.dataset.state).toBe('locked');
+});
+
+it('does not offer progress actions from mismatched step identities',async()=>{
+  twoGroups([...tested.slice(0,5),tested[3]]);
+  await screen.findByText(/Tested steps do not match/);
+  expect(next().disabled).toBe(true);
+  expect(tick(group).disabled).toBe(true);
+  expect(screen.queryByRole('option',{name:/tested/})).toBeNull();
+});
+
+it('does not jump back to the same row when only the selected step remains untested',async()=>{
+  twoGroups([rows[0],...tested.slice(1)]);
+  await screen.findByText('2/3 tested');
+  expect(next().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Next group'}));
+  expect(next().disabled).toBe(false);
+  fireEvent.click(next());
+  expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 1 Result'}));
+  expect(next().disabled).toBe(true);
+});

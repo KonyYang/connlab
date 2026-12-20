@@ -1,4 +1,5 @@
 import {ActionButton, IconButton} from '../../components/common/Actions';
+import {useTestedGroups} from './TestedProgress';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import type {ConfirmTarget} from './worksheetConfirmations';
@@ -38,6 +39,7 @@ type Navigation={
   go:(group:WorksheetGroup,index?:number)=>void;
 };
 export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
+  const testedGroups=useTestedGroups();
   const current=groups.indexOf(group);
   const previous=groups.slice(0,current).reverse().find(g=>g.rows.length);
   const next=groups.slice(current+1).find(g=>g.rows.length);
@@ -55,9 +57,11 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
         <select className="cl-select" aria-label="Current group" value={group.id} disabled={locked}
           onChange={e=>{const to=groups.find(g=>g.id===e.currentTarget.value);if(to)go(to);}}>
           {groups.map(g=>{
-            const {counts,targets,hasFailure}=progress.groups.get(g.id)!;
+            const {hasFailure}=progress.groups.get(g.id)!;
+            const summary=testedGroups?.get(g.id);
             return <option key={g.id} value={g.id} disabled={!g.rows.length}>
-              {g.label}{targets?' · '+counts.signed+'/'+counts.total:''}{hasFailure?' · Fail':''}
+              {g.label}{summary?' · '+summary.tested+'/'+summary.total+' tested':''}
+              {summary?.excluded.length?' · '+summary.excluded.length+' excluded':''}{hasFailure?' · Fail':''}
             </option>;
           })}
         </select>

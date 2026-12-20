@@ -10,7 +10,7 @@ import {rowKey} from './worksheetReplies';
 
 type Undo={group:string;revision:number;request:string;count:number};
 type Problem={message:string;retry?:TestedCommand;backup?:boolean};
-type Props={project:string;matrix:string;group:WorksheetGroup;exclusions:string;children:ReactNode};
+type Props={project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;children:ReactNode};
 
 // The server owns the history. This tab remembers only its own latest command
 // so a chapter change cannot turn Undo into a reversal of another user's work.
@@ -22,7 +22,29 @@ function savedProblem(scope:string):Problem|undefined {
   } catch { return undefined; }
 }
 
-function useProgress({project,matrix,group,exclusions}:Props) {
+// One snapshot, ordered by the Matrix rather than by response or signing order.
+function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot) {
+  if(!data) return;
+  const items=new Map(data.rows.map(row=>[rowKey(row),row]));
+  const byGroup=groups.map(group=>group.rows.map((step,index)=>({
+    group,index,key:rowKey({group_id:group.id,row_id:step.row_id,step_token:step.token}),
+  })));
+  const ordered=byGroup.flat();
+  if(items.size!==data.rows.length || items.size!==ordered.length ||
+    ordered.some(({key})=>!items.has(key)) || new Set(ordered.map(item=>item.key)).size!==ordered.length) return;
+  const summaries=new Map(groups.map((group,i)=>{
+    const rows=byGroup[i].map(({key})=>items.get(key)!);
+    // Already tested rows with a subsequent conflict can still be cleared.
+    const excluded=rows.flatMap((row,index)=>row.blocked && row.state!=='tested'?[{row,index}]:[]);
+    const conflicts=rows.filter(row=>row.blocked && row.state==='tested').map(row=>row.step_token);
+    const tested=rows.filter(row=>row.state==='tested').length;
+    const unknown=rows.filter(row=>!row.blocked && row.state==='unknown').length;
+    return [group.id,{tested,total:rows.length,unknown,excluded,conflicts}];
+  }));
+  return {items,ordered,summaries};
+}
+
+function useProgress({project,matrix,group,groups,exclusions}:Props) {
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
@@ -130,20 +152,12 @@ function useProgress({project,matrix,group,exclusions}:Props) {
     } finally { busy.current=false; }
   }
 
-  const items=useMemo(()=>{
-    const map=new Map<string,TestedRow>();
-    for(const row of data?.rows ?? []) {
-      if(row.group_id===group.id) map.set(rowKey(row),row);
-    }
-    return map;
-  },[data,group]);
-  const rows=group.rows.map(step=>items.get(rowKey({group_id:group.id,row_id:step.row_id,step_token:step.token})));
-  const eligible=rows.filter(row=>row && (!row.blocked || row.state==='tested'));
-  const tested=eligible.filter(row=>row?.state==='tested').length;
-  const unknown=rows.filter(row=>row?.state==='unknown').length;
-  const all=tested>0 && tested===eligible.length;
-  const partial=tested>0 && !all;
-  const disabled=!!(!data || pending || problem || data.read_only);
+  const progress=useMemo(()=>testedProgress(groups,data),[groups,data]);
+  const current=progress?.summaries.get(group.id);
+  const eligible=current ? current.total-current.excluded.length : 0;
+  const all=eligible>0 && current?.tested===eligible;
+  const partial=!!current?.tested && !all;
+  const disabled=!!(!progress || pending || problem || data?.read_only);
   const last=lastChange.get(scope);
   const undo=last?.group===group.id && last.revision===data?.revision?last:undefined;
 
@@ -160,9 +174,9 @@ function useProgress({project,matrix,group,exclusions}:Props) {
     if(row) void send({...base,action,row_id:row.row_id,step_token:row.step_token});
     else if(data.scopes?.[group.id]) void send({...base,action,scope:data.scopes[group.id]});
   }
-  return {data,problem,notice,pending,disabled,items,tested,unknown,all,partial,undo,change,
-    conflicts:rows.filter(row=>row?.blocked && row.state==='tested').map(row=>row!.step_token),
-    groupReady:!!data?.scopes?.[group.id] && eligible.length>0 && rows.every(Boolean) && items.size===rows.length,
+  const issue=problem ?? (data && !progress?{message:'Tested steps do not match this Matrix. Refresh progress.'}:undefined);
+  return {data,problem:issue,notice,pending,disabled,progress,current,all,partial,undo,change,
+    groupReady:!!data?.scopes?.[group.id] && eligible>0,
     retry:()=>problem?.backup?void retryBackup():problem?.retry?void send(problem.retry):refresh()};
 }
 
@@ -172,11 +186,45 @@ export function TestedProvider(props:Props) {
   return <Progress.Provider value={value}>{props.children}</Progress.Provider>;
 }
 
-export function TestedCount({total}:{total:number}) {
-  const {data,tested,unknown,conflicts}=useContext(Progress)!;
-  return data?<span title="Execution progress only">{tested}/{total} tested{unknown>0 && <small> · {unknown} unknown</small>}
-    {conflicts.length>0 && <small className="c6-progress-problem">Review Tested · {conflicts.join(', ')}</small>}
-  </span>:null;
+export function useTestedGroups() {
+  return useContext(Progress)!.progress?.summaries;
+}
+
+export function TestedCount({locate}:{locate:(index:number)=>void}) {
+  const {current}=useContext(Progress)!;
+  if(!current) return null;
+  const {tested,total,unknown,conflicts,excluded}=current;
+  return <>
+    <span title="Execution progress only">{tested}/{total} tested{unknown>0 && <small> · {unknown} unknown</small>}
+      {conflicts.length>0 && <small className="c6-progress-problem">Review Tested · {conflicts.join(', ')}</small>}
+    </span>
+    {excluded.length>0 && <details className="c6-excluded">
+      <summary>{excluded.length} excluded</summary>
+      {excluded.map(({row,index})=><ActionButton key={rowKey(row)} icon="arrow-right" size="compact" variant="quiet"
+        onClick={()=>locate(index)}>Step {row.step_token} · {row.blocked}</ActionButton>)}
+    </details>}
+  </>;
+}
+
+export function NextUntested({activeKey,locked,go}:{
+  activeKey:string;locked:boolean;go:(group:WorksheetGroup,index:number)=>void;
+}) {
+  const {progress,pending}=useContext(Progress)!;
+  const rows=progress?.ordered ?? [];
+  const start=rows.findIndex(row=>row.key===activeKey);
+  let next:typeof rows[number]|undefined;
+  for(let offset=1;start>=0 && offset<rows.length;offset++) {
+    const target=rows[(start+offset)%rows.length];
+    const row=progress?.items.get(target.key);
+    if(row && !row.blocked && (row.state==='unknown' || row.state==='not_tested')) {
+      next=target;
+      break;
+    }
+  }
+  return <ActionButton icon="arrow-right" variant="quiet" size="compact"
+    disabled={!next || locked || !!pending} onClick={()=>next && go(next.group,next.index)}>
+    Next untested
+  </ActionButton>;
 }
 
 export function TestedFeedback() {
@@ -192,20 +240,22 @@ export function TestedFeedback() {
 }
 
 export function TestedHeader({title}:{title:string}) {
-  const {all,partial,disabled,groupReady,change}=useContext(Progress)!;
+  const {all,partial,disabled,groupReady,change,current}=useContext(Progress)!;
+  const locked=disabled || !groupReady;
+  const hint=current && current.excluded.length===current.total?'No applicable steps':
+    all?'All applicable steps tested · Clear Tested for this group':'Mark all applicable steps in this group as tested';
   const ref=useRef<HTMLInputElement>(null);
   useLayoutEffect(()=>{if(ref.current) ref.current.indeterminate=partial;});
-  return <label className="c6-confirm" data-state={disabled?'locked':all?'complete':'available'}
-    title={all?'Clear Tested for this group':'Mark all applicable steps in this group as tested'}>
+  return <label className="c6-confirm" data-state={locked?'locked':all?'complete':'available'} title={hint}>
     Tested
-    <input ref={ref} type="checkbox" aria-label={'Tested · '+title} disabled={disabled || !groupReady}
+    <input ref={ref} type="checkbox" aria-label={'Tested · '+title} disabled={locked}
       checked={all} onChange={()=>change()}/>
   </label>;
 }
 
 export function TestedCell({identity,token}:{identity:string;token:string}) {
-  const {items,disabled,change,pending}=useContext(Progress)!;
-  const row=items.get(identity);
+  const {progress,disabled,change,pending}=useContext(Progress)!;
+  const row=progress?.items.get(identity);
   const checked=row?.state==='tested';
   const blocked=!checked && row?.blocked;
   const label=row?.blocked || (checked?'Tested':row?.state==='unknown'?'No execution record':'Not tested');
