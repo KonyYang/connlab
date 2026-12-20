@@ -43,6 +43,10 @@ function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringS
       {' · '}{result.page_count} {result.page_count===1?'page':'pages'}</div>
     {!!changed.length && <div>Included · {changed.join(' · ')}</div>}
     {warnings.map(note=><div key={note} className="report-preview-warning">{note}</div>)}
+    {!!result.body_review?.length && <details>
+      <summary>Engineering review · {result.body_review.length}</summary>
+      <ul>{result.body_review.map(row)}</ul>
+    </details>}
     {(result.targets.length>0 || result.excluded.length>0) && <details>
       <summary>{result.targets.length} selected · {retained.length} already in Word · {excluded.length} excluded · Review scope</summary>
       {!!result.targets.length && <ul aria-label="Result targets">{result.targets.map(row)}</ul>}
@@ -99,7 +103,6 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
       resume.current=inputs.worksheet?.().pause?.();
       setTrigger(origin);
       inputs.onActiveChange(true);
-      inputs.invalidate=()=>expired();
     } else {
       // Mode buttons disable during rendering and Retry disappears. Keep Escape in the dialog.
       back.current?.focus({preventScroll:true});
@@ -112,6 +115,15 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
     setError('');
     showDocument(undefined);
     try {
+      // An in-flight draft may acknowledge an older keystroke first. Only
+      // start watching for changes after the final version has been resolved.
+      const flush=next==='save' && inputs.worksheet?.().flush;
+      if (flush) {
+        delete inputs.invalidate;
+        await flush(signal);
+        signal.throwIfAborted();
+      }
+      inputs.invalidate=()=>expired();
       const request=await previewRequest(state,next,inputs,scope,signal);
       const {content_base64,...result}=await previewReport(project,request,signal);
       if (signal.aborted) return;

@@ -249,7 +249,8 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
             _follow_gallery(source, proposed, edit, remaining)
             plans.append(plan)
             state, staged = plan.state, staged_next
-            prior_rows.update((step_key(row), row) for row in evidence.get('worksheet_rows', ()))
+            for receipts in ('worksheet_rows', 'worksheet_body'):
+                prior_rows.update((step_key(row), row) for row in evidence.get(receipts, ()))
             rows[:] = candidates
             ordered[i+1:] = remaining
             source = proposed

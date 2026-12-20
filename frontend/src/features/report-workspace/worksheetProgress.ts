@@ -83,6 +83,7 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
     const total=group.rows.length;
     let signed=0, written=0, specialist=0, hasFailure=false;
     for (const item of targets ?? []) {
+      if (item.bodyWritten) written++;
       if (!item.signed) continue;
       signed++;
       if (professional(item.key)) {
@@ -90,7 +91,7 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
         if (measurementFor(item.key)?.outcome==='fail') hasFailure=true;
       } else {
         const state=resultState(projection.get(item.key)?.saved);
-        if (state.written) written++;
+        if (state.written && !item.bodyWritten) written++;
         if (state.outcome==='fail') hasFailure=true;
       }
     }

@@ -1,7 +1,7 @@
-import {useContext,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useContext,useLayoutEffect,useRef,useState} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportChapters,type ReportChapter} from '../../api/reportChapters';
-import type {PreviewRequest,ReportPlan} from '../../api/reportPreview';
+import type {PreviewItem,PreviewRequest,ReportPlan} from '../../api/reportPreview';
 import {saveReport,type SaveRequest} from '../../api/reportSave';
 import {ApiRequestError} from '../../api/client';
 import {PreviewContext,previewRequest,type ScopeReader} from './previewInputs';
@@ -17,9 +17,10 @@ type SaveOptions={
   refreshHeader?:()=>Promise<boolean>;
   navigate:(chapter:string,target?:StepLink)=>void;
 };
-type Outcome={request:PreviewRequest;plan:ReportPlan;chapters:ReportChapter[];warning?:string};
+type Outcome={request:PreviewRequest;plan:ReportPlan;chapters:ReportChapter[];warning?:string;entries:ReportDrafts['entries']};
 
 function summary(plan:ReportPlan) {
+  if (plan.excluded.length) return plan.word_changed?'Partially saved.':'No changes written.';
   if (plan.status==='unchanged') return 'No changes to save.';
   if (!plan.word_changed) return plan.status==='verify_only'?'Verified against Word.':'Word unchanged.';
   return plan.action==='create'?'Report created.':'Report saved.';
@@ -28,6 +29,8 @@ function summary(plan:ReportPlan) {
 export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
   const channels=useContext(PreviewContext);
   const [outcome,setOutcome]=useState<Outcome>();
+  const [worksheetEdited,setWorksheetEdited]=useState(false);
+  const markWorksheetEdit=useCallback(()=>setWorksheetEdited(true),[]);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const plan=useRef('');
@@ -51,7 +54,11 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
     setOutcome(undefined);
     setError('');
     try {
-      const request=await previewRequest(state,'save',channels,scope,new AbortController().signal);
+      const {signal}=new AbortController();
+      const flush=!receiptOnly && channels.worksheet?.().flush;
+      if (flush) await flush(signal);
+      if (!active.current) return;
+      const request=await previewRequest(state,'save',channels,scope,signal);
       if (!active.current) return;
       if (captured!==drafts.entries || ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw)
         throw new Error('Input changed. Review your edits and save again.');
@@ -101,7 +108,8 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
           [...verified.applied,...verified.retained].some(i=>i.index===index));
       }
       if (!active.current) return;
-      setOutcome({plan:verified,chapters,request:{...request,worksheet:[],
+      setWorksheetEdited(false);
+      setOutcome({plan:verified,chapters,entries:(drafts.next ?? drafts).entries,request:{...request,worksheet:[],
         chapters:request.chapters.map(({kind,request})=>({kind,request}))},warning});
       if (changed) onChanged(next,verified.applied.some(item=>item.chapter===0 ||
         (item.index!==undefined && request.chapters[item.index]?.request.chapter_id===chapters.find(c=>c.number===0)?.id &&
@@ -124,28 +132,36 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       if (active.current) setBusy(false);
     }
   }
-  const needsReview=!!(error || outcome?.warning || outcome?.plan.excluded.length);
+  const currentReceipt=!!outcome && !worksheetEdited && outcome.entries===drafts.entries;
+  const needsReview=!!(error || (currentReceipt && (outcome.warning || outcome.plan.excluded.length)));
+  function location(item:PreviewItem,i:number) {
+    if (!outcome) return;
+    const input=item.index===undefined?undefined:outcome.request.chapters[item.index];
+    const id=item.part && item.part!=='photos'?item.part:input?.request.chapter_id;
+    const number=item.kind==='worksheet' || item.step_token?6:item.kind==='equipment'?7:item.kind==='revision'?8:
+      outcome.chapters.find(ch=>ch.id===id)?.number;
+    const target=chapters.find(ch=>ch.number===number);
+    const label=itemLocation(item,outcome.request,outcome.chapters,state);
+    const step=item.step_token && item.group_id && item.row_id ?{projectId:project,matrix:state.context.matrix_id,
+      group:item.group_id,row:item.row_id,token:item.step_token}:undefined;
+    return <div key={i}>{target?<button type="button" className="report-editor-link"
+      onClick={()=>navigate(target.id,step)}>{label}</button>:label} · {item.reason}</div>;
+  }
   const feedback=error ? <div className="report-save-feedback" role="alert"><span>{error}</span>
     {retry.current && <button type="button" className="report-editor-link" disabled={busy}
       onClick={event=>void save(event.currentTarget,true)}>Check receipt</button>}
-  </div> : outcome && <div className="report-save-feedback" role="status">
+  </div> : currentReceipt && <div className="report-save-feedback" role="status">
     {summary(outcome.plan)}
     {outcome.warning && <span role="alert">{outcome.warning}</span>}
     {!!outcome.plan.excluded.length && <details>
       <summary>{outcome.plan.excluded.length} not applied · Review</summary>
-      {outcome.plan.excluded.map((item,i)=>{
-        const input=item.index===undefined?undefined:outcome.request.chapters[item.index];
-        const id=item.part && item.part!=='photos'?item.part:input?.request.chapter_id;
-        const number=item.kind==='worksheet'?6:item.kind==='equipment'?7:item.kind==='revision'?8:
-          outcome.chapters.find(ch=>ch.id===id)?.number;
-        const target=chapters.find(ch=>ch.number===number);
-        const label=itemLocation(item,outcome.request,outcome.chapters,state);
-        const step=item.step_token && item.group_id && item.row_id ?{projectId:project,matrix:state.context.matrix_id,
-          group:item.group_id,row:item.row_id,token:item.step_token}:undefined;
-        return <div key={i}>{target?<button type="button" className="report-editor-link"
-          onClick={()=>navigate(target.id,step)}>{label}</button>:label} · {item.reason}</div>;
-      })}
+      {outcome.plan.excluded.map(location)}
+    </details>}
+    {!!outcome.plan.body_review?.length && <details>
+      <summary>Engineering review · {outcome.plan.body_review.length}</summary>
+      {outcome.plan.body_review.map(location)}
     </details>}
   </div>;
-  return {busy,save,feedback,needsReview,onPlan:(id:string)=>{plan.current=id;setError('');}};
+  return {busy,save,feedback,needsReview,currentReceipt,markWorksheetEdit,worksheetEdited,
+    onPlan:(id:string)=>{plan.current=id;setError('');}};
 }

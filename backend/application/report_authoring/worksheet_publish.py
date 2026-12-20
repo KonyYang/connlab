@@ -49,9 +49,14 @@ def compose(ws, state, plan, items, *, data=None):
                             base_result=item['base_result'], base_comment=item['base_comment'],
                             result=item['result'], comment=item['comment']))
         expected[key] = (*entry[:2], _cells(item))
-        records.append({**{k: item[k] for k in STEP_KEYS}, 'matrix_id': plan['matrix_id'], 'label': key[0],
-                        'version': item['version'], 'signature': _signature(item), 'context': _digest(entry[:2]),
-                        'result': item['result'], 'comment': item['comment']})
+        record = {**{k: item[k] for k in STEP_KEYS}, 'matrix_id': plan['matrix_id'], 'label': key[0],
+                  'version': item['version'], 'context': _digest(entry[:2]),
+                  'result': item['result'], 'comment': item['comment']}
+        if item.get('body_only'):
+            record.update(draft_hash=_digest(_cells(item)), fields=item['body_fields'])
+        else:
+            record['signature'] = _signature(item)
+        records.append(record)
         if item.get('verified_manual'):
             records[-1]['verified_manual'] = True
     content = service.write_worksheet(data, targets) if expected != before else data
@@ -158,6 +163,8 @@ def _target_manifest(items, manual_review=None):
     targets = []
     for row in items:
         fields = {k: row[k] for k in (*STEP_KEYS, 'version', 'base_result', 'base_comment', 'result', 'comment')}
+        if row.get('body_only'):
+            fields['body_only'] = True
         mode = 'verify' if _cells(row) == (row['base_result'], row['base_comment']) else 'write'
         targets.append(dict(fields, mode='replace_manual' if manual_review else mode))
     return targets

@@ -21,9 +21,22 @@ export function retainedWorksheetInput(project:string,matrix:string) {
   return copies.map(({value,version})=>({...rowValues(value),version}));
 }
 type Submission = WorksheetWrite | WorksheetConfirmation;
+// Only a server readback can identify owned Word text. It conveys no decision
+// and is deliberately omitted by rowValues on every write.
+type ProjectedDraft = WorksheetDraft & {
+  body_fields?:Partial<Record<'result'|'comment','set'|'clear'>>;
+  body_written?:boolean;
+  body_manual?:boolean;
+  body_basis_review?:boolean;
+  measurement_id?:string;
+};
+export function candidateOnly(draft?:ProjectedDraft) {
+  return !!(draft && !draft.decision && !draft.body_written &&
+    (draft.measurement_id || draft.suggestion_id && !draft.body_fields));
+}
 export type Entry = {
   value: Row;
-  saved?: WorksheetDraft;
+  saved?: ProjectedDraft;
   status?: 'pending' | 'saving' | 'confirming' | 'failed' | 'conflict' | 'rejected';
   message?: string;
   retry?: Submission;
@@ -109,7 +122,7 @@ export class WorksheetEdits {
     for (const {value,version} of copies) {
       const key=rowKey(value);
       const saved=this.entries.get(key)?.saved;
-      if (saved && sameText(saved,value)) continue;
+      if (saved && !candidateOnly(saved) && sameText(saved,value)) continue;
       if ((saved?.version ?? 0) !== version) {
         this.entries.set(key,{value,saved,status:'conflict',latest:saved,message:'A different version was saved.'});
       } else {
@@ -148,18 +161,18 @@ export class WorksheetEdits {
     if (active) this.composing.add(key);
     else if (this.composing.delete(key) && this.entries.get(key)?.status==='pending') this.schedule();
   }
-  change(value:Row) {
+  change(value:Row,field?:'result'|'comment') {
     const key=rowKey(value);
     const current=this.entries.get(key);
     if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
     value=observation(value);
     // Only clear a system-supplied verdict on the first edit. A subsequently
     // typed Comment belongs to the engineer even if the same word was used.
-    if (current?.saved?.suggestion_id && sameText(current.value,current.saved) &&
+    if (!field && current?.saved?.suggestion_id && candidateOnly(current.saved) && sameText(current.value,current.saved) &&
         value.basis===current.saved.basis && value.base_result===current.saved.base_result &&
         value.base_comment===current.saved.base_comment && value.comment===current.saved.comment && !sameText(value,current.saved)) value={...value,comment:''};
     const saving=current?.status==='saving';
-    if (!saving && current?.saved && !current.uncertainWrite && sameText(value,current.saved) && !current.retry) {
+    if (!saving && current?.saved && !candidateOnly(current.saved) && !current.uncertainWrite && sameText(value,current.saved) && !current.retry) {
       this.update(key,loaded(current.saved));
       return;
     }
@@ -182,8 +195,8 @@ export class WorksheetEdits {
     this.idle=window.setTimeout(send,450);
     this.deadline??=window.setTimeout(send,4000);
   }
-  // Moving focus into the preview must not flush the textarea or let its
-  // debounce timer change the document under review. Never cancel an active write.
+  // Freeze timers while the caller collects one acknowledged scope. Do not
+  // cancel a draft already on its way to the project.
   pauseForPreview() {
     this.previewing=true;
     this.clearTimers();
@@ -192,6 +205,12 @@ export class WorksheetEdits {
       this.previewing=false;
       if (Array.from(this.entries.values()).some(e=>e.status==='pending')) this.schedule();
     };
+  }
+  flushForReport() {
+    if (this.stopped || this.composing.size) throw new Error('Finish editing the current result and try again.');
+    this.clearTimers();
+    this.due=true;
+    void this.drain();
   }
   // Enter and Tab move focus through adjacent rows. Blur must not split
   // continuous typing into one portable snapshot per row.

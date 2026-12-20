@@ -1,15 +1,17 @@
 """Reverse exactly the successful rows of one normal confirmation, never the whole group."""
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from .delivery_scope import step_key
-from .worksheet_drafts import _check_original, _target, _values, current_decision
+from .worksheet_drafts import _check_original, _target, _values, authored_fields, current_decision
 
 
 def remember_accept(saved, previous, context):
-    if saved['base_result'] or saved['base_comment']:
+    if (saved['base_result'] or saved['base_comment']) and (not previous or previous.get('revocation')):
         return
     # Store only the changed inputs. Never nest the previous version, audit or signature.
     before = previous or dict(result='', comment='', observation='', observation_mode='result')
-    fields = ('result', 'comment', 'observation', 'observation_mode', 'suggestion_id', 'removed_from', 'revocation')
+    if previous and 'body_fields' not in previous and (edits := authored_fields(previous)):
+        before = dict(previous, body_fields=edits)
+    fields = ('result', 'comment', 'observation', 'observation_mode', 'suggestion_id', 'removed_from', 'revocation', 'body_fields')
     saved['undo_restore'] = {k: before.get(k) for k in fields if before.get(k) != saved.get(k)}
     saved['undo_context'] = context
 
@@ -22,7 +24,10 @@ def _restore(previous, item, row, linked, signer, timestamp, command):
             or previous.get('measurement_id') or previous['version'] != item['expected_version']
             or any(item.get(key) != value for key, value in signed.items())):
         raise Conflict('The signed results changed. Reload this group before continuing.')
-    values = {**signed, **previous['undo_restore']}
+    # Intent is server-owned, absent from _values, and unchanged fields are absent from the delta.
+    values = {**signed, 'body_fields': previous.get('body_fields'), **previous['undo_restore']}
+    if values.get('body_fields') is None:
+        values.pop('body_fields', None)
     if values.get('observation_mode') is None:
         values.pop('observation_mode', None)
     return dict(values, version=previous['version'] + 1, decision=None, batch_id=command['batch_id'],

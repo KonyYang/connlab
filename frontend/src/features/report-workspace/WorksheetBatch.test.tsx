@@ -102,6 +102,23 @@ it('fills the chosen scope once, locks while sending and signs the exact untouch
   expect(screen.queryByText('3 results confirmed')).toBeNull();
 });
 
+it('keeps an explicitly chosen Pass in the report body on a later result edit without signing',async()=>{
+  api.mockImplementationOnce(async(_,request)=>{
+    const saved=response(request);
+    return {...saved,rows:saved.rows.map(row=>({...row,body_fields:{result:'set',comment:'set'}}))};
+  });
+  open();
+  fireEvent.click(await screen.findByText('Fill normal results'));
+  click('Fill 2 drafts');
+  await screen.findByText('Review Pass drafts');
+  click('Close batch');
+  fireEvent.change(screen.getByRole('textbox',{name:'Step 1 Result'}),{target:{value:'No dertriment'}});
+  expect(screen.getByRole('textbox',{name:'Step 1 Comment'})).toHaveProperty('value','Pass');
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(api.mock.calls[0][1].action).toBe('suggest');
+  expect(screen.queryByText(/Decision · Pass/)).toBeNull();
+});
+
 it('keeps manual input, professional evidence and other batches out of a filtered review and undo',async()=>{
   const previous={...draft,group_id:'Ab',result:'No damage',comment:'Pass',observation:'No damage',suggestion_id:'old'};
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...docs,rows:[draft,previous],
@@ -137,6 +154,27 @@ it('reopens generated drafts, clears excluded suggestions and preserves another 
   click('Confirm 1 result');
   await screen.findByText('1 result confirmed');
   expect(api.mock.calls[1][1]).toMatchObject({action:'confirm',rows:[{group_id:'Ab',step_token:'1'}]});
+});
+
+it('reviews only explicitly filled and already written Word pairs without enabling bulk overwrite or removal',async()=>{
+  const filled={...draft,basis:'word',suggestion_id:'batch',body_written:true,result:'No damage',comment:'Pass',
+    base_result:'No damage',base_comment:'Pass',observation:'No damage',body_fields:{result:'set',comment:'set'}};
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...docs,rows:[filled,{...filled,group_id:'Ab',body_written:false}]});
+  vi.mocked(getWorksheetWord).mockResolvedValue({...project,basis:'word',status:'current',notice:'',file_name:'A.docx',
+    groups:plan.groups.map(g=>({label:g.label,headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:g.rows.map(r=>[r.token,r.test,r.requirement,r.description,...(r.token==='1'?['No damage','Pass']:['',''])])}))});
+  open();
+  fireEvent.click(await screen.findByText('Fill normal results'));
+  expect(screen.getByText('1 selected')).toBeTruthy();
+  click('Close batch');
+  click('Review suggestions');
+  expect(screen.getByText('1 selected')).toBeTruthy();
+  expect(screen.queryByText('Undo suggestions')).toBeNull();
+  click('Confirm 1 result');
+  await screen.findByText('1 result confirmed');
+  expect(api.mock.calls[0][1]).toMatchObject({action:'confirm',rows:[
+    {group_id:'Aa',step_token:'1',base_result:'No damage',base_comment:'Pass',expected_version:2},
+  ]});
 });
 
 it('keeps an ambiguous response locked, retries the identical scope and restores a failed snapshot alone',async()=>{

@@ -234,3 +234,257 @@ def test_existing_list_of_seven_then_resupply_missing_eighth_in_a_new_save(lab, 
     before = path.read_bytes()
     conflict = ok(client.post(SAVE, json=submit(snapshot(lab, group_edit(client, saved, groups)))))
     assert conflict['plan']['status'] == 'pending_only' and path.read_bytes() == before
+
+
+# B3-B.1. An internal document records the author's words, never a synthetic attestation.
+def result_cells(path, token='1'):
+    return next([c.text for c in r.cells[4:]] for table in Document(path).tables if len(table.columns) == 6
+                for r in table.rows[1:] if r.cells[0].text == token)
+
+
+@pytest.mark.parametrize('result,comment', [
+    ('No dertriment', 'Pass'), ('20N~30N', 'Pass'), ('12.35 mΩ\nΔR ≤ 0.17 mΩ', 'Ref.'),
+    ('', 'N/A'), ('Custom ① & #', ''), ('Scratch', 'Accept.'), ('', 'Pending'), ('Damage', 'Fail'),
+])
+def test_user_text_preview_write_reopen_without_attestation(lab, render, result, comment):
+    from tests.integration.test_worksheet_adoption import coverage
+    path = original(lab)
+    client = lab['client']
+    original_bytes = path.read_bytes()
+    basis = ok(client.get(WORD))['basis']
+    ok(client.post(DRAFTS, json=edit(result=result, comment=comment, observation='', basis=basis)))
+    body = snapshot(lab)
+    preview = ok(client.post(PREVIEW, json=body))
+    assert path.read_bytes() == original_bytes
+    assert result_cells(BytesIO(render.docs[-1])) == [result, comment]
+    operation = submit(body, plan_id=preview['plan_id'])
+    saved = ok(client.post(SAVE, json=operation))
+    assert saved['plan']['status'] == 'ready' and not saved['plan']['excluded']
+    assert saved['plan']['body_review']
+    assert ok(client.post(SAVE, json=operation))['replayed']
+    assert result_cells(path) == [result, comment] and package(path.read_bytes()) == package(render.docs[-1])
+    evidence = _stored(lab).outputs[-1]['evidence']
+    assert not evidence.get('worksheet_rows') and evidence['worksheet_body'][0]['version'] == 1
+    sync(client)
+    row = ok(client.get(RECOVER))['rows'][0]
+    assert row['body_written'] and not row['decision'] and not coverage(client)['applied_result_ids']
+    assert row['base_result'] == result and row['base_comment'] == comment
+    assert ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']['status'] == 'unchanged'
+
+
+def test_body_manual_one_column_clear_and_external_collision(lab):
+    path, base = manual(lab)
+    client = lab['client']
+    ok(client.post(DRAFTS, json=edit(result='', comment='Pass', observation='', **base)))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert result_cells(path) == ['', 'Pass']
+    basis = ok(client.get(WORD))['basis']
+    ok(client.post(DRAFTS, json=edit(1, basis=basis, base_comment='Pass', result='', comment='Ref.', observation='')))
+    doc = Document(path)
+    next(t for t in doc.tables if len(t.columns) == 6).cell(1, 5).text = 'External'
+    doc.save(path)
+    sync(client)
+    plan = ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']
+    assert plan['status'] == 'pending_only' and result_cells(path) == ['', 'External']
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_undo_before_creation_retains_only_previously_adopted_body(lab, render, legacy):
+    import json
+    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
+    from tests.integration.test_worksheet_batch import BATCH, scope, prepare
+    from tests.integration.test_worksheet_write_plan import _accept, _undo
+    folder, _ = empty(lab)
+    client = lab['client']
+    scope(lab)
+    begin(client)
+    token = ok(client.get(RECOVER))['review_token']
+    for action, step in (('save', '1'), ('suggest', '10(a)')):
+        assert len(ok(client.post(BATCH, json=prepare(token, action, (step,))))['rows']) == 1
+    if legacy:
+        # Plain pre-B3-B.1 autosave, before column intent was recorded.
+        with lab['factory']() as db:
+            record = db.query(ResultsWorksheetRevisionModel).filter_by(step_token='1').one()
+            old = json.loads(record.payload_json)
+            old.pop('body_fields')
+            record.payload_json = json.dumps(old)
+            db.commit()
+    request = dict(_accept(token), group_accept=True)
+    for row in request['rows'][:2]:
+        row['expected_version'] = 1
+    signed = ok(client.post(BATCH, json=request))
+    assert len(signed['rows']) == 3
+    ok(client.post(BATCH, json=_undo(request, signed)))
+    assert not any(r['decision'] for r in ok(client.get(RECOVER))['rows'])
+    body = snapshot(lab)
+    preview = ok(client.post(PREVIEW, json=body))
+    state = ok(client.post(SAVE, json=submit(body, plan_id=preview['plan_id'])))['state']
+    path = folder / state['live']['file_name']
+    for doc in (BytesIO(render.docs[-1]), path):
+        assert [result_cells(doc, s) for s in ('1', '10(a)', '10(b)')] == [
+            ['No damage', 'Pass'], ['No damage', 'Pass'], ['', '']]
+    rows = ok(client.get(RECOVER))['rows']
+    assert sum(bool(r.get('body_written')) for r in rows) == 2 and not any(r['decision'] for r in rows)
+
+
+@pytest.mark.parametrize('source', ['typed', 'group', 'fill'])
+def test_body_fill_then_group_verify_unchanged_doc(lab, source):
+    from tests.integration.test_worksheet_batch import BATCH, scope, prepare
+    from tests.integration.test_worksheet_write_plan import _accept
+    folder, _ = empty(lab)
+    client = lab['client']
+    scope(lab)
+    begin(client)
+    token = ok(client.get(RECOVER))['review_token']
+    batch = prepare(token, 'save' if source == 'typed' else 'suggest')
+    assert len(ok(client.post(BATCH, json=batch))['rows']) == 3
+    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
+    path = folder / state['live']['file_name']
+    assert all(result_cells(path, t) == ['No damage', 'Pass'] for t in ('1', '10(a)', '10(b)'))
+    drafts = ok(client.get(RECOVER))
+    assert all(r['body_written'] and not r['decision'] for r in drafts['rows'])
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    request = dict(_accept(drafts['review_token'], version=1), group_accept=True)
+    if source == 'fill':
+        request = dict(prepare(drafts['review_token'], 'confirm', version=1), confirmed_by='Engineer')
+    basis = ok(client.get(WORD))['basis']
+    for row in request['rows']:
+        row.update(basis=basis, base_result='No damage', base_comment='Pass')
+    verified = ok(client.post(BATCH, json=request))
+    assert len(verified['rows']) == 3 and not verified['skipped']
+    if source == 'typed':
+        from tests.integration.test_worksheet_write_plan import _undo
+        assert len(ok(client.post(BATCH, json=_undo(request, verified)))['rows']) == 3
+        drafts = ok(client.get(RECOVER))
+        assert all(r['body_written'] and not r['decision'] for r in drafts['rows'])
+        return
+    assert ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']['status'] == 'verify_only'
+    assert before == (path.read_bytes(), path.stat().st_mtime_ns)
+    assert all(r['decision'] and r['word_state'] == 'written' for r in ok(client.get(RECOVER))['rows'])
+
+
+def test_body_changed_after_confirmation_never_uses_previous_credit(lab):
+    from tests.integration.test_worksheet_adoption import coverage
+    client = lab['client']
+    path = original(lab)
+    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert coverage(client)['applied_result_ids']
+    ok(client.post(DRAFTS, json=edit(1, basis=ok(client.get(WORD))['basis'], base_result='No damage',
+                                     base_comment='Pass', result='Damage', comment='Fail')))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert result_cells(path) == ['Damage', 'Fail']
+    assert not coverage(client)['applied_result_ids']
+    current = ok(client.get(RECOVER))['rows'][0]
+    assert current['body_written'] and not current['decision']
+    assert _stored(lab).outputs[-2]['evidence']['worksheet_rows']
+
+
+def test_unsigned_word_pass_never_clears_release_checks_or_stale_edits(lab):
+    from tests.integration.test_report_conclusion_consistency import with_conclusion, chapter, customer_request, SUCCESS
+    from tests.integration.test_worksheet_adoption import review
+    client = lab['client']
+    with_conclusion(lab)
+    loaded = snapshot(lab, worksheet_versions=[])
+    row = edit(result='No damage', comment='Pass', observation='', basis=ok(client.get(WORD))['basis'])
+    ok(client.post(DRAFTS, json=row))
+    assert client.post(SAVE, json=submit(loaded)).status_code == 409
+    saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert saved['plan']['status'] == 'ready' and saved['plan']['issues']
+    chapter_two = chapter(client)
+    assert chapter_two['blocks'][0]['text'] == SUCCESS and chapter_two['conclusion_conflict']
+    assert any(i['step_token'] == '1' for i in chapter_two['result_issues'])
+    assert 'worksheet_review' in {i['code'] for i in review(lab)['findings']}
+    assert 'conclusion_conflict' in {i['code'] for i in ok(client.get(BASE + '/delivery'))['issues']}
+    response = client.post(BASE + '/customer/generate', json=customer_request(sync(client)))
+    assert response.status_code == 409 and 'Chapter 2' in response.text
+
+
+def test_partial_manual_word_row_is_not_a_batch_attestation(lab):
+    from tests.integration.test_worksheet_batch import BATCH, scope
+    from tests.integration.test_worksheet_write_plan import _accept
+    folder, _ = empty(lab)
+    scope(lab)
+    client = lab['client']
+    begin(client)
+    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
+    path = folder / state['live']['file_name']
+    document = Document(path)
+    next(table for table in document.tables if len(table.columns) == 6).cell(1, 4).text = 'No damage'
+    document.save(path)
+    sync(client)
+    ok(client.post(DRAFTS, json=edit(result='No damage', base_result='No damage', observation='No damage',
+                                     observation_mode='result', basis=ok(client.get(WORD))['basis'])))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert result_cells(path) == ['No damage', 'Pass']
+    drafts = ok(client.get(RECOVER))
+    request = dict(_accept(drafts['review_token'], ['1'], version=1), group_accept=True)
+    request['rows'][0].update(basis=ok(client.get(WORD))['basis'], base_result='No damage', base_comment='Pass')
+    reply = ok(client.post(BATCH, json=request))
+    assert not reply['rows'] and reply['skipped']
+    assert drafts['rows'][0]['body_manual']
+    assert not ok(client.get(RECOVER))['rows'][0]['decision']
+
+
+def test_manual_llcr_text_retires_only_same_step_until_dataset_reapplied():
+    from types import SimpleNamespace
+    from backend.application.report_authoring.llcr_projection import word_coverage
+    from tests.unit.test_result_dataset_repository import _dataset
+    dataset = _dataset('test', 1)
+    applied = dict(operation='llcr_update', evidence=dict(dataset_revision_id='test'))
+    targets = [dict(group_id='G', row_id='R', step_token=token) for token in ('1(a)', '1(b)')]
+    projected = [dict(result_id=t['step_token'], target=t) for t in targets]
+    changes = dict(operation='incremental_save', evidence=dict(worksheet_body=[dict(targets[0], comment='Fail')]))
+    state = SimpleNamespace(results=[], outputs=[applied, changes])
+    assert word_coverage(state, dataset, projected, None, []) == (['1(b)'], {}, ())
+    state.outputs.append(applied)
+    assert word_coverage(state, dataset, projected, None, []) == (['1(a)', '1(b)'], {}, ())
+
+
+def test_withdraw_before_word_save_keeps_the_engineers_unwritten_changes(lab):
+    from tests.integration.test_worksheet_batch import BATCH
+    from tests.integration.test_worksheet_adoption import coverage
+    client = lab['client']
+    path = original(lab)
+    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    values = dict(basis=ok(client.get(WORD))['basis'], base_result='No damage', base_comment='Pass',
+                  result='Cracked housing', comment='Fail', observation='Cracked housing', observation_mode='result')
+    ok(client.post(CONFIRM, json=confirm(1, outcome='fail', **values)))
+    drafts = ok(client.get(RECOVER))
+    request = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
+                   review_token=drafts['review_token'], rows=[edit(2, **values)])
+    assert ok(client.post(BATCH, json=request))['rows'][0]['revocation']
+    saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert saved['plan']['status'] == 'ready' and saved['plan']['targets'][0]['body_only']
+    assert result_cells(path) == ['Cracked housing', 'Fail']
+    assert not coverage(client)['applied_result_ids']
+
+
+def test_signed_single_column_na_keeps_text_without_an_adoption_receipt(lab):
+    from tests.integration.test_worksheet_adoption import coverage
+    path = original(lab)
+    client = lab['client']
+    ok(client.post(CONFIRM, json=confirm(result='', comment='N/A', observation='No tested pins in this group',
+                                         outcome='not_applicable', basis=ok(client.get(WORD))['basis'])))
+    reply = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert reply['plan']['status'] == 'ready' and result_cells(path) == ['', 'N/A']
+    assert reply['plan']['targets'][0]['body_only']
+    assert not coverage(client)['applied_result_ids']
+    assert ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']['status'] == 'unchanged'
+
+
+@pytest.mark.parametrize('kind', ['external_reference', 'linked_temperature'])
+def test_replacing_result_text_does_not_release_retained_customer_region(kind):
+    from types import SimpleNamespace
+    from backend.application.report_authoring.service import ReportAuthoringService
+    step = dict(group_id='G1', row_id='R1', step_token='2')
+    retained = dict(result_id='A', kind=kind, target=step, data=dict(adoption=dict(customer_reference_allowed=False)))
+    initial = dict(operation='result_update', evidence={'result_id': 'A'})
+    changed = dict(operation='incremental_save', evidence=dict(worksheet_body=[dict(step, comment='Fail')]))
+    state = SimpleNamespace(results=[retained], outputs=[initial, changed])
+    service = SimpleNamespace(active_result_ids=ReportAuthoringService.active_result_ids,
+                              _confirmed_result=lambda *_: retained)
+    assert not service.active_result_ids(state)
+    with pytest.raises(ValueError, match='customer disclosure permission'):
+        ReportAuthoringService._customer_results(service, state, {}, None, [], reviewed=True)

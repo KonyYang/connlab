@@ -1742,7 +1742,7 @@
       "resources": [
         "report-internal-word-publish"
       ],
-      "integrated_head": "b8a9238cb42543e3de378a6fafbc69f6d62b456b",
+      "integrated_head": "712ba598608be94f4428ebab951aa1236ae6c779",
       "task": {
         "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
         "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
@@ -1779,116 +1779,109 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T02:13:08.991512Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-20T11:18:46.556079Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+          "stage": "revision",
+          "status": "running",
+          "summary": "User approved B3-B.0 and B3-B.1 only: internal report text independent from execution and validated evidence, 004 G9/84 and 003 acceptance, initial save feedback, local integration only",
+          "requires_user": false
+        },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "subject": "2844d00d24dcaac8b268e4054a7d55a00fceade5",
-          "summary": "阶段性创建、跨章联合保存与同源预览，保护原稿、签认、局部草稿及中断恢复。仅本地集成，待工程师人工冒烟。",
+          "subject": "b21bd4b3f102c87f2477b74136d696e10ffbe6c5",
+          "summary": "B3-B.0 与 B3-B.1 将第 6 章手工正文写入内部预览与 Word，工程判定与证据独立核实。保留签认历史及专业、客户版与发行检查。仅本地集成，待人工冒烟和侧边窗口验收。",
           "scope_ok": true,
           "changed_paths": [
             "backend/api/routes_report_preview.py",
-            "backend/application/report_authoring/chapter_projection.py",
-            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/delivery.py",
             "backend/application/report_authoring/figure_receipts.py",
-            "backend/application/report_authoring/group_photos.py",
-            "backend/application/report_authoring/incremental_recovery.py",
-            "backend/application/report_authoring/incremental_save.py",
-            "backend/application/report_authoring/interim_output.py",
-            "backend/application/report_authoring/isolated_preview.py",
-            "backend/application/report_authoring/live.py",
             "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/photo_evidence.py",
-            "backend/application/report_authoring/revision.py",
-            "backend/application/report_authoring/sample_photos.py",
             "backend/application/report_authoring/save_chapters.py",
             "backend/application/report_authoring/save_evidence.py",
             "backend/application/report_authoring/save_inputs.py",
             "backend/application/report_authoring/save_plan.py",
+            "backend/application/report_authoring/save_results.py",
             "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/tables.py",
-            "backend/application/report_authoring/worksheet_recovery.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/application/report_authoring/worksheet_coverage.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/application/report_authoring/worksheet_publish.py",
+            "backend/application/report_authoring/worksheet_undo.py",
             "docs/operational/report_b3b.md",
-            "frontend/src/api/reportAuthoring.ts",
             "frontend/src/api/reportPreview.ts",
-            "frontend/src/api/reportSave.ts",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
             "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
             "frontend/src/features/report-workspace/ReportPreview.tsx",
             "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultPhotos.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
             "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetRowReview.tsx",
             "frontend/src/features/report-workspace/previewInputs.ts",
             "frontend/src/features/report-workspace/previewScope.ts",
-            "frontend/src/features/report-workspace/reportContentEditor.css",
-            "frontend/src/features/report-workspace/reportDraftRecovery.test.tsx",
-            "frontend/src/features/report-workspace/reportDrafts.ts",
-            "frontend/src/features/report-workspace/reportPreview.css",
-            "frontend/src/features/report-workspace/reportReceipt.test.ts",
-            "frontend/src/features/report-workspace/reportReceipt.ts",
-            "frontend/src/features/report-workspace/reportSave.testHelpers.ts",
-            "frontend/src/features/report-workspace/reportWorkspaceModel.ts",
-            "frontend/src/features/report-workspace/useLiveReport.ts",
             "frontend/src/features/report-workspace/useReportSave.tsx",
-            "frontend/src/features/report-workspace/useReportTables.tsx",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
             "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
             "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.ts",
+            "frontend/src/features/report-workspace/worksheetScope.ts",
+            "frontend/src/features/report-workspace/worksheetUndo.ts",
             "tests/integration/test_incremental_report_save.py",
-            "tests/integration/test_report_first_entry.py",
             "tests/integration/test_report_incremental_recovery.py",
-            "tests/integration/test_report_save_dependencies.py"
+            "tests/integration/test_report_save_dependencies.py",
+            "tests/integration/test_report_save_plan.py"
           ],
           "validation": [
             {
               "status": "passed",
-              "summary": "fe9dd63b 独立 QA，26 文件 pytest 369，Vitest 718，tsc/Vite，Chrome q1 空稿、四章联合保存、重开及续改。"
+              "summary": "独立后端 QA，97 项核心检查和修复首次建稿前 Undo 后的 519 项定向检查通过，范围有重叠。覆盖签认、专业依据、客户披露和交付保护。"
             },
             {
               "status": "passed",
-              "summary": "复核 18 条既有浏览器序列、14 对 DOCX 摘要、9 对 42 页 Word 像素比对、中断恢复和模拟送审及签发锁。未实际送审或发行。"
+              "summary": "独立前端 QA，726 项测试和生产构建通过。隔离项目 Chrome 与 Word 五组九次预览 64 页，补修后复验 004 原稿和 003 新稿。004 G9 六格保留拼写，27 条历史不变，84 步回读，30 条 LLCR 仅正文写入。003 现稿、新建、七图、核实和撤回通过。"
             },
             {
               "status": "passed",
-              "summary": "2844d00d 合入独立温升改动后净差异不变。温升 60、报告 37、tsc/Vite 通过。报告分包仅引用名变化，CSS 相同。证据 ConnLab-3DR4-B3-B/qa。"
+              "summary": "首轮合入温升页改动后 153 项测试和生产构建通过。第二轮合入独立温升按钮文案后，温升页 60 项通过，42 个报告文件与复审版本一致。证据在 B3B1/index.html、B3B1/*.log 及 B3B1/q6e/*.log。"
             }
           ],
           "roles": {
-            "integrator": {
+            "planner": {
               "status": "passed",
-              "summary": "b3b_integrate 独立核验父提交、树、57 路径、工作区、权限边界、QA 净差异和证据。"
+              "summary": "b31plan 独立规划本轮正文写入与工程核实的边界。"
             },
             "developer": {
               "status": "passed",
-              "summary": "主窗口与 b3b_ui、b3b_evidence 实现联合保存、隔离构造及保护恢复。"
-            },
-            "planner": {
-              "status": "passed",
-              "summary": "b3b_plan 独立规划联合保存、保护与恢复。"
+              "summary": "主窗口、b31ui、b31fixtures 完成 B3-B.0 和 B3-B.1 及范围内补修。"
             },
             "reviewer": {
               "status": "passed",
-              "summary": "b3b_review 独立复审通过。409 回执重试、旧稿及早期草稿、初版修订、结论核实与失败草稿隔离已修复。"
+              "summary": "b31_review 独立复审 e682d3c、c2e810be 和合入主线后的变更通过。"
             },
             "qa": {
               "status": "passed",
-              "summary": "b3b_qa 独立验证隔离项目和浏览器操作，复核 Word 与中断证据。"
+              "summary": "b31_qa_api、b31_qa_ui 独立执行后端、前端与隔离浏览器及 Word 验证。未进行真实送审或发行。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "b31_integrate 独立核实父提交、版本树、42 条路径、主仓与任务工作树、权限范围及 QA 记录。"
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "2844d00d24dcaac8b268e4054a7d55a00fceade5",
-            "primary_before": "d0944000e8bea5ecfe890bb862879685984504a8",
-            "integrated_head": "b8a9238cb42543e3de378a6fafbc69f6d62b456b",
+            "subject": "b21bd4b3f102c87f2477b74136d696e10ffbe6c5",
+            "primary_before": "4a43ed279eab36dd3c631959b0066cbf690d4a8d",
+            "integrated_head": "712ba598608be94f4428ebab951aa1236ae6c779",
             "recovered": false
           }
         }
@@ -1900,7 +1893,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "25716fc3a2aad2216a3e21aa13676b9e377e43ac",
+      "integrated_head": "7c7baea0b45f71cad1d068fb0208265297623ccb",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1910,9 +1903,11 @@
         "scope_paths": [
           "frontend/src/components/common/UiIcon.tsx",
           "frontend/src/features/temperature/ColumnActions.tsx",
+          "frontend/src/features/temperature/DataPreview.test.tsx",
           "frontend/src/features/temperature/DataPreview.tsx",
           "frontend/src/features/temperature/DataRegionCorrection.tsx",
           "frontend/src/features/temperature/RowActions.tsx",
+          "frontend/src/features/temperature/TemperatureCharts.tsx",
           "frontend/src/features/temperature/TestInfo.tsx",
           "frontend/src/features/temperature/temperature.css",
           "frontend/src/features/temperature/temperatureWorkspace.tsx",
@@ -1924,14 +1919,14 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T04:34:27.581029Z",
+        "updated_at": "2026-12-20T11:25:01.605446Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance comment: LTR, Test Equipment ID and Test Condition after the sheet selector",
+          "summary": "Acceptance feedback: open Stage Results in a compact modal dialog",
           "requires_user": false
         },
         "report": null
