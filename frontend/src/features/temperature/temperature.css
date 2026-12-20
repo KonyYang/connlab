@@ -45,7 +45,8 @@
 .temperature-load-initial-data > .ui-icon,
 .temperature-workspace-retry > .ui-icon,
 .temperature-context-menu button > .ui-icon { width: 1.15em; height: 1.15em; }
-.temperature-primary-actions > button, .temperature-page .temperature-sample-settings > .temperature-confirm-data { min-height: 32px; padding: 5px 7px; font-size: 12px; white-space: nowrap; }
+.temperature-primary-actions > button,
+.temperature-page .temperature-sample-settings > :is(.temperature-confirm-data, .temperature-stage-results-button) { min-height: 32px; padding: 5px 7px; font-size: 12px; white-space: nowrap; }
 .temperature-region-correction { display: grid; gap: 12px; min-width: 0; }
 .temperature-region-correction > p { margin: 0; font-size: 13px; }
 .temperature-region-correction form { display: grid; gap: 12px; justify-items: start; color: var(--color-ink); }
@@ -171,7 +172,6 @@
 .temperature-equations p { margin: 0; }
 .temperature-result { color: var(--color-primary-strong); font-size: 16px; margin: 0; }
 .temperature-current-result { font-weight: 700; white-space: nowrap; }
-.temperature-page .temperature-stage-results-button { justify-self: start; padding: 6px 9px; font-size: 12px; }
 .temperature-stage-dialog {
   box-sizing: border-box;
   width: min(660px, calc(100% - 32px));

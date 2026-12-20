@@ -736,7 +736,10 @@ describe('temperature preparation and calculation workflow', () => {
       expect(Number(line.getAttribute('points')!.split(',')[0])).toBe(firstMeasuredX);
     }
     expect(screen.queryByRole('dialog', { name: 'Stage Results' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Stage Results' }));
+    const parameters = within(screen.getByRole('group', { name: 'Data parameters' }));
+    const stageResults = parameters.getByRole('button', { name: 'Stage Results' });
+    expect(parameters.getByRole('button', { name: 'Confirm Data' }).nextElementSibling).toBe(stageResults);
+    await user.click(stageResults);
     const measuredStages = within(screen.getByRole('dialog', { name: 'Stage Results' }));
     expect(measuredStages.getByRole('table')).toBeTruthy();
     expect(measuredStages.queryByRole('cell', { name: 'Origin', exact: true })).toBeNull();

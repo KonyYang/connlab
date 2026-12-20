@@ -8,7 +8,7 @@ import { sourceColumnOptions } from '../features/temperature/sourcePresentation'
 import { reviewMessages, scanMessage } from '../features/temperature/sourceScan';
 import { DataPreview } from '../features/temperature/DataPreview';
 import { DataRegionCorrection } from '../features/temperature/DataRegionCorrection';
-import { RiseChart, DeratingChart, MAX_COLOR } from '../features/temperature/TemperatureCharts';
+import { RiseChart, StageResults, DeratingChart, MAX_COLOR } from '../features/temperature/TemperatureCharts';
 import { useTemperatureTool } from '../features/temperature/useTemperatureTool';
 import { TestInfo } from '../features/temperature/TestInfo';
 import { reportHumidityIssue } from '../features/temperature/reportInfo';
@@ -125,6 +125,7 @@ function TemperatureRiseWorkspace(): ReactElement {
                   onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
               </label>}
               <button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || sampleGroupingIncomplete} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>
+              {s.analysis && <StageResults points={s.analysis.points} table={s.table} currentDecimals={currentDecimals} />}
             </div>
           </div>} />
       </>}
@@ -146,7 +147,7 @@ function TemperatureRiseWorkspace(): ReactElement {
           <p className="temperature-hint">Extra stable current detected; Zero Intercept defaults off.</p>}
         {!s.confirmed && <p className="temperature-hint">Confirm Initial Data to generate the chart.</p>}
         {s.analysis?.warnings?.map(warning => <p key={warning} role="status" className="temperature-review-summary" tabIndex={0} title={warning}>{warning}</p>)}
-        {s.analysis ? <RiseChart analysis={s.analysis} table={s.table} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The temperature-rise chart will appear here.</p>}
+        {s.analysis ? <RiseChart analysis={s.analysis} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The temperature-rise chart will appear here.</p>}
       </section>
       <section className="temperature-panel">
         <div className="temperature-analysis-header">
