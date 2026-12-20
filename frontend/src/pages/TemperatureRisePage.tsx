@@ -41,14 +41,7 @@ function TemperatureRiseWorkspace(): ReactElement {
     : null;
   const backButton = <PageBack to="Tools" label="Back To Tools" disabled={workspace.exiting}
     onBack={() => workspace.requestExit(tool.cancelPending)} />;
-  const dataParameters = s.table && s.selection && <div className="temperature-import-fields" role="group" aria-label="Data parameters">
-    <label className="temperature-sample-count">Current Decimals<input type="number" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
-      onChange={event => {
-        const decimals = Number(event.target.value);
-        if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 4) tool.changeData({ current_decimals: decimals });
-      }} /></label>
-  </div>;
-  const headerActions = <div className="temperature-header-actions">
+  const headerActions = <div className="temperature-header-actions" data-has-selection={Boolean(s.table && s.selection)}>
     {backButton}
     <div className="temperature-header-inputs">
       <div className="temperature-import-actions">
@@ -58,7 +51,6 @@ function TemperatureRiseWorkspace(): ReactElement {
           {s.table.sheet_names.map(name => <option key={name}>{name}</option>)}
         </select>}
       </div>
-      {dataParameters}
     </div>
     <div className="temperature-primary-actions" role="group" aria-label="Data actions">
       {s.table && s.selection && <button type="button" className="primary-action" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>}
@@ -118,6 +110,13 @@ function TemperatureRiseWorkspace(): ReactElement {
               <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
                 onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
             </label>}
+            <label>Current Decimals
+              <input type="number" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
+                onChange={event => {
+                  const decimals = Number(event.target.value);
+                  if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 4) tool.changeData({ current_decimals: decimals });
+                }} />
+            </label>
           </div>} />} />
       </>}
     </section>}

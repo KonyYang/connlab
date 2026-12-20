@@ -250,7 +250,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.importTemperatureWorkbook).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'scanner.xlsx' }), 'Data', { header_row: 1, start_row: 2, end_row: 5 });
   });
 
-  it('keeps the source tooltip and groups confirmation before download after the header parameters', async () => {
+  it('keeps the source tooltip and groups confirmation before download after the source sheet', async () => {
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
     await upload();
     const sheet = screen.getByLabelText('Sheet Name');
@@ -260,7 +260,7 @@ describe('temperature preparation and calculation workflow', () => {
     const download = screen.getByRole('button', { name: 'Download Excel' });
     const actions = within(screen.getByRole('banner')).getByRole('group', { name: 'Data actions' });
     expect(within(actions).getAllByRole('button')).toEqual([confirm, download, screen.getByRole('button', { name: 'Export for Report' })]);
-    expect(screen.getByLabelText('Current Decimals').compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sheet.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(download.closest('footer')).toBeNull();
     expect((download as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(confirm);
@@ -319,17 +319,13 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
   });
 
-  it('places source columns and sample settings before LTR and keeps current decimals in the header', async () => {
+  it('places source columns, sample settings and current precision before LTR', async () => {
     const data = structuredClone(imported);
     vi.mocked(api.importTemperatureWorkbook).mockResolvedValue({ ...data, selection: { ...data.selection, sample_count: 1 } });
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
     await upload();
     const header = within(screen.getByRole('banner'));
-    const parameters = header.getByRole('group', { name: 'Data parameters' });
-    const load = header.getByRole('button', { name: 'Load Data' });
-    expect(load.compareDocumentPosition(parameters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(parameters).getByLabelText('Current Decimals')).toBeTruthy();
-    expect(within(screen.getByRole('main')).queryByLabelText('Current Decimals')).toBeNull();
+    expect(header.queryByLabelText('Current Decimals')).toBeNull();
     expect(header.queryByLabelText('Samples')).toBeNull();
     expect(header.queryByLabelText('Ambient Col.')).toBeNull();
     expect(header.queryByLabelText('Current Col.')).toBeNull();
@@ -345,9 +341,11 @@ describe('temperature preparation and calculation workflow', () => {
     const sampleSettings = samples.closest('label')?.parentElement;
     expect(current.closest('label')?.nextElementSibling).toBe(sampleSettings?.parentElement);
     expect(sampleSettings?.nextElementSibling).toBe(ltr.closest('label'));
-    expect(within(sampleSettings!).getByText('2 TC/Sample')).toBeTruthy();
+    const thermocouples = within(sampleSettings!).getByText('2 TC/Sample');
+    const decimals = report.getByRole('spinbutton', { name: 'Current Decimals' });
+    expect(thermocouples.nextElementSibling).toBe(decimals.closest('label'));
     fireEvent.change(samples, { target: { value: '2' } });
-    fireEvent.change(within(parameters).getByLabelText('Current Decimals'), { target: { value: '1' } });
+    fireEvent.change(decimals, { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
     expect(api.analyzeTemperatureData).toHaveBeenCalledWith(expect.objectContaining({ selection: expect.objectContaining({
