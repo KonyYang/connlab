@@ -157,7 +157,7 @@
 .temperature-analysis-header button { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
 .temperature-page .temperature-analysis-header .temperature-derating-fields > label { gap: 4px; font-size: 12px; font-weight: 400; }
 .temperature-page .temperature-analysis-header .temperature-derating-fields input { width: 52px; flex-basis: 52px; min-height: 30px; padding: 4px 5px; }
-.temperature-analysis-header > button { flex: 0 0 auto; margin-left: auto; }
+.temperature-analysis-header > button { flex: 0 0 auto; align-self: flex-start; }
 @container (max-width: 300px) {
   .temperature-analysis-header { flex-wrap: wrap; }
   .temperature-analysis-header > .temperature-derating-fields { flex-basis: 100%; }

@@ -1798,7 +1798,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "864cf36eefe951cf37cb923abc1ea3c0162bbc7d",
+      "integrated_head": "278c80d5df23c219daf35cac331da2c21fae44b7",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1824,25 +1824,24 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:40:10.181963Z",
+        "updated_at": "2026-12-20T12:46:20.215654Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: make Zero Intercept and T-rise the leftmost controls",
+          "summary": "Acceptance feedback: place the T-rise button before Zero Intercept",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "410d23158978620f882f17835bd61c37244e97ce",
-          "summary": "Move the Zero Intercept and T-rise group before the target-rise controls.",
+          "subject": "dca2ceb39bab0ea0bcedc49659f896069ace88da",
+          "summary": "Put the T-rise button at the far left before Zero Intercept.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/temperature/temperature.css",
             "frontend/src/pages/TemperatureRisePage.tsx"
           ],
           "validation": [
@@ -1856,7 +1855,7 @@
             },
             {
               "status": "passed",
-              "name": "Edge at 971x821 and 807x821 with both curves generated, layout and tab order"
+              "name": "Edge at 971x821 and 807x821 with both charts generated, leftmost button and keyboard order"
             },
             {
               "status": "passed",
@@ -1866,15 +1865,15 @@
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-reviewed DOM and visual order and checked the finished layout photo."
+              "review": "Self-reviewed T-rise button order and verified layout and focus order."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "410d23158978620f882f17835bd61c37244e97ce",
-            "primary_before": "77320dddb4d7cad9ebd25ba3a0b7be0787e6bf35",
-            "integrated_head": "864cf36eefe951cf37cb923abc1ea3c0162bbc7d",
+            "subject": "dca2ceb39bab0ea0bcedc49659f896069ace88da",
+            "primary_before": "ec36c2e2c85bdb2c3011d317d235995329d5188b",
+            "integrated_head": "278c80d5df23c219daf35cac331da2c21fae44b7",
             "recovered": false
           }
         }

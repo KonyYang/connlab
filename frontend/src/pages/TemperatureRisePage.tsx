@@ -133,8 +133,10 @@ function TemperatureRiseWorkspace(): ReactElement {
     <div className="temperature-analysis-grid">
       <section className="temperature-panel" aria-label="Temperature Rise chart">
         <div className="temperature-analysis-header temperature-rise-header">
-          <div className="temperature-actions"><label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
-            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />T-rise</button></div>
+          <div className="temperature-actions">
+            <button type="button" disabled={busy || !s.confirmed} onClick={() => void tool.analyze()}><UiIcon name="chart-rise" />T-rise</button>
+            <label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
+          </div>
           <div className="temperature-current-controls">
             <label>Target Rise (°C)
               <input type="number" min="0" step="any" value={s.targetRise} disabled={busy} onChange={event => tool.editParameter('targetRise', event.target.value)} />
@@ -151,12 +153,12 @@ function TemperatureRiseWorkspace(): ReactElement {
       </section>
       <section className="temperature-panel" aria-label="Derating chart">
         <div className="temperature-analysis-header">
+          <button type="button" disabled={busy || !s.average || !s.zeroIntercept} onClick={() => void tool.derating()}><UiIcon name="chart-fall" />Derating</button>
           <div className="temperature-derating-fields">
             <label>Max work Temp (°C)<input type="number" min="0" step="any" value={s.maxTemperature} disabled={busy} onChange={event => tool.editParameter('maxTemperature', event.target.value)} /></label>
             <label>Step (°C)<input type="number" min="0" step="any" value={s.step} disabled={busy} onChange={event => tool.editParameter('step', event.target.value)} /></label>
             <label>Ambient Point (°C)<input type="number" min="0" step="any" value={s.ambientPoint} disabled={busy} onChange={event => tool.editParameter('ambientPoint', event.target.value)} /></label>
           </div>
-          <button type="button" disabled={busy || !s.average || !s.zeroIntercept} onClick={() => void tool.derating()}><UiIcon name="chart-fall" />Derating</button>
         </div>
         {!s.zeroIntercept ? <p className="temperature-hint">Enable Zero Intercept, then select T-rise to use Derating.</p>
           : !s.average && <p className="temperature-hint">Select T-rise first.</p>}
