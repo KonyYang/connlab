@@ -38,7 +38,7 @@ function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review
     value.base_result!==base.base_result || value.base_comment!==base.base_comment))) return 'Recheck';
   if (entry?.saved?.body_basis_review || entry?.saved?.word_state==='conflict' ||
       entry?.saved?.word_state==='outdated') return 'Check Word';
-  if ((base.result || base.comment) && (!review || !entry?.saved?.body_written ||
+  if ((base.result || base.comment) && (!review || !entry?.saved?.body_written || entry.saved.body_manual ||
       value?.result!==base.result || value.comment!==base.comment)) return 'Word content';
   if (entry?.saved?.decision) return 'Decision recorded';
   if (entry?.saved?.revocation || value?.observation_mode==='separate') return 'Individual review';

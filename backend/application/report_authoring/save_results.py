@@ -58,7 +58,7 @@ def _body_fields(row):
             if row[name] and row[name] != row['base_' + name] and not row['base_' + name]}
 
 
-def _body_target(row, original, current, live):
+def _body_target(row, original, current, live, previous):
     """The author edits text. A receipt is neither approval nor a specialist source."""
     fields = _body_fields(original)
     if not fields or row.get('measurement_id') or row.get('body_written'):
@@ -69,11 +69,17 @@ def _body_target(row, original, current, live):
     if not current or current[2] != before or (live['status'] != 'current' and
             (original['basis'] != 'none' or any(before))):
         return None
-    if row.get('word_state') == 'conflict' and not row.get('manual_candidate'):
+    if row.get('word_state') == 'conflict' and not row.get('body_editable'):
         return None
     if any(value != base and field not in fields for field, value, base in
            zip(('result', 'comment'), _cells(original), before, strict=True)):
         return None
+    # Two independent saves (Result first, Comment later) can own both cells.
+    # Only inherit ownership from an exactly matching original and Matrix.
+    if (previous and previous['context'] == _digest(current[:2]) and _cells(previous) == before
+            and not previous.get('verified_manual')):
+        inherited = previous.get('fields', {name: 'set' for name in ('result', 'comment') if previous[name]})
+        fields = {**inherited, **fields}
     return dict(row, body_only=True, body_fields=fields)
 
 
@@ -135,14 +141,19 @@ def select_rows(service, inputs, data, info):
         if row:
             group, step = _target(matrix, item)
             entry = comparison.cache[basis].get(_key(group, step))
-            target = _body_target(row, originals[key], entry, live)
+            previous = comparison.text.get(key) or comparison.records.get(key)
+            if previous and previous['matrix_id'] != matrix['matrix_id']:
+                previous = None
+            target = _body_target(row, originals[key], entry, live, previous)
             if target and matches_table(step, entry):
                 ready[key] = target
             elif row.get('word_state') == 'conflict' and not row.get('measurement_id'):
                 info['excluded'].append(_notice(item, 'conflict', row.get('word_reason') or 'Compare Word.'))
                 continue
             elif (not row.get('measurement_id') and not row.get('body_written') and
-                  _cells(row) != (row['base_result'], row['base_comment']) and _body_fields(originals[key])):
+                  _cells(row) != (row['base_result'], row['base_comment']) and
+                  not any(row.get(k) for k in ('removed_from', 'undo_of')) and
+                  (not row.get('suggestion_id') or row.get('body_fields'))):
                 info['excluded'].append(_notice(item, 'conflict', 'Review the exact original cells and template.'))
                 continue
         if specialist and key not in ready and key not in affected and coverage.get(key, {}).get('applied_result_ids'):
@@ -153,6 +164,8 @@ def select_rows(service, inputs, data, info):
                 confirmed = measure and measure['status'] == 'confirmed'
                 status = 'measurement_not_written' if confirmed else 'measurement_review'
                 reason = 'Review specialist adoption.' if confirmed else 'Check evidence, stage and baseline.'
+            elif row.get('body_incomplete'):
+                status, reason = 'incomplete', 'Complete both fields for engineering adoption.'
             elif row.get('body_basis_review'):
                 status, reason = 'basis_changed', 'Review the Chapter 5 criteria against this stage.'
             elif row.get('suggestion_id') and row.get('body_fields'):

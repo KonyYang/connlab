@@ -26,6 +26,7 @@ type Submission = WorksheetWrite | WorksheetConfirmation;
 type ProjectedDraft = WorksheetDraft & {
   body_fields?:Partial<Record<'result'|'comment','set'|'clear'>>;
   body_written?:boolean;
+  body_manual?:boolean;
   body_basis_review?:boolean;
   measurement_id?:string;
 };

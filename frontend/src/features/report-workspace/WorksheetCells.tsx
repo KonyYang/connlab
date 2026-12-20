@@ -108,7 +108,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const measurement=props.measurements;
   const {signed,reason,suggest}=props;
   const bodyWritten=!!entry?.saved?.body_written && !stale && !entry.status && !entry.needsRefresh && props.word?.status==='current';
-  const previous=(!bodyWritten && entry?.saved?.word_state==='outdated') ||
+  const previous=entry?.saved?.word_state==='outdated' ||
     (entry?.status && (entry.saved?.word_state==='written' || entry.saved?.body_written));
   const fresh=measurement?.status==='confirmed' && measurement.basis===props.word?.basis && !entry?.status &&
     !stale && !unmatched && !differences.includes(2) && !step.execution_issue;
@@ -120,7 +120,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const flag=unmatched || stale || entry?.saved?.word_state==='conflict';
   const conflict=flag || differences.includes(2) || props.word?.status==='changed' ||
     props.word?.status==='unbound' || props.word?.status==='unavailable';
-  const documentState:DocumentState=conflict?'conflict':written?'verified':bodyWritten?'written':previous?'previous':
+  const documentState:DocumentState=conflict?'conflict':written?'verified':previous?'previous':bodyWritten?'written':
     fresh?'specialist':manual?'manual':signed?'ready':'none';
   const vacant=(props.word?.status==='none' || props.word?.status==='preparing') && !base.result && !base.comment;
   const specialist=props.blocked || !!step.metrics?.length;

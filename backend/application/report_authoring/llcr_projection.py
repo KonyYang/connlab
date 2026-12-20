@@ -67,6 +67,11 @@ def applied_dataset_evidence(outputs):
     return None
 
 
+def _worksheet_steps(receipt):
+    return {(row['group_id'], row['row_id'], row['step_token'])
+            for key in ('worksheet_rows', 'worksheet_body') for row in receipt.get(key, ())}
+
+
 def _retained_entries(state, dataset, digest, source_sha):
     """Find the last receipt for these exact bytes, then follow only its own parents."""
     outputs = {item['output_id']: item for item in state.outputs}
@@ -97,8 +102,7 @@ def _retained_entries(state, dataset, digest, source_sha):
             written = [receipt.get('result_id')]
         elif operation == 'incremental_save':
             # Ordinary worksheet rows cannot grant or retire LLCR credit for unrelated steps.
-            replaced = {(row['group_id'], row['row_id'], row['step_token'])
-                        for row in (*receipt.get('worksheet_rows', ()), *receipt.get('worksheet_body', ()))}
+            replaced = _worksheet_steps(receipt)
             remaining.difference_update(key for key, target in entries.items() if target in replaced)
             written = []
         elif 'matrix_invalidated_steps' in receipt:
@@ -189,6 +193,7 @@ def coverage_adoption(state, dataset, applied, projected):
         if applied_dataset_evidence([output]) or output.get('operation')=='prepare_base':
             break
         receipt = output.get('evidence',{})
+        replaced.update(_worksheet_steps(receipt))
         retired = invalidated_steps(receipt)
         if retired:
             replaced.update(target(item) for item in projected

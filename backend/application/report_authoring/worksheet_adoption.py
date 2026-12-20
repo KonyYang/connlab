@@ -66,6 +66,13 @@ def _index(groups, contexts):
     return index
 
 
+def contains_manual_text(record):
+    # Updating just Comment must not delegate consent for an untouched manual Result.
+    if 'signature' in record:
+        return bool(record.get('verified_manual'))
+    return any(record[field] and field not in record['fields'] for field in ('result', 'comment'))
+
+
 def matches_table(row, entry):
     # A unique Chapter 6 destination is independent of the Chapter 5 limits.
     return bool(entry and entry[0][0].casefold() == _text(row['test']).casefold()
@@ -165,11 +172,15 @@ class Comparison:
                     and self._previous(draft['basis'], key) == entry)):
             # A later engineering review can verify these exact cells without rewriting them.
             current = dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1],
-                           result=values[0], comment=values[1], body_written=True)
+                           result=values[0], comment=values[1], body_written=True, body_manual=contains_manual_text(body))
             if not compatible:
                 current.update(decision=None, body_basis_review=True)
+            elif _active(draft) and not all(text.strip() for text in values):
+                current.update(decision=None, body_incomplete=True)
             elif _active(draft):
                 current.update(word_state='ready')
+                if current['body_manual']:
+                    current['verified_manual'] = True
             return current
         if body and not text_owned and (body['matrix_id'] != self.plan['matrix_id']
                                       or draft['version'] <= body['version'] or draft['basis'] != self.basis):
@@ -184,7 +195,7 @@ class Comparison:
             return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
         updated = dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
         if not compatible:
-            if matches_table(row, entry) and not _active(draft) and not owned:
+            if matches_table(row, entry) and original == values and not owned:
                 return dict(updated, decision=None, body_basis_review=True)
             return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
         if _active(draft):
@@ -195,17 +206,21 @@ class Comparison:
             if manual and any(values) and values != _cells(draft):
                 # Only a fresh, individual engineering decision on this exact original
                 # can be offered for a separate, explicit manual replacement.
-                return dict(updated, word_state='conflict', word_reason='Protected manual Word result. Review in Report.',
+                return dict(updated, word_state='conflict', body_editable=True,
+                            word_reason='Protected manual Word result. Review in Report.',
                             manual_candidate=(draft['basis'] == self.basis and not draft.get('batch_id')
                                               and not draft.get('measurement_id') and
                                               (not receipt or owned) and original == values
                                               and all(t.strip() for t in _cells(draft))))
             if not all(text.strip() for text in _cells(draft)):
-                return dict(updated, word_state='conflict', word_reason='Complete Result and Comment before saving.')
+                return dict(updated, word_state='conflict', body_editable=True, body_incomplete=True,
+                            word_reason='Complete Result and Comment for engineering adoption.')
             if manual and any(values):
                 return dict(updated, word_state='ready', verified_manual=True)
             return dict(updated, word_state='ready')
         if receipt or (any(values) and not draft.get('measurement_id')):
+            if owned and draft.get('revocation') and _cells(draft) == values:
+                updated['body_written'] = True
             return dict(updated, word_state='outdated', word_reason=_OLD)
         return updated
 
@@ -221,7 +236,7 @@ def managed_cells(service, project_id, matrix_id):
     plan = service._plan(project_id, matrix_id)
     comparison = Comparison(service, state, plan, data, latest(state).sha256)
     return {k: _cells(record) for k, record in {**comparison.records, **comparison.text}.items()
-            if not record.get('verified_manual') and record['matrix_id'] == matrix_id and (entry := comparison.cache[comparison.basis].get(
+            if not contains_manual_text(record) and record['matrix_id'] == matrix_id and (entry := comparison.cache[comparison.basis].get(
                 (record['label'], record['step_token']))) and entry[2] == _cells(record)
             and _digest(entry[:2]) == record['context']}
 

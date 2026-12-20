@@ -53,7 +53,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     if (step.execution_issue) return {...item,reason:'Incomplete testing'};
     if (normalize(current.comment)==='pending') return {...item,reason:'Pending review'};
     const individual=!!draft?.revocation;
-    const owned=bodyWritten && current.result===base.result && current.comment===base.comment;
+    const owned=bodyWritten && !draft?.body_manual && current.result===base.result && current.comment===base.comment;
     if (match.differences.includes(3) || (!individual && !owned && (base.result || base.comment || draft?.word_state==='outdated'))) {
       return {...item,reason:'Check Word'};
     }

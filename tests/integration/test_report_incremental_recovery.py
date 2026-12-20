@@ -84,7 +84,7 @@ def test_changed_signature_or_external_word_invalidates_preview(lab, render):
     assert _stored(lab) == before and path.read_bytes() == external
 
 
-def test_unconfirmed_never_overwrites_original_and_only_changed_chapter_is_published(lab):
+def test_edited_wording_preserves_previous_version_and_cannot_carry_forward_signature(lab):
     client = lab['client']
     folder, _ = empty(lab)
     begin(client)
@@ -97,15 +97,15 @@ def test_unconfirmed_never_overwrites_original_and_only_changed_chapter_is_publi
                                    base_result='No damage', base_comment='Pass')))
     before = _stored(lab)
     only = ok(client.post(SAVE, json=submit(snapshot(lab))))
-    assert only['plan']['status'] == 'pending_only'
-    assert path.read_bytes() == original and _stored(lab) == before
-    body = submit(snapshot(lab, _text(client, state, 1, 'Updated purpose.')))
+    assert only['plan']['status'] == 'ready' and only['plan']['targets'][0]['body_only']
+    assert path.read_bytes() != original and _stored(lab).revision == before.revision + 1
+    body = submit(snapshot(lab, _text(client, only['state'], 1, 'Updated purpose.')))
     result = ok(client.post(SAVE, json=body))
-    assert result['plan']['status'] == 'partial' and not result['plan']['targets']
+    assert result['plan']['status'] == 'ready' and not result['plan']['targets']
     assert 'Updated purpose.' in Document(path)._element.xml
     row = ok(client.get(RECOVER))['rows'][0]
-    assert row['result'] == 'Recheck' and not row['decision'] and row['word_state'] == 'outdated'
-    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['No damage', 'Pass']
+    assert row['result'] == 'Recheck' and not row['decision'] and row['body_written']
+    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['Recheck', 'Pass']
     assert client.get(state['outputs'][-1]['download_url']).content == original
     assert client.post(SAVE, json=dict(body, chapters=[])).status_code == 409
 
@@ -198,7 +198,8 @@ def test_replaced_llcr_source_expires_preview_and_leaves_unrelated_purpose_writa
     current = ok(electrical.post(PREVIEW, json=refreshed))
     assert [m['status'] for m in current['measurements']] == ['review', 'review']
     result = ok(electrical.post(SAVE, json=submit(refreshed, plan_id=current['plan_id'])))
-    assert not result['plan']['targets'] and result['plan']['status'] == 'partial'
+    assert not result['plan']['targets'] and result['plan']['status'] == 'ready'
+    assert {r['status'] for r in result['plan']['body_review']} == {'measurement_review'}
     path = folder / result['state']['live']['file_name']
     assert 'Independent purpose.' in Document(path)._element.xml
     assert package(path.read_bytes()) == package(render.docs[-1])

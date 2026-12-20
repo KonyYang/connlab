@@ -359,3 +359,77 @@ def test_unsigned_word_pass_never_clears_release_checks_or_stale_edits(lab):
     assert 'conclusion_conflict' in {i['code'] for i in ok(client.get(BASE + '/delivery'))['issues']}
     response = client.post(BASE + '/customer/generate', json=customer_request(sync(client)))
     assert response.status_code == 409 and 'Chapter 2' in response.text
+
+
+def test_partial_manual_word_row_is_not_a_batch_attestation(lab):
+    from tests.integration.test_worksheet_batch import BATCH, scope
+    from tests.integration.test_worksheet_write_plan import _accept
+    folder, _ = empty(lab)
+    scope(lab)
+    client = lab['client']
+    begin(client)
+    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
+    path = folder / state['live']['file_name']
+    document = Document(path)
+    next(table for table in document.tables if len(table.columns) == 6).cell(1, 4).text = 'No damage'
+    document.save(path)
+    sync(client)
+    ok(client.post(DRAFTS, json=edit(result='No damage', base_result='No damage', observation='No damage',
+                                     observation_mode='result', basis=ok(client.get(WORD))['basis'])))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert result_cells(path) == ['No damage', 'Pass']
+    drafts = ok(client.get(RECOVER))
+    request = dict(_accept(drafts['review_token'], ['1'], version=1), group_accept=True)
+    request['rows'][0].update(basis=ok(client.get(WORD))['basis'], base_result='No damage', base_comment='Pass')
+    reply = ok(client.post(BATCH, json=request))
+    assert not reply['rows'] and reply['skipped']
+    assert drafts['rows'][0]['body_manual']
+    assert not ok(client.get(RECOVER))['rows'][0]['decision']
+
+
+def test_manual_llcr_text_retires_only_same_step_until_dataset_reapplied():
+    from types import SimpleNamespace
+    from backend.application.report_authoring.llcr_projection import word_coverage
+    from tests.unit.test_result_dataset_repository import _dataset
+    dataset = _dataset('test', 1)
+    applied = dict(operation='llcr_update', evidence=dict(dataset_revision_id='test'))
+    targets = [dict(group_id='G', row_id='R', step_token=token) for token in ('1(a)', '1(b)')]
+    projected = [dict(result_id=t['step_token'], target=t) for t in targets]
+    changes = dict(operation='incremental_save', evidence=dict(worksheet_body=[dict(targets[0], comment='Fail')]))
+    state = SimpleNamespace(results=[], outputs=[applied, changes])
+    assert word_coverage(state, dataset, projected, None, []) == (['1(b)'], {}, ())
+    state.outputs.append(applied)
+    assert word_coverage(state, dataset, projected, None, []) == (['1(a)', '1(b)'], {}, ())
+
+
+def test_withdraw_before_word_save_keeps_the_engineers_unwritten_changes(lab):
+    from tests.integration.test_worksheet_batch import BATCH
+    from tests.integration.test_worksheet_adoption import coverage
+    client = lab['client']
+    path = original(lab)
+    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    values = dict(basis=ok(client.get(WORD))['basis'], base_result='No damage', base_comment='Pass',
+                  result='Cracked housing', comment='Fail', observation='Cracked housing', observation_mode='result')
+    ok(client.post(CONFIRM, json=confirm(1, outcome='fail', **values)))
+    drafts = ok(client.get(RECOVER))
+    request = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
+                   review_token=drafts['review_token'], rows=[edit(2, **values)])
+    assert ok(client.post(BATCH, json=request))['rows'][0]['revocation']
+    saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert saved['plan']['status'] == 'ready' and saved['plan']['targets'][0]['body_only']
+    assert result_cells(path) == ['Cracked housing', 'Fail']
+    assert not coverage(client)['applied_result_ids']
+
+
+def test_signed_single_column_na_keeps_text_without_an_adoption_receipt(lab):
+    from tests.integration.test_worksheet_adoption import coverage
+    path = original(lab)
+    client = lab['client']
+    ok(client.post(CONFIRM, json=confirm(result='', comment='N/A', observation='No tested pins in this group',
+                                         outcome='not_applicable', basis=ok(client.get(WORD))['basis'])))
+    reply = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert reply['plan']['status'] == 'ready' and result_cells(path) == ['', 'N/A']
+    assert reply['plan']['targets'][0]['body_only']
+    assert not coverage(client)['applied_result_ids']
+    assert ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']['status'] == 'unchanged'

@@ -131,6 +131,20 @@ it('previews the three unconfirmed suggestions without writes, then signs all on
   }));
 });
 
+it('retains a manual Result when only its Comment was authored and written',async()=>{
+  const saved={...restored()[1],base_result:'No damage',base_comment:'Pass',body_written:true,
+    body_manual:true,body_fields:{comment:'set'}};
+  drafts.rows=[saved];
+  const original=word.groups[0];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,
+    rows:original.rows.map((r,i)=>i===1?[...r.slice(0,4),'No damage','Pass']:r)}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check(group));
+  await waitFor(()=>expect(submitWorksheetBatch).toHaveBeenCalledOnce());
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+});
+
 it('offers group confirmation for the exact owned Word body only and keeps a manual Word original for review',async()=>{
   const saved={...restored()[1],base_result:'No damage',base_comment:'Pass',body_written:true,
     body_fields:{result:'set',comment:'set'}};

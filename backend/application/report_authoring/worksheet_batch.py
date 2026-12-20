@@ -56,7 +56,7 @@ def _normal_values(action, item, previous, row, batch_id):
     check_normal_observation(row, values)
     if (values['base_result'].strip() or values['base_comment'].strip()) and not (
             action == 'confirm' and previous and previous.get('body_written')
-            and not previous.get('body_basis_review')):
+            and not previous.get('body_basis_review') and not previous.get('body_manual')):
         raise ValueError('Original Word content is protected.')
     if action == 'suggest':
         if values['result'] != row['normal_result'] or values['comment'] != 'Pass':
@@ -125,6 +125,9 @@ def _revoke(item, previous, row, signer, timestamp, receipt):
             values['result'], values['comment'] = _cells(receipt)
             if values.get('observation_mode') == 'result':
                 values['observation'] = values['result']
+    if 'body_fields' in previous:
+        # Withdrawing an observation does not abandon the author's unsaved wording.
+        values['body_fields'] = previous['body_fields']
     values['revocation'] = dict(confirmed_by=signer, confirmed_at=timestamp, version=previous['version'])
     return values
 
