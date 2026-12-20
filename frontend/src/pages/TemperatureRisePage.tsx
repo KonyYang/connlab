@@ -33,7 +33,8 @@ function TemperatureRiseWorkspace(): ReactElement {
   const extraStableCurrent = s.review?.stable_auxiliary_current_columns !== undefined
     ? s.review.stable_auxiliary_current_columns.length > 0
     : Boolean(s.channel_layout?.stable_current_columns.some(column => column !== s.selection?.current_column && column !== s.selection?.ambient_column));
-  const review = useMemo(() => reviewMessages(s.table, s.review?.issues ?? [], currentDecimals), [s.table, s.review, currentDecimals]);
+  const reviewErrors = useMemo(() => reviewMessages(s.table, s.review?.issues.filter(issue => issue.severity === 'error') ?? []), [s.table, s.review]);
+  const operationError = s.error ? scanMessage(s.table, s.error) : null;
   const columns = useMemo(() => s.table && s.selection ? sourceColumnOptions(s.table, s.selection, s.channel_layout) : [],
     [s.table, s.selection?.header_row, s.selection?.ambient_column, s.selection?.current_column, s.selection?.temperature_columns, s.selection?.channel_names, s.channel_layout]);
   const ambientValid = columns.some(column => column.id === s.selection?.ambient_column && column.kind === 'temperature');
@@ -165,15 +166,15 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.derating ? <DeratingChart result={s.derating} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The Basic and 80% Derating curves will appear here.</p>}
       </section>
     </div>
-    {Boolean(s.busy || s.error || s.confirmed || s.downloaded || review.length) && <footer className="temperature-footer"><div className="temperature-footer-status" aria-live="polite">
-      {s.busy && <p role="status" title={s.busy}>{s.busy}</p>}
-      {s.error && <p role="alert" className="temperature-error" title={scanMessage(s.table, s.error)}>{scanMessage(s.table, s.error)}</p>}
-      {review.length > 0 && <section className={`temperature-review-summary${review.some(issue => issue.severity === 'error') ? ' has-errors' : ''}`}
-        aria-label="Data Needs Review" tabIndex={0} title={review.map(issue => issue.message).join('\n')}>
-        <span>Data Needs Review: </span>{review.map((issue, index) => <p key={index} className={issue.severity === 'error' ? 'temperature-error' : undefined}>{issue.message}</p>)}
-      </section>}
-      {s.confirmed && <p role="status" className="temperature-success" title="Data Confirmed">Data Confirmed</p>}
-      {s.downloaded && <p role="status" className="temperature-success" title={s.downloaded}>{s.downloaded}</p>}
-    </div></footer>}
+    <div className="temperature-operation-status" role="status">{s.busy ?? s.downloaded}</div>
+    {(operationError || reviewErrors.length > 0) && <footer className="temperature-footer" aria-label="Temperature Rise errors">
+      <div className="temperature-footer-status" aria-live="polite">
+        {operationError && <p role="alert" className="temperature-error" title={operationError}>{operationError}</p>}
+        {reviewErrors.length > 0 && <section className="temperature-review-summary has-errors"
+          aria-label="Data Needs Review" tabIndex={0} title={reviewErrors.map(issue => issue.message).join('\n')}>
+          <span>Data Needs Review: </span>{reviewErrors.map((issue, index) => <p key={index}>{issue.message}</p>)}
+        </section>}
+      </div>
+    </footer>}
   </section>;
 }
