@@ -319,7 +319,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
   });
 
-  it('places the ambient selector before LTR and keeps the other data parameters in the header', async () => {
+  it('places both source column selectors before LTR and keeps the other data parameters in the header', async () => {
     const data = structuredClone(imported);
     vi.mocked(api.importTemperatureWorkbook).mockResolvedValue({ ...data, selection: { ...data.selection, sample_count: 1 } });
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
@@ -328,17 +328,20 @@ describe('temperature preparation and calculation workflow', () => {
     const parameters = header.getByRole('group', { name: 'Data parameters' });
     const load = header.getByRole('button', { name: 'Load Data' });
     expect(load.compareDocumentPosition(parameters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const name of ['Current Column', 'Samples', 'Current Decimals']) {
+    for (const name of ['Samples', 'Current Decimals']) {
       expect(within(parameters).getByLabelText(name)).toBeTruthy();
       expect(within(screen.getByRole('main')).queryByLabelText(name)).toBeNull();
     }
     expect(header.queryByLabelText('Ambient Col.')).toBeNull();
+    expect(header.queryByLabelText('Current Col.')).toBeNull();
     const dataPreview = within(screen.getByRole('region', { name: 'Data Preview', exact: true }));
     const report = within(dataPreview.getByRole('group', { name: 'Report information' }));
     const ambient = report.getByRole('combobox', { name: 'Ambient Col.' });
+    const current = report.getByRole('combobox', { name: 'Current Col.' });
     expect(ambient.title).toBe('Ambient');
-    expect(ambient.closest('label')?.nextElementSibling).toBe(report.getByLabelText('LTR').closest('label'));
-    expect((within(parameters).getByLabelText('Current Column') as HTMLSelectElement).title).toBe('Current');
+    expect(current.title).toBe('Current');
+    expect(ambient.closest('label')?.nextElementSibling).toBe(current.closest('label'));
+    expect(current.closest('label')?.nextElementSibling).toBe(report.getByLabelText('LTR').closest('label'));
     const thermocouples = within(parameters).getByText('2 TC/Sample');
     const decimals = within(parameters).getByLabelText('Current Decimals').closest('label')!;
     expect(thermocouples.nextElementSibling).toBe(decimals);
@@ -874,7 +877,7 @@ describe('temperature preparation and calculation workflow', () => {
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await upload();
     const ambient = screen.getByLabelText('Ambient Col.');
-    const current = screen.getByLabelText('Current Column');
+    const current = screen.getByLabelText('Current Col.');
     expect(within(ambient).getAllByRole('option').map(option => (option as HTMLOptionElement).value)).toEqual(['3', '4', '5', '7']);
     expect(within(current).getAllByRole('option').map(option => (option as HTMLOptionElement).value)).toEqual(['6', '8']);
     expect(within(ambient).getByRole('option', { name: 'Ambient' })).toBeTruthy();
@@ -897,9 +900,9 @@ describe('temperature preparation and calculation workflow', () => {
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await upload();
     expect((screen.getByRole('button', { name: 'Confirm Data' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByLabelText('Current Column') as HTMLSelectElement).value).toBe('');
-    expect(screen.getByRole('alert').textContent).toContain('Current Column');
-    await user.selectOptions(screen.getByLabelText('Current Column'), '6');
+    expect((screen.getByLabelText('Current Col.') as HTMLSelectElement).value).toBe('');
+    expect(screen.getByRole('alert').textContent).toContain('Current Col.');
+    await user.selectOptions(screen.getByLabelText('Current Col.'), '6');
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     expect(vi.mocked(api.prepareTemperatureData).mock.calls.at(-1)?.[0].selection.current_column).toBe(6);
@@ -1015,7 +1018,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.importTemperatureWorkbook).toHaveBeenCalledWith(file, undefined);
     expect(screen.getByTitle('scanner.csv')).toBeTruthy();
     expect(screen.getByLabelText('Ambient Col.')).toBeTruthy();
-    expect(screen.getByLabelText('Current Column')).toBeTruthy();
+    expect(screen.getByLabelText('Current Col.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create Chart' }).hasAttribute('disabled')).toBe(true);
     expect(api.prepareTemperatureData).not.toHaveBeenCalled();
   });
@@ -1029,7 +1032,7 @@ describe('temperature preparation and calculation workflow', () => {
     }
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByLabelText('Ambient Col.')).toBeTruthy();
-    expect(screen.getByLabelText('Current Column')).toBeTruthy();
+    expect(screen.getByLabelText('Current Col.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     expect(api.prepareTemperatureData).toHaveBeenCalledWith(expect.objectContaining({
       selection: expect.objectContaining({ header_row: 1, start_row: 2, end_row: 5 }),
@@ -1078,7 +1081,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByText(/Use 1 for readings already in A/)).toBeNull();
     expect(screen.queryByRole('button', { name: /conversion|scale/i })).toBeNull();
     expect(screen.getByLabelText('Ambient Col.')).toBeTruthy();
-    expect(screen.getByLabelText('Current Column')).toBeTruthy();
+    expect(screen.getByLabelText('Current Col.')).toBeTruthy();
     expect(screen.getByLabelText('Thermocouples/Sample')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     expect(api.prepareTemperatureData).toHaveBeenCalledWith(expect.objectContaining({
