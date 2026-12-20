@@ -1790,7 +1790,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "ddec800a9bdc3d0bafa2617c8e29d3110d449daa",
+      "integrated_head": "ef049ce3c37c6b3e27597fea25122de8db1a5613",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1814,21 +1814,21 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:54:54.227503Z",
+        "updated_at": "2026-12-20T02:03:38.663305Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance comment: Ambient Col. before LTR in Data Preview",
+          "summary": "Acceptance comment: move Samples with TC per sample before LTR in Data Preview",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "summary": "Moved the ambient column selector before LTR in Data Preview and shortened its visible label to Ambient Col.",
+          "summary": "Moved sample settings and the per-sample thermocouple summary to the left of LTR in Data Preview.",
           "scope_ok": true,
           "changed_paths": [
             "frontend/src/features/temperature/TestInfo.tsx",
@@ -1839,28 +1839,28 @@
           "validation": [
             {
               "status": "passed",
-              "name": "113 focused temperature frontend tests and final production build"
+              "name": "113 focused temperature frontend tests and production build"
             },
             {
               "status": "passed",
-              "name": "Edge 1177x821 and 724x821 against isolated workbook, verified field order, wide layout, ambient role switching and confirming data"
+              "name": "Edge 895x821 and 724x821 with isolated 403-row workbook, verified Samples before LTR, the derived count, confirmation guard and subsequent valid confirmation"
             }
           ],
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-review of the scoped layout, labels and corresponding tests."
+              "review": "Self-review of scoped layout, original handlers, and updated regression coverage."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "ffbc45c5c5f31ee94fbea4a521b67aa2fc0c292a",
-            "primary_before": "ca8ed1c406e908649aaf5cbd4a9e74370629092c",
-            "integrated_head": "ddec800a9bdc3d0bafa2617c8e29d3110d449daa",
+            "subject": "938aa16bef4b18a7936680bd0ae7bbfbb8aab2e7",
+            "primary_before": "7eb6b889e76d91c9fed92a630a8dd5b292e911d1",
+            "integrated_head": "ef049ce3c37c6b3e27597fea25122de8db1a5613",
             "recovered": false
           },
-          "subject": "ffbc45c5c5f31ee94fbea4a521b67aa2fc0c292a"
+          "subject": "938aa16bef4b18a7936680bd0ae7bbfbb8aab2e7"
         }
       }
     }
