@@ -151,7 +151,7 @@
 .temperature-analysis-header > .temperature-derating-fields { flex: 1 1 auto; }
 .temperature-rise-header { flex-wrap: wrap; column-gap: 26px; }
 .temperature-current-controls { display: flex; flex-wrap: wrap; align-items: center; max-width: 100%; gap: 6px 8px; }
-.temperature-page .temperature-current-controls > label { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.temperature-page .temperature-current-controls > label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .temperature-page .temperature-current-controls input { width: 56px; min-height: 30px; padding: 4px 6px; }
 .temperature-analysis-header .temperature-check { white-space: nowrap; font-size: 12px; }
 .temperature-analysis-header button { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
