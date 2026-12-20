@@ -81,6 +81,8 @@
 .temperature-data-toolbar .temperature-test-info-fields { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .temperature-page .temperature-data-toolbar .temperature-test-info-fields label { display: flex; flex: 0 1 auto; justify-content: flex-end; max-width: 100%; }
 .temperature-page .temperature-data-toolbar .temperature-test-info-fields input { width: 100px; flex: 0 1 100px; }
+.temperature-page .temperature-ambient-column select { width: 116px; flex: 0 1 116px; min-height: 28px; padding: 4px 6px; line-height: 1.2; }
+@container (min-width: 1000px) { .temperature-data-toolbar > .temperature-test-info:has(.temperature-ambient-column) { flex: 0 0 740px; } }
 @container (max-width: 600px) { .temperature-data-toolbar { flex-wrap: wrap; } .temperature-preview-controls { flex-basis: 100%; } }
 .temperature-data-actions button { padding: 5px 6px; font-size: 11px; white-space: nowrap; }
 .temperature-data-editor .temperature-table-scroll { max-height: 320px; }

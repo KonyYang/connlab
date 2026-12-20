@@ -1786,11 +1786,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "a28b66cc3cfbdf0a2910d1e7184748196178bead",
+      "integrated_head": "ddec800a9bdc3d0bafa2617c8e29d3110d449daa",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1814,7 +1814,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:51:44.272813Z",
+        "updated_at": "2026-12-20T01:54:54.227503Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1824,7 +1824,44 @@
           "summary": "Acceptance comment: Ambient Col. before LTR in Data Preview",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "summary": "Moved the ambient column selector before LTR in Data Preview and shortened its visible label to Ambient Col.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TestInfo.tsx",
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 focused temperature frontend tests and final production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 1177x821 and 724x821 against isolated workbook, verified field order, wide layout, ambient role switching and confirming data"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-review of the scoped layout, labels and corresponding tests."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ffbc45c5c5f31ee94fbea4a521b67aa2fc0c292a",
+            "primary_before": "ca8ed1c406e908649aaf5cbd4a9e74370629092c",
+            "integrated_head": "ddec800a9bdc3d0bafa2617c8e29d3110d449daa",
+            "recovered": false
+          },
+          "subject": "ffbc45c5c5f31ee94fbea4a521b67aa2fc0c292a"
+        }
       }
     }
   }
