@@ -10,7 +10,7 @@ import {ReportDialog} from './ReportDialog';
 import './reportPreview.css';
 
 type Props = {
-  onPlan?:(plan:string)=>void;
+  onPlan?:(plan:Omit<ReportPreviewResult,'content_base64'>,request:PreviewRequest)=>void;
   sourceOnly?:boolean;
   state:ReportAuthoringState; disabled:boolean; scope?:ScopeReader; chapters?:ReportChapter[];
 };
@@ -43,6 +43,10 @@ function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringS
       {' · '}{result.page_count} {result.page_count===1?'page':'pages'}</div>
     {!!changed.length && <div>Included · {changed.join(' · ')}</div>}
     {warnings.map(note=><div key={note} className="report-preview-warning">{note}</div>)}
+    {!!result.body_conflicts?.length && <p className="report-conclusion-alert" role="status">
+      Chapter 2 claims success · Fail in Chapter 6 ({result.body_conflicts.map(i=>
+        (/^group /i.test(i.group_label)?i.group_label:'Group '+i.group_label)+' · Step '+i.step_token).join(', ')}). Check both entries before release.
+    </p>}
     {!!result.body_review?.length && <details>
       <summary>Engineering review · {result.body_review.length}</summary>
       <ul>{result.body_review.map(row)}</ul>
@@ -132,7 +136,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
       const bytes=Uint8Array.from(atob(content_base64),char=>char.charCodeAt(0));
       const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
       current.document={request,result,url};
-      if (next==='save' && onPlan) onPlan(result.plan_id);
+      if (next==='save' && onPlan) onPlan(result,request);
       showDocument(current.document);
     } catch (cause) {
       if (!signal.aborted) expired(cause instanceof Error ? cause.message : 'Check Word and retry the preview.');

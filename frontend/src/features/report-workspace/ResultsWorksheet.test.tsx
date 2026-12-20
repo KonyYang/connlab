@@ -423,7 +423,7 @@ it.each([
   await screen.findByRole('textbox',{name:'Step 10(b) Result'});
   await waitFor(()=>expect(screen.getByRole('status').textContent).toBe(label));
   act(()=>textBox('Step 10(a) Result').focus());
-  expect(screen.getByRole('status').textContent).toBe('Draft saved');
+  expect(screen.getByRole('status').textContent).toBe('Draft saved · Worksheet only');
   act(()=>textBox().focus());
   expect(screen.getByRole('status').textContent).toBe(label);
 });

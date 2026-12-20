@@ -1,8 +1,8 @@
 import {requestJson} from './client';
 import type {ReportAuthoringState} from './reportAuthoring';
-import type {PreviewRequest, ReportPlan} from './reportPreview';
+import type {PreviewRequest, ReportPlan, Replan} from './reportPreview';
 
-export type SaveRequest = PreviewRequest & {request_id:string;receipt_only?:boolean};
+export type SaveRequest = PreviewRequest & {request_id:string;receipt_only?:boolean;replan?:Replan};
 export type SaveReply = {state:ReportAuthoringState; plan:ReportPlan; request_id:string; replayed:boolean};
 
 export function saveReport(project:string, request:SaveRequest) {

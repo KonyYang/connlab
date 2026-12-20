@@ -303,7 +303,12 @@ class ReportDelivery:
                         issue('source_unavailable', 'The retained historical layout is unavailable.')
                 else:
                     used_sources.add(state.base_source_id)
-        for result_id in service.active_result_ids(state, include_retained_regions=True):
+        # Legacy reports have no text-only replacements. Check retained customer
+        # regions in addition to active decisions whenever such a save exists.
+        replaced = any(o.get('evidence', {}).get('worksheet_body') for o in state.outputs)
+        ids = (service.active_result_ids(state, include_retained_regions=True) if replaced
+               else service.active_result_ids(state))
+        for result_id in ids:
             try:
                 result = service._confirmed_result(state, context, result_id)
                 used_sources.add(result['source_id'])

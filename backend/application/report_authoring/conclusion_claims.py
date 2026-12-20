@@ -83,7 +83,7 @@ def _location(subject):
     return groups, tokens, subject[:steps.start()]
 
 
-def _scope(subject, obj, matrix, verdicts, names):
+def _subjects(subject, obj, matrix, names):
     groups, tokens, item = _location(subject)
     if obj.startswith(('step ', 'steps ', 'group ')):
         more_groups, more_tokens, obj = _location(obj)
@@ -91,42 +91,72 @@ def _scope(subject, obj, matrix, verdicts, names):
         tokens.extend(more_tokens)
     named = set(_names(item, names)) | set(_names(obj, names))
     if not (groups or tokens or named):
-        return 'general'
+        return 'general', matrix
     rows = matrix
     if groups:
         if len(set(groups)) != 1:
-            return 'invalid'
+            return 'location', ()
         rows = [r for r in rows if (r.get('group_label') or r['group_id']).casefold().removeprefix('group ') == groups[0]]
     if tokens:
         rows = [r for r in rows if r['step_token'].casefold() in tokens]
         if sorted(r['step_token'].casefold() for r in rows) != sorted(tokens):
-            return 'invalid'
+            return 'location', ()
     if named:
         matching = [r for r in rows if _test_name(r.get('test_item', '')).casefold() in named]
         if (tokens and len(matching) != len(rows)) or {
                 _test_name(r.get('test_item', '')).casefold() for r in matching} != named:
-            return 'invalid_name'
+            return 'name', ()
         rows = matching
-    if rows and all(verdicts.get(step_key(r)) == 'pass' for r in rows):
-        return 'cited'
-    return 'invalid_name' if named else 'invalid'
+    return ('name' if named else 'location'), rows
 
 
-def claim_scopes(text, rows, outcomes, matrix):
+def _clauses(text, matrix):
     names = {_test_name(row.get('test_item', '')).casefold() for row in matrix}
     names = sorted(names - {''}, key=len, reverse=True)
-    verdicts = {step_key(r): v for r, v in zip(rows, outcomes)}
     for claim in affirmations(text, matrix):
         prefix, suffix = claim.string[:claim.start()], claim.string[claim.end():]
         # Exact lists in generated partial sentences have their own citation checks.
         if prefix.endswith('the following steps ') and claim.group() == 'met' and suffix.startswith(' the requirements: group '):
-            yield 'cited'
+            yield claim, 'cited', ()
             continue
         subject = _BOUNDARY.split(prefix)[-1]
         if re.search(r'\btested items \(group .+\) and $', subject):
-            yield 'general'
+            yield claim, 'general', matrix
             continue
         subject = _AUX_END.sub('', subject.rstrip(' :：') + ' ').rstrip()
         if claim.group() == 'success' and subject.endswith(' a'):
             subject = _AUX_END.sub('', subject[:-1]).rstrip()
-        yield _scope(subject, _object(claim.group(), suffix), matrix, verdicts, names)
+        kind, subjects = _subjects(subject, _object(claim.group(), suffix), matrix, names)
+        yield claim, kind, subjects
+
+
+def claim_subjects(text, matrix):
+    """Resolve positive wording without granting a verdict to a cited row."""
+    for claim, kind, subjects in _clauses(text, matrix):
+        # ConnLab's partial and exception sentences can list several Groups.
+        # Restrict both "successfully" and "met" to their explicit list.
+        if kind == 'cited':
+            tail = claim.string[claim.end():].partition(': ')[2]
+            citation = re.split(r'\.(?:\s|$)', tail, maxsplit=1)[0]
+        else:
+            citation = next((m[1] for m in re.finditer(
+                r'\bsuccessfully completed the tested items \((group .+?)\) and met\b', claim.string)
+                if m.start() <= claim.start() < m.end()), None)
+        if citation is None:
+            yield from subjects
+            continue
+        for location in citation.split(';'):
+            target, matching = _subjects(location.strip(), '', matrix, ())
+            if target == 'location':
+                yield from matching
+
+
+def claim_scopes(text, rows, outcomes, matrix):
+    verdicts = {step_key(r): v for r, v in zip(rows, outcomes)}
+    for _, kind, subjects in _clauses(text, matrix):
+        if kind in ('general', 'cited'):
+            yield kind
+        elif subjects and all(verdicts.get(step_key(r)) == 'pass' for r in subjects):
+            yield 'cited'
+        else:
+            yield 'invalid_name' if kind == 'name' else 'invalid'

@@ -47,6 +47,7 @@ type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type ReportSave={
   onBusy?:(busy:boolean)=>void;
   onEdit?:()=>void;
+  onAuthored?:WorksheetEdits['onAuthored'];
   progressSlot?:HTMLElement|null;
   reloadReport?:()=>void;
   slot:HTMLElement|null; blocked?:string;

@@ -22,7 +22,8 @@ from .word_copy import NS
 from .worksheet_context import group_key, step_context
 
 
-_body_results = LastWordProjection()
+# A save alternates between the draft basis, the current Word and the proposal.
+_body_results = LastWordProjection(capacity=3)
 
 
 def read_worksheet(content: bytes) -> tuple[list, dict]:
@@ -146,6 +147,14 @@ def _edit_protected(content, rows):
         return copy_path.read_bytes(), expected
 
 
+def _readback(content):
+    # Check the actual output independently. Only protected packages need a temporary copy.
+    if not content.startswith(b'PK'):
+        return read_result_tables(content)
+    with ZipFile(BytesIO(content)) as archive:
+        return _groups(_root(archive))
+
+
 def write_worksheet(content: bytes, rows: list[dict]) -> bytes:
     """Apply only caller-authorized, unique rows with exact original values, then verify all groups."""
     if not rows:
@@ -153,7 +162,7 @@ def write_worksheet(content: bytes, rows: list[dict]) -> bytes:
     try:
         edit = _edit if content.startswith(b'PK') else _edit_protected
         output, expected = edit(content, rows)
-        if output != content and read_result_tables(output) != expected:
+        if output != content and _readback(output) != expected:
             raise ValueError('The Word results failed verification. The original was not changed.')
         return output
     except (BadZipFile, KeyError, etree.XMLSyntaxError, OfficeFilePasswordError,
