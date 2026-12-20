@@ -1794,7 +1794,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1824,60 +1824,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:34:39.305028Z",
+        "updated_at": "2026-12-20T12:38:08.317453Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: remove the duplicate Derating card heading",
+          "summary": "Acceptance feedback: make Zero Intercept and T-rise the leftmost controls",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "6920182ac8131eaa1e81625df37e6255cf5987b1",
-          "summary": "Remove the duplicate Derating heading and use its space for the chart controls.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "67 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge browser at 807x821 and 971x821, including Derating button behavior"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the chart header and observed the final layout in Edge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6920182ac8131eaa1e81625df37e6255cf5987b1",
-            "primary_before": "1b73c794afbfc709a51ef4c512b5bad816a74aad",
-            "integrated_head": "8ce0a711680f5d8f78806427f5cc2b9e0e250081",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
