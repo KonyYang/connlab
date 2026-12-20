@@ -1736,7 +1736,7 @@
   "tasks": {
     "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
       "branch": "codex/report-b3b-incremental",
       "resources": [
@@ -1779,112 +1779,17 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T11:18:46.556079Z",
+        "updated_at": "2026-12-20T11:59:19.832278Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
           "stage": "revision",
           "status": "running",
-          "summary": "User approved B3-B.0 and B3-B.1 only: internal report text independent from execution and validated evidence, 004 G9/84 and 003 acceptance, initial save feedback, local integration only",
+          "summary": "User requested B3-B.1-R only: direct save after preview and local edits, safety and feedback, nonblocking Fail versus conclusion warning, 004 browser/Word QA, local integration only",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "subject": "b21bd4b3f102c87f2477b74136d696e10ffbe6c5",
-          "summary": "B3-B.0 与 B3-B.1 将第 6 章手工正文写入内部预览与 Word，工程判定与证据独立核实。保留签认历史及专业、客户版与发行检查。仅本地集成，待人工冒烟和侧边窗口验收。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_preview.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/figure_receipts.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_evidence.py",
-            "backend/application/report_authoring/save_inputs.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_coverage.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/application/report_authoring/worksheet_publish.py",
-            "backend/application/report_authoring/worksheet_undo.py",
-            "docs/operational/report_b3b.md",
-            "frontend/src/api/reportPreview.ts",
-            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportPreview.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/WorksheetRowReview.tsx",
-            "frontend/src/features/report-workspace/previewInputs.ts",
-            "frontend/src/features/report-workspace/previewScope.ts",
-            "frontend/src/features/report-workspace/useReportSave.tsx",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetProgress.ts",
-            "frontend/src/features/report-workspace/worksheetScope.ts",
-            "frontend/src/features/report-workspace/worksheetUndo.ts",
-            "tests/integration/test_incremental_report_save.py",
-            "tests/integration/test_report_incremental_recovery.py",
-            "tests/integration/test_report_save_dependencies.py",
-            "tests/integration/test_report_save_plan.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "独立后端 QA，97 项核心检查和修复首次建稿前 Undo 后的 519 项定向检查通过，范围有重叠。覆盖签认、专业依据、客户披露和交付保护。"
-            },
-            {
-              "status": "passed",
-              "summary": "独立前端 QA，726 项测试和生产构建通过。隔离项目 Chrome 与 Word 五组九次预览 64 页，补修后复验 004 原稿和 003 新稿。004 G9 六格保留拼写，27 条历史不变，84 步回读，30 条 LLCR 仅正文写入。003 现稿、新建、七图、核实和撤回通过。"
-            },
-            {
-              "status": "passed",
-              "summary": "首轮合入温升页改动后 153 项测试和生产构建通过。第二轮合入独立温升按钮文案后，温升页 60 项通过，42 个报告文件与复审版本一致。证据在 B3B1/index.html、B3B1/*.log 及 B3B1/q6e/*.log。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "b31plan 独立规划本轮正文写入与工程核实的边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "主窗口、b31ui、b31fixtures 完成 B3-B.0 和 B3-B.1 及范围内补修。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "b31_review 独立复审 e682d3c、c2e810be 和合入主线后的变更通过。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "b31_qa_api、b31_qa_ui 独立执行后端、前端与隔离浏览器及 Word 验证。未进行真实送审或发行。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "b31_integrate 独立核实父提交、版本树、42 条路径、主仓与任务工作树、权限范围及 QA 记录。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b21bd4b3f102c87f2477b74136d696e10ffbe6c5",
-            "primary_before": "4a43ed279eab36dd3c631959b0066cbf690d4a8d",
-            "integrated_head": "712ba598608be94f4428ebab951aa1236ae6c779",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
