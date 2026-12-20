@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactElement } from 'react';
+import { useId, useMemo, useRef, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { UiIcon } from '../components/common/UiIcon';
 import { PageBack } from '../components/layout/PageBack';
@@ -24,10 +24,12 @@ function TemperatureRiseWorkspace(): ReactElement {
   const workspace = useTemperatureWorkspace()!;
   const topBarRoot = useTopBarActionsRoot();
   const fileInput = useRef<HTMLInputElement>(null);
+  const sampleHintId = useId();
   const tool = useTemperatureTool();
   const s = tool.state;
   const busy = Boolean(s.busy) || workspace.exiting;
   const currentDecimals = s.selection?.current_decimals ?? 0;
+  const sampleGroupingIncomplete = s.selection ? incompleteSampleGroups(s.selection, s.channel_layout) : false;
   const extraStableCurrent = s.review?.stable_auxiliary_current_columns !== undefined
     ? s.review.stable_auxiliary_current_columns.length > 0
     : Boolean(s.channel_layout?.stable_current_columns.some(column => column !== s.selection?.current_column && column !== s.selection?.ambient_column));
@@ -107,18 +109,22 @@ function TemperatureRiseWorkspace(): ReactElement {
               </label>
             </div>
             <div className="temperature-sample-settings">
-              {s.selection.sample_count != null ? <>
+              {s.selection.sample_count != null ? <div className="temperature-samples-field">
                 <label>Samples
                   <input type="number" min="1" max="254" value={s.selection.sample_count} disabled={busy}
+                    aria-describedby={sampleHintId}
                     onChange={event => tool.changeData({ sample_count: Number(event.target.value) })} />
                 </label>
-                <span className="temperature-derived-count">{incompleteSampleGroups(s.selection, s.channel_layout)
-                  ? 'TC/Sample: pending' : `${s.selection.thermocouples_per_sample} TC/Sample`}</span>
-              </> : <label>Thermocouples/Sample
+                <span id={sampleHintId} className="temperature-sample-tooltip" role="tooltip">
+                  {sampleGroupingIncomplete ? 'Thermocouples per sample: pending'
+                    : s.selection.thermocouples_per_sample === 1 ? '1 thermocouple per sample'
+                    : `${s.selection.thermocouples_per_sample} thermocouples per sample`}
+                </span>
+              </div> : <label>Thermocouples/Sample
                 <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
                   onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
               </label>}
-              <button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>
+              <button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || sampleGroupingIncomplete} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>
             </div>
           </div>} />
       </>}

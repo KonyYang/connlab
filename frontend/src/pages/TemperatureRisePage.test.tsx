@@ -350,11 +350,14 @@ describe('temperature preparation and calculation workflow', () => {
     expect(currentLabel?.nextElementSibling).toBe(decimals.closest('label'));
     expect(decimals.closest('label')?.textContent).toBe('Decimals');
     const samples = parameters.getByRole('spinbutton', { name: 'Samples' });
-    const sampleSettings = samples.closest('label')?.parentElement;
-    expect(currentSettings?.nextElementSibling).toBe(sampleSettings);
-    const thermocouples = within(sampleSettings!).getByText('2 TC/Sample');
-    expect(thermocouples.nextElementSibling).toBe(parameters.getByRole('button', { name: 'Confirm Data' }));
+    const sampleField = samples.closest('label')?.parentElement;
+    expect(currentSettings?.nextElementSibling).toBe(sampleField?.parentElement);
+    const thermocouples = within(sampleField!).getByRole('tooltip', { hidden: true });
+    expect(samples.getAttribute('aria-describedby')).toBe(thermocouples.id);
+    expect(thermocouples.textContent).toBe('2 thermocouples per sample');
+    expect(sampleField?.nextElementSibling).toBe(parameters.getByRole('button', { name: 'Confirm Data' }));
     fireEvent.change(samples, { target: { value: '2' } });
+    expect(thermocouples.textContent).toBe('1 thermocouple per sample');
     fireEvent.change(decimals, { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
@@ -382,9 +385,11 @@ describe('temperature preparation and calculation workflow', () => {
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await upload();
     expect((screen.getByRole('button', { name: 'Confirm Data' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('TC/Sample: pending')).toBeTruthy();
+    const hint = screen.getByRole('tooltip', { hidden: true });
+    expect(hint.textContent).toBe('Thermocouples per sample: pending');
     expect(screen.queryByLabelText('Thermocouples/Sample')).toBeNull();
     fireEvent.change(screen.getByLabelText('Samples'), { target: { value: '1' } });
+    expect(hint.textContent).toBe('2 thermocouples per sample');
     expect((screen.getByRole('button', { name: 'Confirm Data' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await waitFor(() => expect(api.prepareTemperatureData).toHaveBeenCalledWith(expect.objectContaining({
