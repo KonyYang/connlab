@@ -167,9 +167,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     if (index===undefined) return;
     if (next!==group) {focusNext.current=true;return;}
     const row=table.current.querySelectorAll('tbody tr[data-step-row]')[index];
-    row?.scrollIntoView?.({block:'nearest'});
-    (row?.querySelector<HTMLTextAreaElement>('textarea:enabled') ??
-      row?.querySelector<HTMLElement>('td[data-result]'))?.focus({preventScroll:true});
+    // The Result cell reserves space for both the sticky header and the report footer.
+    const cell=row?.querySelector<HTMLElement>('td[data-result]');
+    (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
+    cell?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
   function closeImport(reload:boolean) {
     openImport(undefined);
