@@ -1896,7 +1896,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1924,51 +1924,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T04:51:32.488399Z",
+        "updated_at": "2026-12-20T05:09:22.661173Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance comment: show two descending curves in the Derating icon",
+          "summary": "Acceptance comment: align Confirm Data at the right of the Data Preview heading",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "summary": "Rendered two descending arcs that converge at the end of the Derating button icon.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/components/common/UiIcon.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "60 TemperatureRisePage tests and production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 920x821 isolated sample verified both arcs, button states and Derating chart generation"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Scoped icon path review."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e8d91262df93a99e80d580ce6a51f64f6549fa80",
-            "primary_before": "8cb0a333f4464ec2a407b32dc98c85b2321f8ed0",
-            "integrated_head": "aff6fd71efb03b6d25e717b1d6db32f895959f3a",
-            "recovered": false
-          },
-          "subject": "e8d91262df93a99e80d580ce6a51f64f6549fa80"
-        }
+        "report": null
       }
     }
   }
