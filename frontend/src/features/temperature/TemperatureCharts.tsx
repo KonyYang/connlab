@@ -27,6 +27,7 @@ function XYChart({ title, xTitle, yTitle, traces, guide, xLimit, currentAxis, cu
   const chart = useRef<SVGSVGElement>(null);
   const noteGroup = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(560);
+  const [extraPlotHeight, setExtraPlotHeight] = useState(0);
   const [noteBounds, setNoteBounds] = useState<{ right: number; bottom: number }[]>([]);
   const formatTick = (value: number, axis: 'x' | 'y') =>
     currentAxis === axis ? formatCurrent(value, currentDecimals) : value.toFixed(0);
@@ -35,7 +36,7 @@ function XYChart({ title, xTitle, yTitle, traces, guide, xLimit, currentAxis, cu
   const plotRight = chartWidth - Math.max(12, 6 + formatTick(maxX, 'x').length * 3.5);
   const x = (value: number) => plotLeft + value / maxX * (plotRight - plotLeft);
   const defaultPlotTop = showTitle ? 32 : 15;
-  const defaultPlotHeight = Math.min(210, Math.max(142, chartWidth * .36));
+  const defaultPlotHeight = Math.min(210, Math.max(142, chartWidth * .36)) + extraPlotHeight;
   const defaultPlotBottom = defaultPlotTop + defaultPlotHeight;
   const noteLeft = plotLeft + 8;
   const noteTop = defaultPlotTop + 7;
@@ -47,12 +48,17 @@ function XYChart({ title, xTitle, yTitle, traces, guide, xLimit, currentAxis, cu
     const measure = () => {
       const { width } = svg.getBoundingClientRect();
       if (width > 0) setChartWidth(width);
+      // Taller desktop windows can use some of the space below the charts.
+      setExtraPlotHeight(window.innerWidth >= 1200 ? Math.min(56, Math.max(0, window.innerHeight - 768)) : 0);
     };
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(svg);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
   useLayoutEffect(() => {
     const box = chart.current?.getBoundingClientRect();
