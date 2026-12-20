@@ -1885,11 +1885,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "2a103094e2dce1b425b11b472cbfbc47b0c41799",
+      "integrated_head": "5716c7b6264db0b038a572d1f08db7803f6249fe",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1915,7 +1915,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:52:13.612018Z",
+        "updated_at": "2026-12-20T12:57:51.145613Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1925,7 +1925,49 @@
           "summary": "Acceptance feedback: use bold text for the T-rise fit equations and R-squared values",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "4c54c519918f6b12db7e8322330e8be19e73c8eb",
+          "summary": "Render the two T-rise fit equations and their R-squared values in bold.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "67 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 971x821 and 807x821 with both charts generated and bold annotations measured"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed annotation typography and verified weight, size and containment at both viewport widths."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4c54c519918f6b12db7e8322330e8be19e73c8eb",
+            "primary_before": "e6f57ff62ef51ac70e7f1312c1e8bffa4b6e2b22",
+            "integrated_head": "5716c7b6264db0b038a572d1f08db7803f6249fe",
+            "recovered": false
+          }
+        }
       }
     }
   }
