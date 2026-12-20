@@ -1817,11 +1817,11 @@
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
+      "integrated_head": "866ed6b27bc468ee8a70ffd255498c78c256cf8d",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1838,7 +1838,7 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T14:09:13.228573Z",
+        "updated_at": "2026-12-20T14:12:08.977869Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1848,7 +1848,51 @@
           "summary": "Acceptance feedback: display the Temperature Rise footer only for errors",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "61caad2c11042a75e7e20e11e711e875198db70e",
+          "summary": "Render the Temperature Rise footer only for operation errors and data errors; keep nonblocking warning highlights in the source rows.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.tsx",
+            "frontend/src/pages/TemperatureRisePage.test.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "122 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 807x821: warning-only confirmation, download failure and mixed validation with error-only footer"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed footer gating and unchanged warning highlighting; the four focused regressions reproduced old behavior before implementation."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "61caad2c11042a75e7e20e11e711e875198db70e",
+            "primary_before": "1fda87931a4b4ebc4a34c7819974c6b4ede6e331",
+            "integrated_head": "866ed6b27bc468ee8a70ffd255498c78c256cf8d",
+            "recovered": false
+          }
+        }
       }
     }
   }
