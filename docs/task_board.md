@@ -1803,7 +1803,7 @@
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
@@ -1820,51 +1820,17 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T13:37:44.767924Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-20T13:41:16.083525Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "5cf231f4fd7c6948fabaea71cdddf1046a1a4467",
-          "summary": "Cap scanner data preview at five visible data rows plus the sticky header while keeping the full source dataset scrollable.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/useSourceRowWindow.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 807x821, 971x821 and 1440x900 with 302 source rows, short dataset and horizontal scrollbar variations"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the shared row-height measurement, start/middle/end scrolling, and short previews."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5cf231f4fd7c6948fabaea71cdddf1046a1a4467",
-            "primary_before": "e6347370949b00d9b2651fec5026219d37163b55",
-            "integrated_head": "98d91de533e03cfc39610cbc29c5fa16e2efaecd",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "Acceptance feedback: compact both chart cards and reduce blank margins around the plots",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
