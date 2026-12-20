@@ -241,12 +241,14 @@ export function TestedFeedback() {
 
 export function TestedHeader({title}:{title:string}) {
   const {all,partial,disabled,groupReady,change,current}=useContext(Progress)!;
+  const locked=disabled || !groupReady;
+  const hint=current && current.excluded.length===current.total?'No applicable steps':
+    all?'All applicable steps tested · Clear Tested for this group':'Mark all applicable steps in this group as tested';
   const ref=useRef<HTMLInputElement>(null);
   useLayoutEffect(()=>{if(ref.current) ref.current.indeterminate=partial;});
-  return <label className="c6-confirm" data-state={disabled?'locked':all?'complete':'available'}
-    title={current && current.excluded.length===current.total?'No applicable steps':all?'All applicable steps tested · Clear Tested for this group':'Mark all applicable steps in this group as tested'}>
+  return <label className="c6-confirm" data-state={locked?'locked':all?'complete':'available'} title={hint}>
     Tested
-    <input ref={ref} type="checkbox" aria-label={'Tested · '+title} disabled={disabled || !groupReady}
+    <input ref={ref} type="checkbox" aria-label={'Tested · '+title} disabled={locked}
       checked={all} onChange={()=>change()}/>
   </label>;
 }

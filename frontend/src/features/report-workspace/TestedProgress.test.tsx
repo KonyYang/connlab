@@ -171,6 +171,7 @@ it('checks the header for all applicable steps and disables all-excluded groups'
   expect(screen.getByText('3 excluded')).toBeTruthy();
   expect(tick('Tested · Group 10').disabled).toBe(true);
   expect(tick('Tested · Group 10').checked).toBe(false);
+  expect(tick('Tested · Group 10').closest('label')?.dataset.state).toBe('locked');
 });
 
 it('does not offer progress actions from mismatched step identities',async()=>{
@@ -179,4 +180,15 @@ it('does not offer progress actions from mismatched step identities',async()=>{
   expect(next().disabled).toBe(true);
   expect(tick(group).disabled).toBe(true);
   expect(screen.queryByRole('option',{name:/tested/})).toBeNull();
+});
+
+it('does not jump back to the same row when only the selected step remains untested',async()=>{
+  twoGroups([rows[0],...tested.slice(1)]);
+  await screen.findByText('2/3 tested');
+  expect(next().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Next group'}));
+  expect(next().disabled).toBe(false);
+  fireEvent.click(next());
+  expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 1 Result'}));
+  expect(next().disabled).toBe(true);
 });
