@@ -14,10 +14,10 @@ import { useTemperatureWorkspace } from './temperatureWorkspace';
 const SELECTOR_WIDTH = 32;
 type ContextMenu = ({ kind: 'column' } & ColumnMenuAnchor) | ({ kind: 'row' } & RowMenuAnchor);
 
-export function DataPreview({ table, selection, layout, issues, disabled, onChange, reportInformation, workspaceKey }: {
+export function DataPreview({ table, selection, layout, issues, disabled, onChange, dataParameters, workspaceKey }: {
   table: WorkbookTable; selection: DataSelection; layout?: ChannelLayout | null; issues: DataIssue[];
   disabled: boolean; onChange: (patch: Partial<DataSelection>) => void;
-  reportInformation?: ReactNode;
+  dataParameters?: ReactNode;
   workspaceKey?: string;
 }) {
   const grid = useDataGridEditing(table, selection, layout, onChange, workspaceKey);
@@ -121,7 +121,7 @@ export function DataPreview({ table, selection, layout, issues, disabled, onChan
         <button type="button" disabled={disabled || !grid.canRestore} onClick={grid.restore}><UiIcon name="refresh" />Restore</button>
         <button type="button" disabled={disabled || !grid.canUndo} onClick={grid.undo}><UiIcon name="undo" />Undo</button>
         <span>{total - selection.excluded_rows.length} Included / {selection.excluded_rows.length} Excluded Rows</span></div></div>
-      {reportInformation}
+      {dataParameters}
     </div>
     {incomplete && <p className="temperature-warning" role="alert">{selection.sample_count != null
       ? `Incomplete sample group. Adjust Samples or restore/move channels so all ${selection.sample_count} samples have the same number of thermocouples.`

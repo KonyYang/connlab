@@ -51,6 +51,7 @@ function TemperatureRiseWorkspace(): ReactElement {
           {s.table.sheet_names.map(name => <option key={name}>{name}</option>)}
         </select>}
       </div>
+      {s.file && s.table && <TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} />}
     </div>
     <div className="temperature-primary-actions" role="group" aria-label="Data actions">
       {s.table && s.selection && <button type="button" className="primary-action" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>}
@@ -71,7 +72,6 @@ function TemperatureRiseWorkspace(): ReactElement {
       }} />
     {s.file && <section className="temperature-panel temperature-initial">
       {!s.table && <button type="button" disabled={busy} onClick={() => tool.load(s.file)}><UiIcon name="refresh" />Retry Import</button>}
-      {s.table && !s.selection && <TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} />}
       {roleIssue && <p role="alert" className="temperature-error">{roleIssue}</p>}
       {s.table && s.region_issue && <DataRegionCorrection key={s.previewId} workspaceKey={s.previewId} table={s.table} message={s.region_issue}
         disabled={busy} onApply={tool.correctRegion} />}
@@ -79,7 +79,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.channel_layout?.current_issue && !s.confirmed && <p className="temperature-hint">{s.channel_layout.current_issue}</p>}
         <DataPreview key={s.previewId} workspaceKey={s.previewId}
           table={s.table} selection={s.selection} layout={s.channel_layout} issues={s.review?.issues ?? []} onChange={tool.changeData} disabled={busy}
-          reportInformation={<TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} sourceColumnFields={<>
+          dataParameters={<div className="temperature-preview-parameters" role="group" aria-label="Data parameters">
             <label className="temperature-source-column-field">Ambient Col.
               <select value={ambientValid ? s.selection.ambient_column : ''}
                 title={columns.find(column => column.id === s.selection?.ambient_column)?.original}
@@ -98,26 +98,27 @@ function TemperatureRiseWorkspace(): ReactElement {
                   <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
               </select>
             </label>
-          </>} sampleFields={<div className="temperature-sample-settings">
-            {s.selection.sample_count != null ? <>
-              <label>Samples
-                <input type="number" min="1" max="254" value={s.selection.sample_count} disabled={busy}
-                  onChange={event => tool.changeData({ sample_count: Number(event.target.value) })} />
+            <div className="temperature-sample-settings">
+              {s.selection.sample_count != null ? <>
+                <label>Samples
+                  <input type="number" min="1" max="254" value={s.selection.sample_count} disabled={busy}
+                    onChange={event => tool.changeData({ sample_count: Number(event.target.value) })} />
+                </label>
+                <span className="temperature-derived-count">{incompleteSampleGroups(s.selection, s.channel_layout)
+                  ? 'TC/Sample: pending' : `${s.selection.thermocouples_per_sample} TC/Sample`}</span>
+              </> : <label>Thermocouples/Sample
+                <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
+                  onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
+              </label>}
+              <label>Current Decimals
+                <input type="number" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
+                  onChange={event => {
+                    const decimals = Number(event.target.value);
+                    if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 4) tool.changeData({ current_decimals: decimals });
+                  }} />
               </label>
-              <span className="temperature-derived-count">{incompleteSampleGroups(s.selection, s.channel_layout)
-                ? 'TC/Sample: pending' : `${s.selection.thermocouples_per_sample} TC/Sample`}</span>
-            </> : <label>Thermocouples/Sample
-              <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
-                onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
-            </label>}
-            <label>Current Decimals
-              <input type="number" min="0" max="4" step="1" value={currentDecimals} disabled={busy}
-                onChange={event => {
-                  const decimals = Number(event.target.value);
-                  if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 4) tool.changeData({ current_decimals: decimals });
-                }} />
-            </label>
-          </div>} />} />
+            </div>
+          </div>} />
       </>}
     </section>}
     <div className="temperature-analysis-grid">
