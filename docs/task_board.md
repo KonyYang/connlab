@@ -1794,11 +1794,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "864cf36eefe951cf37cb923abc1ea3c0162bbc7d",
+      "integrated_head": "f7df88c7a0c2268cd8d95e2fa816075ecdeb9b68",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1824,7 +1824,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:42:01.890690Z",
+        "updated_at": "2026-12-20T12:43:38.878520Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1834,7 +1834,50 @@
           "summary": "Acceptance feedback: move the Derating button to the left edge of its chart card",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "6ec3f736307c4909f736f7f87ef1849ae0ff5ad6",
+          "summary": "Move the Derating button to the left edge before the Derating parameters.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "67 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 971x821 and 807x821 with both charts generated, leftmost button and keyboard order"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed Derating button order and verified the running chart layout."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6ec3f736307c4909f736f7f87ef1849ae0ff5ad6",
+            "primary_before": "179a7dd36d93611f6e6d04fb4ba0027c0bf74199",
+            "integrated_head": "f7df88c7a0c2268cd8d95e2fa816075ecdeb9b68",
+            "recovered": false
+          }
+        }
       }
     }
   }
