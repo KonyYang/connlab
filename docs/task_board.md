@@ -1896,7 +1896,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1924,54 +1924,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T02:03:38.663305Z",
+        "updated_at": "2026-12-20T04:23:04.472860Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance comment: move Samples with TC per sample before LTR in Data Preview",
+          "summary": "Acceptance comment: move Current Decimals before LTR in Data Preview",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "summary": "Moved sample settings and the per-sample thermocouple summary to the left of LTR in Data Preview.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/TestInfo.tsx",
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 focused temperature frontend tests and production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 895x821 and 724x821 with isolated 403-row workbook, verified Samples before LTR, the derived count, confirmation guard and subsequent valid confirmation"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-review of scoped layout, original handlers, and updated regression coverage."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "938aa16bef4b18a7936680bd0ae7bbfbb8aab2e7",
-            "primary_before": "7eb6b889e76d91c9fed92a630a8dd5b292e911d1",
-            "integrated_head": "ef049ce3c37c6b3e27597fea25122de8db1a5613",
-            "recovered": false
-          },
-          "subject": "938aa16bef4b18a7936680bd0ae7bbfbb8aab2e7"
-        }
+        "report": null
       }
     }
   }
