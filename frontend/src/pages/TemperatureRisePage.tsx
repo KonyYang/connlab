@@ -136,7 +136,7 @@ function TemperatureRiseWorkspace(): ReactElement {
             <label>Target Rise (°C)
               <input type="number" min="0" step="any" value={s.targetRise} disabled={busy} onChange={event => tool.editParameter('targetRise', event.target.value)} />
             </label>
-            <button type="button" disabled={busy || !s.maximum} onClick={() => void tool.current()}><UiIcon name="gauge" />Calculate Current</button>
+            <button type="button" aria-label="Calculate Current" disabled={busy || !s.maximum} onClick={() => void tool.current()}><UiIcon name="gauge" />Current</button>
             {s.current !== null && <output aria-label="Calculated Current" className="temperature-result temperature-current-result" style={{ color: MAX_COLOR }}>{formatCurrent(s.current, currentDecimals)} A</output>}
           </div>
           <div className="temperature-actions"><label className="temperature-check"><input type="checkbox" checked={s.zeroIntercept} disabled={busy} onChange={event => tool.zeroIntercept(event.target.checked)} />Zero Intercept</label>
