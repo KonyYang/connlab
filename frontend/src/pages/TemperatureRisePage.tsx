@@ -78,7 +78,6 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.channel_layout?.current_issue && !s.confirmed && <p className="temperature-hint">{s.channel_layout.current_issue}</p>}
         <DataPreview key={s.previewId} workspaceKey={s.previewId}
           table={s.table} selection={s.selection} layout={s.channel_layout} issues={s.review?.issues ?? []} onChange={tool.changeData} disabled={busy}
-          headingAction={<button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>}
           dataParameters={<div className="temperature-preview-parameters" role="group" aria-label="Data parameters">
             <label className="temperature-source-column-field">Ambient Col.
               <select value={ambientValid ? s.selection.ambient_column : ''}
@@ -119,6 +118,7 @@ function TemperatureRiseWorkspace(): ReactElement {
                 <input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy}
                   onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
               </label>}
+              <button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || incompleteSampleGroups(s.selection, s.channel_layout)} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>
             </div>
           </div>} />
       </>}
