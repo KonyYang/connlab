@@ -71,15 +71,16 @@ export function RiseChart({ analysis, currentDecimals = 0 }: { analysis: Tempera
   </>;
 }
 
-export function StageResults({ points, table, currentDecimals }: {
-  points: TemperatureAnalysis['points']; table: WorkbookTable | null; currentDecimals: number;
+export function StageResults({ points = [], table, currentDecimals }: {
+  points?: TemperatureAnalysis['points']; table: WorkbookTable | null; currentDecimals: number;
 }) {
   const stageDialog = useRef<HTMLDialogElement>(null);
   const stageTitleId = useId();
+  const hasResults = points.length > 0;
   return <>
-    <button type="button" className="temperature-stage-results-button" aria-haspopup="dialog"
+    <button type="button" className="temperature-stage-results-button" aria-haspopup="dialog" disabled={!hasResults}
       onClick={() => stageDialog.current?.showModal()}><UiIcon name="chart-stages" />Stage Results</button>
-    <dialog ref={stageDialog} className="temperature-stage-dialog" aria-labelledby={stageTitleId}>
+    {hasResults && <dialog ref={stageDialog} className="temperature-stage-dialog" aria-labelledby={stageTitleId}>
       <header className="temperature-stage-dialog-header">
         <h2 id={stageTitleId}>Stage Results</h2>
         <button type="button" onClick={() => stageDialog.current?.close()}>Close</button>
@@ -95,7 +96,7 @@ export function StageResults({ points, table, currentDecimals }: {
           </tr>)}</tbody>
         </table>
       </div>
-    </dialog>
+    </dialog>}
   </>;
 }
 

@@ -125,7 +125,7 @@ function TemperatureRiseWorkspace(): ReactElement {
                   onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} />
               </label>}
               <button type="button" className="primary-action temperature-confirm-data" disabled={busy || s.confirmed || Boolean(roleIssue) || sampleGroupingIncomplete} onClick={() => void tool.confirm()}><UiIcon name="check" />Confirm Data</button>
-              {s.analysis && <StageResults points={s.analysis.points} table={s.table} currentDecimals={currentDecimals} />}
+              <StageResults points={s.analysis?.points} table={s.table} currentDecimals={currentDecimals} />
             </div>
           </div>} />
       </>}
