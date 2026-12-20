@@ -1786,11 +1786,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "b0aca3d183943831e1138ca8a44f0ed5f3eadb81",
+      "integrated_head": "03d6e6d1bf53076f816647f5bd95cedda9d4efd6",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1812,7 +1812,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:40:59.572618Z",
+        "updated_at": "2026-12-20T01:43:16.285783Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1822,7 +1822,48 @@
           "summary": "Acceptance comment: smooth rising exponential-shaped icon and Create Chart label",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "7ebba7c892420a038de9bda2457d6d908d2b5157",
+          "summary": "Changed the Temperature Rise chart action label to Create Chart and rendered a smooth upward convex curve icon, with guidance and tests aligned.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/features/temperature/useTemperatureTool.ts",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Temperature frontend Vitest (113 tests)"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 724x821 on isolated 403-row fixture, verified convex curve icon, accessible name and enabled/disabled states"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-review of exact scoped changes; click handler and disabled state unchanged."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "7ebba7c892420a038de9bda2457d6d908d2b5157",
+            "primary_before": "2e0be79f2407104d63691d321094928bedf5001b",
+            "integrated_head": "03d6e6d1bf53076f816647f5bd95cedda9d4efd6",
+            "recovered": false
+          }
+        }
       }
     }
   }
