@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 // Fixed, single-line data rows keep the native scrollbar aligned with original row IDs.
 export const SOURCE_ROW_HEIGHT = 28;
-const PREVIEW_ROWS = 5;
+const PREVIEW_ROWS = 6;
 const OVERSCAN = 8;
 
 export function useSourceRowWindow(startRow: number, total: number, initialScrollTop = 0, initialScrollLeft = 0) {
@@ -14,7 +14,7 @@ export function useSourceRowWindow(startRow: number, total: number, initialScrol
     const tableHeader = header.current;
     if (!scroller || !tableHeader) return;
     const measure = () => {
-      // Include the header, borders and any horizontal scrollbar above the five-row height.
+      // Include the header, borders and any horizontal scrollbar in addition to the visible rows.
       const chromeHeight = scroller.offsetHeight - scroller.clientHeight;
       const height = tableHeader.getBoundingClientRect().height + PREVIEW_ROWS * SOURCE_ROW_HEIGHT + chromeHeight;
       scroller.style.maxHeight = `${height}px`;
