@@ -1896,11 +1896,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "76d28377fd89e7a5e5742f5415196a06692fc231",
+      "integrated_head": "fad8c3311f759dbb77881509d8a9a982260b5982",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1924,7 +1924,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T04:41:52.870214Z",
+        "updated_at": "2026-12-20T04:43:20.867450Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1934,7 +1934,43 @@
           "summary": "Acceptance comment: change Create Chart button label to T-rise",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "summary": "Renamed the Temperature Rise chart action to T-rise and aligned the related guidance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/useTemperatureTool.ts",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "60 TemperatureRisePage tests and production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 920x821 on isolated sample, verified label, curve icon, button states and chart generation"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Scoped label and prompt review."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "c66f8c5b30a279dcab7ffd8cfa68c4f205030527",
+            "primary_before": "acb499166c2930db2c5ea1f3da0186bf7d821729",
+            "integrated_head": "fad8c3311f759dbb77881509d8a9a982260b5982",
+            "recovered": false
+          },
+          "subject": "c66f8c5b30a279dcab7ffd8cfa68c4f205030527"
+        }
       }
     }
   }
