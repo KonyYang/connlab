@@ -10,7 +10,8 @@ from .project_information import digest
 def authority(service, snapshot, conclusions, drafts, destination, editor, sources):
     """Keep file, project, professional and external source checks outside editable text."""
     state, live, _, original, _ = snapshot
-    context, _, facts, issue = conclusions
+    context, coverage, facts, issue = conclusions
+    legacy = ((coverage or {}).get('llcr_dataset'), (coverage or {}).get('llcr_unavailable_reason'))
     location = {k: v for k, v in live.items() if k != 'worksheet_review'}
     store = getattr(service, 'measurement_store', None)
     measurements = []
@@ -27,7 +28,7 @@ def authority(service, snapshot, conclusions, drafts, destination, editor, sourc
         elif edit['kind'] == 'equipment':
             protected.append(signature)
     return digest([state.project_id, state.revision, state.live, original, location, destination,
-                   context, drafts.get('review_token'), drafts.get('blocked'), measurements,
+                   context, drafts.get('review_token'), drafts.get('blocked'), measurements, legacy,
                    (facts.signature, facts.basis_review, facts.matrix_basis_conflict) if facts else None,
                    issue, protected])
 
@@ -43,7 +44,10 @@ def _chapter_outputs(inputs, info):
     # An untouched chapter cannot silently acquire additional targets when a dependency changes.
     applied = defaultdict(list)
     for item in info['applied']:
-        applied[item['index']].append(digest({k: v for k, v in item.items() if k != 'index'}))
+        # A later cell edit changes the hashed paragraph relocation map. It does
+        # not grant another chapter, photo slot or figure reference permission.
+        scope = {k: v for k, v in item.items() if k not in ('index', 'block_remap')}
+        applied[item['index']].append(digest(scope))
     return {digest(edit): sorted(applied[index]) for index, edit in enumerate(inputs.editor.get('chapters', ()))}
 
 

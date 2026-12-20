@@ -5,6 +5,7 @@ from uuid import uuid4
 from docx import Document
 import pytest
 
+from tests.integration.test_report_save_dependencies import galleries
 from tests.integration.test_incremental_report_save import (
     DRAFTS, PREVIEW, SAVE, WORD, _stored, _text, begin, edit, empty, lab, ok, original,
     render, result_cells, snapshot, submit, sync,
@@ -82,3 +83,51 @@ def test_preview_then_add_purpose_and_create_without_word_render(lab, render):
     result = ok(client.post(SAVE, json=submit(current, replan=after_preview(view))))
     assert len(render.docs) == 1
     assert any(text in p.text for p in Document(folder/result['state']['live']['file_name']).paragraphs)
+
+
+def test_other_window_confirmed_legacy_llcr_dataset_invalidates_preview(lab, render):
+    from tests.integration.test_report_batch_llcr_api import BASE, seed_llcr
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    before = _stored(lab).revision
+    view = ok(client.post(PREVIEW, json=snapshot(lab)))
+    dataset = seed_llcr(lab)
+    assert ok(client.get(BASE + '/coverage'))['llcr_dataset']['dataset_id'] == dataset.dataset_id
+    purpose = _text(client, state, 1, 'Revised purpose after preview.')
+    request = submit(snapshot(lab, purpose), replan=after_preview(view))
+    assert client.post(SAVE, json=request).status_code == 409
+    assert _stored(lab).revision == before
+    assert not (folder / state['live']['file_name']).exists()
+
+
+def test_preview_multiple_purpose_paragraphs_then_edit_a_later_worksheet_cell(lab, render):
+    path = original(lab)
+    doc = Document(path)
+    heading = next(p for p in doc.paragraphs if p.text == '6. TEST RESULTS')
+    for text in ('1. PURPOSE', 'Original purpose.'):
+        heading.insert_paragraph_before(text)
+    doc.save(path)
+    client = lab['client']
+    purpose = _text(client, sync(client), 1, 'First paragraph.', 'Second paragraph.')
+    basis = ok(client.get(WORD))['basis']
+    view = ok(client.post(PREVIEW, json=snapshot(lab, purpose)))
+    assert any(item.get('block_remap') for item in view['applied'])
+    req = edit(result='20N~50N', comment='Fail', observation='', basis=basis)
+    proof = acknowledged(ok(client.post(DRAFTS, json=req)), req)
+    request = submit(snapshot(lab, purpose), replan=after_preview(view, proof))
+    ok(client.post(SAVE, json=request))
+    assert {'First paragraph.', 'Second paragraph.'} <= {p.text for p in Document(path).paragraphs}
+    assert result_cells(path) == ['20N~50N', 'Fail'] and len(render.docs) == 1
+
+
+def test_photo_reorder_is_not_an_acknowledged_text_change(lab, render, galleries):
+    path, (_, first, _, _) = galleries
+    client = lab['client']
+    state = sync(client)
+    before = path.read_bytes(), _stored(lab).revision
+    view = ok(client.post(PREVIEW, json=snapshot(lab)))
+    text = _text(client, state, 1, 'Changed text and a different photo order.')
+    op = submit(snapshot(lab, first, text), replan=after_preview(view))
+    assert client.post(SAVE, json=op).status_code == 409
+    assert (path.read_bytes(), _stored(lab).revision) == before

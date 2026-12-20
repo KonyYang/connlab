@@ -185,7 +185,7 @@ def validate_preview(project_id: str, request: PreviewCheck, service=Depends(pre
 def save_report(project_id: str, request: SaveRequest, response: Response,
                 authoring=Depends(get_report_authoring_service), isolated=Depends(preview_service)):
     from backend.api.routes_report_authoring import get_working_report_preparation, _error, _state
-    from backend.application.report_authoring.incremental_save import save
+    from backend.application.report_authoring.incremental_save import ReceiptMissing, save
     from backend.application.report_authoring.live import ReceiptPending
 
     response.headers['Cache-Control'] = 'no-store'
@@ -196,6 +196,8 @@ def save_report(project_id: str, request: SaveRequest, response: Response,
                               request.snapshot(), request.request_id, request.plan_id, receipt_only=request.receipt_only,
                               replan=request.replan.model_dump() if request.replan else None)
         return dict(plan=plan, state=_state(authoring, project_id), request_id=request.request_id, replayed=replayed)
+    except ReceiptMissing as exc:
+        raise HTTPException(409, {'code': 'report_receipt_missing', 'message': str(exc)}) from exc
     except ReceiptPending as exc:
         raise HTTPException(409, {'code': 'report_receipt_pending', 'message': str(exc)}) from exc
     except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:

@@ -547,7 +547,7 @@ it('uses the same report identity across LLCR and equipment updates', async () =
   expect(api.startProjectCustomerReportJob).not.toHaveBeenCalled();
 });
 
-it('uses the dedicated equipment editor in chapter 7 and saves its IDs only through its update action', async () => {
+async function editEquipmentBeforeSaving() {
   const rows = [['Item','Manufacturer','ID Number','Last Cal.','Cal. Due'],
     ['Force gauge','Mark-10','DG-Q-0148','18/Sep/2026','18/Sep/2027']];
   vi.mocked(getReportChapters).mockResolvedValue({
@@ -564,6 +564,26 @@ it('uses the dedicated equipment editor in chapter 7 and saves its IDs only thro
   expect(screen.queryByRole('button',{name:'Update Equipment List'})).toBeNull();
   fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
   fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
+}
+
+it('does not discard a newer equipment draft when confirming an earlier save receipt',async()=>{
+  await editEquipmentBeforeSaving();
+  const respond=savedReport({...retained,revision:5});
+  vi.mocked(saveReport).mockRejectedValueOnce(new TypeError('Connection lost.'))
+    .mockImplementationOnce(async(...args)=>({...await respond(...args),replayed:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  const check=await screen.findByRole('button',{name:'Check receipt'});
+  const draft=readEquipmentDraftForTemplate('P1',retained)!;
+  const newer=draft.raw.replace('DG-Q-0286','DG-Q-0639');
+  expect(newer).not.toBe(draft.raw);
+  runtimeLocalStorage.setItem(draft.key,newer);
+  fireEvent.click(check);
+  await screen.findByText(/Earlier save verified/);
+  expect(runtimeLocalStorage.getItem(draft.key)).toBe(newer);
+});
+
+it('uses the dedicated equipment editor in chapter 7 and saves its IDs only through its update action', async () => {
+  await editEquipmentBeforeSaving();
   expect(screen.getByRole('button',{name:'Save report'})).toHaveProperty('disabled',false);
   expect(screen.getByRole('button',{name:'Convert to customer report'})).toHaveProperty('disabled',true);
   expect(authoring.updateWorkingCopyEquipment).not.toHaveBeenCalled();
@@ -2244,6 +2264,29 @@ it('keeps a parked Purpose from a different Word revision until explicit discard
   expect(saveWordChapter).not.toHaveBeenCalled();
   await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
   sessionStorage.clear();
+});
+
+it.each(['unchanged','superseded'])('reconciles a missing save response before a new write (%s)',async state=>{
+  purposeOutline();
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Keep current text.'}});
+  vi.mocked(saveReport).mockRejectedValueOnce(new TypeError('Network error'))
+    .mockRejectedValueOnce(new api.ApiRequestError('No receipt.',409,
+      state==='unchanged'?{code:'report_receipt_missing'}:null));
+  const save=()=>screen.getByRole('button',{name:'Save report'}) as HTMLButtonElement;
+  fireEvent.click(save());
+  fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
+  await screen.findByText(state==='unchanged'?/No save receipt was found/:/Reopen the report/);
+  expect(vi.mocked(saveReport).mock.calls[1][1]).toEqual({...vi.mocked(saveReport).mock.calls[0][1],receipt_only:true});
+  expect(saveReport).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Keep current text.');
+  expect(save().disabled).toBe(state!=='unchanged');
+  if (state==='unchanged') {
+    fireEvent.click(save());
+    await waitFor(()=>expect(saveReport).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(saveReport).mock.calls[2][1].request_id).not.toBe(vi.mocked(saveReport).mock.calls[0][1].request_id);
+  }
 });
 
 it('checks only the installed receipt with the original id even after the live status poll sees an external change',async()=>{

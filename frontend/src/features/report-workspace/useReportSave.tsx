@@ -17,7 +17,7 @@ type SaveOptions={
   refreshHeader?:()=>Promise<boolean>;
   navigate:(chapter:string,target?:StepLink)=>void;
 };
-type Outcome={request:PreviewRequest;plan:ReportPlan;chapters:ReportChapter[];warning?:string;entries:ReportDrafts['entries']};
+type Outcome={request:PreviewRequest;plan:ReportPlan;chapters:ReportChapter[];warning?:string;equipmentRaw?:string;entries:ReportDrafts['entries']};
 
 function chapterIntent(request:PreviewRequest) {
   // Do not keep uploaded image bytes alive after closing the PDF. Source hashes
@@ -47,6 +47,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
   const plan=useRef<{id:string;guard?:string;chapters:string;edits:DraftReceipt[]}|undefined>(undefined);
   const recordAuthored=useCallback((receipt:DraftReceipt)=>{plan.current?.edits.push(receipt);},[]);
   const retriedEntries=useRef<ReportDrafts['entries']|undefined>(undefined);
+  const priorEquipment=useRef<ReturnType<typeof readEquipmentDraftForTemplate>>(null);
   const retry=useRef<SaveRequest|undefined>(undefined);
   const running=useRef(false);
   const active=useRef(true);
@@ -61,7 +62,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
     if (!finish) return;
     const resume=channels.worksheet?.().pause?.();
     const captured=drafts.entries;
-    const ids=readEquipmentDraftForTemplate(project,state);
+    const ids=receiptOnly ? priorEquipment.current : readEquipmentDraftForTemplate(project,state);
     running.current=true;
     setBusy(true);
     setOutcome(undefined);
@@ -90,6 +91,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
         newWorksheetInput.current=false;
         retry.current=body;
         retriedEntries.current=captured;
+        priorEquipment.current=ids;
       }
       const reply=await saveReport(project,receiptOnly?{...body,receipt_only:true}:body);
       if (!active.current) return;
@@ -110,7 +112,8 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       retry.current=undefined;
       plan.current=undefined;
       setError('');
-      if (receiptOnly && (retriedEntries.current!==captured || newWorksheetInput.current)) {
+      if ((receiptOnly && (retriedEntries.current!==captured || newWorksheetInput.current)) ||
+          ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw) {
         setError('Earlier save verified. New edits are still here. Copy them before reloading the updated report.');
         return;
       }
@@ -138,14 +141,26 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       }
       if (!active.current) return;
       setWorksheetEdited(false);
-      setOutcome({plan:verified,chapters,entries:(drafts.next ?? drafts).entries,request:{...request,worksheet:[],
+      setOutcome({plan:verified,chapters,equipmentRaw:readEquipmentDraftForTemplate(project,next)?.raw,
+        entries:(drafts.next ?? drafts).entries,request:{...request,worksheet:[],
         chapters:request.chapters.map(({kind,request})=>({kind,request}))},warning});
       if (changed) onChanged(next,verified.applied.some(item=>item.chapter===0 ||
         (item.index!==undefined && request.chapters[item.index]?.request.chapter_id===chapters.find(c=>c.number===0)?.id &&
           request.chapters[item.index]?.kind==='chapter')));
     } catch (cause) {
-      const pending=cause instanceof ApiRequestError &&
-        (cause.detail as {code?:string}|null)?.code==='report_receipt_pending';
+      const code=cause instanceof ApiRequestError ? (cause.detail as {code?:string}|null)?.code : undefined;
+      const pending=code==='report_receipt_pending';
+      if (active.current && receiptOnly && !pending && cause instanceof ApiRequestError && cause.status===409) {
+        if (code==='report_receipt_missing') {
+          retry.current=undefined;
+          retriedEntries.current=undefined;
+          setError('No save receipt was found. Word is unchanged. Review your edits and save again.');
+        } else {
+          setError('Could not verify this save. Your edits are still here. Copy them before reloading. Reopen the report to compare versions.');
+        }
+        setDetail(cause.message);
+        return;
+      }
       const rejected=!pending && !receiptOnly && cause instanceof ApiRequestError && cause.status===409;
       if (active.current && rejected && !plan.current && state.live?.status==='preparing' && !drafts.dirty &&
           await onCreationConflict?.(state,trigger).catch(()=>false)) {
@@ -161,7 +176,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
         rejected ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
       if (active.current) setError(unknown ?
         'Check save status. Word may have changed. Your inputs are retained. Check the receipt before saving again.' :
-        'Save failed. Word was not updated. Your edits are still here. '+action);
+        'Save failed. No Word update was confirmed. Your edits are still here. '+action);
       setDetail(message);
     } finally {
       resume?.();
@@ -170,7 +185,8 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       if (active.current) setBusy(false);
     }
   }
-  const currentReceipt=!!outcome && !worksheetEdited && outcome.entries===drafts.entries;
+  const currentReceipt=!!outcome && !worksheetEdited && outcome.entries===drafts.entries &&
+    outcome.equipmentRaw===readEquipmentDraftForTemplate(project,state)?.raw;
   const needsReview=!!(error || (currentReceipt && (outcome.warning || outcome.plan.excluded.length)));
   const conflicts=(currentReceipt ? outcome.plan.body_conflicts : undefined) ?? chapters.find(c=>c.number===2)?.body_conflicts;
   const conclusion=chapters.find(c=>c.number===2);
