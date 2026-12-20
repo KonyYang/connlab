@@ -1783,6 +1783,37 @@
         "checkpoint": null,
         "report": null
       }
+    },
+    "TASK_TEMPERATURE_ACTION_ICONS": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
+      "branch": "codex/temperature-action-icons",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+        "summary": "Temperature Rise action icons",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Add recognizable leading icons to Temperature Rise action buttons, preserve button styling and behavior, and verify the 923x821 viewport.",
+        "scope_paths": [
+          "frontend/src/components/common/UiIcon.tsx",
+          "frontend/src/pages/TemperatureRisePage.tsx",
+          "frontend/src/features/temperature/temperature.css",
+          "frontend/src/features/temperature/DataPreview.tsx",
+          "frontend/src/features/temperature/DataRegionCorrection.tsx",
+          "frontend/src/features/temperature/ColumnActions.tsx",
+          "frontend/src/features/temperature/RowActions.tsx",
+          "frontend/src/features/temperature/temperatureWorkspace.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
+        "started_at": "2026-12-20T01:32:19.509981Z",
+        "updated_at": "2026-12-20T01:32:19.509981Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
