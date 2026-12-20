@@ -1782,6 +1782,7 @@
           "frontend/src/features/project-workbench/matrixProgress.ts",
           "frontend/src/features/project-workbench/overviewReads.ts",
           "frontend/src/features/project-workbench/workbenchMatrix.css",
+          "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
           "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
           "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
           "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
@@ -1801,7 +1802,7 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T13:54:40.000675Z",
+        "updated_at": "2026-12-20T14:02:47.320001Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
