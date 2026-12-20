@@ -1896,11 +1896,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "4d89aad19b1417e0a50dd85a2e621941fa2ab6f7",
+      "integrated_head": "73f041f0097217d4df0a975748cbb8043a92df46",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1925,7 +1925,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T06:42:40.511761Z",
+        "updated_at": "2026-12-20T06:48:55.676065Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1935,7 +1935,51 @@
           "summary": "Acceptance feedback: show thermocouples per sample in a Samples tooltip",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "8f87cec72b97b5d8983b1c863f8b6d0bdc5ecce5",
+          "summary": "Replaced the persistent TC/Sample count with an accessible tooltip on Samples.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge hover screenshots at 920x821 and 693x821, plus keyboard focus, dynamic count, pending group and confirmation on a 302-row fixture"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed tooltip accessibility, responsive placement and preserved grouping and confirmation behavior."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8f87cec72b97b5d8983b1c863f8b6d0bdc5ecce5",
+            "primary_before": "b00fc4a6e6e80a5b4ede23bda9bfea48ad3201d8",
+            "integrated_head": "73f041f0097217d4df0a975748cbb8043a92df46",
+            "recovered": false
+          }
+        }
       }
     }
   }
