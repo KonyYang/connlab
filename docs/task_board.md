@@ -1910,6 +1910,7 @@
         "scope_paths": [
           "frontend/src/components/common/UiIcon.tsx",
           "frontend/src/features/temperature/ColumnActions.tsx",
+          "frontend/src/features/temperature/DataPreview.test.tsx",
           "frontend/src/features/temperature/DataPreview.tsx",
           "frontend/src/features/temperature/DataRegionCorrection.tsx",
           "frontend/src/features/temperature/RowActions.tsx",
@@ -1924,7 +1925,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T05:09:22.661173Z",
+        "updated_at": "2026-12-20T05:13:41.150343Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
