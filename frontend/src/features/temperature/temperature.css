@@ -171,6 +171,22 @@
 .temperature-equations p { margin: 0; }
 .temperature-result { color: var(--color-primary-strong); font-size: 16px; margin: 0; }
 .temperature-current-result { font-weight: 700; white-space: nowrap; }
+.temperature-page .temperature-stage-results-button { justify-self: start; padding: 6px 9px; font-size: 12px; }
+.temperature-stage-dialog {
+  box-sizing: border-box;
+  width: min(660px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.temperature-stage-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.temperature-stage-dialog::backdrop { background: rgb(23 32 51 / 42%); }
+.temperature-stage-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.temperature-stage-dialog-header h2 { margin: 0; font-size: 18px; }
+.temperature-stage-dialog .temperature-table-scroll { max-height: min(460px, 65dvh); }
 .temperature-derating-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .temperature-page .temperature-derating-fields > label { display: flex; align-items: center; flex: 0 0 auto; gap: 6px; max-width: 100%; }
 .temperature-page .temperature-derating-fields input { width: 64px; flex: 0 0 64px; }

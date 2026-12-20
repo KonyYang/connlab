@@ -735,16 +735,22 @@ describe('temperature preparation and calculation workflow', () => {
     for (const line of plot.querySelectorAll('polyline')) {
       expect(Number(line.getAttribute('points')!.split(',')[0])).toBe(firstMeasuredX);
     }
-    await user.click(screen.getByText('Stage Results'));
-    expect(screen.queryByRole('cell', { name: 'Origin', exact: true })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Stage Results' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Stage Results' }));
+    const measuredStages = within(screen.getByRole('dialog', { name: 'Stage Results' }));
+    expect(measuredStages.getByRole('table')).toBeTruthy();
+    expect(measuredStages.queryByRole('cell', { name: 'Origin', exact: true })).toBeNull();
+    await user.click(measuredStages.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Stage Results' })).toBeNull();
     expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
     expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByLabelText('Zero Intercept'));
     expect(screen.queryByText(warning)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'T-rise' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
-    await user.click(screen.getByText('Stage Results'));
-    expect(screen.getByRole('cell', { name: 'Origin', exact: true })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Stage Results' }));
+    const zeroInterceptStages = within(screen.getByRole('dialog', { name: 'Stage Results' }));
+    expect(zeroInterceptStages.getByRole('cell', { name: 'Origin', exact: true })).toBeTruthy();
   });
 
   it.each(['prepare', 'rise', 'derating'] as const)('stops automatic generation on a %s failure and allows a focused retry', async stage => {
@@ -1296,8 +1302,9 @@ describe('temperature preparation and calculation workflow', () => {
     await screen.findByText('Scan 800: replace missing readings.');
     await user.click(screen.getByRole('button', { name: 'T-rise' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
-    await user.click(screen.getByText('Stage Results', { exact: true }));
-    const stageTable = screen.getByRole('columnheader', { name: 'Scan', exact: true }).closest('table')!;
+    await user.click(screen.getByRole('button', { name: 'Stage Results' }));
+    const stageTable = within(screen.getByRole('dialog', { name: 'Stage Results' })).getByRole('table');
+    expect(within(stageTable).getByRole('columnheader', { name: 'Scan', exact: true })).toBeTruthy();
     expect(within(stageTable).getByRole('cell', { name: 'Origin', exact: true })).toBeTruthy();
     expect(within(stageTable).getByRole('cell', { name: '800', exact: true })).toBeTruthy();
     expect(within(stageTable).getByRole('cell', { name: '00850', exact: true })).toBeTruthy();
