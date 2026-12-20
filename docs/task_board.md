@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_PROJECTS_PINNED_COLUMNS",
-    "tier": "micro",
-    "subject": "4ef6217fe795bc41fb050cb060698cd99bdbef27",
-    "summary": "Pin Project ID and Action in the Projects list",
+    "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
+    "tier": "high_risk",
+    "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
+    "summary": "3D-R4-B3-A 全报告统一保存范围、输入版本和隔离构造验证",
     "disposition": "completed",
-    "decision_ref": "User accepted the Projects pinned columns and requested local-only closure without pushing.",
-    "closed_at": "2026-12-19T23:30:49.612716Z"
+    "decision_ref": "User accepted final B3-A and authorized local close and B3-B only without publication",
+    "closed_at": "2026-12-20T01:11:24.850953Z"
   },
   "retained_history": [
     {
@@ -1722,107 +1722,66 @@
       "disposition": "completed",
       "decision_ref": "User accepted the Preview report eye icon and requested task closure.",
       "closed_at": "2026-12-19T06:45:53.965505Z"
+    },
+    {
+      "task_id": "TASK_PROJECTS_PINNED_COLUMNS",
+      "tier": "micro",
+      "subject": "4ef6217fe795bc41fb050cb060698cd99bdbef27",
+      "summary": "Pin Project ID and Action in the Projects list",
+      "disposition": "completed",
+      "decision_ref": "User accepted the Projects pinned columns and requested local-only closure without pushing.",
+      "closed_at": "2026-12-19T23:30:49.612716Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN": {
+    "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-b3a-unified-plan",
-      "branch": "codex/report-b3a-unified-plan",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
+      "branch": "codex/report-b3b-incremental",
       "resources": [
-        "report-b3a-isolated"
+        "report-internal-word-publish"
       ],
-      "integrated_head": "425effe54b3040bf209c0b7e0ed6adcd6f5059d0",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
-        "summary": "3D-R4-B3-A 全报告统一保存范围、输入版本和隔离构造验证",
+        "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+        "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "只读统一计划、跨章节业务投影、验证与契约文档。保留生产入口，禁止真实写入。",
+        "scope": "将 B3-A 计划接入完整报告编辑、预览、内部 Word 发布与中断恢复。隔离测试和契约文档，仅本地交付。",
         "scope_paths": [
           "backend/application/report_authoring",
+          "backend/api/routes_report_preview.py",
+          "backend/api/routes_live_report.py",
+          "backend/api/routes_report_chapters.py",
+          "backend/api/report_authoring_schemas.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/storage/repositories/report_authoring.py",
+          "frontend/src/features/report-workspace",
+          "frontend/src/api/reportPreview.ts",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportChapters.ts",
+          "frontend/src/api/reportSave.ts",
           "tests/unit/report_authoring",
+          "tests/integration/test_incremental_report_save.py",
           "tests/integration/test_report_save_plan.py",
           "tests/integration/test_report_save_dependencies.py",
-          "docs/operational/report_b3a.md"
+          "tests/integration/test_report_composition.py",
+          "tests/integration/test_report_preview_api.py",
+          "tests/integration/test_report_incremental_recovery.py",
+          "tests/integration/test_report_first_entry.py",
+          "tests/integration/test_report_incremental_save.py",
+          "docs/operational/report_b3b.md"
         ],
         "risk_reasons": [
-          "Word版本、工程签认、专业证据和图号跨章节依赖"
+          "内部 Word 写入、签认回执、跨章节变更、并发保护及中断恢复"
         ],
-        "activation_head": "0c8b4c1b4fea892e9fa69b397546916ddac33373",
-        "started_at": "2026-12-19T15:04:47.276702Z",
-        "updated_at": "2026-12-20T01:04:46.251940Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User B3-A final figure dependency correction: allow independent references to verified unchanged original figures when an unrelated later upload is missing; preserve identity checks and validate isolated DOCX.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
-          "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
-          "summary": "B3-A 定点修订图号依赖。缺失尾图时允许核实过且不受影响的原图引用，保持缺图、替换、换序及身份冲突保护，补回尾图后按实际构造结果核对列表。仅限隔离计划与回归测试，未接入生产保存和预览。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_parts.py",
-            "tests/integration/test_report_save_dependencies.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "开发者复现图 1、1&2、表格、补图、列表及替换问题，修复后定向 11 项通过。独立复审核对最终提交。"
-            },
-            {
-              "status": "passed",
-              "summary": "独立 QA 在 4f5c3d18 上执行 7 个相关测试文件，122 项通过、0 失败、0 跳过，1 条 Starlette 弃用警告，109.14 秒。"
-            },
-            {
-              "status": "passed",
-              "summary": "003 七图隔离样本 15 组相同编辑输入前后对照及 1 组列表补回，共 31 份 DOCX。核对旧计划拒用、原七图、签认历史和结论保护。证据存放于 ConnLab-3DR4-B3-A/figure-revise。未执行真实项目写入或 Office 渲染。"
-            },
-            {
-              "status": "passed",
-              "summary": "集成核对 fa7ca271..4f5c3d18 三处变更、git diff --check、源码哈希、31 份 DOCX 文件哈希、样品文字、原七图逐张哈希及顺序。主线自基点仅看板变更。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立评估原图身份、稳定位置、缺图及依赖边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "完成 B3-A 依赖修正、回归及隔离 DOCX 对照。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审发现尾图补回后的列表误拦，修复后复核最终提交无阻断。首次新增且尚无原图身份的签认行仍可能暂缓。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 在最终提交核对计划、构造、表格、图号及组别照片回归，122 项通过。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立核对主线、任务提交、登记范围、工作区、QA、源码与 003 隔离 DOCX 证据，使用主仓工作流本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
-            "primary_before": "3436eaa43f21fe261edf9105caf8bcb71f4c915a",
-            "integrated_head": "425effe54b3040bf209c0b7e0ed6adcd6f5059d0",
-            "recovered": false
-          }
-        }
+        "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
+        "started_at": "2026-12-20T01:11:25.107566Z",
+        "updated_at": "2026-12-20T01:11:25.107566Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
