@@ -1798,7 +1798,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "f3fb89ace3ca47fd769b61a67d81bf5b03b4e5ba",
+      "integrated_head": "7c7baea0b45f71cad1d068fb0208265297623ccb",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1823,31 +1823,30 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:09:30.357719Z",
+        "updated_at": "2026-12-20T11:15:59.898302Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: move the compact current calculator above the T-rise chart",
+          "summary": "Acceptance feedback: shorten the visible Calculate Current button label to Current",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "6913c3fbbcfce88feee51a8599401cd6f58fc4c1",
-          "summary": "Moved the compact current calculator above the T-rise chart.",
+          "subject": "12a3bac157f356acca693dfa93518c291cd99cc4",
+          "summary": "Shortened the visible current calculator label to Current.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/temperature/temperature.css",
             "frontend/src/pages/TemperatureRisePage.tsx"
           ],
           "validation": [
             {
               "status": "passed",
-              "name": "113 targeted Vitest cases"
+              "name": "60 targeted Vitest cases"
             },
             {
               "status": "passed",
@@ -1855,7 +1854,7 @@
             },
             {
               "status": "passed",
-              "name": "Edge on isolated 302-row fixture at 807x821 and 971x821, calculator alignment, changed target and recalculation"
+              "name": "Edge at 807x821 with an isolated 302-row fixture, visible label and calculated output"
             },
             {
               "status": "passed",
@@ -1865,15 +1864,15 @@
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-reviewed calculator position, compact controls, responsive grouping and retained calculation behavior."
+              "review": "Self-reviewed the visible label, accessible name, enabled conditions and unchanged handler."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "6913c3fbbcfce88feee51a8599401cd6f58fc4c1",
-            "primary_before": "4020551b5fcc0f5685aef987facd2473ffb52e7c",
-            "integrated_head": "f3fb89ace3ca47fd769b61a67d81bf5b03b4e5ba",
+            "subject": "12a3bac157f356acca693dfa93518c291cd99cc4",
+            "primary_before": "4a51e3bb9b584ed3f70523ca81563803a51f0533",
+            "integrated_head": "7c7baea0b45f71cad1d068fb0208265297623ccb",
             "recovered": false
           }
         }
