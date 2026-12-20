@@ -1889,11 +1889,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "fed98a95d113b927b2b72474a2390f5fe6a2d9fb",
+      "integrated_head": "0f96aaa2b4a5907357773b327affa9e508bb9dd8",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1919,7 +1919,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T11:55:45.300190Z",
+        "updated_at": "2026-12-20T11:57:41.887692Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1929,7 +1929,49 @@
           "summary": "Acceptance feedback: also remove the textual current summary below the Derating chart",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "0c6ffd167bcb146615942e27f35a74034f4cdada",
+          "summary": "Removed the duplicate Derating current summary below the chart.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "60 TemperatureRisePage Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 807x821, no below-chart summary, both curves and both annotated currents retained"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the one-component change and verified that plot annotations and rendering are preserved."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0c6ffd167bcb146615942e27f35a74034f4cdada",
+            "primary_before": "235d6a302350695b5ba17b64579ba754c6618f7f",
+            "integrated_head": "0f96aaa2b4a5907357773b327affa9e508bb9dd8",
+            "recovered": false
+          }
+        }
       }
     }
   }
