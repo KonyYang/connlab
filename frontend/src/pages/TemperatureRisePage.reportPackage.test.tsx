@@ -50,7 +50,7 @@ beforeEach(async () => {
 });
 async function prepare() {
   const view = render(<TemperatureRisePage onBack={() => undefined} />);
-  await screen.findByRole('button', { name: 'Load Initial Data', exact: true });
+  await screen.findByRole('button', { name: 'Load Data', exact: true });
   expect(screen.getByRole('button', { name: 'Export for Report' }).hasAttribute('disabled')).toBe(true);
   fireEvent.change(screen.getByLabelText('Load Initial Data'), { target: { files: [source] } });
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm Data' }));
