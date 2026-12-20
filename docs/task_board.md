@@ -1794,7 +1794,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1824,59 +1824,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:46:20.215654Z",
+        "updated_at": "2026-12-20T12:48:14.032373Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: place the T-rise button before Zero Intercept",
+          "summary": "Acceptance feedback: widen the gap before the target-rise current controls",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "dca2ceb39bab0ea0bcedc49659f896069ace88da",
-          "summary": "Put the T-rise button at the far left before Zero Intercept.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "67 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 971x821 and 807x821 with both charts generated, leftmost button and keyboard order"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed T-rise button order and verified layout and focus order."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "dca2ceb39bab0ea0bcedc49659f896069ace88da",
-            "primary_before": "ec36c2e2c85bdb2c3011d317d235995329d5188b",
-            "integrated_head": "278c80d5df23c219daf35cac331da2c21fae44b7",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
