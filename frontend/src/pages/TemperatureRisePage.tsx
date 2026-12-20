@@ -37,13 +37,11 @@ function TemperatureRiseWorkspace(): ReactElement {
   const ambientValid = columns.some(column => column.id === s.selection?.ambient_column && column.kind === 'temperature');
   const currentValid = columns.some(column => column.id === s.selection?.current_column && column.kind === 'current');
   const roleIssue = s.selection && (!ambientValid || !currentValid)
-    ? `Choose ${[!ambientValid && 'Ambient Col. (temperature)', !currentValid && 'Current Column (current)'].filter(Boolean).join(' and ')} to match the source units.`
+    ? `Choose ${[!ambientValid && 'Ambient Col. (temperature)', !currentValid && 'Current Col. (current)'].filter(Boolean).join(' and ')} to match the source units.`
     : null;
   const backButton = <PageBack to="Tools" label="Back To Tools" disabled={workspace.exiting}
     onBack={() => workspace.requestExit(tool.cancelPending)} />;
   const dataParameters = s.table && s.selection && <div className="temperature-import-fields" role="group" aria-label="Data parameters">
-    <label>Current Column<select value={currentValid ? s.selection.current_column : ''} title={columns.find(column => column.id === s.selection?.current_column)?.original}
-      disabled={busy} onChange={event => tool.changeData({ current_column: Number(event.target.value) })}>{!currentValid && <option value="" disabled>Choose Current Column</option>}{columns.filter(col => col.kind === 'current').map(col => <option key={col.id} value={col.id} title={col.original}>{col.label}</option>)}</select></label>
     {s.selection.sample_count != null ? <label className="temperature-sample-count">Samples<input type="number" min="1" max="254" value={s.selection.sample_count} disabled={busy}
       onChange={event => tool.changeData({ sample_count: Number(event.target.value) })} /></label>
       : <label className="temperature-sample-count">Thermocouples/Sample<input type="number" min="1" max="254" value={s.selection.thermocouples_per_sample} disabled={busy} onChange={event => tool.changeData({ thermocouples_per_sample: Number(event.target.value) })} /></label>}
@@ -93,8 +91,8 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.channel_layout?.current_issue && !s.confirmed && <p className="temperature-hint">{s.channel_layout.current_issue}</p>}
         <DataPreview key={s.previewId} workspaceKey={s.previewId}
           table={s.table} selection={s.selection} layout={s.channel_layout} issues={s.review?.issues ?? []} onChange={tool.changeData} disabled={busy}
-          reportInformation={<TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} ambientColumn={
-            <label className="temperature-ambient-column">Ambient Col.
+          reportInformation={<TestInfo info={tool.reportInfo} disabled={busy} onEdit={tool.editReportInfo} sourceColumnFields={<>
+            <label className="temperature-source-column-field">Ambient Col.
               <select value={ambientValid ? s.selection.ambient_column : ''}
                 title={columns.find(column => column.id === s.selection?.ambient_column)?.original}
                 disabled={busy} onChange={event => tool.changeData({ ambient_column: Number(event.target.value) })}>
@@ -103,7 +101,16 @@ function TemperatureRiseWorkspace(): ReactElement {
                   <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
               </select>
             </label>
-          } />} />
+            <label className="temperature-source-column-field">Current Col.
+              <select value={currentValid ? s.selection.current_column : ''}
+                title={columns.find(column => column.id === s.selection?.current_column)?.original}
+                disabled={busy} onChange={event => tool.changeData({ current_column: Number(event.target.value) })}>
+                {!currentValid && <option value="" disabled>Choose Current Col.</option>}
+                {columns.filter(column => column.kind === 'current').map(column =>
+                  <option key={column.id} value={column.id} title={column.original}>{column.label}</option>)}
+              </select>
+            </label>
+          </>} />} />
       </>}
     </section>}
     <div className="temperature-analysis-grid">
