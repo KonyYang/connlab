@@ -2,7 +2,7 @@
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import STEP_KEYS, step_key
-from .worksheet_adoption import _cells, _index, _signature, receipts
+from .worksheet_adoption import _cells, _index, _signature, current_receipts
 from .worksheet_drafts import _digest, _label
 
 
@@ -13,8 +13,12 @@ def pending_references(service, state, context, moves):
     if not moves or not getattr(service, 'worksheet', None):
         return
     matrix = context['matrix_id']
-    published = receipts(state)
+    published, texts = current_receipts(state)
     for row in service.worksheet().store.rows(state.project_id, matrix):
+        text = texts.get(step_key(row))
+        if (text and text['matrix_id'] == matrix and text['version'] == row['version']
+                and text['draft_hash'] == _digest(_cells(row))):
+            continue
         record = published.get(step_key(row))
         if record and record['matrix_id'] == matrix and record['signature'] == _signature(row):
             continue
@@ -83,7 +87,8 @@ def record_references(service, state, context, source, target, result, evidence,
     # A manual result or a different Matrix must never acquire a receipt.
     # The source of a later chapter is the preceding private copy. Only carry
     # forward receipts that already passed the exact Word comparison there.
-    current = receipts(state)
+    current, texts = current_receipts(state)
+    current.update(texts)
     current.update((step_key(row), row) for row in prior_rows)
     relevant = [(key, receipt) for receipt in current.values()
                 if receipt['matrix_id'] == context.get('matrix_id')
@@ -98,5 +103,6 @@ def record_references(service, state, context, source, target, result, evidence,
         expected = _updated_cells(entry, rows[key])
         if after.get(key) != (*entry[:2], expected):
             raise ReportAuthoringConflict('Word result changed beyond figure references. Review the Group in Word.')
-        evidence.setdefault('worksheet_rows', []).append(dict(receipt, result=expected[0], comment=expected[1]))
+        destination = 'worksheet_rows' if 'signature' in receipt else 'worksheet_body'
+        evidence.setdefault(destination, []).append(dict(receipt, result=expected[0], comment=expected[1]))
     return verified

@@ -111,6 +111,14 @@ def test_unpublished_local_reference_holds_only_its_moves(lab, galleries, saved)
     if saved:
         ok(client.post(DRAFTS, json=draft))
     doc, rows, applied, excluded = _project(lab, edits, [] if saved else [dict(draft, version=0)])
+    if saved:
+        assert not excluded and [a['index'] for a in applied] == [3, 2, 1, 0]
+        assert rows[0]['body_only'] and rows[0]['result'] == draft['result']
+        assert rows[0]['comment'] == 'See Figure 3.'
+        cells = next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells
+        assert [cells[4].text, cells[5].text] == [draft['result'], rows[0]['comment']]
+        assert len(doc.inline_shapes) == 5 and path.read_bytes() == before
+        return
     assert not rows and [a['index'] for a in applied] == [3, 2]
     assert {e['index'] for e in excluded} == {0, 1}
     assert all('Step 1' in e['reason'] for e in excluded)

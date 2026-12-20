@@ -1,4 +1,4 @@
-import {useEffect, useState, useSyncExternalStore} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {getWorksheet, checkWorksheet, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
@@ -9,6 +9,36 @@ import {WorksheetEdits, type Entry} from './worksheetEdits';
 type Read = {plan?: WorksheetPlan; word?: WorksheetWord; edits?: WorksheetEdits; error?: string};
 const empty=new Map<string,Entry>();
 const idle=()=>()=>{};
+// Wait for the *rendered* acknowledgement too. If the edit superseded a
+// decision, adoption may need a fresh ticket after the draft response.
+export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<string,Entry>, refreshing:boolean) {
+  const waiting=useRef<((error?:Error)=>void)|undefined>(undefined);
+  const flushing=refreshing || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
+  useLayoutEffect(()=>{
+    if (!waiting.current) return;
+    if (!flushing) waiting.current();
+    else if (Array.from(entries.values()).some(e=>e.status==='pending')) {
+      try { edits?.flushForReport(); } catch (error) { waiting.current(error as Error); }
+    }
+  },[flushing,edits,entries]);
+  useLayoutEffect(()=>()=>waiting.current?.(new Error('The worksheet changed. Check Chapter 6 and try again.')),[edits]);
+  if (!edits || !flushing) return;
+  return (signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
+    signal.throwIfAborted();
+    if (waiting.current) throw new Error('Wait for the current draft save to finish.');
+    const cancel=()=>finish(signal.reason);
+    const finish=(error?:Error)=>{
+      waiting.current=undefined;
+      signal.removeEventListener('abort',cancel);
+      if (error) reject(error);
+      else resolve();
+    };
+    waiting.current=finish;
+    signal.addEventListener('abort',cancel,{once:true});
+    try { edits.flushForReport(); } catch (error) { finish(error as Error); }
+  });
+}
+
 const positionKey=(plan:WorksheetPlan)=>'worksheet-step:'+JSON.stringify([plan.project_id,plan.matrix_id]);
 export function rememberStep(plan:WorksheetPlan,origin:StepLink|null,step:StepLink) {
   try {

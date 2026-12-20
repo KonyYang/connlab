@@ -4,7 +4,8 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {retainedWorksheetInput} from './worksheetEdits';
 
 type WorksheetSnapshot = {
-  pending:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void; busy?:boolean;
+  pending?:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void; busy?:boolean;
+  versions?:PreviewRequest['worksheet_versions']; flush?:(signal:AbortSignal)=>Promise<void>;
 };
 type ChapterReader = (signal:AbortSignal)=>PreviewChapter | Promise<PreviewChapter|undefined> | undefined;
 type WorksheetReader = ()=>WorksheetSnapshot;
@@ -35,6 +36,7 @@ export function usePreviewReader<K extends keyof Readers>(key:K, read:Readers[K]
 
 export type PreviewScope = {
   action:PreviewAction; reason?:string; worksheetReview?:string;
+  worksheetVersions?:PreviewRequest['worksheet_versions'];
   chapters:(signal:AbortSignal,read?:ChapterReader)=>Promise<PreviewChapter[]>;
 };
 export type ScopeReader = (mode:PreviewMode,sheet?:WorksheetSnapshot)=>PreviewScope;
@@ -51,6 +53,7 @@ export async function previewRequest(state:ReportAuthoringState, mode:PreviewMod
     expected_revision:state.revision,output_id:output?.output_id ?? null,output_sha256:output?.artifact?.sha256 ?? null,
     matrix_id:state.context.matrix_id || null,mode,action,chapters,
     worksheet:mode==='write'?[]:sheet?.pending ?? retainedWorksheetInput(state.project_id,state.context.matrix_id),
+    worksheet_versions:sheet?.versions ?? plan?.worksheetVersions,
     token:sheet?.token ?? '',plan_id:'',
     worksheet_review:plan?.worksheetReview ?? state.live?.worksheet_review ?? '',
     creation_review:state.live?.creation_review ?? '',

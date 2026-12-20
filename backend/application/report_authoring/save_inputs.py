@@ -141,6 +141,8 @@ def capture(preparation, project, editor):
         # token is checked below, but the worksheet authority itself is bound
         # by the snapshot and drafts, regardless of the currently visible tab.
         binding.pop('token', None)
+        # Optional UI guards; drafts below already bind every persisted row.
+        binding.pop('worksheet_versions', None)
     identity = input_identity(service, snapshot, binding, conclusions)
     store = getattr(service, 'measurement_store', None)
     drafts = {}
@@ -153,6 +155,12 @@ def capture(preparation, project, editor):
                 editor.get('worksheet_review', '') != live.get('worksheet_review', '')
                 or editor.get('creation_review', '') != live.get('creation_review', '')):
             raise Conflict('The project or confirmed results changed. Refresh before creating the report.')
+        versions = editor.get('worksheet_versions')
+        if versions is not None:
+            from .delivery_scope import step_key
+            if sorted((step_key(r), r['version']) for r in versions) != sorted(
+                    (step_key(r), r['version']) for r in drafts.get('rows', ())):
+                raise Conflict('The worksheet changed in another window. Reload before saving.')
         if matrix and live['status'] == 'current' and editor.get('token'):
             from .worksheet_adoption import project_drafts
             adoption = project_drafts(ws, deepcopy(drafts), state=state).get('adoption') or {}

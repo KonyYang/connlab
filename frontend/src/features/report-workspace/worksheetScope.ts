@@ -14,8 +14,8 @@ export function worksheetCandidates(plan:WorksheetPlan,word:WorksheetWord,blocke
     const key=rowKey(base);
     const step=match.step;
     const reason=match.unmatched || match.differences.includes(2) || match.differences.includes(3) ? 'Check Word' :
-      base.result || base.comment ? 'Word content' : blocked.has(key) ? 'Linked data' :
-      step.execution_issue ? 'Incomplete testing' : !step.qualitative ? 'Specialist review' :
+      blocked.has(key) ? 'Linked data' :
+      step.execution_issue ? 'Incomplete testing' : !step.qualitative || step.metrics?.length ? 'Specialist review' :
       !step.normal_result?.trim() ? 'Individual review' : '';
     return {group,step,base,key,reason};
   }));
@@ -36,6 +36,10 @@ function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review
   const value=entry?.value;
   if (entry?.status || entry?.needsRefresh || (value && (value.basis!==base.basis ||
     value.base_result!==base.base_result || value.base_comment!==base.base_comment))) return 'Recheck';
+  if (entry?.saved?.body_basis_review || entry?.saved?.word_state==='conflict' ||
+      entry?.saved?.word_state==='outdated') return 'Check Word';
+  if ((base.result || base.comment) && (!review || !entry?.saved?.body_written || entry.saved.body_manual ||
+      value?.result!==base.result || value.comment!==base.comment)) return 'Word content';
   if (entry?.saved?.decision) return 'Decision recorded';
   if (entry?.saved?.revocation || value?.observation_mode==='separate') return 'Individual review';
   if (review) {
@@ -46,7 +50,8 @@ function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review
       entry.value.observation_mode==='result' ? '' : 'Check draft';
   }
   if (entry?.saved?.suggestion_id) return 'Earlier suggestions';
-  if (value && (value.result || value.comment || value.observation)) return 'Manual content';
+  if (entry?.saved?.body_fields?.result || entry?.saved?.body_fields?.comment || entry?.saved?.body_written ||
+      value && (value.result || value.comment || value.observation)) return 'Manual content';
   return except.has(key)?'Excluded by you':'';
 }
 

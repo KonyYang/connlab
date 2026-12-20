@@ -97,8 +97,8 @@ def test_pending_18_of_20_and_unsigned_text(lab):
     ok(client.post(BATCH, json=request))
     previous = _stored(lab)
     content, info = run(lab)
-    assert info['status'] == 'partial' and len(info['targets']) == 18
-    assert {r['step_token'] for r in info['excluded']} == {'4', '19'}
+    assert info['status'] == 'ready' and len(info['targets']) == 18 and not info['excluded']
+    assert {r['step_token'] for r in info['body_review'] if r['status'] == 'pending'} == {'4', '19'}
     assert all(not r.cells[5].text for t in Document(BytesIO(content)).tables if len(t.columns) == 6
                for r in t.rows[1:] if r.cells[0].text in ('4', '19'))
     assert _stored(lab) == previous and not list(folder.iterdir())
@@ -110,7 +110,8 @@ def test_pending_changes_stale_preview_and_unrelated_edits(lab):
     base = ok(client.get(WORD))['basis']
     ok(client.post(DRAFTS, json=edit(basis=base)))
     original_data, first = run(lab)
-    assert original_data == path.read_bytes() and first['status'] == 'pending_only'
+    assert original_data != path.read_bytes() and first['status'] == 'ready'
+    assert cells(original_data) == [edit()['result'], edit()['comment']] and first['targets'][0]['body_only']
     ok(client.post(CONFIRM, json=confirm(1, basis=base)))
     with pytest.raises(ReportAuthoringConflict):
         run(lab, first['plan_id'])
@@ -128,7 +129,7 @@ def test_pending_changes_stale_preview_and_unrelated_edits(lab):
         run(lab, partial['plan_id'], worksheet=[pending])
 
 
-def test_changed_method_does_not_write_now_inapplicable_result(lab):
+def test_changed_method_writes_only_the_text_without_engineering_credit(lab):
     empty(lab)
     client = lab['client']
     state = begin(client)
@@ -139,8 +140,9 @@ def test_changed_method_does_not_write_now_inapplicable_result(lab):
     change = action('tables', dict(expected_revision=state['revision'], chapters=[
         dict(chapter_id=methods['id'], method_sources=[], edits=[dict(id=table['id'], rows=table['rows'])])]))
     content, info = run(lab, chapters=[change])
-    assert info['applied'] and not info['targets'] and info['status'] == 'partial'
-    assert cells(content) == ['', '']
+    assert info['applied'] and info['targets'][0]['body_only'] and info['status'] == 'ready'
+    assert info['body_review'][0]['status'] == 'basis_changed'
+    assert cells(content) == ['No damage', 'Pass']
     assert any('Different test conditions' in c.text for t in Document(BytesIO(content)).tables for c in t._cells)
 
 
@@ -165,7 +167,8 @@ def test_real_measurement_baseline_and_source_replacement(electrical, lab, delta
     with pytest.raises(ReportAuthoringConflict):
         run(lab, initial['plan_id'])
     data, changed = run(lab)
-    assert data and changed['status'] == 'partial' and not changed['targets']
+    assert data and changed['status'] == 'ready' and not changed['targets']
+    assert any(n['status'] == 'measurement_review' for n in changed['body_review'])
     assert [m['status'] for m in changed['measurements']] == ['review', 'review' if delta else 'confirmed']
 
 
@@ -190,8 +193,8 @@ def test_withdrawal_never_credits_or_erases_prior_pass(lab):
     ok(client.post(BATCH, json=revoke))
     content, info = run(lab)
     assert content == before == path.read_bytes()
-    assert info['input_id'] != signed['input_id'] and not info['targets'] and info['status'] == 'pending_only'
-    assert info['excluded'][0]['draft_state'] == 'withdrawn'
+    assert info['input_id'] != signed['input_id'] and not info['targets'] and info['status'] == 'unchanged'
+    assert info['body_review'][0]['status'] == 'withdrawn'
     assert info['issues'][0]['step_token'] == '1'
     assert cells(content) == ['No damage', 'Pass']
 
@@ -233,7 +236,7 @@ def test_no_false_pass_for_cleared_suggestion_or_fail_and_na(lab):
                                             result=result, comment=comment, observation=observation)))
     content, info = run(lab)
     assert [entry['comment'] for entry in info['targets']] == ['Fail', 'N/A']
-    assert info['excluded'][0]['draft_state'] == 'cleared'
+    assert info['body_review'][0]['status'] == 'cleared'
     assert cells(content) == cells(path.read_bytes()) == ['', '']
 
 
@@ -379,8 +382,8 @@ def test_proposed_method_change_rechecks_written_cells_without_erasing_them(lab)
     change = action('tables', dict(expected_revision=state['revision'], chapters=[
         dict(chapter_id=methods['id'], method_sources=[], edits=[dict(id=table['id'], rows=table['rows'])])]))
     content, info = run(lab, chapters=[change])
-    assert content and info['status'] == 'partial'
-    assert info['excluded'][0]['status'] == 'basis_changed'
+    assert content and info['status'] == 'ready'
+    assert info['body_review'][0]['status'] == 'basis_changed'
     assert not any(row['status'] == 'written' for row in info['retained'])
     assert not info['targets'] and path.read_bytes() == before
     assert cells(content) == cells(before) == ['No damage', 'Pass']

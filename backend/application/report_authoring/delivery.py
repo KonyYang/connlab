@@ -303,7 +303,7 @@ class ReportDelivery:
                         issue('source_unavailable', 'The retained historical layout is unavailable.')
                 else:
                     used_sources.add(state.base_source_id)
-        for result_id in service.active_result_ids(state):
+        for result_id in service.active_result_ids(state, include_retained_regions=True):
             try:
                 result = service._confirmed_result(state, context, result_id)
                 used_sources.add(result['source_id'])

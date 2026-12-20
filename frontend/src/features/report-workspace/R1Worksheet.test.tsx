@@ -131,6 +131,61 @@ it('previews the three unconfirmed suggestions without writes, then signs all on
   }));
 });
 
+it('retains a manual Result when only its Comment was authored and written',async()=>{
+  const saved={...restored()[1],base_result:'No damage',base_comment:'Pass',body_written:true,
+    body_manual:true,body_fields:{comment:'set'}};
+  drafts.rows=[saved];
+  const original=word.groups[0];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,
+    rows:original.rows.map((r,i)=>i===1?[...r.slice(0,4),'No damage','Pass']:r)}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  fireEvent.click(check(group));
+  await waitFor(()=>expect(submitWorksheetBatch).toHaveBeenCalledOnce());
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['1','3']);
+});
+
+it('offers group confirmation for the exact owned Word body only and keeps a manual Word original for review',async()=>{
+  const saved={...restored()[1],base_result:'No damage',base_comment:'Pass',body_written:true,
+    body_fields:{result:'set',comment:'set'}};
+  drafts.rows=[saved];
+  const original=word.groups[0];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,
+    rows:original.rows.map((r,i)=>[...r.slice(0,4),rows[i].normal_result,'Pass'])}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  expect(screen.getByText('1 written')).toBeTruthy();
+  expect(check('Confirm step 2').disabled).toBe(false);
+  expect(screen.getByRole('button',{name:'Review step 1 · Word original'})).toBeTruthy();
+  fireEvent.click(check(group));
+  await waitFor(()=>expect(submitWorksheetBatch).toHaveBeenCalledOnce());
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows).toMatchObject([{
+    step_token:'2',expected_version:3,result:'No damage',comment:'Pass',observation:'No damage',
+  }]);
+  await screen.findByText('1/3 confirmed');
+  fireEvent.click(screen.getByRole('button',{name:'Undo'}));
+  await screen.findByText('0/3 confirmed');
+  expect(screen.getByRole('textbox',{name:'Step 2 Result'})).toHaveProperty('value','No damage');
+  expect(screen.getByRole('textbox',{name:'Step 2 Comment'})).toHaveProperty('value','Pass');
+  expect(vi.mocked(submitWorksheetBatch).mock.lastCall![1].action).toBe('undo');
+  expect(applyWorksheetResults).not.toHaveBeenCalled();
+});
+
+it('never silently completes an explicitly cleared or single-column row in group confirmation or Fill normal results',async()=>{
+  drafts.rows=restored().slice(0,2).map((row,index)=>({...row,result:index?'No damage':'',comment:'',
+    observation:index?'No damage':'',decision:null,word_state:undefined,
+    body_fields:{result:index?'set':'clear',comment:'clear'}}));
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('0/3 confirmed');
+  expect(screen.getAllByPlaceholderText('Pass')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button',{name:'Fill normal results'}));
+  expect(screen.getByText('1 selected')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Close batch'}));
+  fireEvent.click(check(group));
+  await waitFor(()=>expect(submitWorksheetBatch).toHaveBeenCalledOnce());
+  expect(vi.mocked(submitWorksheetBatch).mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['3']);
+});
+
 it.each(['', 'No damage'])('keeps an explicitly separate observation (%s) out of the normal batch',async observation=>{
   drafts.rows=[{...restored()[1],observation,observation_mode:'separate'}];
   render(<ResultsWorksheet {...props}/>);
@@ -398,12 +453,12 @@ it('places the approval checkbox in a separate Confirm column',async()=>{
   expect(submitWorksheetBatch).not.toHaveBeenCalled();
 });
 
-it('keeps two deferred steps out of a single 18-row request and restores only the requested suggestion',async()=>{
+it('keeps two deferred steps out of one normal batch and clearing Pending leaves the chosen row blank',async()=>{
   const twenty=Array.from({length:20},(_,i)=>({...rows[0],token:String(i+1),row_id:'id'+i}));
   vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:2,groups:[{id:'g',label:'1',rows:twenty}]});
   vi.mocked(getWorksheetWord).mockResolvedValue({...word,status:'none',basis:'none',groups:[]});
   vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
-    const saved={...row,version:row.expected_version+1,decision:null};
+    const saved={...row,version:row.expected_version+1,decision:null,body_fields:{comment:row.comment?'set':'clear'}};
     drafts={...drafts,rows:[...drafts.rows.filter(d=>d.row_id!==row.row_id),saved]};
     return saved;
   });
@@ -423,10 +478,12 @@ it('keeps two deferred steps out of a single 18-row request and restores only th
   const [batch]=vi.mocked(submitWorksheetBatch).mock.calls;
   expect(batch[1].rows.map(r=>r.step_token)).toEqual(twenty.map(s=>s.token).filter(t=>!['6','17'].includes(t)));
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
-  await waitFor(()=>expect(screen.getByText('Restore suggestion').closest('button')).toHaveProperty('disabled',false));
-  fireEvent.click(screen.getByText('Restore suggestion'));
-  await waitFor(()=>expect(check(group).disabled).toBe(false));
-  expect(screen.getByLabelText('Step 17 Comment')).toHaveProperty('placeholder','Pass');
+  await waitFor(()=>expect(screen.getByText('Clear pending').closest('button')).toHaveProperty('disabled',false));
+  fireEvent.click(screen.getByText('Clear pending'));
+  await screen.findByText('Draft saved');
+  expect(check(group).disabled).toBe(true);
+  expect(screen.getByLabelText('Step 17 Comment')).toHaveProperty('value','');
+  expect(screen.getByLabelText('Step 17 Comment')).toHaveProperty('placeholder','');
   expect(screen.getByLabelText('Step 6 Comment')).toHaveProperty('value','Pending');
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
 },12000);

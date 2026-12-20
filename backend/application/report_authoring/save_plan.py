@@ -48,7 +48,7 @@ def _project(service, inputs, source, items):
         service, state, projected, edits, targets, inputs.editor.get('worksheet', []))
     for entry in applied + excluded:
         entry['index'] = inputs.chapters[entry['index']][0]
-    invalid = check_targets(service, matrix, content, targets)
+    invalid = check_targets(service, matrix, content, targets, records)
     already_held = {step_key(e) for e in invalid}
     for row in unbound:
         if step_key(row) not in already_held:
@@ -64,14 +64,22 @@ def _project(service, inputs, source, items):
 def _combine(service, inputs, source, info):
     items = select_rows(service, inputs, source, info)
     # Rebuild from the untouched base if a method or photo edit changed applicability.
-    # Each retry strictly removes targets. Never undo in-place XML changes.
+    # Each retry removes credit or an unsafe target. Never undo in-place XML changes.
     while True:
         data, targets, applied, excluded, warnings, invalid, publication = _project(service, inputs, source, items)
         if not invalid:
             break
-        rejected = {step_key(entry) for entry in invalid}
-        info['excluded'].extend(invalid)
-        items = [item for item in items if step_key(item) not in rejected]
+        by_key = {step_key(item): item for item in items}
+        for reason in invalid:
+            key = step_key(reason)
+            item = by_key[key]
+            if reason.pop('can_keep_text', False) and item.get('body_fields') and not item.get('body_only'):
+                by_key[key] = dict(item, body_only=True)
+                info['body_review'].append(reason)
+            else:
+                info['excluded'].append(reason)
+                del by_key[key]
+        items = list(by_key.values())
     info.update(targets=targets, applied=applied, warnings=warnings)
     # Each operation describes its own XML coordinates. Subsequent edits may
     # shift the same slots again. Do not expose intermediate IDs as final ones.
@@ -116,18 +124,21 @@ def _construct(preparation, inputs):
         info.update(creation_review=live['creation_review'], creation_notice=live['message'])
     info.update(input_id=inputs.input_id, action='create' if create else 'update',
                 file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
-                warnings=[], issues=[], excluded=list(inputs.excluded), mode='working')
+                warnings=[], issues=[], body_review=[], excluded=list(inputs.excluded), mode='working')
     candidate, publication = _combine(service, inputs, data, info)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions
-    changed = {step_key(i) for i in info['excluded'] if i['kind'] == 'worksheet'
+    changed = {step_key(i) for i in info['excluded'] + info['body_review'] if i['kind'] == 'worksheet'
                and i['status'] in ('basis_changed', 'measurement_review', 'figure_pending')}
+    wording = {step_key(t) for t in info['targets'] if t.get('body_only')}
+    changed.update(wording)
     if coverage and changed:
         for row in coverage['rows']:
             if step_key(row) in changed:
                 row.update(applied_result_ids=[], status='needs_review',
-                           reasons=['Review the measurement or changed test conditions.'])
+                           reasons=['Report text only. Check the supporting evidence.' if step_key(row) in wording
+                                    else 'Review the measurement or changed test conditions.'])
     _conclusions(service, state, candidate, info, pending, (context, coverage, facts, problem))
     info.pop('mode')
     info['word_changed'] = create or candidate != data

@@ -10,8 +10,8 @@ from backend.infrastructure.office.report_authoring import worksheet_writer
 from . import worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
 from .preview_rows import pending_edits
-from .worksheet_adoption import Comparison, _compatible, _index, _key, _professional
-from .worksheet_drafts import _target
+from .worksheet_adoption import Comparison, _compatible, _index, _key, _professional, _cells, matches_table
+from .worksheet_drafts import _digest, _target, authored_fields
 
 
 def _notice(row, status, reason):
@@ -31,7 +31,7 @@ def _buffer_status(matrix, rows, changes, basis):
                 pending[key] = _notice(change, 'stale', 'Multiple edits for one result. Review the current draft.')
             else:
                 pending[key] = _notice(change, change.get('state', 'editing'),
-                                       'Unconfirmed editor input. Retain the Word cells.')
+                                       'Local edit not synchronized. Resolve or retry this draft before writing the row.')
     return pending
 
 
@@ -43,8 +43,33 @@ def _unsigned(row):
     if row.get('suggestion_id'):
         return 'suggestion', 'Unconfirmed suggestion.'
     if not any(row.get(k) for k in ('result', 'comment', 'observation')):
-        return 'cleared', 'Empty draft. No authority to clear the Word original.'
-    return 'draft', 'Unconfirmed draft. Retain the Word cells.'
+        return 'cleared', 'No current engineering decision.'
+    return 'draft', 'Report wording only. Engineering review is pending.'
+
+
+def _body_target(row, original, current, live, previous):
+    """The author edits text. A receipt is neither approval nor a specialist source."""
+    fields = authored_fields(original)
+    if not fields or row.get('measurement_id') or row.get('body_written'):
+        return None
+    before = original['base_result'], original['base_comment']
+    if _cells(original) == before:
+        return None
+    if not current or current[2] != before or (live['status'] != 'current' and
+            (original['basis'] != 'none' or any(before))):
+        return None
+    if row.get('word_state') == 'conflict' and not row.get('body_editable'):
+        return None
+    if any(value != base and field not in fields for field, value, base in
+           zip(('result', 'comment'), _cells(original), before, strict=True)):
+        return None
+    # Two independent saves (Result first, Comment later) can own both cells.
+    # Only inherit ownership from an exactly matching original and Matrix.
+    if (previous and previous['context'] == _digest(current[:2]) and _cells(previous) == before
+            and not previous.get('verified_manual')):
+        inherited = previous.get('fields', {name: 'set' for name in ('result', 'comment') if previous[name]})
+        fields = {**inherited, **fields}
+    return dict(row, body_only=True, body_fields=fields)
 
 
 def _review_measurements(measurements, changed):
@@ -82,6 +107,7 @@ def select_rows(service, inputs, data, info):
             if projected.get('word_state') in ('ready', 'written') and original['basis'] != 'none':
                 projected.update(word_state='conflict', word_reason='Check the original report binding.')
     drafts = {step_key(r): r for r in checked}
+    originals = {step_key(r): r for r in result['rows']}
     selected, retained = worksheet_publish._scope(matrix, checked, result['review_token'], None)
     ready = {step_key(r): r for r in selected}
     coverage = {step_key(row): row for row in (inputs.conclusions[1] or {}).get('rows', ())}
@@ -94,24 +120,46 @@ def select_rows(service, inputs, data, info):
             continue
         row = drafts.get(key)
         measure = measurements.get(key)
-        if key in linked or measure or (row and row.get('measurement_id')):
-            ready.pop(key, None)
-            if key not in affected and coverage.get(key, {}).get('applied_result_ids'):
-                info['retained'].append(_notice(item, 'evidence', 'Retain the existing evidence channel.'))
-            else:
+        specialist = key in linked or measure or (row and row.get('measurement_id'))
+        if key in ready and not specialist:
+            continue
+        ready.pop(key, None)
+        if row and row.get('word_state') == 'written' and not specialist:
+            info['retained'].append(_notice(item, 'written', 'Already verified in Word.'))
+            continue
+        if row:
+            group, step = _target(matrix, item)
+            entry = comparison.cache[basis].get(_key(group, step))
+            previous = comparison.text.get(key) or comparison.records.get(key)
+            if previous and previous['matrix_id'] != matrix['matrix_id']:
+                previous = None
+            target = _body_target(row, originals[key], entry, live, previous)
+            if target and matches_table(step, entry):
+                ready[key] = target
+            elif row.get('word_state') == 'conflict' and not row.get('measurement_id'):
+                info['excluded'].append(_notice(item, 'conflict', row.get('word_reason') or 'Compare Word.'))
+                continue
+            elif (not row.get('measurement_id') and not row.get('body_written') and
+                  _cells(row) != (row['base_result'], row['base_comment']) and
+                  not row.get('removed_from') and
+                  (row.get('body_fields') or not (row.get('suggestion_id') or row.get('undo_of')))):
+                info['excluded'].append(_notice(item, 'conflict', 'Review the exact original cells and template.'))
+                continue
+        if specialist and key not in ready and key not in affected and coverage.get(key, {}).get('applied_result_ids'):
+            info['retained'].append(_notice(item, 'evidence', 'Retain the existing evidence channel.'))
+        elif row or specialist:
+            status, reason = _unsigned(row or {})
+            if specialist:
                 confirmed = measure and measure['status'] == 'confirmed'
                 status = 'measurement_not_written' if confirmed else 'measurement_review'
-                reason = 'Use the specialist adoption review.' if confirmed else 'Check evidence, stage and baseline.'
-                info['excluded'].append(_notice(item, status, reason))
-        elif key in ready:
-            continue
-        elif row and row.get('word_state') == 'written':
-            info['retained'].append(_notice(item, 'written', 'Already verified in Word.'))
-        elif row:
-            status, reason = _unsigned(row)
-            issue = _notice(item, row.get('word_state', status), row.get('word_reason') or reason)
-            issue.update(draft_state=status, version=row['version'])
-            info['excluded'].append(issue)
+                reason = 'Review specialist adoption.' if confirmed else 'Check evidence, stage and baseline.'
+            elif row.get('body_incomplete'):
+                status, reason = 'incomplete', 'Complete both fields for engineering adoption.'
+            elif row.get('body_basis_review'):
+                status, reason = 'basis_changed', 'Review the Chapter 5 criteria against this stage.'
+            elif row.get('suggestion_id') and row.get('body_fields'):
+                status, reason = 'draft', 'Filled wording needs engineering review.'
+            info['body_review'].append(_notice(item, status, reason))
         else:
             group, step = _target(matrix, item)
             entry = comparison.cache[basis].get(_key(group, step))
@@ -125,22 +173,31 @@ def select_rows(service, inputs, data, info):
                 status = 'suggestion' if step.get('normal_result') else 'blank'
                 notice = _notice(item, status, 'No recorded decision.')
             info['retained'].append(notice)
+    _review_measurements(measurements.values(), {k for k, item in ready.items() if item.get('body_only')})
     return list(ready.values())
 
 
-def check_targets(service, matrix, data, targets):
+def check_targets(service, matrix, data, targets, records=None):
     """A later method/sample edit can invalidate the exact cells verified by the result writer."""
     if not targets:
         return []
     index = _index(*service.read_worksheet(data))
     invalid = []
-    for target in targets:
+    for i, target in enumerate(targets):
         group, step = _target(matrix, target)
         entry = index.get(_key(group, step))
         if entry and entry[2] != (target['result'], target['comment']):
             raise Conflict('Final Word cells do not match the proposed results and Figure references.')
-        if not _compatible(step, entry):
-            invalid.append(_notice(target, 'basis_changed', 'Review the edited Matrix or test conditions.'))
+        if records and target.get('body_only') and matches_table(step, entry):
+            # Bind wording to the *final* context after simultaneous chapter edits.
+            # This never moves the authority of an engineering decision.
+            records[i]['context'] = _digest(entry[:2])
+        appropriate = matches_table if target.get('body_only') else _compatible
+        if not appropriate(step, entry):
+            notice = _notice(target, 'basis_changed', 'Review the edited Matrix or test conditions.')
+            if matches_table(step, entry) and target['mode'] == 'write':
+                notice['can_keep_text'] = True
+            invalid.append(notice)
     return invalid
 
 
@@ -163,7 +220,7 @@ def recheck_preserved(service, matrix, data, info):
     for item in info['retained']:
         if item.get('status') in ('written', 'evidence') and (
                 step_key(item) in changed or not compatible(item)):
-            info['excluded'].append(_notice(item, 'basis_changed', 'Review the changed conditions in Word.'))
+            info['body_review'].append(_notice(item, 'basis_changed', 'Review the changed conditions in Word.'))
         else:
             keep.append(item)
     info['retained'] = keep

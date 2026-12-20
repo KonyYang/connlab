@@ -525,6 +525,27 @@ function resistanceWorksheet(initialVersion=2) {
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:initialVersion?drafts:drafts.slice(1),measurements});
 }
 const measurementStatus=(token:string)=>within(textBox('Step '+token+' Result').closest('tr')!);
+it.each(['Result','Comment','both'])('edits %s over a professional proposal without adopting the other column',async field=>{
+  const candidate={...saved,basis:'none',base_result:'',base_comment:'',result:'0.2 mΩ',comment:'Pass',
+    observation:'',decision:null,measurement_id:'source:block'};
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[candidate]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('No project Word report');
+  const result=textBox('Step 10(b) Result');
+  const comment=textBox('Step 10(b) Comment');
+  expect(result.value).toBe('');
+  expect(result.placeholder).toBe('0.2 mΩ');
+  expect(comment.value).toBe('');
+  expect(comment.placeholder).toBe('Pass');
+  if (field!=='Comment') enter('0.2 mΩ',result);
+  if (field!=='Result') enter('Pass',comment);
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('P1',expect.objectContaining({
+    result:field==='Comment'?'':'0.2 mΩ',comment:field==='Result'?'':'Pass',expected_version:candidate.version,
+  })));
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
 it('invalidates only the linked ΔR during initial input and after save, and restores an unchanged unsaved edit',async()=>{
   resistanceWorksheet();
   let finish!:()=>void;

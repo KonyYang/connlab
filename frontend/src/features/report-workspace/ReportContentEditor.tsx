@@ -21,6 +21,7 @@ import { ReportDelivery } from "./ReportDelivery";
 import { hasImportedEquipmentToUpdate, readEquipmentDraftForTemplate, ReportEquipmentEditor } from "./ReportEquipmentEditor";
 import {useReportDrafts} from './reportDrafts';
 import {useReportSave} from './useReportSave';
+import type {PreviewRequest} from '../../api/reportPreview';
 import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
 import { getReportChapters, saveWordChapter, type ReportChapter } from "../../api/reportChapters";
@@ -297,10 +298,11 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [progressSlot,setProgressSlot]=useState<HTMLDivElement|null>(null);
-  const worksheetReview=useRef<{revision:number;token:string;coverage?:string}|null>(null);
+  const worksheetReview=useRef<{revision:number;epoch:number;token:string;coverage?:string;
+    versions?:PreviewRequest['worksheet_versions']}|null>(null);
   const outdatedConclusion = useRef<number | null>(null);
   const [coverageToken,setCoverageToken]=useState('');
-  const recordReview=useCallback((token:string,coverage?:string,rechecking=false)=>{
+  const recordReview=useCallback((token:string,coverage?:string,rechecking=false,versions?:PreviewRequest['worksheet_versions'])=>{
     // Signatures can change independently of Word. Refresh Chapter 2 on its
     // next visit, not for every edit or loading transition in the worksheet.
     const previous = worksheetReview.current;
@@ -309,8 +311,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
       outdatedConclusion.current=state.revision;
     }
     if (coverage!==undefined) setCoverageToken(coverage);
-    worksheetReview.current={revision:state.revision,token,coverage:coverage ?? lastCoverage};
-  },[state.revision]);
+    worksheetReview.current={revision:state.revision,epoch:resultEpoch,token,coverage:coverage ?? lastCoverage,versions};
+  },[state.revision,resultEpoch]);
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
   const equipmentPending = hasImportedEquipmentToUpdate(state);
@@ -482,7 +484,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
           disabled:disabled || tableLocked || (!shared && chapterDirty) || !!stale || interruptedSave || !!toolEdited ||
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
-        coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,onBusy:setWorksheetBusy,
+        coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
+          onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,
           blocked:dirty || held?'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />
@@ -581,6 +584,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const previewScope=editorPreviewScope({
     state,chapters,drafts,equipment:equipmentChapter,equipmentRaw:rawEquipment.current,
     worksheetReview:()=>worksheetReview.current?.revision===state.revision ? worksheetReview.current.token : undefined,
+    worksheetVersions:()=>worksheetReview.current?.revision===state.revision && worksheetReview.current.epoch===resultEpoch
+      ? worksheetReview.current.versions : undefined,
   });
   const saving=useReportSave({state,scope:previewScope,chapters,drafts,begin:beginSave ?? beginOperation,navigate:choose,
     onCreationConflict,refreshHeader:header?()=>refreshHeaderSources(header):undefined,
@@ -624,7 +629,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
             {!customer && (replacement ? retainedPreview :
               <ReportPreview state={state} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
               disabled={interruptedSave || composing || revisionEditing ||
-                (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || !!toolEdited || worksheetDisabled))}/>)}
+                (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || !!toolEdited || worksheetDisabled || worksheetBusy))}/>)}
             {creating && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
               disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady}
               beginOperation={beginOperation} onChanged={onChanged} />}
@@ -714,9 +719,10 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
       {photos.problem && <span role="alert">{photos.problem}</span>}
       {photos.storageError && <span role="alert">Photo recovery is unavailable. Save before leaving.</span>}
       {photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
+      {shared && !saving.busy && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
+        <span role="status">Unsaved changes</span>}
       {!customer && (saving.needsReview || !dirty) && saving.feedback}
-      {shared && dirty && (!saving.needsReview || shared.localFiles) &&
-        <span role="status">{shared.localFiles?'Reselect local photos after reopening.':'Unsaved changes'}</span>}
+      {shared?.localFiles && <span role="status">Reselect local photos after reopening.</span>}
       {!shared && dirty && !photos.dirty && <span role="status">{tables.dirty ? 'Unsaved report tables' : equipmentChapter ? 'Update equipment info before continuing.' :
         editingPurpose && retained ? 'Unsaved '+wordingTitle+' in this tab' : preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
       {!dirty && equipmentPending && <span role="status">Review the equipment IDs in Chapter 7.</span>}
