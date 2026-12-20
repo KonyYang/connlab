@@ -1811,7 +1811,7 @@
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
@@ -1830,60 +1830,17 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T13:47:07.286180Z",
+        "updated_at": "2026-12-20T13:49:48.333538Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: compact both chart cards and reduce blank margins around the plots",
+          "summary": "Acceptance feedback: restore some plot height on larger windows while preserving the compact narrow layout",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "97f4f558fc06cb330ba14a78d4ea5854a43d7944",
-          "summary": "Reduce temperature chart card padding and plot margins while keeping labels readable and the five-row data preview.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/TemperatureCharts.tsx",
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 693x821, 807x821, 971x821 and 1440x900 with chart layout and typography measured"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed chart proportions, axis and annotation bounds, and the five-row preview at tested viewport sizes."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "97f4f558fc06cb330ba14a78d4ea5854a43d7944",
-            "primary_before": "b7477b132d60665adf2651fe5044d0112b0a5c95",
-            "integrated_head": "c4a7637fc5c93e653164afeb36782b593a67e401",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
