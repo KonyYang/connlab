@@ -149,6 +149,7 @@
 .temperature-analysis-grid > .temperature-panel { container-type: inline-size; }
 .temperature-analysis-header > h3 { flex: 1 1 auto; min-width: 140px; font-size: 16px; line-height: 1.25; }
 .temperature-analysis-header > .temperature-actions, .temperature-analysis-header > .temperature-derating-fields { flex: 0 1 auto; justify-content: flex-end; align-items: center; gap: 6px 8px; min-width: 0; }
+.temperature-analysis-header > .temperature-actions { margin-left: auto; }
 .temperature-analysis-header .temperature-check { white-space: nowrap; font-size: 12px; }
 .temperature-analysis-header button { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
 .temperature-page .temperature-analysis-header .temperature-derating-fields > label { gap: 4px; font-size: 12px; font-weight: 400; }
