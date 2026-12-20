@@ -8,7 +8,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
 from . import worksheet_publish
-from .delivery_scope import step_key
+from .delivery_scope import STEP_KEYS, step_key
 from .isolated_preview import _base
 from .project_information import digest
 from .report_composition import _conclusions
@@ -43,17 +43,22 @@ def _project(service, inputs, source, items):
             return None, [], [], [], [], affected
     targets = worksheet_publish._target_manifest(items)
     edits = [edit for _, edit in inputs.chapters]
-    content, applied, excluded, notes = compose_edits(
+    content, applied, excluded, notes, unbound = compose_edits(
         service, state, projected, edits, targets, inputs.editor.get('worksheet', []))
     for entry in applied + excluded:
         entry['index'] = inputs.chapters[entry['index']][0]
     invalid = check_targets(service, matrix, content, targets)
+    already_held = {step_key(e) for e in invalid}
+    for row in unbound:
+        if step_key(row) not in already_held:
+            invalid.append(dict({k: row[k] for k in STEP_KEYS}, kind='worksheet', status='figure_pending',
+                                reason='Restore the referenced photograph before adopting this result.'))
     return content, targets, applied, excluded, notes, invalid
 
 
 def _combine(service, inputs, source, info):
     items = select_rows(service, inputs, source, info)
-    # Rebuild from the untouched base if a method edit changed applicability.
+    # Rebuild from the untouched base if a method or photo edit changed applicability.
     # Each retry strictly removes targets. Never undo in-place XML changes.
     while True:
         data, targets, applied, excluded, warnings, invalid = _project(service, inputs, source, items)
@@ -115,7 +120,7 @@ def _construct(preparation, inputs):
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions
     changed = {step_key(i) for i in info['excluded'] if i['kind'] == 'worksheet'
-               and i['status'] in ('basis_changed', 'measurement_review')}
+               and i['status'] in ('basis_changed', 'measurement_review', 'figure_pending')}
     if coverage and changed:
         for row in coverage['rows']:
             if step_key(row) in changed:

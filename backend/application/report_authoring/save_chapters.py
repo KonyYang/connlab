@@ -9,8 +9,11 @@ from backend.infrastructure.office.report_authoring.chapters import EDITABLE, Wo
 from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID
 
-from .chapter_projection import _ordered, _project_edit, _validate
+from .chapter_projection import _guard_remaining, _ordered, _project_edit, _validate
 from .group_photos import reviewed_target
+from .save_parts import (
+    check_captions, cites_photo, gallery, original_photos, owner, sample_selection, table_parts, text_only, unresolved,
+)
 
 
 def _locations(edit, by_id, counts, context):
@@ -34,31 +37,65 @@ def _locations(edit, by_id, counts, context):
     return [(n, None) for n in numbers]
 
 
-def _select(source, state, context, edits, excluded):
-    """Reject every claim on a repeated location, not just the last request."""
+def _select(service, source, state, context, edits, excluded, retry):
+    """Resolve physical identities before filtering any competing claims."""
     chapters = WordChapters().inspect(source)
     by_id = {c['id']: c for c in chapters}
     counts = Counter(c['number'] for c in chapters)
-    locations, claims = {}, Counter()
-    for i, edit in enumerate(edits):
+    locations, samples, claims = [], [], Counter()
+    queue = [dict(index=i, request=e['request'], kind=e['kind'], files=e.get('files', []),
+                  missing_photos=e.get('missing_photos'), photo_issues=dict(e.get('photo_issues', {})))
+             for i, e in enumerate(edits)]
+    for edit in queue:
         try:
             _validate(state, edit)
-            locations[i] = _locations(edit, by_id, counts, context)
-            claims.update(locations[i])
+            try:
+                targets = _locations(edit, by_id, counts, context)
+            except (ValueError, LookupError):
+                if edit['kind'] != 'tables' or not (parts := table_parts(edit)):
+                    raise
+                queue.extend(parts)
+                continue
+            if targets == [(3, None)]:
+                request = edit['request']
+                if any(request.get(k) for k in ('review', 'draft_scope', 'method_sources', 'header_source_sha256')):
+                    raise Conflict('Use a sample edit without another chapter’s review or sources.')
+                samples.append(edit)
+                continue
+            if edit['kind'] == 'chapter' and edit.get('missing_photos'):
+                raise Conflict('Review the missing attachments for this chapter.')
+            locations.append((edit, targets))
+            claims.update(targets)
         except (ValueError, LookupError) as error:
-            excluded.append(dict(index=i, kind=edit['kind'], status='conflict', reason=str(error)))
+            excluded.append(dict(owner(edit), status='conflict', reason=str(error)))
 
+    known = original_photos(chapters)
+    missing = retry or any(e['photo_issues'] for e in queue)
+    if missing:
+        check_captions(queue, known)
     eligible = []
-    for i, targets in locations.items():
+    if samples:
+        chapter = by_id[samples[0]['request']['chapter_id']]
+        if sample := sample_selection(service, state, context, samples, chapter, excluded, missing=missing):
+            eligible.append(sample)
+    for edit, targets in locations:
         if any(claims[key] != 1 for key in targets):
-            excluded.append(dict(index=i, kind=edits[i]['kind'], status='conflict',
-                                 reason='Duplicate chapter or Group selection.'))
-        else:
-            eligible.append(dict(edits[i], index=i))
-    return _ordered(source, context, eligible, working=True, chapters=chapters) if eligible else []
+            parts = table_parts(edit) if edit['kind'] == 'tables' else []
+            if parts:
+                # Both sections already claimed their own location. Do not count them twice.
+                locations.extend((part, [key]) for part, key in zip(parts, targets, strict=True))
+            else:
+                excluded.append(dict(owner(edit), status='conflict', reason='Duplicate chapter or Group selection.'))
+            continue
+        if edit['kind'] == 'group':
+            chapter = by_id[edit['request']['chapter_id']]
+            edit = gallery(service, state, context, edit, chapter, excluded)
+        if edit:
+            eligible.append(edit)
+    return _ordered(source, context, eligible, working=True, chapters=chapters), known, missing
 
 
-def _guard_unsent(context, pending, edits, moves):
+def _guard_unsent(context, pending, edits, excluded, moves):
     # record_references already checks saved worksheet drafts. A newer editor value
     # can still mention a moving picture before the draft request reaches the store.
     if not moves:
@@ -70,8 +107,12 @@ def _guard_unsent(context, pending, edits, moves):
             raise Conflict(f"Group {label} Step {row['step_token']} has an unsaved Figure reference. "
                            "Review that reference before moving photos.")
     # These captions are written after renumbering. They have no XML anchor yet.
-    for edit in edits:
+    held = {(entry['index'], entry['block_id']) for entry in excluded if 'block_id' in entry}
+    for i, edit in enumerate(edits):
         request = edit['request']
+        blocks = [b for b in request.get('edits', []) if (i, b['id']) in held]
+        if blocks:
+            _guard_remaining([dict(request=dict(edits=blocks))], moves)
         groups = (request.get('photo_plan') or {}).get('groups', [])
         photos = [photo for group in groups for photo in group['photos']]
         for item in [*groups, *photos, *request.get('photos', [])]:
@@ -97,18 +138,39 @@ def _follow_gallery(source, target, edit, remaining):
             request['chapter_id'] = new['id']
 
 
-def compose_edits(service, state, data, edits, rows, pending):
+def _missing_photo(excluded):
+    return any(e.get('part') == 'photos' or (e['kind'] in ('sample', 'group')
+               and e.get('status') != 'unchanged' and 'block_id' not in e) for e in excluded)
+
+
+def compose_edits(service, state, data, edits, rows, pending, *, review_photos=False):
     """Only committed projections advance the caller's private worksheet rows and later XML targets."""
     if not edits:
-        return data, [], [], []
+        return data, [], [], [], []
     context = service.project_context(state.project_id)
     applied, excluded, warnings = [], [], []
     with TemporaryDirectory(prefix='connlab-save-chapters-') as folder:
         source = Path(folder) / 'start.docx'
         source.write_bytes(data)
-        ordered = _select(source, state, context, edits, excluded)
+        ordered, known, guard = _select(service, source, state, context, edits, excluded, review_photos)
+        original = [dict(row) for row in rows]
+        unbound = []
+        if guard:
+            # A citation already anchored in Word can follow its original picture.
+            # Never bind a new citation to a placeholder or the next surviving group.
+            unbound = [dict(row) for row in rows
+                       if any(unresolved(row[key], known) for key in ('result', 'comment'))]
         for i, edit in enumerate(ordered):
-            item = dict(index=edit['index'], kind=edit['kind'])
+            owners = edit.get('owners') or [owner(edit)]
+            if (guard and edit['kind'] in ('chapter', 'tables')
+                    and any(cites_photo(b, known) for s in edit['request'].get('chapters', [edit['request']])
+                            for b in s['edits'])):
+                if edit['kind'] == 'tables' and (parts := table_parts(edit)):
+                    ordered[i+1:i+1] = _ordered(source, context, parts, working=True)
+                    continue
+                excluded.extend(dict(o, status='conflict', reason='Check the missing Figure before using this text.')
+                                for o in owners)
+                continue
             # A writer may adjust both rows and block IDs before a subsequent
             # validation fails. Discard those adjustments along with its private file.
             candidates = [dict(row) for row in rows]
@@ -117,22 +179,40 @@ def compose_edits(service, state, data, edits, rows, pending):
             try:
                 proposed, evidence, notes = _project_edit(
                     service, state, context, source, target, edit, candidates, remaining)
-                _guard_unsent(context, pending, [edit, *remaining], evidence.get('figure_remap'))
+                # A missing file doesn't discard its pending caption. Protect the
+                # original editor references even when omitted from this projection.
+                _guard_unsent(context, pending, edits, excluded, evidence.get('figure_remap'))
             except (ValueError, LookupError, OSError) as error:
-                excluded.append(dict(item, status='conflict', reason=str(error)))
+                if edit['kind'] == 'tables' and (parts := table_parts(edit)):
+                    ordered[i+1:i+1] = _ordered(source, context, parts, working=True)
+                    continue
+                if edit['kind'] == 'sample' and edit['request']['edits']:
+                    excluded.append(dict(owner(edit), part='photos', status='conflict', reason=str(error)))
+                    retry = text_only(edit['sample_parts'], excluded)
+                    if retry:
+                        ordered.insert(i+1, retry)
+                    continue
+                excluded.extend(dict(item, status='conflict', reason=str(error)) for item in owners)
                 continue
             warnings.extend(notes)
             if proposed == source or (proposed.stat().st_size == source.stat().st_size
                                       and proposed.read_bytes() == source.read_bytes()):
-                excluded.append(dict(item, status='unchanged', reason='No Word change.'))
+                excluded.extend(dict(item, status='unchanged', reason='No Word change.') for item in owners)
                 continue
             _follow_gallery(source, proposed, edit, remaining)
             rows[:] = candidates
             ordered[i+1:] = remaining
             source = proposed
+            item = dict(owners[0])
             for field in ('chapter', 'affected_chapters', 'figure_remap', 'figure_result_changes',
                           'photo_slot_remap', 'result_group', 'statistics', 'initial_revision_row'):
                 if field in evidence:
                     item[field] = evidence[field]
             applied.append(item)
-        return source.read_bytes(), applied, excluded, list(dict.fromkeys(warnings))
+            applied.extend(dict(other, chapter=3) for other in owners[1:])
+        # A mismatched sample link or locked layout may only fail in the Word
+        # writer, after an earlier narrative or row has already cited the new photo.
+        if not guard and _missing_photo(excluded):
+            rows[:] = original
+            return compose_edits(service, state, data, edits, rows, pending, review_photos=True)
+        return source.read_bytes(), applied, excluded, list(dict.fromkeys(warnings)), unbound

@@ -138,15 +138,7 @@ def test_missing_duplicate_and_unchanged_selections_leave_the_initial_revision_i
 def test_prepared_draft_combines_equipment_narratives_table_and_reviewed_results(lab, monkeypatch):
     folder, _ = empty(lab)
     client = lab['client']
-    book = lab['root'] / 'calibration.xlsx'
-    book.write_bytes(b'isolated catalog')
-    row = SimpleNamespace(equipment_id='DG-L-0002', equipment_name='Microscope', manufacturer='Nikon',
-                          last_calibration_date='Not calibrated', calibration_due_date='Not applicable',
-                          source_sheet='Equipment')
-    reader = SimpleNamespace(read_equipment_calibrations=lambda: SimpleNamespace(resource_path=book, rows=[row]))
-    monkeypatch.setattr(dependencies, 'ExternalExcelReadService', lambda _: reader)
-    monkeypatch.setattr(lab['writer'], 'synchronize_equipment_list',
-                        EquipmentWriter().synchronize_equipment_list, raising=False)
+    _catalog(lab, monkeypatch)
     state = begin(client)
     ok(client.post(CONFIRM, json=confirm(result='No damage')))
     rev = state['revision']
@@ -178,3 +170,332 @@ def test_prepared_draft_combines_equipment_narratives_table_and_reviewed_results
     assert {'DG-L-0002', 'Test Items (reviewed)', '03/Dec/2026'} <= {
         cell.text for t in revised.tables for cell in t._cells}
     assert not list(folder.iterdir())
+
+
+def _catalog(lab, monkeypatch):
+    book = lab['root'] / 'calibration.xlsx'
+    book.write_bytes(b'isolated catalog')
+    row = SimpleNamespace(equipment_id='DG-L-0002', equipment_name='Microscope', manufacturer='Nikon',
+                          last_calibration_date='Not calibrated', calibration_due_date='Not applicable',
+                          source_sheet='Equipment')
+    reader = SimpleNamespace(read_equipment_calibrations=lambda: SimpleNamespace(resource_path=book, rows=[row]))
+    monkeypatch.setattr(dependencies, 'ExternalExcelReadService', lambda _: reader)
+    monkeypatch.setattr(lab['writer'], 'synchronize_equipment_list',
+                        EquipmentWriter().synchronize_equipment_list, raising=False)
+
+
+def _sample(client, state, edits, groups, files=()):
+    return action('sample', SampleWrite(expected_revision=state['revision'],
+                  chapter_id=chapter(client, state, 3)['id'], edits=edits,
+                  photo_plan=dict(groups=groups)).model_dump(), files)
+
+
+def _paragraph(client, state, text='Received lot A.'):
+    section = chapter(client, state, 3)
+    block = next(b for b in section['blocks'] if b['kind'] == 'paragraph' and b.get('editable'))
+    return dict(id=block['id'], text=text)
+
+
+def _gallery(i, label):
+    return dict(caption=label, photos=[dict(file_index=i)])
+
+
+def _paragraphs(doc):
+    return '\n'.join(p.text for p in doc.paragraphs)
+
+
+def test_missing_sample_file_keeps_text_equipment_and_group_photos_then_recovers(lab, monkeypatch):
+    from backend.domain.report_authoring import ReportAuthoringConflict
+    folder, _ = empty(lab)
+    _catalog(lab, monkeypatch)
+    client = lab['client']
+    state = begin(client)
+    purpose = _text(client, state, 1, 'Inspection.')
+    sample = _sample(client, state, [_paragraph(client, state)], [
+        dict(caption='Sample pair', photos=[dict(file_index=i) for i in (0, 1)])], FILES[:2])
+    group = group_edit(client, state, [_gallery(0, 'After inspection')], FILES[2:])
+    equipment = action('equipment', dict(expected_revision=state['revision'], report_ids=['DG-L-0002'],
+                                         expected_sha256=state['outputs'][-1]['artifact']['sha256']))
+    changes = [purpose, sample, group, equipment]
+    before = _stored(lab)
+    selected = sample['files'][1].pop('content')
+    data, plan = run(lab, chapters=changes)
+    doc = Document(BytesIO(data))
+    assert 'Received lot A.' in _paragraphs(doc) and 'Inspection.' in _paragraphs(doc)
+    assert 'After inspection' in _paragraphs(doc) and 'Sample pair' not in _paragraphs(doc)
+    assert len(doc.inline_shapes) == 1
+    assert 'DG-L-0002' in {c.text for t in doc.tables for c in t._cells}
+    assert plan['status'] == 'partial' and [item['index'] for item in plan['excluded']] == [1]
+    sample['files'][1]['content'] = selected
+    with pytest.raises(ReportAuthoringConflict):
+        run(lab, plan['plan_id'], chapters=changes)
+    data, restored = run(lab, chapters=changes)
+    doc = Document(BytesIO(data))
+    assert restored['status'] == 'ready' and len(doc.inline_shapes) == 3, restored['excluded']
+    assert 'Sample pair' in _paragraphs(doc) and 'Received lot A.' in _paragraphs(doc)
+    assert not list(folder.iterdir()) and _stored(lab) == before
+
+
+def test_sample_table_survives_lost_source_and_custom_reference_stays_pending(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    table = next(b for b in chapter(client, state, 3)['blocks'] if b.get('sample_grid'))
+    rows = deepcopy(table['rows'])
+    rows[1][0:2] = ['Inspected lot', 'PN-22']
+    entry = dict(id=table['id'], rows=rows, sample_grid=table['sample_grid'])
+    photos = [dict(caption='Unresolved', photos=[
+        dict(source_id='lost-source', sample_rows=[dict(row=1, part='PN-22')])])]
+    sample = _sample(client, state, [entry, _paragraph(client, state, 'See Figure 1.')], photos)
+    doc, _, applied, excluded = _project(lab, [sample])
+    assert applied and excluded
+    assert 'PN-22' in {c.text for t in doc.tables for c in t._cells}
+    assert not doc.inline_shapes and 'See Figure 1.' not in _paragraphs(doc)
+    sample['request']['edits'][1]['text'] = 'See Figure 1 of IEC 60512.'
+    doc, _, _, _ = _project(lab, [sample])
+    assert 'See Figure 1 of IEC 60512.' in _paragraphs(doc)
+
+
+@pytest.mark.parametrize('kind', ['sample', 'group'])
+def test_skip_only_incomplete_added_gallery_and_reindex_files(lab, kind):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    groups = [_gallery(0, 'Missing'), _gallery(1, 'Independent')]
+    edit = (_sample(client, state, [], groups, FILES[:2]) if kind == 'sample' else
+            group_edit(client, state, groups, FILES[:2]))
+    edit['files'][0].pop('content')
+    doc, _, applied, excluded = _project(lab, [edit])
+    assert len(doc.inline_shapes) == 1 and 'Independent' in _paragraphs(doc), excluded
+    assert 'Missing' not in _paragraphs(doc)
+    assert applied and excluded and excluded[0]['index'] == 0
+    assert doc.inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
+    assert FILES[1][1] in [p.blob for p in doc.part.related_parts.values() if p.content_type == 'image/png']
+
+
+def test_sample_wording_and_gallery_share_one_writer_without_weakening_collisions(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    wording = action('chapter', dict(expected_revision=state['revision'],
+        chapter_id=chapter(client, state, 3)['id'], edits=[_paragraph(client, state)]))
+    sample = _sample(client, state, [], [_gallery(0, 'Received')], FILES[:1])
+    doc, _, applied, excluded = _project(lab, [wording, sample])
+    assert not excluded and len(doc.inline_shapes) == 1 and 'Received lot A.' in _paragraphs(doc)
+    assert {item['index'] for item in applied} == {0, 1}
+    sample['request']['edits'] = [_paragraph(client, state, 'Another version.')]
+    doc, _, applied, excluded = _project(lab, [wording, sample])
+    assert 'Received lot A.' not in _paragraphs(doc) and 'Another version.' not in _paragraphs(doc)
+    assert {item['index'] for item in excluded} == {0, 1}
+    duplicate = deepcopy(sample)
+    duplicate['files'][0].pop('content')
+    doc, _, _, excluded = _project(lab, [sample, duplicate])
+    assert not doc.inline_shapes and {item['index'] for item in excluded} == {0, 1}
+
+
+@pytest.mark.parametrize('stale', [True, False])
+def test_bad_method_target_does_not_discard_independent_description(lab, stale):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    sections = []
+    for n in (4, 5):
+        unit = chapter(client, state, n)
+        table = next(b for b in unit['blocks'] if b['kind'] == 'table')
+        table['rows'][0][0] = 'Test Item' if n == 4 else 'Do not apply'
+        sections.append(dict(chapter_id=unit['id'], method_sources=[],
+                             edits=[dict(id=table['id'], rows=table['rows'])]))
+    sections[1]['chapter_id' if stale else 'edits'] = (
+        'obsolete' if stale else [dict(id='unknown', rows=[['Do not apply']])])
+    request = action('tables', dict(expected_revision=state['revision'], chapters=sections))
+    doc, _, applied, excluded = _project(lab, [request])
+    cells = {c.text for t in doc.tables for c in t._cells}
+    assert applied and excluded and 'Test Item' in cells and 'Do not apply' not in cells
+    if not stale:
+        duplicate = action('tables', dict(expected_revision=state['revision'], chapters=sections[1:]))
+        doc, _, applied, excluded = _project(lab, [request, duplicate])
+        assert {a['index'] for a in excluded} == {0, 1}
+        assert applied and 'Test Item' in {c.text for t in doc.tables for c in t._cells}
+        sections[1]['edits'][0]['figures'] = []
+        doc, _, applied, excluded = _project(lab, [request])
+        assert applied and excluded and 'Test Item' in {c.text for t in doc.tables for c in t._cells}
+
+
+def test_missing_replacement_preserves_original_pair_and_applies_independent_addition(lab, galleries):
+    path, _ = galleries
+    before = path.read_bytes()
+    client = lab['client']
+    state = sync(client)
+    target = chapter(client, state)['result_photos'][0]
+    existing, = target['photo_plan']['groups']
+    slot = existing['photos'][0]['slot_id']
+    existing['photos'][0] = dict(replaced_slot_id=slot, file_index=0)
+    existing['caption'] = 'Not approved yet'
+    change = group_edit(client, state, [existing, _gallery(1, 'Added independently')], [FILES[0], FILES[2]])
+    change['request']['group_id'] = target['group_id']
+    change['files'][0].pop('content')
+    doc, _, applied, excluded = _project(lab, [change])
+    assert applied and excluded and 'Not approved yet' not in _paragraphs(doc)
+    assert 'Added independently' in _paragraphs(doc)
+    assert [doc.part.related_parts[s._inline.graphic.graphicData.pic.blipFill.blip.embed].blob
+            for s in doc.inline_shapes] == [f[1] for f in (*FILES, *FILES[:2])]
+    # A missing replacement and an unreviewed regrouping cannot be separated safely.
+    change['request']['photo_plan']['groups'][0]['photos'].reverse()
+    doc, _, applied, excluded = _project(lab, [change])
+    assert not applied and excluded and len(doc.inline_shapes) == 4
+    assert path.read_bytes() == before
+
+
+def test_linked_photo_uses_projected_part_and_rejects_stale_association(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    table = next(b for b in chapter(client, state, 3)['blocks'] if b.get('sample_grid'))
+    rows = deepcopy(table['rows'])
+    rows[1][0:2] = ['New sample', 'PN-22']
+    entry = dict(id=table['id'], rows=rows, sample_grid=table['sample_grid'])
+    photos = [dict(caption='Lot A', photos=[
+        dict(file_index=0, sample_rows=[dict(row=1, part='PN-22')])])]
+    sample = _sample(client, state, [_paragraph(client, state), entry], photos, FILES[:1])
+    doc, _, applied, excluded = _project(lab, [sample])
+    assert applied and not excluded and len(doc.inline_shapes) == 1
+    assert 'PN-22' in {c.text for t in doc.tables for c in t._cells}
+    sample['request']['photo_plan']['groups'][0]['photos'][0]['sample_rows'][0]['part'] = 'Wrong part'
+    doc, _, applied, excluded = _project(lab, [sample])
+    assert applied and excluded and 'linked sample' in excluded[0]['reason']
+    assert not doc.inline_shapes and 'Received lot A.' in _paragraphs(doc)
+    assert 'PN-22' in {c.text for t in doc.tables for c in t._cells}
+    other = action('chapter', dict(expected_revision=state['revision'],
+                   chapter_id=sample['request']['chapter_id'], edits=[entry]))
+    doc, _, _, excluded = _project(lab, [sample, other])
+    assert not doc.inline_shapes and 'PN-22' not in {c.text for t in doc.tables for c in t._cells}
+    assert 'Received lot A.' in _paragraphs(doc) and {item['index'] for item in excluded} == {0, 1}
+    sample['request']['edits'][0]['text'] = 'See Figure 1.'
+    doc, _, _, excluded = _project(lab, [sample, other])
+    assert not doc.inline_shapes and 'See Figure 1.' not in _paragraphs(doc)
+
+
+@pytest.mark.parametrize('text', [False, True])
+def test_unsaved_caption_still_protects_its_figure_while_photo_is_missing(lab, galleries, text):
+    _, (sample, first, second, _) = galleries
+    sample['files'][0].pop('content')
+    if text:
+        sample['request']['edits'] = [_paragraph(lab['client'], sync(lab['client']), 'Compare Figure 1.')]
+    else:
+        sample['request']['photo_plan']['groups'][0]['caption'] = 'Compare Figure 1.'
+    doc, _, applied, excluded = _project(lab, [sample, first, second])
+    assert [a['index'] for a in applied] == [2]
+    assert {a['index'] for a in excluded} == {0, 1}
+    assert len(doc.inline_shapes) == 4
+    assert [doc.part.related_parts[s._inline.graphic.graphicData.pic.blipFill.blip.embed].blob
+            for s in doc.inline_shapes] == [FILES[i][1] for i in (0, 1, 1, 0)]
+
+
+def test_dropped_group_must_not_redirect_caption_to_another_new_photo(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    groups = [_gallery(0, 'Missing'), _gallery(1, 'See Figure 1.'), _gallery(2, 'Independent')]
+    edit = group_edit(client, state, groups, FILES)
+    edit['files'][0].pop('content')
+    doc, _, applied, excluded = _project(lab, [edit])
+    assert applied and excluded and 'See Figure 1.' not in _paragraphs(doc)
+    assert len(doc.inline_shapes) == 1 and 'Independent' in _paragraphs(doc)
+
+
+def test_ambiguous_upload_positions_keep_only_independent_sample_content(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    sample = _sample(client, state, [_paragraph(client, state)], [_gallery(0, 'Pending')], FILES[:1])
+    sample['missing_photos'] = ['missing.png']
+    doc, _, applied, excluded = _project(lab, [sample])
+    assert applied and excluded and not doc.inline_shapes and 'Received lot A.' in _paragraphs(doc)
+    # A restored text buffer can have only the photo names, never the file contents.
+    restored = action('chapter', dict(chapter_id=sample['request']['chapter_id'],
+                       expected_revision=state['revision'], edits=[_paragraph(client, state)]))
+    restored['missing_photos'] = ['missing.png']
+    doc, _, applied, excluded = _project(lab, [restored])
+    assert applied and excluded and not doc.inline_shapes and 'Received lot A.' in _paragraphs(doc)
+
+
+def test_missing_image_does_not_turn_caption_or_placeholder_into_plain_sample_text(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    section = chapter(client, state, 3)
+    photo_id = next(p['id'] for p in section['sample_photos'] if p['kind'] in ('insert', 'placeholder')
+                    and not p['id'].startswith('append-'))
+    edits = [_paragraph(client, state), dict(id=photo_id, text='Lost the original label')]
+    sample = _sample(client, state, edits, [_gallery(0, 'Pending')], FILES[:1])
+    sample['files'][0].pop('content')
+    doc, _, applied, excluded = _project(lab, [sample])
+    assert applied and excluded and 'Received lot A.' in _paragraphs(doc)
+    assert 'Lost the original label' not in _paragraphs(doc)
+
+
+@pytest.mark.parametrize('late', [False, True])
+def test_missing_photo_cannot_lend_its_number_to_a_signed_result_or_purpose(lab, late):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    sample = _sample(client, state, [_paragraph(client, state)], [_gallery(0, 'New')], FILES[:1])
+    if late:
+        sample['request']['photo_plan']['groups'][0]['photos'][0]['sample_rows'] = [dict(row=1, part='Wrong')]
+    else:
+        sample['files'][0].pop('content')
+    purpose = _text(client, state, 1, 'See Figure 1.')
+    ok(client.post(CONFIRM, json=confirm(result='No damage. See Figure 1.')))
+    before = _stored(lab)
+    data, plan = run(lab, chapters=[purpose, sample])
+    doc = Document(BytesIO(data))
+    assert not plan['targets'] and not doc.inline_shapes
+    assert 'See Figure 1.' not in _paragraphs(doc) and 'Received lot A.' in _paragraphs(doc)
+    assert next(t for t in doc.tables if len(t.columns) == 6).cell(1, 4).text == ''
+    assert before == _stored(lab)
+
+
+def test_missing_sample_does_not_supply_a_figure_for_a_different_gallery_or_method(lab):
+    empty(lab)
+    client = lab['client']
+    state = begin(client)
+    sample = _sample(client, state, [_paragraph(client, state)], [_gallery(0, 'Pending')], FILES[:1])
+    sample['files'][0].pop('content')
+    group = group_edit(client, state, [_gallery(0, 'See Figure 1.'), _gallery(1, 'Setup')], FILES[1:])
+    method = chapter(client, state, 5)
+    table = next(b for b in method['blocks'] if b['kind'] == 'table')
+    table['rows'][0][0] = 'Refer to Figure 1.'
+    method_edit = action('tables', dict(expected_revision=state['revision'], chapters=[
+        dict(chapter_id=method['id'], method_sources=[], edits=[dict(id=table['id'], rows=table['rows'])])]))
+    doc, _, applied, excluded = _project(lab, [sample, group, method_edit])
+    assert 'Refer to Figure 1.' not in {c.text for t in doc.tables for c in t._cells}
+    assert len(doc.inline_shapes) == 1 and 'Setup' in _paragraphs(doc) and 'See Figure 1.' not in _paragraphs(doc)
+    assert {x['index'] for x in applied} == {0, 1} and {x['index'] for x in excluded} == {0, 1, 2}
+
+
+def test_partial_projection_checks_lists_and_ranges_against_real_original_photos(lab, galleries):
+    _, (sample, _, _, _) = galleries
+    client = lab['client']
+    state = sync(client)
+    sample['files'][0].pop('content')
+    for text, include in [('See Figures 1, 3 and 5.', False), ('See Figures 1~3.', True),
+                          ('See Figures 1, 3 and 4.', True), ('See Figure 5 of IEC 60512.', True)]:
+        purpose = _text(client, state, 1, text)
+        doc, _, _, _ = _project(lab, [sample, purpose])
+        assert (text in _paragraphs(doc)) == include
+        assert len(doc.inline_shapes) == 4
+
+
+def test_mixed_method_captions_and_unnumbered_sample_tail_are_not_evidence():
+    from backend.application.report_authoring.save_parts import original_photos, cites_photo
+
+    chapter = dict(number=3, blocks=[dict(id='a', text='Figure 1: Samples')],
+                   photo_plan=dict(start=1, caption_ids=['a'], groups=[
+                       dict(photos=[dict(slot_id='photo-1')]), dict(photos=[dict(slot_id='photo-2')])]))
+    known = original_photos([chapter])
+    assert known == {1}
+    block = dict(figures=[dict(id='local-1', caption='Compare with Figures 1, 3 and 4.')])
+    assert cites_photo(block, known)
+    assert cites_photo(dict(text='See Figures 1~3.'), {1, 3})
+    assert not cites_photo(dict(text='See Figures 1&3.'), {1, 3})
+    assert not cites_photo(dict(text='Figure 3 of the product specification GS-12-2226.'), known)
