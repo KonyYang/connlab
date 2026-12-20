@@ -143,7 +143,7 @@
 .temperature-review { border: 1px solid #e3cf9f; border-radius: 10px; padding: 12px; color: var(--color-warning); }
 .temperature-review h4 { margin: 0 0 8px; font-size: 14px; }
 .temperature-error { color: var(--color-danger); font-size: 14px; overflow-wrap: anywhere; }
-.temperature-analysis-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 12px; }
+.temperature-analysis-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 12px 40px; }
 .temperature-analysis-header { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .temperature-analysis-grid > .temperature-panel { container-type: inline-size; padding: 12px; gap: 8px; }
 .temperature-analysis-header > .temperature-actions, .temperature-analysis-header > .temperature-derating-fields { align-items: center; gap: 6px 8px; min-width: 0; }

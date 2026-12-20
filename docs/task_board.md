@@ -1821,7 +1821,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "08ed0e9dcc5f9c6faa7974e11ea8b3e8905e7329",
+      "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1838,26 +1838,25 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T16:48:48.475029Z",
+        "updated_at": "2026-12-20T23:39:42.598938Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: show one additional source row and add one row of height to both plots",
+          "summary": "Acceptance feedback: increase the horizontal gap between the temperature charts and make each chart slightly narrower",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "e2b599e2b7238d02ff49a71e1190dd4ea050f8b3",
-          "summary": "Show six source rows and increase both plot heights by one 28-pixel row.",
+          "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
+          "summary": "Set a 40-pixel horizontal gap between the temperature chart cards while preserving the stacked spacing.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/temperature/TemperatureCharts.tsx",
-            "frontend/src/features/temperature/useSourceRowWindow.ts"
+            "frontend/src/features/temperature/temperature.css"
           ],
           "validation": [
             {
@@ -1870,7 +1869,7 @@
             },
             {
               "status": "passed",
-              "name": "Edge verified initial and final six rows, chart dimensions and viewport bounds"
+              "name": "Edge measured side-by-side and stacked spacing, label bounds and six-row preview"
             },
             {
               "status": "passed",
@@ -1880,15 +1879,15 @@
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-reviewed both changes and verified the final screenshots."
+              "review": "Self-reviewed the grid rule and checked the 971x821 browser screenshot."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "e2b599e2b7238d02ff49a71e1190dd4ea050f8b3",
-            "primary_before": "3ac49963e6da858c201a8226d84baaf6bc79e2d6",
-            "integrated_head": "08ed0e9dcc5f9c6faa7974e11ea8b3e8905e7329",
+            "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
+            "primary_before": "efc5da860833adc5fbb783fd2e4a860850486a3e",
+            "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
             "recovered": false
           }
         }
