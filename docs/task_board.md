@@ -1794,11 +1794,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "0f96aaa2b4a5907357773b327affa9e508bb9dd8",
+      "integrated_head": "394f2c436509539e50ebe97b85e1277a2c80d72c",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1824,7 +1824,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:01:14.615892Z",
+        "updated_at": "2026-12-20T12:08:35.489298Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1834,7 +1834,50 @@
           "summary": "Acceptance feedback: put the fit equations and R-squared values in the T-rise plot",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "6c72947bdeb3b9722d2b1f258ad571504baf0d1e",
+          "summary": "Moved both T-rise fit equations and R-squared values into the plot without obscuring high readings.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx",
+            "frontend/src/features/temperature/temperature.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "60 TemperatureRisePage Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at 807x821 and 971x821 with correctly positioned fit notes, unchanged curves, and clearance above high readings"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed SVG placement, accessible description, and preservation of fit parameters and chart scale."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6c72947bdeb3b9722d2b1f258ad571504baf0d1e",
+            "primary_before": "813409eeeb2a811454a1c8218061e3e3fe0e4fc4",
+            "integrated_head": "394f2c436509539e50ebe97b85e1277a2c80d72c",
+            "recovered": false
+          }
+        }
       }
     }
   }
