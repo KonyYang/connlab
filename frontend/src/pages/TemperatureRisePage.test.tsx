@@ -250,7 +250,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.importTemperatureWorkbook).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'scanner.xlsx' }), 'Data', { header_row: 1, start_row: 2, end_row: 5 });
   });
 
-  it('places Confirm Data beside the preview heading and keeps downloads in the top bar', async () => {
+  it('places Confirm Data after the thermocouple setting and keeps downloads in the top bar', async () => {
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
     await upload();
     const sheet = screen.getByLabelText('Sheet Name');
@@ -258,7 +258,8 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByText('scanner.xlsx', { exact: true })).toBeNull();
     const preview = within(screen.getByRole('region', { name: 'Data Preview' }));
     const confirm = preview.getByRole('button', { name: 'Confirm Data' });
-    expect(confirm.parentElement).toBe(preview.getByRole('heading', { name: 'Data Preview' }).parentElement);
+    const thermocouples = preview.getByRole('spinbutton', { name: 'Thermocouples/Sample' });
+    expect(thermocouples.closest('label')?.nextElementSibling).toBe(confirm);
     const download = screen.getByRole('button', { name: 'Download Excel' });
     const actions = within(screen.getByRole('banner')).getByRole('group', { name: 'Data actions' });
     expect(within(actions).getAllByRole('button')).toEqual([download, screen.getByRole('button', { name: 'Export for Report' })]);
@@ -351,7 +352,8 @@ describe('temperature preparation and calculation workflow', () => {
     const samples = parameters.getByRole('spinbutton', { name: 'Samples' });
     const sampleSettings = samples.closest('label')?.parentElement;
     expect(currentSettings?.nextElementSibling).toBe(sampleSettings);
-    expect(within(sampleSettings!).getByText('2 TC/Sample')).toBeTruthy();
+    const thermocouples = within(sampleSettings!).getByText('2 TC/Sample');
+    expect(thermocouples.nextElementSibling).toBe(parameters.getByRole('button', { name: 'Confirm Data' }));
     fireEvent.change(samples, { target: { value: '2' } });
     fireEvent.change(decimals, { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
