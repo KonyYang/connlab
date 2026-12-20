@@ -1896,11 +1896,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "fad8c3311f759dbb77881509d8a9a982260b5982",
+      "integrated_head": "449ff5ff1b6799fded43ea6390700e2fbe144824",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1924,7 +1924,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T04:44:40.222043Z",
+        "updated_at": "2026-12-20T04:46:11.224912Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1934,7 +1934,41 @@
           "summary": "Acceptance comment: show two rising curves in the T-rise icon",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "summary": "Rendered two smooth rising curves in the T-rise button icon.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/UiIcon.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "60 TemperatureRisePage tests and production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 920x821 isolated fixture verified both curves, enabled and disabled button states and chart generation"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Only updated the scoped icon path."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "8012b33597165a145e2d0192f4b8498ad2ae5a8b",
+            "primary_before": "b69785a57e9ad03193ada8f96fab66932c0591a3",
+            "integrated_head": "449ff5ff1b6799fded43ea6390700e2fbe144824",
+            "recovered": false
+          },
+          "subject": "8012b33597165a145e2d0192f4b8498ad2ae5a8b"
+        }
       }
     }
   }
