@@ -1794,7 +1794,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1824,59 +1824,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:50:15.716701Z",
+        "updated_at": "2026-12-20T12:52:13.612018Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: widen the gap before the target-rise current controls",
+          "summary": "Acceptance feedback: use bold text for the T-rise fit equations and R-squared values",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "bf9299d3a6955efcb1139115e7f9c8331e71495c",
-          "summary": "Increase the horizontal gap before Target Rise and Current when the controls share a row.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "67 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 971x821 and 807x821 with both charts generated, leftmost button and keyboard order"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the scoped spacing adjustment and visually checked the running layout."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bf9299d3a6955efcb1139115e7f9c8331e71495c",
-            "primary_before": "b0a9451e7e2391257bebbb73818b0b6028169f44",
-            "integrated_head": "2a103094e2dce1b425b11b472cbfbc47b0c41799",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
