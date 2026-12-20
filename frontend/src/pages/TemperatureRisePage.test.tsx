@@ -274,7 +274,8 @@ describe('temperature preparation and calculation workflow', () => {
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
     expect(stageResults.disabled).toBe(false);
     expect((download as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByText('Data Confirmed').closest('footer')).not.toBeNull();
+    expect(screen.queryByText('Data Confirmed')).toBeNull();
+    expect(screen.queryByLabelText('Temperature Rise errors')).toBeNull();
     fireEvent.change(screen.getByLabelText('Current Decimals'), { target: { value: '1' } });
     expect((confirm as HTMLButtonElement).disabled).toBe(false);
     expect(preview.getByRole('button', { name: 'Stage Results' })).toBe(stageResults);
@@ -1181,7 +1182,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('shows all review details in a compact footer hover without weakening validation or row highlighting', async () => {
+  it('shows only errors in the footer without weakening validation or row highlighting', async () => {
     vi.mocked(api.prepareTemperatureData).mockResolvedValueOnce({ ready: false, measurements: [], issues: [
       { code: 'zero_current', severity: 'warning', source_row: 2, message: 'Row 2: current is zero.' },
       { code: 'invalid_reading', severity: 'error', source_row: 3, message: 'Row 3: missing reading.' },
@@ -1191,7 +1192,8 @@ describe('temperature preparation and calculation workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Data' }));
     const review = await screen.findByRole('region', { name: 'Data Needs Review' });
     expect(review.closest('footer')).not.toBeNull();
-    expect(review.title).toBe('Scan 1: current rounds to 0 at 0 decimal places (this current column).\nScan 2: missing reading.');
+    expect(review.title).toBe('Scan 2: missing reading.');
+    expect(within(review).queryByText(/rounds to 0/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Data Needs Review' })).toBeNull();
     expect(within(review.closest('footer')!).queryByRole('button')).toBeNull();
     expect(screen.getByLabelText('Select Scan 1').closest('tr')?.getAttribute('aria-label')).toBe('Scan 1 · Needs Review');
@@ -1210,14 +1212,15 @@ describe('temperature preparation and calculation workflow', () => {
     await upload();
     expect(api.prepareTemperatureData).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
-    await screen.findByText('Scan 1: current rounds to 0 at 0 decimal places (this current column).');
+    await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
+    expect(screen.queryByRole('region', { name: 'Data Needs Review' })).toBeNull();
+    expect(screen.queryByLabelText('Temperature Rise errors')).toBeNull();
     expect(screen.queryByLabelText('Keep Flagged Rows')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Select Unpowered Rows' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Restore All Rows' })).toBeNull();
     const warnedRow = screen.getByLabelText('Select Scan 1').closest('tr')!;
     expect(warnedRow.getAttribute('aria-label')).toBe('Scan 1 · Needs Review');
     expect((screen.getByLabelText('Select Scan 1') as HTMLInputElement).checked).toBe(false);
-    expect(await screen.findByRole('img', { name: 'Current vs Ambient Temperature' })).toBeTruthy();
     expect(api.prepareTemperatureData).toHaveBeenCalledWith(expect.objectContaining({ acknowledge_warnings: true }));
     expect(api.analyzeTemperatureData).toHaveBeenCalledWith(expect.objectContaining({ acknowledge_warnings: true }));
     await user.click(screen.getByLabelText('Select Scan 1'));
@@ -1237,7 +1240,8 @@ describe('temperature preparation and calculation workflow', () => {
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Review payload checked'));
     await user.click(screen.getByRole('button', { name: 'Download Excel' }));
-    await screen.findByText('Review payload checked');
+    expect((await screen.findByRole('alert')).textContent).toBe('Review payload checked');
+    expect(screen.getByLabelText('Temperature Rise errors')).toBeTruthy();
     expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
       acknowledge_warnings: true, selection: expect.objectContaining({ excluded_rows: [] }),
     }));
@@ -1257,8 +1261,8 @@ describe('temperature preparation and calculation workflow', () => {
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await upload();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
-    await screen.findByText('Scan 00774: current rounds to 0 at 0 decimal places (this current column).');
-    expect(screen.getByText('Scan 800, column C: missing reading.')).toBeTruthy();
+    await screen.findByText('Scan 800, column C: missing reading.');
+    expect(screen.queryByText(/Scan 00774: current rounds to 0/)).toBeNull();
     expect(screen.getByText('No usable rows remain.')).toBeTruthy();
     const review = screen.getByRole('region', { name: 'Data Needs Review' });
     expect(review.textContent).not.toMatch(/Row [23]/);
@@ -1270,7 +1274,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(vi.mocked(api.prepareTemperatureData).mock.calls.at(-1)?.[0].selection.excluded_rows).toEqual([2]);
   });
 
-  it('compacts consecutive unpowered scans without losing row selection or other warnings', async () => {
+  it('keeps warnings on their original selectable rows without an error footer', async () => {
     const user = userEvent.setup();
     const source = structuredClone(imported);
     [51, 52, 53, 55].forEach((scan, index) => { source.table.rows[index + 1][0] = scan; });
@@ -1284,13 +1288,12 @@ describe('temperature preparation and calculation workflow', () => {
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await upload();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
-    await screen.findByText('Scan 51~53: current rounds to 0 at 0 decimal places (this current column).');
-    expect(screen.getByText('Scan 55: current rounds to 0 at 0 decimal places (this current column).')).toBeTruthy();
-    expect(screen.getByText('Scan 53: current decreased by more than 1%.')).toBeTruthy();
-    const review = screen.getByRole('region', { name: 'Data Needs Review' });
-    expect(within(review).getAllByRole('paragraph')).toHaveLength(3);
-    expect(review.textContent).not.toMatch(/Review this row|other current columns/);
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
+    expect(screen.queryByRole('region', { name: 'Data Needs Review' })).toBeNull();
+    expect(screen.queryByLabelText('Temperature Rise errors')).toBeNull();
+    for (const scan of [51, 52, 53, 55]) {
+      expect(screen.getByLabelText(`Select Scan ${scan}`).closest('tr')?.getAttribute('aria-label')).toBe(`Scan ${scan} · Needs Review`);
+    }
     for (const scan of [51, 52, 53, 55]) await user.click(screen.getByLabelText(`Select Scan ${scan}`));
     for (const scan of [51, 52, 53, 55]) expect((screen.getByLabelText(`Select Scan ${scan}`) as HTMLInputElement).checked).toBe(true);
     excludeSelected();

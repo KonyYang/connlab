@@ -1763,12 +1763,17 @@
           "backend/application/report_authoring/step_execution.py",
           "backend/domain/results_worksheet.py",
           "backend/domain/step_execution.py",
+          "backend/domain/worksheet_exposure.py",
           "backend/infrastructure/project_library/comparison.py",
           "backend/infrastructure/project_library/ownership.py",
           "backend/infrastructure/project_library/portability.py",
           "backend/infrastructure/storage/models_report_authoring.py",
           "backend/infrastructure/storage/repositories/results_worksheet.py",
           "docs/operational/report_b3b.md",
+          "frontend/src/api/reportSave.ts",
+          "frontend/src/api/reportWriteQueue.ts",
+          "frontend/src/api/resultsWorksheet.ts",
+          "frontend/src/api/tested.test.ts",
           "frontend/src/api/tested.ts",
           "frontend/src/features/project-workbench/MatrixStep.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
@@ -1777,6 +1782,7 @@
           "frontend/src/features/project-workbench/matrixProgress.ts",
           "frontend/src/features/project-workbench/overviewReads.ts",
           "frontend/src/features/project-workbench/workbenchMatrix.css",
+          "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
           "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
           "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
           "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
@@ -1796,7 +1802,7 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T13:46:52.422686Z",
+        "updated_at": "2026-12-20T14:02:47.320001Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1815,7 +1821,7 @@
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
+      "integrated_head": "866ed6b27bc468ee8a70ffd255498c78c256cf8d",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1825,35 +1831,39 @@
         "scope_paths": [
           "frontend/src/features/temperature/TemperatureCharts.tsx",
           "frontend/src/features/temperature/temperature.css",
-          "frontend/src/features/temperature/useSourceRowWindow.ts"
+          "frontend/src/features/temperature/useSourceRowWindow.ts",
+          "frontend/src/pages/TemperatureRisePage.test.tsx",
+          "frontend/src/pages/TemperatureRisePage.tsx"
         ],
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T13:51:13.180209Z",
+        "updated_at": "2026-12-20T14:12:08.977869Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: restore some plot height on larger windows while preserving the compact narrow layout",
+          "summary": "Acceptance feedback: display the Temperature Rise footer only for errors",
           "requires_user": false
         },
         "report": {
           "schema": "connlab.sol-task-report",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "1eb48580204cc0282a9e5769fd409218e5dcb044",
-          "summary": "Recover up to 56 pixels of plotting height on desktop-sized windows with vertical space.",
+          "subject": "61caad2c11042a75e7e20e11e711e875198db70e",
+          "summary": "Render the Temperature Rise footer only for operation errors and data errors; keep nonblocking warning highlights in the source rows.",
           "scope_ok": true,
           "changed_paths": [
-            "frontend/src/features/temperature/TemperatureCharts.tsx"
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.tsx",
+            "frontend/src/pages/TemperatureRisePage.test.tsx"
           ],
           "validation": [
             {
               "status": "passed",
-              "name": "113 targeted Vitest cases"
+              "name": "122 targeted Vitest cases"
             },
             {
               "status": "passed",
@@ -1861,7 +1871,7 @@
             },
             {
               "status": "passed",
-              "name": "Edge at 1600x836, 1600x810, 1600x768, 1440x900, 971x821, 807x821 and 693x821 with chart bounds and typography checked"
+              "name": "Edge at 807x821: warning-only confirmation, download failure and mixed validation with error-only footer"
             },
             {
               "status": "passed",
@@ -1871,15 +1881,15 @@
           "roles": {
             "developer": {
               "status": "passed",
-              "review": "Self-reviewed height adaptation across desktop and compact windows and checked the screenshots."
+              "review": "Self-reviewed footer gating and unchanged warning highlighting; the four focused regressions reproduced old behavior before implementation."
             }
           },
           "integration": {
             "status": "passed",
             "mode": "serial_local_merge",
-            "subject": "1eb48580204cc0282a9e5769fd409218e5dcb044",
-            "primary_before": "d2205791f270377378fc204ebadc2ace8b3f76c3",
-            "integrated_head": "62b9f9ecb533a1a87617ac3d63a33724acd7c34e",
+            "subject": "61caad2c11042a75e7e20e11e711e875198db70e",
+            "primary_before": "1fda87931a4b4ebc4a34c7819974c6b4ede6e331",
+            "integrated_head": "866ed6b27bc468ee8a70ffd255498c78c256cf8d",
             "recovered": false
           }
         }
