@@ -28,7 +28,8 @@
   font-size: var(--cl-data);
   border-radius: 6px;
 }
-.wb-progress-bar .cl-search { margin-left: auto; width: clamp(170px, 17vw, 292px); }
+.wb-step-filters { display: flex; align-items: center; gap: 8px; margin-left: auto; max-width: 100%; }
+.wb-progress-bar .cl-search { width: clamp(170px, 14vw, 292px); }
 .wb-progress-bar .cl-search input { min-height: 28px; font-size: inherit; }
 .wb-progress-bar select.cl-select { width: 148px; }
 .wb-progress .runtime-console-matrix-projection-table-wrap {
@@ -183,7 +184,8 @@ dialog.wb-evidence { width: min(600px, calc(100vw - 24px)); max-height: 84dvh; }
 @media (max-width: 980px) {
   .wb-progress { --wb-test: clamp(112px, 29vw, 192px); }
   .wb-progress-bar { gap: 6px 8px; }
-  .wb-progress-bar .cl-search { margin-left: 0; flex: 1 1 165px; }
+  .wb-step-filters { flex: 1 1 310px; margin-left: 0; flex-wrap: wrap; }
+  .wb-progress-bar .cl-search { flex: 1 1 165px; }
   .wb-progress-bar select.cl-select { flex: 1 1 135px; }
   .wb-key span:last-child { margin-left: 0; }
   .wb-chapter-progress { border-left: none; padding-inline-start: 0; }

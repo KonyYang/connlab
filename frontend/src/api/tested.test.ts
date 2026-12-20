@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {requestJson} from './client';
-import {recordTested} from './tested';
+import {recordTested,listenTested,publishTested} from './tested';
 import {saveWorksheetDraft, type WorksheetWrite} from './resultsWorksheet';
 import {saveReport,type SaveRequest} from './reportSave';
 
@@ -20,4 +20,16 @@ it('keeps an in-flight Tested request, body autosave and direct report save from
   finish();
   await Promise.all([progress,draft,word]);
   expect(request.mock.calls.map(([url])=>url.split('/').at(-1))).toEqual(['tested','drafts','drafts','save']);
+});
+
+it('delivers a receipt once in this tab so its delayed echo cannot clear the saved indicator',async()=>{
+  const receive=vi.fn();
+  const stop=listenTested(receive);
+  try {
+    const value={project_id:'A',matrix_id:'M',revision:2,rows:[]};
+    publishTested(value);
+    expect(receive).toHaveBeenCalledWith(value);
+    await new Promise(resolve=>setTimeout(resolve,50));
+    expect(receive).toHaveBeenCalledTimes(1);
+  } finally { stop(); }
 });

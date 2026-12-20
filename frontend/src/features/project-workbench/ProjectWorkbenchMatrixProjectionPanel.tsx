@@ -188,12 +188,14 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         {attention > 0 && <ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
           onClick={() => setFilter({search:"",filter:view.filter === "attention" ? "all" : "attention"})}
           aria-pressed={view.filter === "attention"}>{attention} to review</ActionButton>}
-        <SearchField label="Search Matrix" placeholder="Test, group, step…" value={view.search}
-          onChange={event => setFilter({...view,search:event.target.value})}/>
-        <select className="cl-select" aria-label="Filter steps" value={view.filter}
-          onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
-          {Object.entries(filters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        <div className="wb-step-filters">
+          <SearchField label="Search Matrix" placeholder="Test, group, step…" value={view.search}
+            onChange={event => setFilter({...view,search:event.target.value})}/>
+          <select className="cl-select" aria-label="Filter steps" value={view.filter}
+            onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
+            {Object.entries(filters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </div>
       </ActionBar>
       {outside && !waiting && <span role="status">Returned step is outside the filter. Change the filter to hide it.</span>}
       {unavailable && <span role="status">Chapter 6 status unavailable. Reopen the project to check it.</span>}

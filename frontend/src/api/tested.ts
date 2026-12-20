@@ -36,6 +36,9 @@ function scope() {
   const runtime=getRuntimeEnvironment();
   return JSON.stringify(['connlab-tested',runtime?.environment,runtime?.instance_id]);
 }
+// BroadcastChannel also delivers to other channel instances in the sender tab.
+// The synchronous window event has already delivered that receipt here.
+let publisher:string|undefined;
 function channel(topic:string) {
   try {
     return typeof BroadcastChannel==='function'?new BroadcastChannel(topic):undefined;
@@ -47,7 +50,9 @@ function channel(topic:string) {
 export function listenTested(receive:(data:TestedSnapshot)=>void) {
   const topic=scope();
   const bus=channel(topic);
-  if(bus) bus.onmessage=e=>receive(e.data);
+  if(bus) bus.onmessage=({data})=>{
+    if(data?.publisher && data.publisher!==publisher) receive(data.receipt);
+  };
   const local=(e:Event)=>receive((e as CustomEvent<TestedSnapshot>).detail);
   window.addEventListener(topic,local);
   return ()=>{
@@ -59,7 +64,7 @@ export function publishTested(data:TestedSnapshot) {
   const topic=scope();
   window.dispatchEvent(new CustomEvent(topic,{detail:data}));
   const bus=channel(topic);
-  try { bus?.postMessage(data); }
+  try { bus?.postMessage({publisher:publisher??=crypto.randomUUID(),receipt:data}); }
   catch { /* A delivery failure cannot undo an acknowledged change. */ }
   finally { bus?.close(); }
 }

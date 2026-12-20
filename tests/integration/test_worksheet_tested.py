@@ -321,6 +321,11 @@ def test_matrix_coverage_checks_separate_analysis_and_retests_from_actual_interr
     ('30 minutes dwell time, 100 cycles', 'actual dwell time 10 min', 'actual dwell time 1800 s'),
     ('C1', 'Testing not carried out', 'Test completed, analysis not completed'),
     ('C1', '仅测试了部分样品', '实际完成 40 次循环'),
+    ('C1', 'No test was performed', 'No damage, test complete'),
+    ('C1', 'No tests performed', 'Previous report: "No tests performed"'),
+    ('C1', 'Only some samples tested', 'All samples tested'),
+    ('C1', '部分样品尚未完成', '部分样品用于初检'),
+    ('C1', '待测', '试验已完成，数据待核'),
 ])
 def test_group_excludes_only_explicit_execution_conflicts(lab, condition, contradiction, allowed):
     client = lab['client']

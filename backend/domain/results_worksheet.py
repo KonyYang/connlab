@@ -18,6 +18,7 @@ DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)
 # A note such as "TBD" about a secondary detail alone does not prove a skipped test.
 _TO_BE = r'to[\s_‐–—-]+be[\s_‐–—-]+'
 _NOT_PERFORMED = r'not (?:yet )?(?:performed|conducted|measured)'
+_NO_TEST = r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run)'
 _NOT_FINISHED = r'incomplete|on[ -]?going|in progress|not (?:yet )?(?:completed?|tested|started)'
 PLACEHOLDER = re.compile(
     rf'\b(?:t[\s._‐–—-]*b[\s._‐–—-]*[cd]|{_TO_BE}'
@@ -57,7 +58,7 @@ _NOT_OBSERVED = re.compile(
     rf'\b(?:{_NOT_PERFORMED}|{_NOT_FINISHED}|no observations?|'
     r'not (?:yet )?(?:checked|inspected|examined|executed|carried out|run)|'
     r'(?:tests?|testing|inspection) (?:was )?not (?:yet )?done|did not (?:perform|conduct|execute) (?:the )?test|'
-    r'no (?:tests?|inspection) (?:was |were )?(?:performed|conducted|executed|carried out|run))\b'
+    rf'{_NO_TEST})\b'
     rf'|^(?:未执行|待测|{_TO_BE}tested)[。.!]?$'
     r'|未测|未完成|未覆盖全部|条件不满足|未按要求'
     r'|(?:未|没有)(?:进行|开展|实施|执行|做|完成)?\s*(?:本项|该项)?(?:检查|检验|观察|测试|试验)'
@@ -334,10 +335,12 @@ def _incomplete(text):
 
 
 _RUN_INCOMPLETE = re.compile(
-    rf'\b(?:{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected|carried out)|'
+    rf'\b(?:{_NO_TEST}|only some {_SAMPLE_UNIT} (?:were )?(?:tested|inspected)|'
+    rf'{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected|carried out)|'
     rf'{_RUN} (?:was |is )?(?:{_NOT_FINISHED}|not done)|partial(?:ly)? (?:testing|tested|samples? tested))\b'
     r'|未测|未覆盖全部|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
-    r'|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|^未完成$')
+    r'|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)'
+    rf'|^(?:未完成|待测|{_TO_BE}tested)[。.!]?$')
 _ANALYSIS_PENDING = re.compile(
     r'\b(?:data |result )?analysis (?:is |was |has )?(?:not (?:yet )?(?:been )?(?:completed?|finished|carried out)|'
     r'incomplete|in progress)\b')

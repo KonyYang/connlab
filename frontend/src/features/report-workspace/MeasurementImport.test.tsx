@@ -1,6 +1,7 @@
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import * as api from '../../api/client';
+import * as progress from '../../api/tested';
 import {getWorksheet, getWorksheetDrafts, getWorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
 
@@ -24,6 +25,9 @@ beforeEach(()=>{
   vi.mocked(getWorksheet).mockResolvedValue({...ids,revision:1,groups:[{id:'A',label:'Aa',rows:steps}]});
   vi.mocked(getWorksheetWord).mockResolvedValue({...ids,status:'none',basis:'none',notice:'',file_name:'',groups:[]});
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...ids,rows:[],editable:true,reason:''});
+  // Only measurement calls may consume the ordered import responses below.
+  vi.spyOn(progress,'getTested').mockResolvedValue({...ids,revision:0,
+    rows:steps.map(s=>({group_id:'A',row_id:s.row_id,step_token:s.token,state:'unknown'}))});
   vi.spyOn(api,'requestJson').mockResolvedValue(review);
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
