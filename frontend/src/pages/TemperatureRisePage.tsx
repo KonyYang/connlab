@@ -60,7 +60,7 @@ function TemperatureRiseWorkspace(): ReactElement {
     {backButton}
     <div className="temperature-header-inputs">
       <div className="temperature-import-actions">
-        <button type="button" className="temperature-load-initial-data" disabled={workspace.exiting} onClick={() => fileInput.current?.click()}><UiIcon name="tray-import" />Load Initial Data</button>
+        <button type="button" className="temperature-load-initial-data" disabled={workspace.exiting} onClick={() => fileInput.current?.click()}><UiIcon name="tray-import" />Load Data</button>
         {s.file && s.table && <select className="temperature-sheet-select" aria-label="Sheet Name" title={s.file.name}
           value={s.table.sheet_name} disabled={busy} onChange={event => tool.load(s.file, event.target.value)}>
           {s.table.sheet_names.map(name => <option key={name}>{name}</option>)}

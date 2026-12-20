@@ -52,7 +52,7 @@ const derating: api.DeratingAnalysis = {
 
 async function renderPage(...args: Parameters<typeof render>) {
   const view = render(...args);
-  await screen.findByRole('button', { name: 'Load Initial Data', exact: true });
+  await screen.findByRole('button', { name: 'Load Data', exact: true });
   return view;
 }
 
@@ -162,7 +162,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(workspaceStorage.writeTemperatureWorkspace).not.toHaveBeenCalled();
     expect(workspaceStorage.clearTemperatureWorkspace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await screen.findByRole('button', { name: 'Load Initial Data', exact: true });
+    await screen.findByRole('button', { name: 'Load Data', exact: true });
   });
 
   it('shows a save failure and retries the latest parameters rather than an older snapshot', async () => {
@@ -274,7 +274,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByText('Data Confirmed')).toBeNull();
   });
 
-  it('switches worksheets from an unlabelled header selector immediately after Load Initial Data', async () => {
+  it('switches worksheets from an unlabelled header selector immediately after Load Data', async () => {
     const user = userEvent.setup();
     const first = structuredClone(imported);
     first.table.sheet_names = ['Data', 'Other'];
@@ -286,7 +286,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(header.queryByRole('combobox', { name: 'Sheet Name' })).toBeNull();
     await upload();
     const sheet = header.getByRole('combobox', { name: 'Sheet Name' });
-    const load = header.getByRole('button', { name: 'Load Initial Data' });
+    const load = header.getByRole('button', { name: 'Load Data' });
     expect(load.nextElementSibling).toBe(sheet);
     expect(screen.queryByText('Sheet Name', { exact: true })).toBeNull();
     expect(sheet.title).toBe('scanner.xlsx');
@@ -326,7 +326,7 @@ describe('temperature preparation and calculation workflow', () => {
     await upload();
     const header = within(screen.getByRole('banner'));
     const parameters = header.getByRole('group', { name: 'Data parameters' });
-    const load = header.getByRole('button', { name: 'Load Initial Data' });
+    const load = header.getByRole('button', { name: 'Load Data' });
     expect(load.compareDocumentPosition(parameters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const name of ['Ambient Column', 'Current Column', 'Samples', 'Current Decimals']) {
       expect(within(parameters).getByLabelText(name)).toBeTruthy();
@@ -904,7 +904,7 @@ describe('temperature preparation and calculation workflow', () => {
     const user = userEvent.setup();
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     expect(screen.queryByText('Excel File')).toBeNull();
-    const button = screen.getByRole('button', { name: 'Load Initial Data' });
+    const button = screen.getByRole('button', { name: 'Load Data' });
     const input = screen.getByLabelText('Load Initial Data');
     const picker = vi.spyOn(input as HTMLInputElement, 'click');
     button.focus();
@@ -980,8 +980,8 @@ describe('temperature preparation and calculation workflow', () => {
     expect(within(banner).getByRole('heading', { name: 'Temperature Rise' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Temperature Rise & Derating' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Initial Data' })).toBeNull();
-    expect(within(banner).getByRole('button', { name: 'Load Initial Data' })).toBeTruthy();
-    expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Load Initial Data' })).toBeNull();
+    expect(within(banner).getByRole('button', { name: 'Load Data' })).toBeTruthy();
+    expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Load Data' })).toBeNull();
     const back = within(banner).getByRole('button', { name: 'Back To Tools' });
     expect(back.textContent).toBe('Back');
     expect(back.getAttribute('title')).toBe('Back to Tools');
@@ -999,7 +999,7 @@ describe('temperature preparation and calculation workflow', () => {
     data.table.file_name = 'scanner.csv';
     vi.mocked(api.importTemperatureWorkbook).mockResolvedValueOnce(data);
     await renderPage(<AppShell activeRoute="tools" topBarTitle="Temperature Rise"><TemperatureRisePage onBack={() => undefined} /></AppShell>);
-    const button = within(screen.getByRole('banner')).getByRole('button', { name: 'Load Initial Data' });
+    const button = within(screen.getByRole('banner')).getByRole('button', { name: 'Load Data' });
     const input = screen.getByLabelText('Load Initial Data');
     const picker = vi.spyOn(input as HTMLInputElement, 'click');
     await user.click(button);
