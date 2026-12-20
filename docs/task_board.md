@@ -1896,11 +1896,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "9c2535a5e01b04fdb617b207bc3d2a4a4fcc827a",
+      "integrated_head": "4d89aad19b1417e0a50dd85a2e621941fa2ab6f7",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1925,7 +1925,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T06:35:33.720191Z",
+        "updated_at": "2026-12-20T06:40:19.920073Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1935,7 +1935,52 @@
           "summary": "Acceptance feedback: put Confirm Data after TC/Sample",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "b6e061ff77bb75867cd338f136b3e9a9aa667d9d",
+          "summary": "Placed Confirm Data directly after the thermocouples-per-sample count.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/DataPreview.tsx",
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/pages/TemperatureRisePage.test.tsx",
+            "frontend/src/pages/TemperatureRisePage.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "113 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge layout at 920x821 and 693x821 with isolated 302-row fixture, same-row position, click and state reset"
+            },
+            {
+              "status": "passed",
+              "name": "Git diff whitespace check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed the diff, including the fallback thermocouple input, unchanged button conditions and responsive sample settings."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b6e061ff77bb75867cd338f136b3e9a9aa667d9d",
+            "primary_before": "fa1e1ac58576bd45cf3eb0776708bfe8167b1a5b",
+            "integrated_head": "4d89aad19b1417e0a50dd85a2e621941fa2ab6f7",
+            "recovered": false
+          }
+        }
       }
     }
   }
