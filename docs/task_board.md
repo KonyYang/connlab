@@ -1794,11 +1794,11 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
-      "integrated_head": "3b47f0d28ed52fa7a7fe11080d92972ebf51bc5f",
+      "integrated_head": "849a1550b7e59e32c44f9cfc39d03e16fd225671",
       "task": {
         "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
         "summary": "Temperature Rise action icons",
@@ -1824,7 +1824,7 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T12:19:50.844953Z",
+        "updated_at": "2026-12-20T12:28:33.041723Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1834,7 +1834,50 @@
           "summary": "Acceptance feedback: match rendered typography of both temperature charts to the page at narrow and wide widths",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+          "subject": "4bd0a7824a859b41ee2e2f21790ba232099e783f",
+          "summary": "Match rendered T-rise and Derating labels to the page typography.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/TemperatureCharts.tsx",
+            "frontend/src/features/temperature/temperature.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "67 targeted Vitest cases"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 971x821 and 807x821 with 302 isolated test rows and both charts generated"
+            },
+            {
+              "status": "passed",
+              "name": "git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed typography, fit notes and chart label margins."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4bd0a7824a859b41ee2e2f21790ba232099e783f",
+            "primary_before": "4850abb27e975096e376bb8477a3e72cb914d844",
+            "integrated_head": "849a1550b7e59e32c44f9cfc39d03e16fd225671",
+            "recovered": false
+          }
+        }
       }
     }
   }
