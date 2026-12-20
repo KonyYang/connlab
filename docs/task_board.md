@@ -1794,7 +1794,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1823,60 +1823,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T06:59:21.681070Z",
+        "updated_at": "2026-12-20T11:00:26.963247Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: remove the visible Data Preview heading",
+          "summary": "Acceptance feedback: remove the visible title from the left T-rise chart card",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "781ffac259899ef5bab7d89fb9b9e9fa9456fee4",
-          "summary": "Removed the visible Data Preview heading and retained the accessible region name.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/DataPreview.test.tsx",
-            "frontend/src/features/temperature/DataPreview.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge layout at 920x821 and 693x821 with an isolated 302-row fixture, no heading gap and working data confirmation"
-            },
-            {
-              "status": "passed",
-              "name": "Git diff whitespace check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed heading removal, preserved accessible region labels, and retargeted existing click-outside verification."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "781ffac259899ef5bab7d89fb9b9e9fa9456fee4",
-            "primary_before": "3a18a9c63c7ad6dc751ef12e863a735413fe167f",
-            "integrated_head": "212e527c49a136f438b75ac28e9b4a54fda787a2",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
