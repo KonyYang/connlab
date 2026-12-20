@@ -147,12 +147,12 @@ export function useTemperatureTool() {
       step: parameter(state.step, 'step'), ambient_point: parameter(state.ambientPoint, 'ambient point') };
   }
   const calculateCurrent = (maximum: CoefficientFields | null) => run('Calculating Current...', () => {
-    if (!maximum) throw new Error('Select Create Chart first.');
+    if (!maximum) throw new Error('Select T-rise first.');
     return api.calculateTemperatureCurrent(numeric(maximum), parameter(state.targetRise, 'target rise'));
   }, result => ({ current: result.current }));
   const current = () => calculateCurrent(state.maximum);
   const generateDerating = (average: CoefficientFields | null) => run('Generating Derating...', () => {
-    if (!average) throw new Error('Select Create Chart first.');
+    if (!average) throw new Error('Select T-rise first.');
     return api.generateTemperatureDerating(numeric(average), deratingSettings());
   }, result => ({ derating: result }));
   const derating = () => generateDerating(state.average);

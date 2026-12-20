@@ -223,7 +223,7 @@ describe('temperature preparation and calculation workflow', () => {
     view.unmount();
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await screen.findByText('The previous operation was interrupted. Retry it to continue.');
-    expect(screen.getByRole('button', { name: 'Create Chart' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'T-rise' }).hasAttribute('disabled')).toBe(false);
     await act(async () => finish(analysis));
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
     expect(api.calculateTemperatureCurrent).not.toHaveBeenCalled();
@@ -549,7 +549,7 @@ describe('temperature preparation and calculation workflow', () => {
     }));
     fireEvent.change(screen.getByLabelText('Target Rise (°C)'), { target: { value: '40' } });
     expect(screen.queryByLabelText('Calculated Current')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Create Chart' }));
+    await user.click(screen.getByRole('button', { name: 'T-rise' }));
     await screen.findByLabelText('Calculated Current');
     expect(api.calculateTemperatureCurrent).toHaveBeenLastCalledWith(coefficients, 40);
   });
@@ -680,7 +680,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
     await act(async () => finishReview({ ready: true, issues: [], measurements: [] }));
     expect(screen.getByText('Generating T-riseChart...')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
     expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
     await act(async () => finishRise({ ...analysis, average_fit: { ...analysis.average_fit,
       coefficients: { a: .00987649, b: .12345649, c: 0 } } }));
@@ -729,7 +729,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByLabelText('Zero Intercept'));
     expect(screen.queryByText(warning)).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Create Chart' }));
+    await user.click(screen.getByRole('button', { name: 'T-rise' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
     await user.click(screen.getByText('Stage Results'));
     expect(screen.getByRole('cell', { name: 'Origin', exact: true })).toBeTruthy();
@@ -748,7 +748,7 @@ describe('temperature preparation and calculation workflow', () => {
     if (stage !== 'derating') expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
     if (stage === 'prepare') expect(api.analyzeTemperatureData).not.toHaveBeenCalled();
     if (stage === 'derating') expect(screen.getByRole('img', { name: 'Temperature Rise vs Current' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: stage === 'prepare' ? 'Confirm Data' : stage === 'rise' ? 'Create Chart' : 'Derating' }));
+    await user.click(screen.getByRole('button', { name: stage === 'prepare' ? 'Confirm Data' : stage === 'rise' ? 'T-rise' : 'Derating' }));
     expect(await screen.findByRole('img', { name: stage === 'derating' ? 'Current vs Ambient Temperature' : 'Temperature Rise vs Current' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -842,7 +842,7 @@ describe('temperature preparation and calculation workflow', () => {
     vi.mocked(api.analyzeTemperatureData).mockResolvedValueOnce({ ...analysis, zero_intercept: false,
       maximum_fit: { ...analysis.maximum_fit, coefficients: regenerated },
       average_fit: { ...analysis.average_fit, coefficients: average } });
-    await user.click(screen.getByRole('button', { name: 'Create Chart' }));
+    await user.click(screen.getByRole('button', { name: 'T-rise' }));
     expect(screen.getByText(/Max ΔT = 0\.015678.*2\.000000/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
     expect(api.calculateTemperatureCurrent).toHaveBeenLastCalledWith(regenerated, 30);
@@ -1021,7 +1021,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByTitle('scanner.csv')).toBeTruthy();
     expect(screen.getByLabelText('Ambient Col.')).toBeTruthy();
     expect(screen.getByLabelText('Current Col.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Create Chart' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'T-rise' }).hasAttribute('disabled')).toBe(true);
     expect(api.prepareTemperatureData).not.toHaveBeenCalled();
   });
 
@@ -1052,7 +1052,7 @@ describe('temperature preparation and calculation workflow', () => {
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Sheet Name')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm Data' })).toBeNull();
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByLabelText('Header Row') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('region', { name: 'Source Rows' }).textContent).toContain('TC1');
     expect((screen.getByRole('button', { name: 'Apply Data Rows' }) as HTMLButtonElement).disabled).toBe(true);
@@ -1066,9 +1066,9 @@ describe('temperature preparation and calculation workflow', () => {
     });
     expect(screen.queryByLabelText('Header Row')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('uses decimal current and ambient values directly without an extra conversion setting', async () => {
@@ -1100,7 +1100,7 @@ describe('temperature preparation and calculation workflow', () => {
     const user = userEvent.setup();
     await renderPage(<TemperatureRisePage onBack={() => undefined} />);
     await upload();
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(columnHeader('D'));
     excludeSelected();
     fireEvent.contextMenu(columnHeader('G'));
@@ -1151,7 +1151,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByText('View Channels')).toBeNull();
     expect(screen.queryByLabelText('Header Row')).toBeNull();
     expect(api.prepareTemperatureData).not.toHaveBeenCalled();
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows all review details in a compact footer hover without weakening validation or row highlighting', async () => {
@@ -1282,7 +1282,7 @@ describe('temperature preparation and calculation workflow', () => {
     await upload();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByText('Scan 800: replace missing readings.');
-    await user.click(screen.getByRole('button', { name: 'Create Chart' }));
+    await user.click(screen.getByRole('button', { name: 'T-rise' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
     await user.click(screen.getByText('Stage Results', { exact: true }));
     const stageTable = screen.getByRole('columnheader', { name: 'Scan', exact: true }).closest('table')!;
@@ -1338,7 +1338,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.prepareTemperatureData).toHaveBeenLastCalledWith(expect.objectContaining({ acknowledge_warnings: true }));
     expect(api.analyzeTemperatureData).not.toHaveBeenCalled();
     expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
-    expect((screen.getByRole('button', { name: 'Create Chart' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'T-rise' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('clears affected calculations when parameters change and exports generated fits with the chosen settings', async () => {
