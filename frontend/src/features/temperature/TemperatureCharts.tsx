@@ -106,7 +106,6 @@ export function DeratingChart({ result, currentDecimals = 0 }: { result: Deratin
       { name: '80% Derating', color: MAX_COLOR, line: true, points: result.points.map(point => ({ x: point.ambient, y: point.derated })) }]}
     guide={{ x: result.annotation.ambient, labels: [{ y: result.annotation.basic, text: `${formatCurrent(result.annotation.basic, currentDecimals)} A`, color: '#be3030' },
       { y: result.annotation.derated, text: `${formatCurrent(result.annotation.derated, currentDecimals)} A`, color: MAX_COLOR }] }} />
-    <div className="temperature-equations"><p style={{ color: '#be3030' }}>Basic (100%)</p><p style={{ color: MAX_COLOR }}>80% Derating</p></div>
     <p className="temperature-result">At {result.annotation.ambient}°C: Basic {formatCurrent(result.annotation.basic, currentDecimals)} A / Derated {formatCurrent(result.annotation.derated, currentDecimals)} A</p>
   </>;
 }
