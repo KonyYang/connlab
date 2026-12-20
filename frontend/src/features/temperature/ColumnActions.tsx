@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { UiIcon } from '../../components/common/UiIcon';
 import { useContextMenuFocus } from './useContextMenuFocus';
 
 export type ColumnMenuAnchor = { column: number; left: number; top: number; trigger: HTMLElement };
@@ -43,8 +44,8 @@ export function ColumnActions({ anchor, root, columns, selectedCount, disabled, 
   return createPortal(<div ref={root} role="dialog" aria-label={`Column ${anchor.column} Actions`}
     className="temperature-context-menu" onKeyDown={submenuKey}
     style={{ left: menuLeft, top: anchor.top, ...(expanded ? { width: menuWidth } : {}) }}>
-    <button type="button" disabled={disabled || !canExclude} onClick={onExclude}>Exclude Column{selectedCount > 1 ? 's' : ''}</button>
-    {canRestore && <button type="button" disabled={disabled} onClick={onRestore}>Restore Column{selectedCount > 1 ? 's' : ''}</button>}
+    <button type="button" disabled={disabled || !canExclude} onClick={onExclude}><UiIcon name="eye-off" />Exclude Column{selectedCount > 1 ? 's' : ''}</button>
+    {canRestore && <button type="button" disabled={disabled} onClick={onRestore}><UiIcon name="eye" />Restore Column{selectedCount > 1 ? 's' : ''}</button>}
     <button ref={moveTrigger} type="button" className="temperature-column-destination" disabled={disabled}
       aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? destinationsId : undefined}
       onClick={() => setExpanded(old => !old)} onKeyDown={event => {
@@ -52,7 +53,7 @@ export function ColumnActions({ anchor, root, columns, selectedCount, disabled, 
           event.preventDefault(); setExpanded(true);
           destinations.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
         }
-      }}>Move Before<span aria-hidden="true" /></button>
+      }}><UiIcon name="arrow-left" />Move Before<span aria-hidden="true" /></button>
     {expanded && <div ref={destinations} id={destinationsId} role="menu" aria-label="Move Before Destinations"
       className="temperature-column-submenu" style={{ left: menuLeft + menuWidth + 4, top: destinationTop, width: menuWidth }}>
       {columns.map(column => <button type="button" role="menuitem" key={column.id} disabled={disabled}
