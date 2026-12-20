@@ -1786,7 +1786,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1814,54 +1814,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T01:59:15.831931Z",
+        "updated_at": "2026-12-20T02:01:25.333814Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance comment: Current Col. beside Ambient Col. before LTR",
+          "summary": "Acceptance comment: move Samples with TC per sample before LTR in Data Preview",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "summary": "Moved Current Col. beside Ambient Col. and before LTR in Data Preview.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/TestInfo.tsx",
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 focused temperature frontend tests and production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 1177x821 and 724x821 with an isolated 403-row workbook, verified controls in order, switching sources, and confirmation"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-review of scoped layout, handler preservation and test updates."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "e9305796be54753ce481507b58c4a8502ffda10a",
-            "primary_before": "c2ced2a0bbaba7b4db1fd536ae0d799e17acda88",
-            "integrated_head": "91d36cd352d4d208878bfcedf21e4c793a44c5b6",
-            "recovered": false
-          },
-          "subject": "e9305796be54753ce481507b58c4a8502ffda10a"
-        }
+        "report": null
       }
     }
   }
