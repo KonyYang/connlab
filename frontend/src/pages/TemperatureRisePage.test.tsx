@@ -260,6 +260,9 @@ describe('temperature preparation and calculation workflow', () => {
     const confirm = preview.getByRole('button', { name: 'Confirm Data' });
     const thermocouples = preview.getByRole('spinbutton', { name: 'Thermocouples/Sample' });
     expect(thermocouples.closest('label')?.nextElementSibling).toBe(confirm);
+    const stageResults = preview.getByRole<HTMLButtonElement>('button', { name: 'Stage Results' });
+    expect(confirm.nextElementSibling).toBe(stageResults);
+    expect(stageResults.disabled).toBe(true);
     const download = screen.getByRole('button', { name: 'Download Excel' });
     const actions = within(screen.getByRole('banner')).getByRole('group', { name: 'Data actions' });
     expect(within(actions).getAllByRole('button')).toEqual([download, screen.getByRole('button', { name: 'Export for Report' })]);
@@ -269,10 +272,13 @@ describe('temperature preparation and calculation workflow', () => {
     fireEvent.click(confirm);
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    expect(stageResults.disabled).toBe(false);
     expect((download as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText('Data Confirmed').closest('footer')).not.toBeNull();
     fireEvent.change(screen.getByLabelText('Current Decimals'), { target: { value: '1' } });
     expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    expect(preview.getByRole('button', { name: 'Stage Results' })).toBe(stageResults);
+    expect(stageResults.disabled).toBe(true);
     expect((download as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText('Data Confirmed')).toBeNull();
   });
