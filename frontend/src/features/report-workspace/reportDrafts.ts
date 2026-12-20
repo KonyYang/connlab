@@ -13,6 +13,8 @@ export type Draft = PendingChapter & {
   heldGroups?:number[];
 };
 export type Drafts=Record<string,Draft>;
+type Snapshot={identity:string; entries:Drafts};
+type StoredDraft=Snapshot & {earlier?:Snapshot[]};
 const keyFor=(draft:Draft)=>draft.photoGroup?'photo:'+draft.photoGroup.id:'chapter:'+draft.chapter;
 export function emptyDraft(state:ReportAuthoringState,chapter:ReportChapter):Draft {
   return {revision:state.revision,output:state.outputs.at(-1)!.output_id,chapter:chapter.id,
@@ -37,14 +39,15 @@ export class ReportDrafts {
   problem='';
   private raw:string|null=null;
   private readonly key:string;
-  private earlier?:string;
+  private earlier:Snapshot[]=[];
   private legacy?:string;
   constructor(readonly state:ReportAuthoringState,private notify:()=>void) {
     this.key='report-drafts:'+encodeURIComponent(state.project_id);
     try {
       this.raw=storage.getItem(this.key);
-      const stored=this.raw && JSON.parse(this.raw);
+      const stored:StoredDraft|null=this.raw && JSON.parse(this.raw);
       if (stored) {
+        this.earlier=stored.earlier ?? [];
         if (stored.identity===draftIdentity(state)) {
           this.entries=stored.entries;
           const here=tab.getItem(this.key);
@@ -56,7 +59,9 @@ export class ReportDrafts {
             this.problem=conflict;
           }
         }
-        else this.earlier=this.raw!;
+        else if (Object.keys(stored.entries).length) {
+          this.earlier.push({identity:stored.identity,entries:stored.entries});
+        }
       }
       const old=readPending(state.project_id,state.outputs.at(-1)?.output_id,state.revision);
       if (old && !this.raw && old.revision===state.revision && old.output===state.outputs.at(-1)?.output_id &&
@@ -67,7 +72,7 @@ export class ReportDrafts {
     } catch {this.problem=failed;}
   }
   get dirty(){return !!Object.keys(this.entries).length;}
-  get stale(){return this.earlier;}
+  get stale(){return this.earlier.length?JSON.stringify(this.earlier):undefined;}
   get localFiles(){
     return Object.values(this.entries).some(d=>d.photos.some(p=>p.photo instanceof File) ||
       d.photoPlan?.groups.some(g=>g.photos.some(p=>p.file)));
@@ -101,14 +106,16 @@ export class ReportDrafts {
   // failure leaves live input intact and the leave guard on.
   persist=()=>{
     try {
-      const next=this.dirty?JSON.stringify({identity:draftIdentity(this.state),
+      // Keep older Word versions in the same atomic write, outside the entries
+      // that preview or save may submit. A clean current version can still have history.
+      const next=this.dirty || this.earlier.length?JSON.stringify({identity:draftIdentity(this.state),
+        earlier:this.earlier.length?this.earlier:undefined,
         entries:Object.fromEntries(Object.entries(this.entries).map(([k,v])=>[k,serializable(v)]))}):null;
       try {
         if (next) tab.setItem(this.key,next);
         else tab.removeItem(this.key);
       } catch { /* The shared copy is independently verified below. */ }
       if (!this.check()) return;
-      if (this.earlier) throw new Error('Review the earlier draft first.');
       if (next===null) storage.removeItem(this.key);
       else storage.setItem(this.key,next);
       if (storage.getItem(this.key)!==next) throw new Error('Unable to verify stored draft');
@@ -118,20 +125,28 @@ export class ReportDrafts {
     } catch {this.problem=failed;}
     this.notify();
   };
-  discardEarlier=()=>{this.earlier=undefined;this.persist();};
+  discardEarlier=()=>{
+    if (!this.check()) return;
+    const previous=this.earlier;
+    this.earlier=[];
+    this.persist();
+    if (this.problem) this.earlier=previous;
+  };
   discard=()=>{
     for (const entry of Object.values(this.entries)) {
       if (entry.purposeKey) tab.removeItem(entry.purposeKey);
     }
     this.entries={};
-    if (!this.earlier) this.persist();
+    this.persist();
   };
   next?:ReportDrafts;
   advance(state:ReportAuthoringState,remaining:Drafts) {
     if (!this.check()) return false;
-    const next=this.next=new ReportDrafts(state,this.notify);
+    const next=new ReportDrafts(state,this.notify);
+    if (next.raw!==this.raw || next.problem) return false;
+    this.next=next;
     next.entries=remaining;
-    next.earlier=undefined;
+    next.earlier=this.earlier;
     next.legacy=this.legacy;
     next.persist();
     return !next.problem;

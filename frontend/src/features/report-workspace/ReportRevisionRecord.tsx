@@ -120,8 +120,9 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
   const canSave = (editingInitial ? !!initial : validLevel) && !!description.trim() && !!releaseDate;
   useLayoutEffect(()=>{
     if (!drafts || !editingInitial || !initial) return;
-    drafts.update({...emptyDraft(state,chapter),initial:{description,date:releaseDate}},
-      description===initial.description && releaseDate===initial.release_date);
+    // The explicit Edit action accepts the displayed suggestion for the next
+    // save. It may differ from the original draft row even without keystrokes.
+    drafts.update({...emptyDraft(state,chapter),initial:{description,date:releaseDate}});
   },[drafts,editingInitial,description,releaseDate]);
 
   async function nextRevision(source: {expected_revision: number; output_id: string}) {

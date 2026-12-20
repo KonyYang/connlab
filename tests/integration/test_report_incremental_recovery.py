@@ -43,12 +43,13 @@ def test_installed_and_db_interrupted_recovers_exact_receipt_once(lab, render, m
         patch.setattr(Session, 'commit', interrupt)
         response = client.post(SAVE, json=body)
         assert response.status_code == 409 and 'interrupted' in response.text, response.text
+    assert response.json()['detail']['code'] == 'report_receipt_pending'
     assert package(path.read_bytes()) == package(render.docs[-1])
     assert len(Document(path).inline_shapes) == 1 and _stored(lab) == before
     published = path.stat().st_mtime_ns, path.read_bytes()
     if not creating:
         sync(client)
-    outcome = ok(client.post(SAVE, json=body))
+    outcome = ok(client.post(SAVE, json=dict(body, receipt_only=True)))
     assert outcome['replayed'] and outcome['plan']['plan_id'] == preview['plan_id']
     assert ok(client.post(SAVE, json=body))['replayed']
     assert published == (path.stat().st_mtime_ns, path.read_bytes())
@@ -107,6 +108,32 @@ def test_unconfirmed_never_overwrites_original_and_only_changed_chapter_is_publi
     assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['No damage', 'Pass']
     assert client.get(state['outputs'][-1]['download_url']).content == original
     assert client.post(SAVE, json=dict(body, chapters=[])).status_code == 409
+
+
+def test_receipt_only_refuses_a_new_publication(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    begin(client)
+    body = submit(snapshot(lab))
+    before = _stored(lab)
+    assert client.post(SAVE, json=dict(body, receipt_only=True)).status_code == 409
+    assert _stored(lab) == before and not list(folder.iterdir())
+
+
+def test_joint_save_does_not_authorize_a_conclusion_review(lab, render):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = begin(client)
+    purpose = _text(client, state, 1, 'Independent purpose.')
+    conclusion = _text(client, state, 2, 'This is an internal conclusion.')
+    conclusion['request']['review'] = {'scope': [dict(group_id='G1', row_id='R', step_token='1')]}
+    body = snapshot(lab, purpose, conclusion)
+    preview = ok(client.post(PREVIEW, json=body))
+    assert any(e['index'] == 1 and 'separate' in e['reason'] for e in preview['excluded'])
+    receipt = ok(client.post(SAVE, json=submit(body, plan_id=preview['plan_id'])))
+    xml = Document(folder / receipt['state']['live']['file_name'])._element.xml
+    assert 'Independent purpose.' in xml and 'This is an internal conclusion.' not in xml
+    assert 'conclusion_review' not in _stored(lab).outputs[-1]['evidence']
 
 
 def test_failed_file_save_never_commits_and_retry_checks_latest_version(lab, monkeypatch):

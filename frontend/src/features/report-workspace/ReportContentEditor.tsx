@@ -102,7 +102,7 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 type Props = {
   onCreationConflict?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>Promise<boolean>;
   discardInputs?:RefObject<(()=>void)|undefined>;
-  beginSave?:()=>null|(()=>void);
+  beginSave?:(receiptOnly?:boolean)=>null|(()=>void);
   resultEpoch?:number;
   reloadReport?:()=>void;
   protectedOperation?: () => (() => void) | null;
@@ -139,7 +139,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const reportFileName = state.live?.file_name || output.file_name;
   const preparing = state.live?.status==='preparing';
   const replacing = preparing && !!state.live?.replacement_pending;
-  const replacement=replacing || !!state.live?.creation_replace_sha256;
+  const replacement=replacing || !!state.live?.creation_replace_sha256 || (preparing && !!state.live?.selected_legacy);
   const creating = preparing && !replacing;
   const drafts=useReportDrafts(state);
   const shared=replacement?undefined:drafts;
@@ -621,7 +621,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
               <span title={reportFileName}>{reportFileName}</span>
             </div>
             <ActionBar label="Internal Word actions">
-            {!customer && (replacing || state.live?.creation_replace_sha256 ? retainedPreview :
+            {!customer && (replacement ? retainedPreview :
               <ReportPreview state={state} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
               disabled={interruptedSave || composing || revisionEditing ||
                 (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || !!toolEdited || worksheetDisabled))}/>)}

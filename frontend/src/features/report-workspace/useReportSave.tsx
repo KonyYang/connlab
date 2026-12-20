@@ -12,7 +12,7 @@ import {itemLocation,relocateDrafts,retainedDrafts} from './reportReceipt';
 
 type SaveOptions={
   state:ReportAuthoringState; scope:ScopeReader; chapters:ReportChapter[]; drafts:ReportDrafts;
-  begin:()=>null|(()=>void); onChanged:(next:ReportAuthoringState,header:boolean)=>void;
+  begin:(receiptOnly?:boolean)=>null|(()=>void); onChanged:(next:ReportAuthoringState,header:boolean)=>void;
   onCreationConflict?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>Promise<boolean>;
   refreshHeader?:()=>Promise<boolean>;
   navigate:(chapter:string,target?:StepLink)=>void;
@@ -37,11 +37,11 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
   useLayoutEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   const project=state.project_id;
 
-  async function save(trigger:HTMLButtonElement) {
+  async function save(trigger:HTMLButtonElement,receiptOnly=false) {
     if (running.current || !channels || channels.worksheet?.().busy) return;
-    if (state.live?.creation_review && state.live.status==='preparing' &&
+    if (!receiptOnly && state.live?.creation_review && state.live.status==='preparing' &&
         !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return;
-    const finish=begin();
+    const finish=begin(receiptOnly);
     if (!finish) return;
     const resume=channels.worksheet?.().pause?.();
     const captured=drafts.entries;
@@ -58,13 +58,15 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       request.plan_id=plan.current;
       const last=retry.current;
       const body={...request,request_id:last?.request_id || crypto.randomUUID()};
-      if (last && JSON.stringify(body)!==JSON.stringify(last)) body.request_id=crypto.randomUUID();
+      if (receiptOnly && (!last || JSON.stringify(body)!==JSON.stringify(last)))
+        throw new Error('Inputs changed. Copy your new edits and reopen the report to verify the earlier save.');
+      if (last && !receiptOnly && JSON.stringify(body)!==JSON.stringify(last)) body.request_id=crypto.randomUUID();
       retry.current=body;
-      const reply=await saveReport(project,body);
+      const reply=await saveReport(project,receiptOnly?{...body,receipt_only:true}:body);
       if (!active.current) return;
       const next=reply?.state;
       const verified=reply?.plan;
-      if (reply?.request_id!==body.request_id || next?.project_id!==project || next.revision<state.revision ||
+      if ((receiptOnly && !reply?.replayed) || reply?.request_id!==body.request_id || next?.project_id!==project || next.revision<state.revision ||
           next.context.matrix_id!==state.context.matrix_id || !next.outputs.at(-1) || !next.live ||
           !verified?.plan_id || (body.plan_id && verified.plan_id!==body.plan_id) ||
           (verified.project_id!==undefined && verified.project_id!==project) ||
@@ -90,7 +92,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
             if (fresh.output_id!==output.output_id || fresh.revision!==next.revision) throw new Error();
             const moved=relocateDrafts(remaining,next,chapters,fresh.chapters,verified);
             if (!drafts.advance(next,moved)) throw new Error();
-          } else if (!drafts.stale && !drafts.advance(next,{})) throw new Error();
+          } else if (!drafts.advance(next,{})) throw new Error();
         } catch {
           warning='Check the earlier draft. Some edits could not be matched safely to the new Word version.';
         }
@@ -105,14 +107,16 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
         (item.index!==undefined && request.chapters[item.index]?.request.chapter_id===chapters.find(c=>c.number===0)?.id &&
           request.chapters[item.index]?.kind==='chapter')));
     } catch (cause) {
-      const rejected=cause instanceof ApiRequestError && cause.status===409;
+      const pending=cause instanceof ApiRequestError &&
+        (cause.detail as {code?:string}|null)?.code==='report_receipt_pending';
+      const rejected=!pending && !receiptOnly && cause instanceof ApiRequestError && cause.status===409;
       if (active.current && rejected && !plan.current && state.live?.status==='preparing' && !drafts.dirty &&
           await onCreationConflict?.(state,trigger).catch(()=>false)) return;
       const refreshed=active.current && rejected && await refreshHeader?.().catch(()=>false);
       const reason=refreshed?'The header sources changed. Your edits are still here. Review the refreshed values and save again.':
         cause instanceof Error?cause.message:'Could not verify this save. Check the report and retry.';
       if (active.current) setError(reason+(rejected && plan.current?' Check the current inputs and preview again before saving.':''));
-      if (cause instanceof ApiRequestError && cause.status<500) retry.current=undefined;
+      if (!pending && cause instanceof ApiRequestError && cause.status<500) retry.current=undefined;
     } finally {
       resume?.();
       finish();
@@ -121,7 +125,10 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
     }
   }
   const needsReview=!!(error || outcome?.warning || outcome?.plan.excluded.length);
-  const feedback=error ? <div className="report-save-feedback" role="alert">{error}</div> : outcome && <div className="report-save-feedback" role="status">
+  const feedback=error ? <div className="report-save-feedback" role="alert"><span>{error}</span>
+    {retry.current && <button type="button" className="report-editor-link" disabled={busy}
+      onClick={event=>void save(event.currentTarget,true)}>Check receipt</button>}
+  </div> : outcome && <div className="report-save-feedback" role="status">
     {summary(outcome.plan)}
     {outcome.warning && <span role="alert">{outcome.warning}</span>}
     {!!outcome.plan.excluded.length && <details>

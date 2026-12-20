@@ -3,7 +3,7 @@ from base64 import b64encode
 from contextlib import contextmanager
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -115,11 +115,12 @@ class EditorSnapshot(BaseModel, extra='forbid'):
                 chapters.append(dict(chapter.model_dump(), state='invalid'))
                 continue
             chapters.append(dict(item, state=chapter.state, missing_photos=chapter.missing_photos))
-        return dict(self.model_dump(exclude={'chapters', 'input_id', 'request_id', 'plan_id'}), chapters=chapters)
+        return dict(self.model_dump(exclude={'chapters', 'input_id', 'request_id', 'plan_id', 'receipt_only'}), chapters=chapters)
 
 
 class SaveRequest(EditorSnapshot):
     mode: Literal['save']
+    receipt_only: bool = Field(default=False, strict=True)
     request_id: str = Field(min_length=8, max_length=120)
     plan_id: str = Field(default='', pattern=r'^(?:[a-f0-9]{64})?$')
 
@@ -170,11 +171,14 @@ def save_report(project_id: str, request: SaveRequest, response: Response,
                 authoring=Depends(get_report_authoring_service), isolated=Depends(preview_service)):
     from backend.api.routes_report_authoring import get_working_report_preparation, _error, _state
     from backend.application.report_authoring.incremental_save import save
+    from backend.application.report_authoring.live import ReceiptPending
 
     response.headers['Cache-Control'] = 'no-store'
     try:
         plan, replayed = save(get_working_report_preparation(authoring), isolated.open_preparation, project_id,
-                              request.snapshot(), request.request_id, request.plan_id)
+                              request.snapshot(), request.request_id, request.plan_id, receipt_only=request.receipt_only)
         return dict(plan=plan, state=_state(authoring, project_id), request_id=request.request_id, replayed=replayed)
+    except ReceiptPending as exc:
+        raise HTTPException(409, {'code': 'report_receipt_pending', 'message': str(exc)}) from exc
     except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:
         raise _error(exc) from exc

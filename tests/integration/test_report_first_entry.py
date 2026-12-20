@@ -805,6 +805,7 @@ def test_explicit_legacy_selection_during_preparation_checks_original_again_at_c
                 candidate_id=row['candidate_id'], expected_revision=state['revision'])))
     chosen = ok(client.post(BASE+'/base', json=dict(source_id=source['source_id'],
                 expected_revision=source['revision'], confirm_replace=True)))
+    assert chosen['live']['selected_legacy'] is True
     assert chosen['live']['can_create'] and list(folder.iterdir()) == [original]
     changed = Document(original)
     changed.add_paragraph('Later Word edit')

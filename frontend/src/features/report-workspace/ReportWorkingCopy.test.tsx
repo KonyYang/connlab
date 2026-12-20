@@ -2064,6 +2064,10 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   expect(initial.queryByRole('textbox',{name:'Version'})).toBeNull();
   expect(initial.getByLabelText('Change description')).toHaveProperty('value','Original Release');
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
+  expect(await openReadOnly()).toMatchObject({chapters:[{kind:'revision',request:{
+    mode:'initial',description:'Original Release',revision_date:'2026-12-01'}}]});
+  closePreview();
+  vi.mocked(previewReport).mockClear();
   fireEvent.change(initial.getByLabelText('Release date'),{target:{value:'2026-12-03'}});
   fireEvent.click(screen.getByRole('button',{name:/Use report date/}));
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
@@ -2232,6 +2236,25 @@ it('keeps a parked Purpose from a different Word revision until explicit discard
   expect(saveWordChapter).not.toHaveBeenCalled();
   await waitFor(()=>expect(screen.queryByText('Reading report sources…')).toBeNull());
   sessionStorage.clear();
+});
+
+it('checks only the installed receipt with the original id even after the live status poll sees an external change',async()=>{
+  purposeOutline();
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+  fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Keep this purpose.'}});
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('Transaction interrupted.',409,{code:'report_receipt_pending'}));
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  const check=await screen.findByRole('button',{name:'Check receipt'});
+  const original=vi.mocked(saveReport).mock.calls[0][1];
+  vi.mocked(authoring.getLiveStatus).mockResolvedValueOnce({revision:4,status:'changed',message:'External change.'});
+  fireEvent.focus(window);
+  await waitFor(()=>expect((screen.getByRole('button',{name:'Save report'}) as HTMLButtonElement).disabled).toBe(true));
+  const respond=vi.mocked(saveReport).getMockImplementation()!;
+  vi.mocked(saveReport).mockImplementationOnce(async(...args)=>({...await respond(...args),replayed:true}));
+  fireEvent.click(check);
+  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[1]?.[1]).toEqual({...original,receipt_only:true}));
+  await waitFor(()=>expect(screen.getByLabelText('Purpose')).toHaveProperty('value','Saved words.'));
 });
 
 it('keeps the active wording after a failed save and clears it only on successful retry',async()=>{

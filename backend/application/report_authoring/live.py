@@ -14,6 +14,10 @@ _CHANGED = 'The project report changed outside ConnLab. Keep your edits and refr
 _MISSING = 'The current report is missing or unavailable. Restore its original name and location, check the connection and retry.'
 
 
+class ReceiptPending(Conflict):
+    """A verified installation may only need its database receipt."""
+
+
 def bound(state):
     return bool(state.live and state.live.get('relative_path'))
 
@@ -186,7 +190,8 @@ class LiveReports:
             versions.append({**backup, 'file_name': name,
                              'can_restore': name is not None and _same_revision(current_name, name)})
         result.update(versions=sorted(versions, key=lambda v: v['created_at'], reverse=True),
-                      legacy_purpose=self.purpose(state.project_id), customer_target=None, legacy_source=None)
+                      legacy_purpose=self.purpose(state.project_id), customer_target=None, legacy_source=None,
+                      selected_legacy=bool(state.live.get('selected_legacy')))
         if result['status'] in ('new', 'preparing'):
             try:
                 old = self.service.sections.current_source(state.project_id)
@@ -319,7 +324,10 @@ class LiveReports:
         if incremental or (record['operation'] == 'worksheet_update' and record.get('evidence', {}).get('worksheet_rows')):
             journal = self.service.assets.worksheet_publication(previous.project_id, previous.revision)
 
+        verified_install = False
+
         def write():
+            nonlocal verified_install
             expected = previous_sha256
             self.require_write(previous)
             current = self._location(previous)
@@ -349,13 +357,19 @@ class LiveReports:
                         installed = journal.read()
                         if not installed or not journal.installed(path, installed) or self.files.read(path) != data:
                             raise Conflict('Cannot verify the installed report. Keep your edits and check recovery.')
+                        verified_install = True
                 except _FAILURES:
                     journal.discard_uninstalled(path)
                     raise
             else:
                 self.files.publish(path, data, expected, location.history)
 
-        saved = self.repo.save_with_file(updated, previous.revision, write)
+        try:
+            saved = self.repo.save_with_file(updated, previous.revision, write)
+        except Conflict as exc:
+            if verified_install:
+                raise ReceiptPending('Report transaction interrupted after Word installation. Check the receipt before editing.') from exc
+            raise
         if journal:
             journal.clear()
         from .wording_workflow import published_wording

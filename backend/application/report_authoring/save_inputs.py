@@ -76,6 +76,8 @@ def _chapter_sources(service, state, changes):
         try:
             if edit.get('state', 'current') not in ('current', 'retained'):
                 raise Conflict('Reconcile or recover this chapter input before using it.')
+            if request.get('review') is not None:
+                raise Conflict('Use the separate conclusion review workflow to verify these results.')
             if edit['kind'] == 'revision' and request.get('mode') != 'initial':
                 raise Conflict('Use the separate revision workflow.')
             if (edit['kind'] == 'sample' and edit.get('missing_photos')
