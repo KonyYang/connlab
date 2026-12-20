@@ -1896,7 +1896,7 @@
     },
     "TASK_TEMPERATURE_ACTION_ICONS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-action-icons",
       "resources": [],
@@ -1925,62 +1925,17 @@
         "risk_reasons": [],
         "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
         "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T06:40:19.920073Z",
+        "updated_at": "2026-12-20T06:42:40.511761Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: put Confirm Data after TC/Sample",
+          "summary": "Acceptance feedback: show thermocouples per sample in a Samples tooltip",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "b6e061ff77bb75867cd338f136b3e9a9aa667d9d",
-          "summary": "Placed Confirm Data directly after the thermocouples-per-sample count.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/DataPreview.tsx",
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "113 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge layout at 920x821 and 693x821 with isolated 302-row fixture, same-row position, click and state reset"
-            },
-            {
-              "status": "passed",
-              "name": "Git diff whitespace check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the diff, including the fallback thermocouple input, unchanged button conditions and responsive sample settings."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b6e061ff77bb75867cd338f136b3e9a9aa667d9d",
-            "primary_before": "fa1e1ac58576bd45cf3eb0776708bfe8167b1a5b",
-            "integrated_head": "4d89aad19b1417e0a50dd85a2e621941fa2ab6f7",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
