@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
-    "tier": "high_risk",
-    "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
-    "summary": "3D-R4-B3-A 全报告统一保存范围、输入版本和隔离构造验证",
+    "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+    "tier": "micro",
+    "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
+    "summary": "Temperature Rise action icons",
     "disposition": "completed",
-    "decision_ref": "User accepted final B3-A and authorized local close and B3-B only without publication",
-    "closed_at": "2026-12-20T01:11:24.850953Z"
+    "decision_ref": "User accepted the Temperature Rise changes and authorized local-only closure without pushing.",
+    "closed_at": "2026-12-20T13:24:37.968800Z"
   },
   "retained_history": [
     {
@@ -1731,6 +1731,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted the Projects pinned columns and requested local-only closure without pushing.",
       "closed_at": "2026-12-19T23:30:49.612716Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B3A_UNIFIED_REPORT_SAVE_PLAN",
+      "tier": "high_risk",
+      "subject": "4f5c3d180af121f757eee2dc032a2b46ade781ba",
+      "summary": "3D-R4-B3-A 全报告统一保存范围、输入版本和隔离构造验证",
+      "disposition": "completed",
+      "decision_ref": "User accepted final B3-A and authorized local close and B3-B only without publication",
+      "closed_at": "2026-12-20T01:11:24.850953Z"
     }
   ],
   "tasks": {
@@ -1878,93 +1887,6 @@
             "subject": "3efefaa1776d6bf25d7771bd83d6ba5a98878306",
             "primary_before": "3906129047b0461233e9bdb943768f4569de17ea",
             "integrated_head": "09da4def5a0023f31a28d4946a981019dc9bb78a",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_TEMPERATURE_ACTION_ICONS": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
-      "branch": "codex/temperature-action-icons",
-      "resources": [],
-      "integrated_head": "840c57d21a7bd00708a2088b4c3cc95106c2aee1",
-      "task": {
-        "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-        "summary": "Temperature Rise action icons",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Add recognizable leading icons to Temperature Rise action buttons, preserve button styling and behavior, and verify the 923x821 viewport.",
-        "scope_paths": [
-          "frontend/src/components/common/UiIcon.tsx",
-          "frontend/src/features/temperature/ColumnActions.tsx",
-          "frontend/src/features/temperature/DataPreview.test.tsx",
-          "frontend/src/features/temperature/DataPreview.tsx",
-          "frontend/src/features/temperature/DataRegionCorrection.tsx",
-          "frontend/src/features/temperature/RowActions.tsx",
-          "frontend/src/features/temperature/TemperatureCharts.tsx",
-          "frontend/src/features/temperature/TestInfo.tsx",
-          "frontend/src/features/temperature/temperature.css",
-          "frontend/src/features/temperature/temperatureWorkspace.tsx",
-          "frontend/src/features/temperature/useTemperatureTool.ts",
-          "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
-          "frontend/src/pages/TemperatureRisePage.test.tsx",
-          "frontend/src/pages/TemperatureRisePage.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "233190a31220deb198cd202f5caf1c3df3bf82c4",
-        "started_at": "2026-12-20T01:32:19.509981Z",
-        "updated_at": "2026-12-20T13:16:32.132367Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Acceptance feedback: use regular weight for the Target Rise label",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-          "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
-          "summary": "Match the Target Rise label font weight to the adjacent controls.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "67 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 971x821 and 807x821 with the modified label and chart annotations measured"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the label rule and verified regular label weight and preserved formula weight in Edge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
-            "primary_before": "40454c8c6b3c10513180ee9484faafedbb7e1908",
-            "integrated_head": "840c57d21a7bd00708a2088b4c3cc95106c2aee1",
             "recovered": false
           }
         }
