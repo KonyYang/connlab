@@ -96,10 +96,10 @@ def _publish(preparation, state, publication, data, plan, editor, guard):
     live._publish(state, updated, path, location, review=editor['creation_review'], before_commit=guard)
 
 
-def save(preparation, open_preparation, project_id, editor, request_id, plan_id, *, receipt_only=False):
+def save(preparation, open_preparation, project_id, editor, request_id, plan_id, *, receipt_only=False, replan=None):
     service = preparation.authoring
     state = service.live.recover_worksheet(service.repository.get(project_id))
-    fingerprint = digest([editor, plan_id])
+    fingerprint = digest([editor, plan_id, replan] if replan else [editor, plan_id])
     if previous := _replay(service, state, request_id, fingerprint):
         return previous, True
     if receipt_only:
@@ -107,7 +107,7 @@ def save(preparation, open_preparation, project_id, editor, request_id, plan_id,
 
     publication = Publication()
     data, plan = plan_report(preparation, project_id, editor, expected_plan_id=plan_id or None,
-                             publication=publication)
+                             publication=publication, replan=replan)
     if data is None:
         raise Conflict(plan['reason'])
 

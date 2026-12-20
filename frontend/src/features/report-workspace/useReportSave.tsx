@@ -1,14 +1,14 @@
 import {useCallback,useContext,useLayoutEffect,useRef,useState} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportChapters,type ReportChapter} from '../../api/reportChapters';
-import type {PreviewItem,PreviewRequest,ReportPlan} from '../../api/reportPreview';
+import type {DraftReceipt,PreviewItem,PreviewRequest,ReportPlan} from '../../api/reportPreview';
 import {saveReport,type SaveRequest} from '../../api/reportSave';
 import {ApiRequestError} from '../../api/client';
 import {PreviewContext,previewRequest,type ScopeReader} from './previewInputs';
 import {finishEquipmentDraftImport,readEquipmentDraftForTemplate} from './ReportEquipmentEditor';
 import {draftIdentity,type ReportDrafts} from './reportDrafts';
 import type {StepLink} from './stepLink';
-import {itemLocation,relocateDrafts,retainedDrafts} from './reportReceipt';
+import {itemChapter,itemLocation,relocateDrafts,retainedDrafts} from './reportReceipt';
 
 type SaveOptions={
   state:ReportAuthoringState; scope:ScopeReader; chapters:ReportChapter[]; drafts:ReportDrafts;
@@ -19,9 +19,15 @@ type SaveOptions={
 };
 type Outcome={request:PreviewRequest;plan:ReportPlan;chapters:ReportChapter[];warning?:string;entries:ReportDrafts['entries']};
 
+function chapterIntent(request:PreviewRequest) {
+  // Do not keep uploaded image bytes alive after closing the PDF. Source hashes
+  // and changes of the actual photo set are rechecked by the server.
+  return JSON.stringify(request.chapters,(key,value)=>key==='content' && typeof value==='string'?value.length:value);
+}
+
 function summary(plan:ReportPlan) {
   if (plan.excluded.length) return plan.word_changed?'Partially saved.':'No changes written.';
-  if (plan.status==='unchanged') return 'No changes to save.';
+  if (plan.status==='unchanged') return 'No changes written.';
   if (!plan.word_changed) return plan.status==='verify_only'?'Verified against Word.':'Word unchanged.';
   return plan.action==='create'?'Report created.':'Report saved.';
 }
@@ -30,10 +36,17 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
   const channels=useContext(PreviewContext);
   const [outcome,setOutcome]=useState<Outcome>();
   const [worksheetEdited,setWorksheetEdited]=useState(false);
-  const markWorksheetEdit=useCallback(()=>setWorksheetEdited(true),[]);
+  const newWorksheetInput=useRef(false);
+  const markWorksheetEdit=useCallback(()=>{
+    newWorksheetInput.current=true;
+    setWorksheetEdited(true);
+  },[]);
   const [error,setError]=useState('');
+  const [detail,setDetail]=useState('');
   const [busy,setBusy]=useState(false);
-  const plan=useRef('');
+  const plan=useRef<{id:string;guard?:string;chapters:string;edits:DraftReceipt[]}|undefined>(undefined);
+  const recordAuthored=useCallback((receipt:DraftReceipt)=>{plan.current?.edits.push(receipt);},[]);
+  const retriedEntries=useRef<ReportDrafts['entries']|undefined>(undefined);
   const retry=useRef<SaveRequest|undefined>(undefined);
   const running=useRef(false);
   const active=useRef(true);
@@ -41,7 +54,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
   const project=state.project_id;
 
   async function save(trigger:HTMLButtonElement,receiptOnly=false) {
-    if (running.current || !channels || channels.worksheet?.().busy) return;
+    if (running.current || !channels || channels.worksheet?.().busy || (retry.current && !receiptOnly)) return;
     if (!receiptOnly && state.live?.creation_review && state.live.status==='preparing' &&
         !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return;
     const finish=begin(receiptOnly);
@@ -52,23 +65,32 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
     running.current=true;
     setBusy(true);
     setOutcome(undefined);
-    setError('');
+    if (!receiptOnly) setError('');
     try {
       const {signal}=new AbortController();
       const flush=!receiptOnly && channels.worksheet?.().flush;
       if (flush) await flush(signal);
       if (!active.current) return;
-      const request=await previewRequest(state,'save',channels,scope,signal);
+      const prior=plan.current;
+      const request=receiptOnly && retry.current ? retry.current : await previewRequest(state,'save',channels,scope,signal);
       if (!active.current) return;
-      if (captured!==drafts.entries || ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw)
+      if (!receiptOnly && (captured!==drafts.entries || ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw))
         throw new Error('Input changed. Review your edits and save again.');
-      request.plan_id=plan.current;
-      const last=retry.current;
-      const body={...request,request_id:last?.request_id || crypto.randomUUID()};
-      if (receiptOnly && (!last || JSON.stringify(body)!==JSON.stringify(last)))
-        throw new Error('Inputs changed. Copy your new edits and reopen the report to verify the earlier save.');
-      if (last && !receiptOnly && JSON.stringify(body)!==JSON.stringify(last)) body.request_id=crypto.randomUUID();
-      retry.current=body;
+      let body:SaveRequest;
+      if (receiptOnly) {
+        if (!retry.current) return;
+        body=retry.current;
+      } else {
+        body={...request,request_id:crypto.randomUUID()};
+        // A navigation, poll or lookup never supplies an edit receipt. Unchanged
+        // inputs still require the exact reviewed plan. Never retry a 409 here.
+        if (prior?.guard && (prior.edits.length || prior.chapters!==chapterIntent(request))) {
+          body.replan={guard:prior.guard,plan_id:prior.id,edits:[...prior.edits]};
+        } else if (prior) body.plan_id=prior.id;
+        newWorksheetInput.current=false;
+        retry.current=body;
+        retriedEntries.current=captured;
+      }
       const reply=await saveReport(project,receiptOnly?{...body,receipt_only:true}:body);
       if (!active.current) return;
       const next=reply?.state;
@@ -76,6 +98,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       if ((receiptOnly && !reply?.replayed) || reply?.request_id!==body.request_id || next?.project_id!==project || next.revision<state.revision ||
           next.context.matrix_id!==state.context.matrix_id || !next.outputs.at(-1) || !next.live ||
           !verified?.plan_id || (body.plan_id && verified.plan_id!==body.plan_id) ||
+          verified.replaces_plan_id!==body.replan?.plan_id ||
           (verified.project_id!==undefined && verified.project_id!==project) ||
           (verified.revision!==undefined && verified.revision!==body.expected_revision) ||
           (verified.output_id!==undefined && verified.output_id!==body.output_id) ||
@@ -85,7 +108,13 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
         throw new Error('Could not verify the save receipt. Check Word and retry with the same inputs.');
       }
       retry.current=undefined;
-      plan.current='';
+      plan.current=undefined;
+      setError('');
+      if (receiptOnly && (retriedEntries.current!==captured || newWorksheetInput.current)) {
+        setError('Earlier save verified. New edits are still here. Copy them before reloading the updated report.');
+        return;
+      }
+      retriedEntries.current=undefined;
       const changed=draftIdentity(next)!==draftIdentity(state);
       let warning='';
       if (captured!==drafts.entries || !drafts.check()) {
@@ -119,12 +148,21 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
         (cause.detail as {code?:string}|null)?.code==='report_receipt_pending';
       const rejected=!pending && !receiptOnly && cause instanceof ApiRequestError && cause.status===409;
       if (active.current && rejected && !plan.current && state.live?.status==='preparing' && !drafts.dirty &&
-          await onCreationConflict?.(state,trigger).catch(()=>false)) return;
+          await onCreationConflict?.(state,trigger).catch(()=>false)) {
+        retry.current=undefined;
+        return;
+      }
       const refreshed=active.current && rejected && await refreshHeader?.().catch(()=>false);
-      const reason=refreshed?'The header sources changed. Your edits are still here. Review the refreshed values and save again.':
-        cause instanceof Error?cause.message:'Could not verify this save. Check the report and retry.';
-      if (active.current) setError(reason+(rejected && plan.current?' Check the current inputs and preview again before saving.':''));
-      if (!pending && cause instanceof ApiRequestError && cause.status<500) retry.current=undefined;
+      const message=cause instanceof Error ? cause.message : 'Review the report before continuing.';
+      const unknown=!!retry.current && (pending || receiptOnly || !(cause instanceof ApiRequestError) || cause.status>=500);
+      if (!unknown) retry.current=undefined;
+      const action=refreshed ? 'Review the refreshed header and save again.' :
+        /occupied|in use|locked|close .*word/i.test(message) ? 'Close the open file and save again.' :
+        rejected ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
+      if (active.current) setError(unknown ?
+        'Check save status. Word may have changed. Your inputs are retained. Check the receipt before saving again.' :
+        'Save failed. Word was not updated. Your edits are still here. '+action);
+      setDetail(message);
     } finally {
       resume?.();
       finish();
@@ -134,10 +172,22 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
   }
   const currentReceipt=!!outcome && !worksheetEdited && outcome.entries===drafts.entries;
   const needsReview=!!(error || (currentReceipt && (outcome.warning || outcome.plan.excluded.length)));
+  const conflicts=(currentReceipt ? outcome.plan.body_conflicts : undefined) ?? chapters.find(c=>c.number===2)?.body_conflicts;
+  const conclusion=chapters.find(c=>c.number===2);
+  const results=chapters.find(c=>c.number===6);
+  const conflictNotice=!!conflicts?.length && <div role="status" className="report-conclusion-alert">
+    <button type="button" className="report-editor-link" onClick={()=>conclusion && navigate(conclusion.id)}
+      disabled={!conclusion || busy}>Chapter 2</button> claims success · Fail in {conflicts.map((item,i)=>
+      <span key={JSON.stringify([item.group_id,item.row_id,item.step_token])}>{i>0?', ':''}
+        <button type="button" className="report-editor-link" disabled={!results || busy}
+          onClick={()=>results && navigate(results.id,{projectId:project,matrix:state.context.matrix_id,
+            group:item.group_id,row:item.row_id,token:item.step_token})}>
+          {/^group /i.test(item.group_label)?item.group_label:'Group '+item.group_label} · Step {item.step_token}
+        </button></span>)}. Check the wording and evidence before release.
+  </div>;
   function location(item:PreviewItem,i:number) {
     if (!outcome) return;
-    const input=item.index===undefined?undefined:outcome.request.chapters[item.index];
-    const id=item.part && item.part!=='photos'?item.part:input?.request.chapter_id;
+    const id=itemChapter(item,outcome.request);
     const number=item.kind==='worksheet' || item.step_token?6:item.kind==='equipment'?7:item.kind==='revision'?8:
       outcome.chapters.find(ch=>ch.id===id)?.number;
     const target=chapters.find(ch=>ch.number===number);
@@ -148,12 +198,14 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       onClick={()=>navigate(target.id,step)}>{label}</button>:label} · {item.reason}</div>;
   }
   const feedback=error ? <div className="report-save-feedback" role="alert"><span>{error}</span>
+    {detail && <details><summary>Details</summary><span>{detail}</span></details>}
     {retry.current && <button type="button" className="report-editor-link" disabled={busy}
       onClick={event=>void save(event.currentTarget,true)}>Check receipt</button>}
   </div> : currentReceipt && <div className="report-save-feedback" role="status">
     {summary(outcome.plan)}
     {outcome.warning && <span role="alert">{outcome.warning}</span>}
-    {!!outcome.plan.excluded.length && <details>
+    {!!outcome.plan.excluded.length && !!outcome.plan.targets.length && <span> · {outcome.plan.targets.filter(i=>i.mode!=='verify').length} results written to Word</span>}
+    {!!outcome.plan.excluded.length && <details open>
       <summary>{outcome.plan.excluded.length} not applied · Review</summary>
       {outcome.plan.excluded.map(location)}
     </details>}
@@ -162,6 +214,12 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       {outcome.plan.body_review.map(location)}
     </details>}
   </div>;
-  return {busy,save,feedback,needsReview,currentReceipt,markWorksheetEdit,worksheetEdited,
-    onPlan:(id:string)=>{plan.current=id;setError('');}};
+  return {busy,save,feedback,conflictNotice,needsReview,currentReceipt,markWorksheetEdit,worksheetEdited,recordAuthored,
+    checkReceipt:!!retry.current && !!error,
+    onPlan:(value:ReportPlan,request:PreviewRequest)=>{
+      if (!retry.current) {
+        plan.current={id:value.plan_id,guard:value.save_guard,chapters:chapterIntent(request),edits:[]};
+        setError('');
+      }
+    }};
 }

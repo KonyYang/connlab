@@ -119,10 +119,21 @@ class EditorSnapshot(BaseModel, extra='forbid'):
                 chapters.append(dict(chapter.model_dump(), state='invalid'))
                 continue
             chapters.append(dict(item, state=chapter.state, missing_photos=chapter.missing_photos))
-        return dict(self.model_dump(exclude={'chapters', 'input_id', 'request_id', 'plan_id', 'receipt_only'}), chapters=chapters)
+        return dict(self.model_dump(exclude={'chapters', 'input_id', 'request_id', 'plan_id', 'receipt_only', 'replan'}), chapters=chapters)
+
+
+class DraftReceipt(WorksheetVersion):
+    request_id: str = Field(min_length=8, max_length=120)
+
+
+class PreviousPreview(BaseModel, extra='forbid'):
+    plan_id: str = Field(pattern=r'^[a-f0-9]{64}$')
+    guard: str = Field(min_length=1, max_length=2000000)
+    edits: list[DraftReceipt] = Field(max_length=10000)
 
 
 class SaveRequest(EditorSnapshot):
+    replan: PreviousPreview | None = None
     mode: Literal['save']
     receipt_only: bool = Field(default=False, strict=True)
     request_id: str = Field(min_length=8, max_length=120)
@@ -179,8 +190,11 @@ def save_report(project_id: str, request: SaveRequest, response: Response,
 
     response.headers['Cache-Control'] = 'no-store'
     try:
+        if request.replan and request.plan_id:
+            raise ValueError('Choose the exact preview or recheck current edits, not both.')
         plan, replayed = save(get_working_report_preparation(authoring), isolated.open_preparation, project_id,
-                              request.snapshot(), request.request_id, request.plan_id, receipt_only=request.receipt_only)
+                              request.snapshot(), request.request_id, request.plan_id, receipt_only=request.receipt_only,
+                              replan=request.replan.model_dump() if request.replan else None)
         return dict(plan=plan, state=_state(authoring, project_id), request_id=request.request_id, replayed=replayed)
     except ReceiptPending as exc:
         raise HTTPException(409, {'code': 'report_receipt_pending', 'message': str(exc)}) from exc

@@ -484,6 +484,15 @@
   box-shadow: 0 -2px 6px #17203306;
 }
 .report-save-bar[hidden] { display: none; }
+.report-save-feedback[role="alert"] { color: var(--cl-danger); font-weight: 600; }
+.report-save-feedback details { font-weight: 400; }
+.report-conclusion-alert {
+  font-size: .875rem;
+  color: var(--cl-danger);
+  overflow-wrap: anywhere;
+  max-height: 5rem;
+  overflow: auto;
+}
 .report-save-feedback {
   min-width: 0;
   max-width: 100%;

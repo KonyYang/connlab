@@ -63,6 +63,19 @@ function failure(cause:unknown) {
 // Both entry points use this queue. At most one request is in flight per
 // worksheet. Never freeze a queued autosave payload until its turn to send.
 export class WorksheetEdits {
+  // Per-mounted-editor acknowledgements only. Loading a remote row never emits one.
+  onAuthored?:(receipt:import('../../api/reportPreview').DraftReceipt)=>void;
+  private recordAuthored(sent:WorksheetWrite[], saved:WorksheetDraft[]) {
+    if (!this.onAuthored) return;
+    const requests=new Map(sent.map(item=>[rowKey(item),item]));
+    for (const row of saved) {
+      const item=requests.get(rowKey(row));
+      if (item && row.version===item.expected_version+1) {
+        const {group_id,row_id,step_token,version}=row;
+        this.onAuthored({group_id,row_id,step_token,version,request_id:item.request_id});
+      }
+    }
+  }
   private sending=false;
   private stopped=false;
   private writes: Array<()=>Promise<void>>=[];
@@ -302,11 +315,13 @@ export class WorksheetEdits {
         const result=await submitWorksheetBatch(project,request);
         this.recordSnapshot(result.snapshot_failed);
         checkBatch(result,request,key=>this.entries.get(key)?.saved);
+        if (request.action==='save') this.recordAuthored(request.rows,result.rows);
         await this.accept(result.rows,result.skipped);
       } else {
         const saved='outcome' in request ? await confirmWorksheetResult(project,request) : await saveWorksheetDraft(project,request);
         this.recordSnapshot(saved.snapshot_failed);
         checkWrite(saved,request,this.entries.get(rowKey(request))?.saved);
+        if (!('outcome' in request)) this.recordAuthored([request],[saved]);
         await this.accept([saved],[]);
       }
     } catch (cause) {
@@ -399,6 +414,7 @@ export class WorksheetEdits {
       this.recordSnapshot(result.snapshot_failed);
       if (request.action==='undo') checkUndo(this.acceptance,request,result);
       else checkBatch(result,request,key=>this.entries.get(key)?.saved);
+      if (request.action==='suggest') this.recordAuthored(request.rows,result.rows);
       const remote=result.skipped.length?await this.latestRows():undefined;
       if (result.rows.length) this.acceptance=acceptedBatch(request,result,this.entries);
       this.batchRetry=undefined;

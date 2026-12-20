@@ -87,6 +87,12 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const pending=unsaved || writeLocked || adoption.refresh;
   const writing=writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
   const flush=useWorksheetFlush(edits,entries,adoption.refresh);
+  const onAuthored=reportSave?.onAuthored;
+  useLayoutEffect(()=>{
+    if (!edits) return;
+    edits.onAuthored=onAuthored;
+    return ()=>{edits.onAuthored=undefined;};
+  },[edits,onAuthored]);
   const onEdit=reportSave?.onEdit;
   const editing=Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving' || e.status==='confirming');
   useLayoutEffect(()=>{
@@ -234,7 +240,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     {targets && <ReportCounts counts={progress.counts}/>}
     {!readOnly && edits?.data.adoption && !reportSave?.onBusy && <span>{feedback}</span>}
     {checkingDecision ? <span className="c6-assist" role="status">{adoption.refresh?'Checking results…':'Review again'}</span> :
-      label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>{label}</span>}
+      label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>
+        {label==='Draft saved'?<><span>Draft saved</span> · Worksheet only</>:label}</span>}
   </div>;
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>

@@ -391,6 +391,7 @@ def test_unsigned_word_pass_never_clears_release_checks_or_stale_edits(lab):
     assert client.post(SAVE, json=submit(loaded)).status_code == 409
     saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert saved['plan']['status'] == 'ready' and saved['plan']['issues']
+    assert saved['plan']['body_conflicts'] == []
     chapter_two = chapter(client)
     assert chapter_two['blocks'][0]['text'] == SUCCESS and chapter_two['conclusion_conflict']
     assert any(i['step_token'] == '1' for i in chapter_two['result_issues'])
@@ -398,6 +399,74 @@ def test_unsigned_word_pass_never_clears_release_checks_or_stale_edits(lab):
     assert 'conclusion_conflict' in {i['code'] for i in ok(client.get(BASE + '/delivery'))['issues']}
     response = client.post(BASE + '/customer/generate', json=customer_request(sync(client)))
     assert response.status_code == 409 and 'Chapter 2' in response.text
+
+
+def test_fail_text_warns_on_composed_preview_save_and_reopen_without_credit(lab, render):
+    from tests.integration.test_report_conclusion_consistency import SUCCESS
+    from tests.integration.test_worksheet_batch import scope
+    folder, _ = empty(lab)
+    client = lab['client']
+    scope(lab)
+    state = begin(client)
+    for token, comment in [('10(a)', 'Pass'), ('10(b)', 'Fail')]:
+        ok(client.post(DRAFTS, json=edit(step_token=token, result='20N~50N', comment=comment, observation='')))
+    body = snapshot(lab, _text(client, state, 2, SUCCESS))
+    preview = ok(client.post(PREVIEW, json=body))
+    assert not list(folder.iterdir()) and preview['status'] == 'ready'
+    assert result_cells(BytesIO(render.docs[-1]), '10(b)') == ['20N~50N', 'Fail']
+    warning, = preview['body_conflicts']
+    assert warning == dict(group_id='cmg-cmv-1-1', row_id='cmr-cmv-1-1', group_label='G1',
+                           step_token='10(b)', reason=warning['reason'])
+    assert 'Chapter 2' in warning['reason'] and 'Fail' in warning['reason']
+    saved = ok(client.post(SAVE, json=submit(body, plan_id=preview['plan_id'])))
+    assert saved['plan']['status'] == 'ready' and not saved['plan']['excluded']
+    assert saved['plan']['body_conflicts'] == [warning]
+    path = folder / saved['state']['live']['file_name']
+    assert package(path.read_bytes()) == package(render.docs[-1])
+    state = sync(client)
+    conclusions = chapter(client, state, 2)
+    assert conclusions['blocks'][0]['text'] == SUCCESS and conclusions['body_conflicts'] == [warning]
+    assert not any(row['decision'] for row in ok(client.get(RECOVER))['rows'])
+    assert not any(row['applied_result_ids'] for row in ok(client.get(BASE + '/coverage'))['rows'])
+    assert 'conclusion_conflict' in {item['code'] for item in ok(client.get(BASE + '/delivery'))['issues']}
+    unchanged = snapshot(lab)
+    assert ok(client.post(PREVIEW, json=unchanged))['body_conflicts'] == [warning]
+    again = ok(client.post(SAVE, json=submit(unchanged)))['plan']
+    assert again['status'] == 'unchanged' and again['body_conflicts'] == [warning]
+    corrected = snapshot(lab, _text(client, state, 2, 'Group G1 / Step 10(a) passed. Step 10(b) failed.'))
+    assert ok(client.post(PREVIEW, json=corrected))['body_conflicts'] == []
+    assert not ok(client.post(SAVE, json=submit(corrected)))['plan']['body_conflicts']
+    assert result_cells(path, '10(b)') == ['20N~50N', 'Fail']
+
+
+@pytest.mark.parametrize('conclusion,verdict,expected', [
+    ('The samples successfully completed the tested items and met the specified requirements.', 'Fail', True),
+    ('Group G1 / Step 1 was successful.', 'FAIL.', True),
+    ('Group G2 passed.', 'Fail', False),
+    ('The following steps met the requirements: Group G1 / Step 1.', 'Fail', True),
+    ('The samples successfully completed the tested items (Group G2 / Step 2) and met the requirements.',
+     'Fail', False),
+    ('The samples did not meet the requirements.', 'Fail', False),
+    ('Review in progress.', 'Fail', False),
+    ('All test items passed.', 'No failure', False),
+])
+def test_fail_text_in_manual_word_is_compared_only_to_applicable_success(lab, conclusion, verdict, expected):
+    path = original(lab)
+    doc = Document(path)
+    heading = next(p for p in doc.paragraphs if p.text.startswith('6. TEST'))
+    heading.insert_paragraph_before('2. CONCLUSIONS')
+    heading.insert_paragraph_before(conclusion)
+    row = next(table for table in doc.tables if len(table.columns) == 6).rows[1]
+    row.cells[4].text, row.cells[5].text = '20N~50N', verdict
+    doc.save(path)
+    before = path.read_bytes()
+    client = lab['client']
+    state = sync(client)
+    warnings = chapter(client, state, 2)['body_conflicts']
+    assert [item['step_token'] for item in warnings] == (['1'] if expected else [])
+    saved = ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']
+    assert saved['body_conflicts'] == warnings and saved['status'] == 'unchanged'
+    assert not ok(client.get(RECOVER))['rows'] and path.read_bytes() == before
 
 
 def test_partial_manual_word_row_is_not_a_batch_attestation(lab):

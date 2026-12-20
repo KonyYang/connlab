@@ -127,7 +127,7 @@ function previewResponse() {
     static revokeObjectURL=vi.fn();
   });
   vi.mocked(previewReport).mockImplementation(async (_,request)=>({
-    input_id:'1'.repeat(64),plan_id:'previewed',mode:request.mode,action:'update',status:'partial',
+    input_id:'1'.repeat(64),plan_id:'previewed',save_guard:'prior-scope',mode:request.mode,action:'update',status:'partial',
     word_changed:true,retained:[],applied:[],content_base64:btoa('%PDF-1.4'),page_count:2,
     targets:[],excluded:[],warnings:[],
   }));
@@ -186,7 +186,7 @@ it('keeps typed edits in a read-only preview and expires it on input and an exte
   expect(field).toHaveProperty('value','Changed during preview');
 });
 
-it('never retries a stale preview with broader scope and binds the next save to the new preview',async()=>{
+it('saves local wording after preview with a new checked plan and no second render',async()=>{
   vi.mocked(authoring.syncLiveReport).mockResolvedValue(preparingReport());
   purposeChapter('Original text');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
@@ -194,22 +194,30 @@ it('never retries a stale preview with broader scope and binds the next save to 
   await openReadOnly();
   closePreview();
   fireEvent.change(field,{target:{value:'New value'}});
-  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('Plan changed.',409,null));
+  vi.mocked(saveReport).mockImplementationOnce(savedReport({...retained,revision:5},{replaces_plan_id:'previewed'}));
   fireEvent.click(screen.getByRole('button',{name:'Create report'}));
-  await screen.findByText(/preview again before saving/);
-  expect(saveReport).toHaveBeenCalledOnce();
-  expect(vi.mocked(saveReport).mock.calls[0][1].plan_id).toBe('previewed');
-  expect(authoring.liveReportAction).not.toHaveBeenCalled();
-  expect(authoring.syncLiveReport).toHaveBeenCalledOnce();
-  const original=vi.mocked(previewReport).getMockImplementation()!;
-  vi.mocked(previewReport).mockImplementationOnce(async(...args)=>({...await original(...args),plan_id:'checked-again'}));
-  fireEvent.click(screen.getByRole('button',{name:'Preview report'}));
-  await screen.findByTitle('Report preview PDF');
-  closePreview();
-  fireEvent.click(screen.getByRole('button',{name:'Create report'}));
-  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[1]?.[1]).toMatchObject({
-    plan_id:'checked-again',chapters:[{request:{edits:[{text:'New value'}]}}],
+  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[0]?.[1]).toMatchObject({
+    plan_id:'',replan:{plan_id:'previewed',guard:'prior-scope',edits:[]},
+    chapters:[{request:{edits:[{text:'New value'}]}}],
   }));
+  expect(saveReport).toHaveBeenCalledOnce();
+  expect(previewReport).toHaveBeenCalledOnce();
+  expect(authoring.liveReportAction).not.toHaveBeenCalled();
+});
+
+it('does not retry an external conflict after editing a preview',async()=>{
+  purposeChapter('Original text');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const field=await screen.findByDisplayValue('Original text');
+  await openReadOnly();closePreview();
+  fireEvent.change(field,{target:{value:'Keep my input'}});
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('The source Word file changed.',409,null));
+  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
+  await screen.findByText(/Save failed/);
+  expect(field).toHaveProperty('value','Keep my input');
+  expect(saveReport).toHaveBeenCalledOnce();
+  expect(previewReport).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Report saved.')).toBeNull();
 });
 
 it('discards a late render after an edit and never turns a preview into a save',async()=>{
@@ -2263,7 +2271,7 @@ it('keeps the active wording after a failed save and clears it only on successfu
   const view=page();
   fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
   fireEvent.change(screen.getByLabelText('Purpose'),{target:{value:'Corrected scope.'}});
-  vi.mocked(saveReport).mockRejectedValueOnce(new Error('Word is occupied.'));
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('Word is occupied.',409,null));
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   await screen.findByText('Word is occupied.');
   fireEvent.click(screen.getByRole('button',{name:'0. Header'}));
@@ -2376,7 +2384,7 @@ it('retains note and method drafts across navigation and retries both in a singl
     {id:'purpose',number:1,title:'1. Purpose',blocks:[]},
   ];
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters});
-  vi.mocked(saveReport).mockRejectedValueOnce(new Error('The source Word file changed.'));
+  vi.mocked(saveReport).mockRejectedValueOnce(new api.ApiRequestError('The source Word file changed.',409,null));
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button',{name:'Add note'}));
   const edit=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
