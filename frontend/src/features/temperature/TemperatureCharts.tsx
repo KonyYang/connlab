@@ -36,7 +36,7 @@ function XYChart({ title, xTitle, yTitle, traces, guide, xLimit, currentAxis, cu
   const plotRight = chartWidth - Math.max(12, 6 + formatTick(maxX, 'x').length * 3.5);
   const x = (value: number) => plotLeft + value / maxX * (plotRight - plotLeft);
   const defaultPlotTop = showTitle ? 32 : 15;
-  const defaultPlotHeight = Math.min(210, Math.max(142, chartWidth * .36)) + extraPlotHeight;
+  const defaultPlotHeight = Math.min(210, Math.max(142, chartWidth * .36)) + 28 + extraPlotHeight;
   const defaultPlotBottom = defaultPlotTop + defaultPlotHeight;
   const noteLeft = plotLeft + 8;
   const noteTop = defaultPlotTop + 7;
