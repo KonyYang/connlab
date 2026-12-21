@@ -1858,8 +1858,16 @@
         "risk_reasons": [],
         "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
         "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T12:20:06.329765Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-21T12:28:30.573720Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+          "stage": "wait-for-page-scope",
+          "status": "blocked",
+          "summary": "Independent folder export endpoint and Report Workspace folder import committed at 9abe79f5; legacy ZIP import verified. 27 Python and 133 frontend tests, production build, and isolated Edge folder upload passed. User explicitly retained the prior micro task; pending Download Results wiring and directory writes require release of TemperatureRisePage.tsx.",
+          "requires_user": true
+        },
         "report": null
       }
     }
