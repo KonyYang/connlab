@@ -60,7 +60,7 @@ it('exports the original temperature file and reviewed settings as a portable re
 });
 
 it('sends the original file and compact settings to the local Downloads endpoint', async () => {
-  const saved = { folder_name: 'T-rise 2026-12-22_14-30-00', folder_path: 'C:/Users/Tester/Downloads/T-rise 2026-12-22_14-30-00' };
+  const saved = { folder_name: 'T-rise 261222143000', folder_path: 'C:/Users/Tester/Downloads/T-rise 261222143000' };
   const fetch = vi.fn().mockResolvedValue(runtimeResponse(JSON.stringify(saved), {
     status: 201, headers: { 'Content-Type': 'application/json' },
   }));

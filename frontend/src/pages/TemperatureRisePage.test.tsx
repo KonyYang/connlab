@@ -842,7 +842,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect((screen.getByRole('button', { name: 'Calculate Current' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Download Results' }));
-    await screen.findByText('Saved to Downloads/automatic-results');
+    await screen.findByText('Saved to Downloads · automatic-results');
     expect(api.saveTemperatureResults).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       maximum_coefficients: coefficients, average_coefficients: average,
     }));
@@ -1391,7 +1391,7 @@ describe('temperature preparation and calculation workflow', () => {
     await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
     expect(api.calculateTemperatureCurrent).toHaveBeenLastCalledWith(coefficients, 40);
     await user.click(screen.getByRole('button', { name: 'Download Results' }));
-    await screen.findByText('Saved to Downloads/curves-results');
+    await screen.findByText('Saved to Downloads · curves-results');
     expect(api.saveTemperatureResults).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       selection: expect.objectContaining({ current_multiplier: 1 }),
       maximum_coefficients: coefficients, average_coefficients: coefficients, target_rise: 40,

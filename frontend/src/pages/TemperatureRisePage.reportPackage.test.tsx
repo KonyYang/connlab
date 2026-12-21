@@ -1,5 +1,5 @@
 import "../api/runtime.testHelpers";
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api/temperature';
 import { TemperatureRisePage } from './TemperatureRisePage';
@@ -32,8 +32,8 @@ const analysis: api.TemperatureAnalysis = {
   maximum_fit: { coefficients, fitted_coefficients: coefficients, r_squared: .99 },
   average_fit: { coefficients, fitted_coefficients: coefficients, r_squared: .99 }, zero_intercept: true, thermocouples_per_sample: 2,
 };
-const result = { folder_name: 'DL-014 T-rise 2026-12-22_14-30-00',
-  folder_path: 'C:/Users/Tester/Downloads/DL-014 T-rise 2026-12-22_14-30-00' };
+const result = { folder_name: 'DL-014 T-rise 261222143000',
+  folder_path: 'C:/Users/Tester/Downloads/DL-014 T-rise 261222143000' };
 const pick = vi.fn();
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,7 +63,10 @@ describe('Download Results', () => {
   it('saves reviewed results in Downloads without opening a picker', async () => {
     await prepare();
     fireEvent.click(screen.getByRole('button', { name: 'Download Results' }));
-    expect(await screen.findByText('Saved to ' + result.folder_path)).toBeTruthy();
+    const actions = screen.getByRole('group', { name: 'Data actions' });
+    const notice = within(actions).getByRole('status');
+    expect(await within(notice).findByText('Saved to Downloads · ' + result.folder_name)).toBeTruthy();
+    expect(notice.title).toBe(result.folder_path);
     expect(pick).not.toHaveBeenCalled();
     expect(api.saveTemperatureResults).toHaveBeenCalledExactlyOnceWith(source, expect.objectContaining({
       table, selection: expect.objectContaining({ current_decimals: 0, temperature_columns: [3, 4] }),
@@ -79,7 +82,7 @@ describe('Download Results', () => {
     fireEvent.click(button);
     expect((await screen.findByRole('alert')).textContent).toContain('Downloads is unavailable');
     fireEvent.click(button);
-    expect(await screen.findByText('Saved to ' + result.folder_path)).toBeTruthy();
+    expect(await screen.findByText('Saved to Downloads · ' + result.folder_name)).toBeTruthy();
     expect(api.saveTemperatureResults).toHaveBeenCalledTimes(2);
     expect(api.analyzeTemperatureData).toHaveBeenCalledOnce();
     expect(pick).not.toHaveBeenCalled();
@@ -96,6 +99,6 @@ describe('Download Results', () => {
     fireEvent.click(button);
     expect(api.saveTemperatureResults).toHaveBeenCalledOnce();
     finish(result);
-    expect(await screen.findByText('Saved to ' + result.folder_path)).toBeTruthy();
+    expect(await screen.findByText('Saved to Downloads · ' + result.folder_name)).toBeTruthy();
   });
 });

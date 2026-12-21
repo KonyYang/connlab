@@ -60,6 +60,9 @@ function TemperatureRiseWorkspace(): ReactElement {
       <button type="button" className="primary-action"
         disabled={busy || !s.file || !s.confirmed || !s.analysis || Boolean(reportHumidityIssue(tool.reportInfo.values.relative_humidity))}
         onClick={() => void tool.downloadResults()}><UiIcon name="download" />Download Results</button>
+      <div className="top-bar-folder-feedback temperature-save-notice" role="status" title={s.downloaded?.folder_path}>
+        {s.downloaded && <><UiIcon name="check" /><span>Saved to Downloads · {s.downloaded.folder_name}</span></>}
+      </div>
     </div>
   </div>;
   return <section className="temperature-page" aria-label="Temperature Rise & Derating">
@@ -165,7 +168,7 @@ function TemperatureRiseWorkspace(): ReactElement {
         {s.derating ? <DeratingChart result={s.derating} currentDecimals={currentDecimals} /> : <p className="temperature-chart-empty">The Basic and 80% Derating curves will appear here.</p>}
       </section>
     </div>
-    <div className="temperature-operation-status" role="status">{s.busy ?? s.downloaded}</div>
+    <div className="temperature-operation-status" role="status">{s.busy}</div>
     {(operationError || reviewErrors.length > 0) && <footer className="temperature-footer" aria-label="Temperature Rise errors">
       <div className="temperature-footer-status" aria-live="polite">
         {operationError && <p role="alert" className="temperature-error" title={operationError}>{operationError}</p>}

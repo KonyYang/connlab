@@ -11,7 +11,8 @@ After confirming the scanner data and generating the temperature-rise analysis, 
 **Download Results** to save directly to Windows Downloads. Each result folder contains the
 Excel summary, the original scanner file and the analysis settings in `manifest.json`.
 The folder name uses the LTR when provided, followed by `T-rise` and the local time of the save
-in `YYYY-MM-DD_HH-mm-ss` format. Repeated saves keep separate folders.
+in `YYMMDDHHmmss` format, for example `261222143000`. Repeated saves keep separate folders.
+A confirmation below **Download Results** briefly shows the folder name. Hover over it for the full path.
 
 In Report Workspace, use **Import Results Folder** and select the generated subfolder.
 Existing Tools ZIPs can still be retained using **Source file**.

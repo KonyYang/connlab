@@ -14,7 +14,7 @@ export type TemperatureToolState = {
   review: api.PreparedData | null; confirmed: boolean; zeroIntercept: boolean;
   analysis: api.TemperatureAnalysis | null; maximum: CoefficientFields | null; average: CoefficientFields | null;
   targetRise: string; current: number | null; maxTemperature: string; step: string; ambientPoint: string;
-  derating: api.DeratingAnalysis | null; busy: string | null; error: string | null; downloaded: string | null;
+  derating: api.DeratingAnalysis | null; busy: string | null; error: string | null; downloaded: api.SavedTemperatureResults | null;
 };
 type State = TemperatureToolState;
 const initial: State = {
@@ -39,11 +39,16 @@ function parameter(value: string, label: string) {
 
 export function useTemperatureTool() {
   const workspace = useTemperatureWorkspace();
-  const [state, setState] = useState<State>(() => workspace?.initial?.tool ?? initial);
+  const [state, setState] = useState<State>(() => ({ ...(workspace?.initial?.tool ?? initial), downloaded: null }));
   useLayoutEffect(() => { workspace?.update({ tool: state }); }, [state, workspace?.update]);
   const reportInfo = useTemperatureReportInfo(state.table, state.selection);
   const generation = useRef(0);
   useEffect(() => () => { generation.current += 1; }, []);
+  useEffect(() => {
+    if (!state.downloaded) return;
+    const timeout = window.setTimeout(() => setState(old => ({ ...old, downloaded: null })), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [state.downloaded]);
 
   async function run<T>(label: string, operation: () => Promise<T>, success: (result: T) => Partial<State>) {
     const token = ++generation.current;
@@ -169,7 +174,7 @@ export function useTemperatureTool() {
         report_metadata: reportMetadata(reportInfo.values),
       };
       return api.saveTemperatureResults(state.file, payload);
-    }, result => ({ downloaded: `Saved to ${result.folder_path}` }));
+    }, result => ({ downloaded: result }));
   }
   return { state, load, changeData, correctRegion, confirm, analyze, zeroIntercept,
     cancelPending: () => { generation.current += 1; setState(old => old.busy ? { ...old, busy: null } : old); },
