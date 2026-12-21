@@ -10,7 +10,7 @@ from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID
 
-from . import revision
+from . import equipment_review, revision
 from .chapters import ChapterEdit, prepare_chapter
 from .group_photos import bind_groups
 from .live import latest
@@ -46,7 +46,9 @@ def chapter_inputs(service, state, edits):
     for edit in edits:
         _validate(state, edit)
         request = edit['request']
-        if edit['kind'] == 'equipment' and request['report_ids']:
+        if edit['kind'] == 'equipment' and equipment_review.needs_catalog(
+            request['report_ids'], request.get('equipment_rows')
+        ):
             _, checksum, today = service.sections.equipment_copies.catalog_for_review()
             signatures.append((checksum, today))
         if _successor(edit):
@@ -186,8 +188,11 @@ def _prepare(service, state, context, source, edit, projected_rows, staged_photo
         return prepare_tables(service, state, context, output, source, request, projected_rows=projected_rows,
                               prior_rows=prior_rows)
     if kind == 'equipment':
+        rows = request.get('equipment_rows')
+        ids = request['report_ids']
         generate, revalidate, evidence = service.sections.equipment(
-            state.project_id, report_ids=service.equipment_ids(request['report_ids']),
+            state.project_id, report_ids=tuple(ids) if rows is not None else service.equipment_ids(ids),
+            equipment_rows=rows, catalog_period=request.get('catalog_period'),
             catalog_sha256=request.get('catalog_sha256'), replace_reviewed=request.get('replace_reviewed', False))
         return ChapterEdit(state, evidence, generate, revalidate)
     if kind == 'revision' and request['mode'] == 'initial':

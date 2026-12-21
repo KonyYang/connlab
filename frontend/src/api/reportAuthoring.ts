@@ -300,13 +300,19 @@ export function updateWorkingCopyEquipment(projectId: string, request: { expecte
   if (input?.replaceReviewed) body.set('replace_reviewed', 'true');
   return requestJson<ReportAuthoringState | { status: 'source_required'; project_id: string }>(base(projectId) + '/working-copy/equipment', { method: 'POST', body });
 }
-type EquipmentCandidate = { id: string; category: string; fields: string[]; notice: string };
+export type EquipmentCandidate = {
+  id: string; category: string; fields: string[]; notice: string;
+  can_replace?: boolean; status?: 'matched'|'unmatched'|'incomplete'; expired_today?: boolean;
+};
 export type EquipmentReview = {
   ids: string[]; catalog_sha256?: string; catalog_error?: string; period?: string; conflicts?: string[];
   categories?: string[]; candidates?: EquipmentCandidate[]; selected?: EquipmentCandidate[];
   changes?: (EquipmentCandidate & { can_replace: boolean })[];
 };
-export const getReportEquipmentSeed = (projectId: string, revision: number) =>
+export const getReportEquipmentSeed = (projectId: string, revision: number, ids?: string[], signal?:AbortSignal) =>
+  ids !== undefined ? requestJson<EquipmentReview>(base(projectId) + '/working-copy/equipment/review', {
+    method:'POST', body:JSON.stringify({expected_revision:revision, report_ids:ids}), signal,
+  }) :
   requestJson<EquipmentReview>(base(projectId) + '/working-copy/equipment?review=true&expected_revision=' + revision);
 export function inspectReportEquipmentIds(projectId: string, file: File) {
   const body = new FormData();

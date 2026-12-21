@@ -102,7 +102,7 @@ class WorkingReportSections:
         return self.equipment_reader.read_editor_ids(selected)
 
     def equipment(self, project_id, *, content=None, references_text=None, retained=False, report_ids=None,
-                  catalog_sha256=None, replace_reviewed=False):
+                  catalog_sha256=None, replace_reviewed=False, equipment_rows=None, catalog_period=None):
         if report_ids is not None:
             if content is not None or references_text is not None:
                 raise ValueError('Choose the report equipment IDs or a legacy equipment selection.')
@@ -111,8 +111,12 @@ class WorkingReportSections:
 
             def generate(source, output):
                 nonlocal validate_calibration
-                result = self.equipment_copies.update(source_path=source, output_path=output, report_ids=report_ids,
-                                                      catalog_sha256=catalog_sha256, replace_reviewed=replace_reviewed)
+                options = (dict(equipment_rows=equipment_rows, catalog_period=catalog_period)
+                           if equipment_rows is not None else {})
+                result = self.equipment_copies.update(
+                    source_path=source, output_path=output, report_ids=report_ids,
+                    catalog_sha256=catalog_sha256, replace_reviewed=replace_reviewed, **options,
+                )
                 evidence['statistics'] = result.statistics
                 validate_calibration = result.revalidate_catalog
 

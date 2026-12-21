@@ -2,7 +2,9 @@
 from dataclasses import replace
 import re
 
-from backend.application.equipment_report_update_service import normalize_equipment_id, resolve_equipment_rows
+from backend.application.equipment_report_update_service import (
+    EquipmentListReportRow, normalize_equipment_id, resolve_equipment_rows,
+)
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.domain.report_equipment import (
     calibration_check, candidate_types, missing_equipment_id, missing_equipment_types, test_period,
@@ -19,14 +21,21 @@ def _period(sections):
     )
 
 
-def _rows(sections):
+def _rows(sections, *, protect_layout=False):
     headers = [v.casefold() for v in HEADERS]
-    tables = [b["rows"] for c in sections if c["number"] == 7 for b in c["blocks"]
+    tables = [b for c in sections if c["number"] == 7 for b in c["blocks"]
               if b.get("kind") == "table" and b["rows"]
               and [" ".join(v.split()).casefold() for v in b["rows"][0]] == headers]
     if len(tables) != 1:
         return []
-    return [[v.strip() for v in r] for r in tables[0][1:] if any(v.strip() for v in r)]
+    table = tables[0]
+    if protect_layout:
+        for index, row in enumerate(table["rows"][1:], 1):
+            if not any(v.strip() for v in row):
+                continue
+            if len(row) != 5 or any(c["merge"] or c["span"] != 1 for c in table["layout"][index]):
+                raise ValueError("Check the merged or incomplete rows in the Chapter 7 equipment table.")
+    return [[v.strip() for v in r] for r in table["rows"][1:] if any(v.strip() for v in r)]
 
 
 def equipment_advisory(sections, steps) -> str:
@@ -127,13 +136,17 @@ def _catalog_rows(keys, catalog_rows, period, today):
     return result, conflicts
 
 
-def catalog_preview(context, sections, ids, catalog_rows, *, today):
+def catalog_preview(context, sections, ids, catalog_rows, *, today, explicit=False):
     """Use only the current Matrix and Settings for candidates. No implicit selection."""
     dates = _period(sections)
     period = test_period(dates)
-    existing = _records(sections)
+    # Explicit requests compare against the live editor on the client, never the
+    # previous Word list (which can itself contain duplicate or removed IDs).
+    existing = {} if explicit else _records(sections)
     types = candidate_types(tuple(step["test_item"] for step in context["steps"]))
-    selection = dict.fromkeys([*existing, *ids])
+    selection = dict.fromkeys(
+        key for value in (ids if explicit else [*existing, *ids]) if (key := normalize_equipment_id(value))
+    )
     matched = {}
     for entry in catalog_rows:
         key = normalize_equipment_id(entry.equipment_id)
@@ -152,30 +165,35 @@ def catalog_preview(context, sections, ids, catalog_rows, *, today):
             notice = "Valid during testing. Calibration has expired since then."
         if row.status != "matched":
             notice = "Check this ID and missing data in the calibration workbook."
-        item = dict(id=key, category=matched.get(key, ""), fields=_fields(row), notice=notice)
+        item = dict(id=key, category=matched.get(key, ""), fields=_fields(row), notice=notice,
+                    can_replace=row.status == "matched" and not check.problem,
+                    expired_today=check.expired_today, status=row.status)
         if key in selection:
             selected.append(item)
             if key in existing and _changes(existing[key], item["fields"]):
-                changes.append({**item, "can_replace": row.status == "matched" and not check.problem})
+                changes.append(item)
         elif matched[key]:
             candidates.append(item)
     return dict(period=dates, candidates=candidates, categories=list(types), selected=selected, changes=changes,
                 conflicts=list(conflicts.values()))
 
 
-def review(service, project_id, expected_revision):
+def review(service, project_id, expected_revision, report_ids=None):
     state, context = service._editable(project_id, expected_revision)
     if not state.outputs:
         raise ValueError("Select a report working copy first.")
     source = ReportSource(**state.outputs[-1]["artifact"])
     data = service.assets.read(project_id, source)
     sections, _ = WordChapters().report_outline(service.assets.path(project_id, source), data)
-    ids = () if _rows(sections) else service._equipment_seed(state)
+    if report_ids is None:
+        ids = () if _rows(sections) else service._equipment_seed(state)
+    else:
+        ids = tuple(normalize_equipment_id(v) or v.strip() for v in report_ids)
     try:
         catalog, checksum, today = service.sections.equipment_copies.catalog_for_review()
     except ToolsError as exc:
         return dict(ids=ids, period=_period(sections), catalog_error=str(exc))
-    result = catalog_preview(context, sections, ids, catalog, today=today)
+    result = catalog_preview(context, sections, ids, catalog, today=today, explicit=report_ids is not None)
     return dict(ids=ids, catalog_sha256=checksum, **result)
 
 
@@ -212,4 +230,65 @@ def working_rows(path, ids, catalog_rows, *, today, replace_reviewed):
         result.append(replace(row, item=fields[0], manufacturer=fields[1], id_number=fields[2],
                               last_calibration=fields[3], calibration_due=fields[4],
                               expired=actual.expired_today and bool(actual.problem)))
+    return result, notes
+
+
+def needs_catalog(report_ids, equipment_rows):
+    if equipment_rows is None:
+        return bool(report_ids)
+    return any(row["source"] == "catalog" for row in equipment_rows)
+
+
+def _check_order(ids, choices):
+    if len(ids) != len(choices):
+        raise ValueError("Check the number of equipment rows and IDs.")
+    seen = set()
+    for raw, choice in zip(ids, choices, strict=True):
+        keys = {normalize_equipment_id(v) or v.strip().upper() for v in (raw, choice["id"], choice["fields"][2])}
+        if len(keys) != 1 or "" in keys:
+            raise ValueError("Check the equipment IDs and row order.")
+        key = keys.pop()
+        if key in seen:
+            raise ValueError(f"Resolve duplicate equipment ID {key} before updating Chapter 7.")
+        seen.add(key)
+
+
+def reviewed_rows(path, ids, choices, catalog_rows, *, today, catalog_period):
+    """Apply complete choices, never merge the dates or fill in unaccepted candidates."""
+    _check_order(ids, choices)
+    sections, _ = WordChapters().report_outline(path, path.read_bytes())
+    existing = _rows(sections, protect_layout=True)
+    dates = _period(sections)
+    period = test_period(dates)
+    selected = [normalize_equipment_id(row["id"]) for row in choices if row["source"] == "catalog"]
+    if selected and (catalog_period != dates or None in selected):
+        raise ReportAuthoringConflict("Check equipment again for the current IDs and Dates Tested.")
+    candidates, conflicts = _catalog_rows(selected, catalog_rows, period, today)
+    if conflicts:
+        raise ReportAuthoringConflict(" ".join(conflicts.values()))
+    by_id = {row.source_reference: row for row in candidates}
+    result, notes = [], {}
+    for choice in choices:
+        fields = [v.strip() for v in choice["fields"]]
+        key = normalize_equipment_id(fields[2]) or fields[2]
+        check = calibration_check(key, *fields[3:], period, today=today)
+        if choice["source"] == "catalog":
+            row = by_id[key]
+            if _fields(row) != fields or row.status != "matched" or check.problem:
+                raise ReportAuthoringConflict(f"Check {key} again before using the calibration record.")
+            # The DOCX due-date color is about validity at testing. Current
+            # expiry has its own notice and must not flag a valid prior period.
+            row = replace(row, expired=False)
+        else:
+            if choice["source"] == "word" and fields not in existing:
+                raise ReportAuthoringConflict(f"Check {key} against the original Word row.")
+            row = EquipmentListReportRow(
+                key, choice["source"] if all(fields) else "incomplete", *fields,
+                source_sheet=None, expired=check.expired_today and bool(check.problem),
+            )
+        if check.problem:
+            notes[key] = check.problem
+        elif check.expired_today:
+            notes[key] = "Valid during testing. Calibration has expired since then."
+        result.append(row)
     return result, notes

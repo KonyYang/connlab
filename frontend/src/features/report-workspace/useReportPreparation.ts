@@ -169,7 +169,10 @@ export function useReportPreparation(
       }
       const equipment = picked.preview.equipment;
       const replacingEquipment = !!equipment?.imported_ids.length;
-      if (replacingEquipment && !confirmEquipmentReplacement(draft?.rows.map(row => row.id) ?? equipment.current_ids, equipment.imported_ids)) {
+      const hasDetails=draft?.rows.some(row=>row.values && row.values.source!=='word');
+      if (replacingEquipment && !confirmEquipmentReplacement(
+        draft?.rows.map(row => row.id) ?? equipment.current_ids, equipment.imported_ids, hasDetails,
+      )) {
         window.setTimeout(()=>{if (trigger.isConnected) trigger.focus();},0);
         return;
       }
