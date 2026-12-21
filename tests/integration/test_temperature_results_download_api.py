@@ -47,7 +47,7 @@ def test_download_results_writes_three_files_and_preserves_previous_folder(local
     client, downloads_folder = local_downloads
     saved = save(client, 'DL-2026-05-001')
     assert saved.status_code == 201, saved.text
-    name = 'DL-2026-05-001 T-rise 2026-12-22_14-30-00'
+    name = 'DL-2026-05-001 T-rise 261222143000'
     folder = downloads_folder / name
     assert saved.json() == {'folder_name': name, 'folder_path': str(folder)}
 
@@ -81,7 +81,7 @@ def test_download_results_normalizes_optional_ltr_for_windows(local_downloads, l
     assert response.status_code == 201, response.text
     saved = Path(response.json()['folder_path'])
     assert saved.parent == downloads_folder
-    assert saved.name == f'{folder_prefix} 2026-12-22_14-30-00'
+    assert saved.name == f'{folder_prefix} 261222143000'
     assert (saved / f'{folder_prefix}.xlsx').is_file()
 
 

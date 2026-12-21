@@ -223,7 +223,7 @@ class ReportToolsPackage:
         if saved_at is not None:
             ltr = re.sub(r'[<>:"/\\|?*]', '_', project).strip(' .')
             label = f'{ltr} T-rise' if ltr else 'T-rise'
-            folder_name = f'{label} {saved_at:%Y-%m-%d_%H-%M-%S}'
+            folder_name = f'{label} {saved_at:%y%m%d%H%M%S}'
             output_name = f'{label}.xlsx'
             if output_name.casefold() == name.casefold():
                 output_name = f'{label} Summary.xlsx'

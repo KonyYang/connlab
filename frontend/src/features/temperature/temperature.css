@@ -3,7 +3,14 @@
 .temperature-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; min-width: 0; }
 .temperature-header-inputs { display: flex; align-items: center; flex: 1 1 auto; flex-wrap: wrap; gap: 6px 12px; min-width: 0; max-width: 100%; padding: 2px; }
 .temperature-import-actions { display: flex; align-items: center; flex-shrink: 0; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
-.temperature-primary-actions { display: flex; align-items: center; flex-wrap: wrap; flex-shrink: 0; gap: 6px; max-width: 100%; margin-left: auto; }
+.temperature-primary-actions { position: relative; display: flex; align-items: center; flex-wrap: wrap; flex-shrink: 0; gap: 6px; max-width: 100%; margin-left: auto; }
+.top-bar-folder-feedback.temperature-save-notice {
+  inset-inline-end: 0; display: flex; align-items: flex-start; gap: 6px; width: max-content;
+  max-width: min(26rem, calc(100vw - 88px)); font-size: 12px; color: var(--color-ink);
+  box-shadow: 0 2px 8px rgb(36 54 84 / 10%);
+}
+.temperature-save-notice:empty { padding: 0; border: 0; box-shadow: none; }
+.temperature-save-notice > .ui-icon { flex: 0 0 1.25em; width: 1.25em; height: 1.25em; color: var(--color-ready); }
 .temperature-header-actions[data-has-selection="true"] { gap: 8px; }
 .temperature-header-actions[data-has-selection="true"] .temperature-import-actions { margin-left: 0; flex-shrink: 0; gap: 6px; }
 .temperature-header-actions[data-has-selection="true"] .temperature-sheet-select { width: 144px; min-height: 32px; padding: 5px 6px; font-size: 12px; }
