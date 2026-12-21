@@ -1089,15 +1089,24 @@ def _sanitize_customer_body(document, *, reviewed_samples=False) -> None:
 
 def _internal_reference(lines: list[str]) -> bool:
     """Check the words behind a footnote marker, including phrases split across lines."""
-    content = [re.sub(r"^[\s*#^.:]+", "", line) for line in lines]
-    if len(content) > 1:
-        # Retain the original XML audit's concatenated-text check too. A break
-        # can fall between words or inside one word.
-        content.extend((" ".join(content), "".join(content)))
-    for text in content:
-        normalized = _clean_text(text)
-        if _PRIVATE_NOTE.search(normalized) or any(rule.search(normalized) for rule in _INTERNAL_DISCLOSURE_PATTERNS):
-            return True
+    content = [_clean_text(re.sub(r"^[\s*#^.:]+", "", line)) for line in lines]
+
+    def private(text):
+        return _PRIVATE_NOTE.search(text) or any(rule.search(text) for rule in _INTERNAL_DISCLOSURE_PATTERNS)
+
+    if any(private(line) for line in content):
+        return True
+    # Keep every possible line start, including after a public observation.
+    # A soft break can split a word or separate words. A bounded continuation
+    # covers the longest disclosure phrase without rescanning the whole note.
+    for separator in (' ', ''):
+        tail = ''
+        for line in reversed(content):
+            if not line:
+                continue
+            if tail and private(line + separator + tail):
+                return True
+            tail = (line + separator + tail)[:160]
     return False
 
 

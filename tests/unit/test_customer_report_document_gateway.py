@@ -1043,6 +1043,8 @@ def test_customer_scan_stops_mixed_word_paragraphs_without_deleting_the_public_f
 @pytest.mark.parametrize("tail", [
     "#. Internal use only.", "*: Method scope.", "# Internal\nuse only.",
     "Results perfo\nrmed and results reported under another project.",
+    "Inter\nnal use only.",
+    "This Laboratory Test\nReport shall not be reproduced except in full.",
 ])
 def test_direct_customer_gateway_rejects_disclosures_after_word_breaks(tmp_path, monkeypatch, tail):
     source, template, output = (tmp_path / name for name in ("source.docx", "template.docx", "draft.docx"))
