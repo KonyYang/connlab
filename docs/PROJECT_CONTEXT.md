@@ -426,14 +426,16 @@ of insertion and withdrawal force. New report result and verdict fields start em
     project's `EquipmentID.docx`. Importing an equipment file or initializing from a historical
     report uses the valid IDs in source order, skipping duplicates. A changed nonempty list is
     replaced only after confirmation. Cancellation, failed reads and sources without valid IDs
-    preserve the current selection. Pasting still appends. `Update equipment info` joins the current IDs to the Settings calibration workbook
-    in read order (first match wins) and updates only the current report's Section 7 table.
-    Unregistered IDs retain ID-only rows, incomplete
-    fields stay blank, and calibration due dates earlier than the operation day are red; today and
-    N/A dates are not expired. For DG-L/L-series equipment, the catalog's `Not calibrated` marker
+    preserve the current selection. Pasting appends rows. The full editor flags duplicates instead of
+    silently removing them. `Check equipment` reviews the current ordered list, including unsaved
+    edits. A proposal is not a saved value. Keep the original, enter manual details or explicitly
+    adopt a complete matching row. Preview and Save use those same effective rows. Calibration is
+    evaluated over Dates Tested, separately from expiry today. See
+    [the Chapter 7 contract](operational/report_b3b.md).
+    For DG-L/L-series equipment, the catalog's `Not calibrated` marker
     is preserved in Last Cal. and does not count as missing calibration information; it is not a valid
     date/marker for Q-series equipment or Cal. Due. Actual missing names/manufacturers/dates and
-    invalid due dates still need attention. The update action reports completion inline. Problem
+    invalid due dates still need attention. The unified save reports completion inline. Problem
     cells expose review guidance on hover, focus, and click.
     Equipment catalog reads prefer the existing offline `.xls` reader, falling back to read-only Excel
     only when it cannot open the workbook; date normalization, row order, limits, and stable hash checks

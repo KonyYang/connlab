@@ -17,12 +17,20 @@ from backend.application.report_authoring.sample_photos import MAX_BATCH_BYTES, 
 router = APIRouter()
 
 
+class EquipmentRow(BaseModel, extra='forbid'):
+    id: str
+    source: Literal['word', 'catalog', 'manual']
+    fields: list[str] = Field(min_length=5, max_length=5)
+
+
 class EquipmentDraft(BaseModel, extra='forbid'):
     expected_revision: int = Field(ge=0)
     expected_sha256: str
     report_ids: list[str] = Field(max_length=1000)
     catalog_sha256: str | None = None
     replace_reviewed: bool = False
+    equipment_rows: list[EquipmentRow] | None = Field(default=None, max_length=1000)
+    catalog_period: str | None = None
 
 
 class Photo(BaseModel, extra='forbid'):
@@ -54,6 +62,10 @@ class Chapter(BaseModel, extra='forbid'):
         else:
             model = models[self.kind]
         request = model.model_validate(raw).model_dump(exclude_none=self.kind == 'tables')
+        if self.kind == 'equipment' and request['equipment_rows'] is None:
+            # Preserve fingerprints for requests from the ID-only editor.
+            request.pop('equipment_rows')
+            request.pop('catalog_period')
         if self.kind == 'revision':
             request['mode'] = mode
         return dict(kind=self.kind, request=request, files=[f.model_dump(exclude_none=True) for f in self.files])

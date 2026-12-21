@@ -22,6 +22,7 @@
 
 .report-equipment-scroll {
   overflow-x: auto;
+  container-type: inline-size;
   border: 1px solid var(--color-border);
   border-radius: 10px;
 }
@@ -125,3 +126,30 @@
 .report-equipment-review summary { cursor: pointer; }
 .report-equipment-review details > div { margin-block-start: 4px; }
 .report-equipment-review .report-equipment-differences { display: grid; color: var(--color-text); }
+
+.report-equipment-actions,
+.report-equipment-option td > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.report-equipment-row-actions .report-equipment-actions { gap: 2px; }
+.report-equipment-option td {
+  background: var(--color-surface-muted);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+.report-equipment-option td > div,
+.report-equipment-option .report-equipment-actions { flex-wrap: wrap; }
+.report-equipment-option .report-equipment-actions { margin-inline-start: auto; }
+.report-equipment-table td:nth-child(3) input { min-width: 12ch; }
+
+@container (max-width: 46rem) {
+  .report-equipment-table :is(th, td) { padding: 6px; }
+  .report-equipment-table td:first-child { min-width: 6rem; }
+  .report-equipment-row-actions .report-equipment-actions {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+  }
+}

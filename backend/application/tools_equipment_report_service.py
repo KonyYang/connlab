@@ -16,6 +16,7 @@ from backend.application.equipment_report_update_service import (
 )
 from backend.application.external_excel_read_service import ExternalExcelReadError, ExternalExcelReadNotFoundError
 from backend.application.tools_service import ToolsError
+from backend.domain.report_authoring import ReportAuthoringConflict
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +51,8 @@ class ToolsEquipmentReportService:
         report_ids: tuple[str, ...] | None = None,
         catalog_sha256: str | None = None,
         replace_reviewed: bool = False,
+        equipment_rows: list[dict] | None = None,
+        catalog_period: str | None = None,
     ) -> ToolsEquipmentReportResult:
         source, output = Path(source_path), Path(output_path)
         if source.suffix.lower() != ".docx" or not source.is_file():
@@ -65,10 +68,22 @@ class ToolsEquipmentReportService:
         tracked = {source: _sha256(source)}
         references = report_ids if report_ids is not None else self._selection(output, equipment_path, references_text, tracked)
         catalog_path, rows, review_notes = None, [], {}
-        if references:
+        if equipment_rows is not None:
+            from backend.application.report_authoring.equipment_review import needs_catalog, reviewed_rows
+            if report_ids is None or replace_reviewed:
+                raise ToolsError("Use individual choices or an equipment ID list.")
+            catalog_rows = ()
+            if needs_catalog(report_ids, equipment_rows):
+                catalog_path, catalog = self._read_catalog(tracked)
+                if tracked[catalog_path] != catalog_sha256:
+                    raise ReportAuthoringConflict("The calibration workbook changed. Check equipment again.")
+                catalog_rows = catalog.rows
+            rows, review_notes = reviewed_rows(
+                source, references, equipment_rows, catalog_rows, today=self._today(), catalog_period=catalog_period,
+            )
+        elif references:
             catalog_path, catalog = self._read_catalog(tracked)
             if report_ids is not None and (catalog_sha256 or replace_reviewed) and tracked[catalog_path] != catalog_sha256:
-                from backend.domain.report_authoring import ReportAuthoringConflict
                 raise ReportAuthoringConflict("The calibration workbook changed. Check equipment again.")
             today = self._today()
             if report_ids is not None:
@@ -99,7 +114,7 @@ class ToolsEquipmentReportService:
         }
         revalidate_catalog = None
         if report_ids is not None:
-            statistics["cell_issues"] = _report_cell_issues(rows)
+            statistics["cell_issues"] = _report_cell_issues(rows, explicit=equipment_rows is not None)
             if review_notes:
                 statistics["calibration_notes"] = review_notes
             if catalog_path is not None:
@@ -155,7 +170,7 @@ class ToolsEquipmentReportService:
         return catalog_path, catalog
 
 
-def _report_cell_issues(rows):
+def _report_cell_issues(rows, *, explicit=False):
     fields = ("item", "manufacturer", "last_calibration", "calibration_due")
     result = {}
     for row in rows:
@@ -165,7 +180,8 @@ def _report_cell_issues(rows):
         for field in fields:
             value = getattr(row, field)
             if not value:
-                issues[field] = "Missing or unreadable in the calibration workbook."
+                issues[field] = ("Complete the equipment field." if explicit
+                                 else "Missing or unreadable in the calibration workbook.")
             elif field in ("last_calibration", "calibration_due") and equipment_date_has_month_precision(value):
                 issues[field] = "Only the year and month are recorded. Confirm the exact date."
         if issues:

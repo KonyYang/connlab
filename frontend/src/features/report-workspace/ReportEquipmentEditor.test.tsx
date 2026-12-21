@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../api/runtime.testHelpers';
 import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
-import { finishEquipmentDraftImport, readEquipmentDraftForTemplate, ReportEquipmentEditor } from './ReportEquipmentEditor';
+import { confirmEquipmentReplacement, retainedEquipmentPreview, finishEquipmentDraftImport, readEquipmentDraftForTemplate, ReportEquipmentEditor } from './ReportEquipmentEditor';
 import { runtimeLocalStorage } from '../../runtimeEnvironment';
 import { PreviewContext, type PreviewInputs } from './previewInputs';
 
@@ -362,5 +362,168 @@ describe('Chapter 7 equipment editor', () => {
     panel({ state: { ...state, outputs: [prepared, equipment, restored] } });
     fireEvent.focus(screen.getByRole('button', { name: /Calibration expired/ }));
     expect(screen.getByRole('tooltip').textContent).toContain('25/Nov/2026');
+  });
+});
+
+describe('unified equipment values',()=>{
+  const digest='a'.repeat(64);
+  const item=(id:string,name='Force gauge')=>({
+    id,category:'Force',fields:[name,'Mark-10',id,'26/Nov/2026','26/Nov/2027'],notice:'',can_replace:true,
+  });
+  const reply=(...selected:ReturnType<typeof item>[])=>({
+    ids:selected.map(row=>row.id),period:'Dec 2026',catalog_sha256:digest,selected,candidates:[],
+  });
+  const check=()=>fireEvent.click(screen.getByRole('button',{name:'Check equipment'}));
+  const click=async(name:string)=>fireEvent.click(await screen.findByRole('button',{name}));
+  const change=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
+  const id='DG-Q-0286';
+  const meter='DG-Q-0639';
+  const preview=()=>retainedEquipmentPreview(state)?.request;
+  const current=()=>Array.from(document.querySelectorAll('tbody tr:first-child td')).map(c=>c.textContent);
+
+  it('adopts both dates on screen and in a retained request without touching Word on check',async()=>{
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id)));
+    const view=panel({unified:true});
+    check();
+    await screen.findByText(/26\/Nov\/2027/);
+    expect(current()[3]).toBe('25/Nov/2025');
+    expect(preview()).toBeUndefined();
+    await click('Use verified values · '+id);
+    expect(current().slice(3,5)).toEqual(item(id).fields.slice(3));
+    expect(preview()).toMatchObject({catalog_period:'Dec 2026',catalog_sha256:digest,
+      equipment_rows:[{id,fields:item(id).fields,source:'catalog'}]});
+    view.unmount();
+    panel({unified:true});
+    expect(current().slice(3,5)).toEqual(item(id).fields.slice(3));
+    expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  });
+
+  it('checks the live ordered list and ignores a late reply even when the same row is reused',async()=>{
+    let finish!:(val:ReturnType<typeof reply>)=>void;
+    const query=vi.mocked(getReportEquipmentSeed);
+    query.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;})).mockResolvedValueOnce(reply(item(meter,'Nanovoltmeter')));
+    panel({unified:true});
+    check();
+    change('Equipment ID, row 1',meter);
+    expect(current()[0]).not.toContain('Force gauge');
+    check();
+    await click('Use verified values · '+meter);
+    expect(query.mock.calls[1]?.[2]).toEqual([meter]);
+    await act(async()=>finish(reply(item(id))));
+    expect(current()[0]).toBe('Nanovoltmeter');
+    expect(preview()?.report_ids).toEqual([meter]);
+  });
+
+  it('keeps one original and adopts the other two after paste, deletion and reorder',async()=>{
+    const second='DG-Q-0002';
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(second),item(id),item(meter)));
+    panel({unified:true});
+    fireEvent.paste(screen.getByLabelText('Equipment ID, row 1'),{clipboardData:{getData:()=>second+' '+meter+' L-0001'}});
+    await click('Remove equipment, row 4');
+    await click('Move equipment up, row 2');
+    check();
+    await click('Keep current · '+id);
+    await click('Use all verified (2)');
+    expect(vi.mocked(getReportEquipmentSeed).mock.calls[0][2]).toEqual([second,id,meter]);
+    expect(preview()).toMatchObject({report_ids:[second,id,meter],equipment_rows:[
+      {source:'catalog'},{source:'word',fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']},{source:'catalog'}]});
+  });
+  it('retains the previous pair only by an explicit manual choice when the catalog changes',async()=>{
+    const next={...reply(item(id,'Updated gauge')),catalog_sha256:'b'.repeat(64)};
+    vi.mocked(getReportEquipmentSeed).mockResolvedValueOnce(reply(item(id))).mockResolvedValueOnce(next);
+    panel({unified:true});
+    check();
+    await click('Use verified values · '+id);
+    check();
+    await click('Keep current · '+id);
+    expect(preview()?.catalog_sha256).toBeUndefined();
+    expect(preview()?.equipment_rows).toMatchObject([{source:'manual',fields:item(id).fields}]);
+    expect(screen.getByText(/manual record/)).toBeTruthy();
+  });
+
+  it('shows a test period issue even when the register and current Word fields agree',async()=>{
+    const unchanged={...item(id),can_replace:false,notice:'Not valid during testing.',
+      fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']};
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(unchanged));
+    panel({unified:true});
+    check();
+    await screen.findByText(unchanged.notice);
+    expect(screen.queryByText('No equipment changes')).toBeNull();
+    expect(preview()).toBeUndefined();
+  });
+
+  it('keeps explicit manual details through a failed check and never inherits a previous due date',async()=>{
+    vi.mocked(getReportEquipmentSeed).mockRejectedValueOnce(new Error('Register offline'));
+    panel({unified:true});
+    await click('Edit equipment, row 1');
+    change('Last Cal., row 1','03/May/2026');
+    expect(screen.getByLabelText<HTMLInputElement>('Cal. Due, row 1').value).toBe('');
+    change('Cal. Due, row 1','02/May/2027');
+    check();
+    await screen.findByText(/Register offline/);
+    change('Equipment ID, row 1','LOCAL-17');
+    expect(preview()?.equipment_rows).toMatchObject([{fields:['','','LOCAL-17','','']}]);
+    change('Equipment ID, row 1',id);
+    expect(preview()?.equipment_rows).toMatchObject([{fields:['Force gauge','Mark-10',id,'03/May/2026','02/May/2027']}]);
+  });
+
+  it('checks a cleared list and preserves unknown and repeated pasted IDs without automatic replacement',async()=>{
+    const query=vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id)));
+    panel({unified:true});
+    await click('Remove equipment, row 1');
+    check();
+    await act(async()=>{});
+    expect(query.mock.calls[0][2]).toEqual([]);
+    await click('Add equipment');
+    fireEvent.paste(screen.getByLabelText('Equipment ID, row 1'),{clipboardData:{getData:()=>id+' Q-0286 LOCAL-17'}});
+    check();
+    await screen.findByText(/Unknown ID/);
+    expect(query.mock.calls[1][2]).toEqual([id,id,'LOCAL-17']);
+    expect(screen.getAllByText(/already on the list/)).toHaveLength(2);
+    expect(screen.queryByRole('button',{name:/Use verified/})).toBeNull();
+    expect(retainedEquipmentPreview(state)?.state).toBe('missing');
+  });
+  it('protects adopted fields even for the same template IDs and keeps matching fields on equipment import',async()=>{
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+    expect(confirmEquipmentReplacement([id],[id],true)).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/unsaved equipment details/));
+    confirm.mockReturnValue(true);
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id)));
+    vi.mocked(inspectReportEquipmentIds).mockResolvedValue({ids:[meter,id]});
+    panel({unified:true});
+    check();
+    await click('Use verified values · '+id);
+    importEquipment();
+    await waitFor(()=>expect(preview()?.report_ids).toEqual([meter,id]));
+    expect(preview()?.equipment_rows).toMatchObject([{source:'manual'},{source:'catalog',fields:item(id).fields}]);
+  });
+  it('keeps the certificate binding until an explicit switch to manual editing',async()=>{
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id)));
+    const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    panel({unified:true});
+    check();
+    await click('Use verified values · '+id);
+    await click('Edit equipment, row 1');
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/manual record/));
+    expect(screen.queryByLabelText('Item, row 1')).toBeNull();
+    expect(preview()?.catalog_sha256).toBe(digest);
+    await click('Edit equipment, row 1');
+    change('Item, row 1','Gauge');
+    expect(preview()?.equipment_rows).toMatchObject([{source:'manual'}]);
+  });
+  it('does not reuse legacy blanket replacement authority after keeping the current Word fields',async()=>{
+    const legacy={edited:true,replace:true,target:JSON.stringify(['before','before-hash']),
+      rows:[{key:'word-0',id},{key:'added-meter',id:meter}],catalog:digest};
+    runtimeLocalStorage.setItem('report-equipment:'+state.project_id,JSON.stringify(legacy));
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id),item(meter)));
+    expect(retainedEquipmentPreview(state)?.state).toBe('missing');
+    panel({unified:true});
+    check();
+    await click('Keep current · '+id);
+    expect(preview()?.replace_reviewed).toBeUndefined();
+    expect(preview()?.equipment_rows).toMatchObject([
+      {source:'word',fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']},
+      {source:'manual',fields:['','',meter,'','']},
+    ]);
   });
 });

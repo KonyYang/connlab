@@ -25,7 +25,10 @@ def authority(service, snapshot, conclusions, drafts, destination, editor, sourc
         if edit['kind'] in ('sample', 'group'):
             request = dict(edit['request'], edits=[])
             protected.append([dict(edit, request=request), signature[1:] if isinstance(signature, tuple) else signature])
-        elif edit['kind'] == 'equipment':
+        elif edit['kind'] == 'equipment' and edit['request'].get('equipment_rows') is None:
+            # Legacy ID-only edits resolve live catalog fields implicitly. Explicit rows
+            # are editable text: the composer separately rechecks every adopted row
+            # against its workbook hash, whole certificate and current testing period.
             protected.append(signature)
     return digest([state.project_id, state.revision, state.live, original, location, destination,
                    context, drafts.get('review_token'), drafts.get('blocked'), measurements, legacy,

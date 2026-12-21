@@ -4,7 +4,7 @@ import logging
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import Field
+from pydantic import BaseModel, Field
 from backend.api.dependencies import (
     get_report_authoring_service, get_session, get_settings, get_worksheet_matrices, get_worksheet_reader,
 )
@@ -454,6 +454,21 @@ def _equipment_docx_content(file: UploadFile) -> bytes:
     if not file.filename or not file.filename.lower().endswith('.docx') or len(content) > 20 * 1024 * 1024:
         raise HTTPException(422, 'Choose an EquipmentID DOCX smaller than 20 MB.')
     return content
+
+
+class EquipmentReviewRequest(BaseModel, extra='forbid'):
+    expected_revision: int = Field(ge=0)
+    report_ids: list[str] = Field(max_length=1000)
+
+
+@router.post('/working-copy/equipment/review')
+def review_working_equipment(project_id: str, request: EquipmentReviewRequest,
+                             service=Depends(get_report_authoring_service)):
+    from backend.application.report_authoring import equipment_review
+    try:
+        return equipment_review.review(service, project_id, request.expected_revision, request.report_ids)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
 
 
 @router.get('/working-copy/equipment')
