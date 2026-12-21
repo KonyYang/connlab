@@ -133,6 +133,12 @@ class ReportAuthoringService:
         self.assets.retain(project_id, source, content)
         return save_metadata(self, self._with_source(state, source), expected_revision)
 
+    def add_temperature_results_folder(self, project_id, *, manifest, source_name, source, summary_name, summary,
+                                       expected_revision):
+        name, content = self.tools_packages.retain_temperature_folder(manifest, source_name, source, summary_name, summary)
+        return self.add_source(project_id, role='tools_result_package', file_name=name, content=content,
+                               expected_revision=expected_revision)
+
     def _source_candidate(self, state, context, role, file_name, content, source_locator):
         if role not in SOURCE_ROLES:
             raise ValueError("Choose a supported report source role.")

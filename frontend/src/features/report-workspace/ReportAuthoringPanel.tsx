@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./reportAuthoringPanel.css";
 import {
-  getReportAuthoring, uploadReportSource, saveReportMapping, selectReportBase, downloadReportArtifact,
+  getReportAuthoring, uploadReportSource, uploadTemperatureResultsFolder, saveReportMapping, selectReportBase, downloadReportArtifact,
   getReportFactTargets, type ReportFactLocation,
   type ReportAuthoringState, type ReportSourceRole, type ReportMapping, type ReportMappingInput,
 } from "../../api/reportAuthoring";
@@ -28,6 +28,7 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const [role, setRole] = useState<ReportSourceRole>("original");
   const [sourceId, setSourceId] = useState("");
   const [mapping, setMapping] = useState(emptyMapping);
@@ -129,8 +130,15 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
           <label>Source file <input type="file" accept=".docx,.xlsx,.csv,.pdf,.png,.jpg,.jpeg,.txt,.zip"
             onChange={event => { const next = event.target.files?.[0] || null; setFile(next);
               if (next?.name.toLowerCase().endsWith('.zip')) setRole('tools_result_package'); }} /></label>
-          <p>For reviewed Tools results, choose the ZIP from Export for Report. Ordinary workbooks can still be mapped manually.</p>
+          <p>Use a Temperature Rise results folder or select an existing Tools ZIP as a source file.</p>
+          <input ref={folderInput} type="file" multiple hidden aria-label="Temperature Rise results folder" {...{webkitdirectory: ''}}
+            onChange={event => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = '';
+              if (files.length) void run(() => uploadTemperatureResultsFolder(projectId, files, state.revision));
+            }} />
           <button type="button" disabled={!file} onClick={() => file && void run(() => uploadReportSource(projectId, file, role, state.revision))}>Retain source copy</button>
+          <button type="button" onClick={() => folderInput.current?.click()}>Import Results Folder</button>
         </fieldset>
         <ul>{state.sources.map(source => <li key={source.source_id}>
           <span>{source.file_name}</span> — {roles.find(([value]) => value === source.role)?.[1]}

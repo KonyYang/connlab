@@ -102,6 +102,30 @@ it('recognizes a Tools ZIP on upload without requiring a measurement source role
   expect(await screen.findByText('Mechanical.results.zip', {selector:'span'})).toBeTruthy();
 });
 
+it('imports the selected temperature results folder through the report source panel', async () => {
+  vi.mocked(api.getReportAuthoring).mockResolvedValue({ ...state, sources: [] });
+  const retained = { ...state, revision: 3, sources: [{
+    ...state.sources[0], file_name: 'scanner_ReportResults.tar',
+  }] };
+  const upload = vi.spyOn(api, 'uploadTemperatureResultsFolder').mockResolvedValueOnce(retained);
+  try {
+    render(<ReportAuthoringPanel projectId="P1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload saved evidence' }));
+    const picker = await screen.findByLabelText('Temperature Rise results folder');
+    expect(picker.hasAttribute('webkitdirectory')).toBe(true);
+    const clicked = vi.spyOn(picker, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Import Results Folder' }));
+    expect(clicked).toHaveBeenCalledOnce();
+    const files = ['manifest.json', 'scanner.csv', 'results.xlsx'].map(name => new File(['result'], name));
+    fireEvent.change(picker, { target: { files } });
+    await waitFor(() => expect(upload).toHaveBeenCalledWith('P1', files, 2));
+    expect(await screen.findByText('scanner_ReportResults.tar', { selector: 'span' })).toBeTruthy();
+  } finally {
+    upload.mockRestore();
+  }
+});
+
+
 it('requires explicit cross-project applicability and keeps temperature sample identities separate from channel numbers', async () => {
   vi.mocked(api.getReportToolsPackage).mockResolvedValue({ project_hint: 'DL-032B', entries: [{
     entry_id: 'temp-1', label: 'Temperature', kind: 'temperature', supported_for_report: true, reason: '',

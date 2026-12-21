@@ -233,6 +233,31 @@ export function uploadReportSource(projectId: string, file: File, role: ReportSo
   const body = new FormData(); body.set("file", file); body.set("role", role); body.set("expected_revision", String(revision));
   return requestJson<ReportAuthoringState>(base(projectId) + "/sources", { method: "POST", body });
 }
+export async function uploadTemperatureResultsFolder(projectId: string, files: readonly File[], revision: number) {
+  const rootFiles = files.filter(file => file.webkitRelativePath.split('/').length === 2);
+  const manifest = rootFiles.find(file => file.name === 'manifest.json');
+  if (!manifest || manifest.size > 8 * 1024 * 1024) {
+    throw new Error('Choose the Temperature Rise results folder containing manifest.json.');
+  }
+  let entries: { kind?: unknown; sources?: { entry?: string }[]; summary?: { entry?: string } } | null;
+  try {
+    entries = JSON.parse(await manifest.text());
+  } catch {
+    throw new Error('The analysis settings could not be read. Choose the original Temperature Rise results folder.');
+  }
+  const source = rootFiles.find(file => file.name === entries?.sources?.[0]?.entry);
+  const summary = rootFiles.find(file => file.name === entries?.summary?.entry);
+  if (entries?.kind !== 'temperature' || !source || !summary) {
+    throw new Error('Choose a complete Temperature Rise results folder with its original data, Excel and analysis settings.');
+  }
+  const body = new FormData();
+  body.set('manifest', manifest);
+  body.set('source', source);
+  body.set('summary', summary);
+  body.set('expected_revision', String(revision));
+  return requestJson<ReportAuthoringState>(base(projectId) + '/sources/temperature-results-folder', { method: 'POST', body });
+}
+
 export const saveReportMapping = (projectId: string, mapping: ReportMappingInput) =>
   requestJson<ReportAuthoringState>(base(projectId) + "/mappings", { method: "POST", body: JSON.stringify(mapping) });
 export const selectReportBase = (projectId: string, sourceId: string, revision: number, confirmReplace?: boolean) =>

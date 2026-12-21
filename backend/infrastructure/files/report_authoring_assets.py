@@ -100,8 +100,8 @@ def inspect_upload(file_name: str, content: bytes, role: str, project_dl: str) -
         raise ValueError("Choose a non-empty source smaller than 50 MB.")
     suffix = Path(file_name).suffix.lower()
     if role == 'tools_result_package':
-        if suffix != '.zip':
-            raise ValueError('Choose the ZIP result package exported by Tools.')
+        if suffix not in {'.zip', '.tar'}:
+            raise ValueError('Choose a Tools results package or import a temperature results folder.')
         # Its bounded container, source hashes and reviewed decisions are checked
         # by the injected result-package reader before this source is retained.
         return ''
