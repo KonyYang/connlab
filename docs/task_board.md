@@ -1829,6 +1829,38 @@
           }
         }
       }
+    },
+    "TASK_TEMPERATURE_RESULTS_FOLDER": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-results-folder",
+      "branch": "codex/temperature-results-folder",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+        "summary": "Save and import temperature results as a folder",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Enable new Temperature Rise results to be saved as an ordinary folder with Excel, original scanner data, and analysis settings. Allow Report Workspace to import the folder while retaining legacy ZIP import. Implement independent paths first; the existing Temperature Rise page remains reserved by the pending micro task.",
+        "scope_paths": [
+          "backend/api/routes_tools_temperature.py",
+          "backend/api/routes_report_authoring.py",
+          "backend/application/report_tools_package.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
+          "frontend/src/features/report-workspace/ReportToolsPackageImport.test.tsx",
+          "tests/unit/test_report_tools_package.py",
+          "tests/integration/test_report_tools_package_api.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
+        "started_at": "2026-12-21T12:18:03.997068Z",
+        "updated_at": "2026-12-21T12:18:03.997068Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
