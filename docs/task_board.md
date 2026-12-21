@@ -1763,7 +1763,7 @@
   "tasks": {
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-results-folder",
       "branch": "codex/temperature-results-folder",
       "resources": [],
@@ -1801,83 +1801,17 @@
         "risk_reasons": [],
         "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
         "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T23:45:59.403131Z",
+        "updated_at": "2026-12-21T23:50:50.704977Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
           "stage": "revision",
           "status": "running",
-          "summary": "User requests direct Downloads output, LTR and timestamp naming, with report import unchanged",
+          "summary": "Acceptance feedback: show save completion beside Download Results and use a compact twelve-digit timestamp",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
-          "subject": "0fc4fcde6bf1253861b69547cb16b41a87e54968",
-          "summary": "Save the Excel summary, original source and settings directly under Windows Downloads with LTR-prefixed T-rise names and a local timestamp.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_tools_temperature.py",
-            "backend/application/report_tools_package.py",
-            "backend/infrastructure/files/temperature_results_download.py",
-            "docs/temperature_rise_tool.md",
-            "frontend/src/App.temperatureNavigation.test.tsx",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/temperature.test.ts",
-            "frontend/src/api/temperature.ts",
-            "frontend/src/features/temperature/saveTemperatureResults.ts",
-            "frontend/src/features/temperature/useTemperatureTool.ts",
-            "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "tests/integration/test_temperature_results_download_api.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "124 affected frontend tests"
-            },
-            {
-              "status": "passed",
-              "name": "82 affected Python tests, including no-clobber, failure cleanup, and existing report imports"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge production build with the real local API and isolated Downloads: one-click saves, no picker, three valid files, repeated same-second save preserves both"
-            },
-            {
-              "status": "passed",
-              "name": "Read-only check of the Windows Downloads known folder"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Scoped Downloads publication and updated button lifecycle."
-            },
-            "reviewer": {
-              "status": "passed",
-              "review": "Focused same-agent review of owned staging, collision behavior, loopback-only writes and unchanged report import code."
-            },
-            "qa": {
-              "status": "passed",
-              "review": "Same-agent targeted suites and isolated browser/Windows filesystem verification."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0fc4fcde6bf1253861b69547cb16b41a87e54968",
-            "primary_before": "7320e75d49a50d2d924007cc14d98629be4cd398",
-            "integrated_head": "1cfe42e9d3c5c01c3bc59d4c4d4dff9d0a49523d",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
