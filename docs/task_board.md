@@ -1745,13 +1745,13 @@
   "tasks": {
     "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
       "branch": "codex/report-b3b-incremental",
       "resources": [
         "report-internal-word-publish"
       ],
-      "integrated_head": "849a58f6e308cc1eac0f27d0af9d684be027359a",
+      "integrated_head": "da42e7395d523455a9a208213f3b656710623df6",
       "task": {
         "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
         "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
@@ -1781,7 +1781,7 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-21T00:29:19.738860Z",
+        "updated_at": "2026-12-21T00:33:08.869081Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1791,7 +1791,76 @@
           "summary": "Explicit user approval for B3-B.3 only, current report equipment query, adoption and effective fields, preservation of calibration history, isolated browser and Word verification. No close or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+          "subject": "1d363da6b3f128b2a2db672a081191566a05119c",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/api/routes_report_preview.py",
+            "backend/application/report_authoring/chapter_projection.py",
+            "backend/application/report_authoring/equipment_review.py",
+            "backend/application/report_authoring/save_replan.py",
+            "backend/application/report_authoring/sections.py",
+            "backend/application/tools_equipment_report_service.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/operational/report_b3b.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+            "frontend/src/features/report-workspace/equipmentRows.ts",
+            "frontend/src/features/report-workspace/reportEquipmentEditor.css",
+            "frontend/src/features/report-workspace/useReportPreparation.ts",
+            "tests/integration/test_report_equipment_choices.py"
+          ],
+          "summary": "B3-B.3 仅修订第7章。当前有序编号查询、逐台保留及采用、批量采用、同源表格预览与直接保存、历史证书和旧草稿保护。Workspace 排除项表达记录给 B3-B.6，状态文案归 B4。等待人工验收，不关闭、不推送、不接续。",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "失败基线与回归在 B3B3。最终前端 57 文件 785 测试通过，TypeScript 和 Vite 构建通过。"
+            },
+            {
+              "status": "passed",
+              "summary": "隔离 Python 后端回归去重 253 项。首次 Windows 文件操作权限失败的 20 项已在 target2 和 followup 复测覆盖。"
+            },
+            {
+              "status": "passed",
+              "summary": "Chrome 003、004 及隔离异常场景覆盖未保存查询、逐台/批量、人工保留、日期成对、台账缺失与更换、旧响应及旧版草稿。安装版 Word 比对 003 和 004 及模拟换期的预览、真实 DOCX 及重开导出，003 两台十字段与批准样本一致。详见 B3B3/index.html。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立 rplanner 复核完整编辑器、预览、台账和周期保护边界。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "主窗口与 equipbackend 分工完成有序设备查询、有效行投影和统一保存校验，保护真实原件。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立 equipreview 完成复审。补修同值但证书不符、台账更新后保留、模板导入保护、证书转人工、旧版草稿等问题，末轮通过。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 tested_browser 在隔离 Chrome、安装版 Word 核对 003 与 004 并复核 759 宽度。额外补测未采用和旧式 replace 草稿。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立 equipintegration 核对 1d363da6、16 条路径、基线及验证证据，主仓任务工具本地集成。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1d363da6b3f128b2a2db672a081191566a05119c",
+            "primary_before": "f542a2a9ca79a683574752bb50cf06660c7666af",
+            "integrated_head": "da42e7395d523455a9a208213f3b656710623df6",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
