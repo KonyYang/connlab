@@ -1790,6 +1790,7 @@
           "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
           "frontend/src/features/report-workspace/ReportToolsPackageImport.test.tsx",
           "frontend/src/features/temperature/saveTemperatureResults.ts",
+          "frontend/src/features/temperature/temperature.css",
           "frontend/src/features/temperature/useTemperatureTool.ts",
           "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
           "frontend/src/pages/TemperatureRisePage.test.tsx",
@@ -1801,7 +1802,7 @@
         "risk_reasons": [],
         "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
         "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T23:50:50.704977Z",
+        "updated_at": "2026-12-21T23:50:51.467750Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
