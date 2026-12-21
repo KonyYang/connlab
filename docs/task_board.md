@@ -1763,7 +1763,7 @@
   "tasks": {
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-results-folder",
       "branch": "codex/temperature-results-folder",
       "resources": [],
@@ -1799,86 +1799,17 @@
         "risk_reasons": [],
         "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
         "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T23:23:54.275506Z",
+        "updated_at": "2026-12-21T23:40:02.391234Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
-          "stage": "wait-for-page-scope",
-          "status": "blocked",
-          "summary": "Independent folder export endpoint and Report Workspace folder import committed at 9abe79f5; legacy ZIP import verified. 27 Python and 133 frontend tests, production build, and isolated Edge folder upload passed. User explicitly retained the prior micro task; pending Download Results wiring and directory writes require release of TemperatureRisePage.tsx.",
-          "requires_user": true
+          "stage": "revision",
+          "status": "running",
+          "summary": "User requests direct Downloads output, LTR and timestamp naming, with report import unchanged",
+          "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
-          "subject": "a1af9fae17113a5e6a697aae55d19e1c01cdf000",
-          "summary": "Download reviewed temperature results to one chosen directory and import the results folder into Report Workspace, retaining legacy ZIP compatibility.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_authoring.py",
-            "backend/api/routes_tools_temperature.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_tools_package.py",
-            "backend/infrastructure/files/report_authoring_assets.py",
-            "docs/temperature_rise_tool.md",
-            "frontend/src/App.temperatureNavigation.test.tsx",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/temperature.test.ts",
-            "frontend/src/api/temperature.ts",
-            "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
-            "frontend/src/features/report-workspace/ReportToolsPackageImport.test.tsx",
-            "frontend/src/features/temperature/saveTemperatureResults.ts",
-            "frontend/src/features/temperature/useTemperatureTool.ts",
-            "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx",
-            "tests/integration/test_report_tools_package_api.py",
-            "tests/unit/test_report_tools_package.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "125 affected frontend tests"
-            },
-            {
-              "status": "passed",
-              "name": "76 affected Python unit and integration tests"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge production preview: single action, cancel, distinct folders, unchanged three-file bytes with isolated directory handle; Windows native dialog selection not automated"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Implemented single-pick save and retained import paths."
-            },
-            "reviewer": {
-              "status": "passed",
-              "review": "Focused same-agent review of exact scope, overwrite and failure behavior, original-source authority, and ZIP compatibility."
-            },
-            "qa": {
-              "status": "passed",
-              "review": "Same-agent verification using isolated application fixtures and targeted final checks."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a1af9fae17113a5e6a697aae55d19e1c01cdf000",
-            "primary_before": "fec62e0ca9a811463e757443d5d3b9aedd02b779",
-            "integrated_head": "a245c3bfb361e67a710904498292ebfd04d34cfa",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
