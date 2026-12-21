@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-    "tier": "high_risk",
-    "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
-    "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
+    "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+    "tier": "micro",
+    "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
+    "summary": "Compact scanner data preview to five rows",
     "disposition": "completed",
-    "decision_ref": "用户确认仅本地关闭，阶段验收范围截至 B3-B.4。B3-B.5、B3-B.6 及后续仍待独立立项，暂停开发，进入综合人工冒烟。",
-    "closed_at": "2026-12-21T12:12:38.599817Z"
+    "decision_ref": "completed",
+    "closed_at": "2026-12-21T23:13:40.926841Z"
   },
   "retained_history": [
     {
@@ -1749,85 +1749,66 @@
       "disposition": "completed",
       "decision_ref": "User accepted the Temperature Rise changes and authorized local-only closure without pushing.",
       "closed_at": "2026-12-20T13:24:37.968800Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+      "tier": "high_risk",
+      "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
+      "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
+      "disposition": "completed",
+      "decision_ref": "用户确认仅本地关闭，阶段验收范围截至 B3-B.4。B3-B.5、B3-B.6 及后续仍待独立立项，暂停开发，进入综合人工冒烟。",
+      "closed_at": "2026-12-21T12:12:38.599817Z"
     }
   ],
   "tasks": {
-    "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
-      "branch": "codex/temperature-preview-five-rows",
+    "TASK_TEMPERATURE_RESULTS_FOLDER": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-results-folder",
+      "branch": "codex/temperature-results-folder",
       "resources": [],
-      "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-        "summary": "Compact scanner data preview to five rows",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Limit the visible Scanner Data Preview to five data rows plus its header. Preserve native scrolling and access to all source rows, and verify chart visibility at 807x821.",
+        "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+        "summary": "Save and import temperature results as a folder",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Enable new Temperature Rise results to be saved as an ordinary folder with Excel, original scanner data, and analysis settings. Allow Report Workspace to import the folder while retaining legacy ZIP import. Implement independent paths first; the existing Temperature Rise page remains reserved by the pending micro task.",
         "scope_paths": [
-          "frontend/src/features/temperature/TemperatureCharts.tsx",
-          "frontend/src/features/temperature/temperature.css",
-          "frontend/src/features/temperature/useSourceRowWindow.ts",
+          "backend/api/routes_report_authoring.py",
+          "backend/api/routes_tools_temperature.py",
+          "backend/application/report_authoring/service.py",
+          "backend/application/report_tools_package.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "docs/temperature_rise_tool.md",
+          "frontend/src/App.temperatureNavigation.test.tsx",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/temperature.test.ts",
+          "frontend/src/api/temperature.ts",
+          "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
+          "frontend/src/features/report-workspace/ReportToolsPackageImport.test.tsx",
+          "frontend/src/features/temperature/saveTemperatureResults.ts",
+          "frontend/src/features/temperature/useTemperatureTool.ts",
+          "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
           "frontend/src/pages/TemperatureRisePage.test.tsx",
-          "frontend/src/pages/TemperatureRisePage.tsx"
+          "frontend/src/pages/TemperatureRisePage.tsx",
+          "tests/integration/test_report_tools_package_api.py",
+          "tests/unit/test_report_tools_package.py"
         ],
         "risk_reasons": [],
-        "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
-        "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T23:39:42.598938Z",
+        "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
+        "started_at": "2026-12-21T12:18:03.997068Z",
+        "updated_at": "2026-12-21T23:14:52.827852Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Acceptance feedback: increase the horizontal gap between the temperature charts and make each chart slightly narrower",
-          "requires_user": false
+          "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+          "stage": "wait-for-page-scope",
+          "status": "blocked",
+          "summary": "Independent folder export endpoint and Report Workspace folder import committed at 9abe79f5; legacy ZIP import verified. 27 Python and 133 frontend tests, production build, and isolated Edge folder upload passed. User explicitly retained the prior micro task; pending Download Results wiring and directory writes require release of TemperatureRisePage.tsx.",
+          "requires_user": true
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
-          "summary": "Set a 40-pixel horizontal gap between the temperature chart cards while preserving the stacked spacing.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "122 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge measured side-by-side and stacked spacing, label bounds and six-row preview"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the grid rule and checked the 971x821 browser screenshot."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
-            "primary_before": "efc5da860833adc5fbb783fd2e4a860850486a3e",
-            "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
