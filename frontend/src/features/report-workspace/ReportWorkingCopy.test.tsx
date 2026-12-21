@@ -1432,6 +1432,51 @@ it('edits the saved Word title and requestor together from the report save bar',
       header_source_sha256:changedHeader.header.source_sha256}}]}));
 });
 
+it('reviews equipment against unsaved Dates Tested and parks the selection on a second date change',async()=>{
+  const id='DG-Q-0190';
+  const rows=[['Item','Manufacturer','ID Number','Last Cal.','Cal. Due'],['Manual','Vendor',id,'','']];
+  const dates='08/Dec/2026 to 16/Dec/2026';
+  const later='08/Dec/2026 to 17/Dec/2026';
+  const header:ReportChapter={...changedHeader,header:{...changedHeader.header,pending:false},
+    blocks:[{id:'dates',kind:'paragraph',editable:true,field_key:'dates_tested',label:'Dates tested',
+      header_area:'first',header_variant:'First page',text:'08/Dec/2026 to 14/Dec/2026'}]};
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[header,
+    {id:'eq',number:7,title:'7. EQUIPMENTS',blocks:[{id:'table',kind:'table',editable:true,rows,
+      layout:rows.map(row=>row.map(()=>({span:1}))),editable_cells:rows.map(row=>row.map(()=>true))}]}]});
+  const query=vi.mocked(authoring.getReportEquipmentSeed);
+  const response=(period:string)=>({ids:[id],period,catalog_sha256:'a'.repeat(64),candidates:[],
+    selected:[{id,fields:['Chamber','Vendor',id,'29-Dec-2025','28-Dec-2026'],category:'',notice:'',can_replace:true}]});
+  query.mockResolvedValueOnce(response(dates)).mockResolvedValueOnce(response(later));
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  const go=async(name:string)=>{
+    const button=await screen.findByRole('button',{name});
+    await act(async()=>{fireEvent.click(button);});
+  };
+  const setEnd=async(day:number)=>fireEvent.change(await screen.findByLabelText('Test end'),
+    {target:{value:'2026-12-'+day}});
+  await setEnd(16);
+  await go('7. Equipment');
+  await go('Check equipment');
+  expect(query).toHaveBeenCalledWith('P1',4,[id],expect.any(AbortSignal),dates);
+  await go('Use verified values · '+id);
+  await go('0. Header');
+  await setEnd(17);
+  const first=await openReadOnly();
+  expect(first.chapters.find(c=>c.kind==='equipment')).toMatchObject({state:'stale',request:{catalog_period:dates}});
+  closePreview();
+  await go('7. Equipment');
+  await screen.findByText(/Dates tested changed/);
+  await go('Check equipment');
+  await go('Use verified values · '+id);
+  expect(query).toHaveBeenLastCalledWith('P1',4,[id],expect.any(AbortSignal),later);
+  expect(screen.queryByText(/Dates tested changed/)).toBeNull();
+  expect(await openReadOnly()).toMatchObject({chapters:[
+    {kind:'chapter',request:{edits:[{id:'dates',text:later}]}},
+    {kind:'equipment',request:{catalog_period:later}},
+  ]});
+  expect(saveReport).not.toHaveBeenCalled();
+});
+
 it('includes a pending report-number fill in a draft preview from another chapter',async()=>{
   const draft = preparingReport();
   const updated = {...draft,revision:5,outputs:[{...draft.outputs[0],output_id:'W2'}]};

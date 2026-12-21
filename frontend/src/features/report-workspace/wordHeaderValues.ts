@@ -1,4 +1,4 @@
-import type {ChapterBlock,ChapterEdit,HeaderSources,ReportHeaderField} from '../../api/reportChapters';
+import type {ChapterBlock,ChapterEdit,HeaderSources,ReportChapter,ReportHeaderField} from '../../api/reportChapters';
 
 export const projectLabels={report_number:'Report no.',title:'Title',requestor:'Requestor'};
 export const isProjectField=(key:string):key is keyof typeof projectLabels=>Object.hasOwn(projectLabels,key);
@@ -73,6 +73,14 @@ export function readPeriods(text:string):TestPeriod[]|null {
 
 export const wordRange=(start:string,end:string)=>wordDate(start)+' to '+wordDate(end);
 export const isHeaderField=(block:ChapterBlock):block is ReportHeaderField=>'header_area' in block;
+
+// Match the Word reader's first-page fields. An explicitly cleared date must
+// never fall back to the previous certificate period.
+export function effectiveTestDates(header?:ReportChapter,edits?:Record<string,ChapterEdit>) {
+  const fields=header?.blocks.filter(isHeaderField)
+    .filter(field=>field.header_area==='first' && field.field_key==='dates_tested');
+  return fields?.length ? fields.map(field=>(edits?.[field.id]?.text ?? field.text).trim()).join('\n') : undefined;
+}
 
 export function headerDateFeedback(blocks:ChapterBlock[],edits:Record<string,ChapterEdit>) {
   let warning='';

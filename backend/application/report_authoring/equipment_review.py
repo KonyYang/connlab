@@ -11,12 +11,14 @@ from backend.domain.report_equipment import (
 )
 from backend.infrastructure.office.equipment_report_table import HEADERS
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
+from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID
 from backend.application.tools_service import ToolsError
 
 
-def _period(sections):
+def _period(sections, edits=None):
+    values = edits or {}
     return "\n".join(
-        b["text"].strip() for c in sections if c["number"] == 0 for b in c["blocks"]
+        values.get(b.get("id"), b["text"]).strip() for c in sections if c["number"] == 0 for b in c["blocks"]
         if b.get("field_key") == "dates_tested" and b.get("header_area") == "first"
     )
 
@@ -136,9 +138,9 @@ def _catalog_rows(keys, catalog_rows, period, today):
     return result, conflicts
 
 
-def catalog_preview(context, sections, ids, catalog_rows, *, today, explicit=False):
+def catalog_preview(context, sections, ids, catalog_rows, *, today, explicit=False, dates_tested=None):
     """Use only the current Matrix and Settings for candidates. No implicit selection."""
-    dates = _period(sections)
+    dates = _period(sections) if dates_tested is None else dates_tested
     period = test_period(dates)
     # Explicit requests compare against the live editor on the client, never the
     # previous Word list (which can itself contain duplicate or removed IDs).
@@ -178,13 +180,45 @@ def catalog_preview(context, sections, ids, catalog_rows, *, today, explicit=Fal
                 conflicts=list(conflicts.values()))
 
 
-def review(service, project_id, expected_revision, report_ids=None):
-    state, context = service._editable(project_id, expected_revision)
+def _report_sections(service, state):
     if not state.outputs:
         raise ValueError("Select a report working copy first.")
     source = ReportSource(**state.outputs[-1]["artifact"])
-    data = service.assets.read(project_id, source)
-    sections, _ = WordChapters().report_outline(service.assets.path(project_id, source), data)
+    data = service.assets.read(state.project_id, source)
+    sections, _ = WordChapters().report_outline(service.assets.path(state.project_id, source), data)
+    return sections
+
+
+def check_draft_period(service, state, changes, catalog_period):
+    """A rejected header edit must not make the old Word period qualify again.
+
+    reviewed_rows independently checks the actual composed DOCX before writing.
+    """
+    headers = [edit for edit in changes if edit['kind'] == 'chapter'
+               and edit['request'].get('chapter_id') == HEADER_ID and edit['request'].get('edits')]
+    if not headers:
+        return
+    sections = _report_sections(service, state)
+    fields = {b['id'] for c in sections if c['number'] == 0 for b in c['blocks']}
+    values = {}
+    for header in headers:
+        if header.get('state') == 'invalid':
+            raise ReportAuthoringConflict('Check Dates Tested in the header before updating equipment.')
+        for edit in header['request']['edits']:
+            ident = edit['id']
+            if ident not in fields or ident in values or not isinstance(edit.get('text'), str):
+                raise ReportAuthoringConflict('Check Dates Tested in the header before updating equipment.')
+            values[ident] = edit['text']
+    if _period(sections, values) != catalog_period:
+        raise ReportAuthoringConflict('Dates Tested changed. Check equipment again in Chapter 7.')
+
+
+def review(service, project_id, expected_revision, report_ids=None, *, dates_tested=None):
+    state, context = service._editable(project_id, expected_revision)
+    sections = _report_sections(service, state)
+    dates = _period(sections) if dates_tested is None else dates_tested
+    issue = {} if test_period(dates) else dict(
+        period_issue="Check Dates Tested in Header. Calibration coverage cannot be verified.")
     if report_ids is None:
         ids = () if _rows(sections) else service._equipment_seed(state)
     else:
@@ -192,9 +226,10 @@ def review(service, project_id, expected_revision, report_ids=None):
     try:
         catalog, checksum, today = service.sections.equipment_copies.catalog_for_review()
     except ToolsError as exc:
-        return dict(ids=ids, period=_period(sections), catalog_error=str(exc))
-    result = catalog_preview(context, sections, ids, catalog, today=today, explicit=report_ids is not None)
-    return dict(ids=ids, catalog_sha256=checksum, **result)
+        return dict(ids=ids, period=dates, catalog_error=str(exc), **issue)
+    result = catalog_preview(context, sections, ids, catalog, today=today, explicit=report_ids is not None,
+                             dates_tested=dates)
+    return dict(ids=ids, catalog_sha256=checksum, **result, **issue)
 
 
 def working_rows(path, ids, catalog_rows, *, today, replace_reviewed):

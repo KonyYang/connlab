@@ -3,6 +3,7 @@ import type {ReportChapter} from '../../api/reportChapters';
 import {previewPhotos,type PreviewChapter,type PreviewRequest} from '../../api/reportPreview';
 import {alignPhotoPlan,type PhotoPlan} from '../../api/sampleGallery';
 import {readEquipmentDraftForTemplate,retainedEquipmentPreview} from './ReportEquipmentEditor';
+import {effectiveTestDates} from './wordHeaderValues';
 import {methodSources} from './MethodTable';
 import {sampleRows} from './sampleGridModel';
 import type {Draft,ReportDrafts} from './reportDrafts';
@@ -82,7 +83,14 @@ export function editorPreviewScope({state,chapters,drafts,equipment,equipmentRaw
     if (!equipment && (readEquipmentDraftForTemplate(state.project_id,state)?.raw ?? null)!==equipmentRaw)
       throw new Error('The equipment list changed in another window. Review Chapter 7 before saving.');
     const ids=equipment ? await read?.(signal) : retainedEquipmentPreview(state);
-    if (ids) result.push(ids);
+    if (ids) {
+      // The editor may have been unmounted since adoption. Recheck both active
+      // and retained rows before preview/save, including an incomplete header.
+      const dates=header && effectiveTestDates(header,drafts.chapter(header.id)?.edits);
+      const reviewed=ids.request.catalog_period;
+      result.push(dates!==undefined && typeof reviewed==='string' && dates!==reviewed
+        ? {...ids,state:'stale'} : ids);
+    }
     if (!drafts.check()) throw new Error(drafts.problem);
     return result;
   }});

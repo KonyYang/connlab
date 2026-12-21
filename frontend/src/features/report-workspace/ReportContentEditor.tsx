@@ -18,6 +18,7 @@ import { ReportResultUpdate } from "./ReportResultUpdate";
 import { ReportPhotoSlots } from "./ReportPhotoSlots";
 import { ReportCustomerCopy } from "./ReportCustomerCopy";
 import { ReportDelivery } from "./ReportDelivery";
+import { effectiveTestDates } from './wordHeaderValues';
 import { hasImportedEquipmentToUpdate, readEquipmentDraftForTemplate, ReportEquipmentEditor } from "./ReportEquipmentEditor";
 import {useReportDrafts} from './reportDrafts';
 import {useReportSave} from './useReportSave';
@@ -523,6 +524,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
           || numberCounts.get(8) !== 1} />;
     }
     if (item.number === 7) return <ReportEquipmentEditor key={item.id+':'+output.output_id+':'+state.revision} {...props} chapter={item} unified={!!shared}
+      datesTested={shared && header ? effectiveTestDates(header,shared.chapter(header.id)?.edits) : undefined}
       readOnly={numberCounts.get(7) !== 1}
       disabled={disabled || tableLocked || interruptedSave || !!stale} onDirtyChange={updateDirty} />;
     const editor = <WordChapterEditor key={item.id} {...props} drafts={shared} disabled={disabled || tableLocked || !!stale || photos.dirty} saveRef={tables.dirty || photos.dirty ? inactiveEditor : saveRef} chapter={item} onDirtyChange={updateDirty}
