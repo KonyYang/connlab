@@ -1754,11 +1754,11 @@
   "tasks": {
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "c5836048b3c322ba3ff2ef44540725f8b64fc6c8",
+      "integrated_head": "c57b84ae7fb39ef02b2ea0923807c3289ed1a6f4",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1775,7 +1775,7 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-21T23:09:41.692875Z",
+        "updated_at": "2026-12-21T23:12:31.374796Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1785,7 +1785,45 @@
           "summary": "Acceptance feedback: reduce the space above the scanner preview toolbar",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
+          "summary": "Reduce top padding above the temperature data preview toolbar from 20 px to 12 px.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "106 temperature preview and page tests"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge confirms the 8 px reduction at 947x821 and 1600x836 with a 302-row fixture"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed scoped CSS and browser screenshot."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
+            "primary_before": "fcf4c359abcc21fb81466dcf422cd78063b09dbb",
+            "integrated_head": "c57b84ae7fb39ef02b2ea0923807c3289ed1a6f4",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
