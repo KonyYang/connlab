@@ -1782,6 +1782,7 @@
           "backend/infrastructure/files/report_authoring_assets.py",
           "docs/temperature_rise_tool.md",
           "frontend/src/App.temperatureNavigation.test.tsx",
+          "frontend/src/api/client.ts",
           "frontend/src/api/reportAuthoring.ts",
           "frontend/src/api/temperature.test.ts",
           "frontend/src/api/temperature.ts",
@@ -1798,7 +1799,7 @@
         "risk_reasons": [],
         "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
         "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T23:14:52.827852Z",
+        "updated_at": "2026-12-21T23:19:03.010539Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
