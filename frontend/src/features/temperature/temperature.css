@@ -100,7 +100,7 @@
 .temperature-page .temperature-source-table { border-collapse: separate; border-spacing: 0; font-size: 12px; line-height: 1.35; table-layout: fixed; }
 .temperature-source-table thead { position: sticky; top: 0; z-index: 2; }
 .temperature-source-table thead th { position: static; }
-.temperature-source-table tbody td, .temperature-source-table tbody th { height: var(--temperature-row-height); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+.temperature-source-table tbody td, .temperature-source-table tbody th { height: var(--temperature-row-height); box-sizing: border-box; padding-block: 2px; overflow: hidden; text-overflow: ellipsis; }
 .temperature-page .temperature-source-table input[type="checkbox"] { width: 13px; height: 13px; vertical-align: middle; }
 .temperature-source-table tbody td { background: var(--color-surface); }
 .temperature-source-table thead th.is-ambient-column, .temperature-source-table tbody td:where(.is-ambient-column) { background: #fff9eb; }

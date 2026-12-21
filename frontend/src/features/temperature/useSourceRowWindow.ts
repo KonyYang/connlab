@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
 // Fixed, single-line data rows keep the native scrollbar aligned with original row IDs.
-export const SOURCE_ROW_HEIGHT = 28;
+export const SOURCE_ROW_HEIGHT = 24;
 const PREVIEW_ROWS = 6;
 const OVERSCAN = 8;
 
