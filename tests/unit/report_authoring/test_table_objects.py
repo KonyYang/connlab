@@ -263,6 +263,9 @@ def _linked_word(marker, description):
 @pytest.mark.parametrize('marker, text', [
     ('*', 'LLCR\n#. Internal use only.'),
     ('*', 'LLCR\nInter\nnal use only.'),
+    ('*', 'LLCR\nInter\nnal use\nonly.'),
+    ('*', 'LLCR\nResul\nts given\nin Appen\ndix B.'),
+    ('*', 'LLCR\nThis Labora\ntory Test\nReport shall not be reproduced except in full.'),
     ('*', 'LLCR\nThis Laboratory Test\nReport shall not be reproduced except in full.'),
     ('**', 'LLCR\n\n*: Results given in Appendix A.'),
     ('#', 'LLCR\n*: Internal\nuse only.'),

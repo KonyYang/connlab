@@ -153,20 +153,24 @@ _CUSTOM_REL_TYPE = (
 _CUSTOM_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument.custom-properties+xml"
 )
+
+
+def _phrase(value: str) -> str:
+    """A Word soft break may occur within a word or between words in the same paragraph."""
+    return r"\s+".join(r"\n*".join(map(re.escape, word)) for word in value.split())
+
+
 _INTERNAL_DISCLOSURE_PATTERNS = (
     re.compile(r"^\s*[#*]\s*[.:]", flags=re.IGNORECASE),
-    re.compile(r"performed\s+and\s+results\s+reported\s+under", flags=re.IGNORECASE),
-    re.compile(r"\bgiven\s+in\s+Appendix\s+[A-Z]\b", flags=re.IGNORECASE),
-    re.compile(
-        r"^This Laboratory Test Report shall not be reproduced except in full",
-        flags=re.IGNORECASE,
-    ),
-    re.compile(
-        r"^The contents are guaranteed to be originals \(not modified\)",
-        flags=re.IGNORECASE,
-    ),
+    re.compile(_phrase("performed and results reported under"), re.I),
+    re.compile(r"\b" + _phrase("given in Appendix") + r"\s+[A-Z]\b", re.I),
+    re.compile("^" + _phrase("This Laboratory Test Report shall not be reproduced except in full"), re.I | re.M),
+    re.compile("^" + _phrase("The contents are guaranteed to be originals (not modified)"), re.I | re.M),
 )
-_PRIVATE_NOTE = re.compile(r"\binternal[- ](?:use[- ])?only\b|仅供内部|内部资料", re.I)
+_PRIVATE_NOTE = re.compile(
+    r"\b" + _phrase("internal") + r"[-\s]+(?:" + _phrase("use") + r"[-\s]+)?" + _phrase("only")
+    + r"\b|" + _phrase("仅供内部") + "|" + _phrase("内部资料"), re.I,
+)
 _NON_PRODUCT_SAMPLE_PATTERN = re.compile(
     r"\b(?:PCBA?s?|BUS[\s_-]*BARs?|(?:TEST\s+)?FIXTUREs?|ADAPTERs?)\b",
     flags=re.IGNORECASE,
@@ -1091,23 +1095,8 @@ def _internal_reference(lines: list[str]) -> bool:
     """Check the words behind a footnote marker, including phrases split across lines."""
     content = [_clean_text(re.sub(r"^[\s*#^.:]+", "", line)) for line in lines]
 
-    def private(text):
-        return _PRIVATE_NOTE.search(text) or any(rule.search(text) for rule in _INTERNAL_DISCLOSURE_PATTERNS)
-
-    if any(private(line) for line in content):
-        return True
-    # Keep every possible line start, including after a public observation.
-    # A soft break can split a word or separate words. A bounded continuation
-    # covers the longest disclosure phrase without rescanning the whole note.
-    for separator in (' ', ''):
-        tail = ''
-        for line in reversed(content):
-            if not line:
-                continue
-            if tail and private(line + separator + tail):
-                return True
-            tail = (line + separator + tail)[:160]
-    return False
+    text = "\n".join(line for line in content if line)
+    return bool(_PRIVATE_NOTE.search(text)) or any(rule.search(text) for rule in _INTERNAL_DISCLOSURE_PATTERNS)
 
 
 def _disclosure_action(value: str) -> str | None:

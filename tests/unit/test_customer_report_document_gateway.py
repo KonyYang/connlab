@@ -1044,6 +1044,8 @@ def test_customer_scan_stops_mixed_word_paragraphs_without_deleting_the_public_f
     "#. Internal use only.", "*: Method scope.", "# Internal\nuse only.",
     "Results perfo\nrmed and results reported under another project.",
     "Inter\nnal use only.",
+    "Inter\nnal use \nonly.",
+    "This Labora\ntory Test\nReport shall not be reproduced except in full.",
     "This Laboratory Test\nReport shall not be reproduced except in full.",
 ])
 def test_direct_customer_gateway_rejects_disclosures_after_word_breaks(tmp_path, monkeypatch, tail):
