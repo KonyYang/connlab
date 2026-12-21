@@ -1754,7 +1754,7 @@
   "tasks": {
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
@@ -1775,56 +1775,17 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-21T23:08:15.378447Z",
+        "updated_at": "2026-12-21T23:09:41.692875Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: reduce scanner data row height",
+          "summary": "Acceptance feedback: reduce the space above the scanner preview toolbar",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "63f2f04cd314fec007d0c7165e458a4fee3b6f9b",
-          "summary": "Reduce source data rows from 28 px to 24 px while retaining six visible rows.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/features/temperature/useSourceRowWindow.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "122 targeted frontend tests"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge 302-row fixture: first, middle and last rows, 807x821 / 971x821 / 1600x836"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed row CSS and shared scroll geometry."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "63f2f04cd314fec007d0c7165e458a4fee3b6f9b",
-            "primary_before": "bb29c3e0894f75e66e07c44ccd0d60cb30603e9a",
-            "integrated_head": "c5836048b3c322ba3ff2ef44540725f8b64fc6c8",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
