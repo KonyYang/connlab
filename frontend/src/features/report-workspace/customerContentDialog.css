@@ -41,3 +41,6 @@
   overflow-wrap: anywhere;
 }
 .customer-download-path:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.customer-note-choice { display:flex; gap:8px; align-items:flex-start; white-space:pre-wrap; overflow-wrap:anywhere; }
+.customer-detail-choice .customer-note-choice input { flex:none; width:16px; height:16px; min-height:0; margin:2px 0; padding:0; }

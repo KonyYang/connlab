@@ -422,6 +422,9 @@ of insertion and withdrawal force. New report result and verdict fields start em
 - Report Workspace opens the connected Word on the selected section. Daily navigation uses
   a sidebar on wide screens and a selector on narrow screens. Confirming LLCR readings and
   writing them to Word remain separate. File actions include history, backup and export.
+  - [Notes in Sections 3–7](operational/report_b3b.md) use the report draft and the same save
+    plan as Preview. Treat symbols as text. Only an explicit association creates a new linked
+    table note. Keep customer disclosure review separate from writing the internal report.
   - Section 7 exposes a report-local equipment list. A new empty report may start with IDs from the
     project's `EquipmentID.docx`. Importing an equipment file or initializing from a historical
     report uses the valid IDs in source order, skipping duplicates. A changed nonempty list is

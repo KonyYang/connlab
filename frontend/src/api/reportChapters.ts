@@ -44,14 +44,15 @@ export type ResultIssue = {
   group_id:string; group_label:string; row_id:string; step_token:string;
   test_item:string; reason:string; code?:string;
 };
-export type ReportChapter = { table_notice?:string; purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+export type NoteArea = {report_notes?:ReportTableNote[];notes_issue?:string};
+export type ReportChapter = NoteArea & { table_notice?:string; purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
   wording?: WordingContext;
   fact_notes?: string[];
   fact_sources?: string[];
   inspection_suggestion?: string;
   result_issues?: ResultIssue[];
   body_conflicts?: import('./reportPreview').BodyConflict[];
-  result_photos?: {group_label:string; group_id?:string; photo_plan?:PhotoPlan; issue?:string}[];
+  result_photos?: (NoteArea & {group_label:string; group_id?:string; photo_plan?:PhotoPlan; issue?:string})[];
   result_photos_warning?: string;
   conclusion_conflict?: string;
   review?: ConclusionReview & {status: 'current' | 'stale' | 'unreviewed'} };

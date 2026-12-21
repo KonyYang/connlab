@@ -9,6 +9,7 @@ from lxml import etree
 from backend.infrastructure.files.report_authoring_assets import readable_word_bytes
 from .chapters import W, _heading, _readable_insertion, _root
 from .electrical_result_layout import normalize_result_headers
+from .managed_notes import managed_scope
 from .interim_scope import _GROUP_HEADING
 from .narrative import accepted_text
 from .table_cells import cell_protection, cell_text, visible_rows
@@ -123,6 +124,8 @@ def _result_grids(root, *, copy_tables=True):
         raise ValueError('Missing Word body.')
     for block in _blocks(body):
         if block.tag == W + 'p':
+            if managed_scope(block):
+                continue
             value = ' '.join(accepted_text(block).split())
             if not value:
                 continue

@@ -25,7 +25,7 @@ write = [Depends(require_project_folder_write_slot)]
 Value = Annotated[str, Field(max_length=20000)]
 Row = Annotated[list[Value], Field(min_length=1, max_length=100)]
 Rows = Annotated[list[Row], Field(min_length=1, max_length=250)]
-Chapter = Literal[1, 2, 3, 4, 5, 8]
+Chapter = Literal[1, 2, 3, 4, 5, 6, 7, 8]
 
 
 class LayoutCell(BaseModel):
@@ -346,7 +346,7 @@ def inspect_patterns(project_id: str, chapter: int = Form(...), files: list[Uplo
                      service=Depends(get_report_authoring_service)):
     try:
         service.project_context(project_id)
-        if chapter not in (1, 2, 3, 4, 5, 8) or not 1 <= len(files) <= 20:
+        if chapter not in (1, 2, 3, 4, 5, 6, 7, 8) or not 1 <= len(files) <= 20:
             raise ValueError('Choose up to 20 historical Word reports and one editable chapter.')
         found, seen, total = [], set(), 0
         with TemporaryDirectory(prefix='connlab-chapter-pattern-') as folder:

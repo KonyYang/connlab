@@ -9,6 +9,7 @@ from lxml import etree
 from PIL import Image, ImageOps
 
 from . import sample_photo_layout as layout
+from .managed_notes import editable_note, managed_scope
 from .photo_slots import NS, RELS, TYPES, _xml, archive_slot_nodes
 from .figure_references import REFERENCE, external_reference, ambiguous_reference
 from .sample_photo_numbers import figure_spans, reference_location, renumber_methods
@@ -225,7 +226,9 @@ def _apply_table(table, groups, nodes, media, added):
             if anchor is nodes[table['id']]:
                 from .chapters import _heading
                 for p in anchor.itersiblings():
-                    if p.tag != _W+'p' or _heading(p) or not _paragraph_text(p).strip() or _PROTECTED(p):
+                    if p.tag != _W+'p' or _heading(p) or not _paragraph_text(p).strip():
+                        break
+                    if _PROTECTED(p) and not (managed_scope(p) == 'Free' and editable_note(p)):
                         break
                     anchor = p
             anchor = _add_group(anchor, group, media, added)

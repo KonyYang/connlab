@@ -5,6 +5,7 @@ import re
 from unicodedata import normalize
 
 from lxml import etree
+from .managed_notes import managed_scope
 from backend.application.report_authoring.matrix_evidence import word_step
 from backend.domain.force_observations import observed_force_verdict
 from backend.domain.force_semantics import force_directions
@@ -179,7 +180,7 @@ def historical_step_outcomes(path, matrix_rows):
     for block in body:
         if block.tag == W+'p':
             title = text(block).strip()
-            group_heading = _GROUP_HEADING.match(title)
+            group_heading = None if managed_scope(block) else _GROUP_HEADING.match(title)
             if chapter == 6 and group_heading:
                 # A qualified or unfamiliar Group heading still ends the previous Group.
                 group = group_heading[1] if group_heading.end() == len(title) else ''
@@ -245,7 +246,7 @@ def interim_word_issues(path, matrix_rows, scope):
         value = text(block).strip()
         if block.tag == '{' + NS['w'] + '}p':
             heading = _heading(block)
-            group_heading = _GROUP_HEADING.fullmatch(value)
+            group_heading = None if managed_scope(block) else _GROUP_HEADING.fullmatch(value)
             if group_heading:
                 chapter, group = 6, normalized(group_heading[1])
                 continue

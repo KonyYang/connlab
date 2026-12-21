@@ -105,7 +105,10 @@ def table_parts(edit, known=()):
     if (len(sections) != 2 or len({s['chapter_id'] for s in sections}) != 2
             or all(any('figures' in b or cites_photo(b, known) for b in s['edits']) for s in sections)):
         return []
-    return [dict(edit, request=dict(edit['request'], chapters=[s]), part=s['chapter_id']) for s in sections]
+    # Receipts refer to the input, not intermediate XML positions after earlier note insertions.
+    ids = edit.get('original_chapters') or [s['chapter_id'] for s in sections]
+    return [dict(edit, request=dict(edit['request'], chapters=[s]), part=original)
+            for s, original in zip(sections, ids, strict=True)]
 
 
 def owner(edit):

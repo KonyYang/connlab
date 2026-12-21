@@ -5,7 +5,7 @@ import type {WorksheetBase, WorksheetIdentity, WorksheetText} from './resultsWor
 export type PreviewMode = 'save' | 'write';
 export type PreviewAction = 'none' | 'create' | 'chapter' | 'worksheet' | 'photos';
 export type PreviewChapter = {
-  kind: 'chapter' | 'tables' | 'sample' | 'group' | 'equipment' | 'revision';
+  kind: 'chapter' | 'tables' | 'sample' | 'group' | 'equipment' | 'revision' | 'notes';
   request: {expected_revision:number; [key:string]:unknown};
   missing_photos?:boolean; state?:'current'|'retained'|'stale'|'inflight'|'missing';
   files?: {name:string; content?:string; content_sha256?:string}[];

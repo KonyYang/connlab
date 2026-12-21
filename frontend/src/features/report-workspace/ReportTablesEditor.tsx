@@ -1,48 +1,14 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ChapterEdit, ReportTableNote, TablePosition } from '../../api/reportChapters';
-import { ActionButton, IconButton } from '../../components/common/Actions';
 import { displayText } from './wordingBody';
 import { ReportTableText, ReportTablesGrid } from './ReportTablesGrid';
-import { ReportTablesNoteTemplate } from './ReportTablesNoteTemplate';
+import { TableNotes } from './TableNotes';
 import { availableMarker, linkedNote, removeNoteMarkers, tableGeometry, updateCellRows, updateTable,
   type TableBlock, type TableDraft } from './reportTables';
 import './reportTables.css';
 
 type Props = TableDraft & {disabled?:boolean; figures?:(block:TableBlock)=>ReactNode};
-type NoteActions = {
-  choose:()=>void; leave:()=>void; edit:(text:string,pattern?:string,replace?:boolean)=>void;
-  remove?:()=>void;
-};
-
-function Note({draft,note,linked,focused,choose,leave,edit,remove}:NoteActions & {
-  draft:TableDraft; note:ReportTableNote; linked:string; focused:boolean;
-}) {
-  const [dialog,open]=useState<{trigger:HTMLElement;save:boolean}>();
-  const label=linked ? 'Note for '+linked : 'Note';
-  const field=useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{
-    if (focused && !field.current?.contains(document.activeElement)) field.current?.querySelector('textarea')?.focus();
-  },[focused]);
-  return <div className="rt-note">
-    <div className="rt-note-field" ref={field}>
-      {(linked || note.marker) && <strong>{linked} {note.marker}</strong>}
-      {note.editable ? <ReportTableText label={label} value={note.text} placeholder="Add a note…"
-        change={text=>edit(text,note.pattern_id)} focus={choose} leave={leave}/>
-        : <span title="Protected Word content">{displayText(note.text)}</span>}
-    </div>
-    {focused && note.editable && <div className="rt-controls">
-      <ActionButton icon="library" variant="quiet" size="compact"
-        onClick={event=>open({save:false,trigger:event.currentTarget})}>Use template</ActionButton>
-      <ActionButton icon="save" size="compact" disabled={!note.text.trim()}
-        onClick={event=>open({save:true,trigger:event.currentTarget})}>Save as template</ActionButton>
-      {remove && <IconButton icon="trash" label="Delete note" variant="risk" onClick={remove}/>}
-    </div>}
-    {dialog && <ReportTablesNoteTemplate draft={draft} text={note.text} {...dialog} close={()=>open(undefined)}
-      use={(value,id)=>{open(undefined);edit(value,id,true);}}/>}
-  </div>;
-}
-
-type Undo = {before?:ChapterEdit; after?:ChapterEdit; cells:TableDraft['cells']};
+type Undo = {block:TableBlock; before?:ChapterEdit; after?:ChapterEdit; cells:TableDraft['cells']};
 function ReportTable({draft,block,index,figures}:{
   draft:TableDraft; block:TableBlock; index:number; figures?:ReactNode;
 }) {
@@ -66,22 +32,25 @@ function ReportTable({draft,block,index,figures}:{
   const canLink=link && marker && !existing && block.editable && block.editable_cells[link.row]?.[link.column] &&
     /[\p{L}\p{N}]\s*$/u.test(rows[link.row][link.column]);
 
-  function commit(next:ReportTableNote[],values=rows,reversible=false) {
-    const {next:updated}=updateTable(draft,block,{rows:values,notes:next});
-    setUndo(reversible ? {before:edit, after:updated[block.id], cells:draft.cells} : undefined);
-  }
-  function add(position?:TablePosition) {
-    const note:ReportTableNote={id:'local-'+crypto.randomUUID(),text:'',editable:true};
-    let values=rows;
-    if (position && marker) {
-      note.marker=marker;note.links=[position];
-      const {row,column}=position;
-      const line=rows[row].slice();
-      line[column]+=marker;
-      values=updateCellRows(rows,row,[column],line);
+  function commit(next:ReportTableNote[]) {
+    // Only an explicit link operation owns a cell marker. Free text never changes rows.
+    const added=next.find(note=>note.links?.length && !notes.some(item=>item.id===note.id));
+    const removed=notes.find(note=>note.links?.length && !next.some(item=>item.id===note.id));
+    let values=removed ? removeNoteMarkers(removed,rows,block,notes) : rows;
+    if (!values) return;
+    if (added?.marker) {
+      for (const {row,column} of added.links ?? []) {
+        const line=values[row].slice();
+        const original=block.rows[row][column];
+        // Retyping a cleared historical footnote must preserve spaces after the marker.
+        const suffix=original.match(/([*#^]+)(\s*)$/);
+        line[column]=suffix?.[1]===added.marker && original.replace(/[*#^]+(?=\s*$)/,'')===line[column]
+          ? original : line[column]+added.marker;
+        values=updateCellRows(values,row,[column],line);
+      }
     }
-    select(undefined);focusNote(note.id);
-    commit([...notes,note],values);
+    const {next:updated}=updateTable(draft,block,{rows:values,notes:next});
+    setUndo(added || removed ? {block,before:edit,after:updated[block.id],cells:draft.cells} : undefined);
   }
   function restore(snapshot:Undo) {
     const next={...draft.edits};
@@ -91,32 +60,17 @@ function ReportTable({draft,block,index,figures}:{
     draft.change(next,[...others,...snapshot.cells.filter(cell=>cell.origin.block_id===block.id)]);
     setUndo(undefined);focusNote(undefined);
   }
-  function renderNote(note:ReportTableNote) {
-    const linked=[...new Set(note.links?.map(({column})=>geometry.label(column)))].join(', ');
-    const withoutMarkers=removeNoteMarkers(note,rows,block,notes);
-    return <Note key={note.id} draft={draft} note={note} linked={linked} focused={noteId===note.id}
-      choose={()=>{select(undefined);focusNote(note.id);}} leave={()=>focusNote(undefined)}
-      edit={(text,pattern_id,replace)=>commit(notes.map(item=>item===note ? {...item,text,pattern_id} : item),rows,replace)}
-      remove={withoutMarkers ? ()=>{
-        focusNote(undefined);
-        commit(notes.filter(item=>item!==note),withoutMarkers,true);
-      } : undefined}/>;
-  }
   return <section className="rt-block">
     <ReportTablesGrid {...{draft,block,rows,notes,index,active,highlighted}}
       choose={position=>{select(position);focusNote(undefined);}}/>
-    {notes.map(renderNote)}
-    <div className="rt-below">
-      {block.notes && <ActionButton icon="plus" variant="quiet" size="compact"
-        onClick={()=>add()}>Add note</ActionButton>}
-      {block.notes && canLink && <ActionButton icon="plus" variant="quiet" size="compact"
-        onClick={()=>add(link)}>Add note for {geometry.label(link.column)}</ActionButton>}
-      {existing?.editable && <ActionButton icon="edit" variant="quiet" size="compact"
-        onClick={()=>{select(undefined);focusNote(existing.id);}}>Edit note {existing.marker}</ActionButton>}
-      {undo && undo.after===edit && <ActionButton icon="undo" variant="quiet" size="compact"
-        onClick={()=>restore(undo)}>Undo</ActionButton>}
-      {figures}
-    </div>
+    {block.notes && <TableNotes projectId={draft.projectId} chapter={draft.chapter} source={draft.source}
+      label={'Table '+index+' notes'} notes={notes} onChange={commit} footnotes={{
+        active:noteId,focus:id=>{select(undefined);focusNote(id);},label:geometry.label,
+        target:canLink && link && marker ? {position:link,marker} : undefined,existing,
+        removable:note=>!!removeNoteMarkers(note,rows,block,notes),
+        undo:undo && undo.block===block && undo.after===edit ? ()=>restore(undo) : undefined,
+      }}/>}
+    {figures && <div className="rt-below">{figures}</div>}
   </section>;
 }
 

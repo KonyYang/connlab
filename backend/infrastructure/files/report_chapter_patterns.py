@@ -71,8 +71,26 @@ def candidates(chapters, source_name, source_hash, number):
         if chapter['number'] != number:
             continue
         blocks = chapter['blocks']
+        for area in [chapter, *chapter.get('result_photos', [])]:
+            for note in area.get('report_notes', []):
+                if not note['editable']:
+                    continue
+                found.append(dict(chapter=number, text=note['text'], rows=None, layout=None,
+                                  source_name=source_name, source_sha256=source_hash,
+                                  source_title=chapter['title'], name=note['text'][:64], conditions=''))
+        table_seen = False
         for i, block in enumerate(blocks):
-            if block['kind'] != 'paragraph' or not block['editable']:
+            if block['kind'] == 'table':
+                table_seen = True
+            if block['kind'] != 'paragraph':
+                continue
+            # Historical results and equipment are protected. Offer only recognizable
+            # note wording for explicit selection, never the table or photo captions.
+            if number in (6, 7):
+                if not table_seen or not re.match(
+                        r'^\s*(?:[*#①]|notes?\b|remarks?\b|see appendix\b|注[:：])', block['text'], re.I):
+                    continue
+            elif not block['editable']:
                 continue
             paragraph = block['text']
             # An adjacent table contributes only its merge structure and labels.

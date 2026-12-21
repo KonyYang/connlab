@@ -34,6 +34,11 @@ def _locations(edit, by_id, counts, context):
         allowed = {'chapter': EDITABLE, 'sample': {3}, 'group': {6}, 'tables': {4, 5}}
         if not set(numbers) <= allowed[kind] or len(numbers) != len(set(numbers)):
             raise Conflict('Select the appropriate chapter once for this edit.')
+    if kind == 'notes':
+        from .report_notes import resolve_notes
+        resolve_notes(by_id[request['chapter_id']], context, request)
+        edit['note_chapter'] = numbers[0]
+        return [(numbers[0], 'notes', request.get('group_id'))]
     if kind == 'group':
         edit['original_plan'] = reviewed_target(by_id[request['chapter_id']], context, request)['photo_plan']
         return [(6, request['group_id'])]
@@ -54,6 +59,8 @@ def _select(service, source, state, context, edits, excluded, retry):
             _validate(state, edit)
             try:
                 targets = _locations(edit, by_id, counts, context)
+                if edit['kind'] == 'tables':
+                    edit['original_chapters'] = [c['chapter_id'] for c in edit['request']['chapters']]
             except (ValueError, LookupError):
                 if edit['kind'] != 'tables' or not (parts := table_parts(edit)):
                     raise
@@ -107,6 +114,8 @@ def _select(service, source, state, context, edits, excluded, retry):
 
 def _references_outside(edit, known):
     request = edit['request']
+    if edit['kind'] == 'notes':
+        return cites_photo(request, known)
     return any(cites_photo(b, known) for s in request.get('chapters', [request]) for b in s['edits'])
 
 
@@ -118,7 +127,7 @@ def _defer_tail_citations(ordered, known):
     if len(layouts) != 1 or layouts[0]['kind'] != 'group' or not tail_append(layouts[0], known):
         return
     for edit in ordered:
-        if edit['kind'] in ('chapter', 'tables') and _references_outside(edit, ()):
+        if edit['kind'] in ('chapter', 'tables', 'notes') and _references_outside(edit, ()):
             edit['after_append'] = True
     ordered.sort(key=lambda item: item.get('after_append', False))
 
@@ -136,8 +145,11 @@ def _guard_unsent(context, pending, edits, excluded, moves):
                            "Review that reference before moving photos.")
     # These captions are written after renumbering. They have no XML anchor yet.
     held = {(entry['index'], entry['block_id']) for entry in excluded if 'block_id' in entry}
+    held_notes = {item['index'] for item in excluded if item.get('kind') == 'notes'}
     for i, edit in enumerate(edits):
         request = edit['request']
+        if i in held_notes:
+            _guard_remaining([edit], moves)
         blocks = [b for b in request.get('edits', []) if (i, b['id']) in held]
         if blocks:
             _guard_remaining([dict(request=dict(edits=blocks))], moves)
@@ -207,7 +219,7 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
             if edit.get('after_append') and after_append is None:
                 after_append = original_photos(WordChapters().inspect(source))
             available = after_append if edit.get('after_append') else known
-            if (guard or edit.get('after_append')) and edit['kind'] in ('chapter', 'tables') and _references_outside(
+            if (guard or edit.get('after_append')) and edit['kind'] in ('chapter', 'tables', 'notes') and _references_outside(
                     edit, available):
                 if edit['kind'] == 'tables' and (parts := table_parts(edit, available)):
                     ordered[i+1:i+1] = _ordered(source, context, parts, working=True)

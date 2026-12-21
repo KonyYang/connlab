@@ -18,6 +18,7 @@ type Props = {
   photos:SamplePhotoDraft[]; changePhotos:(next:SamplePhotoDraft[]) => void;
   disabled:boolean; revision:number; compare?:()=>void; compareDisabled?:boolean;
   plan?:PhotoPlan; changePlan:(next:PhotoPlan)=>void;
+  notesEditor?:ReactNode;
   wording:(id:string) => ReactNode;
 };
 
@@ -86,6 +87,7 @@ export function SampleChapterFields(props: Props) {
         differences={block === grid ? differences : {}} toolbar={block === grid ? toolbar : undefined}/>
       : <SampleTable key={block.id} block={block} rows={edits[block.id]?.rows ?? block.rows}
         change={rows => edit(block.id,{rows})}/>)}
+    {props.notesEditor}
     <SampleInspection blocks={wordingBlocks} edits={edits} edit={edit} suggestion={chapter.inspection_suggestion}/>
     {notes.map(block => <p key={block.id} className="sample-fixed-note">{block.text}</p>)}
     {!chapter.blocks.length && !targets.length && !group && <p>No editable sample content was found in Word.</p>}

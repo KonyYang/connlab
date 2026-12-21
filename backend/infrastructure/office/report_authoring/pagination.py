@@ -1,6 +1,7 @@
 """Bounded paragraph/row pagination protection, not a document-wide formatter."""
 import re
 from lxml import etree
+from .managed_notes import managed_scope
 from backend.infrastructure.office.report_authoring.word_copy import NS, text
 
 
@@ -64,6 +65,8 @@ def protect_table_starts(root, *, customer=False, target_tables=None):
     """Only identified table openings change; explicit page breaks and later rows remain."""
     tables, groups = set(), []
     for paragraph in root.xpath('//w:body//w:p', namespaces=NS):
+        if managed_scope(paragraph):
+            continue
         label = ' '.join(text(paragraph).split())
         is_group = bool(re.fullmatch(r'Group\s+.+?\s+Test Results', label, re.I))
         if not is_group and not (customer and re.match(r'Temperature (?:Rise Measurements|rise — Group)', label, re.I)):

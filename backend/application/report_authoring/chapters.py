@@ -11,7 +11,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict, ReportAutho
 from backend.application.report_authoring.llcr_projection import applied_dataset_evidence
 from .sample_photos import prepare_photos, show_sample_links, record_sample_links, record_sample_photos
 from .sample_grid import restore_grid, record_grid
-from .group_photos import bind_groups, show_sources, reviewed_target, prepare_group, verify_group
+from .group_photos import show_sources, reviewed_target, prepare_group, verify_group
 from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
 from .header import apply_header_source, check_header_source, header_view
@@ -338,7 +338,8 @@ def directory(service, project_id, output_id, revision):
                        retained(service.document_review._ancestors(state, output)))
     for chapter in chapters:
         if chapter['number'] == 6:
-            bind_groups(chapter, context)
+            from .report_notes import check_note_groups
+            check_note_groups(chapter, context)
         if chapter['number'] in (3, 6):
             show_sources(service, state, output, chapter)
         if chapter['number'] == 5:

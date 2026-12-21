@@ -17,6 +17,7 @@ from backend.application.report_authoring.methods import (
 from backend.infrastructure.office import test_report_document_gateway as gateway
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import _heading
+from .managed_notes import managed_scope
 from .matrix_fields import details, normalized, protected, change_text, editable, unmarked_rows
 from .table_cells import cell_text, editable_cell, visible_rows, write_cell
 from .table_objects import linked_markers
@@ -40,7 +41,7 @@ def _key(value):
 
 
 def _group_heading(node):
-    return GROUP.fullmatch(" ".join(text(node).split())) if node.tag == PARAGRAPH else None
+    return GROUP.fullmatch(" ".join(text(node).split())) if node.tag == PARAGRAPH and not managed_scope(node) else None
 
 
 def _chapters(body, numbers=(4, 5, 6)):
@@ -140,7 +141,8 @@ class _Plan:
 def _insert_end(chapter, nodes):
     # Keep a trailing section/page boundary with the next chapter.
     index = len(chapter) - 1
-    while index and chapter[index].tag == PARAGRAPH and not text(chapter[index]).strip():
+    while index and chapter[index].tag == PARAGRAPH and (
+            not text(chapter[index]).strip() or managed_scope(chapter[index]) == 'Chapter'):
         index -= 1
     cursor = chapter[index]
     for node in nodes:

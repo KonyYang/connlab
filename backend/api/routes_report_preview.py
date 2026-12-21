@@ -39,8 +39,21 @@ class Photo(BaseModel, extra='forbid'):
     content_sha256: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
 
 
+class NoteText(BaseModel, extra='forbid'):
+    id: str = Field(min_length=1, max_length=160)
+    text: str = Field(min_length=1, max_length=20000)
+
+
+class ReportNotes(BaseModel, extra='forbid'):
+    expected_revision: int = Field(ge=0)
+    chapter_id: str
+    group_id: str | None = None
+    matrix_id: str | None = None
+    notes: list[NoteText] = Field(max_length=250)
+
+
 class Chapter(BaseModel, extra='forbid'):
-    kind: Literal['chapter', 'sample', 'group', 'tables', 'equipment', 'revision']
+    kind: Literal['chapter', 'sample', 'group', 'tables', 'equipment', 'revision', 'notes']
     request: dict
     state: Literal['current', 'retained', 'stale', 'inflight', 'missing'] = 'current'
     missing_photos: bool = False
@@ -51,7 +64,7 @@ class Chapter(BaseModel, extra='forbid'):
 
         if self.files and self.kind not in ('sample', 'group'):
             raise ValueError('Only sample or group photo edits may contain files.')
-        models = dict(chapter=ChapterWrite, sample=SampleWrite, group=GroupPhotoWrite,
+        models = dict(notes=ReportNotes, chapter=ChapterWrite, sample=SampleWrite, group=GroupPhotoWrite,
                       tables=TableWrite, equipment=EquipmentDraft)
         raw = self.request.copy()
         if self.kind == 'revision':

@@ -65,7 +65,7 @@ def result_photos(owner, chapter, body, stop, images, unsupported):
     for i, (label, _, position) in enumerate(grids):
         end = grids[i + 1][1] if i + 1 < len(grids) else stop
         ident = (chapter['id'], label)
-        entry = {'group_label': label}
+        entry = {'group_label': label, 'grid_index': position}
         entries.append(entry)
         nodes = body[position + 1:end]
         # Keep hand-authored Word material visible. Only managed rows can be rearranged.

@@ -35,6 +35,11 @@ function uploadPositions(plan:PhotoPlan,missing:Set<number>) {
 
 async function chapterInput(d:Draft, chapter:ReportChapter|undefined, signal:AbortSignal):Promise<PreviewChapter> {
   const {chapter:chapter_id,revision:expected_revision,output:output_id,edits,photoGroup,initial}=d;
+  if (d.notes) {
+    const {group_id,matrix_id,items}=d.notes;
+    return {kind:'notes',request:{chapter_id,expected_revision,group_id,matrix_id,
+      notes:items.map(({id,text})=>({id,text}))}};
+  }
   if (initial) return {kind:'revision',state:initial.description.trim() && initial.date ? 'current':'missing',
     request:{expected_revision,output_id,mode:'initial',description:initial.description.trim(),revision_date:initial.date}};
   const request={expected_revision,chapter_id,edits:Object.values(edits)};

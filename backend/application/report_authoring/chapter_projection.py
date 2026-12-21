@@ -90,6 +90,14 @@ def _ordered(source, context, edits, working, *, chapters=None):
     # Apply wording before renumbering, so a new citation follows the same
     # photograph. Within a stage, later positions go first to keep earlier
     # body indices and drawing slots stable.
+    # Insert independent note paragraphs before content writers so Figure
+    # references participate in their normal relocation and protection.
+    if any(e['kind'] == 'notes' for e in edits):
+        if not working or any('note_chapter' not in e for e in edits if e['kind'] == 'notes'):
+            raise Conflict('Use the unified save plan for report notes.')
+        notes = [deepcopy(e) for e in edits if e['kind'] == 'notes']
+        others = [e for e in edits if e['kind'] != 'notes']
+        return notes + (_ordered(source, context, others, working, chapters=chapters) if others else [])
     if len(edits) == 1:
         return edits
     if chapters is None:
@@ -150,7 +158,7 @@ def _guard_remaining(edits, moves):
     for edit in edits:
         request = edit['request']
         for section in request.get('chapters', [request]):
-            for block in section.get('edits', []):
+            for block in [*section.get('edits', []), *section.get('notes', [])]:
                 texts = [block.get('text')]
                 for key in ('rows', 'table_after'):
                     texts.extend(cell for row in block.get(key) or [] for cell in row)
@@ -181,6 +189,9 @@ def _check_conditions(service, state, context, source, target):
 def _prepare(service, state, context, source, edit, projected_rows, staged_photos, prior_rows):
     kind, request = edit['kind'], edit['request']
     output = state.outputs[-1]
+    if kind == 'notes':
+        from .report_notes import prepare_notes
+        return prepare_notes(state, context, request, edit['note_chapter'])
     if kind in ('chapter', 'sample', 'group'):
         return prepare_chapter(service, state, context, output, source, request, files=_files(edit),
                                projected_rows=projected_rows, staged_photos=staged_photos, prior_rows=prior_rows)

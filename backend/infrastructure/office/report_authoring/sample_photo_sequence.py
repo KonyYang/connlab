@@ -96,6 +96,9 @@ def _marker(body, original, following, *, table):
     elif table is not None:
         # Adjacent Word tables can merge. Reuse an empty paragraph or separate
         # the results grid from its photographs without taking over any notes.
+        from .managed_notes import managed_scope
+        while table.getnext() is not None and (managed_scope(table.getnext()) or '').startswith('G'):
+            table = table.getnext()
         space = table.getnext()
         if not _blank(space):
             space = etree.Element(W+'p')

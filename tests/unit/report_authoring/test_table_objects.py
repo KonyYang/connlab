@@ -77,7 +77,7 @@ def _chapter(raw, number, change=None, evidence=None):
         return output.getvalue()
 
 
-def test_notes_use_their_own_table_and_keep_style_and_natural_paragraphs():
+def test_notes_use_their_own_table_and_keep_style_and_multiline_identity():
     raw = _word()
     first, second = _chapter(raw, 4)
     assert first['notes'][0]['links'] == [{'row': 0, 'column': 1}]
@@ -94,9 +94,223 @@ def test_notes_use_their_own_table_and_keep_style_and_natural_paragraphs():
     output = _chapter(raw, 4, edit)
     doc = Document(BytesIO(output))
     assert doc.paragraphs[1].runs[0].bold
-    assert [p.text for p in doc.paragraphs[1:5]] == [
-        '*3pcs for LLCR.', '2pcs for IR/DWV.', '# Raw strip.', 'Sponsor scope.']
-    assert len(_chapter(output, 4)[0]['notes']) == 2
+    assert [p.text for p in doc.paragraphs[1:4]] == [
+        '*3pcs for LLCR.\n2pcs for IR/DWV.', '# Raw strip.', 'Sponsor scope.']
+    note, = _chapter(output, 4)[0]['notes']
+    assert note['text'] == '3pcs for LLCR.\n2pcs for IR/DWV.'
+    assert note['links'] == [{'row': 0, 'column': 1}]
+
+
+def _independent(text, key=1):
+    return dict(id=f'local-{key}', text=text, editable=True)
+
+
+@pytest.mark.parametrize('number', [4, 5])
+def test_literal_notes_and_cell_suffixes_survive_edit_reorder_clear_and_reopen(number):
+    doc = Document()
+    doc.add_heading(f'{number}. Test description', 1)
+    doc.add_table(rows=1, cols=4)
+    doc.add_heading('6. Test results', 1)
+    source = BytesIO()
+    doc.save(source)
+    values = ['*LLCR', '* LLCR = Low Level Contact Resistance', '# 样品说明',
+              '\n** ① Mating & Unmating\n\n  ^ 任意文字  \n', '1. LLCR']
+    cells = [['LLCR*', 'Group 1#', 'Mating & Unmating**', '①^']]
+    raw = _chapter(source.getvalue(), number, lambda tables: [
+        dict(id=tables[0]['id'], rows=cells, notes=[_independent(v, i) for i, v in enumerate(values)])])
+    table, = _chapter(raw, number)
+    assert table['rows'] == cells
+    assert [n['text'] for n in table['notes']] == values
+    assert all(n['editable'] and not n['marker'] and not n['links'] for n in table['notes'])
+    assert linked_markers(Document(BytesIO(raw)).tables[0]._tbl) == {}
+
+    def change(tables):
+        first, second, third, fourth, fifth = tables[0]['notes']
+        first['text'] = '*LLCR\n**\n^'
+        second['text'] = ''
+        return [dict(id=tables[0]['id'], notes=[fourth, second, _independent('&'), first, third])]
+
+    updated = _chapter(raw, number, change)
+    expected = [values[3], '&', '*LLCR\n**\n^', values[2]]
+    assert [n['text'] for n in _chapter(updated, number)[0]['notes']] == expected
+    assert [p.text for p in Document(BytesIO(updated)).paragraphs[1:-1]] == expected
+    removed = _chapter(updated, number, lambda ts: [dict(id=ts[0]['id'], notes=[])])
+    assert _chapter(removed, number)[0]['notes'] == []
+    assert _chapter(removed, number)[0]['rows'] == cells
+
+
+def test_matching_literal_symbols_do_not_extend_or_delete_a_real_footnote():
+    def change(tables):
+        table = tables[0]
+        table['rows'][0][0] = 'LLCR*'
+        return [dict(id=table['id'], rows=table['rows'],
+                     notes=[*table['notes'], _independent('*LLCR')])]
+
+    updated = _chapter(_word(), 4, change)
+    linked, independent = _chapter(updated, 4)[0]['notes']
+    assert linked['links'] == [{'row': 0, 'column': 1}]
+    assert not independent['links'] and independent['text'] == '*LLCR'
+    assert linked_markers(Document(BytesIO(updated)).tables[0]._tbl) == {(0, 1): '*'}
+    final = _chapter(updated, 4, lambda ts: [
+        dict(id=ts[0]['id'], rows=[['LLCR*', '3+2']], notes=[independent])])
+    remaining, = _chapter(final, 4)[0]['notes']
+    assert remaining['text'] == '*LLCR' and not remaining['links']
+    assert _chapter(final, 4)[0]['rows'] == [['LLCR*', '3+2']]
+
+
+def test_existing_literal_prefix_is_not_stripped_or_relinked_by_later_cell_entry():
+    doc = Document()
+    doc.add_heading('5. Test methods/requirements', 1)
+    doc.add_table(rows=1, cols=1)
+    doc.add_paragraph('*LLCR')
+    raw = BytesIO()
+    doc.save(raw)
+    note, = _chapter(raw.getvalue(), 5)[0]['notes']
+    assert note['text'] == '*LLCR' and not note['marker']
+    saved = _chapter(raw.getvalue(), 5, lambda ts: [dict(id=ts[0]['id'], rows=[['LLCR*']])])
+    assert _chapter(saved, 5)[0]['notes'] == [note]
+
+
+def test_managed_notes_keep_literal_content_before_new_method_illustration():
+    doc = Document()
+    doc.add_heading('5. Test methods/requirements', 1)
+    doc.add_table(rows=1, cols=1)
+    doc.add_heading('6. Test results', 1)
+    raw = BytesIO()
+    doc.save(raw)
+    group = dict(id='local-figure', caption='Fixture', editable=True,
+                 images=[dict(id='local-png', row=0, content=_data('green'), editable=True)])
+    saved = _chapter(raw.getvalue(), 5, lambda ts: [
+        dict(id=ts[0]['id'], notes=[_independent('** LLCR\u2028# Sample')], figures=[group])])
+    methods, = _chapter(saved, 5)
+    assert [note['text'] for note in methods['notes']] == ['** LLCR\n# Sample']
+    assert [item['caption'] for item in methods['figures']] == ['Figure 1: Fixture']
+    paragraphs = Document(BytesIO(saved)).paragraphs
+    assert paragraphs[1].text == '** LLCR\n# Sample'
+    assert paragraphs[2]._p.xpath('./w:r/w:drawing')
+
+
+def test_managed_note_has_stable_native_bookmark_and_rejects_unsafe_word_edits():
+    saved = _chapter(_word(), 4, lambda ts: [
+        dict(id=ts[0]['id'], notes=[*ts[0]['notes'], _independent('*LLCR')])])
+    doc = Document(BytesIO(saved))
+    original = doc.paragraphs[2]._p.xpath('./w:bookmarkStart/@w:name')
+    assert len(original) == 1 and len(original[0]) <= 40
+    updated = _chapter(saved, 4, lambda ts: [
+        dict(id=ts[0]['id'], notes=[ts[0]['notes'][0], {**ts[0]['notes'][1], 'text': '*Updated'}])])
+    doc = Document(BytesIO(updated))
+    paragraph = doc.paragraphs[2]
+    assert paragraph._p.xpath('./w:bookmarkStart/@w:name') == original
+    paragraph.add_run().add_picture(BytesIO(_png('orange')), width=Inches(1))
+    raw = BytesIO()
+    doc.save(raw)
+    assert not _chapter(raw.getvalue(), 4)[0]['notes'][1]['editable']
+    with pytest.raises(ValueError, match='protected note'):
+        _chapter(raw.getvalue(), 4, lambda ts: [dict(id=ts[0]['id'], notes=ts[0]['notes'][:1])])
+
+
+def test_customer_review_keeps_independent_symbols_and_checks_ambiguous_prefixes(tmp_path):
+    from backend.infrastructure.office.report_authoring.customer_table_notes import reviewed_table_notes
+    from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
+
+    source, target = tmp_path/'internal.docx', tmp_path/'review.docx'
+    descriptions = ['*LLCR', '# 样品说明', '** ① Mating & Unmating\n^', '#. Sample material\nMethod scope.']
+    raw = _chapter(_word(), 4, lambda ts: [
+        dict(id=ts[0]['id'], notes=[*ts[0]['notes'], *[_independent(v,i) for i,v in enumerate(descriptions)]])])
+    source.write_bytes(raw)
+    review = CustomerReportCopy(converter=None, template=None).inspect_content(source)
+    field, = review['linked_table_notes']
+    assert field['text'] == '# Sample material\nMethod scope.'
+    with pytest.raises(ValueError, match='linked table notes'):
+        reviewed_table_notes(source, target, {})
+    reviewed_table_notes(source, target, {field['id']: 'include'})
+    actual = [p.text for p in Document(target).paragraphs[2:6]]
+    assert actual == [*descriptions[:3], field['text']]
+    assert source.read_bytes() == raw
+
+
+@pytest.mark.parametrize('private', [
+    '#. Internal use only.', '* Results given in Appendix A',
+    'performed and results reported under another report.',
+    'This Laboratory Test Report shall not be reproduced except in full.',
+])
+def test_private_line_in_a_freely_authored_note_cannot_be_approved_as_a_marker(tmp_path, private):
+    from backend.infrastructure.office.report_authoring.customer_table_notes import reviewed_table_notes
+    from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
+
+    source = tmp_path / 'internal.docx'
+    raw = _chapter(_word(), 5, lambda ts: [
+        dict(id=ts[0]['id'], notes=[_independent('*LLCR\n' + private)])])
+    source.write_bytes(raw)
+    with pytest.raises(ValueError, match='internal references'):
+        CustomerReportCopy(converter=None, template=None).inspect_content(source)
+    with pytest.raises(ValueError, match='internal references'):
+        reviewed_table_notes(source, tmp_path / 'review.docx', {})
+
+
+def _linked_word(marker, description):
+    doc = Document()
+    doc.add_heading('4. Test description', 1)
+    doc.add_table(rows=1, cols=1)
+    raw = BytesIO()
+    doc.save(raw)
+    note = dict(id='local-1', text=description, editable=True,
+                marker=marker, links=[dict(row=0, column=0)])
+    return _chapter(raw.getvalue(), 4, lambda tables: [
+        dict(id=tables[0]['id'], rows=[['1' + marker]], notes=[note])])
+
+
+@pytest.mark.parametrize('marker, text', [
+    ('*', 'LLCR\n#. Internal use only.'),
+    ('*', 'LLCR\nInter\nnal use only.'),
+    ('*', 'LLCR\nInter\nnal use\nonly.'),
+    ('*', 'LLCR\nResul\nts given\nin Appen\ndix B.'),
+    ('*', 'LLCR\nThis Labora\ntory Test\nReport shall not be reproduced except in full.'),
+    ('*', 'LLCR\nThis Laboratory Test\nReport shall not be reproduced except in full.'),
+    ('**', 'LLCR\n\n*: Results given in Appendix A.'),
+    ('#', 'LLCR\n*: Internal\nuse only.'),
+    ('##', 'LLCR\n#. performed and results reported under another project.'),
+    ('^', 'LLCR\n*: This Laboratory Test Report shall not be reproduced except in full.'),
+    ('^^', 'LLCR\n#. 样品说明\n*: 内部资料'),
+])
+def test_customer_blocks_internal_disclosures_in_linked_note_continuations(tmp_path, marker, text):
+    from backend.infrastructure.office.report_authoring.customer_table_notes import reviewed_table_notes
+    from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
+
+    source, target = tmp_path/'internal.docx', tmp_path/'reviewed.docx'
+    raw = _linked_word(marker, text)
+    source.write_bytes(raw)
+    assert Document(source).paragraphs[1].text == marker + ' ' + text
+    with pytest.raises(ValueError, match='internal references'):
+        CustomerReportCopy(converter=None, template=None).inspect_content(source)
+    with pytest.raises(ValueError, match='internal references'):
+        reviewed_table_notes(source, target, {'table-note-old': 'include'})
+    assert source.read_bytes() == raw and not target.exists()
+
+
+def test_customer_review_of_linked_note_covers_every_line_and_preserves_ordinary_symbols(tmp_path):
+    from backend.infrastructure.office.report_authoring.customer_table_notes import reviewed_table_notes
+    from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
+
+    source, target = tmp_path/'internal.docx', tmp_path/'reviewed.docx'
+    adapter = CustomerReportCopy(converter=None, template=None)
+    ordinary = 'LLCR\n*LLCR\n# 样品说明\n** ① Mating & Unmating\n^'
+    source.write_bytes(_linked_word('*', ordinary))
+    assert not adapter.inspect_content(source).get('linked_table_notes')
+    assert reviewed_table_notes(source, target, {}) == source
+    source.write_bytes(_linked_word('*', ordinary + '\n#. Fixture\n*: Method'))
+    field, = adapter.inspect_content(source)['linked_table_notes']
+    assert field['text'] == '* ' + ordinary + '\n# Fixture\n* Method'
+    with pytest.raises(ValueError, match='linked table notes'):
+        reviewed_table_notes(source, target, {})
+    reviewed_table_notes(source, target, {field['id']: 'include'})
+    assert Document(target).paragraphs[1].text == field['text']
+    source.write_bytes(_linked_word('*', ordinary + '\n#. Fixture\n*: Changed'))
+    with pytest.raises(ValueError, match='linked table notes'):
+        reviewed_table_notes(source, tmp_path/'stale.docx', {field['id']: 'include'})
+    source.write_bytes(_linked_word('*', ordinary + '\n#. Fixture\n*:'))
+    with pytest.raises(ValueError, match='ambiguous'):
+        adapter.inspect_content(source)
 
 
 def test_linked_notes_cannot_leave_orphaned_marks():

@@ -11,11 +11,11 @@ import { alignMarker, at, linkedNote, sameCell, tableGeometry, updateCellRows, u
 
 type TextProps = {
   label:string; value:string; change:(text:string)=>void; focus?:()=>void;
-  leave?:()=>void; placeholder?:string;
+  leave?:()=>void; placeholder?:string; rows?:number;
 };
 
 // The mirror fits the visible Word paragraphs without measuring every textarea on each keypress.
-export function ReportTableText({label,value,change,focus,leave,placeholder}:TextProps) {
+export function ReportTableText({label,value,change,focus,leave,placeholder,rows=1}:TextProps) {
   const visible=displayText(value);
   function key(event:KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
@@ -29,7 +29,7 @@ export function ReportTableText({label,value,change,focus,leave,placeholder}:Tex
   }
   return <div className="rt-text">
     <span aria-hidden="true">{visible+'\u200b'}</span>
-    <textarea rows={1} aria-label={label} value={visible} placeholder={placeholder}
+    <textarea rows={rows} aria-label={label} value={visible} placeholder={placeholder}
       onFocus={focus} onKeyDown={key} onChange={event=>{focus?.();change(updatedText(value,event.currentTarget));}}/>
   </div>;
 }
