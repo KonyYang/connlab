@@ -1754,11 +1754,11 @@
   "tasks": {
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
-      "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
+      "integrated_head": "c5836048b3c322ba3ff2ef44540725f8b64fc6c8",
       "task": {
         "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
         "summary": "Compact scanner data preview to five rows",
@@ -1775,7 +1775,7 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-21T23:04:53.413208Z",
+        "updated_at": "2026-12-21T23:08:15.378447Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1785,7 +1785,46 @@
           "summary": "Acceptance feedback: reduce scanner data row height",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+          "subject": "63f2f04cd314fec007d0c7165e458a4fee3b6f9b",
+          "summary": "Reduce source data rows from 28 px to 24 px while retaining six visible rows.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/temperature/temperature.css",
+            "frontend/src/features/temperature/useSourceRowWindow.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "122 targeted frontend tests"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 302-row fixture: first, middle and last rows, 807x821 / 971x821 / 1600x836"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Self-reviewed row CSS and shared scroll geometry."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "63f2f04cd314fec007d0c7165e458a4fee3b6f9b",
+            "primary_before": "bb29c3e0894f75e66e07c44ccd0d60cb30603e9a",
+            "integrated_head": "c5836048b3c322ba3ff2ef44540725f8b64fc6c8",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
