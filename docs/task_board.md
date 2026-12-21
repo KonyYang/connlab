@@ -1759,19 +1759,29 @@
         "route": "full_chain",
         "scope": "将 B3-A 计划接入完整报告编辑、预览、内部 Word 发布与中断恢复。隔离测试和契约文档，仅本地交付。",
         "scope_paths": [
-          "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "frontend/src/features/report-workspace/TestedProgress.test.tsx",
-          "frontend/src/features/report-workspace/TestedProgress.tsx",
-          "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-          "frontend/src/features/report-workspace/resultsWorksheet.css"
+          "backend/api/routes_report_authoring.py",
+          "backend/api/routes_report_preview.py",
+          "backend/application/report_authoring/chapter_projection.py",
+          "backend/application/report_authoring/equipment_review.py",
+          "backend/application/report_authoring/save_replan.py",
+          "backend/application/report_authoring/sections.py",
+          "backend/application/tools_equipment_report_service.py",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/operational/report_b3b.md",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+          "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+          "frontend/src/features/report-workspace/equipmentRows.ts",
+          "frontend/src/features/report-workspace/reportEquipmentEditor.css",
+          "frontend/src/features/report-workspace/useReportPreparation.ts",
+          "tests/integration/test_report_equipment_choices.py"
         ],
         "risk_reasons": [
           "内部 Word 写入、签认回执、跨章节变更、并发保护及中断恢复"
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-21T00:11:47.376635Z",
+        "updated_at": "2026-12-21T00:29:19.738860Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
