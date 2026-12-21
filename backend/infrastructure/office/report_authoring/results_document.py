@@ -6,6 +6,7 @@ import re
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 from lxml import etree
+from .managed_notes import managed_scope
 from backend.domain.report_result_semantics import electrical_write_issues
 from backend.domain.force_semantics import force_direction, force_directions, force_issue, force_row_verdict
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
@@ -64,7 +65,7 @@ def _parts(root, result):
     tables, result_rows, appendix_tables = [], [], []
     group, heading = '', None
     for block in root.find('w:body', NS):
-        if block.tag == node('p').tag:
+        if block.tag == node('p').tag and not managed_scope(block):
             label = ' '.join(text(block).split())
             match = re.fullmatch(r'Group\s+(.+?)\s+Test Results', label, re.I)
             if match:

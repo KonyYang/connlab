@@ -5,37 +5,66 @@ from zipfile import ZipFile
 
 from lxml import etree
 
-from backend.infrastructure.office.customer_report_document_gateway import _INTERNAL_DISCLOSURE_PATTERNS
+from backend.infrastructure.office.customer_report_document_gateway import _internal_reference
 from .chapters import NS, PART, W, _heading, _root
-from .table_cells import _paragraph_text
-from .table_objects import linked_markers
+from .managed_notes import editable_note, managed_scope, note_text
+from .table_cells import _write_paragraph, visible_rows
+from .table_objects import _PREFIX, linked_markers
 
 PREFIX = 'table-note-'
-_DISCLOSURE = re.compile(r'^\s*([*#])\s*[.:]\s*(.+)$', re.S)
+_DISCLOSURE = re.compile(r'^\s*([*#])\s*[.:]\s*(.*)$')
+
+
+def _review_text(node, number, markers):
+    """Distinguish a literal symbol from a legacy disclosure prefix on any line."""
+    value = note_text(node)
+    managed = managed_scope(node)
+    # A linked note normally starts with "* text", not the legacy "*.".
+    # Use the table's actual linkage for eligibility, not disclosure syntax.
+    prefix = _PREFIX.match(value)
+    if not managed and (not prefix or prefix['mark'] not in markers):
+        return None
+    lines = value.split('\n')
+    # Manual breaks stay inside a single Word paragraph. A real internal
+    # reference after the first line cannot be waived by a prefix decision.
+    if _internal_reference(lines):
+        raise ValueError(f'Chapter {number} has a note with internal references. Review it in Word.')
+    # Word's paragraph-level filter cannot see a disclosure after w:br.
+    # Require one decision bound to all final lines, including unmarked ones.
+    proposed = []
+    for line in lines:
+        if match := _DISCLOSURE.match(line):
+            line = match[1] + ' ' + match[2]
+            if not match[2].strip() or _DISCLOSURE.match(line):
+                raise ValueError(f'Review the ambiguous Chapter {number} note in Word before conversion.')
+        proposed.append(line)
+    if proposed == lines:
+        return None
+    if managed and not editable_note(node):
+        raise ValueError(f'Review the structured Chapter {number} note in Word before conversion.')
+    return '\n'.join(proposed)
 
 
 def _linked(root):
-    # Only a matching marker on the immediately preceding table qualifies.
-    # Standalone disclosures and references to internal-only data stay in the normal filter.
+    # Leave unrelated historical disclosures to the normal converter filter.
     number, markers, table = None, set(), 0
     for node in root.find('w:body', NS):
         if heading := _heading(node):
             number, markers = heading[0], set()
-        elif number in (4, 5) and node.tag == W+'tbl':
+        elif number in (4, 5) and node.tag == W+'tbl' and visible_rows(node):
             table += 1
             markers = set(linked_markers(node).values())
-        elif markers and node.tag == W+'p':
-            match = _DISCLOSURE.match(_paragraph_text(node).strip())
-            if not match or match[1] not in markers:
+        elif node.tag == W+'p' and (markers or managed_scope(node)):
+            text = _review_text(node, number, markers)
+            if text is None:
                 continue
-            text = match[1] + ' ' + match[2]
-            if any(rule.search(' '.join(text.split())) for rule in _INTERNAL_DISCLOSURE_PATTERNS):
-                raise ValueError(f'Chapter {number} has a linked note with internal references. Review it in Word.')
             if node.xpath('.//w:drawing|.//w:pict|.//w:object|.//w:fldChar|.//w:fldSimple|.//w:hyperlink'
                           '|.//w:sectPr|.//w:sdt|.//w:vanish|.//w:footnoteReference|.//w:commentReference',
                           namespaces=NS):
                 raise ValueError(f'Review the structured Chapter {number} note in Word before conversion.')
-            ident = sha256(f'{number}:{table}:{text}'.encode()).hexdigest()
+            bookmark = node.find(W+'bookmarkStart') if managed_scope(node) else None
+            slot = bookmark.get(W+'name') if bookmark is not None else table
+            ident = sha256(f'{number}:{slot}:{text}'.encode()).hexdigest()
             yield dict(id=PREFIX + ident, chapter=number, text=text), node
 
 
@@ -62,8 +91,7 @@ def reviewed_table_notes(source, target, choices):
                 for child in list(props):
                     if child.tag in {W+'pStyle', W+'jc', W+'spacing', W+'ind', W+'keepLines'}:
                         style.append(child)
-            run = etree.SubElement(paragraph, W+'r')
-            etree.SubElement(run, W+'t').text = field['text']
+            _write_paragraph(paragraph, field['text'].replace('\n', '\u2028'))
             node.getparent().replace(node, paragraph)
         with ZipFile(target, 'x') as result:
             result.comment = package.comment

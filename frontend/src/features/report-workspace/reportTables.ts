@@ -82,6 +82,12 @@ export function updateTable(
 
 export function availableMarker(rows:string[][], notes:ReportTableNote[]) {
   const taken=new Set(notes.map(n=>n.marker));
+  // A historic unpaired prefix is literal text. Do not create a new association
+  // with that symbol when a different cell explicitly requests a footnote.
+  for (const note of notes) {
+    const prefix=note.text.match(/^\s*(\*{1,2}|#{1,2}|\^{1,2})/);
+    if (prefix) taken.add(prefix[1]);
+  }
   for (const row of rows) for (const value of row) {
     const match=value.match(/[*#^]+\s*$/);
     if (match) taken.add(match[0].trim());

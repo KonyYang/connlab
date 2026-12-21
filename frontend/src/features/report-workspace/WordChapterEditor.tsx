@@ -13,6 +13,7 @@ import { alignPhotoPlan, type PhotoPlan } from '../../api/sampleGallery';
 import { sampleGridProblem, sampleRows } from './sampleGridModel';
 import { receiptProblem } from './sampleReceipt';
 import { ApiRequestError } from '../../api/client';
+import { ReportNotes } from './ReportNotes';
 import { SampleChapterFields } from './SampleChapterFields';
 import { saveWordChapter, type ChapterEdit, type ChapterPattern } from '../../api/reportChapters';
 import { PurposeWordingLibrary } from './PurposeWordingLibrary';
@@ -308,7 +309,7 @@ function ChapterContents({ drafts, projectId, state, chapter, disabled, onChange
     <fieldset disabled={disabled || busy}>
       {isHeader ? <WordHeaderFields key={editorReset} blocks={choices} edits={edits} onEdit={edit} header={header}
         feedback={dateFeedback} textPlan={textPlan} discardUnavailable={discardUnavailable}/> : isSample ?
-        <SampleChapterFields projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
+        <SampleChapterFields notesEditor={<ReportNotes chapter={chapter} drafts={drafts} disabled={disabled} />} projectId={projectId} outputId={output?.output_id ?? ''} chapter={chapter}
           revision={state.revision} compare={compareSamples} compareDisabled={compareDisabled || dirty}
           plan={photoPlan} disabled={disabled || busy}
           changePlan={next => { setPhotoPlan(next===chapter.photo_plan ? undefined : next); setNotice(''); setError(''); }}

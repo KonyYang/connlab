@@ -120,9 +120,9 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
     </section>}
     {pendingDetails.map(renderDetail)}
     {inspection.linked_table_notes?.map(note=><label key={note.id} className="customer-detail-choice">
-      <strong>Chapter {note.chapter} · Include this linked note in the customer report</strong>
-      <span><input type="checkbox" checked={choices[note.id]==='include'}
-        onChange={e=>update(note.id,e.target.checked?'include':'')} /> {note.text}</span>
+      <strong>Chapter {note.chapter} · Include this note in the customer report</strong>
+      <span className="customer-note-choice"><input type="checkbox" checked={choices[note.id]==='include'}
+        onChange={e=>update(note.id,e.target.checked?'include':'')} /><span>{note.text}</span></span>
       <small>To change the note or its marker, cancel and review the original table.</small>
     </label>)}
     {!compact && <details className="customer-content-preview"><summary>Preview customer content</summary><section aria-label="Customer content preview">

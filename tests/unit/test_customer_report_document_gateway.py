@@ -1031,6 +1031,52 @@ def test_disclosure_scan_returns_only_matching_paragraph_offsets() -> None:
     ]
 
 
+def test_customer_scan_stops_mixed_word_paragraphs_without_deleting_the_public_first_line():
+    public = "* LLCR\v# 样品说明\v** ① Mating & Unmating\r"
+    mixed = "* LLCR\v#. Internal use only.\r"
+    text = public + mixed
+    assert gateway_module._internal_disclosure_spans(text) == [(len(public), len(text))]
+    with pytest.raises(ValueError, match="Review"):
+        gateway_module._find_disclosure_paragraphs(_WordDocument(Document()), text)
+
+
+@pytest.mark.parametrize("tail", [
+    "#. Internal use only.", "*: Method scope.", "# Internal\nuse only.",
+    "Results perfo\nrmed and results reported under another project.",
+])
+def test_direct_customer_gateway_rejects_disclosures_after_word_breaks(tmp_path, monkeypatch, tail):
+    source, template, output = (tmp_path / name for name in ("source.docx", "template.docx", "draft.docx"))
+    _minimal_document(source, customer=False)
+    _minimal_document(template, customer=True)
+    internal = Document(source)
+    internal.add_table(rows=1, cols=1).cell(0, 0).text = "1*"
+    internal.add_paragraph("* LLCR\n" + tail)
+    internal.save(source)
+    before = source.read_bytes()
+
+    def retain_note(source_path, target_path):
+        draft = Document(target_path)
+        draft.add_paragraph(Document(source_path).paragraphs[-1].text)
+        draft.save(target_path)
+
+    monkeypatch.setattr(gateway_module, "_generate_with_word", retain_note)
+    with pytest.raises(ValueError, match="internal-only disclosures"):
+        CustomerReportDocumentGateway().generate_customer_report(
+            source_path=source, template_path=template, output_path=output)
+    assert not output.exists() and source.read_bytes() == before
+
+
+def test_customer_audit_keeps_ordinary_symbols_in_multiline_notes(tmp_path):
+    target = tmp_path / "customer.docx"
+    _minimal_document(target, customer=True)
+    draft = Document(target)
+    text = "* LLCR\n*LLCR\n# 样品说明\n** ① Mating & Unmating\n^"
+    draft.add_paragraph(text)
+    draft.save(target)
+    gateway_module._audit_customer_report(target)
+    assert Document(target).paragraphs[-1].text == text
+
+
 def test_word_application_never_updates_external_links() -> None:
     class _Options:
         UpdateLinksAtOpen = True

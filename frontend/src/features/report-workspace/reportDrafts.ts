@@ -1,12 +1,13 @@
 import {useEffect,useMemo,useReducer,useRef} from 'react';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
-import type {ReportChapter} from '../../api/reportChapters';
+import type {ReportChapter,ReportTableNote} from '../../api/reportChapters';
 import {pendingPhotoPlan} from '../../api/sampleGallery';
 import {runtimeLocalStorage as storage, runtimeSessionStorage as tab, storageNamespace} from '../../runtimeEnvironment';
 import {clearPending, readPending, type PendingChapter} from './pendingChapter';
 
 export type Draft = PendingChapter & {
   table?:boolean;
+  notes?:{group_id?:string;matrix_id?:string;items:ReportTableNote[]};
   initial?:{description:string; date:string};
   headerSource?:string;
   invalid?:string;
@@ -15,7 +16,8 @@ export type Draft = PendingChapter & {
 export type Drafts=Record<string,Draft>;
 type Snapshot={identity:string; entries:Drafts};
 type StoredDraft=Snapshot & {earlier?:Snapshot[]};
-const keyFor=(draft:Draft)=>draft.photoGroup?'photo:'+draft.photoGroup.id:'chapter:'+draft.chapter;
+export const notesKey=(chapter:string,group?:string)=>'notes:'+JSON.stringify([chapter,group]);
+export const keyFor=(draft:Draft)=>draft.notes?notesKey(draft.chapter,draft.notes.group_id):draft.photoGroup?'photo:'+draft.photoGroup.id:'chapter:'+draft.chapter;
 export function emptyDraft(state:ReportAuthoringState,chapter:ReportChapter):Draft {
   return {revision:state.revision,output:state.outputs.at(-1)!.output_id,chapter:chapter.id,
     title:chapter.title,liveWord:state.live?.status==='current',targetId:'',edits:{},methodCells:[],photos:[],missingPhotos:[]};

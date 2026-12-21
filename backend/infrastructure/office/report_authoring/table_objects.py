@@ -4,6 +4,9 @@ import re
 
 from lxml import etree
 
+from .managed_notes import (
+    clear_literal_cell, editable_note, managed_scope, mark_literal_cell, note_lines, note_text, write_managed_note,
+)
 from .photo_slots import NS
 from .table_cells import _paragraph_text, _write_paragraph, cell_text, visible_rows
 from .table_objects_figures import FigureReader, write_figures
@@ -12,35 +15,35 @@ _W = '{' + NS['w'] + '}'
 _MARK = r'(?:\*{1,2}|#{1,2}|\^{1,2})'
 _PREFIX = re.compile(r'^\s*(?P<mark>' + _MARK + r')\.?[ \t]*')
 _SUFFIX = re.compile(r'(?<![*#^])(' + _MARK + r')\s*$')
-_PROTECTED = etree.XPath(
-    './/w:bookmarkStart | .//w:bookmarkEnd | .//w:ins | .//w:del | .//w:pPrChange'
-    ' | .//w:rPrChange | .//w:vanish | .//w:numPr | .//w:pageBreakBefore | .//w:sectPr',
-    namespaces=NS,
-)
 
 
 def _index(ident):
     return int(ident.removeprefix('after-').split('-')[0])
 
 
-def _locations(rows):
+def _locations(rows, cells):
     result = defaultdict(list)
     for row, values in enumerate(rows):
         for column, value in enumerate(values):
             if match := _SUFFIX.search(value):
+                if any(managed_scope(p) == 'Literal' for p in cells[row][column].findall(_W+'p')):
+                    continue
                 result[match[1]].append({'row': row, 'column': column})
     return result
 
 
 def linked_markers(table):
     """Recognize annotations on the current table only, including python-docx CT_Tbl."""
-    locations = _locations([[cell_text(c) for c in row] for row in visible_rows(table)])
+    cells = visible_rows(table)
+    locations = _locations([[cell_text(c) for c in row] for row in cells], cells)
     marked = {}
     for paragraph in table.itersiblings():
         if paragraph.tag == _W+'tbl' and not visible_rows(paragraph):
             continue
         if paragraph.tag != _W+'p':
             break
+        if managed_scope(paragraph):
+            continue
         text = _paragraph_text(paragraph)
         prefix = _PREFIX.match(text)
         if not prefix:
@@ -57,13 +60,16 @@ def linked_markers(table):
 
 
 def _read_note(block, paragraph, links):
-    value = _paragraph_text(paragraph)
-    match = _PREFIX.match(value)
-    marker = match['mark'] if match else ''
-    text = value[match.end():] if match else value
-    safe = block['editable'] and not _PROTECTED(paragraph) and text.strip()
-    return dict(id=block['id'], marker=marker, text=text,
-                editable=bool(safe), links=links.get(marker, []))
+    value = note_text(paragraph)
+    marker = ''
+    scope = managed_scope(paragraph)
+    # Preserve a matching historical footnote. An unpaired prefix is part of
+    # the actual prose, even when somebody later types a similar cell suffix.
+    match = _PREFIX.match(value) if not scope else None
+    if match and links.get(match['mark']) and value[match.end():].strip():
+        marker, value = match['mark'], value[match.end():]
+    safe = block['editable'] and scope in (None, 'Free') and editable_note(paragraph)
+    return dict(id=block['id'], marker=marker, text=value, editable=safe, links=links.get(marker, []))
 
 
 def inspect_objects(archive, root, chapters, *, previews=True):
@@ -87,46 +93,79 @@ def inspect_objects(archive, root, chapters, *, previews=True):
                 table = block if block and block['kind'] == 'table' else None
                 if table is not None:
                     table['notes'] = []
-                    links = _locations(table['rows'])
+                    links = _locations(table['rows'], visible_rows(node))
                     if number == 5:
                         table['figures'] = []
                         figures.reset()
                 continue
             if table is None or node.tag != _W+'p':
                 continue
-            if number == 5 and figures.consume(table, node, block):
+            if number == 5 and not managed_scope(node) and figures.consume(table, node, block):
                 continue
             if block and block['kind'] == 'paragraph' and _paragraph_text(node).strip():
                 table['notes'].append(_read_note(block, node, links))
 
 
-def _verify_marks(block, edit, notes):
-    """Reject only introduced mismatches. Old unpaired symbols can be literal text."""
+def _updated_locations(block, edit, cells):
+    rows = edit.get('rows') or block['rows']
+    for row, values in enumerate(block['rows']):
+        for column, value in enumerate(values):
+            if value == rows[row][column] or not (previous := _SUFFIX.search(value)):
+                continue
+            current = _SUFFIX.search(rows[row][column])
+            if not current or current[1] != previous[1]:
+                for p in cells[row][column].findall(_W+'p'):
+                    clear_literal_cell(p)
+    return _locations(rows, cells)
+
+
+def _verify_marks(block, edit, notes, nodes):
+    """Only enforce selected associations. A literal suffix never requires a note."""
     original = block['notes']
-    old = _locations(block['rows'])
-    new = _locations(edit.get('rows') if edit.get('rows') is not None else block['rows'])
+    cells = visible_rows(nodes[block['id']])
+    new = _updated_locations(block, edit, cells)
     existing = {n['id']: n for n in original}
-    seen = set()
+    linked = {}
+    ambiguous = set()
     for note in notes:
         marker = note.get('marker') or ''
+        prior = existing.get(note['id'])
+        links = note.get('links') or []
+        if prior and (marker != prior['marker'] or links != prior['links']):
+            raise ValueError('Keep the original note marker and its linked cells together.')
         if not marker:
-            if note.get('links'):
+            if links:
                 raise ValueError('Choose a marker for the linked note.')
+            if (prior and note['text'] == prior['text'] and not managed_scope(nodes[note['id']])
+                    and (prefix := _PREFIX.match(note['text'])) and note['text'][prefix.end():].strip()):
+                ambiguous.add(prefix['mark'])
             continue
         if not re.fullmatch(_MARK, marker):
             raise ValueError('Choose a supported note marker.')
-        prior = existing.get(note['id'])
-        preserved = prior and prior.get('marker') == marker
-        if marker in seen and not preserved:
+        if not prior and (marker in linked or any(n['marker'] == marker for n in original)):
             raise ValueError('Choose a different marker for this note.')
-        seen.add(marker)
-        if (new[marker] != (note.get('links') or [])
-                or (not new[marker] and not preserved)):
+        if not links or links != [cell for cell in new[marker] if cell in links]:
             raise ValueError(f'Check the table cells linked to note marker {marker}.')
-    for marker in set(new) - seen:
-        if new[marker] and (new[marker] != old[marker] or
-                            any(n.get('marker') == marker for n in original)):
-            raise ValueError(f'Add a note for marker {marker} or remove the marker from the table.')
+        linked[marker] = links
+    for prior in original:
+        marker = prior['marker']
+        if marker and marker not in linked and any(pos in new[marker] for pos in prior['links']):
+            raise ValueError(f'Remove the linked marker {marker} from its table cell with the note.')
+    # Preserve the difference between a deliberate link and a typed symbol
+    # sharing the same spelling. Mark only the actual collision in its own cell.
+    if ambiguous & linked.keys():
+        raise ValueError('Choose a different marker to preserve the existing note text.')
+    changed = False
+    for marker in sorted(ambiguous | linked.keys()):
+        for pos in new[marker]:
+            if pos in linked.get(marker, ()):
+                continue
+            row, column = pos['row'], pos['column']
+            if not edit.get('rows') or block['rows'][row][column] == edit['rows'][row][column]:
+                raise ValueError('Choose a different marker to preserve the existing Word cell.')
+            mark_literal_cell(cells[row][column].findall(_W+'p')[-1])
+            changed = True
+    return changed
 
 
 def _validate_notes(old, notes):
@@ -142,17 +181,8 @@ def _validate_notes(old, notes):
         prior = original.get(ident)
         if prior and prior['text'] == note['text'] and prior['marker'] == (note.get('marker') or ''):
             continue
-        lines = note['text'].split('\n')
-        if not lines[0].strip() or len(note['text']) > 20000:
+        if (note.get('marker') and not note['text'].strip()) or len(note['text']) > 20000:
             raise ValueError('Enter the note text or remove the note.')
-        if not note.get('marker') and _PREFIX.match(lines[0]):
-            raise ValueError('Add the marker from the linked table cell.')
-        from .chapters import _heading
-        for line in lines:
-            p = etree.Element(_W+'p')
-            _write_paragraph(p, line)
-            if _heading(p):
-                raise ValueError('A table note cannot start a new Word chapter.')
     for prior in old:
         if not prior['editable']:
             saved = next((n for n in notes if n['id'] == prior['id']), None)
@@ -162,50 +192,67 @@ def _validate_notes(old, notes):
                 raise ValueError('Keep this protected note and its marker intact in Word.')
 
 
-def _append_note(anchor, text):
-    paragraph = etree.Element(_W+'p')
-    _write_paragraph(paragraph, text)
-    anchor.addnext(paragraph)
-    return paragraph
+def _order_notes(old, notes, nodes):
+    """Reuse the original slots, leaving drawings and intervening layout in place."""
+    wanted = {note['id'] for note in notes}
+    before = [note['id'] for note in old if note['id'] in wanted]
+    after = [note['id'] for note in notes if note['id'] in nodes]
+    for note in old:
+        if not note['editable']:
+            pos = before.index(note['id'])
+            if after[pos] != note['id'] or set(before[:pos]) != set(after[:pos]):
+                raise ValueError('Keep the protected note in its original position in Word.')
+    for note in old:
+        if note['id'] not in wanted:
+            paragraph = nodes[note['id']]
+            paragraph.getparent().remove(paragraph)
+    moves = []
+    for current, target in zip(before, after):
+        if current != target:
+            slot = etree.Element(_W+'p')
+            nodes[current].getparent().replace(nodes[current], slot)
+            moves.append((slot, nodes[target]))
+    for slot, paragraph in moves:
+        slot.getparent().replace(slot, paragraph)
+    return bool(moves) or len(before) != len(old)
+
+
+def _write_linked(paragraph, note, prior):
+    prefix = _PREFIX.match(_paragraph_text(paragraph))[0] if prior else note['marker'] + ' '
+    value = prefix + note_lines(note['text'])
+    _write_paragraph(paragraph, value.replace('\n', '\u2028'))
+    if note_text(paragraph) != value:
+        raise ValueError('Check the Word formatting of this linked note before saving.')
 
 
 def _write_notes(table, edit, nodes):
     old = table['notes']
     notes = edit.get('notes')
-    _verify_marks(table, edit, old if notes is None else notes)
+    if notes is not None:
+        _validate_notes(old, notes)
+        notes = [n for n in notes if n['text'].strip() or n.get('links')]
+    changed = _verify_marks(table, edit, old if notes is None else notes, nodes)
     if notes is None or notes == old:
-        return False
-    _validate_notes(old, notes)
-    by_id = {n['id']: n for n in notes}
+        return changed
+    by_id = {n['id']: n for n in old}
+    changed |= _order_notes(old, notes, nodes)
     anchor = nodes[table['id']]
-    changed = False
-    for prior in old:
-        ident = prior['id']
-        paragraph = nodes[ident]
-        if ident not in by_id:
-            paragraph.getparent().remove(paragraph)
-            changed = True
-            continue
-        anchor = paragraph
-        note = by_id[ident]
-        marker = note.get('marker') or ''
-        if note['text'] == prior['text'] and marker == prior['marker']:
-            continue
-        prefix = marker + ' ' if marker else ''
-        if marker and marker == prior['marker']:
-            prefix = _PREFIX.match(_paragraph_text(paragraph))[0]
-        first, *extra = note['text'].split('\n')
-        _write_paragraph(paragraph, prefix + first)
-        for line in extra:
-            anchor = _append_note(anchor, line)
-        changed = True
+    example = next((nodes[n['id']] for n in old if n['editable']), None)
     for note in notes:
-        if note['id'].startswith('local-'):
-            marker = note.get('marker')
-            prefix = marker + ' ' if marker else ''
-            for line in (prefix + note['text']).split('\n'):
-                anchor = _append_note(anchor, line)
-            changed = True
+        prior = by_id.get(note['id'])
+        if prior:
+            anchor = nodes[note['id']]
+            if note['text'] == prior['text']:
+                continue
+        else:
+            paragraph = etree.Element(_W+'p')
+            anchor.addnext(paragraph)
+            anchor = paragraph
+        if note.get('marker'):
+            _write_linked(anchor, note, prior)
+        else:
+            write_managed_note(anchor, note['text'], example=example)
+        changed = True
     return changed
 
 
@@ -220,7 +267,8 @@ def write_objects(archive, root, chapter, edits, nodes, parts, removed, photo_re
     for ident, table in tables.items():
         for item in table.get('notes', []) + table.get('figures', []):
             direct = by_id.get(item['id'])
-            if direct and direct.get('text') is not None and (item.get('marker') or 'caption' in item):
+            if direct and direct.get('text') is not None and (
+                    item.get('marker') or 'caption' in item or managed_scope(nodes[item['id']])):
                 raise ValueError('Use the linked note or method figure to edit this Word paragraph.')
         edit = by_id.get(ident)
         if not edit:

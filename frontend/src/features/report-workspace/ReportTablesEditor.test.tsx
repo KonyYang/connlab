@@ -137,7 +137,7 @@ it('previews historical wording, applies only the selected note, undoes it and s
   fireEvent.click(await screen.findByRole('button',{name:/Earlier.docx/}));
   expect(changed).not.toHaveBeenCalled();
   const preview=screen.getByLabelText('Note for this report');
-  expect(preview).toHaveProperty('value','5 pcs from Group C.');
+  expect(preview).toHaveProperty('value','# 5 pcs from Group C.');
   fireEvent.change(preview,{target:{value:'3 pcs from Group A.'}});
   fireEvent.click(screen.getByRole('button',{name:'Replace note'}));
   expect(changed.mock.lastCall![0].a.notes[0].text).toBe('3 pcs from Group A.');
@@ -153,6 +153,92 @@ it('previews historical wording, applies only the selected note, undoes it and s
     chapter:4,text:'New reusable note.',rows:null,source_name:'Report.docx',
   }));
   expect(changed.mock.lastCall![0]).toEqual({});
+});
+
+it('edits literal symbols in cells and multiline free notes without assigning a footnote',()=>{
+  const block=sequence('a');
+  const changed=editor(4,[block]);
+  fireEvent.change(screen.getByDisplayValue('2'),{target:{value:'Group 1#'}});
+  fireEvent.change(screen.getByDisplayValue('IR'),{target:{value:'LLCR*'}});
+  fireEvent.click(screen.getByRole('button',{name:'Add note'}));
+  const input=screen.getByLabelText('Note');
+  expect(document.activeElement).toBe(input);
+  expect(input).toHaveProperty('rows',2);
+  const wording='*LLCR\n** Mating & Unmating\n# 样品分配 ①\n^ 2) use #2 *';
+  fireEvent.change(input,{target:{value:wording}});
+  expect(changed.mock.lastCall![0].a.rows[1][1]).toBe('Group 1#');
+  expect(changed.mock.lastCall![0].a.rows[2][0]).toBe('LLCR*');
+  expect(changed.mock.lastCall![0].a.notes).toEqual([{id:expect.stringMatching(/^local-/),text:wording,editable:true}]);
+  expect(fireEvent.keyDown(input,{key:'z',ctrlKey:true})).toBe(true);
+  expect(screen.queryByLabelText(/Note type/)).toBeNull();
+});
+
+it('keeps an empty editor out of the draft, then reorders, clears, undoes and removes free notes locally',()=>{
+  const block=methods();
+  block.notes=[{id:'original',text:'*LLCR',editable:true}];
+  const changed=editor(5,[block]);
+  fireEvent.click(screen.getByRole('button',{name:'Add note'}));
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Note 2'),{target:{value:'Other note'}});
+  const contents=()=>changed.mock.lastCall![0].methods?.notes?.map((n:api.ReportTableNote)=>n.text);
+  fireEvent.click(screen.getByRole('button',{name:'Move note 2 up'}));
+  expect(contents()).toEqual(['Other note','*LLCR']);
+  fireEvent.click(screen.getByRole('button',{name:'Undo'}));
+  expect(contents()).toEqual(['*LLCR','Other note']);
+  fireEvent.change(screen.getByDisplayValue('*LLCR'),{target:{value:''}});
+  expect(contents()).toEqual(['Other note']);
+  fireEvent.click(screen.getByRole('button',{name:'Undo'}));
+  expect(contents()).toEqual(['*LLCR','Other note']);
+  fireEvent.focus(screen.getByDisplayValue('Other note'));
+  fireEvent.click(screen.getByRole('button',{name:'Delete note'}));
+  expect(changed.mock.lastCall![0]).toEqual({});
+  expect(screen.getByDisplayValue('*LLCR')).toBeTruthy();
+});
+
+it('does not allow editing, deleting or moving a protected Word note',()=>{
+  const block=methods();
+  block.notes=[{id:'original',text:'Rule',editable:false},{id:'manual',text:'** Details',editable:true}];
+  const changed=editor(5,[block]);
+  expect(screen.getByText('Rule')).toBeTruthy();
+  expect(screen.queryByDisplayValue('Rule')).toBeNull();
+  fireEvent.focus(screen.getByDisplayValue('** Details'));
+  expect(screen.getByRole('button',{name:'Move note 2 up'})).toHaveProperty('disabled',true);
+  expect(screen.getAllByRole('button',{name:/Delete note/})).toHaveLength(1);
+  expect(changed).not.toHaveBeenCalled();
+});
+
+it('preserves literal prefixes while assigning a different explicit marker in only the active table',()=>{
+  const block=sequence('left');
+  block.notes=[{id:'manual',text:'*LLCR',editable:true}];
+  const changed=editor(4,[block,sequence('right')]);
+  const left=within(screen.getByRole('group',{name:'Table 1 notes'}));
+  const right=within(screen.getByRole('group',{name:'Table 2 notes'}));
+  fireEvent.focus(screen.getAllByDisplayValue('3+2')[0]);
+  fireEvent.click(left.getByRole('button',{name:'Add note for Group 2'}));
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.change(left.getByLabelText('Note for Group 2'),{target:{value:'Assignment'}});
+  const last=()=>changed.mock.lastCall![0];
+  expect(last().left.rows[3][1]).toBe('3+2#');
+  expect(last().left.notes).toMatchObject([{text:'*LLCR'},{text:'Assignment',marker:'#'}]);
+  fireEvent.click(right.getByRole('button',{name:'Add note'}));
+  fireEvent.change(right.getByLabelText('Note'),{target:{value:'Other table'}});
+  fireEvent.click(left.getByRole('button',{name:'Undo'}));
+  expect(last().left).toBeUndefined();
+  expect(last().right.notes[0].text).toBe('Other table');
+});
+
+it('clears and replaces a shared footnote without losing the second link or trailing spaces',()=>{
+  const block=sequence('a');
+  block.rows[3][2]='5# ';block.rows[3][3]='5#';
+  block.notes=[{id:'n',marker:'#',text:'Original',editable:true,links:[{row:3,column:2},{row:3,column:3}]}];
+  const changed=editor(4,[block]);
+  const note=screen.getByLabelText('Note for Group 6a, Group 6b');
+  fireEvent.focus(note);
+  fireEvent.change(note,{target:{value:''}});
+  expect(changed.mock.lastCall![0].a.rows[3]).toEqual(['Sample size','3+2','5 ','5']);
+  fireEvent.change(note,{target:{value:'Updated'}});
+  expect(changed.mock.lastCall![0].a.rows).toEqual(block.rows);
+  expect(changed.mock.lastCall![0].a.notes).toEqual([{...block.notes[0],text:'Updated'}]);
 });
 
 it('offers reuse only for the active row and copies no historical conditions or limits by default',async ()=>{

@@ -3,6 +3,7 @@ from collections import Counter
 from dataclasses import dataclass
 import re
 
+from .managed_notes import managed_scope
 from .figure_references import REFERENCE as _REFERENCE, ambiguous_reference, external_reference
 from .narrative import W, _BREAKS, _VISIBLE, accepted_text
 from .photo_slots import NS
@@ -147,6 +148,9 @@ def figure_spans(root):
     for node in root.find('w:body', NS):
         drawing |= node.find('.//w:drawing', NS) is not None
         if node.tag != W+'p':
+            continue
+        if managed_scope(node):
+            drawing = False
             continue
         value = accepted_text(node).strip()
         if not value:

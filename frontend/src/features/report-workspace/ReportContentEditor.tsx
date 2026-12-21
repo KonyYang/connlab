@@ -18,6 +18,7 @@ import { ReportResultUpdate } from "./ReportResultUpdate";
 import { ReportPhotoSlots } from "./ReportPhotoSlots";
 import { ReportCustomerCopy } from "./ReportCustomerCopy";
 import { ReportDelivery } from "./ReportDelivery";
+import { ReportNotes } from './ReportNotes';
 import { effectiveTestDates } from './wordHeaderValues';
 import { hasImportedEquipmentToUpdate, readEquipmentDraftForTemplate, ReportEquipmentEditor } from "./ReportEquipmentEditor";
 import {useReportDrafts} from './reportDrafts';
@@ -490,6 +491,9 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
           blocked:dirty || held?'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
         evidence={{...toolProps, position:evidencePosition, onLocate: locateEvidence}} />
+      {chapter?.number===6 && <ReportNotes chapter={chapter} caption="Chapter 6" drafts={shared}
+        disabled={disabled || tableLocked || !!stale || interruptedSave || !!toolEdited ||
+          !chapterReady || numberCounts.get(6)!==1}/>}
       <div hidden={!all && !metrics.has('force')}>
         <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
       </div>
@@ -523,10 +527,11 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
           || (!preparing && state.live.status !== 'current') || !!state.live.busy
           || numberCounts.get(8) !== 1} />;
     }
-    if (item.number === 7) return <ReportEquipmentEditor key={item.id+':'+output.output_id+':'+state.revision} {...props} chapter={item} unified={!!shared}
+    if (item.number === 7) return <><ReportEquipmentEditor key={item.id+':'+output.output_id+':'+state.revision} {...props} chapter={item} unified={!!shared}
       datesTested={shared && header ? effectiveTestDates(header,shared.chapter(header.id)?.edits) : undefined}
       readOnly={numberCounts.get(7) !== 1}
-      disabled={disabled || tableLocked || interruptedSave || !!stale} onDirtyChange={updateDirty} />;
+      disabled={disabled || tableLocked || interruptedSave || !!stale} onDirtyChange={updateDirty} />
+      <ReportNotes chapter={item} drafts={shared} disabled={disabled || tableLocked || interruptedSave || !!stale || numberCounts.get(7)!==1}/></>;
     const editor = <WordChapterEditor key={item.id} {...props} drafts={shared} disabled={disabled || tableLocked || !!stale || photos.dirty} saveRef={tables.dirty || photos.dirty ? inactiveEditor : saveRef} chapter={item} onDirtyChange={updateDirty}
       compareSamples={item.number === 3 ? () => onCompareProject(3) : undefined}
       onFinderError={item.number===1 ? reportFinderError : undefined}

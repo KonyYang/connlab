@@ -33,6 +33,15 @@ describe('partial report receipt',()=>{
       {slot_id:'p3'},{missing_file:'setup.png',caption:''},{slot_id:'p4'},
     ]);
   });
+  it('relocates pending table notes when earlier paragraphs were inserted',()=>{
+    const table={...sample,photoPlan:undefined,edits:{t:{id:'t',notes:[
+      {id:'prior',editable:true,text:'Edited'}, {id:'local-1',editable:true,text:'*LLCR'},
+    ]}}};
+    const current={...saved,blocks:[{kind:'table',id:'t2',notes:[{id:'current'}]}]} as unknown as ReportChapter;
+    const plan={applied:[{block_remap:{t:['t2'],prior:['current']}}]} as unknown as ReportPlan;
+    const moved=relocateDrafts({table},next,[before],[current],plan)['chapter:new-samples'];
+    expect(moved.edits.t2.notes?.map(n=>n.id)).toEqual(['current','local-1']);
+  });
   it('follows every Word photo move for a deferred gallery and refuses a deleted or ambiguous slot',()=>{
     const held={...sample,edits:{},photoPlan:{groups:[{layout:'auto' as const,caption:'Retry',photos:[
       {slot_id:'p1',caption:''},{replaced_slot_id:'p2',missing_file:'check.png',caption:''},

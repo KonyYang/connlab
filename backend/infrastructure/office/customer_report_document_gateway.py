@@ -166,6 +166,7 @@ _INTERNAL_DISCLOSURE_PATTERNS = (
         flags=re.IGNORECASE,
     ),
 )
+_PRIVATE_NOTE = re.compile(r"\binternal[- ](?:use[- ])?only\b|仅供内部|内部资料", re.I)
 _NON_PRODUCT_SAMPLE_PATTERN = re.compile(
     r"\b(?:PCBA?s?|BUS[\s_-]*BARs?|(?:TEST\s+)?FIXTUREs?|ADAPTERs?)\b",
     flags=re.IGNORECASE,
@@ -1086,27 +1087,56 @@ def _sanitize_customer_body(document, *, reviewed_samples=False) -> None:
                 cell_range.Text = updated
 
 
+def _internal_reference(lines: list[str]) -> bool:
+    """Check the words behind a footnote marker, including phrases split across lines."""
+    content = [re.sub(r"^[\s*#^.:]+", "", line) for line in lines]
+    if len(content) > 1:
+        # Retain the original XML audit's concatenated-text check too. A break
+        # can fall between words or inside one word.
+        content.extend((" ".join(content), "".join(content)))
+    for text in content:
+        normalized = _clean_text(text)
+        if _PRIVATE_NOTE.search(normalized) or any(rule.search(normalized) for rule in _INTERNAL_DISCLOSURE_PATTERNS):
+            return True
+    return False
+
+
+def _disclosure_action(value: str) -> str | None:
+    # In Word, a manual line break is \v, not a paragraph boundary. Removing
+    # the entire paragraph could also delete the engineer's public observation.
+    lines = [_clean_text(line) for line in value.strip("\r\x07").splitlines()]
+    if not lines:
+        return None
+    if any(rule.search(line) for line in lines[1:] for rule in _INTERNAL_DISCLOSURE_PATTERNS):
+        return "review"
+    if any(rule.search(lines[0]) for rule in _INTERNAL_DISCLOSURE_PATTERNS):
+        return "remove"
+    if len(lines) > 1 and any(rule.search(_clean_text(value)) for rule in _INTERNAL_DISCLOSURE_PATTERNS):
+        return "review"
+    if _internal_reference(lines):
+        return "review"
+    return None
+
+
 def _internal_disclosure_spans(text: str) -> list[tuple[int, int]]:
     """Locate disclosure paragraphs in one bulk Word text read."""
     spans: list[tuple[int, int]] = []
     for match in re.finditer(r"[^\r]*(?:\r|$)", text):
         if match.start() == match.end():
             continue
-        paragraph_text = _clean_text(match.group())
-        if any(
-            pattern.search(paragraph_text)
-            for pattern in _INTERNAL_DISCLOSURE_PATTERNS
-        ):
+        if _disclosure_action(match.group()):
             spans.append((match.start(), match.end()))
     return spans
 
 
 def _find_disclosure_paragraphs(document, content_text: str) -> list[object]:
     """Use bulk text to choose a few Word Find queries instead of scanning every range."""
-    needles = {
-        content_text[start:end].strip("\r\x07 ")[:180]
-        for start, end in _internal_disclosure_spans(content_text)
-    }
+    needles = set()
+    for start, end in _internal_disclosure_spans(content_text):
+        paragraph = content_text[start:end]
+        if _disclosure_action(paragraph) == "review":
+            raise ValueError("Review the internal disclosure in the report note before customer conversion.")
+        needles.add(paragraph.strip("\r\x07 ")[:180])
     matches: dict[int, object] = {}
     content_end = int(document.Content.End)
     for needle in needles:
@@ -1446,12 +1476,18 @@ def _audit_customer_report(path: Path, notices: Iterable[str] = (),
     # Word text can be nested in content controls, revision insertions or hyperlinks.
     # Exclude deleted text, field instructions, and nested paragraphs (e.g. text boxes).
     paragraphs = document.element.body.xpath(".//w:p[not(ancestor::w:del or ancestor::w:moveFrom)]")
-    body_paragraphs = [
-        _clean_text("".join(t.text or "" for t in paragraph.xpath(
-            ".//w:t[not(ancestor::w:del or ancestor::w:moveFrom)]"
-        ) if t.xpath("ancestor::w:p[1]")[0] == paragraph))
-        for paragraph in paragraphs
-    ]
+    body_paragraphs = []
+    for paragraph in paragraphs:
+        tokens = paragraph.xpath(
+            ".//*[self::w:t or self::w:br or self::w:cr][not(ancestor::w:del or ancestor::w:moveFrom)]"
+        )
+        visible = "".join(
+            (t.text or "") if t.tag == qn("w:t") else "\n"
+            for t in tokens if t.xpath("ancestor::w:p[1]")[0] == paragraph
+        )
+        if _disclosure_action(visible):
+            raise ValueError("Generated customer report retained internal-only disclosures.")
+        body_paragraphs.append(_clean_text(visible))
     body_text = "\n".join(body_paragraphs)
     review = list(notices)
     for number, heading in enumerate(_SOURCE_HEADINGS, 1):
@@ -1463,12 +1499,6 @@ def _audit_customer_report(path: Path, notices: Iterable[str] = (),
         r"\bAppendix\s+[A-Z]:", body_text, flags=re.IGNORECASE
     ):
         raise ValueError("Generated customer report retained internal-only sections.")
-    if any(
-        pattern.search(paragraph)
-        for paragraph in body_paragraphs
-        for pattern in _INTERNAL_DISCLOSURE_PATTERNS
-    ):
-        raise ValueError("Generated customer report retained internal-only disclosures.")
     _audit_customer_sample_materials(document)
     if (
         not document.sections

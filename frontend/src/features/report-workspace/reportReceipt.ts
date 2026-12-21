@@ -2,11 +2,12 @@ import type {ReportAuthoringState,SampleChapter} from '../../api/reportAuthoring
 import type {ReportChapter} from '../../api/reportChapters';
 import type {PreviewItem,PreviewRequest,ReportPlan} from '../../api/reportPreview';
 import type {PhotoPlan} from '../../api/sampleGallery';
-import type {Draft,Drafts} from './reportDrafts';
+import {keyFor,type Draft,type Drafts} from './reportDrafts';
 import {purposeSessionKey} from './purposeSession';
 
 function inputIndex(draft:Draft,request:PreviewRequest) {
   return request.chapters.findIndex(({kind,request:part})=>{
+    if (draft.notes) return kind==='notes' && part.chapter_id===draft.chapter && part.group_id===draft.notes.group_id;
     if (draft.table) return kind==='tables';
     if (draft.initial) return kind==='revision';
     if (draft.photoGroup) return kind==='group' && part.group_id===draft.photoGroup.id;
@@ -92,21 +93,29 @@ export function relocateDrafts(remaining:Drafts,next:ReportAuthoringState,
     const found=old && after.filter(c=>c.number===old.number);
     if (!found || found.length!==1) throw new Error('Check the previous chapter heading.');
     const chapter=found[0];
-    const remap=(id:string)=>{
+    const remap=(id:string,children?:{id:string}[])=>{
       let key=id;
       for (const item of plan.applied) {
         const ids=item.block_remap?.[key];
         if (ids) key=ids.length===1?ids[0]:'';
       }
-      if (!key || !chapter.blocks.some(b=>b.id===key)) throw new Error('Review the earlier block before applying edits.');
+      if (!key || !(children ?? chapter.blocks).some(b=>b.id===key)) throw new Error('Review the earlier block before applying edits.');
       return key;
     };
     const edits=Object.fromEntries(Object.values(draft.edits).map(edit=>{
       const id=remap(edit.id);
-      return [id,{...edit,id}];
+      const table=chapter.blocks.find(b=>b.id===id);
+      const moved={...edit,id};
+      if (table?.kind==='table') {
+        const follow=<T extends {id:string}>(item:T,children:{id:string}[]=[])=>item.id.startsWith('local-')
+          ?item:{...item,id:remap(item.id,children)};
+        if (edit.notes) moved.notes=edit.notes.map(note=>follow(note,table.notes));
+        if (edit.figures) moved.figures=edit.figures.map(figure=>follow(figure,table.figures));
+      }
+      return [id,moved];
     }));
     const photos=draft.photoGroup?chapter.result_photos?.find(g=>g.group_id===draft.photoGroup?.id)?.photo_plan:(chapter as SampleChapter).photo_plan;
-    const key=draft.photoGroup?'photo:'+draft.photoGroup.id:'chapter:'+chapter.id;
+    const key=keyFor({...draft,chapter:chapter.id});
     result[key]={...draft,chapter:chapter.id,revision:next.revision,output:output.output_id,
       liveWord:next.live?.status==='current',edits,photoPlan:mergePhotos(draft,plan,photos),heldGroups:undefined,
       methodCells:draft.methodCells.map(cell=>({...cell,origin:{...cell.origin,block_id:remap(cell.origin.block_id)}})),
@@ -129,6 +138,7 @@ export function itemLocation(item:PreviewItem,request:PreviewRequest,chapters:Re
   if (group) {
     const label=state.context.steps.find(step=>step.group_id===group)?.group_label || '';
     const title=label?(/^group\s/i.test(label)?label:'Group '+label):'6. Test results';
+    if (input?.kind==='notes') return title+' · Notes';
     return title+(item.step_token?' · Step '+item.step_token:' · Photos'+(item.photo_group?' '+item.photo_group:''));
   }
   const id=itemChapter(item,request);

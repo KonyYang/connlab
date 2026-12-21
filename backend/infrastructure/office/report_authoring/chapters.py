@@ -14,6 +14,7 @@ from .sample_photos import SamplePhotos
 from .word_projection import LastWordProjection
 from .cell_typography import empty_cell_run
 from .table_cells import _paragraph_text, _write_paragraph, cell_protection, cell_text, editable_cell, run_fragments, visible_rows, write_rows
+from .managed_notes import managed_scope
 from .sample_grid import inspect_grid, write_grid
 from .sample_photo_layout import is_photo_table
 
@@ -39,7 +40,7 @@ def _id(index, element):
 
 
 def _heading(p):
-    if p.tag != W + 'p':
+    if p.tag != W + 'p' or managed_scope(p):
         return None
     value = (accepted_text(p) if p.xpath('.//w:moveFrom | .//w:del', namespaces=NS) else text(p)).strip()
     if not value or len(value) > 120:
@@ -124,6 +125,8 @@ def _block(node, index, number):
     if number in (1, 2) and node.tag not in (W+'tbl', W+'sectPr'):
         return narrative_block(node, ident, _plain(node))
     if node.tag == W + 'p':
+        if number in (3, 6, 7) and managed_scope(node):
+            return None
         value = _paragraph_text(node).replace('\u2028', '\n') if number in (4, 5) else _value(node)
         if not value.strip():
             return None
@@ -303,6 +306,8 @@ _report_outline = LastWordProjection()
 def _annotate_tables(archive, root, chapters, table_objects, method_sources=False):
     if any(c['number'] in (3, 6) for c in chapters):
         SamplePhotos(archive, root, chapters)
+    from .report_notes import inspect_notes
+    inspect_notes(root, chapters)
     if method_sources:
         _method_sources(root.find('w:body', NS), chapters)
     if table_objects:

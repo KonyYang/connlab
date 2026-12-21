@@ -18,6 +18,7 @@ import {rowKey,rowValues, type Entry} from './worksheetEdits';
 import {usePreviewReader} from './previewInputs';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
 import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
+import {ReportNotes} from './ReportNotes';
 import {ResultPhotos, type ResultPhotoEditor} from './ResultPhotos';
 import {MeasurementImport} from './MeasurementImport';
 import './resultsWorksheet.css';
@@ -363,6 +364,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         <ManualWorksheetReview adoption={adoption} entry={projection.get(activeKey)}
           disabled={!!(readOnly || pending || batch || importing || adoption.stale || reportSave?.blocked)}/>
         {reportSave?.progressSlot ? createPortal(overview,reportSave.progressSlot) : overview}
+        {photoEditor && <ReportNotes chapter={photoEditor.chapter} group={group.id} caption={groupTitle}
+          drafts={photoEditor.photos.drafts} disabled={photoEditor.disabled}/>}
         {photoEditor && word && <ResultPhotos editor={photoEditor} group={group}
           locked={!!(pending || batch || readOnly || adoption.stale || !['current','preparing'].includes(state))}/>}
         {comparison.uncertain && <OriginalTables key={'source:'+group.id} groups={comparison.sources}/>}

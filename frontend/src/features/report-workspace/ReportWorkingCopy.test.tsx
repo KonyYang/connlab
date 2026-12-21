@@ -553,7 +553,7 @@ async function editEquipmentBeforeSaving() {
   vi.mocked(getReportChapters).mockResolvedValue({
     output_id:'W1',revision:4,chapters:[
       {id:'header',number:0,title:'0. Header',blocks:[]},
-      {id:'equipment-chapter',number:7,title:'7. EQUIPMENTS',blocks:[
+      {id:'equipment-chapter',number:7,title:'7. EQUIPMENTS',report_notes:[],blocks:[
         {id:'equipment-table',kind:'table',editable:true,rows,
           layout:rows.map(row=>row.map(()=>({span:1}))),editable_cells:rows.map(row=>row.map(()=>true))},
       ]},
@@ -565,6 +565,19 @@ async function editEquipmentBeforeSaving() {
   fireEvent.click(await screen.findByRole('button',{name:/Add equipment/i}));
   fireEvent.change(document.activeElement!,{target:{value:'DG-Q-0286'}});
 }
+
+it('treats a standalone equipment note as a report draft, not an unsaved tool',async()=>{
+  await editEquipmentBeforeSaving();
+  fireEvent.click(screen.getByRole('button',{name:'Add note'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Note'}),{target:{value:'*LLCR'}});
+  const save=screen.getByRole('button',{name:'Save report'});
+  expect(save).toHaveProperty('disabled',false);
+  fireEvent.click(save);
+  await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[0]?.[1]).toMatchObject({
+    chapters:[{kind:'notes',request:{chapter_id:'equipment-chapter',notes:[{text:'*LLCR'}]}},
+      {kind:'equipment',request:{report_ids:['DG-Q-0148','DG-Q-0286']}}],
+  }));
+});
 
 it('does not discard a newer equipment draft when confirming an earlier save receipt',async()=>{
   await editEquipmentBeforeSaving();
