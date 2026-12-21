@@ -1745,13 +1745,13 @@
   "tasks": {
     "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
       "branch": "codex/report-b3b-incremental",
       "resources": [
         "report-internal-word-publish"
       ],
-      "integrated_head": "da42e7395d523455a9a208213f3b656710623df6",
+      "integrated_head": "0327f679646754e41fbbafa914f1c044736d4079",
       "task": {
         "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
         "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
@@ -1779,7 +1779,7 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-21T10:48:35.934841Z",
+        "updated_at": "2026-12-21T10:56:44.338848Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1789,7 +1789,74 @@
           "summary": "B3-B.3-R user approval: link draft Header Dates Tested to equipment review, adoption safety and joint preview/save. Keep task open.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+          "subject": "7ad232b2a74ccd03466d72167556bcfff06c6036",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/application/report_authoring/equipment_review.py",
+            "backend/application/report_authoring/save_inputs.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/operational/report_b3b.md",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/equipmentRows.ts",
+            "frontend/src/features/report-workspace/previewScope.ts",
+            "frontend/src/features/report-workspace/wordHeaderValues.ts",
+            "tests/integration/test_report_equipment_choices.py"
+          ],
+          "summary": "B3-B.3-R 第7章查询按第0章当前测试日期核实，显式 Check 自动补全新增、粘贴及已有行换号后的无冲突有效设备。保护同号历史人工资料、日期对、台账指纹、过期响应及局部恢复。仅 Save report 写入。",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "前端最终整套 57 文件 792 项通过。首次并行 3 项失败，相关文件串行 188 项通过。另一次整套串行历史模板提示超时。同一提交独立整套复跑通过，前两轮时序波动原因未单独确定。"
+            },
+            {
+              "status": "passed",
+              "summary": "隔离后端 192 项通过，覆盖设备、统一保存、Tested、发行保护。构建通过。"
+            },
+            {
+              "status": "passed",
+              "summary": "B3B3R/browser/index5.json 最终构建 8 组 Chrome、5 次保存、3 次预览，4 份 DOCX 用安装版 Word 重开。003 和 004 的 10、35 字段及模拟跨周期 5 字段一致，三对预览输入和保存 DOCX 哈希相同，21 页文本及设备位置一致。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立 dateplan 梳理 Header 草稿、台账和保存边界，用户追加批准编号输入及换号补全。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "主窗口与 datebackend 复现旧日期和换号漏填，统一查询与提交校验，补充回归。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "datereview 独立复审，已修复查询期间编辑、短号和保留同行差异提示，终核通过。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "datebrowser 独立 Chrome 及安装版 Word 验证，生产构建 8 组通过。独立副本及日志见 B3B3R/index.html。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "dateintegrator 独立核验 14 个确切路径、清洁状态、基线、产物哈希、回归及真实场景证据，主线仅看板变更。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "7ad232b2a74ccd03466d72167556bcfff06c6036",
+            "primary_before": "c55832989f2783587a978387cf0d7344fd57ea99",
+            "integrated_head": "0327f679646754e41fbbafa914f1c044736d4079",
+            "recovered": false
+          }
+        }
       }
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
