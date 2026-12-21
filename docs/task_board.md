@@ -1754,7 +1754,7 @@
   "tasks": {
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
       "branch": "codex/temperature-preview-five-rows",
       "resources": [],
@@ -1775,59 +1775,17 @@
         "risk_reasons": [],
         "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
         "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-20T23:39:42.598938Z",
+        "updated_at": "2026-12-21T23:04:53.413208Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
           "stage": "revision",
           "status": "running",
-          "summary": "Acceptance feedback: increase the horizontal gap between the temperature charts and make each chart slightly narrower",
+          "summary": "Acceptance feedback: reduce scanner data row height",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
-          "summary": "Set a 40-pixel horizontal gap between the temperature chart cards while preserving the stacked spacing.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "122 targeted Vitest cases"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge measured side-by-side and stacked spacing, label bounds and six-row preview"
-            },
-            {
-              "status": "passed",
-              "name": "git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed the grid rule and checked the 971x821 browser screenshot."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a86c52110335e43de223d859d3cb23439c228cc0",
-            "primary_before": "efc5da860833adc5fbb783fd2e4a860850486a3e",
-            "integrated_head": "35137c56f20f930c26a6ed3e57b8fb09ce66805f",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
