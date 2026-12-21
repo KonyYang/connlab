@@ -10,6 +10,7 @@ from io import BytesIO
 import json
 from pathlib import PurePosixPath
 import re
+from tarfile import TarError, TarInfo, open as open_tar
 import zlib
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
@@ -23,6 +24,7 @@ FORMAT = 'connlab.report-results'
 MAX_SOURCE = 25 * 1024 * 1024
 MAX_TOTAL = 220 * 1024 * 1024
 MAX_MANIFEST = 8 * 1024 * 1024
+MAX_SUMMARY = 60 * 1024 * 1024
 
 
 def _json(value):
@@ -57,6 +59,15 @@ def _relative_name(name):
     path = PurePosixPath(name)
     if path.is_absolute() or any(part in {'', '.', '..'} for part in name.split('/')) or re.search(r'[:\x00-\x1f]', name):
         raise ValueError('Package names must be safe relative paths.')
+    return name
+
+
+def _folder_file_name(name):
+    name = _relative_name(name)
+    if not 1 <= len(name) <= 255 or re.search(r'[<>"/|?*]', name) or name.endswith((' ', '.')):
+        raise ValueError('Result folder members must have plain filenames.')
+    if re.fullmatch(r'CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]', name.split('.')[0], re.IGNORECASE):
+        raise ValueError('Result folder members must have plain filenames.')
     return name
 
 
@@ -177,11 +188,11 @@ class ReportToolsPackage:
         retained['source_sheet'] = table.sheet_name
         return table, selection, normalized, retained, data
 
-    def export_temperature(self, source: bytes, name: str, request: dict) -> tuple[str, bytes]:
+    def _render_temperature(self, source: bytes, name: str, request: dict, *, check_table: bool = True):
         name = _relative_name(name)
         if not source or len(source) > MAX_SOURCE:
             raise ValueError('Select a nonempty temperature source smaller than 25 MB.')
-        table, selection, normalized, review, _ = self._temperature_data(source, name, request, check_table=True)
+        table, selection, normalized, review, _ = self._temperature_data(source, name, request, check_table=check_table)
         from backend.application.temperature_report_metadata import TemperatureReportMetadata
         output_name, summary = self.temperature.download(table, selection,
             zero_intercept=normalized['zero_intercept'], acknowledge_warnings=normalized['acknowledge_warnings'],
@@ -191,8 +202,39 @@ class ReportToolsPackage:
             derating_parameters=DeratingParameters(**normalized['derating']) if normalized.get('derating') else None,
             report_metadata=TemperatureReportMetadata(**normalized['report_metadata']))
         project = normalized['report_metadata'].get('ltr_number', '').strip()
+        return name, output_name, summary, review, project
+
+    def export_temperature(self, source: bytes, name: str, request: dict) -> tuple[str, bytes]:
+        name, output_name, summary, review, project = self._render_temperature(source, name, request)
         content = self._pack('temperature', [(name, source)], output_name, summary, review, project)
         return PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults.zip', content
+
+    def temperature_folder(self, source: bytes, name: str, request: dict) -> tuple[str, dict[str, bytes]]:
+        if not isinstance(request, dict):
+            raise ValueError('Provide temperature analysis settings.')
+        check_table = 'table' in request
+        sheet = request.get('source_sheet')
+        if not check_table and (not isinstance(sheet, str) or not sheet.strip()):
+            raise ValueError('Select the source sheet before downloading temperature results.')
+        name, output_name, summary, review, project = self._render_temperature(source, name, request, check_table=check_table)
+        files = self._files('temperature', [(name, source)], output_name, summary, review, project, flat=True)
+        return PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults', files
+
+    def retain_temperature_folder(self, manifest: bytes, source_name: str, source: bytes,
+                                  summary_name: str, summary: bytes) -> tuple[str, bytes]:
+        if len({name.casefold() for name in ('manifest.json', source_name, summary_name)}) != 3:
+            raise ValueError('Select the original data, analysis settings and Excel from the same results folder.')
+        files = {'manifest.json': manifest, source_name: source, summary_name: summary}
+        self._checked_files({name: len(raw) for name, raw in files.items()}, files.__getitem__, flat=True)
+        # One immutable retained source fits the existing report revision and provenance model.
+        # This uncompressed storage copy is created on import; the folder remains a set of files.
+        stream = BytesIO()
+        with open_tar(fileobj=stream, mode='w:') as archive:
+            for name, raw in sorted(files.items()):
+                entry = TarInfo(name)
+                entry.size = len(raw)
+                archive.addfile(entry, BytesIO(raw))
+        return PurePosixPath(safe_workbook_name(source_name)).stem + '_ReportResults.tar', stream.getvalue()
 
     def export_mechanical(self, files: list[tuple[str, bytes]], review: dict | None) -> tuple[str, bytes]:
         analysis = apply_review(self.mechanical_analyzer(files), review)
@@ -210,8 +252,8 @@ class ReportToolsPackage:
         return prefix + 'Mechanical_ReportResults.zip', content
 
     @staticmethod
-    def _pack(kind, sources, summary_name, summary, review, project):
-        if not 1 <= len(sources) <= 200 or not summary or len(summary) > 60 * 1024 * 1024:
+    def _files(kind, sources, summary_name, summary, review, project, *, flat=False):
+        if not 1 <= len(sources) <= 200 or not summary or len(summary) > MAX_SUMMARY:
             raise ValueError('Report result package exceeds its file limits.')
         entries = {}
         records = []
@@ -221,10 +263,18 @@ class ReportToolsPackage:
             if name.casefold() in names or not content or len(content) > MAX_SOURCE:
                 raise ValueError('Package sources must be unique, nonempty and smaller than 25 MB.')
             names.add(name.casefold())
-            entry = f'sources/{index:04d}/{PurePosixPath(name).name}'
+            entry = name if flat else f'sources/{index:04d}/{PurePosixPath(name).name}'
             entries[entry] = content
             records.append({'name': name, 'entry': entry, 'sha256': sha256(content).hexdigest(), 'size': len(content)})
-        summary_entry = 'summary/' + PurePosixPath(_relative_name(summary_name)).name
+        summary_entry = PurePosixPath(_relative_name(summary_name)).name
+        if flat:
+            if len({name.casefold() for name in ('manifest.json', summary_entry, *entries)}) != len(entries) + 2:
+                raise ValueError('The temperature result files must have distinct names.')
+            for name in entries:
+                _folder_file_name(name)
+            _folder_file_name(summary_entry)
+        else:
+            summary_entry = 'summary/' + summary_entry
         entries[summary_entry] = summary
         manifest = {'format': FORMAT, 'version': 1, 'kind': kind, 'profile_version': f'{kind}.v1', 'project_hint': project,
             'sources': records, 'summary': {'name': PurePosixPath(summary_entry).name, 'entry': summary_entry,
@@ -232,66 +282,96 @@ class ReportToolsPackage:
         entries['manifest.json'] = _json(manifest)
         if len(entries['manifest.json']) > MAX_MANIFEST or sum(map(len, entries.values())) > MAX_TOTAL:
             raise ValueError('Report result package is too large.')
+        return entries
+
+    @classmethod
+    def _pack(cls, kind, sources, summary_name, summary, review, project):
+        entries = cls._files(kind, sources, summary_name, summary, review, project)
         stream = BytesIO()
         with ZipFile(stream, 'w', ZIP_DEFLATED) as archive:
             for path, content in entries.items():
                 archive.writestr(path, content)
         return stream.getvalue()
 
-    @staticmethod
-    def _unpack(content):
+    @classmethod
+    def _unpack(cls, content):
         if not content or len(content) > MAX_TOTAL:
             raise ValueError('Select a supported report result package smaller than 220 MB.')
         try:
+            if content[257:262] == b'ustar':
+                with open_tar(fileobj=BytesIO(content), mode='r:') as archive:
+                    entries = {}
+                    for item in archive:
+                        name = _folder_file_name(item.name)
+                        if len(entries) == 3 or name in entries or not item.isfile() or item.issparse():
+                            raise ValueError('Invalid retained temperature folder entries.')
+                        entries[name] = item
+                    def read(name):
+                        with archive.extractfile(entries[name]) as stream:
+                            return stream.read()
+                    return cls._checked_files({name: item.size for name, item in entries.items()}, read, flat=True)
             with ZipFile(BytesIO(content)) as archive:
                 infos = archive.infolist()
-                if not 3 <= len(infos) <= 202 or sum(item.file_size for item in infos) > MAX_TOTAL:
-                    raise ValueError('Expanded report result package exceeds its limits.')
                 names = [_relative_name(item.filename) for item in infos]
-                if len({name.casefold() for name in names}) != len(names) or 'manifest.json' not in names:
+                if len({name.casefold() for name in names}) != len(names):
                     raise ValueError('Duplicate or missing package entries.')
                 if any(item.is_dir() or item.flag_bits & 1 or (item.external_attr >> 16) & 0o170000 == 0o120000 for item in infos):
                     raise ValueError('Package directories, links and encryption are not supported.')
-                if archive.getinfo('manifest.json').file_size > MAX_MANIFEST:
-                    raise ValueError('Package metadata exceeds its limit.')
-                manifest = _load_json(archive.read('manifest.json'))
-                _keys(manifest, {'format', 'version', 'kind', 'profile_version', 'project_hint', 'sources', 'summary', 'review'})
-                if manifest['format'] != FORMAT or type(manifest['version']) is not int or manifest['version'] != 1:
-                    raise ValueError('Unsupported report result package version.')
-                if manifest['kind'] not in {'temperature', 'mechanical'} or not isinstance(manifest['project_hint'], str):
-                    raise ValueError('Unsupported report result package kind.')
-                if manifest['profile_version'] != f'{manifest["kind"]}.v1':
-                    raise ValueError('Unsupported report result parser profile. Re-export using a compatible Tools version.')
-                if not isinstance(manifest['sources'], list) or not 1 <= len(manifest['sources']) <= 200:
-                    raise ValueError('Package sources are missing or exceed their limit.')
-                expected = {'manifest.json'}
-                retained = []
-                source_names = set()
-                for index, record in enumerate([*manifest['sources'], manifest['summary']]):
-                    _keys(record, {'name', 'entry', 'sha256', 'size'})
-                    name, entry = _relative_name(record['name']), _relative_name(record['entry'])
-                    source = index < len(manifest['sources'])
-                    prefix = 'sources/' if source else 'summary/'
-                    limit = MAX_SOURCE if source else 60 * 1024 * 1024
-                    if not entry.startswith(prefix) or entry in expected or entry not in names:
-                        raise ValueError('Package entry identity does not match its manifest.')
-                    if source and name.casefold() in source_names:
-                        raise ValueError('Duplicate package source names.')
-                    source_names.add(name.casefold())
-                    if type(record['size']) is not int or not 0 < record['size'] <= limit or archive.getinfo(entry).file_size != record['size']:
-                        raise ValueError('Package file size does not match its manifest.')
-                    if not isinstance(record['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', record['sha256']):
-                        raise ValueError('Invalid package file fingerprint.')
-                    raw = archive.read(entry)
-                    if sha256(raw).hexdigest() != record['sha256']:
-                        raise ValueError('Package source or summary changed. Export it again after review.')
-                    expected.add(entry)
-                    retained.append({'name': name, 'content': raw, 'sha256': record['sha256']})
-                if expected != set(names) or not retained[-1]['name'].lower().endswith('.xlsx'):
-                    raise ValueError('Unexpected package content or summary format.')
-                return manifest, retained[:-1], retained[-1]
-        except (BadZipFile, KeyError, RuntimeError, NotImplementedError, EOFError, zlib.error) as exc:
+                sizes = {name: item.file_size for name, item in zip(names, infos)}
+                return cls._checked_files(sizes, archive.read)
+        except (BadZipFile, TarError, KeyError, RuntimeError, NotImplementedError, EOFError, zlib.error) as exc:
             raise ValueError('The report result package is unreadable or incomplete.') from exc
+
+    @staticmethod
+    def _checked_files(sizes, read, *, flat=False):
+        if not 3 <= len(sizes) <= 202 or sum(sizes.values()) > MAX_TOTAL:
+            raise ValueError('Expanded report result package exceeds its limits.')
+        if flat:
+            for name in sizes:
+                _folder_file_name(name)
+        if 'manifest.json' not in sizes or len({name.casefold() for name in sizes}) != len(sizes):
+            raise ValueError('Missing or duplicated analysis settings.')
+        if sizes['manifest.json'] > MAX_MANIFEST:
+            raise ValueError('Package metadata exceeds its limit.')
+        manifest = _load_json(read('manifest.json'))
+        _keys(manifest, {'format', 'version', 'kind', 'profile_version', 'project_hint', 'sources', 'summary', 'review'})
+        if manifest['format'] != FORMAT or type(manifest['version']) is not int or manifest['version'] != 1:
+            raise ValueError('Unsupported report result package version.')
+        if manifest['kind'] not in ('temperature', 'mechanical') or not isinstance(manifest['project_hint'], str):
+            raise ValueError('Unsupported report result package kind.')
+        if manifest['profile_version'] != f'{manifest["kind"]}.v1':
+            raise ValueError('Unsupported report result parser profile. Re-export using a compatible Tools version.')
+        if not isinstance(manifest['sources'], list) or not 1 <= len(manifest['sources']) <= 200:
+            raise ValueError('Package sources are missing or exceed their limit.')
+        if flat and (manifest['kind'] != 'temperature' or len(manifest['sources']) != 1):
+            raise ValueError('Choose a results folder exported from Temperature Rise.')
+        expected = {'manifest.json'}
+        retained = []
+        source_names = set()
+        for index, record in enumerate([*manifest['sources'], manifest['summary']]):
+            _keys(record, {'name', 'entry', 'sha256', 'size'})
+            name, entry = _relative_name(record['name']), _relative_name(record['entry'])
+            source = index < len(manifest['sources'])
+            prefix = 'sources/' if source else 'summary/'
+            valid_entry = entry == name if flat else entry.startswith(prefix)
+            limit = MAX_SOURCE if source else MAX_SUMMARY
+            if not valid_entry or entry in expected or entry not in sizes:
+                raise ValueError('Package entry identity does not match its manifest.')
+            if source and name.casefold() in source_names:
+                raise ValueError('Duplicate package source names.')
+            source_names.add(name.casefold())
+            if type(record['size']) is not int or not 0 < record['size'] <= limit or sizes[entry] != record['size']:
+                raise ValueError('Package file size does not match its manifest.')
+            if not isinstance(record['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', record['sha256']):
+                raise ValueError('Invalid package file fingerprint.')
+            raw = read(entry)
+            if sha256(raw).hexdigest() != record['sha256']:
+                raise ValueError('Package source or summary changed. Export it again after review.')
+            expected.add(entry)
+            retained.append({'name': name, 'content': raw, 'sha256': record['sha256']})
+        if expected != set(sizes) or not retained[-1]['name'].lower().endswith('.xlsx'):
+            raise ValueError('Unexpected package content or summary format.')
+        return manifest, retained[:-1], retained[-1]
 
     def inspect(self, content: bytes) -> dict:
         manifest, sources, summary = self._unpack(content)

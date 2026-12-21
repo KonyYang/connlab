@@ -9,6 +9,7 @@ import { AppShell } from '../components/layout/AppShell';
 import * as profileApi from '../api/localIdentity';
 import { refreshCurrentProfile } from '../currentUser';
 import * as workspaceStorage from '../features/temperature/temperatureWorkspaceStorage';
+import { saveTemperatureResults } from '../features/temperature/saveTemperatureResults';
 import type { TemperatureWorkspaceDraft } from '../features/temperature/temperatureWorkspace';
 
 vi.mock('../features/temperature/temperatureWorkspaceStorage', () => ({
@@ -16,9 +17,13 @@ vi.mock('../features/temperature/temperatureWorkspaceStorage', () => ({
 }));
 let savedWorkspace: TemperatureWorkspaceDraft | null = null;
 
+vi.mock('../features/temperature/saveTemperatureResults', () => ({
+  pickTemperatureResultsDirectory: vi.fn(async () => ({} as FileSystemDirectoryHandle)),
+  saveTemperatureResults: vi.fn(),
+}));
 vi.mock('../api/temperature', () => ({
   importTemperatureWorkbook: vi.fn(), prepareTemperatureData: vi.fn(), analyzeTemperatureData: vi.fn(),
-  calculateTemperatureCurrent: vi.fn(), generateTemperatureDerating: vi.fn(), downloadTemperatureWorkbook: vi.fn(),
+  calculateTemperatureCurrent: vi.fn(), generateTemperatureDerating: vi.fn(), exportTemperatureResultsFolder: vi.fn(),
 }));
 vi.mock('../api/client', async original => ({
   ...await original<typeof import('../api/client')>(),
@@ -109,7 +114,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByLabelText('LTR')).toHaveProperty('value', 'DL-2026-115');
     expect(screen.getByText('3 Included / 1 Excluded Rows')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Current vs Ambient Temperature' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Download Excel' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Download Results' }).hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
@@ -227,7 +232,7 @@ describe('temperature preparation and calculation workflow', () => {
     await act(async () => finish(analysis));
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
     expect(api.calculateTemperatureCurrent).not.toHaveBeenCalled();
-    expect(api.downloadTemperatureWorkbook).not.toHaveBeenCalled();
+    expect(api.exportTemperatureResultsFolder).not.toHaveBeenCalled();
   });
 
   it('restores pending row correction entries and can still import another sheet from the saved file', async () => {
@@ -263,9 +268,9 @@ describe('temperature preparation and calculation workflow', () => {
     const stageResults = preview.getByRole<HTMLButtonElement>('button', { name: 'Stage Results' });
     expect(confirm.nextElementSibling).toBe(stageResults);
     expect(stageResults.disabled).toBe(true);
-    const download = screen.getByRole('button', { name: 'Download Excel' });
+    const download = screen.getByRole('button', { name: 'Download Results' });
     const actions = within(screen.getByRole('banner')).getByRole('group', { name: 'Data actions' });
-    expect(within(actions).getAllByRole('button')).toEqual([download, screen.getByRole('button', { name: 'Export for Report' })]);
+    expect(within(actions).getAllByRole('button')).toEqual([download]);
     expect(sheet.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(download.closest('footer')).toBeNull();
     expect((download as HTMLButtonElement).disabled).toBe(true);
@@ -307,7 +312,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.importTemperatureWorkbook).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'scanner.xlsx' }), 'Other');
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Confirm Data' }).hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Download Excel' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Download Results' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('offers a bounded current decimal spinner and invalidates results without excluding rows or changing samples', async () => {
@@ -325,7 +330,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByLabelText('Calculated Current').textContent).toBe('30.0 A');
     fireEvent.change(input, { target: { value: '2' } });
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
-    expect((screen.getByRole('button', { name: 'Download Excel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Download Results' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('4 Included / 0 Excluded Rows')).toBeTruthy();
   });
 
@@ -412,10 +417,10 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByLabelText('Tested By')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Default tester payload checked'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Default tester payload checked'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Default tester payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       report_metadata: expect.objectContaining({ tested_by: 'Lab User' }),
     }));
   });
@@ -443,10 +448,10 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.getByRole('img', { name: 'Temperature Rise vs Current' })).toBe(chart);
     expect(api.importTemperatureWorkbook).toHaveBeenCalledTimes(1);
     expect(api.analyzeTemperatureData).toHaveBeenCalledTimes(1);
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Project leader payload checked'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Project leader payload checked'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Project leader payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       report_metadata: expect.objectContaining({ tested_by: 'Bob', ltr_number: 'Manual LTR' }),
     }));
   });
@@ -473,10 +478,10 @@ describe('temperature preparation and calculation workflow', () => {
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     expect(screen.queryByLabelText('Amb Temp. (°C)')).toBeNull();
     expect(screen.getByRole('img', { name: 'Temperature Rise vs Current' })).toBeTruthy();
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Metadata payload checked'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Metadata payload checked'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Metadata payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       report_metadata: { ltr_number: 'DL-2026-09-002A', tested_by: 'Lab User',
         test_date: '', ambient_temperature: '23', relative_humidity: 50,
         equipment_id: 'DG-Q-0801/0269', test_condition: '40 A', remark: '' },
@@ -502,21 +507,21 @@ describe('temperature preparation and calculation workflow', () => {
     expect((screen.getByLabelText('LTR') as HTMLInputElement).value).toBe('');
     expect(screen.queryByLabelText('Tested By')).toBeNull();
     fireEvent.change(screen.getByLabelText('LTR'), { target: { value: 'Explicit LTR' } });
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValue(new Error('Automatic date payload checked'));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValue(new Error('Automatic date payload checked'));
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Automatic date payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenLastCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenLastCalledWith(expect.any(File), expect.objectContaining({
       report_metadata: expect.objectContaining({ test_date: '2026-10-14', tested_by: 'Lab User', ltr_number: 'Explicit LTR' }),
     }));
     await user.click(screen.getByLabelText('Select Scan 3'));
     excludeSelected();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Automatic date payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenLastCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenLastCalledWith(expect.any(File), expect.objectContaining({
       report_metadata: expect.objectContaining({ test_date: '2026-10-13', tested_by: 'Lab User', ltr_number: 'Explicit LTR' }),
     }));
     expect(screen.queryByLabelText('Amb Temp. (°C)')).toBeNull();
@@ -536,12 +541,12 @@ describe('temperature preparation and calculation workflow', () => {
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     expect(screen.queryByLabelText('Rel. Hum. (%RH)')).toBeNull();
     expect(screen.queryByLabelText('Amb Temp. (°C)')).toBeNull();
-    expect((screen.getByRole('button', { name: 'Download Excel' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Download Results' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByLabelText('LTR') as HTMLInputElement).value).toBe('Manual LTR');
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Fixed environment payload checked'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Fixed environment payload checked'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Fixed environment payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       table: expect.objectContaining({ rows: replacement.table.rows }),
       report_metadata: expect.objectContaining({ ltr_number: 'Manual LTR', ambient_temperature: '23', relative_humidity: 50 }),
     }));
@@ -560,10 +565,10 @@ describe('temperature preparation and calculation workflow', () => {
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
     expect(api.calculateTemperatureCurrent).toHaveBeenCalledExactlyOnceWith(maximum, 30);
     expect(api.generateTemperatureDerating).toHaveBeenCalledWith(coefficients, expect.anything());
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Export payload checked'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Export payload checked'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Export payload checked');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       target_rise: 30, maximum_coefficients: maximum,
     }));
     fireEvent.change(screen.getByLabelText('Target Rise (°C)'), { target: { value: '40' } });
@@ -596,7 +601,7 @@ describe('temperature preparation and calculation workflow', () => {
     await upload();
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await waitFor(() => expect(api.calculateTemperatureCurrent).toHaveBeenCalledOnce());
-    expect((screen.getByRole('button', { name: 'Download Excel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Download Results' }) as HTMLButtonElement).disabled).toBe(true);
     if (action === 'upload') await upload();
     else view.unmount();
     await act(async () => finishCurrent({ current: 84.3 }));
@@ -637,10 +642,10 @@ describe('temperature preparation and calculation workflow', () => {
     expect(header.getAttribute('aria-selected')).toBe('false');
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Download name check'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Download name check'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Download name check');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       table: imported.table,
       selection: expect.objectContaining({ channel_names: { 3: 'Tail-R' }, temperature_columns: [3, 4] }),
     }));
@@ -675,10 +680,10 @@ describe('temperature preparation and calculation workflow', () => {
       temperature_columns: [3, 7], thermocouples_per_sample: 1, sample_groups: [[3], [7]],
     }) }));
     // Reject at the download boundary after observing its payload; no browser download is needed here.
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Download check'));
-    fireEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Download check'));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Results' }));
     await screen.findByText('Download check');
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({ selection: expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ selection: expect.objectContaining({
       temperature_columns: [3, 7], thermocouples_per_sample: 1, sample_groups: [[3], [7]],
     }) }));
   });
@@ -709,7 +714,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(api.generateTemperatureDerating).toHaveBeenCalledExactlyOnceWith(
       { a: .009876, b: .123456, c: 0 }, { max_temperature: 125, step: 5, ambient_point: 80 });
     expect(api.calculateTemperatureCurrent).toHaveBeenCalledExactlyOnceWith(coefficients, 30);
-    expect(api.downloadTemperatureWorkbook).not.toHaveBeenCalled();
+    expect(api.exportTemperatureResultsFolder).not.toHaveBeenCalled();
   });
 
   it('automatically generates only temperature rise when Zero Intercept is off', async () => {
@@ -797,7 +802,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Current vs Ambient Temperature' })).toBeNull();
     expect(screen.queryByText('Data Confirmed')).toBeNull();
-    expect((screen.getByRole('button', { name: 'Download Excel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Download Results' }) as HTMLButtonElement).disabled).toBe(true);
     if (stage === 'prepare') {
       expect(api.analyzeTemperatureData).not.toHaveBeenCalled();
       expect(api.generateTemperatureDerating).not.toHaveBeenCalled();
@@ -822,35 +827,32 @@ describe('temperature preparation and calculation workflow', () => {
     const average = { a: .009876, b: .123456, c: 0 };
     vi.mocked(api.analyzeTemperatureData).mockResolvedValueOnce({ ...analysis,
       average_fit: { ...analysis.average_fit, coefficients: average } });
-    vi.mocked(api.downloadTemperatureWorkbook).mockResolvedValue({ blob: new Blob(['xlsx']), fileName: 'automatic.xlsx' });
-    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn() });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    try {
-      await renderPage(<TemperatureRisePage onBack={() => undefined} />);
-      expect(screen.queryByText(/Polynomial Coefficients/)).toBeNull();
-      expect(screen.queryByLabelText(/Coefficient [abc]/)).toBeNull();
-      await upload();
-      await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
-      await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
-      expect(screen.queryByText(/Polynomial Coefficients/)).toBeNull();
-      expect(screen.queryByLabelText(/Coefficient [abc]/)).toBeNull();
-      expect(screen.getByText(/Max ΔT = 0\.010000/)).toBeTruthy();
-      expect(screen.getByText(/Avg Of Max ΔT = 0\.009876/)).toBeTruthy();
-      await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
-      expect(api.calculateTemperatureCurrent).toHaveBeenCalledWith(coefficients, 30);
-      expect(api.generateTemperatureDerating).toHaveBeenCalledWith(average, {
-        max_temperature: 105, step: 2.5, ambient_point: 75,
-      });
-      expect(screen.queryByRole('button', { name: 'Get Coefficients' })).toBeNull();
-      expect((screen.getByRole('button', { name: 'Calculate Current' }) as HTMLButtonElement).disabled).toBe(false);
-      expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(false);
-      await user.click(screen.getByRole('button', { name: 'Download Excel' }));
-      await screen.findByText('automatic.xlsx');
-      expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
-        maximum_coefficients: coefficients, average_coefficients: average,
-      }));
-      expect(click).toHaveBeenCalledOnce();
-    } finally { click.mockRestore(); vi.unstubAllGlobals(); }
+    vi.mocked(api.exportTemperatureResultsFolder).mockResolvedValueOnce({ name: 'automatic-results', files: [] });
+    vi.mocked(saveTemperatureResults).mockResolvedValueOnce('automatic-results');
+    await renderPage(<TemperatureRisePage onBack={() => undefined} />);
+    expect(screen.queryByText(/Polynomial Coefficients/)).toBeNull();
+    expect(screen.queryByLabelText(/Coefficient [abc]/)).toBeNull();
+    await upload();
+    await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
+    await screen.findByRole('img', { name: 'Temperature Rise vs Current' });
+    expect(screen.queryByText(/Polynomial Coefficients/)).toBeNull();
+    expect(screen.queryByLabelText(/Coefficient [abc]/)).toBeNull();
+    expect(screen.getByText(/Max ΔT = 0\.010000/)).toBeTruthy();
+    expect(screen.getByText(/Avg Of Max ΔT = 0\.009876/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
+    expect(api.calculateTemperatureCurrent).toHaveBeenCalledWith(coefficients, 30);
+    expect(api.generateTemperatureDerating).toHaveBeenCalledWith(average, {
+      max_temperature: 105, step: 2.5, ambient_point: 75,
+    });
+    expect(screen.queryByRole('button', { name: 'Get Coefficients' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Calculate Current' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
+    await screen.findByText('Saved results to automatic-results');
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
+      maximum_coefficients: coefficients, average_coefficients: average,
+    }));
+    expect(saveTemperatureResults).toHaveBeenCalledOnce();
   });
 
   it('refreshes nonzero-intercept fits on regeneration and invalidates calculations when data changes', async () => {
@@ -879,7 +881,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(screen.queryByText(/Max ΔT =/)).toBeNull();
     expect(screen.queryByLabelText('Calculated Current')).toBeNull();
     expect((screen.getByRole('button', { name: 'Calculate Current' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Download Excel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Download Results' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('does not populate coefficients from a late analysis after another upload', async () => {
@@ -1147,7 +1149,7 @@ describe('temperature preparation and calculation workflow', () => {
     await user.click(screen.getByRole('button', { name: 'Restore', exact: true }));
     expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
     expect(screen.queryByLabelText('Calculated Current')).toBeNull();
-    expect((screen.getByRole('button', { name: 'Download Excel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Download Results' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('retains correction entries after a failed request and ignores its late response after another upload', async () => {
@@ -1198,7 +1200,7 @@ describe('temperature preparation and calculation workflow', () => {
     expect(within(review.closest('footer')!).queryByRole('button')).toBeNull();
     expect(screen.getByLabelText('Select Scan 1').closest('tr')?.getAttribute('aria-label')).toBe('Scan 1 · Needs Review');
     expect(api.analyzeTemperatureData).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Download Excel' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Download Results' }).hasAttribute('disabled')).toBe(true);
     expect(api.prepareTemperatureData).toHaveBeenCalledWith(expect.objectContaining({ selection: expect.objectContaining({ excluded_rows: [] }) }));
     fireEvent.change(screen.getByLabelText('Current Decimals'), { target: { value: '1' } });
     expect(screen.queryByRole('region', { name: 'Data Needs Review' })).toBeNull();
@@ -1238,11 +1240,11 @@ describe('temperature preparation and calculation workflow', () => {
     await user.click(screen.getByRole('button', { name: 'Restore', exact: true }));
     await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
     await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
-    vi.mocked(api.downloadTemperatureWorkbook).mockRejectedValueOnce(new Error('Review payload checked'));
-    await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+    vi.mocked(api.exportTemperatureResultsFolder).mockRejectedValueOnce(new Error('Review payload checked'));
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Review payload checked');
     expect(screen.getByLabelText('Temperature Rise errors')).toBeTruthy();
-    expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
       acknowledge_warnings: true, selection: expect.objectContaining({ excluded_rows: [] }),
     }));
   });
@@ -1346,7 +1348,7 @@ describe('temperature preparation and calculation workflow', () => {
     view.unmount();
     await act(async () => resolve(imported));
     expect(api.analyzeTemperatureData).not.toHaveBeenCalled();
-    expect(api.downloadTemperatureWorkbook).not.toHaveBeenCalled();
+    expect(api.exportTemperatureResultsFolder).not.toHaveBeenCalled();
   });
 
   it('reorders and restores channels but still blocks invalid readings when warnings are accepted', async () => {
@@ -1377,39 +1379,36 @@ describe('temperature preparation and calculation workflow', () => {
     const legacy = structuredClone(imported);
     legacy.selection.current_multiplier = .001;
     vi.mocked(api.importTemperatureWorkbook).mockResolvedValueOnce(legacy);
-    vi.mocked(api.downloadTemperatureWorkbook).mockResolvedValue({ blob: new Blob(['xlsx']), fileName: 'curves.xlsx' });
-    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn() });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    try {
-      await renderPage(<TemperatureRisePage onBack={() => undefined} />);
-      await upload();
-      await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
-      await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
-      await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
-      fireEvent.change(screen.getByLabelText('Max work Temp (°C)'), { target: { value: '125' } });
-      expect(screen.queryByRole('img', { name: 'Current vs Ambient Temperature' })).toBeNull();
-      expect(screen.getByLabelText('Calculated Current').textContent).toContain('30');
-      await user.click(screen.getByRole('button', { name: 'Derating' }));
-      expect(api.generateTemperatureDerating).toHaveBeenLastCalledWith(coefficients, {
-        max_temperature: 125, step: 2.5, ambient_point: 75,
-      });
-      fireEvent.change(screen.getByLabelText('Target Rise (°C)'), { target: { value: '40' } });
-      expect(screen.queryByLabelText('Calculated Current')).toBeNull();
-      expect(screen.getByRole('img', { name: 'Current vs Ambient Temperature' })).toBeTruthy();
-      await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
-      expect(api.calculateTemperatureCurrent).toHaveBeenLastCalledWith(coefficients, 40);
-      await user.click(screen.getByRole('button', { name: 'Download Excel' }));
-      await screen.findByText('curves.xlsx');
-      expect(api.downloadTemperatureWorkbook).toHaveBeenCalledWith(expect.objectContaining({
-        selection: expect.objectContaining({ current_multiplier: 1 }),
-        maximum_coefficients: coefficients, average_coefficients: coefficients, target_rise: 40,
-        derating: { max_temperature: 125, step: 2.5, ambient_point: 75 },
-      }));
-      expect(click).toHaveBeenCalledOnce();
-      await user.click(screen.getByLabelText('Zero Intercept'));
-      expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
-      expect(screen.queryByLabelText('Calculated Current')).toBeNull();
-      expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(true);
-    } finally { click.mockRestore(); vi.unstubAllGlobals(); }
+    vi.mocked(api.exportTemperatureResultsFolder).mockResolvedValueOnce({ name: 'curves-results', files: [] });
+    vi.mocked(saveTemperatureResults).mockResolvedValueOnce('curves-results');
+    await renderPage(<TemperatureRisePage onBack={() => undefined} />);
+    await upload();
+    await user.click(screen.getByRole('button', { name: 'Confirm Data' }));
+    await screen.findByRole('img', { name: 'Current vs Ambient Temperature' });
+    await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
+    fireEvent.change(screen.getByLabelText('Max work Temp (°C)'), { target: { value: '125' } });
+    expect(screen.queryByRole('img', { name: 'Current vs Ambient Temperature' })).toBeNull();
+    expect(screen.getByLabelText('Calculated Current').textContent).toContain('30');
+    await user.click(screen.getByRole('button', { name: 'Derating' }));
+    expect(api.generateTemperatureDerating).toHaveBeenLastCalledWith(coefficients, {
+      max_temperature: 125, step: 2.5, ambient_point: 75,
+    });
+    fireEvent.change(screen.getByLabelText('Target Rise (°C)'), { target: { value: '40' } });
+    expect(screen.queryByLabelText('Calculated Current')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Current vs Ambient Temperature' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Calculate Current' }));
+    expect(api.calculateTemperatureCurrent).toHaveBeenLastCalledWith(coefficients, 40);
+    await user.click(screen.getByRole('button', { name: 'Download Results' }));
+    await screen.findByText('Saved results to curves-results');
+    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({
+      selection: expect.objectContaining({ current_multiplier: 1 }),
+      maximum_coefficients: coefficients, average_coefficients: coefficients, target_rise: 40,
+      derating: { max_temperature: 125, step: 2.5, ambient_point: 75 },
+    }));
+    expect(saveTemperatureResults).toHaveBeenCalledOnce();
+    await user.click(screen.getByLabelText('Zero Intercept'));
+    expect(screen.queryByRole('img', { name: 'Temperature Rise vs Current' })).toBeNull();
+    expect(screen.queryByLabelText('Calculated Current')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Derating' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

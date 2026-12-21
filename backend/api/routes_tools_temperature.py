@@ -1,9 +1,12 @@
 """Independent temperature-data tools; no project identity or filesystem paths in inputs."""
 
+import json
 from urllib.parse import quote
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Response
 from fastapi.encoders import jsonable_encoder
+from fastapi.responses import StreamingResponse
 
 from backend.api.dependencies import get_tools_temperature_service
 from backend.api.temperature_schemas import (
@@ -11,7 +14,7 @@ from backend.api.temperature_schemas import (
 )
 from backend.application.temperature_data_preparation import prepare_data
 from backend.application.tools_temperature_service import DeratingParameters, ToolsTemperatureService
-from backend.application.report_tools_package import ReportToolsPackage
+from backend.application.report_tools_package import MAX_SOURCE, ReportToolsPackage
 from backend.domain.temperature_rise import calculate_current, generate_derating
 
 router = APIRouter(prefix='/api/tools/temperature-rise', tags=['tools'])
@@ -84,15 +87,47 @@ def download_temperature_workbook(request: DownloadTemperatureRequest,
                     headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
+def _report_package(service):
+    return ReportToolsPackage(service, None,
+        temperature_request_validator=lambda value: DownloadTemperatureRequest.model_validate(value).model_dump())
+
+
+@router.post('/export-folder')
+def export_temperature_results_folder(file: UploadFile = File(...), request: str = Form(..., max_length=8 * 1024 * 1024),
+                                      service: ToolsTemperatureService = Depends(get_tools_temperature_service)):
+    original = file.file.read(MAX_SOURCE + 1)
+    def export():
+        return _report_package(service).temperature_folder(original, file.filename or 'Scanner.xlsx', json.loads(request))
+    folder_name, files = _call(export)
+    settings = files['manifest.json']
+    manifest = json.loads(settings)
+    parts = (
+        ('folder_name', None, folder_name.encode('utf-8')),
+        ('manifest', 'manifest.json', settings),
+        ('source', 'source.bin', files[manifest['sources'][0]['entry']]),
+        ('summary', 'results.xlsx', files[manifest['summary']['entry']]),
+    )
+    boundary = uuid4().hex
+    def body():
+        for field, name, content in parts:
+            disposition = f'Content-Disposition: form-data; name="{field}"'
+            if name is not None:
+                disposition += f'; filename="{name}"\r\nContent-Type: application/octet-stream'
+            yield f'--{boundary}\r\n{disposition}\r\n\r\n'.encode('ascii')
+            yield content
+            yield b'\r\n'
+        yield f'--{boundary}--\r\n'.encode('ascii')
+    return StreamingResponse(body(), media_type=f'multipart/form-data; boundary={boundary}',
+                             headers={'Cache-Control': 'no-store'})
+
+
 @router.post('/export-package')
 def export_temperature_report_package(file: UploadFile = File(...), request: str = Form(..., max_length=8 * 1024 * 1024),
                                       service: ToolsTemperatureService = Depends(get_tools_temperature_service)):
     content = file.file.read(25 * 1024 * 1024 + 1)
     def export():
         selected = DownloadTemperatureRequest.model_validate_json(request).model_dump()
-        package = ReportToolsPackage(service, None,
-            temperature_request_validator=lambda value: DownloadTemperatureRequest.model_validate(value).model_dump())
-        return package.export_temperature(content, file.filename or 'Scanner.xlsx', selected)
+        return _report_package(service).export_temperature(content, file.filename or 'Scanner.xlsx', selected)
     name, packed = _call(export)
     return Response(packed, media_type='application/zip',
                     headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name)}"})

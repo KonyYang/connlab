@@ -46,6 +46,28 @@ def test_temperature_package_preserves_raw_source_and_effective_coefficients_wit
     assert entry['data']['raw_rows'][-1]['source_row'] == 5
 
 
+def test_temperature_folder_files_are_flat_and_keep_the_original_name_and_content():
+    from dataclasses import asdict
+    package = service()
+    raw, request = temperature_input()
+    name = '温升 2026-09-032.csv'
+    request['table'] = asdict(package.temperature.import_workbook(raw, name).table)
+    folder, files = package.temperature_folder(raw, name, request)
+    assert folder == '温升 2026-09-032_ReportResults'
+    manifest = json.loads(files['manifest.json'])
+    summary_name = manifest['summary']['entry']
+    assert set(files) == {name, summary_name, 'manifest.json'}
+    assert files[name] == raw
+    written_name, snapshot = package.retain_temperature_folder(files['manifest.json'], name, raw,
+        summary_name, files[summary_name])
+    assert written_name == folder + '.tar'
+    assert package.inspect(snapshot)['sources'][0]['content'] == raw
+    with pytest.raises(ValueError, match='plain filenames'):
+        package.retain_temperature_folder(files['manifest.json'], 'subfolder/' + name, raw,
+            summary_name, files[summary_name])
+
+
+
 def test_temperature_export_rejects_table_values_that_no_longer_match_source():
     source, request = temperature_input()
     request['table']['rows'] = [list(row) for row in request['table']['rows']]

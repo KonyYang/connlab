@@ -5,6 +5,17 @@ and a compact XLSX metadata header. Editable measurement names, stable source id
 reversible ambient-role suspension and consecutive regrouping after explicit moves remain supported.
 Compact charts, automatic generation after confirmation and scan-based feedback remain in place.
 
+## Save and import results
+
+After confirming the scanner data and generating the temperature-rise analysis, select
+**Download Results** and choose a destination directory. The tool creates a new results subfolder
+containing the Excel summary, the original scanner file and the analysis settings in
+`manifest.json`. Each save creates a separate folder so previous results are preserved.
+Saving requires a browser with writable folder access, such as Edge or Chrome.
+
+In Report Workspace, use **Import Results Folder** and select the generated subfolder.
+Existing Tools ZIPs can still be retained using **Source file**.
+
 ## Recoverable local workspace (2026-10-18)
 
 Sidebar Tools resumes the recent temperature workspace rather than always opening the tool directory.

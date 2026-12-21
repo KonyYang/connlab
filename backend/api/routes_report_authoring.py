@@ -11,6 +11,7 @@ from backend.api.dependencies import (
 from backend.infrastructure.office.report_authoring.application_conditions import transfer_constraint
 from backend.infrastructure.storage.repositories.records import FileAssetRepository
 from backend.application.report_authoring.results_worksheet import worksheet_plan, worksheet_word
+from backend.application.report_tools_package import MAX_MANIFEST, MAX_SOURCE, MAX_SUMMARY
 from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.routes_live_report import router as live_router
 from backend.api.routes_report_preview import router as preview_router
@@ -219,6 +220,25 @@ def upload_source(project_id: str, role: str = Form(...), expected_revision: int
         raise HTTPException(413, f"Report evidence exceeds the {limit} MB limit.")
     try:
         service.add_source(project_id, role=role, file_name=file.filename or "", content=content, expected_revision=expected_revision)
+        return _state(service, project_id)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/sources/temperature-results-folder', dependencies=[Depends(require_project_folder_write_slot)])
+def upload_temperature_results_folder(project_id: str, expected_revision: int = Form(ge=0),
+                                      manifest: UploadFile = File(...), source: UploadFile = File(...),
+                                      summary: UploadFile = File(...), service=Depends(get_report_authoring_service)):
+    def read(file, limit):
+        content = file.file.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(413, 'A temperature result file exceeds its size limit.')
+        return content
+    try:
+        service.add_temperature_results_folder(project_id, manifest=read(manifest, MAX_MANIFEST),
+            source_name=source.filename or '', source=read(source, MAX_SOURCE),
+            summary_name=summary.filename or '', summary=read(summary, MAX_SUMMARY),
+            expected_revision=expected_revision)
         return _state(service, project_id)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
