@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-    "tier": "high_risk",
-    "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
-    "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
+    "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+    "tier": "micro",
+    "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
+    "summary": "Compact scanner data preview to five rows",
     "disposition": "completed",
-    "decision_ref": "用户确认仅本地关闭，阶段验收范围截至 B3-B.4。B3-B.5、B3-B.6 及后续仍待独立立项，暂停开发，进入综合人工冒烟。",
-    "closed_at": "2026-12-21T12:12:38.599817Z"
+    "decision_ref": "completed",
+    "closed_at": "2026-12-21T23:13:40.926841Z"
   },
   "retained_history": [
     {
@@ -1749,83 +1749,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted the Temperature Rise changes and authorized local-only closure without pushing.",
       "closed_at": "2026-12-20T13:24:37.968800Z"
+    },
+    {
+      "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+      "tier": "high_risk",
+      "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
+      "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
+      "disposition": "completed",
+      "decision_ref": "用户确认仅本地关闭，阶段验收范围截至 B3-B.4。B3-B.5、B3-B.6 及后续仍待独立立项，暂停开发，进入综合人工冒烟。",
+      "closed_at": "2026-12-21T12:12:38.599817Z"
     }
   ],
   "tasks": {
-    "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-action-icons",
-      "branch": "codex/temperature-preview-five-rows",
-      "resources": [],
-      "integrated_head": "c57b84ae7fb39ef02b2ea0923807c3289ed1a6f4",
-      "task": {
-        "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-        "summary": "Compact scanner data preview to five rows",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Limit the visible Scanner Data Preview to five data rows plus its header. Preserve native scrolling and access to all source rows, and verify chart visibility at 807x821.",
-        "scope_paths": [
-          "frontend/src/features/temperature/TemperatureCharts.tsx",
-          "frontend/src/features/temperature/temperature.css",
-          "frontend/src/features/temperature/useSourceRowWindow.ts",
-          "frontend/src/pages/TemperatureRisePage.test.tsx",
-          "frontend/src/pages/TemperatureRisePage.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "8405d7573474ce785f647ce7a6e8a9d61e7deb98",
-        "started_at": "2026-12-20T13:34:01.160543Z",
-        "updated_at": "2026-12-21T23:12:31.374796Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Acceptance feedback: reduce the space above the scanner preview toolbar",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-          "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
-          "summary": "Reduce top padding above the temperature data preview toolbar from 20 px to 12 px.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/temperature/temperature.css"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "106 temperature preview and page tests"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge confirms the 8 px reduction at 947x821 and 1600x836 with a 302-row fixture"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Self-reviewed scoped CSS and browser screenshot."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
-            "primary_before": "fcf4c359abcc21fb81466dcf422cd78063b09dbb",
-            "integrated_head": "c57b84ae7fb39ef02b2ea0923807c3289ed1a6f4",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_TEMPERATURE_RESULTS_FOLDER": {
       "slot": "main",
       "state": "running",
