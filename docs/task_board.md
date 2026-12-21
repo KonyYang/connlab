@@ -1780,6 +1780,7 @@
           "backend/application/report_authoring/service.py",
           "backend/application/report_tools_package.py",
           "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/infrastructure/files/temperature_results_download.py",
           "docs/temperature_rise_tool.md",
           "frontend/src/App.temperatureNavigation.test.tsx",
           "frontend/src/api/client.ts",
@@ -1794,12 +1795,13 @@
           "frontend/src/pages/TemperatureRisePage.test.tsx",
           "frontend/src/pages/TemperatureRisePage.tsx",
           "tests/integration/test_report_tools_package_api.py",
+          "tests/integration/test_temperature_results_download_api.py",
           "tests/unit/test_report_tools_package.py"
         ],
         "risk_reasons": [],
         "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
         "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T23:40:02.391234Z",
+        "updated_at": "2026-12-21T23:40:03.076746Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
