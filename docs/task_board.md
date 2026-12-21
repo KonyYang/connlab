@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
-    "tier": "micro",
-    "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
-    "summary": "Temperature Rise action icons",
+    "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
+    "tier": "high_risk",
+    "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
+    "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
     "disposition": "completed",
-    "decision_ref": "User accepted the Temperature Rise changes and authorized local-only closure without pushing.",
-    "closed_at": "2026-12-20T13:24:37.968800Z"
+    "decision_ref": "用户确认仅本地关闭，阶段验收范围截至 B3-B.4。B3-B.5、B3-B.6 及后续仍待独立立项，暂停开发，进入综合人工冒烟。",
+    "closed_at": "2026-12-21T12:12:38.599817Z"
   },
   "retained_history": [
     {
@@ -1740,203 +1740,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted final B3-A and authorized local close and B3-B only without publication",
       "closed_at": "2026-12-20T01:11:24.850953Z"
+    },
+    {
+      "task_id": "TASK_TEMPERATURE_ACTION_ICONS",
+      "tier": "micro",
+      "subject": "fe3f8c9952b43ea8dbbc3a14e6e048168af0bca6",
+      "summary": "Temperature Rise action icons",
+      "disposition": "completed",
+      "decision_ref": "User accepted the Temperature Rise changes and authorized local-only closure without pushing.",
+      "closed_at": "2026-12-20T13:24:37.968800Z"
     }
   ],
   "tasks": {
-    "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
-      "branch": "codex/report-b3b-incremental",
-      "resources": [
-        "report-internal-word-publish"
-      ],
-      "integrated_head": "ec1015bb67c5e9e3fd79dc46dbdb31448f52c3f4",
-      "task": {
-        "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-        "summary": "3D-R4-B3-B 阶段性报告创建、跨章节联合保存及现有预览同步",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "将 B3-A 计划接入完整报告编辑、预览、内部 Word 发布与中断恢复。隔离测试和契约文档，仅本地交付。",
-        "scope_paths": [
-          "backend/api/routes_report_chapters.py",
-          "backend/api/routes_report_preview.py",
-          "backend/application/report_authoring/chapter_projection.py",
-          "backend/application/report_authoring/chapters.py",
-          "backend/application/report_authoring/report_notes.py",
-          "backend/application/report_authoring/save_chapters.py",
-          "backend/application/report_authoring/save_parts.py",
-          "backend/infrastructure/files/report_chapter_patterns.py",
-          "backend/infrastructure/office/customer_report_document_gateway.py",
-          "backend/infrastructure/office/report_authoring/chapters.py",
-          "backend/infrastructure/office/report_authoring/customer_table_notes.py",
-          "backend/infrastructure/office/report_authoring/group_photos.py",
-          "backend/infrastructure/office/report_authoring/interim_scope.py",
-          "backend/infrastructure/office/report_authoring/managed_notes.py",
-          "backend/infrastructure/office/report_authoring/matrix_sync.py",
-          "backend/infrastructure/office/report_authoring/pagination.py",
-          "backend/infrastructure/office/report_authoring/report_notes.py",
-          "backend/infrastructure/office/report_authoring/results_document.py",
-          "backend/infrastructure/office/report_authoring/results_worksheet.py",
-          "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
-          "backend/infrastructure/office/report_authoring/sample_photo_sequence.py",
-          "backend/infrastructure/office/report_authoring/table_objects.py",
-          "backend/infrastructure/office/report_authoring/table_objects_figures.py",
-          "docs/PROJECT_CONTEXT.md",
-          "docs/operational/report_b3b.md",
-          "frontend/src/api/reportChapters.ts",
-          "frontend/src/api/reportPreview.ts",
-          "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportNotes.tsx",
-          "frontend/src/features/report-workspace/ReportTablesEditor.test.tsx",
-          "frontend/src/features/report-workspace/ReportTablesEditor.tsx",
-          "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
-          "frontend/src/features/report-workspace/ReportTablesNoteTemplate.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "frontend/src/features/report-workspace/SampleChapterFields.tsx",
-          "frontend/src/features/report-workspace/TableNotes.test.tsx",
-          "frontend/src/features/report-workspace/TableNotes.tsx",
-          "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-          "frontend/src/features/report-workspace/customerContentDialog.css",
-          "frontend/src/features/report-workspace/previewScope.ts",
-          "frontend/src/features/report-workspace/reportDrafts.ts",
-          "frontend/src/features/report-workspace/reportReceipt.test.ts",
-          "frontend/src/features/report-workspace/reportReceipt.ts",
-          "frontend/src/features/report-workspace/reportTables.css",
-          "frontend/src/features/report-workspace/reportTables.ts",
-          "tests/integration/test_report_free_notes.py",
-          "tests/unit/report_authoring/test_table_objects.py",
-          "tests/unit/test_customer_report_document_gateway.py"
-        ],
-        "risk_reasons": [
-          "内部 Word 写入、签认回执、跨章节变更、并发保护及中断恢复"
-        ],
-        "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
-        "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-21T11:52:10.369516Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User accepts B3-B.3-R and explicitly starts B3-B.4 free notes chapters 3-7, templates, preview, Word round trip, customer safeguards, tests and documentation in existing B3-B.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_report_chapters.py",
-            "backend/api/routes_report_preview.py",
-            "backend/application/report_authoring/chapter_projection.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/report_notes.py",
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_parts.py",
-            "backend/infrastructure/files/report_chapter_patterns.py",
-            "backend/infrastructure/office/customer_report_document_gateway.py",
-            "backend/infrastructure/office/report_authoring/chapters.py",
-            "backend/infrastructure/office/report_authoring/customer_table_notes.py",
-            "backend/infrastructure/office/report_authoring/group_photos.py",
-            "backend/infrastructure/office/report_authoring/interim_scope.py",
-            "backend/infrastructure/office/report_authoring/managed_notes.py",
-            "backend/infrastructure/office/report_authoring/matrix_sync.py",
-            "backend/infrastructure/office/report_authoring/pagination.py",
-            "backend/infrastructure/office/report_authoring/report_notes.py",
-            "backend/infrastructure/office/report_authoring/results_document.py",
-            "backend/infrastructure/office/report_authoring/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/sample_photo_numbers.py",
-            "backend/infrastructure/office/report_authoring/sample_photo_sequence.py",
-            "backend/infrastructure/office/report_authoring/table_objects.py",
-            "backend/infrastructure/office/report_authoring/table_objects_figures.py",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/operational/report_b3b.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/api/reportPreview.ts",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportNotes.tsx",
-            "frontend/src/features/report-workspace/ReportTablesEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportTablesEditor.tsx",
-            "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
-            "frontend/src/features/report-workspace/ReportTablesNoteTemplate.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/SampleChapterFields.tsx",
-            "frontend/src/features/report-workspace/TableNotes.test.tsx",
-            "frontend/src/features/report-workspace/TableNotes.tsx",
-            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
-            "frontend/src/features/report-workspace/customerContentDialog.css",
-            "frontend/src/features/report-workspace/previewScope.ts",
-            "frontend/src/features/report-workspace/reportDrafts.ts",
-            "frontend/src/features/report-workspace/reportReceipt.test.ts",
-            "frontend/src/features/report-workspace/reportReceipt.ts",
-            "frontend/src/features/report-workspace/reportTables.css",
-            "frontend/src/features/report-workspace/reportTables.ts",
-            "tests/integration/test_report_free_notes.py",
-            "tests/unit/report_authoring/test_table_objects.py",
-            "tests/unit/test_customer_report_document_gateway.py"
-          ],
-          "summary": "B3-B.4 第 3 至 7 章可独立编辑表下备注，组别及章末备注与照片按原位置写入，星号和井号原样回读，保留关联脚注和客户披露保护。原任务等待验收。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "004 原版两章 *LLCR 均被排除。隔离修复后实测保存并重开各一条，重复保存不新增。参见 C:/Users/White/.codex/visualizations/2026/12/12/01a268a4-4617-70e1-9720-721ed40a239c/B3B4/index.html。"
-            },
-            {
-              "status": "passed",
-              "summary": "前端 58 文件 803 项，TypeScript 与 Vite 生产构建通过。保存和图号回归 228 项。附加联合回归 132 项。"
-            },
-            {
-              "status": "passed",
-              "summary": "独立 QA 最终 116 项非 Office 和 1 项 Office 通过。候选版 Word 启动曾失败，独立两次复跑均通过，无进程残留，退出后 COM 清理日志有异常需跟踪。"
-            },
-            {
-              "status": "passed",
-              "summary": "隔离真实浏览器验证 004、003、EK500。7 份已保存文档 Word 回读 74 页，其中相同输入的 3 份 37 页文字、像素与 DOCX 字节均一致。核对客户披露后取消，未发行。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "notesplan 依据四份历史报告及 003、004 复现和受控脚注、照片、组别边界制定验证方案。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "主窗口、noteui、noteword 分别实现联合草稿与投影、共用编辑器和 Word 表注与客户保护。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "notesreview 独立复核定位披露、标题、图注、历史模板、章末入口及暂存重试问题，逐项补修后复审 43c81025 通过。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "notesbrowser 独立 Chrome 与安装版 Word 核对，最终客户核对样式、跨行保护及 117 项专项回归通过。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "notesintegrator 复核主线仅变更看板，原任务工作树干净，51 项路径与登记完全相同，文档和验收证据核对通过。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "43c810256faa60915f79c1392a5f6a88b8d371cb",
-            "primary_before": "ba6539a8757af92169db6a8616c05c7fd8cff47d",
-            "integrated_head": "ec1015bb67c5e9e3fd79dc46dbdb31448f52c3f4",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
       "slot": "micro",
       "state": "ready_for_close",
