@@ -1745,7 +1745,7 @@
   "tasks": {
     "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\b3b",
       "branch": "codex/report-b3b-incremental",
       "resources": [
@@ -1771,80 +1771,17 @@
         ],
         "activation_head": "846227893595a12d16ffa9f158eb0ad26bd3c927",
         "started_at": "2026-12-20T01:11:25.107566Z",
-        "updated_at": "2026-12-20T23:55:59.663440Z",
+        "updated_at": "2026-12-21T00:11:47.376635Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
           "stage": "revision",
           "status": "running",
-          "summary": "User approved only B3-B.2-R Tested group counts, Next untested, exclusions and QA on same task. No close or push.",
+          "summary": "Explicit user approval for B3-B.3 only, current report equipment query, adoption and effective fields, preservation of calibration history, isolated browser and Word verification. No close or push.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UI_3DR4B3B_INCREMENTAL_REPORT_SAVE",
-          "subject": "2e61d5ac85b9c8d0cd759e10a25297da08712aa3",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-            "frontend/src/features/report-workspace/resultsWorksheet.css"
-          ],
-          "summary": "B3-B.2-R 限定修正。组别下拉及 Next untested 复用当前项目和 Matrix 的 Tested 快照。只在存在其他适用未测目标时导航，显示排除数及原因并定位，表头全排除锁定。保持签认、正文、Word、工程核实和组完成独立。按要求暂停待验收。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "修复前四项行为回归失败，全排除表头样式另有一项失败。修正后复验包含选项、身份、异常、整组、Undo 和焦点。"
-            },
-            {
-              "status": "passed",
-              "summary": "前端 Report、Workbench、Tested API 共 57 文件 775 项通过，生产构建通过，有脚本大小提示。首次高并发照片控件查找失败，限 4 并发原范围重跑及最后定位修正后再次通过，见 B3B2R/final-regression.log。"
-            },
-            {
-              "status": "passed",
-              "summary": "隔离 test_worksheet_tested.py 24 项通过，保留依赖弃用提示。未改后端，未跑完整 Python 和 Office。"
-            },
-            {
-              "status": "passed",
-              "summary": "Chrome 159 最终构建四副本 100 次进度请求对应 100 次写事务，004 已测 84/84 且零签认，单行排除 83/84，全组排除 81/84，大型项目 244/244。另独立大型排除 243/244，13 次请求及事务。导航未新增请求。无正文写入、Word 打开、预览和签认。四视口 72 次命中通过。D 组 36 步 30 轮 P50/P95 39.1/45.3 ms，基线 41.8/43.4 ms，不含入库完整快照。证据 B3B2R/browser/final.html、qn1-navigation。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立 rplanner 核实导航的签认数据依赖，建议同一 Tested 快照、原生选项和可定位的排除说明。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "主窗口在原任务内开发。改动限六个第 6 章前端和回归文件，保留完整 Report、已有进度服务和照片保护。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立 navreview 对六文件和补修至 2e61d5ac 的检查通过，修正了全排除时仍显示可点样式的问题。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 tested_browser 在隔离 Chrome 验证。修复同组定位页脚遮挡后复验。主窗口另做前端回归、构建和隔离 API 检查。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立 tested_integrator 复核最终候选与主线、范围和验收证据，主仓任务工具执行本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "2e61d5ac85b9c8d0cd759e10a25297da08712aa3",
-            "primary_before": "11a0a88968ecd21dd1a7eb94318b2f87a79eac81",
-            "integrated_head": "849a58f6e308cc1eac0f27d0af9d684be027359a",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     },
     "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS": {
