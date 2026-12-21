@@ -188,11 +188,11 @@ class ReportToolsPackage:
         retained['source_sheet'] = table.sheet_name
         return table, selection, normalized, retained, data
 
-    def _render_temperature(self, source: bytes, name: str, request: dict):
+    def _render_temperature(self, source: bytes, name: str, request: dict, *, check_table: bool = True):
         name = _relative_name(name)
         if not source or len(source) > MAX_SOURCE:
             raise ValueError('Select a nonempty temperature source smaller than 25 MB.')
-        table, selection, normalized, review, _ = self._temperature_data(source, name, request, check_table=True)
+        table, selection, normalized, review, _ = self._temperature_data(source, name, request, check_table=check_table)
         from backend.application.temperature_report_metadata import TemperatureReportMetadata
         output_name, summary = self.temperature.download(table, selection,
             zero_intercept=normalized['zero_intercept'], acknowledge_warnings=normalized['acknowledge_warnings'],
@@ -210,7 +210,13 @@ class ReportToolsPackage:
         return PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults.zip', content
 
     def temperature_folder(self, source: bytes, name: str, request: dict) -> tuple[str, dict[str, bytes]]:
-        name, output_name, summary, review, project = self._render_temperature(source, name, request)
+        if not isinstance(request, dict):
+            raise ValueError('Provide temperature analysis settings.')
+        check_table = 'table' in request
+        sheet = request.get('source_sheet')
+        if not check_table and (not isinstance(sheet, str) or not sheet.strip()):
+            raise ValueError('Select the source sheet before downloading temperature results.')
+        name, output_name, summary, review, project = self._render_temperature(source, name, request, check_table=check_table)
         files = self._files('temperature', [(name, source)], output_name, summary, review, project, flat=True)
         return PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults', files
 

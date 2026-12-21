@@ -4,6 +4,7 @@ import { reportMetadata, type ReportInfoFields } from './reportInfo';
 import { useTemperatureReportInfo } from './useTemperatureReportInfo';
 import { equalSampleSize, regroupSamples } from './sampleGroups';
 import { useTemperatureWorkspace } from './temperatureWorkspace';
+import { pickTemperatureResultsDirectory, saveTemperatureResults } from './saveTemperatureResults';
 
 export type CoefficientFields = Record<keyof api.Coefficients, string>;
 export type TemperatureToolState = {
@@ -156,9 +157,12 @@ export function useTemperatureTool() {
     return api.generateTemperatureDerating(numeric(average), deratingSettings());
   }, result => ({ derating: result }));
   const derating = () => generateDerating(state.average);
-  async function download(forReport = false) {
+  async function downloadResults() {
     const token = generation.current + 1;
-    await run(forReport ? 'Preparing Report Package...' : 'Preparing Excel...', () => {
+    await run('Saving Temperature Results...', async () => {
+      if (!state.file || !state.confirmed || !state.analysis) {
+        throw new Error('Import and confirm the original data before downloading results.');
+      }
       const payload: api.TemperatureDownloadRequest = { ...request(),
         maximum_coefficients: state.maximum ? numeric(state.maximum) : null,
         average_coefficients: state.average ? numeric(state.average) : null,
@@ -166,21 +170,16 @@ export function useTemperatureTool() {
         derating: state.derating ? deratingSettings() : null,
         report_metadata: reportMetadata(reportInfo.values),
       };
-      if (forReport && (!state.file || !state.confirmed || !state.analysis)) throw new Error('Import and confirm the original data before exporting a report package.');
-      return (forReport ? api.exportTemperatureReportPackage(state.file!, payload) : api.downloadTemperatureWorkbook(payload)).then(result => {
-        if (generation.current !== token) return null;
-        const fileName = result.fileName ?? (forReport ? 'Temperature_ReportResults.zip' : 'T-rise_Derating.xlsx');
-        const url = URL.createObjectURL(result.blob);
-        const anchor = document.createElement('a');
-        anchor.href = url; anchor.download = fileName;
-        document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
-        return fileName;
-      });
-    }, downloaded => ({ downloaded }));
+      const directory = await pickTemperatureResultsDirectory();
+      if (!directory || generation.current !== token) return null;
+      const results = await api.exportTemperatureResultsFolder(state.file, payload);
+      if (generation.current !== token) return null;
+      return saveTemperatureResults(directory, results);
+    }, downloaded => ({ downloaded: downloaded ? `Saved results to ${downloaded}` : null }));
   }
   return { state, load, changeData, correctRegion, confirm, analyze, zeroIntercept,
     cancelPending: () => { generation.current += 1; setState(old => old.busy ? { ...old, busy: null } : old); },
-    editParameter, current, derating, download, exportForReport: () => download(true), reportInfo,
+    editParameter, current, derating, downloadResults, reportInfo,
     editReportInfo: (key: keyof ReportInfoFields, value: string) => {
       reportInfo.edit(key, value);
       setState(old => ({ ...old, downloaded: null }));

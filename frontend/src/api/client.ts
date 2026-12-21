@@ -3360,6 +3360,15 @@ export async function requestBlobResponse(
   return blobDownloadFromResponse(response);
 }
 
+export async function requestFormData(path: string, init: RequestInit): Promise<FormData> {
+  const response = await boundFetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { Accept: "multipart/form-data", ...init.headers },
+  });
+  if (!response.ok) throw await responseError(response);
+  return response.formData();
+}
+
 async function blobDownloadFromResponse(
   response: Response
 ): Promise<BlobDownloadResponse> {

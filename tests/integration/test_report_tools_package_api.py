@@ -13,6 +13,7 @@ def test_temperature_results_folder_export_and_report_import(lab):
     client = lab['client']
     raw, request = temperature_input()
     request['report_metadata']['ltr_number'] = 'DL-2026-05-001'
+    request['source_sheet'] = request.pop('table')['sheet_name']
     exported = client.post('/api/tools/temperature-rise/export-folder',
         files={'file': ('scanner.csv', raw)}, data={'request': json.dumps(request)})
     assert exported.status_code == 200, exported.text

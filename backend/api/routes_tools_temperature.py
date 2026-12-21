@@ -97,8 +97,7 @@ def export_temperature_results_folder(file: UploadFile = File(...), request: str
                                       service: ToolsTemperatureService = Depends(get_tools_temperature_service)):
     original = file.file.read(MAX_SOURCE + 1)
     def export():
-        selection = DownloadTemperatureRequest.model_validate_json(request).model_dump()
-        return _report_package(service).temperature_folder(original, file.filename or 'Scanner.xlsx', selection)
+        return _report_package(service).temperature_folder(original, file.filename or 'Scanner.xlsx', json.loads(request))
     folder_name, files = _call(export)
     settings = files['manifest.json']
     manifest = json.loads(settings)
