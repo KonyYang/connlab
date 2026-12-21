@@ -4,6 +4,7 @@ Workbook/PDF IO and Office rendering are injected. Import never starts Office or
 writes a project file; the caller owns report mapping and its existing revision.
 """
 from dataclasses import asdict
+from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
@@ -209,7 +210,8 @@ class ReportToolsPackage:
         content = self._pack('temperature', [(name, source)], output_name, summary, review, project)
         return PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults.zip', content
 
-    def temperature_folder(self, source: bytes, name: str, request: dict) -> tuple[str, dict[str, bytes]]:
+    def temperature_folder(self, source: bytes, name: str, request: dict, *,
+                           saved_at: datetime | None = None) -> tuple[str, dict[str, bytes]]:
         if not isinstance(request, dict):
             raise ValueError('Provide temperature analysis settings.')
         check_table = 'table' in request
@@ -217,8 +219,16 @@ class ReportToolsPackage:
         if not check_table and (not isinstance(sheet, str) or not sheet.strip()):
             raise ValueError('Select the source sheet before downloading temperature results.')
         name, output_name, summary, review, project = self._render_temperature(source, name, request, check_table=check_table)
+        folder_name = PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults'
+        if saved_at is not None:
+            ltr = re.sub(r'[<>:"/\\|?*]', '_', project).strip(' .')
+            label = f'{ltr} T-rise' if ltr else 'T-rise'
+            folder_name = f'{label} {saved_at:%Y-%m-%d_%H-%M-%S}'
+            output_name = f'{label}.xlsx'
+            if output_name.casefold() == name.casefold():
+                output_name = f'{label} Summary.xlsx'
         files = self._files('temperature', [(name, source)], output_name, summary, review, project, flat=True)
-        return PurePosixPath(safe_workbook_name(name)).stem + '_ReportResults', files
+        return folder_name, files
 
     def retain_temperature_folder(self, manifest: bytes, source_name: str, source: bytes,
                                   summary_name: str, summary: bytes) -> tuple[str, bytes]:

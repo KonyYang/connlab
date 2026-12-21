@@ -1,10 +1,12 @@
 """Independent temperature-data tools; no project identity or filesystem paths in inputs."""
 
+from datetime import datetime
 import json
+import logging
 from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Response
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
 
@@ -16,7 +18,9 @@ from backend.application.temperature_data_preparation import prepare_data
 from backend.application.tools_temperature_service import DeratingParameters, ToolsTemperatureService
 from backend.application.report_tools_package import MAX_SOURCE, ReportToolsPackage
 from backend.domain.temperature_rise import calculate_current, generate_derating
+from backend.infrastructure.files.temperature_results_download import save_to_downloads
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/tools/temperature-rise', tags=['tools'])
 
 
@@ -119,6 +123,26 @@ def export_temperature_results_folder(file: UploadFile = File(...), request: str
         yield f'--{boundary}--\r\n'.encode('ascii')
     return StreamingResponse(body(), media_type=f'multipart/form-data; boundary={boundary}',
                              headers={'Cache-Control': 'no-store'})
+
+
+@router.post('/save-results', status_code=201)
+def save_temperature_results(http: Request, file: UploadFile = File(...), request: str = Form(...),
+                             service: ToolsTemperatureService = Depends(get_tools_temperature_service)):
+    loopback = {'localhost', '127.0.0.1', '::1'}
+    if (http.url.hostname not in loopback or not http.client or http.client.host not in loopback
+            or http.headers.get('origin') != f'{http.url.scheme}://{http.url.netloc}'
+            or http.headers.get('x-connlab-local-temperature-save') != '1'):
+        raise HTTPException(403, 'Save temperature results from ConnLab on this computer.')
+
+    original = file.file.read(MAX_SOURCE + 1)
+    folder_name, files = _call(lambda: _report_package(service).temperature_folder(
+        original, file.filename or 'Scanner.xlsx', json.loads(request), saved_at=datetime.now()))
+    try:
+        saved = save_to_downloads(folder_name, files)
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.warning('Could not save temperature results to Downloads', exc_info=True)
+        raise HTTPException(422, 'Could not save temperature results. Check that your Downloads folder is available and writable, then retry.') from exc
+    return {'folder_name': saved.name, 'folder_path': str(saved)}
 
 
 @router.post('/export-package')

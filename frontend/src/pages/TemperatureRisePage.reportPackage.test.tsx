@@ -1,5 +1,5 @@
 import "../api/runtime.testHelpers";
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api/temperature';
 import { TemperatureRisePage } from './TemperatureRisePage';
@@ -11,7 +11,7 @@ vi.mock('../features/temperature/temperatureWorkspaceStorage', () => ({
 }));
 vi.mock('../api/temperature', () => ({
   importTemperatureWorkbook: vi.fn(), prepareTemperatureData: vi.fn(), analyzeTemperatureData: vi.fn(),
-  calculateTemperatureCurrent: vi.fn(), generateTemperatureDerating: vi.fn(), exportTemperatureResultsFolder: vi.fn(),
+  calculateTemperatureCurrent: vi.fn(), generateTemperatureDerating: vi.fn(), saveTemperatureResults: vi.fn(),
 }));
 vi.mock('../api/client', async original => ({ ...await original<typeof import('../api/client')>(),
   listProjectRegistryRows: vi.fn(async () => []), getProjectBasicInformation: vi.fn(),
@@ -32,27 +32,9 @@ const analysis: api.TemperatureAnalysis = {
   maximum_fit: { coefficients, fitted_coefficients: coefficients, r_squared: .99 },
   average_fit: { coefficients, fitted_coefficients: coefficients, r_squared: .99 }, zero_intercept: true, thermocouples_per_sample: 2,
 };
-const results: api.TemperatureResultsFolder = {
-  name: 'scanner_ReportResults',
-  files: [
-    { name: 'scanner.xlsx', content: source },
-    { name: 'Summary.xlsx', content: new Blob(['xlsx']) },
-    { name: 'manifest.json', content: new Blob(['settings']) },
-  ],
-};
-const write = vi.fn(async (_content: Blob) => undefined);
-const close = vi.fn(async () => undefined);
-const abort = vi.fn(async () => undefined);
-const getFileHandle = vi.fn(async (_name: string, _options: { create: boolean }) => ({
-  createWritable: async () => ({ write, close, abort }),
-}));
-const removeFile = vi.fn(async (_name: string) => undefined);
-const getDirectoryHandle = vi.fn(async (_name: string, options?: { create: boolean }) => {
-  if (!options?.create) throw new DOMException('Missing entry', 'NotFoundError');
-  return { getFileHandle, removeEntry: removeFile };
-});
-const removeFolder = vi.fn(async (_name: string) => undefined);
-const pick = vi.fn(async (_options: unknown) => ({ getDirectoryHandle, removeEntry: removeFolder }));
+const result = { folder_name: 'DL-014 T-rise 2026-12-22_14-30-00',
+  folder_path: 'C:/Users/Tester/Downloads/DL-014 T-rise 2026-12-22_14-30-00' };
+const pick = vi.fn();
 afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(async () => {
@@ -65,9 +47,8 @@ beforeEach(async () => {
   vi.mocked(api.calculateTemperatureCurrent).mockResolvedValue({ current: 30 });
   vi.mocked(api.generateTemperatureDerating).mockResolvedValue({ points: [], annotation: { ambient: 75, basic: 60, derated: 48 },
     coefficients, max_temperature: 105, step: 2.5 });
-  vi.mocked(api.exportTemperatureResultsFolder).mockResolvedValue(results);
+  vi.mocked(api.saveTemperatureResults).mockResolvedValue(result);
   vi.stubGlobal('showDirectoryPicker', pick);
-
 });
 async function prepare() {
   const view = render(<TemperatureRisePage onBack={() => undefined} />);
@@ -79,56 +60,42 @@ async function prepare() {
   return view;
 }
 describe('Download Results', () => {
-  it('picks one directory and saves the original, Excel and reviewed settings as separate files', async () => {
+  it('saves reviewed results in Downloads without opening a picker', async () => {
     await prepare();
     fireEvent.click(screen.getByRole('button', { name: 'Download Results' }));
-    expect(await screen.findByText(/^Saved results to scanner_ReportResults_/)).toBeTruthy();
-    expect(pick).toHaveBeenCalledExactlyOnceWith({ id: 'temperature-results', mode: 'readwrite' });
-    expect(api.exportTemperatureResultsFolder).toHaveBeenCalledWith(source, expect.objectContaining({
+    expect(await screen.findByText('Saved to ' + result.folder_path)).toBeTruthy();
+    expect(pick).not.toHaveBeenCalled();
+    expect(api.saveTemperatureResults).toHaveBeenCalledExactlyOnceWith(source, expect.objectContaining({
       table, selection: expect.objectContaining({ current_decimals: 0, temperature_columns: [3, 4] }),
       maximum_coefficients: coefficients, average_coefficients: coefficients, zero_intercept: true, target_rise: 30,
     }));
-    expect(getFileHandle.mock.calls).toEqual(results.files.map(file => [file.name, { create: true }]));
-    expect(write.mock.calls).toEqual(results.files.map(file => [file.content]));
-    expect(close).toHaveBeenCalledTimes(3);
     expect(api.analyzeTemperatureData).toHaveBeenCalledOnce();
   });
 
-  it('leaves the results ready to save when the directory picker is cancelled', async () => {
-    pick.mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError'));
+  it('reports a save failure and retries with the same analysis', async () => {
+    vi.mocked(api.saveTemperatureResults).mockRejectedValueOnce(new Error('Downloads is unavailable'));
     await prepare();
     const button = screen.getByRole('button', { name: 'Download Results' });
     fireEvent.click(button);
-    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
-    expect(api.exportTemperatureResultsFolder).not.toHaveBeenCalled();
-    expect(write).not.toHaveBeenCalled();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toContain('Downloads is unavailable');
+    fireEvent.click(button);
+    expect(await screen.findByText('Saved to ' + result.folder_path)).toBeTruthy();
+    expect(api.saveTemperatureResults).toHaveBeenCalledTimes(2);
+    expect(api.analyzeTemperatureData).toHaveBeenCalledOnce();
+    expect(pick).not.toHaveBeenCalled();
   });
 
-  it('removes only newly created entries if writing Excel fails and supports retry', async () => {
-    write.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Disk full'));
+  it('disables duplicate saves while the backend writes the files', async () => {
+    let finish!: (value: api.SavedTemperatureResults) => void;
+    vi.mocked(api.saveTemperatureResults).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await prepare();
     const button = screen.getByRole('button', { name: 'Download Results' });
     fireEvent.click(button);
-    expect((await screen.findByRole('alert')).textContent).toContain('Disk full');
-    expect(abort).toHaveBeenCalledOnce();
-    expect(removeFile.mock.calls).toEqual([['scanner.xlsx'], ['Summary.xlsx']]);
-    const failedFolder = removeFolder.mock.calls[0][0];
+    await screen.findByText('Saving Temperature Results...');
+    expect(button.hasAttribute('disabled')).toBe(true);
     fireEvent.click(button);
-    expect(await screen.findByText(/^Saved results to scanner_ReportResults_/)).toBeTruthy();
-    const createdFolders = getDirectoryHandle.mock.calls.filter(call => call[1]?.create);
-    expect(createdFolders[1][0]).not.toBe(failedFolder);
-    expect(close).toHaveBeenCalledTimes(4);
-  });
-
-  it('does not start saving after leaving with a pending export', async () => {
-    let finish!: (value: api.TemperatureResultsFolder) => void;
-    vi.mocked(api.exportTemperatureResultsFolder).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    const view = await prepare();
-    fireEvent.click(screen.getByRole('button', { name: 'Download Results' }));
-    await waitFor(() => expect(api.exportTemperatureResultsFolder).toHaveBeenCalled());
-    view.unmount();
-    await act(async () => finish(results));
-    expect(getDirectoryHandle).not.toHaveBeenCalled();
+    expect(api.saveTemperatureResults).toHaveBeenCalledOnce();
+    finish(result);
+    expect(await screen.findByText('Saved to ' + result.folder_path)).toBeTruthy();
   });
 });

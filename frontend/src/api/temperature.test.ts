@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {runtimeResponse} from "./runtime.testHelpers";
 import { afterEach, expect, it, vi } from 'vitest';
-import { downloadTemperatureWorkbook, exportTemperatureReportPackage, exportTemperatureResultsFolder, importTemperatureWorkbook, type TemperatureDownloadRequest } from './temperature';
+import { downloadTemperatureWorkbook, exportTemperatureReportPackage, saveTemperatureResults, importTemperatureWorkbook, type TemperatureDownloadRequest } from './temperature';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -59,22 +59,10 @@ it('exports the original temperature file and reviewed settings as a portable re
   expect(result.fileName).toBe('scanner_ReportResults.zip');
 });
 
-it('parses the folder response and preserves the filenames recorded in the settings', async () => {
-  const boundary = 'temperature-results';
-  const fields = [
-    ['folder_name', 'Scanner_ReportResults', ''],
-    ['manifest', JSON.stringify({
-      kind: 'temperature', sources: [{ entry: 'Scanner.csv' }], summary: { entry: 'Summary.xlsx' },
-    }), 'manifest.json'],
-    ['source', 'scanner bytes', 'source.bin'],
-    ['summary', 'Excel bytes', 'results.xlsx'],
-  ];
-  const multipart = fields.map(([field, content, filename]) => {
-    const fileHeaders = filename ? `; filename="${filename}"\r\nContent-Type: application/octet-stream` : '';
-    return `--${boundary}\r\nContent-Disposition: form-data; name="${field}"${fileHeaders}\r\n\r\n${content}\r\n`;
-  }).join('') + `--${boundary}--\r\n`;
-  const fetch = vi.fn().mockResolvedValue(runtimeResponse(multipart, {
-    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+it('sends the original file and compact settings to the local Downloads endpoint', async () => {
+  const saved = { folder_name: 'T-rise 2026-12-22_14-30-00', folder_path: 'C:/Users/Tester/Downloads/T-rise 2026-12-22_14-30-00' };
+  const fetch = vi.fn().mockResolvedValue(runtimeResponse(JSON.stringify(saved), {
+    status: 201, headers: { 'Content-Type': 'application/json' },
   }));
   vi.stubGlobal('fetch', fetch);
   const file = new File(['scanner bytes'], 'Scanner.csv');
@@ -85,14 +73,13 @@ it('parses the folder response and preserves the filenames recorded in the setti
     acknowledge_warnings: true, zero_intercept: true, maximum_coefficients: null,
     average_coefficients: null, target_rise: null, derating: null,
   };
-  const result = await exportTemperatureResultsFolder(file, request);
-  expect(fetch.mock.calls[0][0]).toBe('/api/tools/temperature-rise/export-folder');
-  const body = fetch.mock.calls[0][1].body;
-  expect(body.get('file')).toBe(file);
+  expect(await saveTemperatureResults(file, request)).toEqual(saved);
+  const [path, options] = fetch.mock.calls[0];
+  expect(path).toBe('/api/tools/temperature-rise/save-results');
+  expect(options.method).toBe('POST');
+  expect(new Headers(options.headers).get('X-ConnLab-Local-Temperature-Save')).toBe('1');
+  expect(new Headers(options.headers).get('Content-Type')).toBeNull();
+  expect(options.body.get('file')).toBe(file);
   const { table, ...settings } = request;
-  expect(JSON.parse(body.get('request'))).toEqual({ ...settings, source_sheet: table.sheet_name });
-  expect(result.name).toBe('Scanner_ReportResults');
-  expect(result.files.map(part => part.name)).toEqual(['Scanner.csv', 'Summary.xlsx', 'manifest.json']);
-  expect(await result.files[0].content.text()).toBe('scanner bytes');
-  expect(await result.files[1].content.text()).toBe('Excel bytes');
+  expect(JSON.parse(options.body.get('request'))).toEqual({ ...settings, source_sheet: table.sheet_name });
 });
