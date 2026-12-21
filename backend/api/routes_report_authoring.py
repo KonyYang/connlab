@@ -458,7 +458,8 @@ def _equipment_docx_content(file: UploadFile) -> bytes:
 
 class EquipmentReviewRequest(BaseModel, extra='forbid'):
     expected_revision: int = Field(ge=0)
-    report_ids: list[str] = Field(max_length=1000)
+    report_ids: list[str] | None = Field(max_length=1000)
+    dates_tested: str = Field(default='', max_length=20000)
 
 
 @router.post('/working-copy/equipment/review')
@@ -466,7 +467,10 @@ def review_working_equipment(project_id: str, request: EquipmentReviewRequest,
                              service=Depends(get_report_authoring_service)):
     from backend.application.report_authoring import equipment_review
     try:
-        return equipment_review.review(service, project_id, request.expected_revision, request.report_ids)
+        # Only legacy callers omitting this field should use the dates saved in Word.
+        dates = request.dates_tested if 'dates_tested' in request.model_fields_set else None
+        return equipment_review.review(service, project_id, request.expected_revision, request.report_ids,
+                                       dates_tested=dates)
     except (LookupError, ValueError, OSError) as exc:
         raise _error(exc) from exc
 

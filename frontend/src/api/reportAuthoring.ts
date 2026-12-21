@@ -305,13 +305,13 @@ export type EquipmentCandidate = {
   can_replace?: boolean; status?: 'matched'|'unmatched'|'incomplete'; expired_today?: boolean;
 };
 export type EquipmentReview = {
-  ids: string[]; catalog_sha256?: string; catalog_error?: string; period?: string; conflicts?: string[];
+  ids: string[]; catalog_sha256?: string; catalog_error?: string; period?: string; period_issue?: string; conflicts?: string[];
   categories?: string[]; candidates?: EquipmentCandidate[]; selected?: EquipmentCandidate[];
   changes?: (EquipmentCandidate & { can_replace: boolean })[];
 };
-export const getReportEquipmentSeed = (projectId: string, revision: number, ids?: string[], signal?:AbortSignal) =>
-  ids !== undefined ? requestJson<EquipmentReview>(base(projectId) + '/working-copy/equipment/review', {
-    method:'POST', body:JSON.stringify({expected_revision:revision, report_ids:ids}), signal,
+export const getReportEquipmentSeed = (projectId: string, revision: number, ids?: string[], signal?:AbortSignal, datesTested?:string) =>
+  ids !== undefined || datesTested !== undefined ? requestJson<EquipmentReview>(base(projectId) + '/working-copy/equipment/review', {
+    method:'POST', body:JSON.stringify({expected_revision:revision, report_ids:ids ?? null, dates_tested:datesTested}), signal,
   }) :
   requestJson<EquipmentReview>(base(projectId) + '/working-copy/equipment?review=true&expected_revision=' + revision);
 export function inspectReportEquipmentIds(projectId: string, file: File) {

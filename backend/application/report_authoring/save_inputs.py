@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
-from . import measurement_summary
+from . import equipment_review, measurement_summary
 from .chapter_projection import _validate, chapter_inputs
 from .isolated_preview import _snapshot
 from .project_information import digest
@@ -77,7 +77,13 @@ def _chapter_sources(service, state, changes):
         request = edit['request']
         try:
             if edit.get('state', 'current') not in ('current', 'retained'):
+                if (edit['kind'] == 'equipment' and edit.get('state') == 'stale'
+                        and request.get('catalog_period') is not None):
+                    raise Conflict('Check equipment again in Chapter 7 for the current Dates Tested and workbook.')
                 raise Conflict('Reconcile or recover this chapter input before using it.')
+            if edit['kind'] == 'equipment' and request.get('equipment_rows') and equipment_review.needs_catalog(
+                    request['report_ids'], request['equipment_rows']):
+                equipment_review.check_draft_period(service, state, changes, request.get('catalog_period'))
             if request.get('review') is not None:
                 raise Conflict('Use the separate conclusion review workflow to verify these results.')
             if edit['kind'] == 'revision' and request.get('mode') != 'initial':

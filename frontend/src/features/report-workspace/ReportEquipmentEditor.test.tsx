@@ -401,25 +401,34 @@ describe('unified equipment values',()=>{
   it('checks the live ordered list and ignores a late reply even when the same row is reused',async()=>{
     let finish!:(val:ReturnType<typeof reply>)=>void;
     const query=vi.mocked(getReportEquipmentSeed);
-    query.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;})).mockResolvedValueOnce(reply(item(meter,'Nanovoltmeter')));
+    const replacement={...item(meter,'Nanovoltmeter'),status:'matched' as const};
+    query.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;})).mockResolvedValueOnce(reply(replacement));
     panel({unified:true});
     check();
     change('Equipment ID, row 1',meter);
     expect(current()[0]).not.toContain('Force gauge');
     check();
-    await click('Use verified values · '+meter);
+    await screen.findByText('Nanovoltmeter');
+    expect(screen.queryByRole('button',{name:'Use verified values · '+meter})).toBeNull();
+    expect(preview()?.equipment_rows).toMatchObject([{source:'catalog',fields:replacement.fields}]);
     expect(query.mock.calls[1]?.[2]).toEqual([meter]);
     await act(async()=>finish(reply(item(id))));
     expect(current()[0]).toBe('Nanovoltmeter');
     expect(preview()?.report_ids).toEqual([meter]);
   });
 
-  it('keeps one original and adopts the other two after paste, deletion and reorder',async()=>{
+  it('keeps one original and bulk adopts two manual rows after paste, deletion and reorder',async()=>{
     const second='DG-Q-0002';
-    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(second),item(id),item(meter)));
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(
+      ...[second,id,meter].map(key=>({...item(key),status:'matched' as const}))));
     panel({unified:true});
     fireEvent.paste(screen.getByLabelText('Equipment ID, row 1'),{clipboardData:{getData:()=>second+' '+meter+' L-0001'}});
     await click('Remove equipment, row 4');
+    for(const row of [2,3]) {
+      await click('Edit equipment, row '+row);
+      change('Item, row '+row,'Handwritten');
+      await click('Done editing, row '+row);
+    }
     await click('Move equipment up, row 2');
     check();
     await click('Keep current · '+id);
@@ -525,5 +534,106 @@ describe('unified equipment values',()=>{
       {source:'word',fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']},
       {source:'manual',fields:['','',meter,'','']},
     ]);
+  });
+
+  it('ignores an earlier period arriving after an identical ID list was checked again',async()=>{
+    const initial='01/Oct/2026',next='01/Dec/2026';
+    const query=vi.mocked(getReportEquipmentSeed);
+    let finish!:(val:ReturnType<typeof reply>)=>void;
+    query.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}))
+      .mockResolvedValueOnce({...reply(item(id,'Current certificate')),period:next});
+    const view=panel({unified:true,datesTested:initial});
+    check();
+    view.rerender(<ReportEquipmentEditor {...view.props} datesTested={next}/>);
+    check();
+    await screen.findByText(/Current certificate/);
+    await act(async()=>finish({...reply(item(id,'Earlier certificate')),period:initial}));
+    expect(screen.queryByText(/Earlier certificate/)).toBeNull();
+    await click('Use verified values · '+id);
+    expect(preview()).toMatchObject({catalog_period:next,equipment_rows:[{fields:item(id,'Current certificate').fields}]});
+  });
+
+  it('sends an explicit empty period for seed lookup and never offers an earlier certificate',async()=>{
+    const query=vi.mocked(getReportEquipmentSeed);
+    const block=chapter.blocks[0];
+    if(block.kind!=='table') throw new Error('Expected the equipment table');
+    const empty={...chapter,blocks:[{...block,rows:block.rows.slice(0,1)}]};
+    const issue='Check Dates Tested in Header.';
+    query.mockResolvedValueOnce({...reply({...item(id),can_replace:false}),period:'',period_issue:issue})
+      .mockResolvedValueOnce({...reply(item(id)),period:'01/Dec/2026'});
+    panel({unified:true,datesTested:'',chapter:empty});
+    await screen.findByText(issue);
+    expect(query).toHaveBeenCalledWith(state.project_id,state.revision,undefined,expect.any(AbortSignal),'');
+    expect(screen.queryByText('Use verified values')).toBeNull();
+    check();
+    await screen.findByText(/Dates tested changed/);
+    expect(screen.queryByText('Use verified values')).toBeNull();
+    expect(preview()).toBeUndefined();
+  });
+
+  it('fills new typed and pasted IDs on explicit check without adopting existing differences',async()=>{
+    const psu='DG-Q-0010';
+    const matched=(key:string)=>({...item(key),status:'matched' as const});
+    const query=vi.mocked(getReportEquipmentSeed).mockResolvedValue({
+      ...reply(matched(id),matched(psu),matched(meter)),ids:[id,psu,meter,'DG-Q-0999',''],period:'01/Dec/2026',
+    });
+    panel({unified:true,datesTested:'01/Dec/2026'});
+    await click('Add equipment');
+    change('Equipment ID, row 2',psu);
+    fireEvent.paste(screen.getByLabelText('Equipment ID, row 2'),{clipboardData:{getData:()=>meter+' Q-0999'}});
+    await click('Add equipment');
+    expect(query).not.toHaveBeenCalled();
+    expect(preview()?.catalog_sha256).toBeUndefined();
+    check();
+    await screen.findByRole('button',{name:'Use verified values · '+id});
+    expect(preview()?.equipment_rows).toMatchObject([{source:'word'},
+      {source:'catalog',fields:item(psu).fields},{source:'catalog',fields:item(meter).fields},
+      {source:'manual',fields:['','','DG-Q-0999','','']}]);
+    expect(screen.queryByRole('button',{name:'Use verified values · '+psu})).toBeNull();
+    expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  });
+
+  it('never autofills a project seed, duplicate, incomplete match or manually edited row',async()=>{
+    const query=vi.mocked(getReportEquipmentSeed);
+    const seed={...item(id),status:'matched' as const};
+    const manual={...item(meter),status:'matched' as const};
+    const denied={...item('DG-Q-0010'),status:'matched' as const,can_replace:false,notice:'Earlier certificate needed.'};
+    const copy={...item('DG-Q-0002'),status:'matched' as const};
+    query.mockResolvedValueOnce(reply(seed)).mockResolvedValueOnce({...reply(seed,manual,denied,copy),ids:[id,meter,denied.id,copy.id,copy.id]});
+    const block=chapter.blocks[0];
+    if(block.kind!=='table') throw new Error('Expected equipment table');
+    panel({unified:true,chapter:{...chapter,blocks:[{...block,rows:block.rows.slice(0,1)}]}});
+    await screen.findByRole('button',{name:'Use verified values · '+id});
+    expect(preview()).toBeUndefined();
+    fireEvent.paste(screen.getByLabelText('Equipment ID, row 1'),{clipboardData:{getData:()=>meter+' Q-0010 Q-0002 Q-0002'}});
+    await click('Edit equipment, row 2');
+    change('Item, row 2','Keep me');
+    check();
+    await screen.findByText(denied.notice);
+    expect(preview()?.catalog_sha256).toBeUndefined();
+    expect(preview()?.equipment_rows).toMatchObject([{source:'manual'},
+      {source:'manual',fields:['Keep me','',meter,'','']},{source:'manual'},{source:'manual'},{source:'manual'}]);
+  });
+
+  it.each([true,false])('closes blank manual inputs on completion (editing before check: %s)',async before=>{
+    let finish!:(val:ReturnType<typeof reply>)=>void;
+    vi.mocked(getReportEquipmentSeed).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    panel({unified:true});
+    await click('Add equipment');
+    change('Equipment ID, row 2',meter);
+    if(before) await click('Edit equipment, row 2');
+    check();
+    if(!before) await click('Edit equipment, row 2');
+    const matched={...item(meter),status:'matched' as const};
+    matched.fields[2]=before?'Q-0639':'dg-q-0639';
+    await act(async()=>finish(reply(item(id),matched)));
+    expect(preview()?.equipment_rows).toMatchObject([{source:'word'},{source:'catalog'}]);
+    expect(preview()?.equipment_rows?.[1].fields[2]).toBe(matched.fields[2]);
+    expect(screen.queryByLabelText('Item, row 2')).toBeNull();
+    expect(screen.getByRole('button',{name:'Use verified values · '+id})).toBeTruthy();
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+    await click('Edit equipment, row 2');
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/manual record/));
+    expect(preview()?.catalog_sha256).toBe(digest);
   });
 });

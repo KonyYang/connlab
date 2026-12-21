@@ -7,12 +7,13 @@ import {usePreviewReader} from './previewInputs';
 import { savedChapter } from './reportWorkspaceModel';
 import type {PreviewChapter} from '../../api/reportPreview';
 import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
-import {adopt, canonicalId, equipmentInput, fieldsOf, idOf, manualChange, matchesReview, sameFields, wordRow,
+import {adopt, canonicalId, completeEnteredIds, equipmentInput, fieldsOf, idOf, manualChange, matchesReview, sameFields, wordRow,
   type EquipmentRow as Row} from './equipmentRows';
 import './reportEquipmentEditor.css';
 
 type Props = {
   unified?:boolean;
+  datesTested?:string;
   projectId: string;
   state: ReportAuthoringState;
   chapter?: ReportChapter;
@@ -195,7 +196,7 @@ function CellIssue({ message, children }: { message: string; children: ReactNode
 
 export function ReportEquipmentEditor({
   unified,
-  projectId, state, chapter, readOnly = false, disabled, onChanged, beginOperation, onDirtyChange,
+  projectId, state, chapter, datesTested, readOnly = false, disabled, onChanged, beginOperation, onDirtyChange,
 }: Props) {
   const output = state.outputs.at(-1);
   const sha256 = output?.artifact?.sha256;
@@ -233,7 +234,8 @@ export function ReportEquipmentEditor({
   dirtyCallback.current = onDirtyChange;
   const needsSeed = !!table && !original.length && !!target && !readOnly;
   const reviewing = needsSeed || (!unified && !!target && reviewTarget === target && !readOnly);
-  const availableSeed = seed?.target === target ? seed : undefined;
+  const reviewKey=JSON.stringify([projectId,state.revision,target,datesTested]);
+  const availableSeed = seed?.target === reviewKey ? seed : undefined;
   const baseline:Row[] = original.length ? sourceRows : (initialIds ?? []).map((id,index)=>({key:'seed-'+index,id}));
   const stale = !!draft?.edited && draft.target !== target;
   const legacy=unified && !stale && draft?.edited && draft.version!==2;
@@ -243,6 +245,8 @@ export function ReportEquipmentEditor({
   }
   const rows:Row[] = draft && (stale || draft.target===target)
     ? draft.rows.map(row=>row.values || stale?row:{...row,values:originalValues(row)}) : baseline;
+  const changedPeriod=datesTested!==undefined && rows.some(row=>
+    row.values?.source==='catalog' && row.values.period!==datesTested);
   const ids = rows.map(row => canonicalId(row.id));
   const seen = new Set<string>();
   const repeated = new Set<string>();
@@ -259,6 +263,8 @@ export function ReportEquipmentEditor({
   const dirty = stale || !!draft && draft.target===target && (draft.edited || changed(rows) || !!draft.include || !!draft.replace);
   const locked = disabled || readOnly || !!busy || !table || !target ||
     (needsSeed && !initialIds && !draft) || (!unified && reviewing && !availableSeed);
+  const canComplete=useRef(false);
+  canComplete.current=!!unified && !locked && !stale && !legacy;
   const equipmentRevision = latestEquipmentRevision(state);
   const statistics = equipmentRevision?.evidence?.statistics;
   const asId = (value: string) => canonicalId(value) ?? value.trim();
@@ -313,15 +319,32 @@ export function ReportEquipmentEditor({
     setSeed(undefined);
     setKept(new Set());
     const done=(response:Seed)=>{
-      if(controller.signal.aborted || target!==currentTarget.current) return;
+      if(controller.signal.aborted || !active.current || target!==currentTarget.current) return;
       if(!ids) setInitialIds(response.ids);
-      setSeed(response);
+      if (!response.error && datesTested!==undefined && datesTested!==response.period) {
+        setSeed({target:reviewKey,ids:[],error:'Dates tested changed. Check equipment again.'});
+      } else {
+        setSeed(response);
+        if (ids && !response.error && canComplete.current && sameIds(ids,response.ids)
+            && lastWritten.current===readDraft(key).raw) {
+          const completed=completeEnteredIds(rows,response,repeated);
+          const count=completed.filter((row,i)=>row!==rows[i]).length;
+          if (count) {
+            edit(completed);
+            // A blank row can enter edit mode while the lookup is in flight.
+            // Re-enter through the normal certificate-to-manual safeguard.
+            setEditing(current=>completed.some((row,i)=>row.key===current && row!==rows[i])?'':current);
+            setNotice(count===1?'1 row filled in the draft.':count+' rows filled in the draft.');
+          }
+        }
+      }
       setChecking(false);
     };
-    const result=ids ? getReportEquipmentSeed(projectId,state.revision,ids,controller.signal)
+    const result=ids || datesTested!==undefined
+      ? getReportEquipmentSeed(projectId,state.revision,ids,controller.signal,datesTested)
       : getReportEquipmentSeed(projectId,state.revision);
-    result.then(value=>done({...value,target}),reason=>done({
-      target,ids:[],error:errorText(reason,'Unable to check the calibration workbook.'),
+    result.then(value=>done({...value,target:reviewKey}),reason=>done({
+      target:reviewKey,ids:[],error:errorText(reason,'Unable to check the calibration workbook.'),
     }));
   }
   function checkEquipment() {
@@ -333,10 +356,14 @@ export function ReportEquipmentEditor({
     setReviewTarget(target);
     setRetry(value=>value+1);
   }
-  useEffect(()=>{
-    if(reviewing && !(unified && saved.value)) load();
+  useLayoutEffect(()=>{
+    if(reviewing && !(unified && (saved.value || draft?.edited))) load();
+    else {
+      setSeed(undefined);
+      setChecking(false);
+    }
     return ()=>query.current?.abort();
-  },[reviewing,projectId,state.revision,target,retry]);
+  },[reviewing,reviewKey,retry]);
 
   useLayoutEffect(() => { dirtyCallback.current(dirty, retained, lastWritten.current); }, [dirty, retained, draft]);
   useLayoutEffect(() => {
@@ -360,7 +387,7 @@ export function ReportEquipmentEditor({
   function edit(next:Row[],include=false,replace=false) {
     if(unified) {
       stopQuery();
-      const selectionChanged=!sameIds(rows.map(row=>row.id),next.map(row=>row.id));
+      const selectionChanged=!sameIds(rows.map(row=>idOf(row.id)),next.map(row=>idOf(row.id)));
       if(selectionChanged) {
         setSeed(undefined);
         setKept(new Set());
@@ -387,14 +414,14 @@ export function ReportEquipmentEditor({
     } catch { setRetained(false); }
   }
 
-  function append(values: string[], removeEmptyKey?: string) {
+  function append(values: string[], removeEmptyKey?: string, pasted=false) {
     const next = rows.filter(row => row.key !== removeEmptyKey);
     const present = new Set(next.map(row => asId(row.id)));
     for (const value of values) {
       const id = asId(value);
       if (!id || (!unified && present.has(id))) continue;
       present.add(id);
-      next.push(newRow(id));
+      next.push(pasted ? {...newRow(id),entered:true} : newRow(id));
     }
     edit(next);
   }
@@ -405,7 +432,8 @@ export function ReportEquipmentEditor({
     if (unified && previous!==next && row.values) detached.current.set(row.key+'|'+previous,row.values);
     const values=previous===next?row.values:detached.current.get(row.key+'|'+next);
     if (previous!==next && editing===row.key) { cycleStarted.current=false; setEditing(''); }
-    edit(rows.map(item=>item===row?{...row,id,values}:item));
+    const entered=row.entered || (unified && previous!==next);
+    edit(rows.map(item=>item===row?{...row,id,values,entered}:item));
   }
 
   function toggleEditing(row:Row) {
@@ -453,7 +481,7 @@ export function ReportEquipmentEditor({
       inputRefs.current.get(last.key)?.focus();
       return;
     }
-    const added = newRow('');
+    const added = {...newRow(''),entered:true};
     pendingFocus.current = added.key;
     edit([...rows, added]);
   }
@@ -562,6 +590,10 @@ export function ReportEquipmentEditor({
     {!chapter && <p role="status">Loading equipment list…</p>}
     {chapter && !table && <p role="alert">The current Word report has no compatible Chapter 7 equipment table.</p>}
     {checking && <p role="status">Checking project equipment and calibration…</p>}
+    {changedPeriod && !stale && !checking && <p role="alert">Dates tested changed. {checked
+      ? 'Review the equipment records below before saving.'
+      : 'Check equipment again before saving these records.'}</p>}
+    {availableSeed?.period_issue && <p role="alert">{availableSeed.period_issue}</p>}
     {availableSeed?.catalog_error && <p role="alert">{availableSeed.catalog_error} Edit equipment manually or check again.</p>}
     {availableSeed?.conflicts?.map(issue => <p key={issue} role="alert">{issue}</p>)}
     {availableSeed?.error && <p role="alert">{availableSeed.error} {unified && 'Edit manually or retry.'}{' '}
@@ -644,7 +676,7 @@ export function ReportEquipmentEditor({
               const values = event.clipboardData.getData('text').split(/[\s,;，；]+/).filter(Boolean);
               if (values.length < 2) return;
               event.preventDefault();
-              append(values, !row.id.trim() && !existingKeys.has(row.key) ? row.key : undefined);
+              append(values, !row.id.trim() && !existingKeys.has(row.key) ? row.key : undefined,true);
             }}/>;
           return <Fragment key={row.key}><tr>
             {fieldNames.map((field, column) => {

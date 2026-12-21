@@ -428,7 +428,9 @@ of insertion and withdrawal force. New report result and verdict fields start em
     replaced only after confirmation. Cancellation, failed reads and sources without valid IDs
     preserve the current selection. Pasting appends rows. The full editor flags duplicates instead of
     silently removing them. `Check equipment` reviews the current ordered list, including unsaved
-    edits. A proposal is not a saved value. Keep the original, enter manual details or explicitly
+    edits and the current first-page Dates Tested draft. Explicit Check fills new or changed
+    ID-only rows in the draft when the catalog returns a unique, complete, applicable match without
+    warnings. Initial loading never fills rows. For unchanged IDs keep the original, enter manual details or explicitly
     adopt a complete matching row. Preview and Save use those same effective rows. Calibration is
     evaluated over Dates Tested, separately from expiry today. See
     [the Chapter 7 contract](operational/report_b3b.md).
