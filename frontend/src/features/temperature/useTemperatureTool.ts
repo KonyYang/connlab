@@ -4,7 +4,6 @@ import { reportMetadata, type ReportInfoFields } from './reportInfo';
 import { useTemperatureReportInfo } from './useTemperatureReportInfo';
 import { equalSampleSize, regroupSamples } from './sampleGroups';
 import { useTemperatureWorkspace } from './temperatureWorkspace';
-import { pickTemperatureResultsDirectory, saveTemperatureResults } from './saveTemperatureResults';
 
 export type CoefficientFields = Record<keyof api.Coefficients, string>;
 export type TemperatureToolState = {
@@ -158,8 +157,7 @@ export function useTemperatureTool() {
   }, result => ({ derating: result }));
   const derating = () => generateDerating(state.average);
   async function downloadResults() {
-    const token = generation.current + 1;
-    await run('Saving Temperature Results...', async () => {
+    await run('Saving Temperature Results...', () => {
       if (!state.file || !state.confirmed || !state.analysis) {
         throw new Error('Import and confirm the original data before downloading results.');
       }
@@ -170,12 +168,8 @@ export function useTemperatureTool() {
         derating: state.derating ? deratingSettings() : null,
         report_metadata: reportMetadata(reportInfo.values),
       };
-      const directory = await pickTemperatureResultsDirectory();
-      if (!directory || generation.current !== token) return null;
-      const results = await api.exportTemperatureResultsFolder(state.file, payload);
-      if (generation.current !== token) return null;
-      return saveTemperatureResults(directory, results);
-    }, downloaded => ({ downloaded: downloaded ? `Saved results to ${downloaded}` : null }));
+      return api.saveTemperatureResults(state.file, payload);
+    }, result => ({ downloaded: `Saved to ${result.folder_path}` }));
   }
   return { state, load, changeData, correctRegion, confirm, analyze, zeroIntercept,
     cancelPending: () => { generation.current += 1; setState(old => old.busy ? { ...old, busy: null } : old); },

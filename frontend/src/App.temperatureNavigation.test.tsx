@@ -9,7 +9,7 @@ import type { TemperatureWorkspaceDraft } from './features/temperature/temperatu
 
 vi.mock('./api/temperature', () => ({
   importTemperatureWorkbook: vi.fn(), prepareTemperatureData: vi.fn(), analyzeTemperatureData: vi.fn(),
-  calculateTemperatureCurrent: vi.fn(), generateTemperatureDerating: vi.fn(), exportTemperatureResultsFolder: vi.fn(),
+  calculateTemperatureCurrent: vi.fn(), generateTemperatureDerating: vi.fn(), saveTemperatureResults: vi.fn(),
 }));
 vi.mock('./api/client', async original => ({ ...await original<typeof import('./api/client')>(),
   listExternalResources: vi.fn(async () => []), listProjectRegistryRows: vi.fn(async () => []),

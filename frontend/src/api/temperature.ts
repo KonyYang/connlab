@@ -1,4 +1,4 @@
-import { requestJson, requestBlobResponse, requestFormData } from './client';
+import { requestJson, requestBlobResponse } from './client';
 
 export type WorkbookTable = { file_name: string; sheet_names: string[]; sheet_name: string; rows: (string | number | boolean | null)[][] };
 export type DataSelection = {
@@ -60,38 +60,16 @@ export function exportTemperatureReportPackage(file: File, request: TemperatureD
   return requestBlobResponse(`${base}/export-package`, { method: 'POST', body });
 }
 
-export type TemperatureResultsFolder = {
-  name: string;
-  files: { name: string; content: Blob }[];
-};
+export type SavedTemperatureResults = { folder_name: string; folder_path: string };
 
-export async function exportTemperatureResultsFolder(file: File, request: TemperatureDownloadRequest): Promise<TemperatureResultsFolder> {
+export function saveTemperatureResults(file: File, request: TemperatureDownloadRequest): Promise<SavedTemperatureResults> {
   const body = new FormData();
+  const { table, ...settings } = request;
   body.append('file', file);
-  const { table, ...settingsRequest } = request;
-  body.append('request', JSON.stringify({ ...settingsRequest, source_sheet: table.sheet_name }));
-  const parts = await requestFormData(`${base}/export-folder`, { method: 'POST', body });
-  const name = parts.get('folder_name');
-  const source = parts.get('source');
-  const summary = parts.get('summary');
-  const manifest = parts.get('manifest');
-  const incomplete = 'The server returned incomplete temperature results. Retry Download Results.';
-  if (typeof name !== 'string' || !source || typeof source === 'string' ||
-      !summary || typeof summary === 'string' || !manifest || typeof manifest === 'string') {
-    throw new Error(incomplete);
-  }
-  const settings = JSON.parse(await manifest.text());
-  const sourceName: unknown = settings?.sources?.[0]?.entry;
-  const summaryName: unknown = settings?.summary?.entry;
-  if (typeof sourceName !== 'string' || typeof summaryName !== 'string' ||
-      settings?.kind !== 'temperature' || settings?.sources?.length !== 1 ||
-      new Set([sourceName.toLowerCase(), summaryName.toLowerCase(), 'manifest.json']).size !== 3 ||
-      !manifest.size || !summary.size || !source.size) {
-    throw new Error(incomplete);
-  }
-  return { name, files: [
-    { name: sourceName, content: source },
-    { name: summaryName, content: summary },
-    { name: 'manifest.json', content: manifest },
-  ] };
+  body.append('request', JSON.stringify({ ...settings, source_sheet: table.sheet_name }));
+  return requestJson<SavedTemperatureResults>(`${base}/save-results`, {
+    method: 'POST',
+    headers: { 'X-ConnLab-Local-Temperature-Save': '1' },
+    body,
+  });
 }

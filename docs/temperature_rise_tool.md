@@ -8,10 +8,10 @@ Compact charts, automatic generation after confirmation and scan-based feedback 
 ## Save and import results
 
 After confirming the scanner data and generating the temperature-rise analysis, select
-**Download Results** and choose a destination directory. The tool creates a new results subfolder
-containing the Excel summary, the original scanner file and the analysis settings in
-`manifest.json`. Each save creates a separate folder so previous results are preserved.
-Saving requires a browser with writable folder access, such as Edge or Chrome.
+**Download Results** to save directly to Windows Downloads. Each result folder contains the
+Excel summary, the original scanner file and the analysis settings in `manifest.json`.
+The folder name uses the LTR when provided, followed by `T-rise` and the local time of the save
+in `YYYY-MM-DD_HH-mm-ss` format. Repeated saves keep separate folders.
 
 In Report Workspace, use **Import Results Folder** and select the generated subfolder.
 Existing Tools ZIPs can still be retained using **Source file**.
