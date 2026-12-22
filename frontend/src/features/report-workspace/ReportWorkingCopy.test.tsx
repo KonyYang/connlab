@@ -2180,26 +2180,32 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
 });
 
 
-it('defaults and edits the unpublished first A record in place while keeping version A', async () => {
+it.each([
+  {draft: 'an empty row', draftRow: ['', '', '', '']},
+  {draft: 'a draft placeholder', draftRow: ['A', 'All', 'Initial draft - not released', '']},
+])('prefills $draft in the unpublished A record and writes it only on Save report', async ({draftRow}) => {
   const file = 'DL-001 Connector Qualification Report_Rev_A.docx';
   const state = {...retained,live:{...live,file_name:file}};
   const changed = {...state,revision:5,outputs:[...state.outputs,{...state.outputs[0],output_id:'W2',file_name:file}]};
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
   vi.mocked(getReportChapters).mockImplementation(async (_id, output_id, revision) => ({
     output_id, revision, chapters:[{id:'revision-record',number:8,title:'8. REVISION RECORD',
-      cover_date:'2026-12-01', initial_revision:{table_id:'revisions',row_index:1,description:'Original Release',release_date:'2026-12-01'},
+      cover_date:'2026-12-01', initial_revision:{table_id:'revisions',row_index:1,
+        description:revision===4 ? 'Original Release' : 'Reviewed original release',
+        release_date:revision===4 ? '2026-12-01' : '2026-12-03'},
       blocks:[{id:'revisions',kind:'table',editable:false,layout:[],editable_cells:[],
         rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],revision===4
-          ? ['A','All','Initial draft - not released',''] : ['A','All','Reviewed original release','03/Dec/2026']]}]}],
+          ? draftRow : ['A','All','Reviewed original release','03/Dec/2026']]}]}],
   }));
   vi.mocked(saveReport).mockImplementationOnce(savedReport(changed));
 
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button',{name:'Edit initial record'}));
-  let initial = within(screen.getByRole('row',{name:'Initial revision'}));
+  let initial = within(await screen.findByRole('row',{name:'Initial revision'}));
   expect(initial.getByText('A')).toBeTruthy();
   expect(initial.queryByRole('textbox',{name:'Version'})).toBeNull();
   expect(initial.getByLabelText('Change description')).toHaveProperty('value','Original Release');
+  expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
+  expect(saveReport).not.toHaveBeenCalled();
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
   expect(await openReadOnly()).toMatchObject({chapters:[{kind:'revision',request:{
     mode:'initial',description:'Original Release',revision_date:'2026-12-01'}}]});
@@ -2209,7 +2215,8 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   fireEvent.click(screen.getByRole('button',{name:/Use report date/}));
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
-  expect(screen.getByText('Initial draft - not released')).toBeTruthy();
+  expect(screen.queryByRole('row',{name:'Initial revision'})).toBeNull();
+  expect(within(screen.getByRole('table',{name:'Revision record'})).getAllByRole('row')).toHaveLength(draftRow[0] ? 2 : 1);
   expect(vi.mocked(authoring.saveInitialReportRevision)).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button',{name:'Edit initial record'}));
@@ -2223,6 +2230,7 @@ it('defaults and edits the unpublished first A record in place while keeping ver
   closePreview();
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   expect(await screen.findByRole('row',{name:/A Reviewed original release 03\/Dec\/2026/})).toBeTruthy();
+  expect(screen.queryByRole('row',{name:'Initial revision'})).toBeNull();
   expect(vi.mocked(saveReport).mock.calls[0][1].chapters).toMatchObject([{kind:'revision',request:{
     expected_revision:4,output_id:'W1',description:'Reviewed original release',revision_date:'2026-12-03',
   }}]);

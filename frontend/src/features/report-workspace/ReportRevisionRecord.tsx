@@ -35,7 +35,12 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
   const history = table?.kind === 'table' ? table.rows.slice(1) : [];
   const initial = !reportAccess(state.live).locked && chapter.initial_revision?.table_id === table?.id
     ? chapter.initial_revision : undefined;
+  const initialRow = initial && history[initial.row_index - 1];
+  const needsDefaults = initial && initialRow && (!initialRow[0].trim()
+    || initialRow[2].trim() !== initial.description
+    || (!initialRow[3].trim() && !!initial.release_date));
   const saved=drafts?.chapter(chapter.id)?.initial;
+  const prefillPending = useRef(!saved);
   const [editing, setEditing] = useState<EditingMode|undefined>(saved && initial?'initial':undefined);
   const editingInitial = editing === 'initial';
   const [review, setReview] = useState<ReportRevisionPreview>();
@@ -63,6 +68,14 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
     descriptionInput.current?.focus();
     focusNewRow.current = false;
   }, [editing, busy, disabled]);
+
+  useLayoutEffect(() => {
+    if (!prefillPending.current || !drafts || !initial || !needsDefaults || disabled || editing) return;
+    prefillPending.current = false;
+    setEditing('initial');
+    setDescription(initial.description);
+    setReleaseDate(initial.release_date);
+  }, [drafts, initial, needsDefaults, disabled, editing]);
 
   function close() {
     setEditing(undefined);
@@ -99,6 +112,7 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
 
   function editInitial() {
     if (!initial || disabled || busy) return;
+    prefillPending.current = false;
     startEditing('initial', 'A', initial.description, initial.release_date);
   }
 
@@ -120,8 +134,7 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
   const canSave = (editingInitial ? !!initial : validLevel) && !!description.trim() && !!releaseDate;
   useLayoutEffect(()=>{
     if (!drafts || !editingInitial || !initial) return;
-    // The explicit Edit action accepts the displayed suggestion for the next
-    // save. It may differ from the original draft row even without keystrokes.
+    // Keep suggested and typed values in the draft until Save report.
     drafts.update({...emptyDraft(state,chapter),initial:{description,date:releaseDate}});
   },[drafts,editingInitial,description,releaseDate]);
 
