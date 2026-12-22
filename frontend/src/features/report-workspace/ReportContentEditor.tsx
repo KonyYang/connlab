@@ -266,7 +266,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,ambiguousResults,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = ambiguousResults ? "" : chapter?.id ?? section;
-  const chapterViewport = !customer && (chapter?.number === 3 || chapter?.number === 7);
+  const chapterViewport = !customer && chapter && [3, 4, 5, 7].includes(chapter.number ?? 0);
   const chapterViewportRef = useReportChapterViewport(chapterViewport ? chapter.id : undefined);
   const extraChapters = chapterViewport ? options.filter(option => !option.number) : [];
   const inactiveEditor=useRef<ChapterHandle>(null);
@@ -709,7 +709,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
                 disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>Compare with Matrix</ActionButton>
             </div>}
           </header>}
-          {chapterViewport && deliveryHistory && <div key={chapter.id} className="report-chapter-history">{deliveryHistory}</div>}
+          {chapterViewport && deliveryHistory && <div key={'delivery-history-' + chapter.id} className="report-chapter-history">{deliveryHistory}</div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
           {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the Word headings and select a chapter.</p>

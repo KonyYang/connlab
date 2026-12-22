@@ -6,16 +6,17 @@ export function useReportChapterViewport(chapterId: string | undefined) {
   useLayoutEffect(() => {
     const region = ref.current;
     if (!chapterId || !region) return;
-    const tables = '.sg-scroll, .report-equipment-scroll';
-    const equipmentHeightProperty = '--report-equipment-table-max-height';
-    const minimumEquipmentViewport = 128;
+    const scrollableTables = '.report-equipment-scroll, .rt-editor .rt-scroll';
+    const tableHeightProperty = '--report-table-max-height';
+    const minimumTableViewport = 128;
     const viewport = region;
     let pendingLayout: number | undefined;
+    let boundedTable: HTMLElement | undefined;
 
     function alignTableHeadings() {
       const top = viewport.getBoundingClientRect().top + viewport.clientTop;
       // The inner containers scroll horizontally. Align their sticky headings to the chapter's vertical viewport.
-      for (const table of viewport.querySelectorAll<HTMLElement>(tables)) {
+      for (const table of viewport.querySelectorAll<HTMLElement>(`.sg-scroll, ${scrollableTables}`)) {
         const offset = Math.max(0, top - table.getBoundingClientRect().top - table.clientTop);
         table.style.setProperty('--report-table-heading-offset', offset + 'px');
       }
@@ -23,21 +24,31 @@ export function useReportChapterViewport(chapterId: string | undefined) {
 
     function layout() {
       pendingLayout = undefined;
-      const equipment = viewport.querySelector<HTMLElement>('.report-equipment-scroll');
-      if (equipment && viewport.clientHeight) {
+      const tables = Array.from(viewport.querySelectorAll<HTMLElement>(scrollableTables));
+      let largest: {element: HTMLElement; height: number} | undefined;
+      let hiddenHeight = 0;
+      for (const element of tables) {
+        const overflow = element.scrollHeight - element.clientHeight;
+        hiddenHeight += overflow;
+        const height = element.getBoundingClientRect().height + overflow;
+        if (!largest || largest.height < height) largest = {element, height};
+      }
+
+      let next: HTMLElement | undefined;
+      if (largest && viewport.clientHeight) {
         const ending = Math.max(...Array.from(viewport.children, child => child.getBoundingClientRect().bottom));
         const padding = parseFloat(getComputedStyle(viewport).paddingBlockEnd);
         const contentHeight = ending - viewport.getBoundingClientRect().top - viewport.clientTop
-          + viewport.scrollTop + padding;
-        const available = Math.floor(viewport.clientHeight - contentHeight + equipment.getBoundingClientRect().height);
-        const fullHeight = equipment.scrollHeight + equipment.offsetHeight - equipment.clientHeight;
-        // If expanded chapter content leaves too little room for the table, scroll the chapter as a whole.
-        if (available >= Math.min(minimumEquipmentViewport, fullHeight)) {
-          viewport.style.setProperty(equipmentHeightProperty, available + 'px');
-        } else {
-          viewport.style.removeProperty(equipmentHeightProperty);
+          + viewport.scrollTop + padding + hiddenHeight;
+        const available = Math.floor(viewport.clientHeight - contentHeight + largest.height);
+        // Bound one table only. Expanded material or several long tables can require chapter scrolling.
+        if (available < largest.height && available >= Math.min(minimumTableViewport, largest.height)) {
+          next = largest.element;
+          next.style.setProperty(tableHeightProperty, available + 'px');
         }
       }
+      if (boundedTable !== next) boundedTable?.style.removeProperty(tableHeightProperty);
+      boundedTable = next;
       alignTableHeadings();
     }
 
@@ -70,7 +81,7 @@ export function useReportChapterViewport(chapterId: string | undefined) {
     return () => {
       viewport.removeEventListener('scroll', alignTableHeadings);
       viewport.removeEventListener('toggle', onDetailsToggle, true);
-      viewport.style.removeProperty(equipmentHeightProperty);
+      boundedTable?.style.removeProperty(tableHeightProperty);
       if (pendingLayout !== undefined) cancelAnimationFrame(pendingLayout);
       content.disconnect();
       resize?.disconnect();

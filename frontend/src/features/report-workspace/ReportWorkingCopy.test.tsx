@@ -817,7 +817,7 @@ it('reopens the uploaded Word source even if its retained spelling differs and a
   } finally { vi.unstubAllGlobals(); }
 });
 
-it('keeps the chapter viewport limited to Samples and Equipment', async () => {
+it('keeps chapter viewports in Chapters 3, 4, 5 and 7 and leaves Results outside', async () => {
   const chapters:ReportChapter[] = [
     {id:'header',number:0,title:'0. Header',blocks:[]},
     {id:'samples',number:3,title:'3. Sample description',blocks:[]},
@@ -850,12 +850,16 @@ it('keeps the chapter viewport limited to Samples and Equipment', async () => {
   expect(equipment.scrollTop).toBe(0);
   expect(within(screen.getByRole('group',{name:'Report changes'})).getByRole('button',{name:'Save report'})).toBeTruthy();
 
-  for (const chapter of chapters.slice(2,5)) {
+  for (const chapter of [chapters[2], chapters[3], chapters[2]]) {
     fireEvent.change(picker,{target:{value:chapter.id}});
-    const legacy = await screen.findByRole('region',{name:chapter.title});
-    expect(legacy.getAttribute('tabindex')).toBeNull();
-    expect(within(legacy).queryByText('Delivery history')).toBeNull();
+    const tableChapter = await screen.findByRole('region',{name:chapter.title});
+    expect(tableChapter.getAttribute('tabindex')).toBe('0');
+    expect(within(tableChapter).getByText('Delivery history')).toBeTruthy();
   }
+  fireEvent.change(picker,{target:{value:'results'}});
+  const results = await screen.findByRole('region',{name:'6. Test results'});
+  expect(results.getAttribute('tabindex')).toBeNull();
+  expect(within(results).queryByText('Delivery history')).toBeNull();
 });
 
 it('compares Matrix from the active chapter and requires a deliberate review of affected results', async () => {

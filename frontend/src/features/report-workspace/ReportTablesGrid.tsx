@@ -178,7 +178,8 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
   }
   return <>
     <ReadOnlyTable block={block}/>
-    <div className={'rt-scroll '+(sequence ? 'rt-sequence' : 'rt-methods')}>
+    <div className={'rt-scroll '+(sequence ? 'rt-sequence' : 'rt-methods')}
+      role="region" aria-label={title+' '+index+' scroll area'} tabIndex={0}>
       <table aria-label={title+' '+index} style={{minWidth:minimum}}>
         {!!widths.length && <colgroup>{widths.map((value,i)=><col key={i} style={{width:value+'%'}}/>)}</colgroup>}
         <thead>{rows.slice(0,headers).map(renderRow)}</thead>
