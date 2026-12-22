@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+    "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
     "tier": "standard",
-    "subject": "87c5159834d7f1f6281840701a9249e7bd4bbe45",
-    "summary": "Save and import temperature results as a folder",
+    "subject": "d4997b9300e61c95fc7567a94c25c129215841bd",
+    "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
     "disposition": "completed",
-    "decision_ref": "User confirmed closing Download Results; keep previously local-only commits unpublished",
-    "closed_at": "2026-12-22T00:06:19.642305Z"
+    "decision_ref": "User accepted Report chapters 3 and 7 layout and explicitly authorized completed closure and publication.",
+    "closed_at": "2026-12-22T11:25:01.926096Z"
   },
   "retained_history": [
     {
@@ -1767,95 +1767,18 @@
       "disposition": "completed",
       "decision_ref": "completed",
       "closed_at": "2026-12-21T23:13:40.926841Z"
+    },
+    {
+      "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+      "tier": "standard",
+      "subject": "87c5159834d7f1f6281840701a9249e7bd4bbe45",
+      "summary": "Save and import temperature results as a folder",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closing Download Results; keep previously local-only commits unpublished",
+      "closed_at": "2026-12-22T00:06:19.642305Z"
     }
   ],
   "tasks": {
-    "TASK_REPORT_CHAPTER_SCROLL_PILOT": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-single-scroll-pilot",
-      "branch": "codex/report-single-scroll-pilot",
-      "resources": [],
-      "integrated_head": "20f6c35ff0d7edceaeb6ae282cd7630ec4343590",
-      "task": {
-        "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
-        "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Use the accepted long-content layout for Report chapters 3 and 7 only, with fixed report controls and one content scroll. Verify 1440x900 and 720x900 against the approved design. Keep other report chapters and their interactions unchanged.",
-        "scope_paths": [
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/reportChapterViewport.css",
-          "frontend/src/features/report-workspace/useReportChapterViewport.ts"
-        ],
-        "risk_reasons": [],
-        "activation_head": "aff4d4a8e84b6947b31887ab27eda05aa00d7550",
-        "started_at": "2026-12-22T01:24:44.371348Z",
-        "updated_at": "2026-12-22T11:11:50.664535Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User feedback: make the Chapter 7 equipment table the vertical scrolling area while retaining access to upstream and downstream chapter controls.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
-          "subject": "d4997b9300e61c95fc7567a94c25c129215841bd",
-          "summary": "Chapter 7 normally scrolls within its equipment table, retaining access to the header actions, chapter navigation, draft feedback, notes and Save report. Long expanded chapter content keeps a single chapter scroller when necessary.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/reportChapterViewport.css",
-            "frontend/src/features/report-workspace/useReportChapterViewport.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "199 tests across five focused Report suites and TypeScript/Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 1242x821, 1440x900 and 720x900 with 28 historical equipment rows and isolated draft: pinned table header, fixed controls and notes, keyboard to final row, narrow right columns, and chapter switch to the top"
-            },
-            {
-              "status": "passed",
-              "name": "Verified two-row list has no vertical scroll and mixed expanded delivery history remains accessible with one scroller, restoring the table on close at 1440x900 and 720x900"
-            },
-            {
-              "status": "passed",
-              "name": "Verified Chapter 3 keeps its chapter scroll and Chapters 4–6 retain their existing behavior; exact staged paths and git diff --check"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Scoped the equipment table height calculation and used the existing chapter scroll for long expanded controls."
-            },
-            "reviewer": {
-              "status": "passed",
-              "review": "Focused same-agent review of scope, observation cleanup, focus, short content, and separation from equipment draft behavior."
-            },
-            "qa": {
-              "status": "passed",
-              "review": "Same-agent browser verification using three exact viewport sizes and isolated historical report copies. Saved screenshots and reran all targeted checks."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d4997b9300e61c95fc7567a94c25c129215841bd",
-            "primary_before": "6549c84b9e691b049a2452b7b458ef042c363e66",
-            "integrated_head": "20f6c35ff0d7edceaeb6ae282cd7630ec4343590",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL": {
       "slot": "micro",
       "state": "ready_for_close",
