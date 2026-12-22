@@ -914,23 +914,28 @@ it('limits workbook tools to applicable groups while keeping legacy access',asyn
   expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeNull();
 });
 
-it.each([false,true])('restores the chapter position when returning from Import data (reload=%s)',async reload=>{
+it.each([
+  {field:'Result',reload:false}, {field:'Result',reload:true},
+  {field:'Comment',reload:false}, {field:'Comment',reload:true},
+])('restores $field and the chapter position after Import data (reload=$reload)',async ({field,reload})=>{
   const plan=await worksheet.getWorksheet('P',new AbortController().signal);
   plan.groups[1].rows[1].metrics=['force'];
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
-  const field=await result();
-  act(()=>field.focus());
+  const input=await screen.findByRole('textbox',{name:'Step 3(a) '+field});
+  act(()=>input.focus());
   const pane=screen.getByRole('region',{name:'6. Test results'});
   const grid=screen.getByRole('region',{name:'Group test results'});
   pane.style.overflowY='auto';
   fireEvent.click(button('Full table'));
   pane.scrollTop=380;
   grid.scrollLeft=120;
-  fireEvent.click(button('Import data'));
+  const importButton=button('Import data');
+  act(()=>importButton.focus());
+  fireEvent.click(importButton);
   pane.scrollTop=0;
   fireEvent.click(button(reload?'Back after importing':'Back without importing'));
 
-  const restored=await result();
+  const restored=await screen.findByRole('textbox',{name:'Step 3(a) '+field});
   await waitFor(()=>expect(document.activeElement).toBe(restored));
   const restoredGrid=screen.getByRole('region',{name:'Group test results'});
   expect(pane.scrollTop).toBe(380);
