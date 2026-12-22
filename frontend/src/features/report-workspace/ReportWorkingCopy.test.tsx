@@ -2137,6 +2137,7 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
   expect(screen.getByRole('button',{name:'Save report'})).toBeTruthy();
   fireEvent.click(add);
   let row = within(screen.getByRole('row',{name:'New revision'}));
+  expect(screen.getByRole('button',{name:'Add revision'})).toHaveProperty('disabled',true);
   await waitFor(() => expect(row.getByLabelText('Version')).toHaveProperty('value','B'));
   expect((row.getByLabelText('Release date') as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(screen.queryByRole('dialog',{name:'Create report revision'})).toBeNull();
@@ -2200,13 +2201,14 @@ it.each([
   vi.mocked(saveReport).mockImplementationOnce(savedReport(changed));
 
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
-  let initial = within(await screen.findByRole('row',{name:'Initial revision'}));
+  const initial = within(await screen.findByRole('row',{name:'Initial revision'}));
+  expect(screen.queryByRole('button',{name:'Edit initial record'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Add revision'})).toHaveProperty('disabled',true);
   expect(initial.getByText('A')).toBeTruthy();
   expect(initial.queryByRole('textbox',{name:'Version'})).toBeNull();
   expect(initial.getByLabelText('Change description')).toHaveProperty('value','Original Release');
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
   expect(saveReport).not.toHaveBeenCalled();
-  expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
   expect(await openReadOnly()).toMatchObject({chapters:[{kind:'revision',request:{
     mode:'initial',description:'Original Release',revision_date:'2026-12-01'}}]});
   closePreview();
@@ -2215,12 +2217,10 @@ it.each([
   fireEvent.click(screen.getByRole('button',{name:/Use report date/}));
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
-  expect(screen.queryByRole('row',{name:'Initial revision'})).toBeNull();
-  expect(within(screen.getByRole('table',{name:'Revision record'})).getAllByRole('row')).toHaveLength(draftRow[0] ? 2 : 1);
+  expect(initial.getByLabelText('Change description')).toHaveProperty('value',draftRow[2]);
+  expect(initial.getByLabelText('Release date')).toHaveProperty('value','');
   expect(vi.mocked(authoring.saveInitialReportRevision)).not.toHaveBeenCalled();
-
-  fireEvent.click(screen.getByRole('button',{name:'Edit initial record'}));
-  initial = within(screen.getByRole('row',{name:'Initial revision'}));
+  expect(screen.getByRole('button',{name:'Add revision'})).toHaveProperty('disabled',false);
   fireEvent.change(initial.getByLabelText('Change description'),{target:{value:'Reviewed original release'}});
   fireEvent.change(initial.getByLabelText('Release date'),{target:{value:'2026-12-03'}});
   expect(await openReadOnly()).toMatchObject({chapters:[{kind:'revision',request:{mode:'initial',
@@ -2229,8 +2229,13 @@ it.each([
   expect(authoring.saveInitialReportRevision).not.toHaveBeenCalled();
   closePreview();
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
-  expect(await screen.findByRole('row',{name:/A Reviewed original release 03\/Dec\/2026/})).toBeTruthy();
-  expect(screen.queryByRole('row',{name:'Initial revision'})).toBeNull();
+  await screen.findByText('Report saved.');
+  const savedInitial = within(await screen.findByRole('row',{name:'Initial revision'}));
+  expect(savedInitial.getByLabelText('Change description')).toHaveProperty('value','Reviewed original release');
+  expect(savedInitial.getByLabelText('Release date')).toHaveProperty('value','2026-12-03');
+  expect(screen.queryByRole('button',{name:'Edit initial record'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Add revision'})).toHaveProperty('disabled',false);
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
   expect(vi.mocked(saveReport).mock.calls[0][1].chapters).toMatchObject([{kind:'revision',request:{
     expected_revision:4,output_id:'W1',description:'Reviewed original release',revision_date:'2026-12-03',
   }}]);
@@ -2588,12 +2593,15 @@ it.each([true,false])('protects the issued output and allows only an authorized 
   const current={...retained,live:{...live,protected:true,issued:true,can_revise}};
   vi.mocked(authoring.getReportAuthoring).mockResolvedValue(current);
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[
-    {id:'record',number:8,title:'8. REVISION RECORD',blocks:[{id:'table',kind:'table',editable:true,layout:[],
-      rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],['A','All','Original Release','31/Aug/2025']],editable_cells:[]}]},
+    {id:'record',number:8,title:'8. REVISION RECORD',
+      initial_revision:{table_id:'table',row_index:1,description:'Original Release',release_date:'2025-08-31'},
+      blocks:[{id:'table',kind:'table',editable:true,layout:[],
+        rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],['A','All','Original Release','31/Aug/2025']],editable_cells:[]}]},
   ]});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
   const add=await screen.findByRole('button',{name:'Add revision'});
   expect(screen.getByText('Issued · Protected')).toBeTruthy();
+  expect(screen.queryByRole('row',{name:'Initial revision'})).toBeNull();
   expect(screen.queryByText(/Not released/i)).toBeNull();
   expect(screen.getByRole('button',{name:'Open report in Word'})).toHaveProperty('disabled',true);
   expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
