@@ -15,9 +15,14 @@ export function useReportChapterViewport(chapterId: string | undefined) {
 
     function alignTableHeadings() {
       const top = viewport.getBoundingClientRect().top + viewport.clientTop;
-      // The inner containers scroll horizontally. Align their sticky headings to the chapter's vertical viewport.
-      for (const table of viewport.querySelectorAll<HTMLElement>(`.sg-scroll, ${scrollableTables}`)) {
-        const offset = Math.max(0, top - table.getBoundingClientRect().top - table.clientTop);
+      // Horizontal table wrappers also contain sticky headings. Align them to the chapter viewport.
+      const groupTools = viewport.querySelector<HTMLElement>('.c6-label')?.getBoundingClientRect();
+      viewport.style.setProperty('--report-results-controls-height', (groupTools?.height ?? 0) + 'px');
+      for (const table of viewport.querySelectorAll<HTMLElement>(
+        `.sg-scroll, ${scrollableTables}, .c6-scroll, .c6m-scroll, .c6m-stats, .c6m-readings`
+      )) {
+        const headingTop = table.classList.contains('c6-grid') ? Math.max(top, groupTools?.bottom ?? top) : top;
+        const offset = Math.max(0, headingTop - table.getBoundingClientRect().top - table.clientTop);
         table.style.setProperty('--report-table-heading-offset', offset + 'px');
       }
     }
@@ -82,6 +87,7 @@ export function useReportChapterViewport(chapterId: string | undefined) {
       viewport.removeEventListener('scroll', alignTableHeadings);
       viewport.removeEventListener('toggle', onDetailsToggle, true);
       boundedTable?.style.removeProperty(tableHeightProperty);
+      viewport.style.removeProperty('--report-results-controls-height');
       if (pendingLayout !== undefined) cancelAnimationFrame(pendingLayout);
       content.disconnect();
       resize?.disconnect();

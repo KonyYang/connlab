@@ -1,6 +1,6 @@
 import {TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
 import {worksheetAction} from './worksheetState';
-import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
 import {useWorksheetLeader} from './WorksheetLeader';
@@ -30,10 +30,14 @@ type Props = {
   photoEditor?:ResultPhotoEditor;
   openEvidence?:()=>void;
 };
+type ScrollPosition = {top:number;left:number};
+type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean};
+
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
+  const restoredImport=useRef<ImportPosition | undefined>(undefined);
   return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
-    {...props} retry={()=>retry(n=>n+1)}/>;
+    {...props} retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
 }
 const decisionStatus: Record<Outcome,string> = {
   pass:'Result confirmed',fail:'Result confirmed',pending:'Pending review',not_applicable:'Not applicable',
@@ -46,10 +50,23 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
-function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,openEvidence}: Props & {retry:()=>void}) {
+function worksheetScrollRegion(grid: HTMLDivElement) {
+  const chapter = grid.closest<HTMLElement>('[data-chapter-viewport="6"] .report-editor-detail');
+  return chapter && getComputedStyle(chapter).overflowY === 'auto' ? chapter : grid;
+}
+
+function restoreImportPosition(grid: HTMLDivElement, saved: ScrollPosition) {
+  worksheetScrollRegion(grid).scrollTop=saved.top;
+  grid.scrollLeft=saved.left;
+  const cell=grid.querySelector<HTMLElement>('tr.is-target td[data-result]');
+  (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
+}
+
+function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
+  openEvidence,restoredImport}: Props & {retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId);
-  const [chosen,choose]=useState<StepLink>();
+  const [chosen,choose]=useState<StepLink | undefined>(()=>restoredImport.current?.step);
   const [restorePhotos]=useState(photoEditor?.photos.draft?.id);
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
   const initial=useMemo(()=>{
@@ -115,10 +132,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const normal=useMemo(()=>plan?.groups.some(g=>g.rows.some(r=>r.normal_result)),[plan]);
   const suggestions=Array.from(entries.values()).some(e=>e.saved?.suggestion_id && !e.saved.decision && !e.status && !e.needsRefresh);
   const [detail,setDetail]=useState<{key:string; mode:'review'|'source'|'withdraw'; snapshot?:Map<string,Entry>}>();
-  const [wide,setWide]=useState(false);
+  const [wide,setWide]=useState(()=>restoredImport.current?.wide ?? false);
   const positions=useRef(new Map<string,{row:Step;top:number;left:number}>());
   const focusNext=useRef(false);
   const table=useRef<HTMLDivElement>(null);
+  const importPosition=useRef<ScrollPosition | undefined>(undefined);
   const state=error?'unavailable':word?.status ?? 'loading';
   const callbacks=useRef({onPendingChange,onStepChange});
   callbacks.current={onPendingChange,onStepChange};
@@ -138,9 +156,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   },[group,location,selectStep]);
   useLayoutEffect(()=>{
     if (!group) return;
+    if (restoredImport.current) return;
     const previous=positions.current.get(group.id);
     if (previous && table.current && !focusNext.current) {
-      table.current.scrollTop=previous.top;
+      worksheetScrollRegion(table.current).scrollTop=previous.top;
       table.current.scrollLeft=previous.left;
       return;
     }
@@ -150,7 +169,14 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       focusNext.current=false;
     }
     cell?.scrollIntoView?.({block:'nearest',inline:'nearest'});
-  },[group]);
+  },[group,restoredImport]);
+  useLayoutEffect(()=>{
+    const grid=table.current;
+    const saved=restoredImport.current;
+    if (importing || !saved || !grid || !edits) return;
+    restoredImport.current=undefined;
+    restoreImportPosition(grid,saved);
+  },[edits,importing,restoredImport]);
   useLayoutEffect(()=>{
     // A late read can enable the requested field but must never reclaim focus.
     const cell=table.current?.querySelector<HTMLElement>('tr.is-target td[data-result]');
@@ -161,7 +187,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   },[word]);
   function navigate(next:WorksheetGroup,index?:number) {
     if (!group || !location || !table.current || (next!==group && photoEditor?.photos.dirty)) return;
-    positions.current.set(group.id,{row:location.row,top:table.current.scrollTop,left:table.current.scrollLeft});
+    positions.current.set(group.id,{row:location.row,top:worksheetScrollRegion(table.current).scrollTop,left:table.current.scrollLeft});
     const step=index===undefined ? positions.current.get(next.id)?.row ?? next.rows[0] : next.rows[index];
     if (!step) return;
     selectStep(next,step);
@@ -173,10 +199,17 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
     cell?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
+  function startImport(mode:'step'|'all') {
+    const grid=table.current;
+    if (grid) importPosition.current={top:worksheetScrollRegion(grid).scrollTop,left:grid.scrollLeft};
+    openImport(mode);
+  }
   function closeImport(reload:boolean) {
+    const saved=importPosition.current;
+    importPosition.current=undefined;
+    if (selected && saved) restoredImport.current={step:selected,wide,...saved};
     openImport(undefined);
     if (reload) retry();
-    else requestAnimationFrame(()=>table.current?.querySelector<HTMLTextAreaElement>('tr.is-target textarea[data-field=result]')?.focus());
   }
   const importAvailable=group?.rows.some(row=>row.metrics?.length) ||
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
@@ -303,7 +336,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               {word && !readOnly && <>
                 {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
                 {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
-                  onClick={()=>openImport('all')}>Import data</ActionButton>}
+                  onClick={()=>startImport('all')}>Import data</ActionButton>}
                 {last && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
                   disabled={!canSign || !last || !!exception || edits?.snapshotFailed}
                   onClick={()=>{
@@ -358,7 +391,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           confirm={targetRow && !targetRow.reason && (targetRow.proposal || targetRow.signed) ? {
             signed:targetRow.signed, disabled:!canSign, act:()=>sign(comparison.rows.indexOf(active)),
           } : undefined}
-          measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>openImport('step')} writeLocked={writeLocked || adoption.applied}
+          measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>startImport('step')} writeLocked={writeLocked || adoption.applied}
           match={active} group={group.id} word={word} edits={edits}
           disabled={disabled || edits?.undoConflict} blocked={progress.reserved.has(activeKey)} entry={projection.get(activeKey)}/>
         <ManualWorksheetReview adoption={adoption} entry={projection.get(activeKey)}

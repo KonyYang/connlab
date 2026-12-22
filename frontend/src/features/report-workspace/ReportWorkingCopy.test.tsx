@@ -817,7 +817,7 @@ it('reopens the uploaded Word source even if its retained spelling differs and a
   } finally { vi.unstubAllGlobals(); }
 });
 
-it('keeps chapter viewports in Chapters 3, 4, 5 and 7 and leaves Results outside', async () => {
+it('keeps chapter viewports in Chapters 3 through 7', async () => {
   const chapters:ReportChapter[] = [
     {id:'header',number:0,title:'0. Header',blocks:[]},
     {id:'samples',number:3,title:'3. Sample description',blocks:[]},
@@ -858,8 +858,8 @@ it('keeps chapter viewports in Chapters 3, 4, 5 and 7 and leaves Results outside
   }
   fireEvent.change(picker,{target:{value:'results'}});
   const results = await screen.findByRole('region',{name:'6. Test results'});
-  expect(results.getAttribute('tabindex')).toBeNull();
-  expect(within(results).queryByText('Delivery history')).toBeNull();
+  expect(results.getAttribute('tabindex')).toBe('0');
+  expect(within(results).getByText('Delivery history')).toBeTruthy();
 });
 
 it('compares Matrix from the active chapter and requires a deliberate review of affected results', async () => {
