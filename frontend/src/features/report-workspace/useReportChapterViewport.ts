@@ -18,9 +18,18 @@ export function useReportChapterViewport(chapterId: string | undefined) {
       }
     }
 
+    function onHistoryToggle(event: Event) {
+      const details = event.target;
+      if (!region || !(details instanceof HTMLDetailsElement) || !details.matches('.report-chapter-history > details')) return;
+      // The summary stays visible while reading history. Return to it when its content is folded.
+      if (!details.open) region.scrollTop = 0;
+      alignTableHeadings();
+    }
+
     region.scrollTop = 0;
     alignTableHeadings();
     region.addEventListener('scroll', alignTableHeadings, { passive: true });
+    region.addEventListener('toggle', onHistoryToggle, true);
 
     // Equipment and sample content can arrive after the chapter becomes visible.
     const content = new MutationObserver(alignTableHeadings);
@@ -30,6 +39,7 @@ export function useReportChapterViewport(chapterId: string | undefined) {
 
     return () => {
       region.removeEventListener('scroll', alignTableHeadings);
+      region.removeEventListener('toggle', onHistoryToggle, true);
       content.disconnect();
       resize?.disconnect();
     };

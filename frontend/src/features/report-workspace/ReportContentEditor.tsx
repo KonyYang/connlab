@@ -268,6 +268,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const activeId = ambiguousResults ? "" : chapter?.id ?? section;
   const chapterViewport = !customer && (chapter?.number === 3 || chapter?.number === 7);
   const chapterViewportRef = useReportChapterViewport(chapterViewport ? chapter.id : undefined);
+  const extraChapters = chapterViewport ? options.filter(option => !option.number) : [];
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
   const tables = useReportTables({drafts:shared,projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
@@ -687,10 +688,13 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
         ? {disabled:false,beginOperation:protectedOperation} : {})} chapterLinks={chapterLinks} onOpenSection={openReviewSection} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail report-outline-loading"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <ReportLayout title={chapters.length ? "Word chapters" : "Report content"}
-          options={options} activeId={activeId} disabled={!canNavigate} choose={choose} extra={deliveryHistory}
+          options={options} activeId={activeId} disabled={!canNavigate} choose={choose} extra={chapterViewport ? undefined : deliveryHistory}
           currentTool={!chapter && moreTools.includes(section) ? sections[section] : undefined}
           tools={<ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
               {fileActions}
+              {extraChapters.length > 0 && <div className="report-section-tools report-extra-chapters">
+                {extraChapters.map(option => sectionButton(option.id, option.name))}
+              </div>}
               <div className="report-section-tools">{moreTools.map(id =>
                 id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
                   ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div>
@@ -705,6 +709,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
                 disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>Compare with Matrix</ActionButton>
             </div>}
           </header>}
+          {chapterViewport && deliveryHistory && <div key={chapter.id} className="report-chapter-history">{deliveryHistory}</div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
           {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the Word headings and select a chapter.</p>
