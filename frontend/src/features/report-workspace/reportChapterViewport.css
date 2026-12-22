@@ -103,6 +103,34 @@
     box-shadow: inset 0 -1px var(--cl-line);
   }
 
+  .report-editor[data-chapter-viewport="6"] .report-editor-detail {
+    overflow-anchor: none;
+    padding-block-start: 0;
+    scroll-padding-block-start: calc(54px + var(--report-results-controls-height, 0px));
+  }
+
+  .report-editor[data-chapter-viewport="6"] .c6-label {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    background: var(--cl-paper);
+  }
+
+  .report-editor[data-chapter-viewport="6"] :is(
+    .c6-page .c6-scroll, .c6-compare-values, .c6m-list, .c6m-scroll, .c6m-readings,
+    .c6m-issues, .c6m-curves, .c6m-compare .c6m-stats
+  ) {
+    max-height: none;
+  }
+
+  .report-editor[data-chapter-viewport="6"] :is(.c6-scroll, .c6m-scroll, .c6m-stats, .c6m-readings) th {
+    top: var(--report-table-heading-offset, 0px);
+  }
+
+  .report-editor[data-chapter-viewport="6"] .c6-grid :is(td[data-result], .c6-entry textarea) {
+    scroll-margin-block: 4px 12px;
+  }
+
   .report-editor[data-chapter-viewport] .report-equipment-table tbody > tr:not(.report-equipment-option) > td:first-child {
     min-inline-size: 9rem;
     overflow-wrap: normal;

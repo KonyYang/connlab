@@ -38,6 +38,13 @@ vi.mock('../../api/resultsWorksheet', () => ({
   applyWorksheetResults:vi.fn(), submitWorksheetBatch:vi.fn(), saveWorksheetDraft:vi.fn(), confirmWorksheetResult:vi.fn(),
 }));
 
+vi.mock('./MeasurementImport',()=>({
+  MeasurementImport:({close}:{close:(reload:boolean)=>void})=><>
+    <button onClick={()=>close(false)}>Back without importing</button>
+    <button onClick={()=>close(true)}>Back after importing</button>
+  </>,
+}));
+
 vi.mock('../../currentUser',()=>({
   useCurrentProfile:()=>({profile:{display_name:'Reviewer'},loaded:true,busy:false,error:null}),
   refreshCurrentProfile:vi.fn(),
@@ -905,6 +912,31 @@ it('limits workbook tools to applicable groups while keeping legacy access',asyn
   expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeTruthy();
   fireEvent.click(button('Show all workbook tools'));
   expect(screen.getByText('LLCR dataset and readings').closest('[hidden]')).toBeNull();
+});
+
+it.each([false,true])('restores the chapter position when returning from Import data (reload=%s)',async reload=>{
+  const plan=await worksheet.getWorksheet('P',new AbortController().signal);
+  plan.groups[1].rows[1].metrics=['force'];
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  act(()=>field.focus());
+  const pane=screen.getByRole('region',{name:'6. Test results'});
+  const grid=screen.getByRole('region',{name:'Group test results'});
+  pane.style.overflowY='auto';
+  fireEvent.click(button('Full table'));
+  pane.scrollTop=380;
+  grid.scrollLeft=120;
+  fireEvent.click(button('Import data'));
+  pane.scrollTop=0;
+  fireEvent.click(button(reload?'Back after importing':'Back without importing'));
+
+  const restored=await result();
+  await waitFor(()=>expect(document.activeElement).toBe(restored));
+  const restoredGrid=screen.getByRole('region',{name:'Group test results'});
+  expect(pane.scrollTop).toBe(380);
+  expect(restoredGrid.scrollLeft).toBe(120);
+  expect(restoredGrid.getAttribute('data-full')).toBe('true');
+  expect(screen.getByLabelText('Current group')).toHaveProperty('value','b');
 });
 
 it.each(['chapter=6','worksheet=6'])('keeps drafts editable without a prepared file on %s',async query=>{

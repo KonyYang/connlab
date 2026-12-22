@@ -266,7 +266,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,ambiguousResults,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = ambiguousResults ? "" : chapter?.id ?? section;
-  const chapterViewport = !customer && chapter && [3, 4, 5, 7].includes(chapter.number ?? 0);
+  const chapterViewport = !customer && chapter && [3, 4, 5, 6, 7].includes(chapter.number ?? 0);
   const chapterViewportRef = useReportChapterViewport(chapterViewport ? chapter.id : undefined);
   const extraChapters = chapterViewport ? options.filter(option => !option.number) : [];
   const inactiveEditor=useRef<ChapterHandle>(null);
@@ -616,7 +616,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor"
-    data-chapter-viewport={chapterViewport || undefined}
+    data-chapter-viewport={chapterViewport ? chapter.number : undefined}
     onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
     <header className="report-editor-file">
       <div className="report-editor-filename">
