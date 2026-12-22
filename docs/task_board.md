@@ -1769,7 +1769,35 @@
       "closed_at": "2026-12-21T23:13:40.926841Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_CHAPTER_SCROLL_PILOT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-single-scroll-pilot",
+      "branch": "codex/report-single-scroll-pilot",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
+        "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Use the accepted long-content layout for Report chapters 3 and 7 only, with fixed report controls and one content scroll. Verify 1440x900 and 720x900 against the approved design. Keep other report chapters and their interactions unchanged.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "frontend/src/features/report-workspace/reportChapterViewport.css",
+          "frontend/src/features/report-workspace/useReportChapterViewport.ts"
+        ],
+        "risk_reasons": [],
+        "activation_head": "aff4d4a8e84b6947b31887ab27eda05aa00d7550",
+        "started_at": "2026-12-22T01:24:44.371348Z",
+        "updated_at": "2026-12-22T01:24:44.371348Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
