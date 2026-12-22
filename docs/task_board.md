@@ -1772,11 +1772,11 @@
   "tasks": {
     "TASK_REPORT_CHAPTER_SCROLL_PILOT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-single-scroll-pilot",
       "branch": "codex/report-single-scroll-pilot",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "be1fab74c4a47d69b4eba1674dc3777d1cbd2281",
       "task": {
         "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
         "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
@@ -1792,9 +1792,58 @@
         "risk_reasons": [],
         "activation_head": "aff4d4a8e84b6947b31887ab27eda05aa00d7550",
         "started_at": "2026-12-22T01:24:44.371348Z",
-        "updated_at": "2026-12-22T01:24:44.371348Z",
+        "updated_at": "2026-12-22T01:35:15.443085Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
+          "subject": "4bfe77ea78fc4aafd3359894cdd9c9752da01ac5",
+          "summary": "Shared Report chapter scroll viewport piloted in Sample description and Equipment. The pilot scope excludes chapters 4, 5 and 6.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/useReportChapterViewport.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Six targeted Report Vitest files (268 tests) and production TypeScript/Vite build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge on an isolated report fixture at 1440x900 and 720x900: chapter wheel scrolling, sticky headers, final rows, keyboard End, narrow sample horizontal scroll, fixed navigation and save, switching and excluded scope"
+            },
+            {
+              "status": "passed",
+              "name": "Exact staged scope and git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Shared viewport CSS and hook are only opted into by internal Report chapters 3 and 7."
+            },
+            "reviewer": {
+              "status": "passed",
+              "review": "Separate same-agent focused review of the exact diff, chapter transitions, selector scope and preservation of edit and save entry points."
+            },
+            "qa": {
+              "status": "passed",
+              "review": "Same-agent verification via targeted tests, the production build and a browser pass with 26 sample and 28 equipment rows. Visual evidence captured at both agreed viewport sizes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4bfe77ea78fc4aafd3359894cdd9c9752da01ac5",
+            "primary_before": "f46cee3c578f234e90b2977f7f7a85e38260369a",
+            "integrated_head": "be1fab74c4a47d69b4eba1674dc3777d1cbd2281",
+            "recovered": false
+          }
+        }
       }
     }
   }
