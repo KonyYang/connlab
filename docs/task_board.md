@@ -1864,7 +1864,7 @@
     },
     "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-equipment-id-only",
       "branch": "codex/report-equipment-id-only",
       "resources": [],
@@ -1883,53 +1883,17 @@
         "risk_reasons": [],
         "activation_head": "d65f2a7552b10129bc71a56e2f54ff36ad67b166",
         "started_at": "2026-12-22T10:53:36.728839Z",
-        "updated_at": "2026-12-22T10:57:10.592438Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-22T11:01:43.438545Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
-          "subject": "f9cbd202482423cf92ace122cd3792109b5fafd0",
-          "summary": "Explicit Check equipment fills verified ID-only rows from Word, seeds and recovered drafts. Existing populated fields still require review of discrepancies. Acceptance updates only the draft until Save report.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-            "frontend/src/features/report-workspace/equipmentRows.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "177 tests in four focused Vitest suites after single-worker retry"
-            },
-            {
-              "status": "passed",
-              "name": "New and updated tests reproduce the old behavior, then pass for recovered drafts, ID-only Word rows and seeds"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Focused self-review of exact scope, invalid or incomplete review guards, and the report save boundary"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Same-agent implementation, exact diff review and targeted validation."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f9cbd202482423cf92ace122cd3792109b5fafd0",
-            "primary_before": "82015a5b9c41696de15c138282b6e00feda61180",
-            "integrated_head": "0e7954e1ed9f5ede02b8f67f2b903b06a2bd9210",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User feedback on Equipment list: remove the move-up and move-down row buttons.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
