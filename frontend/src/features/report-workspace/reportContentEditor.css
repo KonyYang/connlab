@@ -106,7 +106,6 @@
 .report-editor-list button[aria-current=true] {
   background: var(--cl-tint);
   color: var(--cl-accent-hover);
-  font-weight: var(--cl-emphasis);
 }
 .report-editor-list button:disabled:not([aria-current]) { color: var(--cl-muted); }
 .report-editor-list .report-numbered-chapter {
@@ -124,7 +123,7 @@
   color: var(--cl-muted);
   background: var(--cl-head);
 }
-[aria-current] .report-chapter-number { color: white; background: var(--cl-accent); }
+[aria-current] .report-chapter-number { color: white; background: var(--cl-accent); font-weight: var(--cl-emphasis); }
 .report-editor-sidebar > details { margin-top: 8px; border-top: 1px solid var(--color-border); }
 .report-editor-sidebar summary { padding: 9px 12px; cursor: pointer; }
 .report-editor-sidebar > details { overflow-wrap: anywhere; }

@@ -178,16 +178,17 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
   const selection = unavailableSelection ? "" : selected;
   const [attempt, setAttempt] = useState(0);
+  const [conclusionRefreshAttempt, setConclusionRefreshAttempt] = useState<number>();
   const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
-  const [outline, setOutline] = useState<{ output: string; photoRevision?:number; preferredTitle: string; chapters: ReportChapter[]; error?: string }>();
+  const [outline, setOutline] = useState<{ output: string; photoRevision?:number; preferredTitle: string; chapters: ReportChapter[]; attempt: number; error?: string }>();
   useEffect(() => {
     let active = true;
     readOutline(projectId, output.output_id, state.revision).then(
-      result => { if (active) setOutline({ output: output.output_id, preferredTitle, chapters: result.chapters,
+      result => { if (active) setOutline({ output: output.output_id, preferredTitle, attempt, chapters: result.chapters,
         photoRevision:result.output_id===output.output_id ? result.revision : undefined }); },
       error => {
         if (active) setOutline(current => ({
-          output: output.output_id, preferredTitle,
+          output: output.output_id, preferredTitle, attempt,
           chapters: current?.output === output.output_id ? current.chapters : [],
           error: error instanceof Error ? error.message : "Unable to read the Word outline.",
         }));
@@ -266,9 +267,12 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,ambiguousResults,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = ambiguousResults ? "" : chapter?.id ?? section;
-  const chapterViewport = !customer && chapter && [3, 4, 5, 6, 7].includes(chapter.number ?? 0);
-  const chapterViewportRef = useReportChapterViewport(chapterViewport ? chapter.id : undefined);
-  const extraChapters = chapterViewport ? options.filter(option => !option.number) : [];
+  const chapterViewportRef = useReportChapterViewport(customer ? undefined : activeId);
+  const appendicesInTools = chapters.some(item => item.number !== null && item.number >= 3 && item.number <= 7);
+  const desktopOptions = appendicesInTools ? options.filter(option => option.number) : options;
+  const extraChapters = appendicesInTools ? options.filter(option => !option.number) : [];
+  const refreshingConclusion = chapter?.number===2 && attempt===conclusionRefreshAttempt && outline?.attempt!==attempt;
+  const unavailableConclusion = chapter?.number===2 && attempt===conclusionRefreshAttempt && !!outline?.error;
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
   const tables = useReportTables({drafts:shared,projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
@@ -401,9 +405,9 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     setLocateResult(undefined);
     if (outdatedConclusion.current===state.revision && chapters.some(item=>item.id===value && item.number===2)) {
       outdatedConclusion.current=null;
-      // Never mount the editor with a stale automatic success suggestion.
-      setOutline(undefined);
-      setAttempt(value=>value+1);
+      // Keep the chapter list mounted while refreshing the automatic conclusion.
+      setConclusionRefreshAttempt(attempt+1);
+      setAttempt(attempt+1);
     }
     setRequested(undefined);
     setIssueTarget(target);
@@ -589,7 +593,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     setImportNotice(false);
     setCustomer(true);
   };
-  const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle && !outline.error;
+  const chapterReady=outline?.output===output.output_id && outline.preferredTitle===preferredTitle &&
+    outline.attempt===attempt && !outline.error;
   const chapterBlocked=disabled || !!stale || tables.stale || !chapterReady ||
     (preparing ? !!toolEdited || !canWriteDraft || (equipmentChapter && dirty && !tables.dirty) : !canSaveChapter);
   const photoBlocked=disabled || !photos.canSave || photos.busy;
@@ -616,7 +621,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor"
-    data-chapter-viewport={chapterViewport ? chapter.number : undefined}
+    data-report-viewport={!customer || undefined}
+    data-chapter-viewport={customer ? undefined : chapter?.number ?? (section==='results' ? 6 : undefined)}
     onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
     <header className="report-editor-file">
       <div className="report-editor-filename">
@@ -646,9 +652,6 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
             {creating && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
               disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady}
               beginOperation={beginOperation} onChanged={onChanged} />}
-            {chapter?.number === 3 && !customer && <SamplePreview key={output.output_id+':'+state.revision}
-              disabled={disabled || !!stale || !!toolEdited || !chapterReady || interruptedSave}
-              getEditor={()=>saveRef.current}/>}
             <IconButton icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
               label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
               onClick={() => onOpenReportInWord(output.output_id)} />
@@ -688,7 +691,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
         ? {disabled:false,beginOperation:protectedOperation} : {})} chapterLinks={chapterLinks} onOpenSection={openReviewSection} />{deliveryHistory}</div>
       : outline?.output !== output.output_id ? <div className="report-editor-detail report-outline-loading"><p role="status">Reading Word chapters…</p>{deliveryHistory}</div>
       : <ReportLayout title={chapters.length ? "Word chapters" : "Report content"}
-          options={options} activeId={activeId} disabled={!canNavigate} choose={choose} extra={chapterViewport ? undefined : deliveryHistory}
+          options={options} desktopOptions={desktopOptions} activeId={activeId} disabled={!canNavigate} choose={choose}
           currentTool={!chapter && moreTools.includes(section) ? sections[section] : undefined}
           tools={<ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
               {fileActions}
@@ -699,20 +702,24 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
                 id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
                   ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div>
             </ReportActionMenu>}>
-        <section className="report-editor-detail" ref={chapterViewport ? chapterViewportRef : undefined}
-          tabIndex={chapterViewport ? 0 : undefined}
+        <section className="report-editor-detail" ref={chapterViewportRef} tabIndex={0}
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapter && <header className="report-section-heading">
             <h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>
-            {chapter && showMatrixComparison(chapter) && <div className="report-chapter-heading">
-              <ActionButton icon="columns" size="compact" type="button"
-                disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>Compare with Matrix</ActionButton>
-            </div>}
+            {(chapter.number===3 || showMatrixComparison(chapter)) && <ActionBar label="Chapter actions" className="report-chapter-heading">
+              {chapter.number===3 && <SamplePreview key={output.output_id+':'+state.revision}
+                disabled={disabled || !!stale || !!toolEdited || !chapterReady || interruptedSave}
+                getEditor={()=>saveRef.current}/>}
+              {showMatrixComparison(chapter) && <ActionButton icon="columns" size="compact" type="button"
+                disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>Compare with Matrix</ActionButton>}
+            </ActionBar>}
           </header>}
-          {chapterViewport && deliveryHistory && <div key={'delivery-history-' + chapter.id} className="report-chapter-history">{deliveryHistory}</div>}
+          {deliveryHistory && <div key={'delivery-history-' + activeId} className="report-chapter-history">{deliveryHistory}</div>}
           {outline?.output === output.output_id && outline.error && <p role="status">Word outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry Word outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this Word report. Its report tools are available below.</p>}
           {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the Word headings and select a chapter.</p>
+            : refreshingConclusion ? <p role="status">Reading Word chapters…</p>
+            : unavailableConclusion ? null
             : chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
       </ReportLayout>}
