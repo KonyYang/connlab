@@ -20,11 +20,11 @@ export function ReportHeader({identity, back, pending}: {identity:string; back:(
 type Option = {id:string; label:string; name:string; number?:string};
 type Layout = {
   options:Option[]; activeId:string; title:string; disabled:boolean; choose:(value:string)=>void;
-  tools?:ReactNode; extra?:ReactNode; currentTool?:string; children:ReactNode;
+  desktopOptions:Option[]; tools?:ReactNode; currentTool?:string; children:ReactNode;
 };
 
 const pref='report-chapters-collapsed';
-export function ReportLayout({options,activeId,title,disabled,choose,tools,extra,currentTool,children}:Layout) {
+export function ReportLayout({options,desktopOptions,activeId,title,disabled,choose,tools,currentTool,children}:Layout) {
   const [collapsed,setCollapsed]=useState(()=>{
     try { return runtimeLocalStorage.getItem(pref)==='1'; } catch { return false; }
   });
@@ -40,7 +40,7 @@ export function ReportLayout({options,activeId,title,disabled,choose,tools,extra
           <IconButton icon={collapsed?'arrow-right':'arrow-left'} label={collapsed?'Expand chapters':'Collapse chapters'}
             aria-expanded={!collapsed} onClick={toggle}/>
         </div>
-        {options.map(item=><button type="button" key={item.id} disabled={disabled} aria-label={item.label}
+        {desktopOptions.map(item=><button type="button" key={item.id} disabled={disabled} aria-label={item.label}
           title={item.label} className={item.number?'report-numbered-chapter':undefined}
           aria-current={activeId===item.id?'true':undefined} onClick={()=>choose(item.id)}>
           {item.number && <span className="report-chapter-number">{item.number}</span>}
@@ -55,7 +55,6 @@ export function ReportLayout({options,activeId,title,disabled,choose,tools,extra
         </select></label>
         {tools}
       </div>
-      {extra}
     </aside>
     {children}
   </div>;
