@@ -1864,11 +1864,11 @@
     },
     "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-equipment-id-only",
       "branch": "codex/report-equipment-id-only",
       "resources": [],
-      "integrated_head": "0e7954e1ed9f5ede02b8f67f2b903b06a2bd9210",
+      "integrated_head": "f7f297880ed34ed007ca189653aca3da79c0f6aa",
       "task": {
         "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
         "summary": "Fill verified ID-only equipment rows on Check equipment",
@@ -1883,7 +1883,7 @@
         "risk_reasons": [],
         "activation_head": "d65f2a7552b10129bc71a56e2f54ff36ad67b166",
         "started_at": "2026-12-22T10:53:36.728839Z",
-        "updated_at": "2026-12-22T11:01:43.438545Z",
+        "updated_at": "2026-12-22T11:03:12.893212Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1893,7 +1893,46 @@
           "summary": "User feedback on Equipment list: remove the move-up and move-down row buttons.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
+          "subject": "9d1c766fecdabeb79d923d7eb56df5e47c0ad74f",
+          "summary": "Remove Move up and Move down from the Chapter 7 equipment table. Preserve edit, remove, the list order on check and save, and verified ID-only autofill.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "177 tests across four Report suites, including absence of the move buttons and stable list order"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Exact staged diff and focused same-agent self-review"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Reviewed exact two-file revision and verified ID-only fill, edit, removal and unchanged save ordering."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "9d1c766fecdabeb79d923d7eb56df5e47c0ad74f",
+            "primary_before": "a3041134fc47cab8338c3005d77ae85693d9ed85",
+            "integrated_head": "f7f297880ed34ed007ca189653aca3da79c0f6aa",
+            "recovered": false
+          }
+        }
       }
     }
   }
