@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../api/runtime.testHelpers';
-import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type ReportAuthoringState } from '../../api/reportAuthoring';
+import { getReportEquipmentSeed, inspectReportEquipmentIds, updateWorkingCopyEquipment, type EquipmentCandidate, type ReportAuthoringState } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
 import { confirmEquipmentReplacement, retainedEquipmentPreview, finishEquipmentDraftImport, readEquipmentDraftForTemplate, ReportEquipmentEditor } from './ReportEquipmentEditor';
 import { runtimeLocalStorage } from '../../runtimeEnvironment';
@@ -370,7 +370,7 @@ describe('unified equipment values',()=>{
   const item=(id:string,name='Force gauge')=>({
     id,category:'Force',fields:[name,'Mark-10',id,'26/Nov/2026','26/Nov/2027'],notice:'',can_replace:true,
   });
-  const reply=(...selected:ReturnType<typeof item>[])=>({
+  const reply=(...selected:EquipmentCandidate[])=>({
     ids:selected.map(row=>row.id),period:'Dec 2026',catalog_sha256:digest,selected,candidates:[],
   });
   const check=()=>fireEvent.click(screen.getByRole('button',{name:'Check equipment'}));
@@ -520,11 +520,11 @@ describe('unified equipment values',()=>{
     change('Item, row 1','Gauge');
     expect(preview()?.equipment_rows).toMatchObject([{source:'manual'}]);
   });
-  it('does not reuse legacy blanket replacement authority after keeping the current Word fields',async()=>{
+  it('fills a legacy ID-only draft on check without inheriting blanket replacement authority',async()=>{
     const legacy={edited:true,replace:true,target:JSON.stringify(['before','before-hash']),
       rows:[{key:'word-0',id},{key:'added-meter',id:meter}],catalog:digest};
     runtimeLocalStorage.setItem('report-equipment:'+state.project_id,JSON.stringify(legacy));
-    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id),item(meter)));
+    vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(item(id),{...item(meter),status:'matched'}));
     expect(retainedEquipmentPreview(state)?.state).toBe('missing');
     panel({unified:true});
     check();
@@ -532,7 +532,7 @@ describe('unified equipment values',()=>{
     expect(preview()?.replace_reviewed).toBeUndefined();
     expect(preview()?.equipment_rows).toMatchObject([
       {source:'word',fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']},
-      {source:'manual',fields:['','',meter,'','']},
+      {source:'catalog',fields:item(meter).fields},
     ]);
   });
 
@@ -593,7 +593,32 @@ describe('unified equipment values',()=>{
     expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
   });
 
-  it('never autofills a project seed, duplicate, incomplete match or manually edited row',async()=>{
+  it('fills ID-only Word and recovered rows, leaving existing differences for review',async()=>{
+    const psu='DG-Q-0010';
+    const block=chapter.blocks[0];
+    if(block.kind!=='table') throw new Error('Expected the equipment table');
+    const savedChapter={...chapter,blocks:[{...block,rows:[...block.rows,[' ','',psu,'','']]}]};
+    const draft={version:2,edited:true,target:JSON.stringify(['before','before-hash']),
+      rows:[{key:'word-0',id},{key:'word-1',id:psu},{key:'restored-meter',id:meter}]};
+    runtimeLocalStorage.setItem('report-equipment:'+state.project_id,JSON.stringify(draft));
+    const query=vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(
+      item(id), {...item(psu),status:'matched'}, {...item(meter),status:'matched'},
+    ));
+    panel({unified:true,chapter:savedChapter});
+    expect(query).not.toHaveBeenCalled();
+    check();
+    await screen.findByRole('button',{name:'Use verified values · '+id});
+    expect(preview()?.equipment_rows).toMatchObject([
+      {source:'word'},
+      {source:'catalog',fields:item(psu).fields},
+      {source:'catalog',fields:item(meter).fields},
+    ]);
+    expect(screen.queryByRole('button',{name:'Use verified values · '+psu})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Use verified values · '+meter})).toBeNull();
+    expect(updateWorkingCopyEquipment).not.toHaveBeenCalled();
+  });
+
+  it('fills a project seed only on explicit check and leaves duplicate, incomplete and manual rows',async()=>{
     const query=vi.mocked(getReportEquipmentSeed);
     const seed={...item(id),status:'matched' as const};
     const manual={...item(meter),status:'matched' as const};
@@ -610,9 +635,10 @@ describe('unified equipment values',()=>{
     change('Item, row 2','Keep me');
     check();
     await screen.findByText(denied.notice);
-    expect(preview()?.catalog_sha256).toBeUndefined();
-    expect(preview()?.equipment_rows).toMatchObject([{source:'manual'},
+    expect(preview()?.catalog_sha256).toBe(digest);
+    expect(preview()?.equipment_rows).toMatchObject([{source:'catalog',fields:seed.fields},
       {source:'manual',fields:['Keep me','',meter,'','']},{source:'manual'},{source:'manual'},{source:'manual'}]);
+    expect(screen.getByRole('button',{name:'Use verified values · '+meter})).toBeTruthy();
   });
 
   it.each([true,false])('closes blank manual inputs on completion (editing before check: %s)',async before=>{

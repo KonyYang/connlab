@@ -7,7 +7,7 @@ import {usePreviewReader} from './previewInputs';
 import { savedChapter } from './reportWorkspaceModel';
 import type {PreviewChapter} from '../../api/reportPreview';
 import { runtimeLocalStorage as storage } from '../../runtimeEnvironment';
-import {adopt, canonicalId, completeEnteredIds, equipmentInput, fieldsOf, idOf, manualChange, matchesReview, sameFields, wordRow,
+import {adopt, canonicalId, completeIdOnlyRows, equipmentInput, fieldsOf, idOf, manualChange, matchesReview, sameFields, wordRow,
   type EquipmentRow as Row} from './equipmentRows';
 import './reportEquipmentEditor.css';
 
@@ -264,7 +264,7 @@ export function ReportEquipmentEditor({
   const locked = disabled || readOnly || !!busy || !table || !target ||
     (needsSeed && !initialIds && !draft) || (!unified && reviewing && !availableSeed);
   const canComplete=useRef(false);
-  canComplete.current=!!unified && !locked && !stale && !legacy;
+  canComplete.current=!!unified && !locked && !stale;
   const equipmentRevision = latestEquipmentRevision(state);
   const statistics = equipmentRevision?.evidence?.statistics;
   const asId = (value: string) => canonicalId(value) ?? value.trim();
@@ -327,7 +327,7 @@ export function ReportEquipmentEditor({
         setSeed(response);
         if (ids && !response.error && canComplete.current && sameIds(ids,response.ids)
             && lastWritten.current===readDraft(key).raw) {
-          const completed=completeEnteredIds(rows,response,repeated);
+          const completed=completeIdOnlyRows(rows,response,repeated);
           const count=completed.filter((row,i)=>row!==rows[i]).length;
           if (count) {
             edit(completed);
@@ -414,14 +414,14 @@ export function ReportEquipmentEditor({
     } catch { setRetained(false); }
   }
 
-  function append(values: string[], removeEmptyKey?: string, pasted=false) {
+  function append(values: string[], removeEmptyKey?: string) {
     const next = rows.filter(row => row.key !== removeEmptyKey);
     const present = new Set(next.map(row => asId(row.id)));
     for (const value of values) {
       const id = asId(value);
       if (!id || (!unified && present.has(id))) continue;
       present.add(id);
-      next.push(pasted ? {...newRow(id),entered:true} : newRow(id));
+      next.push(newRow(id));
     }
     edit(next);
   }
@@ -432,8 +432,7 @@ export function ReportEquipmentEditor({
     if (unified && previous!==next && row.values) detached.current.set(row.key+'|'+previous,row.values);
     const values=previous===next?row.values:detached.current.get(row.key+'|'+next);
     if (previous!==next && editing===row.key) { cycleStarted.current=false; setEditing(''); }
-    const entered=row.entered || (unified && previous!==next);
-    edit(rows.map(item=>item===row?{...row,id,values,entered}:item));
+    edit(rows.map(item=>item===row?{...row,id,values}:item));
   }
 
   function toggleEditing(row:Row) {
@@ -481,7 +480,7 @@ export function ReportEquipmentEditor({
       inputRefs.current.get(last.key)?.focus();
       return;
     }
-    const added = {...newRow(''),entered:true};
+    const added = newRow('');
     pendingFocus.current = added.key;
     edit([...rows, added]);
   }
@@ -676,7 +675,7 @@ export function ReportEquipmentEditor({
               const values = event.clipboardData.getData('text').split(/[\s,;，；]+/).filter(Boolean);
               if (values.length < 2) return;
               event.preventDefault();
-              append(values, !row.id.trim() && !existingKeys.has(row.key) ? row.key : undefined,true);
+              append(values, !row.id.trim() && !existingKeys.has(row.key) ? row.key : undefined);
             }}/>;
           return <Fragment key={row.key}><tr>
             {fieldNames.map((field, column) => {

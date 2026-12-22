@@ -2,7 +2,7 @@ import type {EquipmentCandidate, EquipmentReview} from '../../api/reportAuthorin
 import type {PreviewChapter} from '../../api/reportPreview';
 
 export type EquipmentRow = {
-  key:string; id:string; entered?:boolean;
+  key:string; id:string;
   values?:{source:'word'|'manual'|'catalog';fields:string[];catalog?:string;period?:string};
 };
 
@@ -36,15 +36,14 @@ export function adopt(row:EquipmentRow,item:EquipmentCandidate,review:EquipmentR
   return {...row,id:item.fields[2],values:{source:'catalog',fields:item.fields,catalog:review.catalog_sha256,period:review.period ?? ''}};
 }
 
-// Explicit Check can complete an explicitly entered replacement or new ID, but it is never
-// authorization to overwrite matching Word fields, unchanged seeds or manual edits.
-export function completeEnteredIds(rows:EquipmentRow[],review:EquipmentReview,repeated:Set<string>) {
+// Explicit Check can complete ID-only rows from Word, imports and recovered drafts.
+export function completeIdOnlyRows(rows:EquipmentRow[],review:EquipmentReview,repeated:Set<string>) {
   if (!review.catalog_sha256 || review.catalog_error || review.period_issue || !review.period) return rows;
   const unique=new Map<string,EquipmentCandidate|null>();
   for (const item of review.selected ?? []) unique.set(item.id,unique.has(item.id)?null:item);
   return rows.map(row=>{
     const id=canonicalId(row.id);
-    if (!row.entered || row.values || !id || repeated.has(id)) return row;
+    if (!id || repeated.has(id) || fieldsOf(row).some((field,index)=>index!==2 && field.trim())) return row;
     const item=unique.get(id);
     if (!item?.can_replace || item.status!=='matched' || item.notice || item.expired_today ||
         item.fields.length!==5 || canonicalId(item.fields[2])!==id || !item.fields.every(text=>text.trim())) return row;
