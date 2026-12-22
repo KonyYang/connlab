@@ -468,12 +468,6 @@ export function ReportEquipmentEditor({
     setKept(new Set(kept).add(row.key));
   }
 
-  function move(index:number,offset:number) {
-    const next=rows.slice();
-    next.splice(index+offset,0,...next.splice(index,1));
-    edit(next);
-  }
-
   function add() {
     const last = rows.at(-1);
     if (last && !last.id.trim() && !existingKeys.has(last.key)) {
@@ -699,19 +693,11 @@ export function ReportEquipmentEditor({
             })}
             <td className="report-equipment-row-actions">
               <div className="report-equipment-actions">
-              {unified && <>
-                <IconButton icon={editable?'check':'edit'} variant="quiet"
+                {unified && <IconButton icon={editable?'check':'edit'} variant="quiet"
                   label={(editable?'Done editing':'Edit equipment')+', row '+(index+1)}
-                  disabled={locked || stale || !row.id.trim()} onClick={()=>toggleEditing(row)}/>
-                {rows.length>1 && <>
-                  <IconButton icon="arrow-up" variant="quiet" label={'Move equipment up, row '+(index+1)}
-                    disabled={locked || stale || index===0} onClick={()=>move(index,-1)}/>
-                  <IconButton icon="arrow-down" variant="quiet" label={'Move equipment down, row '+(index+1)}
-                    disabled={locked || stale || index===rows.length-1} onClick={()=>move(index,1)}/>
-                </>}
-              </>}
-              <IconButton icon="trash" variant="risk" label={'Remove equipment, row ' + (index + 1)}
-                disabled={locked || stale} onClick={() => edit(rows.filter(item => item.key !== row.key))} />
+                  disabled={locked || stale || !row.id.trim()} onClick={()=>toggleEditing(row)}/>}
+                <IconButton icon="trash" variant="risk" label={'Remove equipment, row ' + (index + 1)}
+                  disabled={locked || stale} onClick={() => edit(rows.filter(item => item.key !== row.key))} />
               </div>
             </td>
           </tr>
