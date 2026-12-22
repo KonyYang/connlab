@@ -1832,7 +1832,33 @@
       "closed_at": "2026-12-22T15:24:41.688508Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_INITIAL_REVISION_DEFAULTS": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-initial-revision-defaults",
+      "branch": "codex/report-initial-revision-defaults",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
+        "summary": "Prefill unpublished Rev. A record upon entering Report chapter 8",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Prefill missing or placeholder fields with existing defaults in the shared report draft; preserve authored data and explicit Word save.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "712100070b3a5649db313889c37791b363a64235",
+        "started_at": "2026-12-22T23:37:13.416897Z",
+        "updated_at": "2026-12-22T23:37:13.416897Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
