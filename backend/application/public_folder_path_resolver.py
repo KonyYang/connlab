@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
+from backend.infrastructure.files.windows_io_path import ordinary_io_path, windows_io_path
+
 
 class PublicFolderPathError(ValueError):
     """Raised when public-folder paths cannot be safely resolved."""
@@ -49,7 +51,7 @@ class PublicFolderPathResolver:
         """Return Open/Closed paths or raise a business-safe path error."""
         if public_root is None:
             raise PublicFolderPathError("Public Project locations is not configured.")
-        if not public_root.is_dir():
+        if not windows_io_path(public_root).is_dir():
             raise PublicFolderPathError(
                 f"Public Project locations must be an existing directory: {public_root}. Check or create it manually."
             )
@@ -59,7 +61,7 @@ class PublicFolderPathResolver:
         if not name:
             raise PublicFolderPathError("Project folder name is unavailable.")
 
-        root = public_root.resolve()
+        root = ordinary_io_path(windows_io_path(public_root).resolve())
         if _is_lab_projects_folder(public_root) or _is_lab_projects_folder(root):
             open_name, closed_name = "Open projects", "Closed Projects"
         else:
@@ -76,7 +78,7 @@ class PublicFolderPathResolver:
         directories = ((open_year.parent, open_year) if check_open else ()) + (
             (closed_year.parent, closed_year) if check_closed else ()
         )
-        missing = tuple(path for path in directories if not path.exists())
+        missing = tuple(path for path in directories if not windows_io_path(path).exists())
         return PublicFolderPaths(
             public_root=root,
             public_root_class=_classify_root(root),
@@ -98,7 +100,8 @@ def _is_lab_projects_folder(path: Path) -> bool:
 
 def _ensure_under_root(root: Path, candidate: Path) -> None:
     try:
-        candidate.resolve().relative_to(root)
+        candidate.relative_to(root)
+        ordinary_io_path(windows_io_path(candidate).resolve()).relative_to(root)
     except ValueError as exc:
         raise PublicFolderPathError(f"Resolved path escapes Public Project locations: {candidate}") from exc
 

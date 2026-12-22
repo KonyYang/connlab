@@ -8,6 +8,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 
+from backend.infrastructure.files.windows_io_path import public_path_error, windows_io_path
+
 from backend.application.public_folder_workflow_service import (
     PublicFolderWorkflowBlockedError, PublicFolderWorkflowError, PublicFolderWorkflowFileRecord,
     PublicFolderWorkflowItem, _directory_identity, _file_item, _now, _safe_child, _same_path,
@@ -83,11 +85,11 @@ class PublicSyncConflictReview:
     def _inspect(self, relative):
         self._check_paths(relative)
         local, public = self.local / relative, self.public / relative
-        if not local.is_file():
+        if not windows_io_path(local).is_file():
             raise PublicFolderWorkflowBlockedError("本地文件已移走或无法读取。")
         local_sha = self.gateway.fingerprint(local)
         try:
-            public_info = public.lstat()
+            public_info = windows_io_path(public).lstat()
         except FileNotFoundError:
             public_sha = None
         else:
@@ -111,7 +113,7 @@ class PublicSyncConflictReview:
             try:
                 file, _, _ = self._inspect(relative)
             except (OSError, ValueError, RuntimeError) as exc:
-                outcomes.append(RestoreOutcome(relative, "blocked", f"无法核对文件。{exc}"))
+                outcomes.append(RestoreOutcome(relative, "blocked", f"无法核对文件。{public_path_error(exc)}"))
                 continue
             if file.reason == "public_missing":
                 status = "changed" if file.restore_token else "blocked"
@@ -126,7 +128,7 @@ class PublicSyncConflictReview:
         file, _, _ = self._inspect(relative)
         if location == "public_parent" and file.reason == "public_missing":
             target = file.public_path.parent
-            if not target.is_dir():
+            if not windows_io_path(target).is_dir():
                 raise PublicFolderWorkflowBlockedError("公共文件夹已移走。请从工作台打开项目公共目录核对。")
         elif (location in {"local_file", "public_file"} and file.public_fingerprint is not None
               and file.public_fingerprint != file.local_fingerprint):
@@ -149,8 +151,9 @@ class PublicSyncConflictReview:
             try:
                 outcome, file = self._restore_one(relative, reviewed_token)
             except (OSError, ValueError, RuntimeError) as exc:
-                outcome = RestoreOutcome(relative, "blocked", f"未补回，请核对文件和公共目录。{exc}")
-                file = _file_item(relative, self.local / relative, self.public / relative, "conflict", "conflict", str(exc))
+                detail = public_path_error(exc)
+                outcome = RestoreOutcome(relative, "blocked", f"未补回，请核对文件和公共目录。{detail}")
+                file = _file_item(relative, self.local / relative, self.public / relative, "conflict", "conflict", detail)
             outcomes.append(outcome)
             if outcome.status == "restored" or (outcome.status == "current" and file.action == "reconcile"):
                 try:

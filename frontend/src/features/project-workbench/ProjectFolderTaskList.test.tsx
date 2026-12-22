@@ -47,6 +47,24 @@ describe("ProjectFolderTaskList", () => {
     await userEvent.setup().click(retry);
     expect(onTaskAction).toHaveBeenCalledWith(tasks[1].actionTarget);
   });
+  it("shows the failed file and keeps technical diagnostics collapsed for one file", async () => {
+    const error = "Sync failed. Review the file details before retrying.";
+    const step = "Skipped request.docx. Could not copy the file to Public Open.";
+    const raw = "request.docx: [WinError 3] The system cannot find the path specified.";
+    render(<WorkspaceFolderActions tasks={[{ ...tasks[1], title: "Sync to Open", operation: "sync", error,
+      detailMessages: ["Sync failed. 1 conflict.", step], technicalMessages: [raw],
+    }]} dialogOperation="sync" dialogSuspended={false} onOpenDialog={vi.fn()} onCloseDialog={vi.fn()}
+      onTaskAction={vi.fn()} onTaskConfirm={vi.fn()} />);
+    const dialog = within(screen.getByRole("dialog", { name: "Sync to Open" }));
+    expect(dialog.getByRole("alert").textContent).toBe(error);
+    expect(dialog.getByText(step).closest("details")).toBeNull();
+    const disclosure = dialog.getByText("Technical details");
+    expect(disclosure.closest("details")?.open).toBe(false);
+    await userEvent.setup().click(disclosure);
+    expect(disclosure.closest("details")?.open).toBe(true);
+    expect(dialog.getAllByText(raw)).toHaveLength(1);
+  });
+
   it("shows all conflict details and the existing-folder confirmation", () => {
     render(<ProjectFolderActionsSurface tasks={[{ ...tasks[1], confirming: true, operation: "sync", confirmLabel: "Confirm folder and sync", detailMessages: ["Existing folder: P1", "Skip a", "Skip b", "Skip c"] }]} />);
     expect(screen.getByText("Existing folder: P1")).toBeTruthy();

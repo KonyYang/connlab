@@ -95,6 +95,7 @@ export type ProjectFolderTaskRow = {
   syncPlan?: PublicSyncPlan;
   syncHistoryProjectId?: string;
   detailMessages?: string[];
+  technicalMessages?: string[];
   folderShortcut?: ProjectFolderShortcut;
   dockFolderShortcut?: DockFolderShortcut;
   dockActionDisabledReason?: string;
@@ -235,6 +236,11 @@ function deriveWorkflowTask(
     ...(result ? selectResultDetailMessages(result, displayedConflicts) : []),
     ...selectOperationFeedback(input, operation),
   ])];
+  const technicalMessages = result?.operation_type === "sync"
+    ? [...new Set(result.errors)].filter(error => !result.items?.some(item =>
+        item.status === "conflict" && error === `${item.relative_path}: ${item.message}`))
+    : undefined;
+
   let context = workflowContextCopy(input, operation);
   if (confirming && operation === "sync" && preview?.public_open_path) {
     context = preview.public_open_path;
@@ -246,6 +252,11 @@ function deriveWorkflowTask(
     context = "Save to " + preview.target_path;
   }
 
+  const resultError = result?.errors[0];
+  const syncStatus = result?.status === "failed" ? "Sync failed." : "Sync completed with issues.";
+  const errorSummary = operation === "sync" && resultError
+    ? `${syncStatus} Review the file details before retrying.`
+    : resultError;
   return {
     key: definition.key,
     title: definition.title,
@@ -263,7 +274,7 @@ function deriveWorkflowTask(
       !preview?.warnings.length && !syncReview &&
       !result.items?.some(item => item.status === "unconfirmed" || item.status === "conflict"),
     error: input.publicFolderWorkflowFeedbackOperation === operation
-      ? input.publicFolderWorkflowError ?? result?.errors[0] : result?.errors[0],
+      ? input.publicFolderWorkflowError ?? errorSummary : errorSummary,
     actionLabel: busy ? definition.busyLabel : definition.actionLabel,
     actionTarget: canRun ? definition.actionTarget : null,
     blockers: blocker ? [blocker] : [],
@@ -277,6 +288,7 @@ function deriveWorkflowTask(
     syncHistoryProjectId: operation === "sync" && input.publicFolderWorkflowContext?.local_official_folder_available
       ? input.publicFolderWorkflowContext.project_id : undefined,
     detailMessages,
+    technicalMessages,
     syncReview,
     folderShortcut: workflowFolderShortcut(operation, input.publicFolderWorkflowContext),
     dockFolderShortcut: workflowDockFolderShortcut(operation, input.publicFolderWorkflowContext),
@@ -498,12 +510,14 @@ function selectResultDetailMessages(result: PublicFolderWorkflowResult, displaye
     const pending = items.filter(item => item.status === "unconfirmed");
     const unchanged = items.filter(item => item.kind === "file" && item.status === "current").length;
     const label = result.status === "failed" ? "Sync failed" : "Sync result";
+    const issues = items.filter(item => item.status === "conflict" && (
+      !displayedConflicts.has(item.relative_path) || result.errors.some(error => error.startsWith(`${item.relative_path}: `))
+    ));
     return [...new Set([
       `${label} · ${result.counts.add ?? 0} added · ${result.counts.update ?? 0} replaced · ${unchanged} unchanged${conflicts ? ` · ${conflicts} conflicts` : ""}.`,
       ...((result.counts.update ?? 0) > 0 ? ["Previous public versions saved to local History\\Sync backups."] : []),
       ...pending.map(item => `Kept public version: ${item.relative_path}`),
-      ...items.filter(item => item.status === "conflict" && !displayedConflicts.has(item.relative_path)).map(item => `Skipped ${item.relative_path} · ${item.message || "Check this path before retrying."}`),
-      ...result.errors.filter(error => !items.some(item => item.status === "conflict" && error === `${item.relative_path}: ${item.message}`)),
+      ...issues.map(item => `Skipped ${item.relative_path} · ${item.message || "Check this path before retrying."}`),
     ])];
   }
   if (result.status === "completed") {

@@ -77,8 +77,27 @@ describe("deriveProjectFolderTasks", () => {
       publicFolderWorkflowResults:{sync:result,submit:null,pull:null}})[1];
     expect(task.syncReview?.items.length ?? 0).toBe(blocked ? 0 : 1);
     expect(task.detailMessages?.filter(message => message.includes("first.pdf"))).toHaveLength(blocked ? 1 : 0);
+    expect(task.error).toBe("Sync completed with issues. Review the file details before retrying.");
     expect(task.detailMessages?.filter(message => message.includes("second.pdf"))).toEqual(["Skipped second.pdf · Both versions changed"]);
-    expect(task.detailMessages).toContain("Other error");
+    expect(task.technicalMessages).toEqual(["Other error"]);
+  });
+
+  it("separates one failed file and its copy step from the technical diagnostic", () => {
+    const item = { relative_path: "Submitted Material/request.docx", kind: "file", action: "conflict", status: "conflict",
+      message: "Could not copy the file to Public Open." };
+    const error = "Submitted Material/request.docx: [WinError 3] The system cannot find the path specified.";
+    const result = { operation_type: "sync", status: "failed", counts: { conflict: 1 },
+      items: [item], errors: [error], preview: {} } as never;
+    const task = deriveProjectFolderTasks({ ...readyInput(),
+      publicFolderWorkflowResults: { sync: result, submit: null, pull: null },
+    })[1];
+
+    expect(task.error).toBe("Sync failed. Review the file details before retrying.");
+    expect(task.detailMessages).toEqual([
+      "Sync failed · 0 added · 0 replaced · 0 unchanged · 1 conflicts.",
+      "Skipped Submitted Material/request.docx · Could not copy the file to Public Open.",
+    ]);
+    expect(task.technicalMessages).toEqual([error]);
   });
 
   it("reports an up-to-date sync without repeating messages in other operations", () => {

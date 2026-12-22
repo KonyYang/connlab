@@ -375,6 +375,12 @@ function FolderOperation({
     <PublicSyncConflictReview key={task.syncReview.version + "/" + Boolean(readonlyReason)} review={task.syncReview}
       disabled={!!readonlyReason || !!task.confirmationBusy || !task.actionTarget} />
   );
+  const technicalDetails = Boolean(task.technicalMessages?.length) && (
+    <details>
+      <summary>Technical details</summary>
+      <ul>{task.technicalMessages?.map(message => <li key={message}>{message}</li>)}</ul>
+    </details>
+  );
   if (dialog) {
     const issue = task.error ?? blocker;
     const busy = Boolean(task.busy);
@@ -426,7 +432,7 @@ function FolderOperation({
               {issue && <p role="alert">{issue}</p>}
               {task.confirming && task.context && !plan && <p>{task.context}</p>}
               {review}
-              {messages.length > 2 && !task.confirming ? (
+              {messages.length > 2 && !task.confirming && !technicalDetails ? (
                 <details>
                   <summary>{messages[0]} · View details</summary>
                   <ul>{messages.slice(1).map(message => <li key={message}>{message}</li>)}</ul>
@@ -434,6 +440,7 @@ function FolderOperation({
               ) : messages.length > 0 && (
                 <ul>{messages.map(message => <li key={message}>{message}</li>)}</ul>
               )}
+              {technicalDetails}
               {!busy && !issue && !task.confirming && !messages.length && !review && (
                 <p role="status">{task.completedWithoutIssues ? "Completed." : "No changes are needed."}</p>
               )}
@@ -484,6 +491,7 @@ function FolderOperation({
             ))}
           </ul>
         ) : null}
+        {technicalDetails}
       </div>
       {plan ? <PublicSyncReview key={plan.projectId + "/" + plan.previewHash} plan={plan}
         busy={Boolean(task.confirmationBusy || readonlyReason)}
