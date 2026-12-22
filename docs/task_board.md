@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
-    "tier": "micro",
-    "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
-    "summary": "Compact scanner data preview to five rows",
+    "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
+    "tier": "standard",
+    "subject": "87c5159834d7f1f6281840701a9249e7bd4bbe45",
+    "summary": "Save and import temperature results as a folder",
     "disposition": "completed",
-    "decision_ref": "completed",
-    "closed_at": "2026-12-21T23:13:40.926841Z"
+    "decision_ref": "User confirmed closing Download Results; keep previously local-only commits unpublished",
+    "closed_at": "2026-12-22T00:06:19.642305Z"
   },
   "retained_history": [
     {
@@ -1758,122 +1758,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认仅本地关闭，阶段验收范围截至 B3-B.4。B3-B.5、B3-B.6 及后续仍待独立立项，暂停开发，进入综合人工冒烟。",
       "closed_at": "2026-12-21T12:12:38.599817Z"
+    },
+    {
+      "task_id": "TASK_TEMPERATURE_PREVIEW_FIVE_ROWS",
+      "tier": "micro",
+      "subject": "0b9937254d84cbcbf1388a984141cfbb5c917e4d",
+      "summary": "Compact scanner data preview to five rows",
+      "disposition": "completed",
+      "decision_ref": "completed",
+      "closed_at": "2026-12-21T23:13:40.926841Z"
     }
   ],
-  "tasks": {
-    "TASK_TEMPERATURE_RESULTS_FOLDER": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\temperature-results-folder",
-      "branch": "codex/temperature-results-folder",
-      "resources": [],
-      "integrated_head": "9d7bfb8c203828ab3150ad801644fac89b13ab4e",
-      "task": {
-        "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
-        "summary": "Save and import temperature results as a folder",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Enable new Temperature Rise results to be saved as an ordinary folder with Excel, original scanner data, and analysis settings. Allow Report Workspace to import the folder while retaining legacy ZIP import. Implement independent paths first; the existing Temperature Rise page remains reserved by the pending micro task.",
-        "scope_paths": [
-          "backend/api/routes_report_authoring.py",
-          "backend/api/routes_tools_temperature.py",
-          "backend/application/report_authoring/service.py",
-          "backend/application/report_tools_package.py",
-          "backend/infrastructure/files/report_authoring_assets.py",
-          "backend/infrastructure/files/temperature_results_download.py",
-          "docs/temperature_rise_tool.md",
-          "frontend/src/App.temperatureNavigation.test.tsx",
-          "frontend/src/api/client.ts",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/api/temperature.test.ts",
-          "frontend/src/api/temperature.ts",
-          "frontend/src/features/report-workspace/ReportAuthoringPanel.tsx",
-          "frontend/src/features/report-workspace/ReportToolsPackageImport.test.tsx",
-          "frontend/src/features/temperature/saveTemperatureResults.ts",
-          "frontend/src/features/temperature/temperature.css",
-          "frontend/src/features/temperature/useTemperatureTool.ts",
-          "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
-          "frontend/src/pages/TemperatureRisePage.test.tsx",
-          "frontend/src/pages/TemperatureRisePage.tsx",
-          "tests/integration/test_report_tools_package_api.py",
-          "tests/integration/test_temperature_results_download_api.py",
-          "tests/unit/test_report_tools_package.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "028bc36e4130389012be360cab51fd90e30ea0b3",
-        "started_at": "2026-12-21T12:18:03.997068Z",
-        "updated_at": "2026-12-21T23:55:08.825419Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Acceptance feedback: show save completion beside Download Results and use a compact twelve-digit timestamp",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_TEMPERATURE_RESULTS_FOLDER",
-          "subject": "87c5159834d7f1f6281840701a9249e7bd4bbe45",
-          "summary": "Show a brief visible save confirmation with the results folder name, and use YYMMDDHHmmss in the new folder name.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_tools_package.py",
-            "docs/temperature_rise_tool.md",
-            "frontend/src/api/temperature.test.ts",
-            "frontend/src/features/temperature/temperature.css",
-            "frontend/src/features/temperature/useTemperatureTool.ts",
-            "frontend/src/pages/TemperatureRisePage.reportPackage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.test.tsx",
-            "frontend/src/pages/TemperatureRisePage.tsx",
-            "tests/integration/test_temperature_results_download_api.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "72 targeted frontend tests"
-            },
-            {
-              "status": "passed",
-              "name": "30 Python tests for Downloads and report imports"
-            },
-            {
-              "status": "passed",
-              "name": "Frontend production build"
-            },
-            {
-              "status": "passed",
-              "name": "Edge at 947x821 with isolated Downloads: visible notice, full path on hover, automatic dismissal, 12-digit names and 3 files per save"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Implemented visible confirmation and compact timestamp."
-            },
-            "reviewer": {
-              "status": "passed",
-              "review": "Focused same-agent review of save feedback, scope and collision naming."
-            },
-            "qa": {
-              "status": "passed",
-              "review": "Same-agent tests, production browser check and screenshot review."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "87c5159834d7f1f6281840701a9249e7bd4bbe45",
-            "primary_before": "664a8a0c21f01cfd7e81bb2402b11c9e36482487",
-            "integrated_head": "9d7bfb8c203828ab3150ad801644fac89b13ab4e",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
