@@ -1823,7 +1823,49 @@
       "closed_at": "2026-12-22T13:19:46.382648Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_SYNC_OPEN_LONG_UNC": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\sync-open-long-unc",
+      "branch": "codex/sync-open-long-unc",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_SYNC_OPEN_LONG_UNC",
+        "summary": "Support long UNC paths in Sync to Open",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Fix the public folder sync preview and writes on long Windows UNC paths and deduplicate actionable failure display. Preserve ordinary business paths, no-overwrite semantics, identity guards and reviewed backup/recovery. Validate with disposable files, no operational share writes.",
+        "scope_paths": [
+          "backend/infrastructure/files/windows_io_path.py",
+          "backend/infrastructure/files/public_folder_workflow_gateway.py",
+          "backend/application/public_folder_workflow_service.py",
+          "backend/application/public_folder_path_resolver.py",
+          "backend/application/public_sync_conflicts.py",
+          "backend/infrastructure/project_library/material_paths.py",
+          "backend/infrastructure/files/recoverable_output_publisher.py",
+          "backend/infrastructure/official_workspace_manifest.py",
+          "tests/unit/test_windows_io_path.py",
+          "tests/unit/test_public_folder_workflow_gateway.py",
+          "tests/unit/test_public_folder_workflow_service.py",
+          "tests/integration/test_public_folder_workflow_api.py",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx"
+        ],
+        "risk_reasons": [
+          "Public share mutation gateway, including existing overwrite, backup and recovery trust boundaries."
+        ],
+        "activation_head": "c103bd8aba15a5ca10f2dd63f650c50c17b2af8d",
+        "started_at": "2026-12-22T15:33:48.717637Z",
+        "updated_at": "2026-12-22T15:33:48.717637Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
