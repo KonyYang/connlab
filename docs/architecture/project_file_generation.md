@@ -25,7 +25,7 @@ Requests can identify a batch by operation ID. The server resolves the folder.
 | Fee Form | Matrix, current Fee, Basic Information, fee template |
 | Test Record | Matrix, Basic Information, configured DOCX template |
 | Test Status | Matrix |
-| Application Form | Proven selected archived Word source or current managed target, Basic Information, schedule |
+| Application Form | Proven selected archived Word source or byte-verified managed target, Basic Information, schedule |
 | LLCR / CR Record | Relevant Matrix steps and explicit Matrix Point Profile |
 | IR/DWV Record | Relevant Matrix steps, explicit electrical pairs, configured template; missing Basic produces warnings |
 
@@ -34,6 +34,12 @@ not prevent independent selected files from completing. Explicitly skipped files
 Existing targets default to skip; replacement requires `replace_with_backup`. A target collision
 between selected kinds is rejected before dispatch. Tokens bind the selected authorities/templates,
 target parent identity, and reviewed existing file hash/identity rather than unrelated outputs.
+
+Application Form writes the confirmed Basic Information sample receipt date and the confirmed Matrix
+schedule into the project copy. A newer saved receipt date is surfaced for confirmation. For the
+verified selected request, an older system-generated copy can be replaced when its recorded file
+hash still matches. A Word copy with manual edits is protected. Replacement keeps the previous
+file in History and publishes the staged Word file after its fields have been verified.
 
 ## Publication and recovery
 

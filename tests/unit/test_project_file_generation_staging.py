@@ -77,6 +77,35 @@ def test_application_generation_stages_without_publishing_or_registering(tmp_pat
     assert calls[0]["estimated_completion_date"] == "20 Nov 2026"
 
 
+def test_application_stages_an_intact_outdated_system_copy_and_protects_manual_edits(tmp_path):
+    from dataclasses import replace
+    import pytest
+    from backend.application.project_folder_required_forms_service import compute_sha256
+    from backend.domain import ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
+
+    service, target, _ = application_service(tmp_path)
+    target.write_bytes(b"old system output")
+    prior = SimpleNamespace(
+        output_kind=ProjectOutputKind.SECTION2_WRITE_BACK, status=ProjectOutputStatus.STALE,
+        source=ProjectOutputSource.SYSTEM_GENERATED, output_path=str(target),
+        output_sha256=compute_sha256(target),
+    )
+    service._outputs = SimpleNamespace(get_status_summary=lambda _: SimpleNamespace(items=(prior,)))
+    confirmed = service._basic_information.get_latest_confirmed("P1")
+    confirmed = replace(confirmed, version=2, values={
+        **confirmed.values, "date_lab_received_samples": "12 Nov 2026",
+    })
+    service._basic_information = SimpleNamespace(get_latest_confirmed=lambda _: confirmed)
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    assert context["fields"]["received_date"] == "12 Nov 2026"
+    assert context["input"] == target
+
+    target.write_bytes(b"operator edit")
+    with pytest.raises(ValueError, match="Keep the edited copy"):
+        service.prepare_staging("P1", path_guard=require_safe_output_path)
+    assert target.read_bytes() == b"operator edit"
+
+
 def test_application_generation_does_not_accept_a_lone_unproven_docx(tmp_path):
     import pytest
     service,target,calls = application_service(tmp_path,selected=False)

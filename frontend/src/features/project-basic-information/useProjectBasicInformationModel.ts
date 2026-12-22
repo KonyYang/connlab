@@ -297,6 +297,9 @@ function selectAuthoritativeValues(
   }
   const values = { ...response.latest_confirmed.values };
   const suggestions = response.field_suggestions;
+  if (!values.applicable_specifications?.trim() && suggestions.applicable_specifications) {
+    values.applicable_specifications = suggestions.applicable_specifications.source_value;
+  }
   if (!values.results_format?.trim() && suggestions.results_format) {
     values.results_format = suggestions.results_format.source_value;
   }

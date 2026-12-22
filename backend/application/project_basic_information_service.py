@@ -201,6 +201,7 @@ class ProjectBasicInformationService:
         basic_information_store: ProjectBasicInformationRepositoryPort,
         clock: Callable[[], str],
         id_factory: Callable[[], str] | None = None,
+        application_specifications: Callable[[str], str] | None = None,
         lifecycle_write_guard: ProjectLifecycleWriteGuard | None = None,
     ) -> None:
         """Create the service with explicit persistence/source dependencies."""
@@ -214,6 +215,7 @@ class ProjectBasicInformationService:
             ltr_store=ltr_store,
             application_form_store=application_form_store,
             sample_store=sample_store,
+            application_specifications=application_specifications,
         )
 
     def get(self, project_id: str) -> ProjectBasicInformationResult:
@@ -400,6 +402,13 @@ class ProjectBasicInformationService:
             values = _normalize_basic_information_values(confirmed.values)
         else:
             values = {}
+        field = "applicable_specifications"
+        if not values.get(field, "").strip():
+            confirmed_value = confirmed.values.get(field, "").strip() if confirmed else ""
+            if confirmed_value:
+                values[field] = confirmed_value
+            elif field in suggestions:
+                values[field] = suggestions[field].source_value
         for key, suggestion in suggestions.items():
             values.setdefault(key, suggestion.source_value)
         return values

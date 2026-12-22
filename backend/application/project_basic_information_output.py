@@ -9,6 +9,7 @@ from typing import Callable, Protocol
 from backend.application.project_basic_information_service import (
     ProjectBasicInformationRecord,
     ProjectBasicInformationSampleRow,
+    _confirmation_values,
 )
 
 
@@ -78,6 +79,19 @@ class ProjectBasicInformationSnapshotReader:
         """Return the latest confirmed Basic Information snapshot."""
         record = self._repository.get_latest_confirmed(project_id)
         return snapshot_from_record(record) if record is not None else None
+
+    def has_newer_draft_value(self, project_id: str, field: str) -> bool:
+        """Detect newer saved edits that formal generation will leave for confirmation."""
+        confirmed = self._repository.get_latest_confirmed(project_id)
+        draft = self._repository.get_latest_draft(project_id)
+        return (
+            confirmed is not None
+            and draft is not None
+            and draft.updated_at > confirmed.updated_at
+            and field in draft.values
+            and _confirmation_values({field: draft.values[field]})
+            != _confirmation_values({field: confirmed.values.get(field, "")})
+        )
 
     def get_download_snapshot(self, project_id: str) -> BasicInformationPreviewSnapshot | None:
         """Overlay explicitly present draft fields, including blank overrides, without writes."""

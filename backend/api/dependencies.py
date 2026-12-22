@@ -561,6 +561,16 @@ def get_project_basic_information_service(
     session: Session = Depends(get_session),
 ) -> ProjectBasicInformationService:
     """Build Project Basic Information authority service."""
+    from backend.application.project_basic_information_source import read_application_specifications
+
+    def specifications(project_id: str) -> str:
+        context = ProjectTemporaryContextRepository(session).get_by_project(project_id)
+        if context is not None and context.intake_snapshot_json:
+            return read_application_specifications(captured_snapshot=context.intake_snapshot_json)
+        case = IntakeCaseRepository(session).get_by_confirmed_project(project_id)
+        draft = IntakeDraftRepository(session).get_by_case(case.case_id) if case else None
+        return read_application_specifications(draft=draft)
+
     return ProjectBasicInformationService(
         project_store=ProjectRepository(session),
         ltr_store=LtrRecordRepository(session),
@@ -568,6 +578,7 @@ def get_project_basic_information_service(
         sample_store=SampleInfoRepository(session),
         basic_information_store=ProjectBasicInformationRepository(session),
         clock=lambda: datetime.now(timezone.utc).isoformat(),
+        application_specifications=specifications,
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
     )
 

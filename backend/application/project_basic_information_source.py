@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+import json
+from typing import Callable, Protocol
 
 from backend.application.project_identity import (
     select_registered_ltr,
     setup_payload_from_ltr_notes,
 )
 from backend.application.sample_description import format_description_pn
-from backend.domain import ApplicationForm, LtrRecord, Project, SampleInfo
+from backend.domain import ApplicationForm, IntakeDraft, LtrRecord, Project, SampleInfo
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,11 +54,13 @@ class ProjectBasicInformationSourceAssembler:
         ltr_store: LtrRecordRepositoryPort,
         application_form_store: ApplicationFormRepositoryPort,
         sample_store: SampleInfoRepositoryPort,
+        application_specifications: Callable[[str], str] | None = None,
     ) -> None:
         """Create a source assembler for Project/LTR/ApplicationForm sources."""
         self._ltrs = ltr_store
         self._forms = application_form_store
         self._samples = sample_store
+        self._application_specifications = application_specifications
 
     def assemble(self, project: Project) -> dict[str, ProjectBasicInformationFieldSuggestion]:
         """Return current source suggestions for a project."""
@@ -81,6 +84,11 @@ class ProjectBasicInformationSourceAssembler:
             "tests_to_be_performed": (
                 "application_form",
                 latest_form.requested_testing if latest_form else None,
+            ),
+            "applicable_specifications": (
+                "application_form",
+                self._application_specifications(project.project_id)
+                if self._application_specifications else None,
             ),
             "test_item": (
                 "project_setup_confirmation",
@@ -156,6 +164,46 @@ class ProjectBasicInformationSourceAssembler:
             for key, (source, value) in raw_values.items()
             if value is not None and value.strip()
         }
+
+
+def read_application_specifications(
+    *, draft: IntakeDraft | None = None, captured_snapshot: str | None = None,
+) -> str:
+    """Read the specification column from retained intake data in request order."""
+    if captured_snapshot is not None:
+        rows = _retained_testing_rows(captured_snapshot)
+    elif draft is not None:
+        rows = _retained_testing_rows(draft.manual_overrides_json)
+        if rows is None:
+            rows = _retained_testing_rows(draft.parsed_fields_json)
+        if rows is None:
+            rows = _read_retained_json(draft.requested_testing_json)
+    else:
+        return ""
+
+    if not isinstance(rows, list):
+        return ""
+    specifications: dict[str, str] = {}
+    for row in rows:
+        if isinstance(row, dict) and (value := _text_from_payload(row.get("applicable_specification"))):
+            specifications.setdefault(value.casefold(), value)
+    return "; ".join(specifications.values())
+
+
+def _retained_testing_rows(raw: str | None) -> list | None:
+    payload = _read_retained_json(raw)
+    rows = payload.get("requested_testing_rows") if isinstance(payload, dict) else None
+    return rows if isinstance(rows, list) else None
+
+
+def _read_retained_json(raw: str | None) -> object:
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        # Old or unreadable optional evidence need not block Basic Information.
+        return None
 
 
 def _text_from_payload(value: object) -> str | None:

@@ -11,6 +11,195 @@ from backend.infrastructure.files.project_file_generation_journal import Project
 from backend.shared.config import Settings
 
 
+def test_create_files_regenerates_application_form_after_confirming_a_new_receipt_date(tmp_path):
+    from types import SimpleNamespace
+    from docx import Document
+
+    original = tmp_path / "request.docx"
+    document = Document()
+    document.add_paragraph("Applicant's original")
+    document.add_paragraph("")
+    document.save(original)
+
+    class WordWriter:
+        def write_word_application_form_fields_with_owned_session(self, path, fields):
+            edited = Document(path)
+            edited.paragraphs[1].text = fields["received_date"]
+            edited.save(path)
+            changes = tuple(SimpleNamespace(field_key=key, new_value=value) for key, value in fields.items())
+            return SimpleNamespace(changed_fields=changes, unchanged_fields=())
+
+    _exercise_application_form_refresh(
+        tmp_path, original, WordWriter(),
+        read_date=lambda path: Document(path).paragraphs[1].text,
+    )
+
+
+def _exercise_application_form_refresh(tmp_path, original, office, *, read_date):
+    """Exercise Create Files with the real publisher and a configurable Word adapter."""
+    from pathlib import Path
+    from shutil import copy2
+    from types import SimpleNamespace
+
+    from docx import Document
+    from sqlalchemy.orm import Session
+    from backend.api.routes_project_basic_information import router as basic_router
+    from backend.application.project_application_form_write_back_service import ProjectApplicationFormWriteBackService
+    from backend.application.project_basic_information_output import ProjectBasicInformationSnapshotReader
+    from backend.application.project_file_generation_service import ProjectFileGenerationService
+    from backend.application.project_output_record_service import ProjectOutputRecordService
+    from backend.domain import ApplicationForm, FileAsset, FileAssetType, Project, ProjectTestPlanDraftStatus
+    from backend.infrastructure.files.generation_journal import GenerationJournal
+    from backend.infrastructure.files.recoverable_project_file_publisher import ProjectFilePublicationGateway
+    from backend.infrastructure.storage.database import create_engine, init_db
+    from backend.infrastructure.storage.repositories import (
+        ApplicationFormRepository, FileAssetRepository, ProjectBasicInformationRepository,
+        ProjectOutputRecordRepository, ProjectRepository,
+    )
+    from tests.unit.test_project_file_generation_sources import adapter, linked
+
+    project_id = "P1"
+    record = linked(tmp_path)
+    publisher = ProjectFilePublicationGateway()
+    target = record.official_folder_path / "Submitted Material" / original.name
+    copy2(original, target)
+    original_hash = publisher.hash(original)
+    engine = create_engine(f"sqlite:///{(tmp_path / 'refresh.sqlite3').as_posix()}")
+    init_db(engine)
+    try:
+        with Session(engine) as session:
+            projects = ProjectRepository(session)
+            projects.create(Project(project_id, record.dl_number, "Connector", "Tester"))
+            forms, assets = ApplicationFormRepository(session), FileAssetRepository(session)
+            forms.create(ApplicationForm("F1", project_id, "E-3718", "H", "Tester"))
+            assets.create(FileAsset(
+                "A1", project_id, FileAssetType.APPLICATION_FORM, original,
+                original_name=original.name, sha256=original_hash,
+            ))
+            session.commit()
+            reviewed = [SimpleNamespace(
+                draft_id="D1", project_id=project_id, version=1, reviewed_at="2026-11-01",
+                updated_at="2026-11-01", status=ProjectTestPlanDraftStatus.REVIEWED,
+            )]
+            outputs = ProjectOutputRecordService(
+                project_store=projects, output_store=ProjectOutputRecordRepository(session),
+                draft_store=SimpleNamespace(
+                    list_by_project=lambda _: reviewed,
+                    get=lambda draft_id: next(draft for draft in reviewed if draft.draft_id == draft_id),
+                ),
+            )
+            components = adapter(tmp_path, workspace=record)
+            components.basic = ProjectBasicInformationSnapshotReader(ProjectBasicInformationRepository(session))
+            components.resources = SimpleNamespace(get_by_type=lambda _: None)
+            components.outputs, components.commit, components.files = outputs, session.commit, publisher
+            components.application = ProjectApplicationFormWriteBackService(
+                project_store=projects, workspace_store=components.workspaces,
+                application_form_store=forms, file_asset_store=assets,
+                basic_information_reader=components.basic,
+                project_schedule_reader=SimpleNamespace(get_latest_confirmed=lambda _: SimpleNamespace(
+                    context_signature=f"schedule-{reviewed[-1].draft_id}",
+                    estimated_completion_date="30 Nov 2026",
+                )),
+                output_record_service=outputs, file_gateway=SimpleNamespace(), office=office,
+            )
+            queue = []
+            service = ProjectFileGenerationService(
+                journal=ProjectFileGenerationJournal(tmp_path / "journal"),
+                shared=GenerationJournal(tmp_path / "shared"), components=lambda: components,
+                submit=lambda fn, *args: queue.append((fn, args)),
+                check_other_writes=lambda _: None, files=publisher,
+            )
+            isolated = FastAPI()
+            isolated.include_router(router)
+            isolated.include_router(basic_router)
+            isolated.dependency_overrides[get_service] = lambda: service
+            isolated.dependency_overrides[deps.get_session] = lambda: session
+            settings = Settings(
+                data_dir=tmp_path / "data", database_path=tmp_path / "refresh.sqlite3",
+                projects_dir=tmp_path / "projects", templates_dir=tmp_path / "templates",
+            )
+            isolated.dependency_overrides[deps.get_settings] = lambda: settings
+            client = TestClient(isolated)
+            basic_url = f"/api/projects/{project_id}/basic-information"
+            file_url = f"/api/projects/{project_id}/project-folder/files"
+            fields = {
+                "dl_number": record.dl_number, "project_type": "NPD",
+                "product_description": "Connector", "applicable_specifications": "IEC 62368-1",
+                "test_item": "Qualification", "tests_to_be_performed": "Safety test", "requested_by": "Tester",
+                "project_leader": "Lab User", "lab_performing_tests": "Dongguan",
+                "condition_of_samples_when_received": "Acceptable",
+            }
+
+            def confirm(date):
+                response = client.post(basic_url + "/confirm", json={
+                    "values": {**fields, "date_lab_received_samples": date}, "confirmed_by": "Lab User",
+                })
+                assert response.status_code == 200, response.text
+                session.commit()
+
+            def preview():
+                response = client.get(file_url)
+                assert response.status_code == 200, response.text
+                choices = response.json()
+                return choices["workspace_token"], next(
+                    item for item in choices["items"] if item["key"] == "application_form"
+                )
+
+            def regenerate(request_id):
+                workspace_token, item = preview()
+                assert item["status"] == "exists" and item["source_token"], item
+                response = client.post(file_url + "/start", json={
+                    "request_id": request_id, "workspace_token": workspace_token, "items": [{
+                        "key": item["key"], "source_token": item["source_token"],
+                        "action": "replace_with_backup",
+                    }],
+                })
+                assert response.status_code == 202, response.text
+                operation_id = response.json()["operation_id"]
+                run, args = queue.pop()
+                run(*args)
+                result = client.get(file_url + "/operations/" + operation_id).json()
+                assert result["summary"]["replaced"] == 1, result
+                item, = result["items"]
+                return record.local_workspace_path / Path(item["backup_path"])
+
+            confirm("10 Nov 2026")
+            first_backup = regenerate("first")
+            assert read_date(target) == "10 Nov 2026"
+            assert publisher.hash(first_backup) == original_hash
+            first_hash = publisher.hash(target)
+
+            draft_saved = client.put(basic_url + "/draft", json={
+                "values": {**fields, "date_lab_received_samples": "12 Nov 2026"},
+            })
+            assert draft_saved.status_code == 200, draft_saved.text
+            session.commit()
+            assert any("unconfirmed" in warning for warning in preview()[1]["warnings"])
+
+            confirm("12 Nov 2026")
+            reviewed.append(SimpleNamespace(
+                draft_id="D2", project_id=project_id, version=2, reviewed_at="2026-11-02",
+                updated_at="2026-11-02", status=ProjectTestPlanDraftStatus.REVIEWED,
+            ))
+            assert not preview()[1]["warnings"]
+            second_backup = regenerate("second")
+            assert publisher.hash(second_backup) == first_hash
+            assert read_date(second_backup) == "10 Nov 2026"
+            assert read_date(target) == "12 Nov 2026"
+            assert publisher.hash(original) == original_hash
+
+            manual_copy = Document(target)
+            manual_copy.add_paragraph("Manual Word edit")
+            manual_copy.save(target)
+            manual_hash = publisher.hash(target)
+            item = preview()[1]
+            assert not item["source_token"]
+            assert "Keep the edited copy" in item["message"]
+            assert publisher.hash(target) == manual_hash
+    finally:
+        engine.dispose()
+
+
 def test_file_api_accepts_only_choices_and_server_tokens_and_returns_202():
     class Service:
         def start(self, project_id, request):
