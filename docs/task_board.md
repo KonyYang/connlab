@@ -1796,7 +1796,39 @@
       "closed_at": "2026-12-22T11:25:19.124271Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_CHAPTER_6_SCROLL": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-chapter-6-scroll",
+      "branch": "codex/report-chapter-6-scroll",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
+        "summary": "Single vertical scroll in Report Chapter 6 test results",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Chapter 6 layout and scroll restoration only. Inspect actual worksheet, then verify at 1440x900 and 720x900. Preserve worksheet, Word, and other chapter behavior.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "frontend/src/features/report-workspace/useReportChapterViewport.ts",
+          "frontend/src/features/report-workspace/reportChapterViewport.css",
+          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+          "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+          "frontend/src/features/report-workspace/resultsWorksheet.css",
+          "frontend/src/features/report-workspace/WorksheetRowReview.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "c7bca933310adce6089c72f8baf0bbfe5f232d46",
+        "started_at": "2026-12-22T12:15:02.290489Z",
+        "updated_at": "2026-12-22T12:15:02.290489Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
