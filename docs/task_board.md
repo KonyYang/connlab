@@ -1772,11 +1772,11 @@
   "tasks": {
     "TASK_REPORT_CHAPTER_SCROLL_PILOT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-single-scroll-pilot",
       "branch": "codex/report-single-scroll-pilot",
       "resources": [],
-      "integrated_head": "be1fab74c4a47d69b4eba1674dc3777d1cbd2281",
+      "integrated_head": "b61f42190e82416f3bcefc9e7111061546f9e5e2",
       "task": {
         "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
         "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
@@ -1792,7 +1792,7 @@
         "risk_reasons": [],
         "activation_head": "aff4d4a8e84b6947b31887ab27eda05aa00d7550",
         "started_at": "2026-12-22T01:24:44.371348Z",
-        "updated_at": "2026-12-22T05:02:24.127580Z",
+        "updated_at": "2026-12-22T05:25:10.593209Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1802,7 +1802,64 @@
           "summary": "Acceptance follow-up: delivery history, isolated historical report samples, and Equipment word wrapping at 720x900.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
+          "subject": "b8bd34cbad0cb0ec5690dbefad7699abf6c45c5c",
+          "summary": "Revision of the Report 3 and 7 viewport pilot. Delivery history shares the chapter viewport, appendix entries remain accessible in fixed navigation, and narrow equipment fields preserve complete terms and IDs.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/useReportChapterViewport.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "283 focused tests across seven Report frontend suites and production TypeScript/Vite build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge at exact 1440x900 and 720x900 on isolated historical Word copies and independent DB/config: 6 photos load after actual sample table, 242 retained characters including wording controls, 28 equipment rows, saved QA note, narrow rightmost actions and ID, zero surplus scroll for short boundaries"
+            },
+            {
+              "status": "passed",
+              "name": "Four isolated delivery records (two Final and two Interim), 72 expanded step entries, eight file URLs checked against digests, browser download of the final displayed file, close returns to chapter top, appendix access verified"
+            },
+            {
+              "status": "passed",
+              "name": "Old layout reproduces clipped long navigation and a 26 px chapter area at 720x900 when history is expanded; final layout retains 541 px, fixed header/picker/save and one chapter scroller"
+            },
+            {
+              "status": "passed",
+              "name": "Exact staged scope and git diff --check"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "review": "Built in the existing pilot worktree with scoped viewport CSS, sticky history summary, close positioning and equipment field sizing."
+            },
+            "reviewer": {
+              "status": "passed",
+              "review": "Focused same-agent review of CSS scope, the report entry points, peripheral chapter navigation and transitions with no code changes for chapters 4–6."
+            },
+            "qa": {
+              "status": "passed",
+              "review": "Same-agent front-end and browser verification on final commit content; screenshots at both sizes and real historical Word copies."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b8bd34cbad0cb0ec5690dbefad7699abf6c45c5c",
+            "primary_before": "fb3fb43e7d7e8cd2744329cd37a3ac9537810f33",
+            "integrated_head": "b61f42190e82416f3bcefc9e7111061546f9e5e2",
+            "recovered": false
+          }
+        }
       }
     }
   }
