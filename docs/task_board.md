@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_APPLICATION_FORM_PROJECT_REFRESH",
-    "tier": "standard",
-    "subject": "9872faf9ff32ba530dff1d38c88b40400093052a",
-    "summary": "Prefill application specifications and refresh Word from confirmed project information",
+    "task_id": "TASK_SYNC_OPEN_LONG_UNC",
+    "tier": "high_risk",
+    "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
+    "summary": "Support long UNC paths in Sync to Open",
     "disposition": "completed",
-    "decision_ref": "User explicitly instructed task closure after verified Application Form delivery.",
-    "closed_at": "2026-12-22T15:24:41.688508Z"
+    "decision_ref": "用户确认：关闭任务",
+    "closed_at": "2026-12-22T23:10:04.533930Z"
   },
   "retained_history": [
     {
@@ -1821,124 +1821,18 @@
       "disposition": "completed",
       "decision_ref": "User explicitly authorized publication to origin/master after accepting Report navigation stability.",
       "closed_at": "2026-12-22T13:19:46.382648Z"
+    },
+    {
+      "task_id": "TASK_APPLICATION_FORM_PROJECT_REFRESH",
+      "tier": "standard",
+      "subject": "9872faf9ff32ba530dff1d38c88b40400093052a",
+      "summary": "Prefill application specifications and refresh Word from confirmed project information",
+      "disposition": "completed",
+      "decision_ref": "User explicitly instructed task closure after verified Application Form delivery.",
+      "closed_at": "2026-12-22T15:24:41.688508Z"
     }
   ],
-  "tasks": {
-    "TASK_SYNC_OPEN_LONG_UNC": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\sync-open-long-unc",
-      "branch": "codex/sync-open-long-unc",
-      "resources": [],
-      "integrated_head": "31407422e6733b6a1a5739df32ea1680f5b1addd",
-      "task": {
-        "task_id": "TASK_SYNC_OPEN_LONG_UNC",
-        "summary": "Support long UNC paths in Sync to Open",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Fix the public folder sync preview and writes on long Windows UNC paths and deduplicate actionable failure display. Preserve ordinary business paths, no-overwrite semantics, identity guards and reviewed backup/recovery. Validate with disposable files, no operational share writes.",
-        "scope_paths": [
-          "backend/infrastructure/files/windows_io_path.py",
-          "backend/infrastructure/files/public_folder_workflow_gateway.py",
-          "backend/application/public_folder_workflow_service.py",
-          "backend/application/public_folder_path_resolver.py",
-          "backend/application/public_sync_conflicts.py",
-          "backend/infrastructure/project_library/material_paths.py",
-          "backend/infrastructure/files/recoverable_output_publisher.py",
-          "backend/infrastructure/official_workspace_manifest.py",
-          "tests/unit/test_windows_io_path.py",
-          "tests/unit/test_public_folder_workflow_gateway.py",
-          "tests/unit/test_public_folder_workflow_service.py",
-          "tests/integration/test_public_folder_workflow_api.py",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-          "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-          "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx"
-        ],
-        "risk_reasons": [
-          "Public share mutation gateway, including existing overwrite, backup and recovery trust boundaries."
-        ],
-        "activation_head": "c103bd8aba15a5ca10f2dd63f650c50c17b2af8d",
-        "started_at": "2026-12-22T15:33:48.717637Z",
-        "updated_at": "2026-12-22T16:03:00.181199Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_SYNC_OPEN_LONG_UNC",
-          "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
-          "scope_ok": true,
-          "summary": "Sync long Windows UNC file paths using native paths only at I/O boundaries; retain safe replacement, recovery, and ordinary path diagnostics.",
-          "changed_paths": [
-            "backend/application/public_folder_path_resolver.py",
-            "backend/application/public_folder_workflow_service.py",
-            "backend/application/public_sync_conflicts.py",
-            "backend/infrastructure/files/public_folder_workflow_gateway.py",
-            "backend/infrastructure/files/windows_io_path.py",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "tests/unit/test_public_folder_workflow_gateway.py",
-            "tests/unit/test_public_folder_workflow_service.py",
-            "tests/unit/test_windows_io_path.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "223 affected Windows Python tests, including simulated WinError 3 at 265 characters and replacement recovery"
-            },
-            {
-              "status": "passed",
-              "name": "103 affected frontend tests for workflow, conflict controls, and failure diagnostics"
-            },
-            {
-              "status": "passed",
-              "name": "169 portable release tests, TypeScript/Vite build and PyInstaller packaging"
-            },
-            {
-              "status": "passed",
-              "name": "Exact-commit packaged server over isolated Windows filesystem: 265-character add/current, replace/backup/current, conflict preservation and stage cleanup"
-            },
-            {
-              "status": "passed",
-              "name": "Portable ZIP integrity and embedded long-path module verification"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Defined I/O-only long-path conversion, verified copy safety, and acceptance boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented red-first long-path and recovery coverage within 12 reserved files."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independently reviewed the final diff, including race/recovery safety, shared read diagnostics and unchanged Submit/Pull rename."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independently verified the exact commit and portable package in an isolated Windows environment. Actual SMB with LongPathsEnabled=0 remains for external acceptance."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Verified exact subject, changed paths, isolated build evidence, and a clean primary with only a task-board change since branching."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
-            "primary_before": "c99ed3c62f026c08596ea25f3a149f51dfd0ac74",
-            "integrated_head": "31407422e6733b6a1a5739df32ea1680f5b1addd",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
