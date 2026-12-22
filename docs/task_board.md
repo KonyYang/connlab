@@ -1799,11 +1799,11 @@
   "tasks": {
     "TASK_REPORT_CHAPTER_6_SCROLL": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-chapter-6-scroll",
       "branch": "codex/report-chapter-6-scroll",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "629cc7ef0e03548396cf9c31e1c5f2c1fed004ab",
       "task": {
         "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
         "summary": "Single vertical scroll in Report Chapter 6 test results",
@@ -1823,9 +1823,63 @@
         "risk_reasons": [],
         "activation_head": "c7bca933310adce6089c72f8baf0bbfe5f232d46",
         "started_at": "2026-12-22T12:15:02.290489Z",
-        "updated_at": "2026-12-22T12:15:02.290489Z",
+        "updated_at": "2026-12-22T12:26:36.042497Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
+          "subject": "596a584f7f322e68824343608c2ed1ec9756c968",
+          "summary": "Report Chapter 6 uses a single chapter scroll region and retains worksheet navigation. Local delivery awaits user acceptance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/useReportChapterViewport.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "285 tests from eight affected Vitest suites and production frontend build."
+            },
+            {
+              "status": "passed",
+              "name": "Real report DL-2026-12-004 on a write-blocking test surface, Edge 1440x900 and 720x900. The 15-step group and 2-step group, sticky header and group bar, fixed Save, last row keyboard focus, Full table right edge, group restoration, and Import data return checked."
+            },
+            {
+              "status": "passed",
+              "name": "Both sizes reach testing evidence and Word chapter text through the same pane. Import-with-refresh restoration is covered by the targeted component test."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Implemented the shared chapter scroller, scoped sticky controls and preserved worksheet navigation."
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Reviewed exact six-file diff, ownership of stored scroll position and sibling chapter coverage."
+            },
+            "qa": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Verified the final build in the real report with reads only; import reload restoration verified by tests."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "596a584f7f322e68824343608c2ed1ec9756c968",
+            "primary_before": "68f553e3adec11b117fde627d994af5507866925",
+            "integrated_head": "629cc7ef0e03548396cf9c31e1c5f2c1fed004ab",
+            "recovered": false
+          }
+        }
       }
     }
   }
