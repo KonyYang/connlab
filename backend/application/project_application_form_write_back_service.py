@@ -221,10 +221,15 @@ class ProjectApplicationFormWriteBackService:
             return {"target": target, "input": target, "source_sha256": source_sha, "selected_source_sha256": source_sha}
         managed = {}
         for item in getattr(summary, "items", ()):
-            if (item.output_kind != ProjectOutputKind.SECTION2_WRITE_BACK or item.status != ProjectOutputStatus.CURRENT
+            if (item.output_kind != ProjectOutputKind.SECTION2_WRITE_BACK
                     or item.source != ProjectOutputSource.SYSTEM_GENERATED or not item.output_path or not item.output_sha256):
                 continue
             candidate = Path(item.output_path)
+            # A Matrix change can make the output stale while its recorded bytes remain intact.
+            if item.status != ProjectOutputStatus.CURRENT and not (
+                item.status == ProjectOutputStatus.STALE and candidate == target
+            ):
+                continue
             if candidate.parent == submitted and candidate.suffix.lower() == ".docx":
                 path_guard(candidate)
                 if candidate.is_file() and sha256_file(candidate) == item.output_sha256:

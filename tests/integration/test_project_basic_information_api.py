@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_project_basic_information_service, get_session
+from backend.api.dependencies import get_project_basic_information_service, get_session, get_settings
 from backend.api.main import app
 from backend.application.project_lifecycle_write_guard import (
     ProjectLifecycleReadonlyError,
@@ -23,10 +24,17 @@ from backend.application.project_basic_information_service import (
     ProjectBasicInformationResult,
     ProjectBasicInformationSampleRow,
 )
-from backend.domain import Project, ProjectLifecycleState, SampleInfo
+from backend.domain import (
+    IntakeCase, IntakeCaseStatus, IntakeDraft, IntakePackage, IntakePackageSourceType,
+    IntakePackageStatus, Project, ProjectLifecycleState, SampleInfo,
+)
 from backend.infrastructure.storage.database import init_db
 from backend.infrastructure.storage.models import SampleInfoModel
-from backend.infrastructure.storage.repositories import ProjectRepository, SampleInfoRepository
+from backend.infrastructure.storage.repositories import (
+    IntakeCaseRepository, IntakeDraftRepository, IntakePackageRepository, ProjectRepository,
+    SampleInfoRepository,
+)
+from backend.shared.config import Settings
 
 
 def test_get_basic_information_returns_typed_unconfirmed_draft() -> None:
@@ -43,6 +51,60 @@ def test_get_basic_information_returns_typed_unconfirmed_draft() -> None:
     assert payload["status"] == "unconfirmed"
     assert payload["draft"]["values"]["dl_number"] == "DL-2026-05-011"
     assert payload["draft"]["sample_rows"][0]["product_name"] == "Pin"
+
+
+def test_basic_information_prefills_reviewed_request_specifications_and_preserves_project_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'specifications.sqlite3'}")
+    init_db(engine)
+    try:
+        with Session(engine) as session:
+            monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
+            settings = Settings(
+                data_dir=tmp_path / "data", database_path=tmp_path / "specifications.sqlite3",
+                projects_dir=tmp_path / "projects", templates_dir=tmp_path / "templates",
+            )
+            monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+            project_id = "request-specifications"
+            ProjectRepository(session).create(Project(project_id, None, "Connector", "Lab User"))
+            IntakePackageRepository(session).create(IntakePackage(
+                "mail", IntakePackageSourceType.OUTLOOK_MSG, IntakePackageStatus.IMPORTED,
+                "request.msg", tmp_path / "request.msg",
+            ))
+            IntakeCaseRepository(session).create(IntakeCase(
+                "case", "mail", None, IntakeCaseStatus.CONFIRMED, confirmed_project_id=project_id,
+            ))
+            IntakeDraftRepository(session).create(IntakeDraft(
+                "intake", "case", json.dumps({"requested_testing_rows": [
+                    {"applicable_specification": "Original specification"},
+                ]}), manual_overrides_json=json.dumps({"requested_testing_rows": [
+                    {"test_to_be_performed": "Safety test", "applicable_specification": " IEC 62368-1 "},
+                    {"test_to_be_performed": "Repeat test", "applicable_specification": "iec 62368-1"},
+                    {"test_to_be_performed": "Visual inspection", "applicable_specification": ""},
+                    {"test_to_be_performed": "Contact resistance", "applicable_specification": "EIA-364"},
+                ]}),
+            ))
+            client = TestClient(app)
+            path = f"/api/projects/{project_id}/basic-information"
+            field = "applicable_specifications"
+            result = client.get(path)
+            assert result.status_code == 200, result.text
+            assert result.json()["draft"]["values"][field] == "IEC 62368-1; EIA-364"
+
+            confirmed = client.post(path + "/confirm", json={
+                "values": {**_complete_values(), "tests_to_be_performed": "Safety test", field: "Project specification"},
+                "confirmed_by": "Lab User",
+            })
+            assert confirmed.status_code == 200, confirmed.text
+            saved = client.put(path + "/draft", json={"values": {"product_description": "Edited"}})
+            assert saved.status_code == 200, saved.text
+            reopened = client.get(path).json()
+            assert reopened["draft"]["values"][field] == "Project specification"
+            assert reopened["latest_confirmed"]["values"][field] == "Project specification"
+            assert reopened["field_suggestions"][field]["source_value"] == "IEC 62368-1; EIA-364"
+    finally:
+        engine.dispose()
 
 
 def test_review_shows_changed_and_removed_source_samples_without_changing_the_confirmed_rows(

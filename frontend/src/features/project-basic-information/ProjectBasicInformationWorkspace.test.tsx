@@ -909,6 +909,27 @@ describe("ProjectBasicInformationWorkspace", () => {
     );
   });
 
+  it.each([
+    ["", "IEC 62368-1 Clause 5.6.6."],
+    ["Project specification", "Project specification"],
+  ])("keeps a saved specification or prefills it from the request", async (saved, expected) => {
+    const data = response({ applicable_specifications: saved }, "confirmed");
+    api.getProjectBasicInformation.mockResolvedValue({
+      ...data,
+      field_suggestions: {
+        applicable_specifications: {
+          field_key: "applicable_specifications",
+          source: "application_form",
+          source_value: "IEC 62368-1 Clause 5.6.6.",
+          needs_review: false,
+        },
+      },
+    });
+    render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
+    expect(await screen.findByLabelText("Applicable Specifications")).toHaveProperty("value", expected);
+    expect(api.saveProjectBasicInformationDraft).not.toHaveBeenCalled();
+  });
+
   it("treats Applicable Specifications as a required blocking field", async () => {
     api.getProjectBasicInformation.mockResolvedValue(
       response({ applicable_specifications: "" })

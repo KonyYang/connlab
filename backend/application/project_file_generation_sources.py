@@ -165,7 +165,13 @@ class ProjectFileGenerationSources:
                     self.files.fingerprint({"projection": projection.preview_fingerprint, "layout": "record-v1"}), warnings)
         if key == "application_form":
             context = self.application.prepare_staging(project_id, path_guard=self.files.require_safe)
-            return context["target"], self.files.fingerprint(context), ()
+            warnings = ()
+            if self.basic.has_newer_draft_value(project_id, "date_lab_received_samples"):
+                warnings = (
+                    "Lab Received Samples has an unconfirmed change. Confirm it in Basic Information "
+                    "and choose Refresh file list to use that date. Generation uses the last confirmed date.",
+                )
+            return context["target"], self.files.fingerprint(context), warnings
         raise ValueError("Unsupported project file.")
 
     def _matrix(self, project_id):
