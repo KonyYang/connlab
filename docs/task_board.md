@@ -1790,11 +1790,11 @@
   "tasks": {
     "TASK_REPORT_CHAPTER_45_TABLE_SCROLL": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-chapter-45-scroll",
       "branch": "codex/report-chapter-45-scroll",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "7bebcf94d688fd9f1572985e3c0665d109b42df0",
       "task": {
         "task_id": "TASK_REPORT_CHAPTER_45_TABLE_SCROLL",
         "summary": "Adopt shared table scrolling for Report chapters 4 and 5",
@@ -1811,9 +1811,66 @@
         "risk_reasons": [],
         "activation_head": "d627c611e3d576102aa2234b8f08684278097cbb",
         "started_at": "2026-12-22T11:28:08.506941Z",
-        "updated_at": "2026-12-22T11:28:08.506941Z",
+        "updated_at": "2026-12-22T11:40:11.846336Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_CHAPTER_45_TABLE_SCROLL",
+          "subject": "4e0e4c078c20e072cbe04be743777c31f73d05c5",
+          "summary": "Chapter 4 and 5 table scrolling follows the Equipment layout. Local delivery awaits user confirmation.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/useReportChapterViewport.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Opened Compare with Matrix in both chapters and saved and reopened manual edits in both chapters of an isolated Word copy. Both saves returned HTTP 200."
+            },
+            {
+              "status": "passed",
+              "name": "304 report-related Vitest tests in 8 files"
+            },
+            {
+              "status": "passed",
+              "name": "Frontend TypeScript and Vite production build"
+            },
+            {
+              "status": "passed",
+              "name": "Edge 1440x900 and 720x900 with four isolated historical reports. Table-only scrolling, sticky headers, right edge and last-row keyboard focus, short tables, historical notes and figures, expanded delivery file access and collapse."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Reuse shared chapter viewport and cap one table, with chapter-level fallback for expanded content."
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Reviewed exact five-file diff, scoped behavior, keyboard entry, and delivery history remount."
+            },
+            "qa": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Verified final build and real Word samples in isolated workspaces. Four delivery receipts are seeded fixtures."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4e0e4c078c20e072cbe04be743777c31f73d05c5",
+            "primary_before": "9a6697bc42f98e008dc3aadf5e72cc415dcef814",
+            "integrated_head": "7bebcf94d688fd9f1572985e3c0665d109b42df0",
+            "recovered": false
+          }
+        }
       }
     }
   }
