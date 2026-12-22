@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_NAVIGATION_STABILITY",
+    "task_id": "TASK_APPLICATION_FORM_PROJECT_REFRESH",
     "tier": "standard",
-    "subject": "211941239647ce155442bf4e26800860a741e728",
-    "summary": "Keep Report chapter navigation stable when changing sections",
+    "subject": "9872faf9ff32ba530dff1d38c88b40400093052a",
+    "summary": "Prefill application specifications and refresh Word from confirmed project information",
     "disposition": "completed",
-    "decision_ref": "User explicitly authorized publication to origin/master after accepting Report navigation stability.",
-    "closed_at": "2026-12-22T13:19:46.382648Z"
+    "decision_ref": "User explicitly instructed task closure after verified Application Form delivery.",
+    "closed_at": "2026-12-22T15:24:41.688508Z"
   },
   "retained_history": [
     {
@@ -1812,106 +1812,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted Chapter 6 scroll layout and authorized closure after both isolated Comment return paths passed.",
       "closed_at": "2026-12-22T12:52:50.909740Z"
+    },
+    {
+      "task_id": "TASK_REPORT_NAVIGATION_STABILITY",
+      "tier": "standard",
+      "subject": "211941239647ce155442bf4e26800860a741e728",
+      "summary": "Keep Report chapter navigation stable when changing sections",
+      "disposition": "completed",
+      "decision_ref": "User explicitly authorized publication to origin/master after accepting Report navigation stability.",
+      "closed_at": "2026-12-22T13:19:46.382648Z"
     }
   ],
-  "tasks": {
-    "TASK_APPLICATION_FORM_PROJECT_REFRESH": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\application-form-project-refresh",
-      "branch": "codex/application-form-project-refresh",
-      "resources": [],
-      "integrated_head": "cb53d8fa03c539d06df10f6b6f3e2091d4ec869f",
-      "task": {
-        "task_id": "TASK_APPLICATION_FORM_PROJECT_REFRESH",
-        "summary": "Prefill application specifications and refresh Word from confirmed project information",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Source mapping for Basic Information and safe regeneration of a verified Application Form through Create Files. Keep existing backup, publish and file authority boundaries. Verify repeated generation in isolation.",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/application/project_basic_information_source.py",
-          "backend/application/project_basic_information_service.py",
-          "backend/application/project_application_form_write_back_service.py",
-          "backend/application/project_file_generation_sources.py",
-          "backend/application/project_basic_information_output.py",
-          "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
-          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-          "tests/integration/test_project_basic_information_api.py",
-          "tests/integration/test_project_file_generation_api.py",
-          "tests/unit/test_project_file_generation_staging.py",
-          "docs/architecture/project_file_generation.md"
-        ],
-        "risk_reasons": [],
-        "activation_head": "12054e0c1f40c0d574cd4bcfeb05c8f7f40c26bf",
-        "started_at": "2026-12-22T13:21:09.608031Z",
-        "updated_at": "2026-12-22T13:32:10.303838Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_PROJECT_REFRESH",
-          "subject": "9872faf9ff32ba530dff1d38c88b40400093052a",
-          "summary": "Prefill reviewed request specifications and retain existing project values. Refresh the selected Word output using confirmed project data, preserving prior bytes in History and protecting manual edits.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/application/project_basic_information_output.py",
-            "backend/application/project_basic_information_service.py",
-            "backend/application/project_basic_information_source.py",
-            "backend/application/project_file_generation_sources.py",
-            "docs/architecture/project_file_generation.md",
-            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
-            "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
-            "tests/integration/test_project_basic_information_api.py",
-            "tests/integration/test_project_file_generation_api.py",
-            "tests/unit/test_project_file_generation_staging.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "123 affected pytest checks with isolated settings, database and scratch. Windows hard links ran with narrow escalation."
-            },
-            {
-              "status": "passed",
-              "summary": "91 targeted Vitest tests and production Vite build."
-            },
-            {
-              "status": "passed",
-              "summary": "Real Microsoft Word plus the Create Files API on an isolated attachment copy. Verified 10 Nov to 12 Nov, both backups, original hash, and protection of manual edits."
-            },
-            {
-              "status": "passed",
-              "summary": "git diff --check and clean task checkout."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Reproduced both regression assertions and implemented the bounded fix."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused diff review verified source precedence, target provenance and unchanged backup publication."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Same-agent affected backend, frontend and real Word acceptance on isolated data."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9872faf9ff32ba530dff1d38c88b40400093052a",
-            "primary_before": "529105a3c9f8de764a58bc39b320c6095201627c",
-            "integrated_head": "cb53d8fa03c539d06df10f6b6f3e2091d4ec869f",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
