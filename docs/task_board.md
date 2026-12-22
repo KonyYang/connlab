@@ -1814,7 +1814,43 @@
       "closed_at": "2026-12-22T12:52:50.909740Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_APPLICATION_FORM_PROJECT_REFRESH": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\application-form-project-refresh",
+      "branch": "codex/application-form-project-refresh",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_APPLICATION_FORM_PROJECT_REFRESH",
+        "summary": "Prefill application specifications and refresh Word from confirmed project information",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Source mapping for Basic Information and safe regeneration of a verified Application Form through Create Files. Keep existing backup, publish and file authority boundaries. Verify repeated generation in isolation.",
+        "scope_paths": [
+          "backend/api/dependencies.py",
+          "backend/application/project_basic_information_source.py",
+          "backend/application/project_basic_information_service.py",
+          "backend/application/project_application_form_write_back_service.py",
+          "backend/application/project_file_generation_sources.py",
+          "backend/application/project_basic_information_output.py",
+          "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
+          "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+          "tests/integration/test_project_basic_information_api.py",
+          "tests/integration/test_project_file_generation_api.py",
+          "tests/unit/test_project_file_generation_staging.py",
+          "docs/architecture/project_file_generation.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "12054e0c1f40c0d574cd4bcfeb05c8f7f40c26bf",
+        "started_at": "2026-12-22T13:21:09.608031Z",
+        "updated_at": "2026-12-22T13:21:09.608031Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
