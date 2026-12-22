@@ -1,4 +1,6 @@
 import {reportAccess} from './reportAccess';
+import { useReportChapterViewport } from './useReportChapterViewport';
+import './reportChapterViewport.css';
 import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReportProgress } from "./ReportProgress";
@@ -264,6 +266,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,ambiguousResults,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = ambiguousResults ? "" : chapter?.id ?? section;
+  const chapterViewport = !customer && (chapter?.number === 3 || chapter?.number === 7);
+  const chapterViewportRef = useReportChapterViewport(chapterViewport ? chapter.id : undefined);
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
   const tables = useReportTables({drafts:shared,projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
@@ -611,6 +615,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor"
+    data-chapter-viewport={chapterViewport || undefined}
     onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
     <header className="report-editor-file">
       <div className="report-editor-filename">
@@ -690,7 +695,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
                 id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
                   ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div>
             </ReportActionMenu>}>
-        <section className="report-editor-detail"
+        <section className="report-editor-detail" ref={chapterViewport ? chapterViewportRef : undefined}
+          tabIndex={chapterViewport ? 0 : undefined}
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapter && <header className="report-section-heading">
             <h2 ref={heading} tabIndex={-1} className="report-editor-chapter-title">{chapterTitle}</h2>

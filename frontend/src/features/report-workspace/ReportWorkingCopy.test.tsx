@@ -817,6 +817,37 @@ it('reopens the uploaded Word source even if its retained spelling differs and a
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('keeps the chapter viewport limited to Samples and Equipment', async () => {
+  const chapters:ReportChapter[] = [
+    {id:'header',number:0,title:'0. Header',blocks:[]},
+    {id:'samples',number:3,title:'3. Sample description',blocks:[]},
+    {id:'description',number:4,title:'4. Test description',blocks:[]},
+    {id:'methods',number:5,title:'5. Test methods',blocks:[]},
+    {id:'results',number:6,title:'6. Test results',blocks:[]},
+    {id:'equipment',number:7,title:'7. Equipment',blocks:[]},
+  ];
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters});
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+
+  const picker = await screen.findByLabelText('Report section');
+  fireEvent.change(picker,{target:{value:'samples'}});
+  const samples = await screen.findByRole('region',{name:'3. Sample description'});
+  expect(samples.getAttribute('tabindex')).toBe('0');
+  samples.scrollTop=180;
+
+  fireEvent.change(picker,{target:{value:'equipment'}});
+  const equipment = await screen.findByRole('region',{name:'7. Equipment'});
+  expect(equipment.getAttribute('tabindex')).toBe('0');
+  expect(equipment.scrollTop).toBe(0);
+  expect(within(screen.getByRole('group',{name:'Report changes'})).getByRole('button',{name:'Save report'})).toBeTruthy();
+
+  for (const chapter of chapters.slice(2,5)) {
+    fireEvent.change(picker,{target:{value:chapter.id}});
+    const legacy = await screen.findByRole('region',{name:chapter.title});
+    expect(legacy.getAttribute('tabindex')).toBeNull();
+  }
+});
+
 it('compares Matrix from the active chapter and requires a deliberate review of affected results', async () => {
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[
     {id:'description',number:4,title:'4. Test description',blocks:[]},

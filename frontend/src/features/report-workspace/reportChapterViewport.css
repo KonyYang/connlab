@@ -1,0 +1,80 @@
+@media (min-height: 440px) {
+  .app-workspace-workbench .app-main-scroll-region:has(.report-editor[data-chapter-viewport]) {
+    overflow: clip;
+  }
+
+  .main-work-area:has(.report-editor[data-chapter-viewport]) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    block-size: 100%;
+    min-block-size: 0;
+    padding-block: 10px 0;
+  }
+
+  .report-workspace-page:has(.report-editor[data-chapter-viewport]),
+  .report-live-editor:has(.report-editor[data-chapter-viewport]),
+  .report-editor[data-chapter-viewport] {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+
+  .report-workspace-page:has(.report-editor[data-chapter-viewport]) {
+    inline-size: 100%;
+    box-sizing: border-box;
+    padding-block-end: 10px;
+  }
+
+  .report-editor[data-chapter-viewport] > :not(.report-editor-columns) {
+    flex: none;
+  }
+
+  .report-editor[data-chapter-viewport] > .report-editor-columns {
+    flex: 1;
+    min-block-size: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .report-editor[data-chapter-viewport] .report-editor-detail {
+    align-self: stretch;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    scroll-padding-block: 50px 12px;
+  }
+
+  .report-editor[data-chapter-viewport] .report-editor-detail:focus-visible {
+    outline: 2px solid var(--cl-accent);
+    outline-offset: -2px;
+  }
+
+  .report-editor[data-chapter-viewport] > .report-save-bar {
+    position: static;
+    margin-top: var(--cl-gap);
+  }
+
+  .report-editor[data-chapter-viewport] .sg-scroll {
+    max-height: none;
+  }
+
+  .report-workspace-page .report-editor[data-chapter-viewport] .sg-editor .sg-scroll thead th {
+    top: var(--report-table-heading-offset, 0px);
+  }
+
+  .report-editor[data-chapter-viewport] .report-equipment-table thead th {
+    position: sticky;
+    top: var(--report-table-heading-offset, 0px);
+    z-index: 2;
+    box-shadow: inset 0 -1px var(--cl-line);
+  }
+}
+
+@media (min-height: 440px) and (max-width: 760px) {
+  .report-editor[data-chapter-viewport] > .report-editor-columns {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+}
