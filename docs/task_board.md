@@ -1826,11 +1826,11 @@
   "tasks": {
     "TASK_SYNC_OPEN_LONG_UNC": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\sync-open-long-unc",
       "branch": "codex/sync-open-long-unc",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "31407422e6733b6a1a5739df32ea1680f5b1addd",
       "task": {
         "task_id": "TASK_SYNC_OPEN_LONG_UNC",
         "summary": "Support long UNC paths in Sync to Open",
@@ -1860,9 +1860,82 @@
         ],
         "activation_head": "c103bd8aba15a5ca10f2dd63f650c50c17b2af8d",
         "started_at": "2026-12-22T15:33:48.717637Z",
-        "updated_at": "2026-12-22T15:33:48.717637Z",
+        "updated_at": "2026-12-22T16:03:00.181199Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_SYNC_OPEN_LONG_UNC",
+          "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
+          "scope_ok": true,
+          "summary": "Sync long Windows UNC file paths using native paths only at I/O boundaries; retain safe replacement, recovery, and ordinary path diagnostics.",
+          "changed_paths": [
+            "backend/application/public_folder_path_resolver.py",
+            "backend/application/public_folder_workflow_service.py",
+            "backend/application/public_sync_conflicts.py",
+            "backend/infrastructure/files/public_folder_workflow_gateway.py",
+            "backend/infrastructure/files/windows_io_path.py",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
+            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
+            "tests/unit/test_public_folder_workflow_gateway.py",
+            "tests/unit/test_public_folder_workflow_service.py",
+            "tests/unit/test_windows_io_path.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "223 affected Windows Python tests, including simulated WinError 3 at 265 characters and replacement recovery"
+            },
+            {
+              "status": "passed",
+              "name": "103 affected frontend tests for workflow, conflict controls, and failure diagnostics"
+            },
+            {
+              "status": "passed",
+              "name": "169 portable release tests, TypeScript/Vite build and PyInstaller packaging"
+            },
+            {
+              "status": "passed",
+              "name": "Exact-commit packaged server over isolated Windows filesystem: 265-character add/current, replace/backup/current, conflict preservation and stage cleanup"
+            },
+            {
+              "status": "passed",
+              "name": "Portable ZIP integrity and embedded long-path module verification"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Defined I/O-only long-path conversion, verified copy safety, and acceptance boundaries."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented red-first long-path and recovery coverage within 12 reserved files."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independently reviewed the final diff, including race/recovery safety, shared read diagnostics and unchanged Submit/Pull rename."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independently verified the exact commit and portable package in an isolated Windows environment. Actual SMB with LongPathsEnabled=0 remains for external acceptance."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified exact subject, changed paths, isolated build evidence, and a clean primary with only a task-board change since branching."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
+            "primary_before": "c99ed3c62f026c08596ea25f3a149f51dfd0ac74",
+            "integrated_head": "31407422e6733b6a1a5739df32ea1680f5b1addd",
+            "recovered": false
+          }
+        }
       }
     }
   }
