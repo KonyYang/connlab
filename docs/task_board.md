@@ -1805,7 +1805,36 @@
       "closed_at": "2026-12-22T12:13:28.318153Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_NAVIGATION_STABILITY": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-navigation-stability",
+      "branch": "codex/report-navigation-stability",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_NAVIGATION_STABILITY",
+        "summary": "Keep Report chapter navigation stable when changing sections",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Stabilize the internal report editor shell and chapter navigation when switching numbered chapters, appendices and More tools. Preserve table behaviors, report writing and chapter-scoped actions.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportLayout.tsx",
+          "frontend/src/features/report-workspace/reportChapterViewport.css",
+          "frontend/src/features/report-workspace/reportContentEditor.css",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "7b0f001c8bde92233042a4479352ed1b6831a573",
+        "started_at": "2026-12-22T13:03:00.817157Z",
+        "updated_at": "2026-12-22T13:03:00.817157Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
