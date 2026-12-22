@@ -7,39 +7,71 @@ export function useReportChapterViewport(chapterId: string | undefined) {
     const region = ref.current;
     if (!chapterId || !region) return;
     const tables = '.sg-scroll, .report-equipment-scroll';
+    const equipmentHeightProperty = '--report-equipment-table-max-height';
+    const minimumEquipmentViewport = 128;
+    const viewport = region;
+    let pendingLayout: number | undefined;
 
     function alignTableHeadings() {
-      if (!region) return;
-      const top = region.getBoundingClientRect().top + region.clientTop;
+      const top = viewport.getBoundingClientRect().top + viewport.clientTop;
       // The inner containers scroll horizontally. Align their sticky headings to the chapter's vertical viewport.
-      for (const table of region.querySelectorAll<HTMLElement>(tables)) {
+      for (const table of viewport.querySelectorAll<HTMLElement>(tables)) {
         const offset = Math.max(0, top - table.getBoundingClientRect().top - table.clientTop);
         table.style.setProperty('--report-table-heading-offset', offset + 'px');
       }
     }
 
-    function onHistoryToggle(event: Event) {
-      const details = event.target;
-      if (!region || !(details instanceof HTMLDetailsElement) || !details.matches('.report-chapter-history > details')) return;
-      // The summary stays visible while reading history. Return to it when its content is folded.
-      if (!details.open) region.scrollTop = 0;
+    function layout() {
+      pendingLayout = undefined;
+      const equipment = viewport.querySelector<HTMLElement>('.report-equipment-scroll');
+      if (equipment && viewport.clientHeight) {
+        const ending = Math.max(...Array.from(viewport.children, child => child.getBoundingClientRect().bottom));
+        const padding = parseFloat(getComputedStyle(viewport).paddingBlockEnd);
+        const contentHeight = ending - viewport.getBoundingClientRect().top - viewport.clientTop
+          + viewport.scrollTop + padding;
+        const available = Math.floor(viewport.clientHeight - contentHeight + equipment.getBoundingClientRect().height);
+        const fullHeight = equipment.scrollHeight + equipment.offsetHeight - equipment.clientHeight;
+        // If expanded chapter content leaves too little room for the table, scroll the chapter as a whole.
+        if (available >= Math.min(minimumEquipmentViewport, fullHeight)) {
+          viewport.style.setProperty(equipmentHeightProperty, available + 'px');
+        } else {
+          viewport.style.removeProperty(equipmentHeightProperty);
+        }
+      }
       alignTableHeadings();
     }
 
-    region.scrollTop = 0;
-    alignTableHeadings();
-    region.addEventListener('scroll', alignTableHeadings, { passive: true });
-    region.addEventListener('toggle', onHistoryToggle, true);
+    function scheduleLayout() {
+      if (pendingLayout === undefined) pendingLayout = requestAnimationFrame(layout);
+    }
 
-    // Equipment and sample content can arrive after the chapter becomes visible.
-    const content = new MutationObserver(alignTableHeadings);
-    content.observe(region, { childList: true, subtree: true });
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(alignTableHeadings);
-    resize?.observe(region);
+    function onDetailsToggle(event: Event) {
+      const details = event.target;
+      if (!(details instanceof HTMLDetailsElement)) return;
+      if (!details.open && details.matches('.report-chapter-history > details')) viewport.scrollTop = 0;
+      scheduleLayout();
+    }
+
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleLayout);
+    function observeContent() {
+      resize?.disconnect();
+      resize?.observe(viewport);
+      for (const child of viewport.children) resize?.observe(child);
+      scheduleLayout();
+    }
+
+    viewport.scrollTop = 0;
+    observeContent();
+    viewport.addEventListener('scroll', alignTableHeadings, { passive: true });
+    viewport.addEventListener('toggle', onDetailsToggle, true);
+    const content = new MutationObserver(observeContent);
+    content.observe(viewport, { childList: true, subtree: true });
 
     return () => {
-      region.removeEventListener('scroll', alignTableHeadings);
-      region.removeEventListener('toggle', onHistoryToggle, true);
+      viewport.removeEventListener('scroll', alignTableHeadings);
+      viewport.removeEventListener('toggle', onDetailsToggle, true);
+      viewport.style.removeProperty(equipmentHeightProperty);
+      if (pendingLayout !== undefined) cancelAnimationFrame(pendingLayout);
       content.disconnect();
       resize?.disconnect();
     };

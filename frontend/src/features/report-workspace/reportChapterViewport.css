@@ -83,6 +83,11 @@
     top: var(--report-table-heading-offset, 0px);
   }
 
+  .report-editor[data-chapter-viewport] .report-equipment-scroll {
+    max-block-size: var(--report-equipment-table-max-height, none);
+    scroll-padding-block-start: 34px;
+  }
+
   .report-editor[data-chapter-viewport] .report-equipment-table thead th {
     position: sticky;
     top: var(--report-table-heading-offset, 0px);
