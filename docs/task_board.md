@@ -1808,11 +1808,11 @@
   "tasks": {
     "TASK_REPORT_NAVIGATION_STABILITY": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-navigation-stability",
       "branch": "codex/report-navigation-stability",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "fe1cc9170d25dbdd14b1b434fb687364fa525d44",
       "task": {
         "task_id": "TASK_REPORT_NAVIGATION_STABILITY",
         "summary": "Keep Report chapter navigation stable when changing sections",
@@ -1829,9 +1829,62 @@
         "risk_reasons": [],
         "activation_head": "7b0f001c8bde92233042a4479352ed1b6831a573",
         "started_at": "2026-12-22T13:03:00.817157Z",
-        "updated_at": "2026-12-22T13:03:00.817157Z",
+        "updated_at": "2026-12-22T13:10:11.773132Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_NAVIGATION_STABILITY",
+          "subject": "211941239647ce155442bf4e26800860a741e728",
+          "summary": "Report chapter navigation remains in place when switching sections. Local delivery awaits acceptance.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportLayout.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/reportContentEditor.css"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "308 tests in eight related suites; production build and git diff check."
+            },
+            {
+              "status": "passed",
+              "name": "Real report checked in Edge at 841x821, 1440x900 and 720x900. Switched through all numbered chapters and More tools; compared sidebar and entry coordinates, header and save visibility, and outer overflow. Verified collapse and expand at desktop widths."
+            },
+            {
+              "status": "passed",
+              "name": "Historical isolated report retained a manual unsaved draft across chapter switches without moving the navigation. Sample content scroll resets on a chapter switch."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Use a stable outer viewport and navigation across the report, and keep chapter actions within the content pane."
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Checked the exact diff for compatibility with older outlines and chapter-specific editing."
+            },
+            "qa": {
+              "status": "passed",
+              "context": "same_agent",
+              "summary": "Verified the final build with real read-only report state and an isolated historical draft."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "211941239647ce155442bf4e26800860a741e728",
+            "primary_before": "fac0e65acfc7c2b02cfe1c8e8e1c70d319bb3807",
+            "integrated_head": "fe1cc9170d25dbdd14b1b434fb687364fa525d44",
+            "recovered": false
+          }
+        }
       }
     }
   }
