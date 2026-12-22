@@ -1787,7 +1787,36 @@
       "closed_at": "2026-12-22T11:25:01.926096Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_CHAPTER_45_TABLE_SCROLL": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-chapter-45-scroll",
+      "branch": "codex/report-chapter-45-scroll",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CHAPTER_45_TABLE_SCROLL",
+        "summary": "Adopt shared table scrolling for Report chapters 4 and 5",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Reuse the Report shell and equipment viewport behavior for Test description and Test methods / requirements only. Preserve Matrix and report editing, figures, notes, draft and save behavior.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
+          "frontend/src/features/report-workspace/reportChapterViewport.css",
+          "frontend/src/features/report-workspace/useReportChapterViewport.ts"
+        ],
+        "risk_reasons": [],
+        "activation_head": "d627c611e3d576102aa2234b8f08684278097cbb",
+        "started_at": "2026-12-22T11:28:08.506941Z",
+        "updated_at": "2026-12-22T11:28:08.506941Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
