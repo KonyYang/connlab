@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
-    "tier": "standard",
-    "subject": "d4997b9300e61c95fc7567a94c25c129215841bd",
-    "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
+    "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
+    "tier": "micro",
+    "subject": "9d1c766fecdabeb79d923d7eb56df5e47c0ad74f",
+    "summary": "Fill verified ID-only equipment rows on Check equipment",
     "disposition": "completed",
-    "decision_ref": "User accepted Report chapters 3 and 7 layout and explicitly authorized completed closure and publication.",
-    "closed_at": "2026-12-22T11:25:01.926096Z"
+    "decision_ref": "User accepted equipment autofill and explicitly authorized completed closure and fast-forward publication to origin/master.",
+    "closed_at": "2026-12-22T11:25:19.124271Z"
   },
   "retained_history": [
     {
@@ -1776,83 +1776,18 @@
       "disposition": "completed",
       "decision_ref": "User confirmed closing Download Results; keep previously local-only commits unpublished",
       "closed_at": "2026-12-22T00:06:19.642305Z"
+    },
+    {
+      "task_id": "TASK_REPORT_CHAPTER_SCROLL_PILOT",
+      "tier": "standard",
+      "subject": "d4997b9300e61c95fc7567a94c25c129215841bd",
+      "summary": "Pilot a single vertical scroll in Report chapters 3 and 7",
+      "disposition": "completed",
+      "decision_ref": "User accepted Report chapters 3 and 7 layout and explicitly authorized completed closure and publication.",
+      "closed_at": "2026-12-22T11:25:01.926096Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-equipment-id-only",
-      "branch": "codex/report-equipment-id-only",
-      "resources": [],
-      "integrated_head": "f7f297880ed34ed007ca189653aca3da79c0f6aa",
-      "task": {
-        "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
-        "summary": "Fill verified ID-only equipment rows on Check equipment",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Fill blank equipment fields after an explicit catalog check, preserving review of mismatched existing fields and report-save behavior.",
-        "scope_paths": [
-          "frontend/src/features/report-workspace/equipmentRows.ts",
-          "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "d65f2a7552b10129bc71a56e2f54ff36ad67b166",
-        "started_at": "2026-12-22T10:53:36.728839Z",
-        "updated_at": "2026-12-22T11:03:12.893212Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User feedback on Equipment list: remove the move-up and move-down row buttons.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
-          "subject": "9d1c766fecdabeb79d923d7eb56df5e47c0ad74f",
-          "summary": "Remove Move up and Move down from the Chapter 7 equipment table. Preserve edit, remove, the list order on check and save, and verified ID-only autofill.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx",
-            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "177 tests across four Report suites, including absence of the move buttons and stable list order"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Exact staged diff and focused same-agent self-review"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "review": "Reviewed exact two-file revision and verified ID-only fill, edit, removal and unchanged save ordering."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9d1c766fecdabeb79d923d7eb56df5e47c0ad74f",
-            "primary_before": "a3041134fc47cab8338c3005d77ae85693d9ed85",
-            "integrated_head": "f7f297880ed34ed007ca189653aca3da79c0f6aa",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
