@@ -1861,6 +1861,32 @@
           }
         }
       }
+    },
+    "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-equipment-id-only",
+      "branch": "codex/report-equipment-id-only",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_EQUIPMENT_ID_ONLY_FILL",
+        "summary": "Fill verified ID-only equipment rows on Check equipment",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Fill blank equipment fields after an explicit catalog check, preserving review of mismatched existing fields and report-save behavior.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/equipmentRows.ts",
+          "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+          "frontend/src/features/report-workspace/ReportEquipmentEditor.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "d65f2a7552b10129bc71a56e2f54ff36ad67b166",
+        "started_at": "2026-12-22T10:53:36.728839Z",
+        "updated_at": "2026-12-22T10:53:36.728839Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
