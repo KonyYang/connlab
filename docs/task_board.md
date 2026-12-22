@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_CHAPTER_45_TABLE_SCROLL",
+    "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
     "tier": "standard",
-    "subject": "4e0e4c078c20e072cbe04be743777c31f73d05c5",
-    "summary": "Adopt shared table scrolling for Report chapters 4 and 5",
+    "subject": "a36e47eab7ebe482f3616b0ba47e1ac9e425640a",
+    "summary": "Single vertical scroll in Report Chapter 6 test results",
     "disposition": "completed",
-    "decision_ref": "User accepted Report Chapters 4 and 5 and authorized publishing the completed task.",
-    "closed_at": "2026-12-22T12:13:28.318153Z"
+    "decision_ref": "User accepted Chapter 6 scroll layout and authorized closure after both isolated Comment return paths passed.",
+    "closed_at": "2026-12-22T12:52:50.909740Z"
   },
   "retained_history": [
     {
@@ -1794,99 +1794,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted equipment autofill and explicitly authorized completed closure and fast-forward publication to origin/master.",
       "closed_at": "2026-12-22T11:25:19.124271Z"
+    },
+    {
+      "task_id": "TASK_REPORT_CHAPTER_45_TABLE_SCROLL",
+      "tier": "standard",
+      "subject": "4e0e4c078c20e072cbe04be743777c31f73d05c5",
+      "summary": "Adopt shared table scrolling for Report chapters 4 and 5",
+      "disposition": "completed",
+      "decision_ref": "User accepted Report Chapters 4 and 5 and authorized publishing the completed task.",
+      "closed_at": "2026-12-22T12:13:28.318153Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_CHAPTER_6_SCROLL": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-chapter-6-scroll",
-      "branch": "codex/report-chapter-6-scroll",
-      "resources": [],
-      "integrated_head": "ebd875a2ab123c2caa7d1a1a7227a557c0257508",
-      "task": {
-        "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
-        "summary": "Single vertical scroll in Report Chapter 6 test results",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Chapter 6 layout and scroll restoration only. Inspect actual worksheet, then verify at 1440x900 and 720x900. Preserve worksheet, Word, and other chapter behavior.",
-        "scope_paths": [
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/useReportChapterViewport.ts",
-          "frontend/src/features/report-workspace/reportChapterViewport.css",
-          "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-          "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-          "frontend/src/features/report-workspace/resultsWorksheet.css",
-          "frontend/src/features/report-workspace/WorksheetRowReview.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "c7bca933310adce6089c72f8baf0bbfe5f232d46",
-        "started_at": "2026-12-22T12:15:02.290489Z",
-        "updated_at": "2026-12-22T12:52:22.601072Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User accepted scrolling and requested preserving Comment or Result focus on import return, with closure authorized after verification.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_CHAPTER_6_SCROLL",
-          "subject": "a36e47eab7ebe482f3616b0ba47e1ac9e425640a",
-          "summary": "Accepted Chapter 6 single-scroll layout with the requested Comment focus correction verified.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "287 tests from eight affected Vitest suites and the production frontend build."
-            },
-            {
-              "status": "passed",
-              "name": "Two failing Comment focus regressions reproduced before the fix. Result and Comment now pass both cancel and reload."
-            },
-            {
-              "status": "passed",
-              "name": "Edge 720x900 Full table at Step 18 of an isolated Word and SQLite project. Closed the import without writing and after a real successful XLSX source import. Both preserve Comment, row, group, and horizontal and vertical scroll. Verified retained source and report hash."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "context": "same_agent",
-              "summary": "Capture the last selected-row editor before the import button moves focus."
-            },
-            "reviewer": {
-              "status": "passed",
-              "context": "same_agent",
-              "summary": "Reviewed the two-file revision and fallback for a field no longer editable."
-            },
-            "qa": {
-              "status": "passed",
-              "context": "same_agent",
-              "summary": "Ran the focused regression tests and both return paths with the real isolated import API."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a36e47eab7ebe482f3616b0ba47e1ac9e425640a",
-            "primary_before": "e06b75b4dec92db777041b16f120cd6c971e970f",
-            "integrated_head": "ebd875a2ab123c2caa7d1a1a7227a557c0257508",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
