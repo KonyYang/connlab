@@ -417,25 +417,25 @@ describe('unified equipment values',()=>{
     expect(preview()?.report_ids).toEqual([meter]);
   });
 
-  it('keeps one original and bulk adopts two manual rows after paste, deletion and reorder',async()=>{
+  it('keeps equipment in list order while removing and applying verified values',async()=>{
     const second='DG-Q-0002';
     vi.mocked(getReportEquipmentSeed).mockResolvedValue(reply(
-      ...[second,id,meter].map(key=>({...item(key),status:'matched' as const}))));
+      ...[id,second,meter].map(key=>({...item(key),status:'matched' as const}))));
     panel({unified:true});
     fireEvent.paste(screen.getByLabelText('Equipment ID, row 1'),{clipboardData:{getData:()=>second+' '+meter+' L-0001'}});
+    expect(screen.queryByRole('button',{name:/Move equipment (up|down)/})).toBeNull();
     await click('Remove equipment, row 4');
     for(const row of [2,3]) {
       await click('Edit equipment, row '+row);
       change('Item, row '+row,'Handwritten');
       await click('Done editing, row '+row);
     }
-    await click('Move equipment up, row 2');
     check();
     await click('Keep current · '+id);
     await click('Use all verified (2)');
-    expect(vi.mocked(getReportEquipmentSeed).mock.calls[0][2]).toEqual([second,id,meter]);
-    expect(preview()).toMatchObject({report_ids:[second,id,meter],equipment_rows:[
-      {source:'catalog'},{source:'word',fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']},{source:'catalog'}]});
+    expect(vi.mocked(getReportEquipmentSeed).mock.calls[0][2]).toEqual([id,second,meter]);
+    expect(preview()).toMatchObject({report_ids:[id,second,meter],equipment_rows:[
+      {source:'word',fields:['Force gauge','Mark-10',id,'25/Nov/2025','25/Nov/2026']},{source:'catalog'},{source:'catalog'}]});
   });
   it('retains the previous pair only by an explicit manual choice when the catalog changes',async()=>{
     const next={...reply(item(id,'Updated gauge')),catalog_sha256:'b'.repeat(64)};
