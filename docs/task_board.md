@@ -1835,7 +1835,7 @@
   "tasks": {
     "TASK_REPORT_INITIAL_REVISION_DEFAULTS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-initial-revision-defaults",
       "branch": "codex/report-initial-revision-defaults",
       "resources": [],
@@ -1853,48 +1853,17 @@
         "risk_reasons": [],
         "activation_head": "712100070b3a5649db313889c37791b363a64235",
         "started_at": "2026-12-22T23:37:13.416897Z",
-        "updated_at": "2026-12-22T23:41:43.649725Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-22T23:54:08.675725Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
-          "subject": "32655d8be9f8b10cdc1980910e915b414c11336e",
-          "summary": "Prefill eligible empty or placeholder Rev. A records upon entering chapter 8 using the existing defaults and explicit Word save.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "121 Report Working Copy and Draft Recovery tests; both new entry cases reproduced missing prefill before the fix"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Exact two-file diff reviewed; existing reviewed values, protected records and manual Word save retained"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Implemented and self-reviewed in isolated micro worktree."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "32655d8be9f8b10cdc1980910e915b414c11336e",
-            "primary_before": "94cc50537875ca1f9894d1c9bd5f43e182fc156c",
-            "integrated_head": "7d890a4bfefb706012da72e0a5c32249d284f6ff",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户要求移除 Edit initial record，直接编辑表格，通过 Save report 写入 Word，并让 Add revision 始终可见。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
