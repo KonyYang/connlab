@@ -31,7 +31,8 @@ type Props = {
   openEvidence?:()=>void;
 };
 type ScrollPosition = {top:number;left:number};
-type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean};
+type WorksheetField = 'result' | 'comment';
+type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:WorksheetField};
 
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
@@ -55,11 +56,12 @@ function worksheetScrollRegion(grid: HTMLDivElement) {
   return chapter && getComputedStyle(chapter).overflowY === 'auto' ? chapter : grid;
 }
 
-function restoreImportPosition(grid: HTMLDivElement, saved: ScrollPosition) {
+function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
   worksheetScrollRegion(grid).scrollTop=saved.top;
   grid.scrollLeft=saved.left;
-  const cell=grid.querySelector<HTMLElement>('tr.is-target td[data-result]');
-  (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
+  const row=grid.querySelector('tr.is-target');
+  const field=row?.querySelector<HTMLTextAreaElement>('textarea[data-field="'+saved.field+'"]:enabled');
+  (field ?? row?.querySelector<HTMLElement>('td[data-result]'))?.focus({preventScroll:true});
 }
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
@@ -136,7 +138,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const positions=useRef(new Map<string,{row:Step;top:number;left:number}>());
   const focusNext=useRef(false);
   const table=useRef<HTMLDivElement>(null);
-  const importPosition=useRef<ScrollPosition | undefined>(undefined);
+  const lastWorksheetInput=useRef<HTMLTextAreaElement | null>(null);
+  const importPosition=useRef<ImportPosition | undefined>(undefined);
   const state=error?'unavailable':word?.status ?? 'loading';
   const callbacks=useRef({onPendingChange,onStepChange});
   callbacks.current={onPendingChange,onStepChange};
@@ -201,13 +204,18 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   }
   function startImport(mode:'step'|'all') {
     const grid=table.current;
-    if (grid) importPosition.current={top:worksheetScrollRegion(grid).scrollTop,left:grid.scrollLeft};
+    const input=lastWorksheetInput.current;
+    if (grid && selected) {
+      // The import button takes focus before click. Use the last editor if it is still in the selected row.
+      const field=input && grid.contains(input) && input.closest('tr.is-target') &&
+        input.dataset.field==='comment' ? 'comment' : 'result';
+      importPosition.current={step:selected,wide,field,top:worksheetScrollRegion(grid).scrollTop,left:grid.scrollLeft};
+    }
     openImport(mode);
   }
   function closeImport(reload:boolean) {
-    const saved=importPosition.current;
+    restoredImport.current=importPosition.current;
     importPosition.current=undefined;
-    if (selected && saved) restoredImport.current={step:selected,wide,...saved};
     openImport(undefined);
     if (reload) retry();
   }
@@ -367,7 +375,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           snapshot={failed=>edits.importSnapshot(failed)} disabled={!!disabled || edits.snapshotBusy}/>}
         <div hidden={importing} className="c6-editor">
         <div className="c6-scroll c6-grid" ref={table} key={group.id} data-full={wide}
-          role="region" aria-label="Group test results" tabIndex={0}>
+          role="region" aria-label="Group test results" tabIndex={0} onFocusCapture={event=>{
+            const input=event.target;
+            if (input instanceof HTMLTextAreaElement && input.dataset.field) lastWorksheetInput.current=input;
+          }}>
           <table aria-label={'Test results for '+group.label}>
             <thead><tr>{comparison.headers.map((label,i)=><th key={i} scope="col">{label}</th>)}
               <th scope="col"><TestedHeader title={groupTitle!}/></th>
