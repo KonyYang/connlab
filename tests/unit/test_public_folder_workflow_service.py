@@ -109,13 +109,17 @@ def test_laboratory_share_sync_submit_and_pull_use_the_named_year_folders(tmp_pa
 def test_windows_public_roots_select_layout_without_probing_the_share(
     configured, resolved, open_name, monkeypatch,
 ):
+    from backend.infrastructure.files.windows_io_path import windows_io_path
+
     configured_path = Path(configured)
+    native = windows_io_path(configured_path)
     resolved_path = Path(resolved)
-    monkeypatch.setattr(Path, "is_dir", lambda path: path == configured_path)
-    monkeypatch.setattr(Path, "resolve", lambda path: resolved_path if path == configured_path else pytest.fail(str(path)))
+    monkeypatch.setattr(Path, "is_dir", lambda path: path == native)
+    monkeypatch.setattr(Path, "resolve", lambda path: resolved_path if path == native else pytest.fail(str(path)))
     paths = PublicFolderPathResolver().resolve(public_root=configured_path, year=2026,
         project_folder_name="DL-2026-11-101 Product", check_open=False, check_closed=False)
-    assert paths.open_year_path == resolved_path / open_name / "2026"
+    expected = Path("\\\\" + resolved[8:]) if resolved.startswith("\\\\?\\UNC\\") else resolved_path
+    assert paths.open_year_path == expected / open_name / "2026"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows compares directory names case-insensitively")
@@ -455,6 +459,70 @@ def test_sync_execute_copies_to_open_and_records_operation(tmp_path: Path) -> No
     assert copied.read_text(encoding="utf-8") == "v1"
     assert repository.operations[-1].operation_type == "sync"
     assert repository.get_file("P1", Path("Submitted Material/app.docx")) is not None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows legacy path boundary")
+def test_sync_long_submitted_material_installs_and_refreshes_without_native_paths(tmp_path, monkeypatch):
+    from backend.infrastructure.files.windows_io_path import windows_io_path
+
+    service, repository, paths = _service(tmp_path)
+    local_parent = paths["local"] / "Submitted Material"
+    local_parent.mkdir()
+    public_parent = paths["public"] / "Open" / "2026" / paths["local"].name / local_parent.name
+    filename = "Request " + "sample" * 40
+    units = len(str(public_parent).encode("utf-16-le")) // 2 + 1
+    filename = filename[: 265 - units - len(".docx")] + ".docx"
+    target = public_parent / filename
+    assert len(str(target).encode("utf-16-le")) // 2 == 265
+    source = windows_io_path(local_parent / filename)
+    native_target = windows_io_path(target)
+    source.write_bytes(b"submitted material")
+    rename = os.rename
+
+    def legacy_rename(source, destination):
+        for path in (source, destination):
+            name = str(path)
+            if not name.startswith("\\\\?\\") and len(name.encode("utf-16-le")) // 2 >= 260:
+                raise OSError(2, "The system cannot find the path specified", source, 3, destination)
+        rename(source, destination)
+
+    monkeypatch.setattr(os, "rename", legacy_rename)
+    preview = service.preview_sync("P1")
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
+        preview_hash=preview.preview_hash,
+        confirmed=True,
+        confirm_directory_creation=True,
+    ))
+
+    assert result.status == "completed", result.errors
+    assert result.errors == ()
+    assert native_target.read_bytes() == b"submitted material"
+    assert list(public_parent.iterdir()) == [target]
+    relative = target.relative_to(public_parent.parent)
+    assert repository.get_file("P1", relative).public_path == target
+    assert result.preview.public_open_path == public_parent.parent
+    assert any(item.relative_path == relative and item.status == "current" for item in result.preview.items)
+
+    source.write_bytes(b"revised material")
+    preview = service.preview_sync("P1")
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
+        preview.preview_hash, True, replace_paths=(relative.as_posix(),),
+    ))
+    assert result.status == "completed", result.errors
+    backup_root = service.sync_backup_folder("P1")
+    backup_version, = windows_io_path(backup_root).iterdir()
+    assert (backup_version / relative).read_bytes() == b"submitted material"
+    assert native_target.read_bytes() == b"revised material"
+    assert not list(public_parent.parent.parent.glob(".connlab-sync-*"))
+
+    native_target.unlink()
+    missing, = service.recheck_conflicts("P1", [relative.as_posix()])
+    assert missing.item is not None and missing.item.restore_token
+    assert missing.item.public_path == target
+    restored, = service.restore_missing("P1", [(relative.as_posix(), missing.item.restore_token)])
+    assert restored.status == "restored"
+    assert native_target.read_bytes() == b"revised material"
+    assert list(public_parent.iterdir()) == [target]
 
 
 def test_partial_sync_skips_conflict_and_preserves_colleague_files(tmp_path: Path) -> None:
@@ -1156,6 +1224,46 @@ def test_selected_replacement_backs_up_locally_and_preserves_unselected_edits(tm
     assert str(backup / "changed") in next(i for i in result.items if i.relative_path == Path("changed")).message
     assert repository.get_file("P1", Path("changed")).public_fingerprint == service._gateway.fingerprint(target / "changed")
     assert not any(item.relative_path.parts[0].casefold() == "history" for item in service.preview_sync("P1").items)
+
+
+def test_sync_failed_replacement_shows_recovery_and_keeps_os_diagnostic_separate(tmp_path, monkeypatch):
+    from backend.infrastructure.files import public_folder_workflow_gateway as gateway
+    from backend.infrastructure.files.windows_io_path import windows_io_path
+
+    service, _, paths = _service(tmp_path)
+    source = paths["local"] / "request.docx"
+    source.write_bytes(b"public version")
+    initial = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(initial.preview_hash, True, True))
+    target = initial.public_open_path / source.name
+    source.write_bytes(b"local revision")
+    move = gateway._rename_sync_file
+
+    def fail_install(old, new):
+        if old.name == "incoming" and new == target:
+            raise OSError(13, "Install denied by the share", windows_io_path(new))
+        move(old, new)
+
+    monkeypatch.setattr(gateway, "_rename_sync_file", fail_install)
+    preview = service.preview_sync("P1")
+    result = service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(
+        preview.preview_hash, True, replace_paths=(source.name,),
+    ))
+
+    failed, = (item for item in result.items if item.status == "conflict")
+    assert result.status == "failed"
+    assert "Could not install the replacement" in failed.message
+    assert "The previous public file was restored" in failed.message
+    assert "Local backup" in failed.message
+    assert "Install denied by the share" not in failed.message
+    diagnostic, = result.errors
+    assert diagnostic.startswith(f"{source.name}: ")
+    assert "Install denied by the share" in diagnostic
+    assert "previous public file was restored" not in diagnostic
+    assert "\\\\\\\\?\\\\" not in diagnostic
+    assert target.read_bytes() == b"public version"
+    backup, = service.sync_backup_folder("P1").iterdir()
+    assert (backup / source.name).read_bytes() == b"public version"
 
 
 @pytest.mark.parametrize("selection", [("missing",), ("only-local",), ("different", "different"), ("../different",)])

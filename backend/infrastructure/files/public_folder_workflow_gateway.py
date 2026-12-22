@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
 from backend.infrastructure.files.report_submission_materials import is_lab_report, is_technical
+from backend.infrastructure.files.windows_io_path import ordinary_path_errors, public_path_error, windows_io_path
 
 
 class PublicFolderWorkflowTargetChangedError(RuntimeError):
@@ -59,22 +60,26 @@ class PublicFolderWorkflowGateway:
     def fingerprint(self, path: Path) -> str:
         """Return a SHA-256 fingerprint for a file."""
         digest = hashlib.sha256()
-        with path.open("rb") as handle:
+        with ordinary_path_errors(), windows_io_path(path).open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)
         return digest.hexdigest()
 
     def list_files(self, root: Path) -> tuple[Path, ...]:
         """Return files under a root in deterministic order."""
-        return tuple(sorted((path for path in root.rglob("*") if path.is_file()), key=str))
+        native = windows_io_path(root)
+        with ordinary_path_errors():
+            return tuple(sorted((root / path.relative_to(native) for path in native.rglob("*") if path.is_file()), key=str))
 
     def list_directories(self, root: Path) -> tuple[Path, ...]:
         """Return directories under a root in deterministic order."""
-        return tuple(sorted((path for path in root.rglob("*") if path.is_dir()), key=str))
+        native = windows_io_path(root)
+        with ordinary_path_errors():
+            return tuple(sorted((root / path.relative_to(native) for path in native.rglob("*") if path.is_dir()), key=str))
 
     def create_directory(self, target: Path) -> None:
         """Create a preview-listed directory."""
-        target.mkdir(exist_ok=True)
+        windows_io_path(target).mkdir(exist_ok=True)
 
     def copy_new_file(self, source: Path, target: Path, *, expected_source_fingerprint: str | None = None,
                       expected_root: tuple[Path, tuple[int, int]] | None = None,
@@ -82,7 +87,7 @@ class PublicFolderWorkflowGateway:
         """Copy a file only when the target is still missing."""
         if expected_root and (not target.is_relative_to(expected_root[0]) or _directory_identity(expected_root[0]) != expected_root[1]):
             raise PublicFolderWorkflowTargetChangedError("The associated public project folder changed.")
-        if target.exists():
+        if windows_io_path(target).exists():
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public folder target appeared before copy: {target}"
             )
@@ -91,7 +96,7 @@ class PublicFolderWorkflowGateway:
             raise PublicFolderWorkflowTargetChangedError(f"The reviewed public folder changed before copy: {target.parent}")
         temporary = self._copy_to_temporary(source, target)
         try:
-            staged = temporary.lstat()
+            staged = windows_io_path(temporary).lstat()
         except OSError as exc:
             raise PublicFolderWorkflowTargetChangedError(
                 f"Cannot verify the staged file. Check the public folder for {temporary} before retrying."
@@ -105,13 +110,13 @@ class PublicFolderWorkflowGateway:
             # Both names share this parent. The install primitive rejects any occupied target, including links.
             if (expected_root and _directory_identity(expected_root[0]) != expected_root[1]) or _directory_identity(target.parent) != parent_identity:
                 raise PublicFolderWorkflowTargetChangedError(f"The public folder changed during copy: {target}")
-            current = temporary.lstat()
+            current = windows_io_path(temporary).lstat()
             if (_redirected(current) or not os.path.samestat(staged, current)
                     or (staged.st_size, staged.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
                 raise PublicFolderWorkflowTargetChangedError(f"The public folder or staged file changed during copy: {target}")
             try:
                 # Install the already verified bytes on the share without downloading and uploading them again.
-                _rename_directory_no_replace(temporary, target)
+                _rename_sync_file(temporary, target)
                 moved = True
             except FileExistsError as exc:
                 raise PublicFolderWorkflowTargetChangedError(f"Public folder target appeared before copy: {target}") from exc
@@ -127,8 +132,8 @@ class PublicFolderWorkflowGateway:
                     raise
                 self._place_new_file_without_overwrite(temporary, target)
         finally:
-            if not moved and _directory_identity(target.parent) == parent_identity and temporary.exists():
-                if os.path.samestat(staged, temporary.lstat()):
+            if not moved and _directory_identity(target.parent) == parent_identity and windows_io_path(temporary).exists():
+                if os.path.samestat(staged, windows_io_path(temporary).lstat()):
                     _discard_sync_stage_file(temporary, staged, parent_identity, own_copy=True)
 
     def verify_sync_backup_volume(self, path: Path) -> None:
@@ -173,7 +178,7 @@ class PublicFolderWorkflowGateway:
         _require_parents(target, target_parent, backup_path, backup_parent)
         if _directory_identity(project_root) != project_identity:
             raise PublicFolderWorkflowTargetChangedError("The associated public project folder changed.")
-        staging = Path(tempfile.mkdtemp(prefix=".connlab-sync-", dir=project_root.parent))
+        staging = _temporary_sync_directory(project_root.parent, ".connlab-sync-")
         staging_identity = _directory_identity(staging)
         incoming = staging / "incoming"
         acquired = staging / "previous"
@@ -187,7 +192,13 @@ class PublicFolderWorkflowGateway:
             _require_writable_public_file(target, self._verify_sync_file(target, expected_public_fingerprint))
             if _directory_identity(project_root) != project_identity or _directory_identity(staging) != staging_identity:
                 raise PublicFolderWorkflowTargetChangedError("The public project or staging folder changed.")
-            _rename_directory_no_replace(target, acquired)
+            try:
+                _rename_sync_file(target, acquired)
+            except (OSError, _NoReplaceMoveUnavailable) as exc:
+                message = "Could not stage the previous public file."
+                if isinstance(exc, _NoReplaceMoveUnavailable):
+                    message = f"{message} {exc}"
+                raise PublicFolderWorkflowTargetChangedError(message) from exc
             try:
                 _require_parents(target, target_parent, backup_path, backup_parent)
                 if _directory_identity(project_root) != project_identity or _directory_identity(staging) != staging_identity:
@@ -196,35 +207,38 @@ class PublicFolderWorkflowGateway:
                 _require_writable_public_file(target, captured)
                 self._verify_sync_file(backup_path, expected_public_fingerprint)
                 self._verify_sync_file(incoming, expected_source_fingerprint)
-                _rename_directory_no_replace(incoming, target)
+                _rename_sync_file(incoming, target)
             except (OSError, PublicFolderWorkflowTargetChangedError) as exc:
                 recovery = self._recover_acquired_sync_file(
                     target, target_parent, acquired, staging_identity, backup_path, backup_parent,
                 )
-                raise PublicFolderWorkflowTargetChangedError(f"Update stopped. {recovery} {exc}") from exc
+                message = f"Could not install the replacement. {recovery}"
+                if isinstance(exc, PublicFolderWorkflowTargetChangedError):
+                    message = f"{message} {exc}"
+                raise PublicFolderWorkflowTargetChangedError(message) from exc
             try:
                 if not _discard_sync_stage_file(acquired, captured, staging_identity):
                     return f"Replacement installed; the captured file changed before cleanup. Review {acquired}."
             except (OSError, PublicFolderWorkflowTargetChangedError) as exc:
-                return f"Replacement installed; cleanup needs attention at {acquired}. {exc}"
+                return f"Replacement installed; cleanup needs attention at {acquired}. {public_path_error(exc)}"
             return None
         finally:
             try:
                 if _directory_identity(staging) == staging_identity:
-                    if incoming_identity is not None and incoming.exists():
+                    if incoming_identity is not None and windows_io_path(incoming).exists():
                         _discard_sync_stage_file(incoming, incoming_identity, staging_identity, own_copy=True)
-                    staging.rmdir()
+                    windows_io_path(staging).rmdir()
             except (OSError, PublicFolderWorkflowTargetChangedError):
                 # On interruption the acquired file may be the only copy of a concurrent edit.
                 pass
 
     def _verify_sync_file(self, path: Path, expected: str) -> os.stat_result:
         _require_unredirected(path)
-        before = path.lstat()
+        before = windows_io_path(path).lstat()
         if not stat.S_ISREG(before.st_mode) or _redirected(before):
             raise PublicFolderWorkflowTargetChangedError(f"Expected a regular sync file: {path}")
         digest = self.fingerprint(path)
-        after = path.lstat()
+        after = windows_io_path(path).lstat()
         if digest != expected or not _same_sync_file(before, after):
             raise PublicFolderWorkflowTargetChangedError(f"File content changed during sync: {path}")
         return after
@@ -237,7 +251,7 @@ class PublicFolderWorkflowGateway:
             _require_unredirected(target, acquired)
             if _directory_identity(target.parent) != target_parent or _directory_identity(acquired.parent) != staging_identity:
                 raise PublicFolderWorkflowTargetChangedError("The target or staging folder changed.")
-            _rename_directory_no_replace(acquired, target)
+            _rename_sync_file(acquired, target)
             return f"The previous public file was restored: {target}. Local backup: {backup_path}."
         except (OSError, PublicFolderWorkflowTargetChangedError):
             pass
@@ -251,7 +265,7 @@ class PublicFolderWorkflowGateway:
                 self._verify_sync_file(backup_path, captured_fingerprint)
                 retained = backup_path
             except (OSError, PublicFolderWorkflowTargetChangedError):
-                retained_dir = Path(tempfile.mkdtemp(prefix="Concurrent public version - ", dir=backup_path.parent))
+                retained_dir = _temporary_sync_directory(backup_path.parent, "Concurrent public version - ")
                 retained = retained_dir / backup_path.name
                 self.copy_new_file(acquired, retained, expected_source_fingerprint=captured_fingerprint)
                 self._verify_sync_file(retained, captured_fingerprint)
@@ -337,14 +351,14 @@ class PublicFolderWorkflowGateway:
         return candidate
 
     def _copy_to_temporary(self, source: Path, target: Path) -> Path:
-        descriptor, name = tempfile.mkstemp(dir=target.parent, prefix='.cl-', suffix='.tmp')
+        descriptor, name = tempfile.mkstemp(dir=windows_io_path(target.parent), prefix='.cl-', suffix='.tmp')
         os.close(descriptor)
-        temporary = Path(name)
+        temporary = target.parent / Path(name).name
+        native_temp = windows_io_path(temporary)
         try:
-            shutil.copy2(source, temporary)
+            shutil.copy2(windows_io_path(source), native_temp)
         except Exception:
-            if temporary.exists():
-                temporary.unlink()
+            native_temp.unlink(missing_ok=True)
             raise
         return temporary
 
@@ -353,15 +367,15 @@ class PublicFolderWorkflowGateway:
         if hasattr(os, "O_BINARY"):
             flags |= os.O_BINARY
         try:
-            descriptor = os.open(target, flags)
+            descriptor = os.open(windows_io_path(target), flags)
         except FileExistsError as exc:
             raise PublicFolderWorkflowTargetChangedError(
                 f"Public folder target appeared before copy: {target}"
             ) from exc
         try:
-            with temporary.open("rb") as source_handle, os.fdopen(descriptor, "wb") as target_handle:
+            with os.fdopen(descriptor, "wb") as target_handle, windows_io_path(temporary).open("rb") as source_handle:
                 shutil.copyfileobj(source_handle, target_handle)
-            shutil.copystat(temporary, target)
+            shutil.copystat(windows_io_path(temporary), windows_io_path(target))
         except Exception as exc:
             raise PublicFolderWorkflowTargetChangedError(
                 f"Copy failed; the destination may be incomplete or changed. Review it manually: {target}"
@@ -371,7 +385,7 @@ class PublicFolderWorkflowGateway:
 def _require_unredirected(*paths: Path) -> None:
     for path in paths:
         try:
-            require_safe_output_path(path)
+            require_safe_output_path(windows_io_path(path))
         except ValueError as exc:
             raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {path}") from exc
 
@@ -383,7 +397,7 @@ def _redirected(info: os.stat_result) -> bool:
 def _directory_identity(path: Path) -> tuple[int, int]:
     # Each network ancestor needs a single no-follow lookup, including the directory whose identity we return.
     for directory in (*reversed(path.parents), path):
-        info = directory.lstat()
+        info = windows_io_path(directory).lstat()
         if _redirected(info):
             raise PublicFolderWorkflowTargetChangedError(f"Folder or file was redirected: {directory}")
         if not stat.S_ISDIR(info.st_mode):
@@ -401,8 +415,8 @@ def _require_sync_locations(
     if any(not path.is_absolute() or ".." in path.parts for path in paths):
         raise PublicFolderWorkflowTargetChangedError("Invalid public file or local backup location.")
     _require_unredirected(*paths)
-    local = local_root.resolve(strict=True)
-    public = public_root.resolve(strict=True)
+    local = windows_io_path(local_root).resolve(strict=True)
+    public = windows_io_path(public_root).resolve(strict=True)
     if (local.is_relative_to(public) or public.is_relative_to(local)
             or not project_root.is_relative_to(public_root) or project_root == public_root
             or not target.is_relative_to(project_root) or not source.is_relative_to(local_root)
@@ -424,32 +438,42 @@ def _require_writable_public_file(path: Path, info: os.stat_result) -> None:
 
 
 def _discard_sync_stage_file(path: Path, captured: os.stat_result, folder: tuple[int, int], *, own_copy: bool = False) -> bool:
-    current = path.lstat()
+    native = windows_io_path(path)
+    current = native.lstat()
     if _directory_identity(path.parent) != folder or not _same_sync_file(captured, current):
         return False
     if own_copy and current.st_nlink == 1 and getattr(current, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_READONLY:
         # This is an identified disposable copy. Never clear the captured public file's attributes.
-        path.chmod(current.st_mode | stat.S_IWRITE)
-        if _directory_identity(path.parent) != folder or not _same_sync_file(current, path.lstat()):
+        native.chmod(current.st_mode | stat.S_IWRITE)
+        if _directory_identity(path.parent) != folder or not _same_sync_file(current, native.lstat()):
             return False
-    path.unlink()
+    native.unlink()
     return True
 
 
 def _prepare_backup_parent(root: Path, parent: Path) -> None:
     current = root
     for part in parent.relative_to(root).parts:
-        if not current.is_dir():
+        if not windows_io_path(current).is_dir():
             raise PublicFolderWorkflowTargetChangedError(f"Backup parent is unavailable: {current}")
         current = current / part
         _require_unredirected(current)
-        current.mkdir(exist_ok=True)
+        windows_io_path(current).mkdir(exist_ok=True)
 
 
 def _require_parents(target: Path, target_identity, backup: Path, backup_identity) -> None:
     _require_unredirected(target, backup)
     if _directory_identity(target.parent) != target_identity or _directory_identity(backup.parent) != backup_identity:
         raise PublicFolderWorkflowTargetChangedError("The target or backup folder changed. Preview the sync again.")
+
+
+def _temporary_sync_directory(parent: Path, prefix: str) -> Path:
+    name = tempfile.mkdtemp(prefix=prefix, dir=windows_io_path(parent))
+    return parent / Path(name).name
+
+
+def _rename_sync_file(source: Path, target: Path) -> None:
+    _rename_directory_no_replace(windows_io_path(source), windows_io_path(target))
 
 
 def _rename_directory_no_replace(source: Path, target: Path) -> None:

@@ -14,6 +14,25 @@ from backend.infrastructure.files.public_folder_workflow_gateway import (
 )
 
 
+@pytest.mark.parametrize(("operation", "filesystem_call"), [
+    ("fingerprint", "open"),
+    ("list_files", "rglob"),
+    ("list_directories", "rglob"),
+])
+def test_shared_gateway_reads_preserve_ordinary_os_error_paths(tmp_path, monkeypatch, operation, filesystem_call):
+    failure = PermissionError(errno.EACCES, "Could not read the share", r"\\?\UNC\server\share\file")
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(Path, filesystem_call, fail)
+    with pytest.raises(PermissionError) as error:
+        getattr(PublicFolderWorkflowGateway(), operation)(tmp_path)
+
+    assert error.value is failure
+    assert failure.filename == r"\\server\share\file"
+
+
 def test_gateway_copy_new_file_does_not_overwrite_existing_target(tmp_path: Path) -> None:
     gateway = PublicFolderWorkflowGateway()
     source = tmp_path / "local" / "a.txt"
@@ -108,7 +127,7 @@ def test_successful_new_file_publish_leaves_later_occupant_of_temporary_name(tmp
     source, target = tmp_path / "local", tmp_path / "public" / "file"
     target.parent.mkdir()
     source.write_bytes(b"local")
-    rename = module._rename_directory_no_replace
+    rename = module._rename_sync_file
     occupied = []
 
     def rename_then_claim_old_name(staged, destination):
@@ -116,7 +135,7 @@ def test_successful_new_file_publish_leaves_later_occupant_of_temporary_name(tmp
         staged.write_bytes(b"later file")
         occupied.append(staged)
 
-    monkeypatch.setattr(module, "_rename_directory_no_replace", rename_then_claim_old_name)
+    monkeypatch.setattr(module, "_rename_sync_file", rename_then_claim_old_name)
     gateway.copy_new_file(source, target, expected_source_fingerprint=gateway.fingerprint(source))
     assert target.read_bytes() == b"local"
     assert occupied[0].read_bytes() == b"later file"
@@ -128,7 +147,7 @@ def test_failed_fallback_copy_retains_destination_for_review(tmp_path: Path, mon
     def unsupported(source, destination):
         raise OSError(errno.ENOTSUP, "no atomic rename")
 
-    monkeypatch.setattr(module, "_rename_directory_no_replace", unsupported)
+    monkeypatch.setattr(module, "_rename_sync_file", unsupported)
     gateway = PublicFolderWorkflowGateway()
     source = tmp_path / "source.txt"
     target = tmp_path / "public" / "target.txt"
@@ -146,7 +165,7 @@ def test_failed_fallback_copy_retains_destination_for_review(tmp_path: Path, mon
     assert target.read_bytes() == b"partial"
 
 
-@pytest.mark.parametrize("winerror", [1, 50, 120, 5, None])
+@pytest.mark.parametrize("winerror", [1, 50, 120, 3, 5, None])
 def test_windows_share_uses_exclusive_copy_only_when_rename_is_unsupported(tmp_path: Path, monkeypatch, winerror) -> None:
     import backend.infrastructure.files.public_folder_workflow_gateway as module
 
@@ -160,7 +179,7 @@ def test_windows_share_uses_exclusive_copy_only_when_rename_is_unsupported(tmp_p
     def fail_rename(staged, destination):
         raise error
 
-    monkeypatch.setattr(module, "_rename_directory_no_replace", fail_rename)
+    monkeypatch.setattr(module, "_rename_sync_file", fail_rename)
     gateway = PublicFolderWorkflowGateway()
     digest = gateway.fingerprint(source)
     if winerror in {1, 50, 120}:
@@ -208,7 +227,7 @@ def test_windows_readonly_public_file_is_retained(tmp_path: Path, monkeypatch, c
     import backend.infrastructure.files.public_folder_workflow_gateway as gateway_module
 
     gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
-    original = gateway_module._rename_directory_no_replace
+    original = gateway_module._rename_sync_file
 
     def mark_readonly_before_capture(old, new):
         if old == target:
@@ -216,7 +235,7 @@ def test_windows_readonly_public_file_is_retained(tmp_path: Path, monkeypatch, c
         original(old, new)
 
     if changed_on_capture:
-        monkeypatch.setattr(gateway_module, "_rename_directory_no_replace", mark_readonly_before_capture)
+        monkeypatch.setattr(gateway_module, "_rename_sync_file", mark_readonly_before_capture)
     else:
         target.chmod(stat.S_IREAD)
     try:
@@ -237,14 +256,14 @@ def test_disposable_readonly_incoming_copy_is_cleaned_after_conflict(tmp_path: P
 
     gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
     source.chmod(stat.S_IREAD)
-    original = gateway_module._rename_directory_no_replace
+    original = gateway_module._rename_sync_file
 
     def competing_install(old, new):
         if old.name == "incoming" and new == target:
             target.write_bytes(b"colleague's edit")
         original(old, new)
 
-    monkeypatch.setattr(gateway_module, "_rename_directory_no_replace", competing_install)
+    monkeypatch.setattr(gateway_module, "_rename_sync_file", competing_install)
     try:
         with pytest.raises(PublicFolderWorkflowTargetChangedError, match="retained locally"):
             gateway.replace_managed_file(source, target, **arguments)
@@ -413,7 +432,7 @@ def test_gateway_pull_uses_unique_history_target(tmp_path: Path) -> None:
 def test_backup_update_never_replaces_public_file_arriving_during_install(tmp_path: Path, monkeypatch) -> None:
     import backend.infrastructure.files.public_folder_workflow_gateway as module
     gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
-    rename = module._rename_directory_no_replace
+    rename = module._rename_sync_file
 
     def concurrent_write(old, new):
         if new == target and old.name == "incoming":
@@ -421,7 +440,7 @@ def test_backup_update_never_replaces_public_file_arriving_during_install(tmp_pa
             target.write_bytes(b"colleague")
         rename(old, new)
 
-    monkeypatch.setattr(module, "_rename_directory_no_replace", concurrent_write)
+    monkeypatch.setattr(module, "_rename_sync_file", concurrent_write)
     with pytest.raises(PublicFolderWorkflowTargetChangedError, match="retained locally"):
         gateway.replace_managed_file(source, target, **arguments)
     assert target.read_bytes() == b"colleague"
@@ -436,7 +455,7 @@ def test_captured_public_edit_preserved_after_concurrent_changes(tmp_path: Path,
     gateway, source, target, backup, arguments = _sync_replacement(tmp_path)
     edited = b"colleague changed at capture"
     separate_file = b"other colleague"
-    rename = module._rename_directory_no_replace
+    rename = module._rename_sync_file
 
     def change_during_capture(old, new):
         if old == target and new.name == "previous":
@@ -447,7 +466,7 @@ def test_captured_public_edit_preserved_after_concurrent_changes(tmp_path: Path,
             return
         rename(old, new)
 
-    monkeypatch.setattr(module, "_rename_directory_no_replace", change_during_capture)
+    monkeypatch.setattr(module, "_rename_sync_file", change_during_capture)
     expected = "retained locally" if competing_install else "restored"
     with pytest.raises(PublicFolderWorkflowTargetChangedError, match=expected):
         gateway.replace_managed_file(source, target, **arguments)

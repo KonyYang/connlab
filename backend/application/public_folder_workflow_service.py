@@ -25,6 +25,7 @@ from backend.application.public_closed_archive import (
 )
 from backend.infrastructure.files.generation_journal import fingerprint
 from backend.infrastructure.files.recoverable_output_publisher import file_identity, require_safe_output_path
+from backend.infrastructure.files.windows_io_path import ordinary_io_path, public_path_error, windows_io_path
 from backend.application.public_folder_path_resolver import (
     PublicFolderPathError,
     PublicFolderPathResolver,
@@ -399,7 +400,7 @@ class PublicFolderWorkflowService:
             raise PublicFolderWorkflowBlockedError("The local project folder is unavailable.")
         root = workspace.official_folder_path
         backup_root = root / "History" / "Sync backups"
-        if not _safe_child(root, backup_root) or not backup_root.is_dir():
+        if not _safe_child(root, backup_root) or not windows_io_path(backup_root).is_dir():
             raise PublicFolderWorkflowBlockedError("No local sync backup folder is available for this project.")
         return backup_root
 
@@ -572,7 +573,7 @@ class PublicFolderWorkflowService:
         local_root = base.local_official_folder_path
         public_open = base.public_open_path
         bound = bool(self._repository.get_state(project_id).binding_json)
-        if not public_open.exists():
+        if not windows_io_path(public_open).exists():
             items.append(_directory_item(Path("."), public_open))
         for directory in self._gateway.list_directories(local_root):
             relative = directory.relative_to(local_root)
@@ -593,9 +594,9 @@ class PublicFolderWorkflowService:
             required.append("create_missing_public_directories")
         if any(_sync_file_is_replaceable(item) for item in items):
             required.append("confirm_updates")
-        if public_open.is_dir() and not bound:
+        if windows_io_path(public_open).is_dir() and not bound:
             required.append("confirm_existing_public_folder")
-        identity = _directory_identity(public_open) if public_open.is_dir() else None
+        identity = _directory_identity(public_open) if windows_io_path(public_open).is_dir() else None
         return self._final_preview(replace(base, items=tuple(items), warnings=tuple(warnings), required_confirmations=tuple(required), public_open_identity=identity))
 
     def _preview_sync_files(
@@ -625,7 +626,7 @@ class PublicFolderWorkflowService:
                 local_info = _sync_display_stat(local_file)
                 local_digest = self._gateway.fingerprint(local_file)
                 try:
-                    public_info = public_file.stat()
+                    public_info = windows_io_path(public_file).stat()
                 except FileNotFoundError:
                     return local_digest, None, None, None
                 if not stat.S_ISREG(public_info.st_mode):
@@ -640,7 +641,7 @@ class PublicFolderWorkflowService:
                     _stable_sync_display_stat(public_file, public_info),
                 )
             except OSError as exc:
-                return _file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}")
+                return _file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {public_path_error(exc)}")
 
         from backend.application.public_sync_conflicts import missing_file_review
 
@@ -657,7 +658,7 @@ class PublicFolderWorkflowService:
                 try:
                     previous = self._repository.get_file(project_id, relative) if bound else None
                 except OSError as exc:
-                    items.append(_file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {exc}"))
+                    items.append(_file_item(relative, local_file, public_file, "conflict", "conflict", f"Cannot read file for comparison: {public_path_error(exc)}"))
                     continue
                 local_digest, public_digest, local_info, public_info = inspected
                 file = _sync_file_item(relative, local_file, public_file, previous, local_digest, public_digest)
@@ -775,7 +776,7 @@ class PublicFolderWorkflowService:
                     if not _safe_child(preview.public_root, target):
                         raise RuntimeError("Public folder was redirected.")
                     if target == preview.public_open_path:
-                        target.mkdir(exist_ok=False)
+                        windows_io_path(target).mkdir(exist_ok=False)
                         root_identity = _directory_identity(target)
                     else:
                         if project_root in target.parents and (root_identity is None or _directory_identity(project_root) != root_identity):
@@ -783,7 +784,7 @@ class PublicFolderWorkflowService:
                         self._gateway.create_directory(target)
                 except (OSError, RuntimeError, PublicFolderWorkflowConflictError) as exc:
                     if target == preview.public_open_path:
-                        if not project_root.parent.is_dir():
+                        if not windows_io_path(project_root.parent).is_dir():
                             raise PublicFolderWorkflowBlockedError(
                                 _missing_public_directory_message(project_root.parent)
                             ) from exc
@@ -791,11 +792,13 @@ class PublicFolderWorkflowService:
                             "The public project folder appeared or could not be created. "
                             "No project files were copied; preview again and verify the folder."
                         ) from exc
-                    if not project_root.parent.is_dir():
+                    if not windows_io_path(project_root.parent).is_dir():
                         exc = RuntimeError(_missing_public_directory_message(project_root.parent))
                     blocked_directories.add(target)
-                    errors.append(f"{item.relative_path}: {exc}")
-                    outcomes.append(replace(item, action="conflict", status="conflict", message=str(exc)))
+                    detail = _sync_error_detail(exc)
+                    message = "Could not create the public folder." if isinstance(exc, OSError) else str(exc)
+                    errors.append(f"{item.relative_path}: {detail}")
+                    outcomes.append(replace(item, action="conflict", status="conflict", message=message))
                     continue
                 outcomes.append(replace(item, status="completed"))
             elif item.status == "conflict":
@@ -841,10 +844,19 @@ class PublicFolderWorkflowService:
                     if cleanup_issue:
                         errors.append(f"{item.relative_path}: {cleanup_issue}")
             except (OSError, RuntimeError, PublicFolderWorkflowConflictError) as exc:
-                if not project_root.parent.is_dir():
+                if not windows_io_path(project_root.parent).is_dir():
                     exc = RuntimeError(_missing_public_directory_message(project_root.parent))
-                errors.append(f"{item.relative_path}: {exc}")
-                outcomes.append(replace(item, action="conflict", status="conflict", message=str(exc)))
+                detail = _sync_error_detail(exc)
+                message = str(exc)
+                if isinstance(exc, FileExistsError):
+                    message = "Target appeared before the copy. Preview the sync again."
+                elif isinstance(exc, OSError):
+                    action = {"add": "copy the file to Public Open", "reconcile": "verify the copies"}.get(
+                        item.action, "replace the public file",
+                    )
+                    message = f"Could not {action}."
+                errors.append(f"{item.relative_path}: {detail}")
+                outcomes.append(replace(item, action="conflict", status="conflict", message=message))
                 continue
             try:
                 self._repository.save_file(
@@ -879,7 +891,7 @@ class PublicFolderWorkflowService:
         try:
             refreshed_preview = self.preview_sync(project_id)
         except (OSError, RuntimeError, PublicFolderWorkflowConflictError) as exc:
-            errors.append(f"Unable to refresh public folder after sync: {exc}")
+            errors.append(f"Unable to refresh public folder after sync: {public_path_error(exc)}")
             status = "partial" if successful else "failed"
             refreshed_preview = replace(preview, warnings=preview.warnings + ("Public folder could not be refreshed; check the connection.",))
         try:
@@ -1174,7 +1186,7 @@ class PublicFolderWorkflowService:
         if paths:
             required_year = paths.open_year_path if operation_type == "sync" else paths.closed_year_path
             for directory in (required_year.parent, required_year):
-                if not directory.is_dir():
+                if not windows_io_path(directory).is_dir():
                     blockers.append(f"Required public directory is missing or not a folder: {directory}. Check or create it manually.")
         items = tuple()
         return self._final_preview(
@@ -1358,13 +1370,13 @@ class PublicFolderWorkflowService:
                 return paths
             return self.bindings.verified(workspace.project_id, paths, browse_location=browse_location)
         except (PublicFolderPathError, ValueError, OSError) as exc:
-            blockers.append(str(exc))
+            blockers.append(public_path_error(exc))
             if not check_open and not check_closed and "paths" in locals():
                 return paths
             return None
 
     def _workspace_available(self, workspace):
-        if workspace is None or not workspace.official_folder_path.is_dir():
+        if workspace is None or not windows_io_path(workspace.official_folder_path).is_dir():
             return False
         try:
             self._validate_workspace(workspace)
@@ -1388,7 +1400,7 @@ def _folder_check_blockers(preview: OfficialFolderCheckPreview) -> tuple[str, ..
 
 
 def _require_public_directory(path: Path) -> None:
-    if not path.is_dir():
+    if not windows_io_path(path).is_dir():
         raise RuntimeError(_missing_public_directory_message(path))
 
 
@@ -1397,7 +1409,7 @@ def _missing_public_directory_message(path: Path) -> str:
 
 
 def _directory_identity(path: Path) -> tuple[int, int]:
-    info = path.stat(follow_symlinks=False)
+    info = windows_io_path(path).stat(follow_symlinks=False)
     if (not info.st_ino or not stat.S_ISDIR(info.st_mode)
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise PublicFolderWorkflowConflictError("Cannot verify the public project folder identity; preview again.")
@@ -1405,9 +1417,10 @@ def _directory_identity(path: Path) -> tuple[int, int]:
 
 
 def _directory_item(relative: Path, public_path: Path) -> PublicFolderWorkflowItem:
-    if not public_path.exists():
+    native = windows_io_path(public_path)
+    if not native.exists():
         return PublicFolderWorkflowItem("directory", relative, None, public_path, "add", "ready", "Directory will be created.")
-    if public_path.is_dir():
+    if native.is_dir():
         return PublicFolderWorkflowItem("directory", relative, None, public_path, "skip", "current", "Directory already exists.")
     return PublicFolderWorkflowItem("directory", relative, None, public_path, "conflict", "conflict", "Public Open path is a file, expected directory.")
 
@@ -1417,12 +1430,15 @@ def _safe_child(root: Path | None, candidate: Path) -> bool:
         return False
     try:
         relative = candidate.relative_to(root)
-        candidate.resolve().relative_to(root.resolve())
+        if ".." in relative.parts:
+            return False
+        resolved = ordinary_io_path(windows_io_path(candidate).resolve())
+        resolved.relative_to(ordinary_io_path(windows_io_path(root).resolve()))
         current = root
         for part in relative.parts:
             current = current / part
             try:
-                info = os.lstat(current)
+                info = windows_io_path(current).lstat()
             except FileNotFoundError:
                 continue
             if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400):
@@ -1461,7 +1477,7 @@ def _sync_file_is_replaceable(item: PublicFolderWorkflowItem) -> bool:
 
 def _sync_display_stat(path: Path) -> os.stat_result | None:
     try:
-        info = path.lstat()
+        info = windows_io_path(path).lstat()
     except OSError:
         return None
     if (not info.st_ino or not stat.S_ISREG(info.st_mode)
@@ -1488,6 +1504,12 @@ def _sync_modified_at(info: os.stat_result | None) -> str | None:
         return datetime.fromtimestamp(info.st_mtime, tz=UTC).isoformat()
     except (OSError, OverflowError, ValueError):
         return None
+
+
+def _sync_error_detail(exc: Exception) -> str:
+    # A gateway can attach an OS error while keeping recovery instructions in the main message.
+    cause = exc.__cause__
+    return public_path_error(cause if isinstance(cause, OSError) else exc)
 
 
 def _sync_change_kind(item: PublicFolderWorkflowItem, previous: PublicFolderWorkflowFileRecord | None) -> SyncChangeKind:
@@ -1531,9 +1553,10 @@ def _sync_file_item(
 
 
 def _has_extra_public_files(public_folder: Path, planned_files: set[Path]) -> bool:
-    return public_folder.is_dir() and any(
-        path.relative_to(public_folder) not in planned_files and path.is_file()
-        for path in public_folder.rglob("*")
+    native = windows_io_path(public_folder)
+    return native.is_dir() and any(
+        path.relative_to(native) not in planned_files and path.is_file()
+        for path in native.rglob("*")
     )
 
 
