@@ -825,6 +825,7 @@ it('keeps the chapter viewport limited to Samples and Equipment', async () => {
     {id:'methods',number:5,title:'5. Test methods',blocks:[]},
     {id:'results',number:6,title:'6. Test results',blocks:[]},
     {id:'equipment',number:7,title:'7. Equipment',blocks:[]},
+    {id:'appendix',number:null,title:'Appendix A: Instruments',blocks:[]},
   ];
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters});
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
@@ -833,11 +834,19 @@ it('keeps the chapter viewport limited to Samples and Equipment', async () => {
   fireEvent.change(picker,{target:{value:'samples'}});
   const samples = await screen.findByRole('region',{name:'3. Sample description'});
   expect(samples.getAttribute('tabindex')).toBe('0');
+  const history = within(samples).getByText('Delivery history').closest('details')!;
+  samples.scrollTop=180;
+  fireEvent(history,new Event('toggle'));
+  expect(samples.scrollTop).toBe(0);
   samples.scrollTop=180;
 
   fireEvent.change(picker,{target:{value:'equipment'}});
   const equipment = await screen.findByRole('region',{name:'7. Equipment'});
   expect(equipment.getAttribute('tabindex')).toBe('0');
+  expect(within(equipment).getByText('Delivery history')).toBeTruthy();
+  const menu = screen.getByText('More tools', { selector:'summary' });
+  expect(within(menu.parentElement!).getByText('Appendix A: Instruments')).toBeTruthy();
+  expect(within(picker).getByRole('option',{name:'Appendix A: Instruments'})).toBeTruthy();
   expect(equipment.scrollTop).toBe(0);
   expect(within(screen.getByRole('group',{name:'Report changes'})).getByRole('button',{name:'Save report'})).toBeTruthy();
 
@@ -845,6 +854,7 @@ it('keeps the chapter viewport limited to Samples and Equipment', async () => {
     fireEvent.change(picker,{target:{value:chapter.id}});
     const legacy = await screen.findByRole('region',{name:chapter.title});
     expect(legacy.getAttribute('tabindex')).toBeNull();
+    expect(within(legacy).queryByText('Delivery history')).toBeNull();
   }
 });
 
