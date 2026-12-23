@@ -1853,13 +1853,13 @@
   "tasks": {
     "TASK_APPLICATION_FORM_FULL_REFRESH": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\form-full",
       "branch": "codex/application-form-full-refresh",
       "resources": [
         "project-file-generation-application-form-write"
       ],
-      "integrated_head": "f7cc7d2440b4b6393262e93a92987687289379c1",
+      "integrated_head": "2edcc85cf35c8767d73c6cb051d00da8278b9b99",
       "task": {
         "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
         "summary": "Regenerate the complete Application Form from confirmed project information",
@@ -1900,7 +1900,7 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T05:40:27.853545Z",
+        "updated_at": "2026-12-23T06:00:06.992779Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1910,7 +1910,74 @@
           "summary": "User acceptance found the five Section 2 fields remain stale after Create Files Overwrite. Fix section-aware targeting and validate exact saved cells using confirmed Project Information and Matrix on the network release.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
+          "subject": "6e4c0dee8296cc7eae7fe923dedebb112017b693",
+          "summary": "The full Application Form refresh locates all five laboratory fields in actual Section 2 and safely writes blank inline Word controls. Project Information confirmation and the confirmed Matrix estimate remain the authoritative inputs.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "backend/infrastructure/office/application_form_word_mapping.py",
+            "backend/infrastructure/office/application_form_word_sample_table.py",
+            "backend/infrastructure/office/application_form_word_targets.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "tests/integration/test_project_file_generation_api.py",
+            "tests/unit/test_application_form_word_sample_table.py",
+            "tests/unit/test_application_form_word_targets.py",
+            "tests/unit/test_project_file_generation_staging.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Independent Windows QA: all 419 affected backend tests passed, including prior overwrite and recovery."
+            },
+            {
+              "status": "passed",
+              "name": "Browser release: 169 release tests, fresh TypeScript/Vite/PyInstaller build. Final ZIP manifests the exact subject."
+            },
+            {
+              "status": "passed",
+              "name": "Old 202612231143 release reproduced false success in native and controlled E-3718 forms with duplicated earlier labels. New extracted 202612231353 release verified exact five persisted Section 2 fields, untouched earlier cells, and blank inline control/adjacent note protection."
+            },
+            {
+              "status": "passed",
+              "name": "Local browser on the final extracted ZIP repeated Create Files, selection, Generate selected files and Overwrite. UI reported Overwritten and reopening the actual output verified all five values with different confirmed Matrix versus Basic Information estimate."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent diagnosis reproduced positional false success and scoped full-form lab headings, input authority, and legacy handling."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Changed full-form targeting and authority; 102 targeted tests and actual Word COM probes passed."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent exact-subject re-review accepted after blank inline control/neighbor defect was fixed; 30 targeted tests passed."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent 419-test matrix accepted. Root also verified actual browser overwrite and persisted Word cells from packaged release on isolated documents."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Exact clean subject and reserved paths verified. Packaged ZIP copied byte-identically. Awaiting acceptance, no remote publication."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6e4c0dee8296cc7eae7fe923dedebb112017b693",
+            "primary_before": "e16c33e57ec656b5510d590c07a570b0c0bfb928",
+            "integrated_head": "2edcc85cf35c8767d73c6cb051d00da8278b9b99",
+            "recovered": false
+          }
+        }
       }
     }
   }
