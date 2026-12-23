@@ -1853,7 +1853,7 @@
   "tasks": {
     "TASK_APPLICATION_FORM_FULL_REFRESH": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\form-full",
       "branch": "codex/application-form-full-refresh",
       "resources": [
@@ -1880,81 +1880,17 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T07:54:36.153796Z",
+        "updated_at": "2026-12-23T08:33:41.480357Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
           "stage": "revision",
           "status": "running",
-          "summary": "User clarified Test Sample Information is outside Create Files write-back and must not be validated or filled. Exclude sample row input and protect all sample cells while continuing confirmed Section 2 and the other supported fields. Keep unrelated verified-field safety and check the supplied attachment copy.",
+          "summary": "User approved the whole-document Application Form partial backfill plan: continue after field or row issues, retain original values for skipped items, show counts and manual confirmation details, and keep verified file replacement safeguards.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
-          "subject": "21683e8bc910fdfa758d3e5b557886c6bcb4356c",
-          "summary": "Protect Test Sample Information and retain unsupported optional fields while regenerating the Application Form from confirmed values.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/infrastructure/office/application_form_word_gateway.py",
-            "backend/infrastructure/office/application_form_word_mapping.py",
-            "docs/architecture/project_file_generation.md",
-            "tests/integration/test_project_file_generation_api.py",
-            "tests/unit/test_application_form_word_gateway.py",
-            "tests/unit/test_project_file_generation_staging.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "Independent backend QA: 223 passed"
-            },
-            {
-              "status": "passed",
-              "name": "Independent reviewer targeted checks: 8 passed"
-            },
-            {
-              "status": "passed",
-              "name": "Windows browser release ConnLab_Web_202612231551_v0.1.0: 169 focused tests, frontend build and PyInstaller"
-            },
-            {
-              "status": "passed",
-              "name": "Packaged Create Files Overwrite with actual Word and supplied attachment copy: Section 2 5/5; sample table and skipped optional cells retained; original hash unchanged"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Historical Create Files and older Word write-back mapped separately. Scope excludes validation and updates of Test Sample Information. Other optional scalar preflight refusals are reported while required fields remain verified."
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "Exclude samples and sample-only draft notices; preserve optional Word values on pre-write refusals. 94 sample-boundary and 86 follow-up targeted tests passed."
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review accepted exact subject; eight focused tests passed."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent backend QA 223 passed. Actual packaged Windows Word Overwrite passed on the supplied copy: all five Section 2 values verified, confirmed Matrix date used, sample table and skipped Section 1 values and controls preserved, original hash unchanged."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Verified exact clean reviewed subject and prepared serial local integration. No remote publication."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "21683e8bc910fdfa758d3e5b557886c6bcb4356c",
-            "primary_before": "76f9af3a4539cfe9760ea553807f2fa7a5cc4c0b",
-            "integrated_head": "4a1158e04d51447875323660bd1f7137d479f730",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
