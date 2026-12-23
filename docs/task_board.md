@@ -1904,8 +1904,16 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T03:15:01.784231Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-23T03:19:56.130007Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
+          "stage": "implementation",
+          "status": "running",
+          "summary": "User clarified the three explicit buttons: Overwrite retains no old version after success; Back up retains it in project History; Cancel writes nothing. Require transient rollback protection until verified publication and durable registration, and preserve manual-edit protection.",
+          "requires_user": false
+        },
         "report": null
       }
     }
