@@ -216,7 +216,7 @@ def _write_partial_plan_rows(table_rows, columns, expected_rows, read, update, s
             unchanged += int(not row_changed)
     if paired:
         for row_number, row in enumerate(table_rows[len(expected_rows):], start=len(expected_rows) + 1):
-            if any(column < len(row) and row[column] is not None and _normalized_text(read(row[column]))
+            if any(column < len(row) and row[column] is not None and normalize(read(row[column]))
                    for column in columns.values()):
                 issues.append(WordApplicationFormIssue(
                     "tests_and_specifications",

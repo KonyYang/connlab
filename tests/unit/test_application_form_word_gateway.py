@@ -360,7 +360,8 @@ def test_confirmed_com_pair_replaces_flattened_text_and_verifies_line_boundaries
 
     document, session, _ = application_form_com
     cells = [_FakeCell("First detail Second detail"), _FakeCell("Spec; Annex A")]
-    rows = [[_FakeCell("Tests to be Performed"), _FakeCell("Applicable Specifications")], cells]
+    rows = [[_FakeCell("Tests to be Performed"), _FakeCell("Applicable Specifications")],
+            cells, [_FakeCell(""), _FakeCell("")]]
     monkeypatch.setattr(gateway, "com_iter", lambda _: [object()])
     monkeypatch.setattr(gateway, "com_application_form_rows", lambda _: rows)
 
