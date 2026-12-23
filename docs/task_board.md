@@ -1869,6 +1869,7 @@
         "scope_paths": [
           "backend/api/dependencies.py",
           "backend/api/routes_project_file_generation.py",
+          "backend/application/matrix_editor_session_draft_state.py",
           "backend/application/project_application_form_write_back_service.py",
           "backend/application/project_basic_information_output.py",
           "backend/application/project_basic_information_output_identity.py",
@@ -1889,6 +1890,7 @@
           "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
           "tests/integration/test_project_file_generation_api.py",
           "tests/unit/test_application_form_word_sample_table.py",
+          "tests/unit/test_application_form_word_targets.py",
           "tests/unit/test_project_file_generation_service.py",
           "tests/unit/test_project_file_generation_staging.py",
           "tests/unit/test_project_schedule_service.py"
@@ -1898,7 +1900,7 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T03:33:50.286244Z",
+        "updated_at": "2026-12-23T03:38:55.353467Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
