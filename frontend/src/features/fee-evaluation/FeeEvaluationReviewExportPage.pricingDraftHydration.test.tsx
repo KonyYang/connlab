@@ -5,9 +5,11 @@ import type {
   FeeEvaluationEditedFileExportRequest,
   FeeEvaluationLineItem,
 } from "../../api/client";
-import type {
-  FeeEvaluationEditableField,
-  FeeEvaluationPreviewRow,
+import {
+  buildFeeEvaluationEditedExportPayload,
+  buildFeeEvaluationPreviewRows,
+  type FeeEvaluationEditableField,
+  type FeeEvaluationPreviewRow,
 } from "./feeEvaluationPreviewModel";
 import { FeeEvaluationReviewExportPage } from "./FeeEvaluationReviewExportPage";
 
@@ -35,6 +37,7 @@ vi.mock("./FeeEvaluationPreviewTable", () => ({
     rows: FeeEvaluationPreviewRow[];
     saveState: { kind: string; message?: string };
     draftPreviewNotice: string | null;
+    costPreviewValues: { labManpowerHourlyRate: string };
     onGenerateFeeFile: () => void;
     onRowEditChange: (
       lineId: string,
@@ -58,6 +61,7 @@ vi.mock("./FeeEvaluationPreviewTable", () => ({
           )
           .join("\n")}
       </output>
+      <output data-testid="hourly-rate">{props.costPreviewValues.labManpowerHourlyRate}</output>
       <output data-testid="pricing-save-state">{props.saveState.kind}</output>
       {props.saveState.kind === "error" ? <p role="alert">{props.saveState.message}</p> : null}
       <button
@@ -221,6 +225,60 @@ describe("FeeEvaluationReviewExportPage pricing-draft hydration", () => {
       expect(apiMocks.getFeeEvaluationPricingDraft).toHaveBeenCalledTimes(2)
     );
     await waitFor(() => expect(apiMocks.confirmFeeVersion).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    { savedRate: "", displayedRate: "200", needsSave: true },
+    { savedRate: "Pending", displayedRate: "200", needsSave: true },
+    { savedRate: "275.50", displayedRate: "275.50", needsSave: false },
+    { savedRate: "0", displayedRate: "0", needsSave: false },
+  ])("confirms the displayed hourly rate when the saved rate is '$savedRate'", async ({
+    savedRate, displayedRate, needsSave,
+  }) => {
+    const saved = buildFeeEvaluationEditedExportPayload(buildFeeEvaluationPreviewRows(draft()), {
+      conditionConfirmationSpendTime: "0",
+      externalCost: "0",
+      externalCostNote: "",
+      labManpowerHourlyRate: savedRate,
+    });
+    const reviewed = {
+      ...saved,
+      summary: { ...saved.summary, lab_manpower_hourly_rate: displayedRate },
+    };
+    arrangeContext();
+    apiMocks.getFeeEvaluationPricingDraft
+      .mockResolvedValueOnce(pricingResponse("current_v2", 1, saved))
+      .mockResolvedValue(pricingResponse("current_v2", 2, reviewed));
+    apiMocks.saveFeeEvaluationPricingDraft.mockResolvedValue(
+      pricingResponse("current_v2", 2, reviewed)
+    );
+    apiMocks.confirmFeeVersion.mockResolvedValue({ status: "current" });
+
+    render(<FeeEvaluationReviewExportPage projectId="P1" onBackToWorkbench={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("hourly-rate").textContent).toBe(displayedRate)
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirm" })).toHaveProperty("disabled", false));
+    expect(apiMocks.saveFeeEvaluationPricingDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(apiMocks.confirmFeeVersion).toHaveBeenCalledOnce());
+    if (needsSave) {
+      expect(apiMocks.saveFeeEvaluationPricingDraft).toHaveBeenCalledExactlyOnceWith(
+        "P1",
+        expect.objectContaining({
+          expected_generation: 1,
+          summary: expect.objectContaining({ lab_manpower_hourly_rate: displayedRate }),
+        })
+      );
+      expect(apiMocks.saveFeeEvaluationPricingDraft.mock.invocationCallOrder[0])
+        .toBeLessThan(apiMocks.confirmFeeVersion.mock.invocationCallOrder[0]);
+    } else {
+      expect(apiMocks.saveFeeEvaluationPricingDraft).not.toHaveBeenCalled();
+    }
+    expect(apiMocks.confirmFeeVersion).toHaveBeenCalledWith(
+      "P1", expect.objectContaining({ expected_generation: needsSave ? 2 : 1 })
+    );
   });
 
   it("does not seed-save a missing pricing draft during load", async () => {

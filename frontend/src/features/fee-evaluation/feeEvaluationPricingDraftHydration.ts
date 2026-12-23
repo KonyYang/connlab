@@ -117,9 +117,15 @@ export function savedPricingDraftDerivedFeesMatch(
   savedDraft: FeeEvaluationEditedFileExportRequest,
   hydratedDraft: FeeEvaluationEditedFileExportRequest
 ): boolean {
-  // The Confirmed Fee summary is derived from testing fees *and* working hours,
-  // so a spend-time-only drift must also make the saved draft stale. Otherwise
-  // Update Fee reuses a draft whose hours no longer match the reviewed screen.
+  // A fallback hourly rate must be saved before Confirm can reuse this draft.
+  if (!derivedNumericValuesMatch(
+    savedDraft.summary.lab_manpower_hourly_rate,
+    hydratedDraft.summary.lab_manpower_hourly_rate
+  )) {
+    return false;
+  }
+
+  // The confirmed summary also depends on each row's fees and working hours.
   const hydratedRows = new Map(
     hydratedDraft.rows.map((row) => [savedIdentity(row), row])
   );
