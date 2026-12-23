@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 import json
 
@@ -19,6 +20,7 @@ from backend.application.project_lifecycle_write_guard import (
 )
 from backend.domain import (
     ConfirmedMatrixSnapshot,
+    ConfirmedMatrixVersion,
     ProjectMatrixDraftRecord,
     ProjectMatrixDraftSnapshot,
     ProjectMatrixDraftStatus,
@@ -43,32 +45,33 @@ def _parse_timestamp(value: str) -> datetime:
     return datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
 
 
+def select_current_matrix_editor_draft_record(
+    records: Iterable[ProjectMatrixDraftRecord], active: ConfirmedMatrixVersion,
+) -> ProjectMatrixDraftRecord | None:
+    """Select the newest working copy eligible for the current Matrix Editor."""
+    eligible = (
+        record for record in records
+        if record.status == ProjectMatrixDraftStatus.DRAFT
+        and (
+            record.base_confirmed_matrix_id == active.confirmed_matrix_id
+            or (
+                record.base_confirmed_matrix_id is None
+                and record.source_import_id != active.source_import_id
+                and _parse_timestamp(record.updated_at) > _parse_timestamp(active.confirmed_at)
+            )
+        )
+    )
+    return max(eligible, key=lambda record: (record.updated_at, record.project_matrix_draft_id), default=None)
+
+
 class MatrixEditorSessionDraftStateMixin:
     def _get_current_editor_draft_record(
         self,
         active: ConfirmedMatrixSnapshot,
     ) -> ProjectMatrixDraftRecord | None:
-        records = [
-            record
-            for record in self._drafts.list_by_project(active.version.project_id)
-            if (
-                record.base_confirmed_matrix_id == active.version.confirmed_matrix_id
-                or (
-                    record.base_confirmed_matrix_id is None
-                    and record.source_import_id != active.version.source_import_id
-                    and _parse_timestamp(record.updated_at)
-                    > _parse_timestamp(active.version.confirmed_at)
-                )
-            )
-            and record.status == ProjectMatrixDraftStatus.DRAFT
-        ]
-        if not records:
-            return None
-        return sorted(
-            records,
-            key=lambda record: (record.updated_at, record.project_matrix_draft_id),
-            reverse=True,
-        )[0]
+        return select_current_matrix_editor_draft_record(
+            self._drafts.list_by_project(active.version.project_id), active.version,
+        )
 
     def _get_current_editor_draft(
         self,

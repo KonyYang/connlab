@@ -47,9 +47,9 @@ def apply_application_form_tables(
         headers = [normalize_label(read_cell(cell)) if cell is not None else "" for cell in table[0]]
         sample = _columns(headers, SAMPLE_ALIASES)
         plan = _columns(headers, _TEST_COLUMNS)
-        if {"product_name", "part_number"} <= sample.keys() and len(sample) >= 3:
+        if {"product_name", "part_number"} & sample.keys() and len(sample) >= 2:
             structural.add(table_index)
-            if not sample_rows:
+            if not sample_rows or not {"product_name", "part_number"} <= sample.keys():
                 continue
             if sample_found:
                 raise ValueError("Multiple Application Form sample tables need review before regeneration.")

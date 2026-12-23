@@ -64,6 +64,41 @@ def test_target_index_applies_location_fallback_once_for_known_business_unit_sha
     assert table.cell_call_count == 12
 
 
+def test_com_full_form_requires_explicit_location_target_without_touching_unrelated_field() -> None:
+    without_site = _CountingTable(
+        [["Business Unit", "PA", "Phone", "12345", "Approved by", "Reviewer"]],
+    )
+    unnamed = ApplicationFormWordTargetIndex.build(
+        _FakeDocument([without_site]), field_keys={"location", "manufacturing_site"},
+        allow_legacy_fallbacks=False,
+    )
+    assert unnamed.target_for("location") is None
+    assert unnamed.target_for("manufacturing_site") is None
+
+    with_site = _CountingTable(
+        [["Business Unit", "HSIO", "Mfg. Site", "Dongguan", "Approved by", "Reviewer"]],
+    )
+    named = ApplicationFormWordTargetIndex.build(
+        _FakeDocument([with_site]), field_keys={"location"},
+        allow_legacy_fallbacks=False,
+    )
+    target = named.target_for("location")
+    assert target is not None
+    assert target.visible_text() == "Dongguan"
+    assert target.location == "table[1].cell[1,4]"
+
+
+def test_com_full_form_does_not_use_execute_signoff_as_personnel_fallback() -> None:
+    signoff = _CountingTable([["Tested By", "Previous Signer"]])
+    document = _FakeDocument([signoff])
+    new_form = ApplicationFormWordTargetIndex.build(
+        document, field_keys={"project_leader"}, allow_legacy_fallbacks=False,
+    )
+    assert new_form.target_for("project_leader") is None
+    legacy = ApplicationFormWordTargetIndex.build(document, field_keys={"project_leader"})
+    assert legacy.target_for("project_leader").visible_text() == "Previous Signer"
+
+
 class _FakeCount:
     def __init__(self, count: int) -> None:
         self.Count = count

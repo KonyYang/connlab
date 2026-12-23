@@ -78,3 +78,24 @@ def test_word_with_unrepresentable_confirmed_samples_preserves_prior_document(tm
         WordDocumentGateway().write_application_form_fields(path, {}, sample_rows=rows)
 
     assert path.read_bytes() == before
+
+
+def test_full_form_keeps_small_sample_headers_and_personnel_signoff(tmp_path):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [["Product Name", "Part Number"]])
+    _table(document, [["Tested By", "Previous Signer"]])
+    document.save(path)
+
+    with pytest.raises(ValueError, match="field location not found: project_leader"):
+        WordDocumentGateway().write_application_form_fields(path, {
+            "product_description": "Confirmed connector", "project_leader": "New Assignee",
+        }, sample_rows=())
+
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"product_description": "Confirmed connector"}, sample_rows=(),
+    )
+    output = Document(path)
+    assert [cell.text for cell in output.tables[0].rows[0].cells] == ["Product Name", "Part Number"]
+    assert output.tables[1].cell(0, 1).text == "Previous Signer"
+    assert result.warnings == ("Application Form field location not found: product_description",)

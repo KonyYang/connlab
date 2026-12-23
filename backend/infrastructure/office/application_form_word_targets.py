@@ -6,6 +6,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from backend.modules.intake.application_form_parser_patterns import SAMPLE_ALIASES
+
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
     APPLICATION_FORM_NEXT_ROW_FIELDS,
@@ -35,6 +37,7 @@ class ApplicationFormWordTargetIndex:
     @classmethod
     def build(
         cls, document: object, *, field_keys: set[str], excluded_tables: frozenset[int] = frozenset(),
+        allow_legacy_fallbacks: bool = True,
     ) -> "ApplicationFormWordTargetIndex":
         """Build a target index by scanning Word document tables once."""
         wanted = {key for key in field_keys if key in APPLICATION_FORM_FIELD_LABELS}
@@ -48,11 +51,11 @@ class ApplicationFormWordTargetIndex:
             _collect_heading_target(table, table_index, wanted - targets.keys(), targets)
             if wanted <= targets.keys():
                 break
-        if wanted & {"location", "manufacturing_site"} and not (
+        if allow_legacy_fallbacks and wanted & {"location", "manufacturing_site"} and not (
             {"location", "manufacturing_site"} & targets.keys()
         ):
             _collect_business_unit_location_targets(tables, wanted, targets)
-        return cls(targets=legacy_personnel | targets)
+        return cls(targets=(legacy_personnel | targets) if allow_legacy_fallbacks else targets)
 
     def target_for(self, field_key: str) -> ApplicationFormWordTarget | None:
         """Return the resolved target for a field, if present."""
@@ -135,7 +138,9 @@ def com_application_form_rows(table: object) -> list[list[object | None]]:
 
 _FORM_LABELS = frozenset(
     normalize_label(label) for labels in APPLICATION_FORM_FIELD_LABELS.values() for label in labels
-) | {"date", "test completion date", "test complete date", "test method", "approved by", "reviewed by"}
+) | frozenset(normalize_label(label) for labels in SAMPLE_ALIASES.values() for label in labels) | {
+    "date", "test completion date", "test complete date", "test method", "approved by", "reviewed by",
+}
 
 
 def is_application_form_label(value: str) -> bool:

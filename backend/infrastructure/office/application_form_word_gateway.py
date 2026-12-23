@@ -93,6 +93,7 @@ def write_application_form_fields_with_com(
         field_keys = {key for key, value in fields.items() if key != "ltr_number" and key not in handled and str(value).strip()}
         target_index = ApplicationFormWordTargetIndex.build(
             document, field_keys=field_keys, excluded_tables=structure.table_indices if structure else frozenset(),
+            allow_legacy_fallbacks=not full_form,
         )
         timings["target_index_build"] = perf_counter() - started
 

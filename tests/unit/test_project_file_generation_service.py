@@ -712,12 +712,23 @@ def test_overwrite_rejects_other_file_kinds_and_stale_or_ineligible_form(tmp_pat
 
 
 
-def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path):
+@pytest.mark.parametrize("refresh_manifest", [False, True])
+def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path, refresh_manifest):
     import os
 
     service, components, queue = build(tmp_path)
     form = tmp_path / "official" / "application_form.xlsx"
     form.write_bytes(b"original request")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_bytes(b'{"schema_version": 1}')
+    original_workspace = components.workspace
+
+    def workspace(project_id):
+        return {**original_workspace(project_id), "manifest": str(manifest),
+                "token": service.files.fingerprint({"manifest_identity": service.files.identity(manifest),
+                                                   "manifest_hash": service.files.hash(manifest)})}
+
+    components.workspace = workspace
 
     def generate_with_current_value(project_id, key, stage_dir, target_name):
         result = stage_dir / target_name
@@ -729,7 +740,7 @@ def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path):
     def generate(action):
         preview = service.preview("p1")
         item = next(row for row in preview["items"] if row["key"] == "application_form")
-        operation = service.start("p1", {"request_id": action, "workspace_token": "trusted", "items": [
+        operation = service.start("p1", {"request_id": action, "workspace_token": preview["workspace_token"], "items": [
             {"key": "application_form", "source_token": item["source_token"], "action": action}]})
         execute, args = queue.pop()
         execute(*args)
@@ -750,6 +761,12 @@ def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path):
     os.link(form, stage)
     unrelated = stage.parent / "operator.txt"
     unrelated.write_text("keep", encoding="utf-8")
+
+    if refresh_manifest:
+        refreshed = manifest.with_suffix(".new")
+        refreshed.write_bytes(b'{"schema_version": 2}')
+        refreshed.replace(manifest)
+        assert workspace("p1")["token"] != state["workspace_token"]
 
     generated_content = b"new generated form"
     overwritten = generate("overwrite")

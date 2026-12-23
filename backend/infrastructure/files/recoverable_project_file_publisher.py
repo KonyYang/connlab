@@ -606,10 +606,20 @@ class ProjectFilePublicationGateway:
     @staticmethod
     def find_overwrite_aliases(state, effect, prior_operations):
         target = Path(effect["target"])
-        stages = Path(state["workspace"]["stage_parent"])
+        workspace = state["workspace"]
+        stages = Path(workspace["stage_parent"])
         aliases = []
         for operation in prior_operations:
-            if operation["workspace_token"] != state["workspace_token"]:
+            if operation["project_id"] != state["project_id"]:
+                continue
+            # A refreshed manifest changes the workspace token without moving any file.
+            former_workspace = operation["workspace"]
+            if any(not former_workspace.get(key) or Path(former_workspace[key]) != Path(workspace[key])
+                   for key in ("local", "official", "stage_parent")):
+                continue
+            manifest = workspace.get("manifest")
+            former_manifest = former_workspace.get("manifest")
+            if bool(manifest) != bool(former_manifest) or (manifest and Path(manifest) != Path(former_manifest)):
                 continue
             previous = operation["effects"].get("application_form")
             previous_item = next((item for item in operation["items"] if item["key"] == "application_form"), None)

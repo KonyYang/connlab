@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Protocol
 
-from backend.domain import ProjectMatrixDraftStatus
+from backend.application.matrix_editor_session_draft_state import select_current_matrix_editor_draft_record
 
 from backend.application.matrix_schedule_planning import (
     MatrixScheduleValidationError,
@@ -50,11 +50,8 @@ class ProjectScheduleOutputReader:
         matrix = self._confirmed_matrix.get_active_by_project(project_id)
         if matrix is None:
             return False
-        draft = next((item for item in self._matrix_drafts.list_by_project(project_id)
-                      if item.status == ProjectMatrixDraftStatus.DRAFT), None)
+        draft = select_current_matrix_editor_draft_record(self._matrix_drafts.list_by_project(project_id), matrix.version)
         if draft is None:
-            return False
-        if draft.base_confirmed_matrix_id not in (None, matrix.version.confirmed_matrix_id):
             return False
         return (draft.estimated_completion_date or "").strip() != (matrix.version.estimated_completion_date or "").strip()
 

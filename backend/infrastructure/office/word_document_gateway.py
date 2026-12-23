@@ -237,6 +237,7 @@ def _write_plain_application_form(
         APPLICATION_FORM_FIELD_LABELS,
         next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
         excluded_tables=structure.table_indices if structure else frozenset(),
+        allow_legacy_fallbacks=sample_rows is None,
     )
 
     changed: list[WordSection2FieldChange] = []
@@ -596,6 +597,7 @@ def _locate_labeled_fields(
     *,
     next_row_fields: set[str] | None = None,
     excluded_tables: frozenset[int] = frozenset(),
+    allow_legacy_fallbacks: bool = True,
 ) -> dict[str, tuple[int, int, int, int]]:
     locations: dict[str, tuple[int, int, int, int]] = {}
     legacy_personnel: dict[str, tuple[int, int, int, int]] = {}
@@ -647,7 +649,7 @@ def _locate_labeled_fields(
                         legacy_personnel.setdefault(field_key, location)
                 else:
                     locations[field_key] = location
-    return legacy_personnel | locations
+    return (legacy_personnel | locations) if allow_legacy_fallbacks else locations
 
 
 def _field_key_for_label(
