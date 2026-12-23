@@ -334,6 +334,47 @@ def test_full_form_replays_entire_row_when_second_com_cell_refuses_after_first_c
     assert result.issues == (replay.value.issue,)
 
 
+@pytest.mark.parametrize("heading_position", ["paragraph", "merged first row"])
+def test_full_com_form_excludes_titled_sample_table_and_cannot_read_its_rows_as_sections(heading_position):
+    def table(rows, preceding=""):
+        cells = [[_FakeCell(text) for text in row] for row in rows]
+        return SimpleNamespace(
+            Rows=_FakeCount(len(rows)),
+            Columns=_FakeCount(max(map(len, rows))),
+            Cell=lambda row, column: cells[row - 1][column - 1],
+            Range=SimpleNamespace(Previous=lambda *_: SimpleNamespace(Text=preceding)),
+        )
+
+    heading = [["Test Sample Information"]] if heading_position == "merged first row" else []
+    preceding = "Test Sample Information:" if heading_position == "paragraph" else ""
+    samples = table(heading + [
+        ["Product Name", "Internal Trace Ref"], ["Hand-entered sample", "AB-12"], ["Section 2"],
+    ], preceding=preceding)
+    reference = table([["Lab Performing the Tests", "Earlier reference"]])
+    actual_lab = table([["Lab Performing the Tests", "Old lab"]])
+    request = table([["Product Description", "Old description"]])
+    tables = [table([["Section 1"]]), samples, reference, request, table([["Section 2"]]), actual_lab]
+    document = _FakeWordDocument("request.docx")
+    document.Tables = SimpleNamespace(Count=len(tables), Item=lambda index: tables[index - 1])
+    session = SimpleNamespace(
+        open_document=lambda _: document,
+        close_document=lambda doc, *, save: doc.Close(SaveChanges=save),
+    )
+
+    result = gateway.write_application_form_fields_with_com(
+        _FakePath(), {"product_description": "New description", "lab": "Updated lab"},
+        word_session=session, sample_rows=(),
+    )
+
+    assert samples.Cell(1 + len(heading), 2).Range.Text == "Internal Trace Ref\r\x07"
+    assert samples.Cell(2 + len(heading), 1).Range.Text == "Hand-entered sample\r\x07"
+    assert reference.Cell(1, 2).Range.Text == "Earlier reference\r\x07"
+    assert actual_lab.Cell(1, 2).Range.Text == "Updated lab"
+    assert request.Cell(1, 2).Range.Text == "New description"
+    assert result.issues == ()
+    assert document.saved
+
+
 def test_body_value_readback_requires_exact_visible_value() -> None:
     assert gateway._body_value_matches("DL-2026-05-011", "DL-2026-05-011")
     assert not gateway._body_value_matches(

@@ -32,6 +32,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const recovering = Boolean(operation && operation.status !== "completed" && !running);
   const locked = loading || model.needsFileCheck || busy || running || recovering || readonly || preview?.status !== "ready";
   const batch = operation && (operation.status !== "completed" || operation.operation_id === model.receiptId) ? operation : null;
+  const savedPartialForm = !batch && operation?.status === "completed" ? operation.items.find(item =>
+    item.key === "application_form" && item.status === "completed" && item.application_backfill?.needs_review) : undefined;
   const checkedAfterBatch = batch?.status === "completed" && preview?.operation?.status === "completed"
     && preview.operation.operation_id === batch.operation_id;
   useEffect(() => {
@@ -84,12 +86,15 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const stateId = `file-state-${item.key}`;
           // Once rechecked, current file conditions replace the batch's missing-input notice.
           const result = batch?.items.find(file => file.key === item.key && file.action !== "skip" &&
-            !(checkedAfterBatch && file.status === "needs_input"));
+            !(checkedAfterBatch && file.status === "needs_input")) ??
+            (item.key === "application_form" && item.status === "exists" && savedPartialForm?.target_path === item.target_path
+              ? savedPartialForm : undefined);
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const replacing = !unavailable && action === "replace_with_backup";
           const statusLabel = replacing ? item.key === "application_form" ? "Choose how to replace" : "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
-          const backfill = result?.status === "completed" ? result.application_backfill : undefined;
+          const backfill = result?.status === "completed" && result.target_path === item.target_path
+            ? result.application_backfill : undefined;
           const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input"
             ? result.application_issues ?? item.application_issues
             : backfill ? result?.application_issues : !result ? item.application_issues : undefined) ?? [])

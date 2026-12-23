@@ -341,6 +341,14 @@ describe("project file review", () => {
   expect(details.open).toBe(true);
   expect(within(row).getByText(/Section 1.*Applicable Specifications.*Row 3/)).toBeTruthy();
   expect(within(row).getByText(/Section 2.*Estimated Completion Date/)).toBeTruthy();
+  cleanup();
+
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...initial, operation:completed,
+    items:[{...form, status:"exists", default_action:"skip"}]}} onClose={vi.fn()}/>);
+  expect(screen.getByText("Saved · partial backfill")).toBeTruthy();
+  expect(screen.getByText("7 updated · 2 already matched · 2 to review")).toBeTruthy();
+  expect(screen.queryByRole("region", {name:"File generation progress"})).toBeNull();
+  expect(startMock).toHaveBeenCalledOnce();
  });
  it("shows only the successful Application Form result even with a legacy full preview", async () => {
   const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx",

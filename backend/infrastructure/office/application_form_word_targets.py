@@ -274,13 +274,15 @@ def application_form_heading_field(heading: str) -> str | None:
     return None
 
 
+def com_preceding_table_heading(table) -> str:
+    previous = getattr(getattr(table, "Range", None), "Previous", None)
+    return com_clean(getattr(previous(4, 1), "Text", "")) if previous is not None else ""  # wdParagraph
+
+
 def _collect_heading_target(table, table_index, wanted, targets, ambiguous) -> None:
     if not wanted & {"additional_information", "post_testing_disposition"}:
         return
-    previous = getattr(getattr(table, "Range", None), "Previous", None)
-    if previous is None:
-        return
-    heading = com_clean(getattr(previous(4, 1), "Text", ""))  # wdParagraph
+    heading = com_preceding_table_heading(table)
     key = application_form_heading_field(heading)
     if key not in wanted:
         return

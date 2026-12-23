@@ -20,6 +20,7 @@ _TEST_COLUMNS = {
     "applicable_specifications": {"applicable specifications"},
 }
 _PART_AND_REVISION = "part number revision"
+_SAMPLE_TABLE_TITLE = "test sample information"
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,19 @@ class ApplicationFormTableResult:
     issues: tuple[WordApplicationFormIssue, ...] = ()
     updated_rows: int = 0
     unchanged_rows: int = 0
+
+
+def explicitly_titled_sample_tables(tables: Sequence[Table], preceding_title: Callable[[int], str], read: ReadCell) -> frozenset[int]:
+    """Recognize only the exact sample title, in the leading row or directly above the table."""
+    protected = set()
+    for index, table in enumerate(tables):
+        if normalize_label(preceding_title(index)) == _SAMPLE_TABLE_TITLE:
+            protected.add(index)
+        elif table:
+            labels = {normalize_label(read(cell)) for cell in table[0] if cell is not None} - {""}
+            if labels == {_SAMPLE_TABLE_TITLE}:
+                protected.add(index)
+    return frozenset(protected)
 
 
 def apply_application_form_tables(

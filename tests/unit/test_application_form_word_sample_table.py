@@ -315,3 +315,70 @@ def test_partial_document_writes_tests_scalar_in_ordinary_label_value_table(tmp_
     ]
     assert result.issues == ()
     assert [change.field_key for change in result.changed_fields] == ["test_item", "business_unit"]
+
+
+@pytest.mark.parametrize("another_project_type", [False, True])
+def test_partial_docx_rejects_ltr_cell_shared_with_a_scalar(tmp_path, another_project_type):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [["Reference", "Project Type"], ["LTR Number", "Prior value"]])
+    if another_project_type:
+        _table(document, [["Project Type", "Another prior value"]])
+    document.save(path)
+    original = path.read_bytes()
+
+    with pytest.raises(ValueError, match="Application Form LTR field location is ambiguous"):
+        WordDocumentGateway().write_application_form_fields(
+            path, {"ltr_number": "DL-2030-01-001", "project_type": "New type"}, sample_rows=(),
+        )
+
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("heading_position", ["paragraph", "merged first row"])
+def test_partial_docx_preserves_a_titled_custom_sample_table(tmp_path, heading_position):
+    path = tmp_path / "application.docx"
+    document = Document()
+    if heading_position == "paragraph":
+        document.add_paragraph("Test Sample Information:")
+    heading = [["Test Sample Information", ""]] if heading_position == "merged first row" else []
+    sample = _table(document, heading + [["Product Name", "Internal Trace Ref"], ["Hand-entered sample", "AB-12"]])
+    if heading:
+        sample.cell(0, 0).merge(sample.cell(0, 1))
+    _table(document, [["Product Description", "Prior product description"]])
+    _table(document, [["Business Unit", "Prior unit"]])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"product_description": "New description", "business_unit": "New unit"}, sample_rows=(),
+    )
+
+    reopened = Document(path)
+    assert [cell.text for cell in reopened.tables[0].rows[len(heading)].cells] == ["Product Name", "Internal Trace Ref"]
+    assert [cell.text for cell in reopened.tables[0].rows[len(heading) + 1].cells] == ["Hand-entered sample", "AB-12"]
+    assert reopened.tables[1].cell(0, 1).text == "New description"
+    assert reopened.tables[2].cell(0, 1).text == "New unit"
+    assert result.issues == ()
+
+
+
+def test_partial_docx_does_not_treat_sample_content_as_a_section_heading(tmp_path):
+    path = tmp_path / "application.docx"
+    document = Document()
+    document.add_paragraph("Section 1")
+    document.add_paragraph("Test Sample Information")
+    _table(document, [["Product Name", "Internal Trace Ref"], ["Section 2", ""]])
+    _table(document, [["Lab Performing the Tests", "Earlier reference"]])
+    document.add_paragraph("Section 2")
+    _table(document, [["Lab Performing the Tests", "Prior lab"]])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"lab": "New lab"}, sample_rows=(),
+    )
+
+    reopened = Document(path)
+    assert reopened.tables[0].cell(1, 0).text == "Section 2"
+    assert reopened.tables[1].cell(0, 1).text == "Earlier reference"
+    assert reopened.tables[2].cell(0, 1).text == "New lab"
+    assert result.issues == ()

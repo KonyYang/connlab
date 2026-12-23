@@ -35,11 +35,14 @@ from backend.infrastructure.office.application_form_word_mapping import (
     OPTIONAL_WORD_FIELD_WARNING_PREFIX,
     APPLICATION_FORM_LAB_FIELDS,
 )
-from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
+from backend.infrastructure.office.application_form_word_sample_table import (
+    apply_application_form_tables, explicitly_titled_sample_tables,
+)
 from backend.infrastructure.office.application_form_word_targets import (
     com_application_form_rows,
     com_application_form_sections,
     com_iter,
+    com_preceding_table_heading,
     ApplicationFormWordTargetIndex,
     clean_word_text,
     com_clean as _com_clean,
@@ -99,13 +102,19 @@ def write_application_form_fields_with_com(
         started = perf_counter()
         sections = None
         structure = None
+        titled_samples = frozenset()
         if full_form:
             tables = com_iter(document.Tables)
             rows = [com_application_form_rows(table) for table in tables]
-            sections = com_application_form_sections(document, tables, rows=rows)
+            if partial:
+                titled_samples = explicitly_titled_sample_tables(
+                    rows, lambda index: com_preceding_table_heading(tables[index]), lambda cell: _com_clean(cell.Range.Text),
+                )
+            section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
+            sections = com_application_form_sections(document, tables, rows=section_rows)
             structure = apply_application_form_tables(
                 rows, fields, sample_rows or (), read_cell=_visible_com_value, write_cell=_write_com_cell_value,
-                excluded_tables=sections.non_request_tables(),
+                excluded_tables=sections.non_request_tables() | titled_samples,
                 update_partial_cell=_update_partial_com_cell if partial else None,
                 skip_rows=frozenset(row for key, row in issue_by_target if key == "tests_and_specifications" and row is not None),
                 cell_identity=_com_cell_identity,
@@ -115,7 +124,8 @@ def write_application_form_fields_with_com(
         handled = structure.handled_fields if structure else frozenset()
         field_keys = {key for key, value in fields.items() if key != "ltr_number" and key not in handled and str(value).strip()}
         target_index = ApplicationFormWordTargetIndex.build(
-            document, field_keys=field_keys, excluded_tables=structure.table_indices if structure else frozenset(),
+            document, field_keys=field_keys,
+            excluded_tables=titled_samples | (structure.table_indices if structure else frozenset()),
             allow_legacy_fallbacks=not full_form, sections=sections, partial=partial,
         )
         timings["target_index_build"] = perf_counter() - started

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import os
 import re
 from pathlib import Path
@@ -18,7 +17,9 @@ from backend.infrastructure.office.application_form_word_gateway import (
     normalize_label,
     write_application_form_fields_with_com,
 )
-from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
+from backend.infrastructure.office.application_form_word_sample_table import (
+    apply_application_form_tables, explicitly_titled_sample_tables,
+)
 from backend.infrastructure.office.application_form_word_targets import (
     ApplicationFormSections, application_form_heading_field, application_form_section_number,
     application_value_is_below, is_application_form_label,
@@ -240,13 +241,20 @@ def _write_plain_application_form(
     issues = list(issue_by_target.values())
     sections = None
     structure = None
+    titled_samples = frozenset()
     if sample_rows is not None:
-        rows = [list(_plain_table_rows(table)) for table in document.tables]
-        sections = _plain_application_form_sections(document, rows)
+        tables = document.tables
+        rows = [list(_plain_table_rows(table)) for table in tables]
+        if partial:
+            titled_samples = explicitly_titled_sample_tables(
+                rows, lambda index: _plain_preceding_table_heading(tables[index]), lambda cell: cell.text,
+            )
+        section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
+        sections = _plain_application_form_sections(document, section_rows)
         structure = apply_application_form_tables(
             [list(_plain_table_rows(table, include_merges=True)) for table in document.tables] if partial else rows,
             fields, sample_rows, read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
-            excluded_tables=sections.non_request_tables(),
+            excluded_tables=sections.non_request_tables() | titled_samples,
             update_partial_cell=_update_partial_plain_cell if partial else None,
             skip_rows=frozenset(row for key, row in issue_by_target if key == "tests_and_specifications" and row is not None),
             cell_identity=lambda cell: cell._tc,
@@ -262,26 +270,19 @@ def _write_plain_application_form(
         fields,
         APPLICATION_FORM_FIELD_LABELS,
         next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
-        excluded_tables=structure.table_indices if structure else frozenset(),
+        excluded_tables=titled_samples | (structure.table_indices if structure else frozenset()),
         allow_legacy_fallbacks=sample_rows is None, sections=sections, ambiguous=ambiguous,
     )
 
     changed: list[WordSection2FieldChange] = []
     unchanged: list[WordSection2FieldChange] = []
     warnings: list[str] = []
-    physical_targets = {
-        key: document.tables[table].rows[row].cells[column]._tc
-        for key, (table, row, _, column) in locations.items() if partial
-    }
-    repeated_targets = Counter(physical_targets.values())
     for field_key, new_value in fields.items():
         if (field_key, None) in issue_by_target and field_key != "ltr_number":
             continue
         location = locations.get(field_key)
-        if partial and field_key != "ltr_number" and (
-            location is None or repeated_targets[physical_targets.get(field_key)] > 1
-        ):
-            issues.append(_location_issue(field_key, ambiguous=field_key in ambiguous or location is not None))
+        if partial and field_key != "ltr_number" and location is None:
+            issues.append(_location_issue(field_key, ambiguous=field_key in ambiguous))
             continue
         if location is None:
             if sections is not None and field_key in APPLICATION_FORM_LAB_FIELDS:
@@ -325,6 +326,13 @@ def _write_plain_application_form(
         issues=tuple(issues), updated_rows=structure.updated_rows if structure else 0,
         unchanged_rows=structure.unchanged_rows if structure else 0,
     )
+
+
+def _plain_preceding_table_heading(table) -> str:
+    previous = table._tbl.getprevious()
+    if previous is not None and previous.tag.endswith("}p"):
+        return "".join(previous.xpath(".//w:t/text()"))
+    return ""
 
 
 def _plain_application_form_sections(document, rows) -> ApplicationFormSections:
@@ -680,21 +688,25 @@ def _locate_labeled_fields(
     requested = set(fields)
     next_row_fields = next_row_fields or set()
 
-    def register(key, location):
-        if ambiguous is not None and key in locations and locations[key] != location:
-            ambiguous.add(key)
+    physical_targets = {}
+
+    def register(key, location, target_cell):
+        if ambiguous is not None:
+            previous_owner = physical_targets.setdefault(target_cell._tc, key)
+            if previous_owner != key:
+                ambiguous.update((previous_owner, key))
+            if key in locations and locations[key] != location:
+                ambiguous.add(key)
         locations[key] = location
 
     for table_index, table in enumerate(document.tables):
         if table_index in excluded_tables:
             continue
-        previous = table._tbl.getprevious()
-        if previous is not None and previous.tag.endswith("}p") and len(table.rows) == 1:
-            heading = "".join(previous.xpath(".//w:t/text()"))
-            heading_field = application_form_heading_field(heading)
+        if len(table.rows) == 1:
+            heading_field = application_form_heading_field(_plain_preceding_table_heading(table))
             heading_fields = requested if ambiguous is not None else requested - locations.keys()
             if heading_field in heading_fields and len(table.rows[0].cells) == 1:
-                register(heading_field, (table_index, 0, 0, 0))
+                register(heading_field, (table_index, 0, 0, 0), table.rows[0].cells[0])
         for row_index, row in enumerate(table.rows):
             cells = row.cells
             for column_index, cell in enumerate(cells):
@@ -729,7 +741,7 @@ def _locate_labeled_fields(
                     target = value_cells[column_index]
                     if target._tc is cell._tc or is_application_form_label(target.text):
                         continue
-                    register(field_key, (table_index, row_index + 1, column_index, column_index))
+                    register(field_key, (table_index, row_index + 1, column_index, column_index), target)
                     continue
                 if value_column is None or is_application_form_label(adjacent_text or ""):
                     continue
@@ -741,7 +753,7 @@ def _locate_labeled_fields(
                 elif ambiguous is None and field_key in locations and field_key in APPLICATION_FORM_LAB_FIELDS:
                     raise ValueError(f"Application Form Section 2 field location is ambiguous: {field_key}")
                 else:
-                    register(field_key, location)
+                    register(field_key, location, cells[value_column])
     if ambiguous:
         if "ltr_number" in ambiguous:
             raise ValueError("Application Form LTR field location is ambiguous.")
