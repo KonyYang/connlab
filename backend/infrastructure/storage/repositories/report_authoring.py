@@ -126,9 +126,27 @@ class ReportAuthoringRepository:
             self._session.rollback()
             raise
 
+    def before_output(self, project_id, output_id):
+        """Read the immutable authoring snapshot before this output first appeared."""
+        model = ReportAuthoringRevisionModel
+        entries = func.json_each(model.payload_json, '$.outputs').table_valued('value')
+        contains = select(1).select_from(entries).where(
+            func.json_extract(entries.c.value, '$.output_id') == output_id).correlate(model).exists()
+        introduced = self._session.scalar(select(func.min(model.revision)).where(
+            model.project_id == project_id, contains))
+        if introduced is None:
+            return None
+        payload = self._session.scalar(select(model.payload_json).where(
+            model.project_id == project_id, model.revision == introduced - 1))
+        return json.loads(payload) if payload else None
+
     def _next_revision(self, state, expected_revision):
-        if self.get(state.project_id).revision != expected_revision:
+        previous = self.get(state.project_id)
+        if previous.revision != expected_revision:
             raise ReportAuthoringConflict("Report sources changed. Reload and review your changes again.")
+        archives = (previous.live or {}).get('archived_revisions')
+        if archives and state.live is not None and 'archived_revisions' not in state.live:
+            state = replace(state, live={**state.live, 'archived_revisions': archives})
         return replace(state, revision=expected_revision + 1)
 
     def _insert(self, updated):

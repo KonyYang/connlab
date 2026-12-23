@@ -11,6 +11,7 @@ import shutil
 from uuid import uuid4
 from backend.domain.project_library import ProjectLibraryConflict, ProjectLibraryError
 from backend.infrastructure.files.generation_journal import GenerationJournal
+from backend.infrastructure.files.report_revision_archive_receipt import require_report_revision_archive_clear
 from backend.infrastructure.project_library.intake_layout import reception_layout, files_only_layout, material_entries, received_material, boundary_problem
 
 NUMBER = re.compile(r"\bDL-\d{4}-\d{2}-\d{3}(?:[A-Z][A-Z0-9]*)?\b", re.I)
@@ -736,6 +737,7 @@ class LibraryFiles:
             from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
             try:
                 require_project_file_generation_clear(ProjectFileGenerationJournal(self.settings.data_dir / "project_file_generation"), project_id)
+                require_report_revision_archive_clear(self.settings.data_dir, project_id)
             except ValueError as exc:
                 raise ProjectLibraryConflict(str(exc)) from exc
             basic = GenerationJournal(self.settings.data_dir / "basic_project_workspace").read(project_id)

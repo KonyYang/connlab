@@ -124,6 +124,305 @@ def test_successor_preserves_previous_word_and_customer_and_updates_history(lab,
     assert path.read_bytes() == original and customer.read_bytes() == b'previous customer file'
 
 
+def _successor(client, state):
+    preview = ok(client.post(LIVE + '/revision/preview', json=_selection(state)))
+    return ok(client.post(LIVE + '/revision/create', json=_revision(state, preview)))
+
+
+def _archive_selection(state, level):
+    return {**_selection(state), 'revision_level': level}
+
+
+def _archive_request(client, state, level):
+    request = _archive_selection(state, level)
+    preview = ok(client.post(LIVE + '/revision/archive/preview', json=request))
+    return {**request, 'preview_sha256': preview['preview_sha256']}
+
+
+def test_archive_latest_revision_preserves_bytes_and_reuses_number(lab, project_revision):
+    client = lab['client']
+    original, customer_a, first = project_revision
+    original_bytes = original.read_bytes()
+    current = _successor(client, first)
+    current_path = original.with_name(current['live']['file_name'])
+    current_bytes = current_path.read_bytes()
+    chapter = _revision_chapter(client, current)
+    assert chapter['archive_revision']['revision_level'] == 'B'
+    request = _archive_request(client, current, 'B')
+
+    restored = ok(client.post(LIVE + '/revision/archive', json=request))
+    assert restored['live']['file_name'] == original.name
+    assert restored['outputs'][-1]['output_id'] == first['outputs'][-1]['output_id']
+    assert not current_path.exists()
+    assert original.read_bytes() == original_bytes and customer_a.read_bytes() == b'previous customer file'
+    archived = next(item for item in restored['live']['versions'] if item['output_id'] == current['outputs'][-1]['output_id'])
+    archive_path = original.parent.parent / 'History' / 'Report' / archived['archive_name']
+    assert archive_path.read_bytes() == current_bytes and archived['can_restore'] is False
+    assert client.get(current['outputs'][-1]['download_url']).content == current_bytes
+    assert ok(client.post(LIVE + '/revision/archive', json=request))['revision'] == restored['revision']
+
+    repeated = _successor(client, restored)
+    assert repeated['live']['file_name'] == current_path.name and current_path.exists()
+    assert archive_path.read_bytes() == current_bytes
+    retired_id = current['outputs'][-1]['output_id']
+    assert client.post(LIVE + '/restore', json={'expected_revision': repeated['revision'],
+                                              'output_id': retired_id}).status_code == 422
+
+
+@pytest.mark.parametrize('change_predecessor', [True, False])
+def test_archive_stale_file_preserves_both_words(lab, project_revision, change_predecessor):
+    client = lab['client']
+    original, _, first = project_revision
+    current = _successor(client, first)
+    current_path = original.with_name(current['live']['file_name'])
+    request = _archive_request(client, current, 'B')
+    changed = original if change_predecessor else current_path
+    other = current_path if change_predecessor else original
+    retained = other.read_bytes()
+    changed.write_bytes(b'A newer operator edit')
+    assert client.post(LIVE + '/revision/archive', json=request).status_code == 409
+    assert changed.read_bytes() == b'A newer operator edit' and other.read_bytes() == retained
+
+
+def test_archiving_back_to_an_issued_report_keeps_it_protected(lab, project_revision):
+    client = lab['client']
+    original, _, first = project_revision
+    with lab['factory']() as session:
+        repo = ReportAuthoringRepository(session)
+        previous = repo.get('P1')
+        repo.save_durable(replace(previous, delivery={
+            'output_id': first['outputs'][-1]['output_id'], 'status': 'completed',
+            'scope': {'kind': 'final'}, 'formal_release': True,
+        }), previous.revision)
+    first = sync(client)
+    current = _successor(client, first)
+    successor = _successor(client, current)
+    assert client.post(LIVE + '/revision/archive/preview', json=_archive_selection(successor, 'B')).status_code == 409
+    rolled_back = ok(client.post(LIVE + '/revision/archive', json=_archive_request(client, successor, 'C')))
+    assert rolled_back['live']['file_name'] == current['live']['file_name']
+    assert client.post(LIVE + '/revision/archive/preview', json=_archive_selection(rolled_back, 'B')).status_code == 409
+    assert original.exists()
+
+
+def test_archive_returns_to_prior_unkeyed_formal_issue(lab, project_revision):
+    client = lab['client']
+    _, _, first = project_revision
+    second = _successor(client, first)
+    with lab['factory']() as session:
+        repo = ReportAuthoringRepository(session)
+        state = repo.get('P1')
+        repo.save_durable(replace(state, delivery={
+            'status': 'completed', 'scope': {'kind': 'final'}, 'formal_release': True,
+        }), state.revision)
+    issued = sync(client)
+    assert issued['live']['issued']
+    latest = _successor(client, issued)
+    result = ok(client.post(LIVE + '/revision/archive', json=_archive_request(client, latest, 'C')))
+    assert result['live']['file_name'] == issued['live']['file_name']
+    assert result['outputs'][-1]['output_id'] == second['outputs'][-1]['output_id']
+    assert result['live']['issued'] and result['live']['protected']
+
+
+def _generate_revision_customer(client, current):
+    request = {**_selection(current), 'output_sha256': current['outputs'][-1]['artifact']['sha256'],
+               'select_samples': True}
+    inspected = ok(client.post(BASE + '/customer/inspect', json=request))
+    return ok(client.post(BASE + '/customer/generate', json={
+        **request, 'customer_decisions': inspected['decisions'],
+        'customer_destination_token': inspected['customer_destination']['token'],
+    }))
+
+
+def test_archive_customer_only_when_owned_by_the_current_revision(lab, project_revision, monkeypatch):
+    client = lab['client']
+    original, older_customer, first = project_revision
+    monkeypatch.setattr(deps, 'CustomerReportDocumentGateway', WordBoundary)
+    (lab['settings'].templates_dir / 'E-4515 Customer Report.docx').write_bytes(b'Word boundary')
+    next_plan = ok(client.post(LIVE + '/revision/preview', json=_selection(first)))
+    current = ok(client.post(LIVE + '/revision/create', json=_revision(first, next_plan)))
+    customer_path = original.with_name(next_plan['customer_file_name'])
+    customer_path.write_bytes(b'Unrecognized customer word')
+    blocked = client.post(LIVE + '/revision/archive/preview', json=_archive_selection(current, 'B'))
+    assert blocked.status_code == 409 and customer_path.read_bytes() == b'Unrecognized customer word'
+    customer_path.unlink()  # The test-created unowned file in the isolated project.
+    created = _generate_revision_customer(client, current)
+    customer_word = customer_path.read_bytes()
+    restored = ok(client.post(LIVE + '/revision/archive', json=_archive_request(client, created, 'B')))
+    assert restored['live']['file_name'] == original.name
+    assert older_customer.read_bytes() == b'previous customer file' and not customer_path.exists()
+    archived = next(item for item in restored['live']['versions'] if item['file_name'] == customer_path.name)
+    assert (original.parent.parent / 'History' / 'Report' / archived['archive_name']).read_bytes() == customer_word
+
+
+def test_archived_final_delivery_uses_original_output_after_revision_number_reuse(lab, project_revision, monkeypatch):
+    from hashlib import sha256
+    from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
+    from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
+    from backend.infrastructure.files.report_delivery_workspace import ReportDeliveryWorkspace
+
+    client = lab['client']
+    original, _, first = project_revision
+    monkeypatch.setattr(deps, 'CustomerReportDocumentGateway', WordBoundary)
+    (lab['settings'].templates_dir / 'E-4515 Customer Report.docx').write_bytes(b'Word boundary')
+    reviewed = _generate_revision_customer(client, _successor(client, first))
+    output, customer = reviewed['outputs'][-1], reviewed['customer_outputs'][-1]
+    operation = 'a' * 32
+    with lab['factory']() as session:
+        service = deps.get_report_authoring_service(session, lab['settings'])
+        state, context = service.state('P1')
+        delivery = service.delivery
+        workspace = delivery.workspace.live_snapshot('P1', state.live['relative_path'])
+        artifacts = {'internal': ReportSource(**output['artifact']), 'customer': ReportSource(**customer['artifact'])}
+        immutable = service.assets.path('P1', artifacts['internal'])
+        # Seed the verified Final review without laboratory issuance or Office automation.
+        items = [{**item, 'source': str(service.assets.path('P1', artifacts[item['role']])),
+                  'sha256': artifacts[item['role']].sha256} for item in workspace['items']]
+        review = {'request': {**_selection(reviewed), 'output_sha256': artifacts['internal'].sha256,
+                              'customer_output_id': customer['output_id']},
+                  'workspace': workspace, 'scope': {'kind': 'final'}, 'confirmed_by': 'Test reviewer',
+                  'confirmed_at': '2026-01-01T00:00:00Z', 'preview_sha256': 'f' * 64}
+        record = delivery.receipts.prepare('P1', operation, review, items)
+        delivery._record_live(state, record, delivery._facts_stamp(state, context))
+
+    reviewed = sync(client)
+    previous = ok(client.post(LIVE + '/revision/archive', json=_archive_request(client, reviewed, 'B')))
+    history_root = original.parent.parent / 'History' / 'Report'
+    archive_name = next(item['archive_name'] for item in previous['live']['versions'] if item['output_id'] == output['output_id'])
+    archived_word = history_root / archive_name
+    old_bytes = archived_word.read_bytes()
+    later = _successor(client, previous)
+    recreated = original.with_name(later['live']['file_name'])
+    assert recreated.name == output['artifact']['file_name'] and later['outputs'][-1]['output_id'] != output['output_id']
+    recreated.write_bytes(old_bytes)
+    assert sync(client)['outputs'][-1]['artifact']['sha256'] == output['artifact']['sha256']
+
+    # Simulate a portable restore where receipt journals did not travel. A damaged
+    # inventory cannot interfere with loading the specifically retained output.
+    monkeypatch.setattr(ReportDeliveryReceipts, 'records', lambda *_: [])
+    def unavailable_inventory(*_):
+        raise ReportAuthoringConflict('Portable inventory is unavailable in this case.')
+    monkeypatch.setattr(ReportDeliveryWorkspace, 'portable_inventory', unavailable_inventory)
+    listing = ok(client.get(BASE + '/delivery/history'))
+    entry = next(entry for entry in listing if entry['operation_id'] == operation)
+    assert entry['status'] == 'completed'
+    assert entry['output_id'] == output['output_id'] and entry['customer_output_id'] == customer['output_id']
+    assert {item['role']: item['file_name'] for item in entry['items']} == {
+        role: artifact.file_name for role, artifact in artifacts.items()}
+    for item in entry['items']:
+        assert sha256(client.get(item['download_url']).content).hexdigest() == item['sha256']
+
+    # With both physical paths verified, only the original archive is eligible.
+    inventory = {path.relative_to(original.parent.parent).as_posix(): sha256(old_bytes).hexdigest()
+                 for path in (archived_word, recreated)}
+    monkeypatch.setattr(ReportDeliveryWorkspace, 'portable_inventory', lambda *_: inventory)
+    immutable.rename(lab['root'] / 'retained immutable output.docx')
+    history_url = BASE + f'/delivery/history/{operation}/internal'
+    assert client.get(history_url).content == old_bytes
+    archived_word.rename(lab['root'] / 'retained official archive.docx')
+    missing = client.get(history_url)
+    assert missing.status_code in {404, 409}
+    assert recreated.read_bytes() == old_bytes
+
+
+def test_archive_index_survives_preparation_of_a_replacement(lab, project_revision):
+    client = lab['client']
+    _, _, original = project_revision
+    latest = _successor(client, original)
+    ok(client.post(LIVE + '/revision/archive', json=_archive_request(client, latest, 'B')))
+    with lab['factory']() as session:
+        repo = ReportAuthoringRepository(session)
+        before = repo.get('P1')
+        # The replacement preparation builds a new live marker instead of
+        # inheriting all fields from the previous live destination.
+        preparing = repo.save_durable(replace(before, live={'preparing': True}), before.revision)
+        assert preparing.live['archived_revisions'] == before.live['archived_revisions']
+        assert repo.get('P1').live['archived_revisions'] == before.live['archived_revisions']
+
+
+@pytest.mark.parametrize('reload_after_failure', [False, True])
+def test_archive_interrupt_before_commit_recovers_and_allows_retry(lab, project_revision, monkeypatch, reload_after_failure):
+    from backend.application.report_authoring import revision_archive
+    from backend.domain.report_authoring import ReportAuthoringConflict
+    client = lab['client']
+    original, _, first = project_revision
+    current = _successor(client, first)
+    current_path = original.with_name(current['live']['file_name'])
+    content = current_path.read_bytes()
+    request = _archive_request(client, current, 'B')
+    commit = Session.commit
+
+    def interrupted(session):
+        if not current_path.exists():
+            raise SQLAlchemyError('Injected archive commit interruption')
+        return commit(session)
+
+    recover = revision_archive.recover
+
+    def interrupted_recovery(live, state):
+        if not current_path.exists():
+            raise ReportAuthoringConflict('Injected interruption before archive rollback')
+        return recover(live, state)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, 'commit', interrupted)
+        if reload_after_failure:
+            patch.setattr(revision_archive, 'recover', interrupted_recovery)
+        assert client.post(LIVE + '/revision/archive', json=request).status_code == 409
+    if reload_after_failure:
+        assert not current_path.exists()
+        assert client.post(LIVE + '/backup', json={'expected_revision': current['revision']}).status_code == 409
+        registry = '/api/project-registry/P1'
+        blocked = ok(client.get(registry + '/preview', params={'action': 'trash'}))
+        assert blocked['blockers']
+        assert client.post(registry + '/trash', json={'token': blocked['token'], 'reason': 'Test'}).status_code == 409
+        from backend.api.project_folder_generation_composition import ProjectFolderGenerationRunner
+        from backend.domain.project_library import ProjectLibraryConflict
+        from backend.infrastructure.project_library.files import LibraryFiles, PORTABLE_FILE
+        from backend.infrastructure.project_library.portability import ProjectPortability
+        from backend.infrastructure.storage.repositories.project_library import ProjectLibraryRepository
+
+        recovery_message = 'Reload Report Workbench'
+        settings = lab['settings']
+        member = {'project_id': 'P1', 'folder_path': str(original.parent.parent),
+                  'ltr_number': 'DL-2026-05-001', 'title': 'Connector report'}
+        files = LibraryFiles(settings)
+        snapshot = original.parent.parent / PORTABLE_FILE
+        assert not snapshot.exists()
+        with lab['factory']() as session:
+            portability = ProjectPortability(ProjectLibraryRepository(session), files, settings)
+            assert recovery_message in portability.status(member)['blockers'][0]
+            with pytest.raises(ProjectLibraryConflict, match=recovery_message):
+                portability.prepare_latest(member)
+            with pytest.raises(ProjectLibraryConflict, match=recovery_message):
+                with files.project_lock('P1'):
+                    pytest.fail('The project folder can be relocated during archive recovery.')
+        assert not snapshot.exists()
+
+        runner = ProjectFolderGenerationRunner(lab['factory'], settings)
+        monkeypatch.setitem(client.app.dependency_overrides, deps.get_project_folder_generation_service, runner.service)
+        generation = '/api/projects/P1/project-folder/generation'
+        preview = client.get(generation + '/preview', params={'intent': 'backup_rebuild'})
+        assert preview.status_code == 409 and recovery_message in preview.json()['detail']
+        start = client.post(generation + '/start', json={
+            'expected_context': 'previous preview', 'request_id': 'regeneration during archive',
+            'conflict_strategy': 'backup_and_recreate',
+        })
+        assert start.status_code == 409 and recovery_message in start.json()['detail']
+        assert runner.journal.read('P1') is None
+        assert sync(client)['live']['file_name'] == current_path.name
+        assert not ok(client.get(registry + '/preview', params={'action': 'trash'}))['blockers']
+        with files.project_lock('P1'):
+            assert current_path.read_bytes() == content
+        with lab['factory']() as session:
+            portability = ProjectPortability(ProjectLibraryRepository(session), files, settings)
+            assert all(recovery_message not in item for item in portability.status(member)['blockers'])
+        assert client.get(generation + '/preview', params={'intent': 'backup_rebuild'}).status_code == 200
+    assert current_path.read_bytes() == content
+    assert ok(client.get(LIVE + '/status'))['file_name'] == current_path.name
+    result = ok(client.post(LIVE + '/revision/archive', json=request))
+    assert result['live']['file_name'] == original.name and not current_path.exists()
+
+
 def test_revision_collision_and_ordinary_chapter_edit_preserve_prior_word(lab, project_revision):
     client = lab['client']
     path, _, state = project_revision

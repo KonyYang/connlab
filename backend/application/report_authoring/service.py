@@ -268,7 +268,9 @@ class ReportAuthoringService:
 
     def output_content(self, project_id, output_id):
         state, _ = self.state(project_id)
-        output = next((item for item in (*state.outputs, *state.customer_outputs) if item["output_id"] == output_id), None)
+        from .revision_archive import archived_outputs
+        output = next((item for item in (*state.outputs, *state.customer_outputs, *archived_outputs(state))
+                       if item["output_id"] == output_id), None)
         if output is None:
             raise LookupError("Report copy not found in this project.")
         artifact = ReportSource(**output["artifact"])

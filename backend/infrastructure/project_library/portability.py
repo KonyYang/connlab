@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.domain.project_library import ProjectLibraryError, ProjectLibraryConflict
 from backend.infrastructure.files.generation_journal import GenerationJournal
+from backend.infrastructure.files.report_revision_archive_receipt import require_report_revision_archive_clear
 from backend.infrastructure.project_library.files import (
     PORTABLE_FILE, SOFTWARE_MARKER, atomic_json, read_json, fingerprint, now,
     checked_path, inventory, file_hash,
@@ -147,6 +148,10 @@ class ProjectPortability:
     def _capture(self, member):
         if not member["project_id"]:
             raise ProjectLibraryError("Portable snapshots require a linked ConnLab project.")
+        try:
+            require_report_revision_archive_clear(self.settings.data_dir, member["project_id"])
+        except ValueError as exc:
+            raise ProjectLibraryConflict(str(exc)) from exc
         root = checked_path(member["folder_path"])
         journal_history = []
         from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal

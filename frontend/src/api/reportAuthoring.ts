@@ -46,7 +46,7 @@ export type ReportAuthoringOutput = {
   };
 };
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
-export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string;file_name?:string;can_restore?:boolean};
+export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string;file_name?:string;can_restore?:boolean;archive_name?:string};
 type ReleaseAccess = {
   issued?:boolean; protection_reason?:string; can_revise?:boolean;
 };
@@ -215,6 +215,24 @@ export const previewReportRevision = (projectId: string, request: ReportRevision
   });
 export const createReportRevision = (projectId: string, request: CreateReportRevision) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/revision/create', {
+    method: 'POST', body: JSON.stringify(request),
+  });
+
+type ReportRevisionArchiveSelection = Pick<ReportRevisionSource, 'expected_revision' | 'output_id'> & {revision_level: string};
+export type ReportRevisionArchivePreview = {
+  preview_sha256: string;
+  revision_level: string;
+  prior_level: string;
+  prior_file_name: string;
+  files: string[];
+};
+
+export const previewReportRevisionArchive = (projectId: string, request: ReportRevisionArchiveSelection) =>
+  requestJson<ReportRevisionArchivePreview>(base(projectId) + '/live/revision/archive/preview', {
+    method: 'POST', body: JSON.stringify(request),
+  });
+export const archiveReportRevision = (projectId: string, request: ReportRevisionArchiveSelection & {preview_sha256: string}) =>
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/revision/archive', {
     method: 'POST', body: JSON.stringify(request),
   });
 

@@ -25,7 +25,7 @@ def bound(state):
 def _binding(state, location, path):
     retained = state.live or {}
     if first_report.preparing(state):
-        retained = {key: retained[key] for key in ('backups',) if key in retained}
+        retained = {key: retained[key] for key in ('backups', 'archived_revisions') if key in retained}
     return {**retained, **location.binding(path)}
 
 
@@ -46,7 +46,7 @@ def _message(exc):
 
 
 class LiveReports:
-    def __init__(self, service, *, locate, files, protection, filename, compare, purpose):
+    def __init__(self, service, *, locate, files, protection, filename, compare, purpose, revision_archive=None):
         self.service = service
         self.repo = service.repository
         self.locate = locate
@@ -56,6 +56,7 @@ class LiveReports:
         self.filename = filename
         self.compare = compare
         self.purpose = purpose
+        self.revision_archive = revision_archive
 
     def _location(self, state, *, context=None):
         location = self.locate(state.project_id)
@@ -81,6 +82,9 @@ class LiveReports:
         return dict(issued=issued, protected=bool(reason), protection_reason=reason, can_revise=can_revise)
 
     def protection(self, project_id):
+        from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
+        if pending_revision_archive(self.revision_archive, project_id):
+            return 'Reload Report Workbench to recover the unfinished revision archive.'
         # Worksheet autosave already checks active journals and unfinished
         # deliveries. Only formal history requires resolving the Word ancestry.
         history = self.repo.completed_deliveries(project_id)
@@ -90,6 +94,9 @@ class LiveReports:
         return self.release(state)['protection_reason']
 
     def require_write(self, state, *, new_revision=False):
+        from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
+        if pending_revision_archive(self.revision_archive, state.project_id):
+            raise Conflict('Reload Report Workbench to recover the unfinished revision archive.')
         release = self.release(state)
         if release['protected'] and not (new_revision and release['can_revise']):
             raise Conflict(release['protection_reason'])
@@ -148,6 +155,9 @@ class LiveReports:
         except _FAILURES as exc:
             return dict(result, status='blocked' if bound(state) else 'folder', message=_message(exc))
         try:
+            from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
+            if pending_revision_archive(self.revision_archive, state.project_id):
+                return dict(result, message='Reload Report Workbench to recover the unfinished revision archive.')
             reason = result['protection_reason']
             if first_report.preparing(state):
                 ready = first_report.readiness(self, state, location, context=context)
@@ -185,6 +195,13 @@ class LiveReports:
                                  reason=output.get('live_reason', output['operation'].replace('_', ' ')),
                                  sha256=item['sha256'], file_name=item['file_name'],
                                  can_restore=_same_revision(current_name, item['file_name'])))
+        for archive in state.live.get('archived_revisions', ()):
+            names = {item['file_name']: item['archive_name'] for item in archive['files']}
+            for output in archive['outputs']:
+                item = output['artifact']
+                versions.append(dict(output_id=output['output_id'], created_at=item['created_at'],
+                    reason='Withdrawn revision', sha256=item['sha256'], file_name=item['file_name'], can_restore=False,
+                    archive_name=names.get(item['file_name'])))
         for backup in state.live.get('backups', []):
             name = retained_names.get(backup['output_id'])
             versions.append({**backup, 'file_name': name,
@@ -262,7 +279,9 @@ class LiveReports:
         return recover(self, state)
 
     def sync(self, project_id):
+        from .revision_archive import recover
         state = self.repo.get(project_id)
+        recover(self, state)
         if self.recover_worksheet(state) is not state:
             return
         if state.live is None:
@@ -502,7 +521,8 @@ class LiveReports:
         if state.revision != revision or state.live is None:
             raise Conflict(_CHANGED)
         if action == 'preview':
-            if not any(item['output_id'] == output_id for item in state.outputs):
+            from .revision_archive import archived_outputs
+            if not any(item['output_id'] == output_id for item in (*state.outputs, *archived_outputs(state))):
                 raise ValueError('Select a retained report version.')
             artifact, data = self.service.output_content(project_id, output_id)
             self.service.assets.open_preview(project_id, artifact, data)

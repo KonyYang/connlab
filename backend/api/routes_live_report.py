@@ -72,6 +72,35 @@ class CurrentReportSelection(BaseModel):
     output_id: str = Field(min_length=1)
 
 
+class ReleaseRow(CurrentReportSelection):
+    revision_level: str = Field(pattern=r'^[A-Z]+$')
+
+
+class ArchiveReportRevision(ReleaseRow):
+    preview_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+
+
+@router.post('/revision/archive/preview')
+def preview_revision_archive(project_id: str, request: ReleaseRow, service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _error
+    from backend.application.report_authoring.revision_archive import preview
+    try:
+        return preview(service, project_id, **request.model_dump())
+    except errors as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/revision/archive', dependencies=write)
+def archive_revision(project_id: str, request: ArchiveReportRevision, service=Depends(get_report_authoring_service)):
+    from .routes_report_authoring import _state, _error
+    from backend.application.report_authoring.revision_archive import archive
+    try:
+        archive(service, project_id, request.model_dump())
+        return _state(service, project_id)
+    except errors as exc:
+        raise _error(exc) from exc
+
+
 class DraftName(CurrentReportSelection):
     title: str = Field(min_length=1, max_length=255, pattern=r'^[^\r\n\t]+$')
 

@@ -394,6 +394,8 @@ def directory(service, project_id, output_id, revision):
     if initial:
         chapter, details = initial
         chapter['initial_revision'] = details
+    from .revision_archive import show_removable_row
+    show_removable_row(service, state, chapters)
     result = {'output_id': output_id, 'revision': revision, 'chapters': chapters}
     if information:
         result['information'] = information.summary(state)
