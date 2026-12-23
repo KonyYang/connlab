@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from zipfile import ZipFile
+
+import pytest
 
 from backend.infrastructure.office import application_form_word_gateway as gateway
 from backend.infrastructure.office.office_facade import OfficeFacade
@@ -10,6 +13,10 @@ from backend.infrastructure.office.application_form_header_ltr_xml import (
 )
 from backend.infrastructure.office.application_form_word_session import (
     ApplicationFormWordSession,
+)
+from backend.infrastructure.office.application_form_word_targets import (
+    ApplicationFormWordTarget,
+    ApplicationFormWordTargetIndex,
 )
 from backend.infrastructure.office.models import OfficeTimingSnapshot
 from backend.infrastructure.office.models import WordSection2WriteResult
@@ -187,6 +194,96 @@ def test_application_form_word_gateway_default_path_quits_owned_session(monkeypa
     assert result.timings.stage_seconds("document_close_quit") >= 0
     assert word.Documents.opened[0].closed
     assert word.quit_called
+
+
+@pytest.fixture
+def application_form_com(monkeypatch):
+    document = _FakeWordDocument("request.docx")
+    session = SimpleNamespace(
+        open_document=lambda _: document,
+        close_document=lambda doc, *, save: doc.Close(SaveChanges=save),
+    )
+    targets = {}
+    monkeypatch.setattr(
+        ApplicationFormWordTargetIndex, "build", lambda *args, **kwargs: ApplicationFormWordTargetIndex(targets)
+    )
+
+    def target(field_key, cell):
+        targets[field_key] = ApplicationFormWordTarget(field_key, cell, field_key, "table cell")
+
+    return document, session, target
+
+
+@pytest.mark.parametrize(
+    ("requested", "reason"),
+    [
+        ("QA-PROJ-123", "allows at most 10 characters"),
+        ("QA123", "requires a number"),
+        ("1234567890", ""),
+    ],
+)
+def test_full_form_reports_optional_refusals_and_updates_lab(application_form_com, requested, reason):
+    document, session, target = application_form_com
+    number = SimpleNamespace(Type=70, Result="1234567", TextInput=SimpleNamespace(Type=1, MaxLength=10))
+    project_cell = _FakeCell("1234567")
+    project_cell.Range.FormFields = SimpleNamespace(Count=1, Item=lambda _: number)
+    recipients = _FakeCell("Original recipients")
+    recipients.Range.FormFields = _FakeCount(3)
+    lab = _FakeCell("Previous lab")
+    target("project_number", project_cell)
+    target("send_report_copies_to", recipients)
+    target("lab", lab)
+
+    result = gateway.write_application_form_fields_with_com(
+        _FakePath(),
+        {"project_number": requested, "send_report_copies_to": "Private request", "lab": "Current lab"},
+        word_session=session,
+        sample_rows=(),
+    )
+
+    assert recipients.Range.Text == "Original recipients\r\x07"
+    assert result.warnings[-1] == (
+        "Application Form kept the original value in Send copies of test results reports to. "
+        "Multiple legacy fields share the target cell."
+    )
+    assert "Private request" not in str(result.warnings)
+    if reason:
+        assert number.Result == "1234567"
+        assert "Project number" in result.warnings[0] and reason in result.warnings[0]
+        assert requested not in str(result.warnings)
+        assert [field.field_key for field in result.changed_fields] == ["lab"]
+    else:
+        assert number.Result == requested
+        assert len(result.warnings) == 1
+        assert [field.field_key for field in result.changed_fields] == ["project_number", "lab"]
+    assert lab.Range.Text == "Current lab"
+    assert document.saved and document.closed
+
+
+@pytest.mark.parametrize(("field_key", "write_warning"), [
+    ("lab", "Multiple legacy fields share the target cell."),
+    ("project_number", "Multiple legacy fields share the target cell."),
+    ("project_number", None),
+])
+def test_full_form_does_not_save_failed_readback_or_required_refusal(
+    monkeypatch, application_form_com, field_key, write_warning,
+):
+    document, session, target = application_form_com
+    target(field_key, _FakeCell("Original value"))
+
+    def writer(cell, value):
+        if field_key != "lab":
+            cell.Range.Text = "Unexpected change"
+        return write_warning
+
+    monkeypatch.setattr(gateway, "_write_com_cell_value", writer)
+    expected_error = "Multiple legacy fields" if write_warning else "read-back mismatch"
+    with pytest.raises(ValueError, match=expected_error):
+        gateway.write_application_form_fields_with_com(
+            _FakePath(), {field_key: "New value"}, word_session=session, sample_rows=(),
+        )
+
+    assert not document.saved and document.closed
 
 
 def test_body_value_readback_requires_exact_visible_value() -> None:

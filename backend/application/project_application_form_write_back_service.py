@@ -52,7 +52,10 @@ from backend.domain import (
     ProjectOutputStatus,
 )
 from backend.infrastructure.office import OfficeFacade, WordSection2FieldChange
-from backend.infrastructure.office.application_form_word_mapping import APPLICATION_FORM_FIELD_LABELS
+from backend.infrastructure.office.application_form_word_mapping import (
+    APPLICATION_FORM_FIELD_LABELS,
+    OPTIONAL_WORD_FIELD_WARNING_PREFIX,
+)
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
@@ -286,9 +289,7 @@ class ProjectApplicationFormWriteBackService:
         """Explain which saved changes the confirmed output will leave out."""
         warnings = []
         has_basic_draft = getattr(self._basic_information, "has_unconfirmed_changes", None)
-        if has_basic_draft and has_basic_draft(
-            project_id, APPLICATION_FORM_CONFIRMED_INPUTS, include_sample_rows=True,
-        ):
+        if has_basic_draft and has_basic_draft(project_id, APPLICATION_FORM_CONFIRMED_INPUTS):
             warnings.append(
                 "Application Form has unconfirmed Basic Information changes. "
                 "Generation uses the last confirmed values. Confirm your changes and choose Refresh files to use them."
@@ -327,7 +328,7 @@ class ProjectApplicationFormWriteBackService:
         context = source_context_signature(form, basic, source_sha256=source_sha)
         return {"target": target, "input": selected["input"], "source_sha256": selected["source_sha256"],
                 "context_signature": context + "|" + schedule.context_signature,
-                "fields": fields, "sample_rows": tuple(_application_sample_values(row) for row in basic.sample_rows)}
+                "fields": fields}
 
     def generate_staged(
         self, context: dict, *, stage_dir: Path, target_name: str, path_guard,
@@ -352,7 +353,8 @@ class ProjectApplicationFormWriteBackService:
             fields = context["fields"]
             try:
                 result = self._office.write_word_application_form_fields_with_owned_session(
-                    working, fields, sample_rows=context["sample_rows"],
+                    # Full-form targeting locates Section 2 and excludes Test Sample Information.
+                    working, fields, sample_rows=(),
                 )
             except ValueError as exc:
                 issue = _word_error_issue(str(exc), fields)
@@ -368,11 +370,15 @@ class ProjectApplicationFormWriteBackService:
             if missing:
                 raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
             if warnings is not None:
+                word_warnings = getattr(result, "warnings", ())
+                warnings.extend(
+                    warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX)
+                )
                 absent = [
                     _application_word_label(key)
                     for key in fields
                     if key not in {"requester", "manufacturing_site"} and
-                    f"Application Form field location not found: {key}" in getattr(result, "warnings", ())
+                    f"Application Form field location not found: {key}" in word_warnings
                 ]
                 if absent:
                     warnings.append(
@@ -694,20 +700,6 @@ def _fields(
             + ", ".join(missing)
         )
     return fields
-
-
-def _application_sample_values(row) -> dict[str, str]:
-    return {
-        "product_name": row.product_name,
-        "part_number": row.part_number,
-        "revision": row.revision,
-        "lot_or_traceability": row.lot_or_traceability,
-        "material": row.material,
-        "plating": row.plating,
-        "lubricant": row.lubricant,
-        "housing_material": row.housing_material,
-        "quantity": str(row.quantity) if row.quantity is not None else "",
-    }
 
 
 def _lab_field_values(form, basic, schedule) -> dict[str, str]:

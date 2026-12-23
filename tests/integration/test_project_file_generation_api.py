@@ -11,7 +11,7 @@ from backend.infrastructure.files.project_file_generation_journal import Project
 from backend.shared.config import Settings
 
 
-def test_create_files_regenerates_application_form_after_confirming_a_new_receipt_date(tmp_path):
+def test_create_files_updates_confirmed_application_fields_and_preserves_the_sample_table(tmp_path):
     from copy import deepcopy
     from docx import Document
     from backend.infrastructure.office import OfficeFacade
@@ -47,13 +47,13 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
     from backend.application.project_basic_information_output import ProjectBasicInformationSnapshotReader
     from backend.application.project_file_generation_service import ProjectFileGenerationService
     from backend.application.project_output_record_service import ProjectOutputRecordService
-    from backend.domain import ApplicationForm, FileAsset, FileAssetType, Project, ProjectTestPlanDraftStatus
+    from backend.domain import ApplicationForm, FileAsset, FileAssetType, Project, ProjectTestPlanDraftStatus, SampleInfo
     from backend.infrastructure.files.generation_journal import GenerationJournal
     from backend.infrastructure.files.recoverable_project_file_publisher import ProjectFilePublicationGateway
     from backend.infrastructure.storage.database import create_engine, init_db
     from backend.infrastructure.storage.repositories import (
         ApplicationFormRepository, FileAssetRepository, ProjectBasicInformationRepository,
-        ProjectOutputRecordRepository, ProjectRepository,
+        ProjectOutputRecordRepository, ProjectRepository, SampleInfoRepository,
     )
     from tests.unit.test_project_file_generation_sources import adapter, linked
 
@@ -71,6 +71,9 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             projects.create(Project(project_id, record.dl_number, "Connector", "Tester"))
             forms, assets = ApplicationFormRepository(session), FileAssetRepository(session)
             forms.create(ApplicationForm("F1", project_id, "E-3718", "H", "Tester"))
+            samples = SampleInfoRepository(session)
+            samples.create(SampleInfo("S1", project_id, "Confirmed test sample", "PN-CONFIRMED", row_index=1))
+            samples.create(SampleInfo("S2", project_id, "Second confirmed sample", "PN-SECOND", row_index=2))
             assets.create(FileAsset(
                 "A1", project_id, FileAssetType.APPLICATION_FORM, original,
                 original_name=original.name, sha256=original_hash,
@@ -138,6 +141,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
                 })
                 assert response.status_code == 200, response.text
                 session.commit()
+                assert len(components.basic.get_latest_confirmed(project_id).sample_rows) == 2
 
             def preview():
                 response = client.get(file_url)
@@ -169,6 +173,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             confirm("10 Nov 2026")
             first_backup = regenerate("first")
             assert read_date(target) == "10 Nov 2026"
+            assert Document(target).tables[1]._tbl.xml == Document(original).tables[1]._tbl.xml
             assert publisher.hash(first_backup) == original_hash
             first_hash = publisher.hash(target)
 
@@ -192,6 +197,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             assert read_date(second_backup) == "10 Nov 2026"
             assert read_date(target) == "12 Nov 2026"
             regenerated = Document(target)
+            assert regenerated.tables[1]._tbl.xml == Document(original).tables[1]._tbl.xml
             assert regenerated.tables[0].cell(0, 1).text == "New Requestor"
             assert regenerated.tables[0].cell(2, 1).text == "PRJ-101"
             assert regenerated.tables[0].cell(2, 3).text == "NPD"
