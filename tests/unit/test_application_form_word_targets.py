@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
 from backend.infrastructure.office.application_form_word_targets import (
     ApplicationFormWordTargetIndex,
 )
@@ -138,3 +142,79 @@ class _CountingTable:
 class _FakeDocument:
     def __init__(self, tables: list[_CountingTable]) -> None:
         self.Tables = _FakeCollection(tables)
+
+
+
+@pytest.mark.parametrize("mode", ["heading table", "heading paragraph"])
+def test_com_full_form_requires_laboratory_targets_inside_section_two(mode):
+    summary = _CountingTable([["Lab Performing the Tests", "Earlier reference"]])
+    lab = _CountingTable([["Lab Performing the Tests", "Actual field"]])
+    trailer = _CountingTable([["Section 3: Results"]])
+    result_lab = _CountingTable([["Lab Performing the Tests", "Results reference"]])
+    tables = [summary, lab, trailer, result_lab]
+    paragraphs = []
+    if mode == "heading table":
+        tables.insert(1, _CountingTable([["SECTION  2  TO BE COMPLETED BY THE TESTING LABORATORY"]]))
+    else:
+        paragraphs.append(SimpleNamespace(Range=SimpleNamespace(Text="Section 2", Start=30)))
+        for index, table in enumerate(tables):
+            table.Range = SimpleNamespace(Start=40 * index, End=40 * index + 20)
+
+    document = _FakeDocument(tables)
+    document.Paragraphs = _FakeCollection(paragraphs)
+    index = ApplicationFormWordTargetIndex.build(document, field_keys={"lab"}, allow_legacy_fallbacks=False)
+
+    assert index.target_for("lab").visible_text() == "Actual field"
+
+
+def test_com_first_table_without_preceding_paragraph_leaves_optional_field_unmatched():
+    table = _CountingTable([["Notes", "Keep"]])
+    table.Range = SimpleNamespace(Previous=lambda *_: None)
+
+    index = ApplicationFormWordTargetIndex.build(
+        _FakeDocument([table]), field_keys={"additional_information"}, allow_legacy_fallbacks=False,
+    )
+
+    assert index.target_for("additional_information") is None
+
+
+
+@pytest.mark.parametrize("values", [(" ",), (" ", " ")])
+def test_com_blank_inline_lab_value_does_not_target_adjacent_cell(values):
+    label = "Estimated Completion Date: "
+    text = label + "".join(values) + "\r\x07"
+
+    class InlineRange:
+        def __init__(self):
+            self.Start, self.End = 0, len(text)
+
+        @property
+        def Text(self):
+            return text[self.Start:self.End]
+
+        @property
+        def Duplicate(self):
+            return InlineRange()
+
+    cell = SimpleNamespace(Range=InlineRange())
+    controls = []
+    offset = len(label)
+    for value in values:
+        controls.append(SimpleNamespace(Range=SimpleNamespace(Start=offset, End=offset + len(value))))
+        offset += len(value)
+    cell.Range.ContentControls = _FakeCollection(controls)
+    lab = _CountingTable([[text, "Unrelated note"]])
+    resolve_cell = lab.Cell
+    lab.Cell = lambda row, column: cell if (row, column) == (1, 1) else resolve_cell(row, column)
+    document = _FakeDocument([_CountingTable([["Section 2"]]), lab])
+
+    if len(values) > 1:
+        with pytest.raises(ValueError, match="Section 2 field location is ambiguous: estimated_completion_date"):
+            ApplicationFormWordTargetIndex.build(
+                document, field_keys={"estimated_completion_date"}, allow_legacy_fallbacks=False,
+            )
+    else:
+        index = ApplicationFormWordTargetIndex.build(
+            document, field_keys={"estimated_completion_date"}, allow_legacy_fallbacks=False,
+        )
+        assert index.target_for("estimated_completion_date").cell is cell

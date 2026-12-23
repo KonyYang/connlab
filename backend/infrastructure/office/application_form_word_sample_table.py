@@ -34,6 +34,7 @@ def apply_application_form_tables(
     *,
     read_cell: ReadCell,
     write_cell: WriteCell,
+    excluded_tables: frozenset[int] = frozenset(),
 ) -> ApplicationFormTableResult:
     """Write known columns and verify values without changing the template structure."""
     changed = False
@@ -42,7 +43,7 @@ def apply_application_form_tables(
     sample_found = False
     plan_found = False
     for table_index, table in enumerate(tables):
-        if not table:
+        if not table or table_index in excluded_tables:
             continue
         headers = [normalize_label(read_cell(cell)) if cell is not None else "" for cell in table[0]]
         sample = _columns(headers, SAMPLE_ALIASES)

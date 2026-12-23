@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from docx import Document
+from docx.text.paragraph import Paragraph
 
 from backend.infrastructure.office.application_form_word_gateway import (
     application_form_requires_com,
@@ -17,11 +18,13 @@ from backend.infrastructure.office.application_form_word_gateway import (
 )
 from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
 from backend.infrastructure.office.application_form_word_targets import (
-    application_form_heading_field, application_value_is_below, is_application_form_label,
+    ApplicationFormSections, application_form_heading_field, application_form_section_number,
+    application_value_is_below, is_application_form_label,
 )
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_CRITICAL_FIELDS,
     APPLICATION_FORM_FIELD_LABELS,
+    APPLICATION_FORM_LAB_FIELDS,
     APPLICATION_FORM_NEXT_ROW_FIELDS,
 )
 from backend.infrastructure.office.models import (
@@ -225,10 +228,15 @@ def _write_plain_application_form(
     path: Path, fields: dict[str, str], *, sample_rows: tuple[dict[str, str], ...] | None = None,
 ) -> WordSection2WriteResult:
     document = Document(path)
-    structure = apply_application_form_tables(
-        (list(_plain_table_rows(table)) for table in document.tables),
-        fields, sample_rows or (), read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
-    ) if sample_rows is not None else None
+    sections = None
+    structure = None
+    if sample_rows is not None:
+        rows = [list(_plain_table_rows(table)) for table in document.tables]
+        sections = _plain_application_form_sections(document, rows)
+        structure = apply_application_form_tables(
+            rows, fields, sample_rows, read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
+            excluded_tables=sections.non_request_tables(),
+        )
     if structure is not None:
         fields = {key: value for key, value in fields.items() if key not in structure.handled_fields}
     locations = _locate_labeled_fields(
@@ -237,7 +245,7 @@ def _write_plain_application_form(
         APPLICATION_FORM_FIELD_LABELS,
         next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
         excluded_tables=structure.table_indices if structure else frozenset(),
-        allow_legacy_fallbacks=sample_rows is None,
+        allow_legacy_fallbacks=sample_rows is None, sections=sections,
     )
 
     changed: list[WordSection2FieldChange] = []
@@ -246,6 +254,8 @@ def _write_plain_application_form(
     for field_key, new_value in fields.items():
         location = locations.get(field_key)
         if location is None:
+            if sections is not None and field_key in APPLICATION_FORM_LAB_FIELDS:
+                raise ValueError(f"Application Form Section 2 field location not found: {field_key}")
             message = f"Application Form field location not found: {field_key}"
             if field_key in APPLICATION_FORM_CRITICAL_FIELDS:
                 raise ValueError(message)
@@ -278,6 +288,23 @@ def _write_plain_application_form(
     return WordSection2WriteResult(
         changed_fields=tuple(changed), unchanged_fields=tuple(unchanged), warnings=tuple(warnings)
     )
+
+
+def _plain_application_form_sections(document, rows) -> ApplicationFormSections:
+    preceding: dict[int, int] = {}
+    heading = None
+    index = 0
+    for block in document.iter_inner_content():
+        if isinstance(block, Paragraph):
+            current = application_form_section_number(block.text)
+            if current is not None:
+                heading = current
+        else:
+            if heading is not None:
+                preceding[index] = heading
+                heading = None
+            index += 1
+    return ApplicationFormSections.from_tables(rows, preceding, lambda cell: cell.text)
 
 
 def _plain_table_rows(table):
@@ -598,6 +625,7 @@ def _locate_labeled_fields(
     next_row_fields: set[str] | None = None,
     excluded_tables: frozenset[int] = frozenset(),
     allow_legacy_fallbacks: bool = True,
+    sections: ApplicationFormSections | None = None,
 ) -> dict[str, tuple[int, int, int, int]]:
     locations: dict[str, tuple[int, int, int, int]] = {}
     legacy_personnel: dict[str, tuple[int, int, int, int]] = {}
@@ -615,9 +643,17 @@ def _locate_labeled_fields(
         for row_index, row in enumerate(table.rows):
             cells = row.cells
             for column_index, cell in enumerate(cells):
+                eligible = requested - locations.keys()
+                if sections is not None:
+                    if column_index and cell._tc is cells[column_index - 1]._tc:
+                        continue
+                    if sections.permits_lab_field(table_index, row_index):
+                        eligible |= requested & APPLICATION_FORM_LAB_FIELDS
+                    else:
+                        eligible -= APPLICATION_FORM_LAB_FIELDS
                 field_key = _field_key_for_label(
                     cell.text,
-                    requested - locations.keys(),
+                    eligible,
                     aliases_by_field,
                 )
                 if field_key is None and "request_date" in requested - locations.keys() and (
@@ -647,6 +683,8 @@ def _locate_labeled_fields(
                     # Equipment tables use "Tested By | Date" as adjacent column headers.
                     if normalize_label(cells[value_column].text) != "date":
                         legacy_personnel.setdefault(field_key, location)
+                elif field_key in locations and field_key in APPLICATION_FORM_LAB_FIELDS:
+                    raise ValueError(f"Application Form Section 2 field location is ambiguous: {field_key}")
                 else:
                     locations[field_key] = location
     return (legacy_personnel | locations) if allow_legacy_fallbacks else locations

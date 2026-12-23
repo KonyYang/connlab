@@ -27,10 +27,12 @@ from backend.infrastructure.office.models import (
 )
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_CRITICAL_FIELDS,
+    APPLICATION_FORM_LAB_FIELDS,
 )
 from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
 from backend.infrastructure.office.application_form_word_targets import (
     com_application_form_rows,
+    com_application_form_sections,
     com_iter,
     ApplicationFormWordTargetIndex,
     clean_word_text,
@@ -85,15 +87,21 @@ def write_application_form_fields_with_com(
 
         full_form = sample_rows is not None
         started = perf_counter()
-        structure = apply_application_form_tables(
-            (com_application_form_rows(table) for table in com_iter(document.Tables)),
-            fields, sample_rows or (), read_cell=_visible_com_value, write_cell=_write_com_cell_value,
-        ) if full_form else None
+        sections = None
+        structure = None
+        if full_form:
+            tables = com_iter(document.Tables)
+            rows = [com_application_form_rows(table) for table in tables]
+            sections = com_application_form_sections(document, tables, rows=rows)
+            structure = apply_application_form_tables(
+                rows, fields, sample_rows or (), read_cell=_visible_com_value, write_cell=_write_com_cell_value,
+                excluded_tables=sections.non_request_tables(),
+            )
         handled = structure.handled_fields if structure else frozenset()
         field_keys = {key for key, value in fields.items() if key != "ltr_number" and key not in handled and str(value).strip()}
         target_index = ApplicationFormWordTargetIndex.build(
             document, field_keys=field_keys, excluded_tables=structure.table_indices if structure else frozenset(),
-            allow_legacy_fallbacks=not full_form,
+            allow_legacy_fallbacks=not full_form, sections=sections,
         )
         timings["target_index_build"] = perf_counter() - started
 
@@ -103,6 +111,8 @@ def write_application_form_fields_with_com(
                 continue
             target = target_index.target_for(field_key)
             if target is None:
+                if full_form and field_key in APPLICATION_FORM_LAB_FIELDS:
+                    raise ValueError(f"Application Form Section 2 field location not found: {field_key}")
                 _handle_missing_field(field_key, warnings)
                 continue
             old_value = _visible_com_value(target.cell)
