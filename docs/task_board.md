@@ -1853,13 +1853,13 @@
   "tasks": {
     "TASK_APPLICATION_FORM_FULL_REFRESH": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\form-full",
       "branch": "codex/application-form-full-refresh",
       "resources": [
         "project-file-generation-application-form-write"
       ],
-      "integrated_head": null,
+      "integrated_head": "f7cc7d2440b4b6393262e93a92987687289379c1",
       "task": {
         "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
         "summary": "Regenerate the complete Application Form from confirmed project information",
@@ -1900,7 +1900,7 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T03:38:55.353467Z",
+        "updated_at": "2026-12-23T03:48:22.524998Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1910,7 +1910,91 @@
           "summary": "User clarified the three explicit buttons: Overwrite retains no old version after success; Back up retains it in project History; Cancel writes nothing. Require transient rollback protection until verified publication and durable registration, and preserve manual-edit protection.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
+          "subject": "4caa37516c657675981c13512252eaefbb1302df",
+          "summary": "Create Files regenerates the mapped Application Form and sample and testing tables from confirmed sources, keeps Matrix estimate authority, and exposes Overwrite without keeping the old revision, Back up to History, and Cancel.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/routes_project_file_generation.py",
+            "backend/application/matrix_editor_session_draft_state.py",
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/application/project_basic_information_output.py",
+            "backend/application/project_basic_information_output_identity.py",
+            "backend/application/project_file_generation_service.py",
+            "backend/application/project_file_generation_sources.py",
+            "backend/application/project_schedule_output.py",
+            "backend/infrastructure/files/project_file_generation_journal.py",
+            "backend/infrastructure/files/recoverable_project_file_publisher.py",
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "backend/infrastructure/office/application_form_word_mapping.py",
+            "backend/infrastructure/office/application_form_word_sample_table.py",
+            "backend/infrastructure/office/application_form_word_targets.py",
+            "backend/infrastructure/office/office_facade.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "docs/architecture/project_file_generation.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "tests/integration/test_project_file_generation_api.py",
+            "tests/unit/test_application_form_word_sample_table.py",
+            "tests/unit/test_application_form_word_targets.py",
+            "tests/unit/test_project_file_generation_service.py",
+            "tests/unit/test_project_file_generation_staging.py",
+            "tests/unit/test_project_schedule_service.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Independent 408 backend tests; 2203 frontend tests (one opt-in Matrix profile skipped). Final commit adjusts only the TypeScript receipt declaration."
+            },
+            {
+              "status": "passed",
+              "name": "Final release: 169 focused tests; TypeScript, Vite and PyInstaller; ZIP manifested exact 4caa3751."
+            },
+            {
+              "status": "passed",
+              "name": "Extracted final ZIP: exercised real E-3718 control-rich private copy via Office COM and synthetic DOCX. Verified confirmed Section 1, sample rows, testing/specification tables, Section 2 and Matrix estimate. Confirmed draft warning, protected manual edit, dated History with prior bytes and successful overwrite without prior bytes."
+            },
+            {
+              "status": "passed",
+              "name": "Playwright against the extracted release: exactly three confirmation choices and visible unsaved-authority warning; cancel preserved both file hash and operation state."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Independent boundary and compatibility plan, followed by explicit user clarification of overwrite without retained old version."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Separate Word authority and replacement implementations. Scoped Office COM, backend and frontend tests, plus reviewed fixes."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review accepted exact 4caa3751 after addressing COM field ambiguity, table heading safety, Matrix draft eligibility, and overwritten hardlink cleanup."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent automated QA accepted. Root also verified actual extracted network release, Word output and browser confirmation in isolation."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Confirmed exact clean subject and scope; release archive copied with matching SHA-256, no remote publication authorized."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4caa37516c657675981c13512252eaefbb1302df",
+            "primary_before": "966506db33dc9512da8cf5a498a5c94b7b99eca6",
+            "integrated_head": "f7cc7d2440b4b6393262e93a92987687289379c1",
+            "recovered": false
+          }
+        }
       }
     }
   }
