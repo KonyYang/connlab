@@ -312,13 +312,13 @@ class ProjectApplicationFormWriteBackService:
         if basic is None:
             raise ProjectApplicationFormWriteBackError("Confirm Basic Information before generating Application Form.")
         schedule = self._project_schedule.get_latest_confirmed(project_id) if self._project_schedule else None
-        fields = _lab_field_values(form, basic, schedule)
+        authority = application_form_identity(basic).fields
+        fields = _lab_field_values(None, basic, schedule)
         if schedule is None:
             fields["estimated_completion_date"] = ""
         missing = [_missing_application_field(key) for key, value in fields.items() if not value]
         if missing:
             raise ProjectApplicationFormFieldsError("Complete the required Application Form fields", missing)
-        authority = application_form_identity(basic).fields
         testing = str(basic.values.get("tests_to_be_performed") or "").strip()
         if testing:
             authority["test_item"] = testing
@@ -642,7 +642,11 @@ def _word_error_issue(message: str, fields: dict[str, str]) -> ApplicationFieldI
             reason = "Word could not locate or safely fill this field in the header."
         return _word_field_issue("ltr_number", fields["ltr_number"], reason)
     for key in fields:
-        if message == f"Application Form field location not found: {key}":
+        if message == f"Application Form Section 2 field location not found: {key}":
+            reason = "Word could not locate this field in Section 2."
+        elif message == f"Application Form Section 2 field location is ambiguous: {key}":
+            reason = "Word found more than one possible location for this field in Section 2."
+        elif message == f"Application Form field location not found: {key}":
             reason = "Word could not locate this field in the request."
         elif message.startswith(f"Application Form field read-back mismatch for {key}:"):
             reason = "Word did not retain the expected value."

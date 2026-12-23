@@ -66,6 +66,11 @@ APPLICATION_FORM_NEXT_ROW_FIELDS = {
     "test_sample_status",
 }
 
+APPLICATION_FORM_LAB_FIELDS = frozenset({
+    "lab", "project_leader", "assigned_personnel", "received_date",
+    "estimated_completion_date", "sample_condition",
+})
+
 APPLICATION_FORM_CRITICAL_FIELDS = {
     "ltr_number",
     "lab",

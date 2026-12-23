@@ -12,12 +12,17 @@ from backend.shared.config import Settings
 
 
 def test_create_files_regenerates_application_form_after_confirming_a_new_receipt_date(tmp_path):
+    from copy import deepcopy
     from docx import Document
     from backend.infrastructure.office import OfficeFacade
     from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
     original = build_real_style_application_form(tmp_path / "request.docx")
     document = Document(original)
+    lab = document.tables[2]
+    heading = document.add_paragraph("SECTION 2 TO BE COMPLETED BY THE TESTING LABORATORY")
+    lab._tbl.addprevious(deepcopy(lab._tbl))
+    lab._tbl.addprevious(heading._p)
     ltr = document.add_table(rows=1, cols=2)
     ltr.cell(0, 0).text = "Lab Test Request Number"
     ltr.cell(0, 1).text = "Previous LTR"
@@ -25,7 +30,7 @@ def test_create_files_regenerates_application_form_after_confirming_a_new_receip
 
     _exercise_application_form_refresh(
         tmp_path, original, OfficeFacade(),
-        read_date=lambda path: Document(path).tables[2].cell(1, 1).text,
+        read_date=lambda path: Document(path).tables[3].cell(1, 1).text,
     )
 
 
@@ -174,7 +179,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             session.commit()
             assert any("unconfirmed" in warning for warning in preview()[1]["warnings"])
 
-            assert Document(target).tables[2].cell(0, 3).text == "Lab User"
+            assert Document(target).tables[3].cell(0, 3).text == "Lab User"
 
             confirm("12 Nov 2026", requested_by="New Requestor", leader="Confirmed Lead")
             reviewed.append(SimpleNamespace(
@@ -193,8 +198,13 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             assert regenerated.tables[0].cell(3, 5).text == "Production"
             assert regenerated.tables[0].cell(3, 1).text == "Safety test"
             assert regenerated.tables[0].cell(3, 3).text == "Validation"
-            assert regenerated.tables[2].cell(0, 3).text == "Confirmed Lead"
-            assert regenerated.tables[2].cell(1, 3).text == "30 Nov 2026"
+            summary, section_two = regenerated.tables[2:4]
+            assert [summary.cell(row, column).text for row, column in ((0, 1), (0, 3), (1, 1), (1, 3), (2, 1))] == [
+                "Connector Lab", "Charlie Tester", "2026-04-28", "2026-05-15", "Good",
+            ]
+            assert [section_two.cell(row, column).text for row, column in ((0, 1), (0, 3), (1, 1), (1, 3), (2, 1))] == [
+                "Dongguan", "Confirmed Lead", "12 Nov 2026", "30 Nov 2026", "Acceptable",
+            ]
             assert publisher.hash(original) == original_hash
 
             manual_copy = Document(target)

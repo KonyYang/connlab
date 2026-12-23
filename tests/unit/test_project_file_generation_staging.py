@@ -165,6 +165,7 @@ def test_application_reports_confirmed_input_gaps_by_field(tmp_path):
     service, target, calls = application_service(tmp_path)
     basic = service._basic_information.get_latest_confirmed("P1")
     basic.values["condition_of_samples_when_received"] = ""
+    basic.values["project_leader"] = ""
     basic.values["estimated_completion_date"] = "unconfirmed legacy date"
     service._project_schedule = None
 
@@ -172,7 +173,10 @@ def test_application_reports_confirmed_input_gaps_by_field(tmp_path):
         service.prepare_staging("P1", path_guard=require_safe_output_path)
 
     issues = {issue["field"]: issue for issue in exc.value.issues}
-    assert set(issues) == {"Estimated Completion Date", "Condition of Samples when Received"}
+    assert set(issues) == {
+        "Estimated Completion Date", "Condition of Samples when Received", "Lab Personnel Assigned",
+    }
+    assert "Project Leader" in issues["Lab Personnel Assigned"]["next_step"]
     assert "Matrix Editor" in issues["Estimated Completion Date"]["next_step"]
     assert "Basic Information" in issues["Condition of Samples when Received"]["next_step"]
     assert all(not issue.get("expected_value") for issue in issues.values())
