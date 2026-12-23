@@ -19,7 +19,11 @@ from backend.infrastructure.office.application_form_word_targets import (
     ApplicationFormWordTargetIndex,
 )
 from backend.infrastructure.office.models import OfficeTimingSnapshot
-from backend.infrastructure.office.models import WordSection2WriteResult
+from backend.infrastructure.office.models import (
+    WordApplicationFormIssue,
+    WordApplicationFormReplayRequired,
+    WordSection2WriteResult,
+)
 
 
 def test_word_document_gateway_passes_optional_application_form_session(
@@ -242,48 +246,133 @@ def test_full_form_reports_optional_refusals_and_updates_lab(application_form_co
     )
 
     assert recipients.Range.Text == "Original recipients\r\x07"
-    assert result.warnings[-1] == (
-        "Application Form kept the original value in Send copies of test results reports to. "
-        "Multiple legacy fields share the target cell."
+    assert result.issues[-1] == WordApplicationFormIssue(
+        "send_report_copies_to", "Multiple legacy fields share the target cell."
     )
-    assert "Private request" not in str(result.warnings)
+    assert "Private request" not in str(result.issues)
     if reason:
         assert number.Result == "1234567"
-        assert "Project number" in result.warnings[0] and reason in result.warnings[0]
-        assert requested not in str(result.warnings)
+        assert result.issues[0].field_key == "project_number" and reason in result.issues[0].reason
+        assert requested not in str(result.issues)
         assert [field.field_key for field in result.changed_fields] == ["lab"]
     else:
         assert number.Result == requested
-        assert len(result.warnings) == 1
+        assert len(result.issues) == 1
         assert [field.field_key for field in result.changed_fields] == ["project_number", "lab"]
     assert lab.Range.Text == "Current lab"
     assert document.saved and document.closed
 
 
-@pytest.mark.parametrize(("field_key", "write_warning"), [
-    ("lab", "Multiple legacy fields share the target cell."),
-    ("project_number", "Multiple legacy fields share the target cell."),
-    ("project_number", None),
-])
-def test_full_form_does_not_save_failed_readback_or_required_refusal(
-    monkeypatch, application_form_com, field_key, write_warning,
+def test_full_form_preserves_refused_section_two_field_and_continues(application_form_com):
+    document, session, target = application_form_com
+    lab = _FakeCell("Original lab")
+    lab.Range.FormFields = _FakeCount(3)
+    personnel = _FakeCell("Original personnel")
+    target("lab", lab)
+    target("project_leader", personnel)
+
+    result = gateway.write_application_form_fields_with_com(
+        _FakePath(), {"lab": "New lab", "project_leader": "New personnel"}, word_session=session, sample_rows=(),
+    )
+
+    assert result.issues == (WordApplicationFormIssue("lab", "Multiple legacy fields share the target cell."),)
+    assert lab.Range.Text == "Original lab\r\x07"
+    assert personnel.Range.Text == "New personnel"
+    assert document.saved and document.closed
+
+
+@pytest.mark.parametrize("write_warning", ["Multiple legacy fields share the target cell.", None])
+def test_full_form_never_saves_unknown_or_unverified_com_mutation(
+    monkeypatch, application_form_com, write_warning,
 ):
     document, session, target = application_form_com
-    target(field_key, _FakeCell("Original value"))
+    target("lab", _FakeCell("Original value"))
 
     def writer(cell, value):
-        if field_key != "lab":
-            cell.Range.Text = "Unexpected change"
+        cell.Range.Text = "Unexpected change"
         return write_warning
 
     monkeypatch.setattr(gateway, "_write_com_cell_value", writer)
-    expected_error = "Multiple legacy fields" if write_warning else "read-back mismatch"
-    with pytest.raises(ValueError, match=expected_error):
+    with pytest.raises(WordApplicationFormReplayRequired) as replay:
         gateway.write_application_form_fields_with_com(
-            _FakePath(), {field_key: "New value"}, word_session=session, sample_rows=(),
+            _FakePath(), {"lab": "New value"}, word_session=session, sample_rows=(),
         )
 
+    assert replay.value.issue.field_key == "lab"
     assert not document.saved and document.closed
+
+
+def test_full_form_replays_entire_row_when_second_com_cell_refuses_after_first_changed(
+    monkeypatch, application_form_com,
+):
+    document, session, _ = application_form_com
+    first = [_FakeCell("Test before"), _FakeCell("Spec before")]
+    first[1].Range.FormFields = _FakeCount(3)
+    later = [_FakeCell("Later test"), _FakeCell("Later spec")]
+    rows = [[_FakeCell("Tests to be Performed"), _FakeCell("Applicable Specifications")], first, later]
+    monkeypatch.setattr(gateway, "com_iter", lambda _: [object()])
+    monkeypatch.setattr(gateway, "com_application_form_rows", lambda _: rows)
+    fields = {"test_item": "First new test\nSecond new test", "applicable_specifications": "First new spec"}
+
+    with pytest.raises(WordApplicationFormReplayRequired) as replay:
+        gateway.write_application_form_fields_with_com(
+            _FakePath(), fields, word_session=session, sample_rows=(),
+        )
+
+    assert replay.value.issue == WordApplicationFormIssue(
+        "tests_and_specifications", "Multiple legacy fields share the target cell.", 1
+    )
+    assert first[0].Range.Text == "First new test"
+    assert not document.saved and document.closed
+    first[0].Range.Text = "Test before\r\x07"  # A pristine copy is supplied by the caller.
+    result = gateway.write_application_form_fields_with_com(
+        _FakePath(), fields, word_session=session, sample_rows=(), skip_issues=(replay.value.issue,),
+    )
+    assert [cell.Range.Text for cell in first] == ["Test before\r\x07", "Spec before\r\x07"]
+    assert [cell.Range.Text for cell in later] == ["Second new test", "Later spec\r\x07"]
+    assert result.updated_rows == 1
+    assert result.issues == (replay.value.issue,)
+
+
+@pytest.mark.parametrize("heading_position", ["paragraph", "merged first row"])
+def test_full_com_form_excludes_titled_sample_table_and_cannot_read_its_rows_as_sections(heading_position):
+    def table(rows, preceding=""):
+        cells = [[_FakeCell(text) for text in row] for row in rows]
+        return SimpleNamespace(
+            Rows=_FakeCount(len(rows)),
+            Columns=_FakeCount(max(map(len, rows))),
+            Cell=lambda row, column: cells[row - 1][column - 1],
+            Range=SimpleNamespace(Previous=lambda *_: SimpleNamespace(Text=preceding)),
+        )
+
+    heading = [["Test Sample Information"]] if heading_position == "merged first row" else []
+    preceding = "Test Sample Information:" if heading_position == "paragraph" else ""
+    samples = table(heading + [
+        ["Product Name", "Internal Trace Ref"], ["Hand-entered sample", "AB-12"], ["Section 2"],
+    ], preceding=preceding)
+    reference = table([["Lab Performing the Tests", "Earlier reference"]])
+    actual_lab = table([["Lab Performing the Tests", "Old lab"]])
+    request = table([["Product Description", "Old description"]])
+    tables = [table([["Section 1"]]), samples, reference, request, table([["Section 2"]]), actual_lab]
+    document = _FakeWordDocument("request.docx")
+    document.Tables = SimpleNamespace(Count=len(tables), Item=lambda index: tables[index - 1])
+    session = SimpleNamespace(
+        open_document=lambda _: document,
+        close_document=lambda doc, *, save: doc.Close(SaveChanges=save),
+    )
+
+    result = gateway.write_application_form_fields_with_com(
+        _FakePath(), {"product_description": "New description", "lab": "Updated lab"},
+        word_session=session, sample_rows=(),
+    )
+
+    assert samples.Cell(1 + len(heading), 2).Range.Text == "Internal Trace Ref\r\x07"
+    assert samples.Cell(2 + len(heading), 1).Range.Text == "Hand-entered sample\r\x07"
+    assert reference.Cell(1, 2).Range.Text == "Earlier reference\r\x07"
+    assert actual_lab.Cell(1, 2).Range.Text == "Updated lab"
+    assert request.Cell(1, 2).Range.Text == "New description"
+    assert result.issues == ()
+    assert document.saved
 
 
 def test_body_value_readback_requires_exact_visible_value() -> None:

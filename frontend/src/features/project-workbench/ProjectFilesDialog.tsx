@@ -32,6 +32,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const recovering = Boolean(operation && operation.status !== "completed" && !running);
   const locked = loading || model.needsFileCheck || busy || running || recovering || readonly || preview?.status !== "ready";
   const batch = operation && (operation.status !== "completed" || operation.operation_id === model.receiptId) ? operation : null;
+  const savedPartialForm = !batch && operation?.status === "completed" ? operation.items.find(item =>
+    item.key === "application_form" && item.status === "completed" && item.application_backfill?.needs_review) : undefined;
   const checkedAfterBatch = batch?.status === "completed" && preview?.operation?.status === "completed"
     && preview.operation.operation_id === batch.operation_id;
   useEffect(() => {
@@ -84,14 +86,18 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const stateId = `file-state-${item.key}`;
           // Once rechecked, current file conditions replace the batch's missing-input notice.
           const result = batch?.items.find(file => file.key === item.key && file.action !== "skip" &&
-            !(checkedAfterBatch && file.status === "needs_input"));
+            !(checkedAfterBatch && file.status === "needs_input")) ??
+            (item.key === "application_form" && item.status === "exists" && savedPartialForm?.target_path === item.target_path
+              ? savedPartialForm : undefined);
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const replacing = !unavailable && action === "replace_with_backup";
           const statusLabel = replacing ? item.key === "application_form" ? "Choose how to replace" : "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
+          const backfill = result?.status === "completed" && result.target_path === item.target_path
+            ? result.application_backfill : undefined;
           const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input"
             ? result.application_issues ?? item.application_issues
-            : !result ? item.application_issues : undefined) ?? [])
+            : backfill ? result?.application_issues : !result ? item.application_issues : undefined) ?? [])
             .map(issue => ({...issue, next_step: fileListMessage(issue.next_step)}));
           const hasApplicationIssues = applicationIssues.length > 0;
           const message = hasApplicationIssues ? undefined : state.message;
@@ -119,16 +125,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                 </strong>}
                 {message && <p>{message}</p>}
                 {guidance && guidance !== message && <p>{guidance}</p>}
-                {hasApplicationIssues && <dl className="project-files-lab-fields">
-                  {applicationIssues.map(issue => <div key={issue.field}>
-                    <dt><strong>{issue.field}</strong></dt>
-                    <dd>
-                      <p>{issue.reason}</p>
-                      {issue.expected_value && <p>Expected value — {issue.expected_value}</p>}
-                      <p>{issue.next_step}</p>
-                    </dd>
-                  </div>)}
-                </dl>}
+                {backfill && <p>{backfill.updated} updated · {backfill.unchanged} already matched · {backfill.needs_review} to review</p>}
+                {hasApplicationIssues && (backfill
+                  ? <details><summary>Items to review</summary><ApplicationIssues issues={applicationIssues} /></details>
+                  : <ApplicationIssues issues={applicationIssues} />)}
                 {showRefreshHint && <p>After correcting this, choose {refreshFileListLabel}.</p>}
                 {fileWarnings.map(warning => <p key={warning}>{warning}</p>)}
               </div>
@@ -178,6 +178,21 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     </div>
   </ProjectManagementDialog>;
 }
+function ApplicationIssues({issues}: {
+  issues: NonNullable<ProjectFileOperation["items"][number]["application_issues"]>;
+}) {
+  return <dl className="project-files-lab-fields">
+    {issues.map(issue => <div key={`${issue.section ?? ""}/${issue.field}/${issue.row ?? ""}`}>
+      <dt><strong>{[issue.section, issue.field, issue.row && `Row ${issue.row}`].filter(Boolean).join(" · ")}</strong></dt>
+      <dd>
+        <p>{issue.reason}</p>
+        {issue.expected_value && <p>Expected value — {issue.expected_value}</p>}
+        <p>{issue.next_step}</p>
+      </dd>
+    </div>)}
+  </dl>;
+}
+
 function relativeLocation(value: string | null) {
   if (!value || /^[a-z]:|^[/\\]/i.test(value) || value.split(/[/\\]/).includes("..")) return null;
   return value;
@@ -208,6 +223,7 @@ function fileState(item: ProjectFilesPreview["items"][number], selectable: boole
 ): {label?: string; tone?: "success" | "warning" | "error"; message?: string} {
   if (result?.status === "completed" && result.outcome && result.target_path === item.target_path
     && (!checkedAfterBatch || item.status === "exists")) {
+    if (result.application_backfill?.needs_review) return {label: "Saved · partial backfill", tone: "warning"};
     if (result.outcome === "generated") return {label: "Generated", tone: "success"};
     return {label: result.action === "overwrite" ? "Overwritten" : "Replaced with backup", tone: "success"};
   }

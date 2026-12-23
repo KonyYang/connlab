@@ -41,7 +41,7 @@ from backend.application.project_application_form_write_back_support import (
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
 from backend.application.project_output_record_service import RegisterProjectOutputCommand
 from backend.application.project_folder_required_forms_service import RequiredFormsFileGateway
-from backend.application.project_file_generation_types import ApplicationFieldIssue
+from backend.application.project_file_generation_types import ApplicationFieldIssue, StagedApplicationForm
 from backend.domain import (
     ApplicationForm,
     FileAsset,
@@ -56,6 +56,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
     OPTIONAL_WORD_FIELD_WARNING_PREFIX,
 )
+from backend.infrastructure.office.models import WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
@@ -134,6 +135,9 @@ class ApplicationFormWordWriter(Protocol):
         self,
         source_path: Path,
         fields: dict[str, str],
+        *,
+        sample_rows: tuple[dict[str, str], ...] | None = None,
+        skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     ) -> object:
         """Write known application fields inside an Office-owned Word session."""
 
@@ -304,37 +308,52 @@ class ProjectApplicationFormWriteBackService:
 
     def prepare_staging(self, project_id: str, *, path_guard) -> dict:
         """Resolve proven archived input and confirmed fields without publication."""
-        if self._projects.get(project_id) is None:
+        project = self._projects.get(project_id)
+        if project is None:
             raise ProjectApplicationFormWriteBackNotFoundError("Existing project is required.")
         selected = self.staging_target(project_id, path_guard=path_guard)
         target, source_sha = selected["target"], selected["selected_source_sha256"]
         form = _single_form(self._forms.list_by_project(project_id))
         basic = self._basic_information.get_latest_confirmed(project_id)
-        if basic is None:
-            raise ProjectApplicationFormWriteBackError("Confirm Basic Information before generating Application Form.")
-        schedule = self._project_schedule.get_latest_confirmed(project_id) if self._project_schedule else None
-        authority = application_form_identity(basic).fields
-        fields = _lab_field_values(None, basic, schedule)
-        if schedule is None:
-            fields["estimated_completion_date"] = ""
-        missing = [_missing_application_field(key) for key, value in fields.items() if not value]
-        if missing:
-            raise ProjectApplicationFormFieldsError("Complete the required Application Form fields", missing)
-        testing = str(basic.values.get("tests_to_be_performed") or "").strip()
+        schedule = self._application_schedule(project_id)
+        authority = application_form_identity(basic).fields if basic else {}
+        lab_fields = _lab_field_values(None, basic, schedule)
+        lab_fields["estimated_completion_date"] = schedule.estimated_completion_date if schedule else ""
+        workspace = self._workspaces.get_by_project(project_id)
+        registered_ltr = str(getattr(workspace, "dl_number", "") or "").strip()
+        if registered_ltr:
+            if lab_fields["ltr_number"] and lab_fields["ltr_number"].casefold() != registered_ltr.casefold():
+                raise ProjectApplicationFormWriteBackError(
+                    "The confirmed Basic Information LTR does not match the registered project folder."
+                )
+            lab_fields["ltr_number"] = registered_ltr
+        if not lab_fields["ltr_number"]:
+            raise ProjectApplicationFormFieldsError(
+                "Verify the Application Form identity", [_missing_application_field("ltr_number")],
+            )
+        missing = [_missing_application_field(key) for key, value in lab_fields.items() if not value]
+        testing = str(basic.values.get("tests_to_be_performed") or "").strip() if basic else ""
         if testing:
             authority["test_item"] = testing
-        authority.update(fields)
+        authority.update(lab_fields)
         fields = {key: value for key, value in authority.items() if value and key in APPLICATION_FORM_FIELD_LABELS}
-        context = source_context_signature(form, basic, source_sha256=source_sha)
+        context = (source_context_signature(form, basic, source_sha256=source_sha) if basic else
+                   f"application-form:{form.form_id}@source:{source_sha or 'unknown'}|basic:unconfirmed")
+        schedule_context = schedule.context_signature if schedule else "schedule:unconfirmed"
         return {"target": target, "input": selected["input"], "source_sha256": selected["source_sha256"],
-                "context_signature": context + "|" + schedule.context_signature,
-                "fields": fields}
+                "context_signature": context + "|" + schedule_context, "fields": fields, "issues": missing}
+
+    def _application_schedule(self, project_id: str):
+        if self._project_schedule is None:
+            return None
+        read = getattr(self._project_schedule, "get_confirmed_application_schedule",
+                       self._project_schedule.get_latest_confirmed)
+        return read(project_id)
 
     def generate_staged(
         self, context: dict, *, stage_dir: Path, target_name: str, path_guard,
-        warnings: list[str] | None = None,
-    ) -> Path:
-        """Write Word on a short working copy, then return only operation staging."""
+    ) -> StagedApplicationForm:
+        """Stage verified Word bytes and their field-level operation receipt."""
         if Path(target_name).name != target_name or not target_name:
             raise ValueError("Invalid staged Application Form name.")
         target, output = Path(context["input"]), stage_dir / target_name
@@ -347,47 +366,52 @@ class ProjectApplicationFormWriteBackService:
             raise ValueError("Application Form input changed before generation.")
         with TemporaryDirectory(prefix="connlab-word-") as directory:
             working = Path(directory) / "form.docx"
-            shutil.copy2(target, working)
-            if sha256_file(working) != expected or sha256_file(target) != expected:
-                raise ValueError("Application Form input changed during staging.")
             fields = context["fields"]
+            result = self._write_staged_word(target, working, expected, fields)
+            verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
+            word_issues = getattr(result, "issues", ())
+            skipped = {issue.field_key for issue in word_issues}
+            missing = [
+                _word_field_issue(key, fields[key], "Word could not verify the value in this field.")
+                for key in _APPLICATION_FORM_REQUIRED_LABELS
+                if key in fields and verified.get(key) != fields[key] and (key == "ltr_number" or key not in skipped)
+            ]
+            if missing:
+                raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
+            issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
+            word_warnings = getattr(result, "warnings", ())
+            warnings = tuple(warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX))
+            with working.open("rb") as source, output.open("xb") as destination:
+                shutil.copyfileobj(source, destination)
+        return StagedApplicationForm(output, warnings, {
+            "updated": len(result.changed_fields) + getattr(result, "updated_rows", 0),
+            "unchanged": len(result.unchanged_fields) + getattr(result, "unchanged_rows", 0),
+            "needs_review": len(issues),
+        }, issues)
+
+    def _write_staged_word(self, source: Path, working: Path, expected: str, fields: dict[str, str]):
+        replay_issues: dict[tuple[str, int | None], WordApplicationFormIssue] = {}
+        while True:
+            # Discard the entire dirty Word attempt before excluding its failed field or row.
+            shutil.copy2(source, working)
+            if sha256_file(working) != expected or sha256_file(source) != expected:
+                raise ValueError("Application Form input changed during staging.")
+            options = {"skip_issues": tuple(replay_issues.values())} if replay_issues else {}
             try:
-                result = self._office.write_word_application_form_fields_with_owned_session(
-                    # Full-form targeting locates Section 2 and excludes Test Sample Information.
-                    working, fields, sample_rows=(),
+                return self._office.write_word_application_form_fields_with_owned_session(
+                    working, fields, sample_rows=(), **options,
                 )
+            except WordApplicationFormReplayRequired as exc:
+                issue = exc.issue
+                key = (issue.field_key, issue.row_number)
+                if key in replay_issues or issue.field_key == "ltr_number":
+                    raise ValueError("Word could not safely complete the Application Form after retrying.") from exc
+                replay_issues[key] = issue
             except ValueError as exc:
                 issue = _word_error_issue(str(exc), fields)
                 if issue is None:
                     raise
                 raise ProjectApplicationFormFieldsError("Word could not fill the requested field", [issue]) from exc
-            verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
-            missing = [
-                _word_field_issue(key, fields[key], "Word could not verify the value in this field.")
-                for key in _APPLICATION_FORM_REQUIRED_LABELS
-                if verified.get(key) != fields[key]
-            ]
-            if missing:
-                raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
-            if warnings is not None:
-                word_warnings = getattr(result, "warnings", ())
-                warnings.extend(
-                    warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX)
-                )
-                absent = [
-                    _application_word_label(key)
-                    for key in fields
-                    if key not in {"requester", "manufacturing_site"} and
-                    f"Application Form field location not found: {key}" in word_warnings
-                ]
-                if absent:
-                    warnings.append(
-                        "This Word layout has no editable field for: " + ", ".join(absent) + ". "
-                        "Those values were left unchanged."
-                    )
-            with working.open("rb") as source, output.open("xb") as destination:
-                shutil.copyfileobj(source, destination)
-        return output
 
     def _write_back(self, project_id: str, recovery=None, *, preview_only=False):
         """Write known project/application fields into the copied Word form."""
@@ -630,11 +654,13 @@ def _missing_application_field(key: str) -> ApplicationFieldIssue:
     if key == "estimated_completion_date":
         return {
             "field": _APPLICATION_FORM_REQUIRED_LABELS[key],
+            "section": "Section 2",
             "reason": "The confirmed Matrix schedule has no usable estimated completion date.",
             "next_step": "Check the plan dates in Matrix Editor, confirm the Matrix, then choose Refresh files.",
         }
     return {
         "field": _APPLICATION_FORM_REQUIRED_LABELS[key],
+        "section": "Section 2",
         "reason": "This value is missing from the confirmed project information.",
         "next_step": f"Complete and confirm {_APPLICATION_FORM_BASIC_LABELS[key]} in Basic Information, then choose Refresh files.",
     }
@@ -670,6 +696,26 @@ def _word_error_issue(message: str, fields: dict[str, str]) -> ApplicationFieldI
 
 def _application_word_label(key: str) -> str:
     return _APPLICATION_FORM_REQUIRED_LABELS.get(key) or APPLICATION_FORM_FIELD_LABELS[key][0].capitalize()
+
+
+def _application_backfill_issue(issue: WordApplicationFormIssue) -> ApplicationFieldIssue:
+    key = issue.field_key
+    if key == "tests_and_specifications":
+        detail: ApplicationFieldIssue = {
+            "field": "Tests to Be Performed / Applicable Specifications",
+            "section": "Section 1",
+            "reason": issue.reason,
+            "next_step": "Review the tests and specifications table in the generated Word file.",
+        }
+        if issue.row_number is not None:
+            detail["row"] = issue.row_number
+        return detail
+    return {
+        "field": _application_word_label(key),
+        "section": "Section 2" if key in _APPLICATION_FORM_BASIC_LABELS or key == "estimated_completion_date" else "Request fields",
+        "reason": issue.reason,
+        "next_step": "Review this field in the generated Word file and fill it manually if applicable.",
+    }
 
 
 def _word_field_issue(key: str, expected: str, reason: str) -> ApplicationFieldIssue:

@@ -74,9 +74,11 @@ def test_formal_output_requires_basic_receipt_without_blocking_matrix_authority(
     basic.available = False
     reader = ProjectScheduleOutputReader(repository, basic, matrix)
     assert reader.get_latest_confirmed("P1") is None
+    assert reader.get_confirmed_application_schedule("P1").estimated_completion_date == "2026-09-07"
     basic.available = True
     basic.received_date = ""
     assert reader.get_latest_confirmed("P1") is None
+    assert reader.get_confirmed_application_schedule("P1").estimated_completion_date == "2026-09-07"
     basic.received_date = "2026-09-01"
     assert reader.get_latest_confirmed("P1") is not None
     matrix.start_date = ""

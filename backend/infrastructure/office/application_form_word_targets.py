@@ -35,32 +35,41 @@ class ApplicationFormWordTargetIndex:
     """One-pass target lookup index for Application Form body fields."""
 
     targets: dict[str, ApplicationFormWordTarget]
+    ambiguous: frozenset[str] = frozenset()
 
     @classmethod
     def build(
         cls, document: object, *, field_keys: set[str], excluded_tables: frozenset[int] = frozenset(),
         allow_legacy_fallbacks: bool = True,
         sections: ApplicationFormSections | None = None,
+        partial: bool = False,
     ) -> "ApplicationFormWordTargetIndex":
         """Build a target index by scanning Word document tables once."""
         wanted = {key for key in field_keys if key in APPLICATION_FORM_FIELD_LABELS}
         targets: dict[str, ApplicationFormWordTarget] = {}
         legacy_personnel: dict[str, ApplicationFormWordTarget] = {}
+        ambiguous = set() if partial else None
         tables = com_iter(getattr(document, "Tables", None))
         if sections is None and not allow_legacy_fallbacks:
             sections = com_application_form_sections(document, tables)
         for table_index, table in enumerate(tables, start=1):
             if table_index - 1 in excluded_tables:
                 continue
-            _collect_table_targets(table, table_index, wanted, targets, legacy_personnel, sections)
-            _collect_heading_target(table, table_index, wanted - targets.keys(), targets)
+            _collect_table_targets(table, table_index, wanted, targets, legacy_personnel, sections, ambiguous)
+            heading_fields = wanted if partial else wanted - targets.keys()
+            _collect_heading_target(table, table_index, heading_fields, targets, ambiguous)
             if sections is None and wanted <= targets.keys():
                 break
         if allow_legacy_fallbacks and wanted & {"location", "manufacturing_site"} and not (
             {"location", "manufacturing_site"} & targets.keys()
         ):
             _collect_business_unit_location_targets(tables, wanted, targets)
-        return cls(targets=(legacy_personnel | targets) if allow_legacy_fallbacks else targets)
+        if ambiguous:
+            targets = {key: target for key, target in targets.items() if key not in ambiguous}
+        return cls(
+            targets=(legacy_personnel | targets) if allow_legacy_fallbacks else targets,
+            ambiguous=frozenset(ambiguous or ()),
+        )
 
     def target_for(self, field_key: str) -> ApplicationFormWordTarget | None:
         """Return the resolved target for a field, if present."""
@@ -265,13 +274,15 @@ def application_form_heading_field(heading: str) -> str | None:
     return None
 
 
-def _collect_heading_target(table, table_index, wanted, targets) -> None:
+def com_preceding_table_heading(table) -> str:
+    previous = getattr(getattr(table, "Range", None), "Previous", None)
+    return com_clean(getattr(previous(4, 1), "Text", "")) if previous is not None else ""  # wdParagraph
+
+
+def _collect_heading_target(table, table_index, wanted, targets, ambiguous) -> None:
     if not wanted & {"additional_information", "post_testing_disposition"}:
         return
-    previous = getattr(getattr(table, "Range", None), "Previous", None)
-    if previous is None:
-        return
-    heading = com_clean(getattr(previous(4, 1), "Text", ""))  # wdParagraph
+    heading = com_preceding_table_heading(table)
     key = application_form_heading_field(heading)
     if key not in wanted:
         return
@@ -283,7 +294,15 @@ def _collect_heading_target(table, table_index, wanted, targets) -> None:
         ]
     if len(cells) == 1:
         row, column, cell = cells[0]
-        targets[key] = ApplicationFormWordTarget(key, cell, heading, f"table[{table_index}].cell[{row},{column}]")
+        target = ApplicationFormWordTarget(key, cell, heading, f"table[{table_index}].cell[{row},{column}]")
+        _register_target(targets, target, ambiguous)
+
+
+def _register_target(targets, target, ambiguous) -> None:
+    key = target.field_key
+    if ambiguous is not None and key in targets and targets[key].location != target.location:
+        ambiguous.add(key)
+    targets[key] = target
 
 
 def _collect_table_targets(
@@ -293,12 +312,13 @@ def _collect_table_targets(
     targets: dict[str, ApplicationFormWordTarget],
     legacy_personnel: dict[str, ApplicationFormWordTarget],
     sections: ApplicationFormSections | None,
+    ambiguous: set[str] | None,
 ) -> None:
     for row_index, column_index, cell in iter_com_table_cells(table):
         if sections is None and wanted <= targets.keys():
             return
         label_text = com_clean(getattr(cell.Range, "Text", ""))
-        eligible = wanted - targets.keys()
+        eligible = wanted.copy() if ambiguous is not None else wanted - targets.keys()
         inline_label, inline_verified = "", False
         if sections is not None:
             if sections.permits_lab_field(table_index - 1, row_index - 1):
@@ -320,6 +340,9 @@ def _collect_table_targets(
             target_label = inline_label if inline else label_text
             if inline:
                 if not inline_verified:
+                    if ambiguous is not None:
+                        ambiguous.add(field_key)
+                        continue
                     raise ValueError(f"Application Form Section 2 field location is ambiguous: {field_key}")
                 target_row, target_column, target_cell = row_index, column_index, cell
             else:
@@ -340,10 +363,10 @@ def _collect_table_targets(
             if normalize_label(target_label) == "tested by":
                 if normalize_label(target_cell.Range.Text) != "date":
                     legacy_personnel.setdefault(field_key, target)
-            elif field_key in targets and field_key in APPLICATION_FORM_LAB_FIELDS:
+            elif ambiguous is None and field_key in targets and field_key in APPLICATION_FORM_LAB_FIELDS:
                 raise ValueError(f"Application Form Section 2 field location is ambiguous: {field_key}")
             else:
-                targets[field_key] = target
+                _register_target(targets, target, ambiguous)
 
 
 def _collect_business_unit_location_targets(

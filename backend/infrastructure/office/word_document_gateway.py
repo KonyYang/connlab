@@ -11,12 +11,15 @@ from docx import Document
 from docx.text.paragraph import Paragraph
 
 from backend.infrastructure.office.application_form_word_gateway import (
+    _location_issue,
     application_form_requires_com,
     drop_duplicate_application_form_aliases,
     normalize_label,
     write_application_form_fields_with_com,
 )
-from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
+from backend.infrastructure.office.application_form_word_sample_table import (
+    apply_application_form_tables, explicitly_titled_sample_tables,
+)
 from backend.infrastructure.office.application_form_word_targets import (
     ApplicationFormSections, application_form_heading_field, application_form_section_number,
     application_value_is_below, is_application_form_label,
@@ -28,6 +31,8 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_NEXT_ROW_FIELDS,
 )
 from backend.infrastructure.office.models import (
+    WordApplicationFormIssue,
+    WordApplicationFormReplayRequired,
     WordDocumentSnapshot,
     WordHeaderCellResult,
     WordSection2FieldChange,
@@ -184,6 +189,7 @@ class WordDocumentGateway:
         *,
         application_form_word_session: object | None = None,
         sample_rows: tuple[dict[str, str], ...] | None = None,
+        skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     ) -> WordSection2WriteResult:
         """Write known application fields into visible Word form/table targets."""
         path = Path(source_path)
@@ -205,6 +211,7 @@ class WordDocumentGateway:
                 normalized_fields,
                 word_session=application_form_word_session,
                 **({"sample_rows": sample_rows} if sample_rows is not None else {}),
+                **({"skip_issues": skip_issues} if skip_issues else {}),
             )
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
@@ -213,7 +220,7 @@ class WordDocumentGateway:
                 path,
                 temporary,
             )
-            result = _write_plain_application_form(temporary, normalized_fields, sample_rows=sample_rows)
+            result = _write_plain_application_form(temporary, normalized_fields, sample_rows=sample_rows, skip_issues=skip_issues)
             self._protected_package_gateway.restore_password_protection(
                 temporary,
                 protection_state,
@@ -226,33 +233,57 @@ class WordDocumentGateway:
 
 def _write_plain_application_form(
     path: Path, fields: dict[str, str], *, sample_rows: tuple[dict[str, str], ...] | None = None,
+    skip_issues: tuple[WordApplicationFormIssue, ...] = (),
 ) -> WordSection2WriteResult:
     document = Document(path)
+    partial = sample_rows == ()
+    issue_by_target = {(issue.field_key, issue.row_number): issue for issue in skip_issues} if partial else {}
+    issues = list(issue_by_target.values())
     sections = None
     structure = None
+    titled_samples = frozenset()
     if sample_rows is not None:
-        rows = [list(_plain_table_rows(table)) for table in document.tables]
-        sections = _plain_application_form_sections(document, rows)
+        tables = document.tables
+        rows = [list(_plain_table_rows(table)) for table in tables]
+        if partial:
+            titled_samples = explicitly_titled_sample_tables(
+                rows, lambda index: _plain_preceding_table_heading(tables[index]), lambda cell: cell.text,
+            )
+        section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
+        sections = _plain_application_form_sections(document, section_rows)
         structure = apply_application_form_tables(
-            rows, fields, sample_rows, read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
-            excluded_tables=sections.non_request_tables(),
+            [list(_plain_table_rows(table, include_merges=True)) for table in document.tables] if partial else rows,
+            fields, sample_rows, read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
+            excluded_tables=sections.non_request_tables() | titled_samples,
+            update_partial_cell=_update_partial_plain_cell if partial else None,
+            skip_rows=frozenset(row for key, row in issue_by_target if key == "tests_and_specifications" and row is not None),
+            cell_identity=lambda cell: cell._tc,
         )
     if structure is not None:
+        issues.extend(structure.issues)
         fields = {key: value for key, value in fields.items() if key not in structure.handled_fields}
+    if partial:
+        fields = {key: value for key, value in fields.items() if value.strip()}
+    ambiguous = set() if partial else None
     locations = _locate_labeled_fields(
         document,
         fields,
         APPLICATION_FORM_FIELD_LABELS,
         next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
-        excluded_tables=structure.table_indices if structure else frozenset(),
-        allow_legacy_fallbacks=sample_rows is None, sections=sections,
+        excluded_tables=titled_samples | (structure.table_indices if structure else frozenset()),
+        allow_legacy_fallbacks=sample_rows is None, sections=sections, ambiguous=ambiguous,
     )
 
     changed: list[WordSection2FieldChange] = []
     unchanged: list[WordSection2FieldChange] = []
     warnings: list[str] = []
     for field_key, new_value in fields.items():
+        if (field_key, None) in issue_by_target and field_key != "ltr_number":
+            continue
         location = locations.get(field_key)
+        if partial and field_key != "ltr_number" and location is None:
+            issues.append(_location_issue(field_key, ambiguous=field_key in ambiguous))
+            continue
         if location is None:
             if sections is not None and field_key in APPLICATION_FORM_LAB_FIELDS:
                 raise ValueError(f"Application Form Section 2 field location not found: {field_key}")
@@ -278,16 +309,30 @@ def _write_plain_application_form(
         if old_value == new_value:
             unchanged.append(update)
         else:
-            _write_plain_cell(cell, new_value)
-            if _clean(cell.text) != _clean(new_value):
-                raise ValueError(f"Application Form field read-back mismatch for {field_key}: Word did not retain the requested value.")
+            if partial and field_key != "ltr_number":
+                _update_partial_plain_cell(
+                    cell, new_value, WordApplicationFormIssue(field_key, "Word could not verify this field after writing.")
+                )
+            else:
+                _write_plain_cell(cell, new_value)
+                if _clean(cell.text) != _clean(new_value):
+                    raise ValueError(f"Application Form field read-back mismatch for {field_key}: Word did not retain the requested value.")
             changed.append(update)
 
     if changed or (structure and structure.changed):
         document.save(path)
     return WordSection2WriteResult(
-        changed_fields=tuple(changed), unchanged_fields=tuple(unchanged), warnings=tuple(warnings)
+        changed_fields=tuple(changed), unchanged_fields=tuple(unchanged), warnings=tuple(warnings),
+        issues=tuple(issues), updated_rows=structure.updated_rows if structure else 0,
+        unchanged_rows=structure.unchanged_rows if structure else 0,
     )
+
+
+def _plain_preceding_table_heading(table) -> str:
+    previous = table._tbl.getprevious()
+    if previous is not None and previous.tag.endswith("}p"):
+        return "".join(previous.xpath(".//w:t/text()"))
+    return ""
 
 
 def _plain_application_form_sections(document, rows) -> ApplicationFormSections:
@@ -307,14 +352,24 @@ def _plain_application_form_sections(document, rows) -> ApplicationFormSections:
     return ApplicationFormSections.from_tables(rows, preceding, lambda cell: cell.text)
 
 
-def _plain_table_rows(table):
+def _plain_table_rows(table, *, include_merges=False):
     seen = set()
     for row in table.rows:
         values = [None] * row.grid_cols_before
         for cell in row.cells:
-            values.append(None if cell._tc in seen else cell)
+            values.append(cell if include_merges or cell._tc not in seen else None)
             seen.add(cell._tc)
         yield values
+
+
+def _update_partial_plain_cell(cell, value: str, issue: WordApplicationFormIssue) -> None:
+    try:
+        _write_plain_cell(cell, value)
+        matches = _clean(cell.text) == _clean(value)
+    except Exception as exc:
+        raise WordApplicationFormReplayRequired(issue) from exc
+    if not matches:
+        raise WordApplicationFormReplayRequired(issue)
 
 
 def _write_plain_cell(cell, value: str) -> None:
@@ -626,24 +681,36 @@ def _locate_labeled_fields(
     excluded_tables: frozenset[int] = frozenset(),
     allow_legacy_fallbacks: bool = True,
     sections: ApplicationFormSections | None = None,
+    ambiguous: set[str] | None = None,
 ) -> dict[str, tuple[int, int, int, int]]:
     locations: dict[str, tuple[int, int, int, int]] = {}
     legacy_personnel: dict[str, tuple[int, int, int, int]] = {}
     requested = set(fields)
     next_row_fields = next_row_fields or set()
+
+    physical_targets = {}
+
+    def register(key, location, target_cell):
+        if ambiguous is not None:
+            previous_owner = physical_targets.setdefault(target_cell._tc, key)
+            if previous_owner != key:
+                ambiguous.update((previous_owner, key))
+            if key in locations and locations[key] != location:
+                ambiguous.add(key)
+        locations[key] = location
+
     for table_index, table in enumerate(document.tables):
         if table_index in excluded_tables:
             continue
-        previous = table._tbl.getprevious()
-        if previous is not None and previous.tag.endswith("}p") and len(table.rows) == 1:
-            heading = "".join(previous.xpath(".//w:t/text()"))
-            heading_field = application_form_heading_field(heading)
-            if heading_field in requested - locations.keys() and len(table.rows[0].cells) == 1:
-                locations[heading_field] = (table_index, 0, 0, 0)
+        if len(table.rows) == 1:
+            heading_field = application_form_heading_field(_plain_preceding_table_heading(table))
+            heading_fields = requested if ambiguous is not None else requested - locations.keys()
+            if heading_field in heading_fields and len(table.rows[0].cells) == 1:
+                register(heading_field, (table_index, 0, 0, 0), table.rows[0].cells[0])
         for row_index, row in enumerate(table.rows):
             cells = row.cells
             for column_index, cell in enumerate(cells):
-                eligible = requested - locations.keys()
+                eligible = requested.copy() if ambiguous is not None else requested - locations.keys()
                 if sections is not None:
                     if column_index and cell._tc is cells[column_index - 1]._tc:
                         continue
@@ -656,7 +723,7 @@ def _locate_labeled_fields(
                     eligible,
                     aliases_by_field,
                 )
-                if field_key is None and "request_date" in requested - locations.keys() and (
+                if field_key is None and "request_date" in eligible and (
                     normalize_label(cell.text) == "date"
                     and _field_key_for_label(cells[0].text, {"requested_by"}, APPLICATION_FORM_FIELD_LABELS)
                 ):
@@ -674,7 +741,7 @@ def _locate_labeled_fields(
                     target = value_cells[column_index]
                     if target._tc is cell._tc or is_application_form_label(target.text):
                         continue
-                    locations[field_key] = (table_index, row_index + 1, column_index, column_index)
+                    register(field_key, (table_index, row_index + 1, column_index, column_index), target)
                     continue
                 if value_column is None or is_application_form_label(adjacent_text or ""):
                     continue
@@ -683,10 +750,14 @@ def _locate_labeled_fields(
                     # Equipment tables use "Tested By | Date" as adjacent column headers.
                     if normalize_label(cells[value_column].text) != "date":
                         legacy_personnel.setdefault(field_key, location)
-                elif field_key in locations and field_key in APPLICATION_FORM_LAB_FIELDS:
+                elif ambiguous is None and field_key in locations and field_key in APPLICATION_FORM_LAB_FIELDS:
                     raise ValueError(f"Application Form Section 2 field location is ambiguous: {field_key}")
                 else:
-                    locations[field_key] = location
+                    register(field_key, location, cells[value_column])
+    if ambiguous:
+        if "ltr_number" in ambiguous:
+            raise ValueError("Application Form LTR field location is ambiguous.")
+        locations = {key: location for key, location in locations.items() if key not in ambiguous}
     return (legacy_personnel | locations) if allow_legacy_fallbacks else locations
 
 

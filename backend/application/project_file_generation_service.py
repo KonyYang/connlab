@@ -9,7 +9,7 @@ from uuid import uuid4
 from threading import Lock
 
 from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
-from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileTargetLockedError
+from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileTargetLockedError, StagedApplicationForm
 
 
 logger = logging.getLogger(__name__)
@@ -200,7 +200,9 @@ class ProjectFileGenerationService:
                         self._generate(state, item)
                     pending = any(item["status"] not in {"completed", "skipped", "failed", "needs_input"} for item in state["items"])
                     state.update(status="interrupted" if pending else "completed", outcome=None if pending else
-                        "partial" if any(item["status"] in {"failed", "needs_input"} for item in state["items"]) else "complete",
+                        "partial" if any(item["status"] in {"failed", "needs_input"} or
+                                         item.get("application_backfill", {}).get("needs_review")
+                                         for item in state["items"]) else "complete",
                         message="Some files need recovery; other independent files completed." if pending else None)
                     self.journal.save(state)
                 except Exception as exc:
@@ -250,6 +252,10 @@ class ProjectFileGenerationService:
                 output = component.generate(project_id, key, stage, target.name)
                 generated = Path(output)
                 item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
+                if isinstance(output, StagedApplicationForm):
+                    item["application_backfill"] = output.summary
+                    if output.issues:
+                        item["application_issues"] = list(output.issues)
         except Exception as exc:
             self.files.verify_stage(item)
             item.update(status="failed", message=str(exc))
@@ -307,8 +313,9 @@ class ProjectFileGenerationService:
                 raise ValueError("Cannot clean Application Form staging without a registered replacement.")
             self.files.complete_application_publication(self.journal, state, effect, verify_workspace)
             effect["application_cleanup"] = "complete"
-        item.update(status="completed",
-                    outcome="replaced" if effect["backup"] else "generated", message="File generated and registered.")
+        message = ("Application Form saved with items to review."
+                   if item.get("application_backfill", {}).get("needs_review") else "File generated and registered.")
+        item.update(status="completed", outcome="replaced" if effect["backup"] else "generated", message=message)
         self.journal.save(state)
 
     def _recover_incomplete_stage(self, state, item):
@@ -343,6 +350,8 @@ class ProjectFileGenerationService:
                 backup_path=Path(backup).relative_to(workspace["local"]).as_posix() if backup else None)
             if item.get("application_issues"):
                 items[-1]["application_issues"] = item["application_issues"]
+            if item["status"] == "completed" and "application_backfill" in item:
+                items[-1]["application_backfill"] = item["application_backfill"]
         summary = {name: 0 for name in ("generated", "replaced", "skipped", "needs_input", "failed")}
         for item in items:
             bucket = item.get("outcome") or item["status"]
