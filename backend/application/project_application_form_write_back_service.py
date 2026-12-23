@@ -52,7 +52,10 @@ from backend.domain import (
     ProjectOutputStatus,
 )
 from backend.infrastructure.office import OfficeFacade, WordSection2FieldChange
-from backend.infrastructure.office.application_form_word_mapping import APPLICATION_FORM_FIELD_LABELS
+from backend.infrastructure.office.application_form_word_mapping import (
+    APPLICATION_FORM_FIELD_LABELS,
+    OPTIONAL_WORD_FIELD_WARNING_PREFIX,
+)
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
@@ -367,11 +370,15 @@ class ProjectApplicationFormWriteBackService:
             if missing:
                 raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
             if warnings is not None:
+                word_warnings = getattr(result, "warnings", ())
+                warnings.extend(
+                    warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX)
+                )
                 absent = [
                     _application_word_label(key)
                     for key in fields
                     if key not in {"requester", "manufacturing_site"} and
-                    f"Application Form field location not found: {key}" in getattr(result, "warnings", ())
+                    f"Application Form field location not found: {key}" in word_warnings
                 ]
                 if absent:
                     warnings.append(

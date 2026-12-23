@@ -27,6 +27,8 @@ from backend.infrastructure.office.models import (
 )
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_CRITICAL_FIELDS,
+    APPLICATION_FORM_FIELD_LABELS,
+    OPTIONAL_WORD_FIELD_WARNING_PREFIX,
     APPLICATION_FORM_LAB_FIELDS,
 )
 from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
@@ -127,10 +129,21 @@ def write_application_form_fields_with_com(
                     )
                 )
                 continue
+            optional_full_form_field = full_form and field_key not in APPLICATION_FORM_CRITICAL_FIELDS
+            if optional_full_form_field:
+                refusal = _legacy_text_input_refusal(target.cell, str(new_value))
+                if refusal:
+                    warnings.append(_optional_word_field_warning(field_key, refusal))
+                    continue
             write_warning = _write_com_cell_value(target.cell, str(new_value))
             visible_value = _visible_com_value(target.cell)
             if write_warning:
                 if full_form:
+                    if optional_full_form_field and visible_value == old_value:
+                        refusal = _known_prewrite_refusal(write_warning)
+                        if refusal:
+                            warnings.append(_optional_word_field_warning(field_key, refusal))
+                            continue
                     raise ValueError(f"{field_key}: {write_warning}")
                 _handle_field_warning(field_key, f"{field_key}: {write_warning}", warnings)
                 continue
@@ -257,6 +270,50 @@ def _visible_com_value(cell) -> str:
                 return "Yes" if bool(control.CheckBox.Value) else "No"
             return _com_clean(getattr(control, method, ""))
     return _com_clean(cell.Range.Text)
+
+
+def _legacy_text_input_refusal(cell, value: str) -> str | None:
+    cell_range = cell.Range
+    if int(getattr(getattr(cell_range, "ContentControls", None), "Count", 0) or 0):
+        return None
+    form_fields = getattr(cell_range, "FormFields", None)
+    if int(getattr(form_fields, "Count", 0) or 0) != 1:
+        return None
+    field = form_fields.Item(1)
+    if int(getattr(field, "Type", -1)) != 70:  # wdFieldFormTextInput
+        return None
+    text_input = getattr(field, "TextInput", None)
+    max_length = int(getattr(text_input, "MaxLength", 0) or 0)
+    if max_length > 0 and len(value) > max_length:
+        return f"The Word field allows at most {max_length} characters."
+    if int(getattr(text_input, "Type", -1)) == 1:  # wdNumberText
+        # Leave numeric punctuation and exponent notation to Word's locale and readback.
+        if any(char.isalpha() and char not in "eE" for char in value):
+            return "The Word field requires a number."
+    return None
+
+
+def _known_prewrite_refusal(warning: str) -> str | None:
+    if warning in {
+        "Multiple Word controls share the target cell.",
+        "Multiple legacy fields share the target cell.",
+        "Word content control is locked.",
+    }:
+        return warning
+    for prefix, reason in (
+        ("Unsupported Word content control type:", "The Word control type is unsupported."),
+        ("Unsupported Word form field type:", "The legacy Word field type is unsupported."),
+        ("Checkbox value is not boolean:", "The requested value cannot be used for a Word checkbox."),
+        ("Dropdown value is not available:", "The requested value is unavailable in the Word dropdown."),
+    ):
+        if warning.startswith(prefix):
+            return reason
+    return None
+
+
+def _optional_word_field_warning(field_key: str, reason: str) -> str:
+    label = APPLICATION_FORM_FIELD_LABELS[field_key][0].capitalize()
+    return f"{OPTIONAL_WORD_FIELD_WARNING_PREFIX}{label}. {reason}"
 
 
 def _write_com_cell_value(cell, value: str) -> str | None:

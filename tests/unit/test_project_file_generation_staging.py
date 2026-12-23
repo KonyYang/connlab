@@ -27,7 +27,7 @@ def test_operation_stage_overrides_legacy_shared_stage(tmp_path: Path):
     assert not (tmp_path / "data").exists()
 
 
-def application_service(tmp_path, *, selected=True, basic_available=True):
+def application_service(tmp_path, *, selected=True, basic_available=True, office_warnings=()):
     from backend.application.project_application_form_write_back_service import ProjectApplicationFormWriteBackService
     from backend.application.project_basic_information_output import ConfirmedBasicInformationSnapshot
     from backend.domain import FileAsset, FileAssetType
@@ -51,7 +51,7 @@ def application_service(tmp_path, *, selected=True, basic_available=True):
             path.write_bytes(b"staged Word")
             return SimpleNamespace(changed_fields=tuple(
                 SimpleNamespace(field_key=k, new_value=v) for k, v in fields.items()
-            ), unchanged_fields=(), warnings=())
+            ), unchanged_fields=(), warnings=office_warnings)
     service = ProjectApplicationFormWriteBackService(
         project_store=SimpleNamespace(get=lambda _: object()),
         workspace_store=SimpleNamespace(get_by_project=lambda _: SimpleNamespace(official_folder_path=official)),
@@ -75,6 +75,23 @@ def test_application_generation_stages_without_publishing_or_registering(tmp_pat
     assert output.read_bytes() == b"staged Word"
     assert target.read_bytes() == b"original Word"
     assert calls[0]["estimated_completion_date"] == "20 Nov 2026"
+
+
+def test_application_generation_exposes_optional_word_field_warning(tmp_path):
+    warning = "Application Form kept the original value in Project number. The Word field requires a number."
+    service, target, _ = application_service(tmp_path, office_warnings=(warning, "Unclassified Office message"))
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    stage = tmp_path / "owned-stage"
+    stage.mkdir()
+    observed_warnings = []
+
+    output = service.generate_staged(
+        context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path, warnings=observed_warnings,
+    )
+
+    assert output.read_bytes() == b"staged Word"
+    assert target.read_bytes() == b"original Word"
+    assert observed_warnings == [warning]
 
 
 def test_application_form_does_not_warn_about_sample_table_source_changes(tmp_path):

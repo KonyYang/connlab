@@ -1,5 +1,7 @@
 """Application Form Word field mapping constants."""
 
+OPTIONAL_WORD_FIELD_WARNING_PREFIX = "Application Form kept the original value in "
+
 # The legacy Section 2 API and the project Workbench use different keys for this field.
 PERSONNEL_LABELS = ("lab personnel assigned", "assigned personnel", "assigned engineer", "test engineer", "tested by")
 
