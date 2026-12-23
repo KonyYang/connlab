@@ -5,6 +5,7 @@ from __future__ import annotations
 import mimetypes
 from pathlib import Path
 
+from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office.excel_workbook_gateway import ExcelWorkbookGateway
 from backend.infrastructure.office.excel_com_readonly_tabular_gateway import (
     ExcelComReadonlyTabularGateway,
@@ -124,11 +125,14 @@ class OfficeFacade:
         *,
         sample_rows: tuple[dict[str, str], ...] | None = None,
         skip_issues: tuple[WordApplicationFormIssue, ...] = (),
+        test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
     ) -> WordSection2WriteResult:
         """Write Application Form fields with a ConnLab-owned hidden Word session."""
         options = {"sample_rows": sample_rows} if sample_rows is not None else {}
         if skip_issues:
             options["skip_issues"] = skip_issues
+        if test_requirement_rows is not None:
+            options["test_requirement_rows"] = test_requirement_rows
         if not application_form_requires_com(Path(source_path)):
             return self._word_gateway.write_application_form_fields(source_path, fields, **options)
         with ApplicationFormWordSession() as word_session:

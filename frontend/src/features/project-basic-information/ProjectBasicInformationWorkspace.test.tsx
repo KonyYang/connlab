@@ -40,6 +40,66 @@ describe("ProjectBasicInformationWorkspace", () => {
     vi.useRealTimers();
   });
 
+  it("keeps a legacy pair in row one and confirms added and deleted requirement rows", async () => {
+    const first = {
+      tests_to_be_performed: "Measure contact resistance; verify stability\nKeep the specified fixture.",
+      applicable_specifications: "EIA-364-23; customer drawing",
+    };
+    const second = {
+      tests_to_be_performed: "Thermal cycling",
+      applicable_specifications: "EIA-364-32",
+    };
+    const rows = [first, second];
+    const original = response(first, "confirmed");
+    const paired = response({
+      tests_to_be_performed: [first.tests_to_be_performed, second.tests_to_be_performed].join("\n"),
+      applicable_specifications: [first.applicable_specifications, second.applicable_specifications].join("\n"),
+    }, "confirmed");
+    paired.draft.test_requirement_rows = rows;
+    paired.latest_confirmed!.test_requirement_rows = rows;
+    const single = response(first, "confirmed");
+    single.draft.test_requirement_rows = [first];
+    single.latest_confirmed!.test_requirement_rows = [first];
+
+    api.getProjectBasicInformation.mockResolvedValueOnce(original).mockResolvedValueOnce(paired);
+    api.saveProjectBasicInformationDraft.mockResolvedValue(original);
+    api.confirmProjectBasicInformation.mockResolvedValueOnce(paired).mockResolvedValueOnce(single);
+    const user = userEvent.setup();
+    const view = render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
+    expect(await screen.findByLabelText("Tests to be Performed")).toHaveProperty("value", first.tests_to_be_performed);
+    expect(screen.getByLabelText("Applicable Specifications")).toHaveProperty("value", first.applicable_specifications);
+    expect(screen.queryByRole("table", {name: "Test requirements"})).toBeNull();
+
+    await user.click(screen.getByRole("button", {name: "Add test requirement"}));
+    expect(screen.getByLabelText("Applicable Specifications, row 1")).toHaveProperty("value", first.applicable_specifications);
+    const secondTest = screen.getByLabelText("Tests to be Performed, row 2");
+    expect(document.activeElement).toBe(secondTest);
+    fireEvent.change(secondTest, {target: {value: second.tests_to_be_performed}});
+    fireEvent.change(screen.getByLabelText("Applicable Specifications, row 2"), {
+      target: {value: second.applicable_specifications},
+    });
+    await waitFor(() => expect(api.saveProjectBasicInformationDraft).toHaveBeenLastCalledWith(
+      "P1", expect.objectContaining(paired.draft.values), rows,
+    ));
+    await user.click(screen.getByRole("button", {name: "Confirm"}));
+    await waitFor(() => expect(api.confirmProjectBasicInformation).toHaveBeenLastCalledWith(
+      "P1", expect.objectContaining(paired.draft.values), expect.any(String), rows,
+    ));
+    view.unmount();
+
+    render(<ProjectBasicInformationWorkspace projectId="P1" onBackToWorkbench={vi.fn()} />);
+    expect(await screen.findByLabelText("Tests to be Performed, row 2")).toHaveProperty("value", second.tests_to_be_performed);
+    expect(screen.getByLabelText("Applicable Specifications, row 2")).toHaveProperty("value", second.applicable_specifications);
+    await user.click(screen.getByRole("button", {name: "Remove test requirement, row 2"}));
+    expect(screen.queryByRole("table", {name: "Test requirements"})).toBeNull();
+    expect(screen.getByLabelText("Tests to be Performed")).toHaveProperty("value", first.tests_to_be_performed);
+    expect(screen.getByLabelText("Applicable Specifications")).toHaveProperty("value", first.applicable_specifications);
+    await user.click(screen.getByRole("button", {name: "Confirm"}));
+    await waitFor(() => expect(api.confirmProjectBasicInformation).toHaveBeenLastCalledWith(
+      "P1", expect.objectContaining(first), expect.any(String), [first],
+    ));
+  });
+
   it("focuses the changed field and shows its confirmed and current source values without saving", async () => {
     const record = response({ results_format: "" }, "confirmed");
     api.getProjectBasicInformation.mockResolvedValue({

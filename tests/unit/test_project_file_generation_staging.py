@@ -80,6 +80,34 @@ def test_application_generation_stages_without_publishing_or_registering(tmp_pat
     assert calls[0]["estimated_completion_date"] == "20 Nov 2026"
 
 
+
+def test_application_generation_supplies_confirmed_pairs_to_the_staged_word_writer(tmp_path):
+    from dataclasses import replace
+    from backend.domain.test_requirement import TestRequirementRow
+
+    service, target, _ = application_service(tmp_path)
+    prior = service._basic_information.get_latest_confirmed("P1")
+    rows = (TestRequirementRow("Thermal test\nElectrical test", "Spec; Annex A"),
+            TestRequirementRow("Visual inspection", "Second spec"))
+    service._basic_information = SimpleNamespace(
+        get_latest_confirmed=lambda _: replace(prior, test_requirement_rows=rows),
+    )
+    called = []
+    existing = service._office.write_word_application_form_fields_with_owned_session
+
+    def writer(path, fields, *, sample_rows, test_requirement_rows):
+        called.append(test_requirement_rows)
+        return existing(path, fields, sample_rows=sample_rows)
+
+    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=writer)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+
+    assert called == [rows]
+
+
 def test_application_generation_exposes_optional_word_field_warning(tmp_path):
     warning = "Application Form kept the original value in Project number. The Word field requires a number."
     service, target, _ = application_service(tmp_path, office_warnings=(warning, "Unclassified Office message"))
@@ -93,6 +121,31 @@ def test_application_generation_exposes_optional_word_field_warning(tmp_path):
     assert output.path.read_bytes() == b"staged Word"
     assert target.read_bytes() == b"original Word"
     assert output.warnings == (warning,)
+
+
+
+def test_application_form_detects_unconfirmed_pairing_even_when_scalar_projections_match(tmp_path):
+    from datetime import date
+    from backend.application.project_basic_information_output import ProjectBasicInformationSnapshotReader
+    from backend.domain.test_requirement import TestRequirementRow
+
+    service, _, _ = application_service(tmp_path)
+    values = {"tests_to_be_performed": "First test", "applicable_specifications": "First spec"}
+    confirmed = SimpleNamespace(values=values, updated_at=date(2026, 12, 1),
+                                test_requirement_rows=(TestRequirementRow("First test", "First spec"),))
+    draft = SimpleNamespace(values=values, updated_at=date(2026, 12, 2),
+                            test_requirement_rows=(TestRequirementRow("First test", ""), TestRequirementRow("", "First spec")))
+    service._basic_information = ProjectBasicInformationSnapshotReader(
+        SimpleNamespace(get_latest_confirmed=lambda _: confirmed, get_latest_draft=lambda _: draft),
+    )
+
+    assert any("unconfirmed Basic Information" in warning for warning in service.unconfirmed_input_warnings("P1"))
+
+    del confirmed.test_requirement_rows  # Legacy snapshot.
+    draft.test_requirement_rows = (TestRequirementRow("First test", "First spec"), TestRequirementRow("", ""))
+    assert service.unconfirmed_input_warnings("P1") == ()
+    draft.test_requirement_rows = draft.test_requirement_rows[:1]
+    assert service.unconfirmed_input_warnings("P1") == ()
 
 
 def test_application_form_does_not_warn_about_sample_table_source_changes(tmp_path):

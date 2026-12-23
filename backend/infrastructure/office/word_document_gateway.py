@@ -10,6 +10,7 @@ from uuid import uuid4
 from docx import Document
 from docx.text.paragraph import Paragraph
 
+from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office.application_form_word_gateway import (
     _location_issue,
     application_form_requires_com,
@@ -18,7 +19,7 @@ from backend.infrastructure.office.application_form_word_gateway import (
     write_application_form_fields_with_com,
 )
 from backend.infrastructure.office.application_form_word_sample_table import (
-    apply_application_form_tables, explicitly_titled_sample_tables,
+    apply_application_form_tables, explicitly_titled_sample_tables, paired_requirement_text,
 )
 from backend.infrastructure.office.application_form_word_targets import (
     ApplicationFormSections, application_form_heading_field, application_form_section_number,
@@ -190,6 +191,7 @@ class WordDocumentGateway:
         application_form_word_session: object | None = None,
         sample_rows: tuple[dict[str, str], ...] | None = None,
         skip_issues: tuple[WordApplicationFormIssue, ...] = (),
+        test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
     ) -> WordSection2WriteResult:
         """Write known application fields into visible Word form/table targets."""
         path = Path(source_path)
@@ -212,6 +214,7 @@ class WordDocumentGateway:
                 word_session=application_form_word_session,
                 **({"sample_rows": sample_rows} if sample_rows is not None else {}),
                 **({"skip_issues": skip_issues} if skip_issues else {}),
+                **({"test_requirement_rows": test_requirement_rows} if test_requirement_rows is not None else {}),
             )
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
@@ -220,7 +223,10 @@ class WordDocumentGateway:
                 path,
                 temporary,
             )
-            result = _write_plain_application_form(temporary, normalized_fields, sample_rows=sample_rows, skip_issues=skip_issues)
+            result = _write_plain_application_form(
+                temporary, normalized_fields, sample_rows=sample_rows, skip_issues=skip_issues,
+                test_requirement_rows=test_requirement_rows,
+            )
             self._protected_package_gateway.restore_password_protection(
                 temporary,
                 protection_state,
@@ -234,6 +240,7 @@ class WordDocumentGateway:
 def _write_plain_application_form(
     path: Path, fields: dict[str, str], *, sample_rows: tuple[dict[str, str], ...] | None = None,
     skip_issues: tuple[WordApplicationFormIssue, ...] = (),
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
 ) -> WordSection2WriteResult:
     document = Document(path)
     partial = sample_rows == ()
@@ -251,13 +258,17 @@ def _write_plain_application_form(
             )
         section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
         sections = _plain_application_form_sections(document, section_rows)
+        update_partial_cell = _update_partial_plain_cell if partial else None
+        if partial and test_requirement_rows is not None:
+            update_partial_cell = _update_paired_plain_cell
         structure = apply_application_form_tables(
             [list(_plain_table_rows(table, include_merges=True)) for table in document.tables] if partial else rows,
             fields, sample_rows, read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
             excluded_tables=sections.non_request_tables() | titled_samples,
-            update_partial_cell=_update_partial_plain_cell if partial else None,
+            update_partial_cell=update_partial_cell,
             skip_rows=frozenset(row for key, row in issue_by_target if key == "tests_and_specifications" and row is not None),
             cell_identity=lambda cell: cell._tc,
+            test_requirement_rows=test_requirement_rows,
         )
     if structure is not None:
         issues.extend(structure.issues)
@@ -362,10 +373,15 @@ def _plain_table_rows(table, *, include_merges=False):
         yield values
 
 
-def _update_partial_plain_cell(cell, value: str, issue: WordApplicationFormIssue) -> None:
+def _update_paired_plain_cell(cell, value: str, issue: WordApplicationFormIssue) -> None:
+    _update_partial_plain_cell(cell, value, issue, paired=True)
+
+
+def _update_partial_plain_cell(cell, value: str, issue: WordApplicationFormIssue, *, paired=False) -> None:
+    normalize = paired_requirement_text if paired else _clean
     try:
         _write_plain_cell(cell, value)
-        matches = _clean(cell.text) == _clean(value)
+        matches = normalize(cell.text) == normalize(value)
     except Exception as exc:
         raise WordApplicationFormReplayRequired(issue) from exc
     if not matches:

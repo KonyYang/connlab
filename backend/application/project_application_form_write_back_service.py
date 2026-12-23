@@ -51,6 +51,7 @@ from backend.domain import (
     ProjectOutputSource,
     ProjectOutputStatus,
 )
+from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office import OfficeFacade, WordSection2FieldChange
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
@@ -138,6 +139,7 @@ class ApplicationFormWordWriter(Protocol):
         *,
         sample_rows: tuple[dict[str, str], ...] | None = None,
         skip_issues: tuple[WordApplicationFormIssue, ...] = (),
+        test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
     ) -> object:
         """Write known application fields inside an Office-owned Word session."""
 
@@ -340,8 +342,11 @@ class ProjectApplicationFormWriteBackService:
         context = (source_context_signature(form, basic, source_sha256=source_sha) if basic else
                    f"application-form:{form.form_id}@source:{source_sha or 'unknown'}|basic:unconfirmed")
         schedule_context = schedule.context_signature if schedule else "schedule:unconfirmed"
-        return {"target": target, "input": selected["input"], "source_sha256": selected["source_sha256"],
-                "context_signature": context + "|" + schedule_context, "fields": fields, "issues": missing}
+        staging = {"target": target, "input": selected["input"], "source_sha256": selected["source_sha256"],
+                   "context_signature": context + "|" + schedule_context, "fields": fields, "issues": missing}
+        if basic is not None and basic.test_requirement_rows is not None:
+            staging["test_requirement_rows"] = basic.test_requirement_rows
+        return staging
 
     def _application_schedule(self, project_id: str):
         if self._project_schedule is None:
@@ -367,7 +372,7 @@ class ProjectApplicationFormWriteBackService:
         with TemporaryDirectory(prefix="connlab-word-") as directory:
             working = Path(directory) / "form.docx"
             fields = context["fields"]
-            result = self._write_staged_word(target, working, expected, fields)
+            result = self._write_staged_word(target, working, expected, fields, context.get("test_requirement_rows"))
             verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
             word_issues = getattr(result, "issues", ())
             skipped = {issue.field_key for issue in word_issues}
@@ -389,7 +394,10 @@ class ProjectApplicationFormWriteBackService:
             "needs_review": len(issues),
         }, issues)
 
-    def _write_staged_word(self, source: Path, working: Path, expected: str, fields: dict[str, str]):
+    def _write_staged_word(
+        self, source: Path, working: Path, expected: str, fields: dict[str, str],
+        test_requirement_rows: tuple[TestRequirementRow, ...] | None,
+    ):
         replay_issues: dict[tuple[str, int | None], WordApplicationFormIssue] = {}
         while True:
             # Discard the entire dirty Word attempt before excluding its failed field or row.
@@ -400,6 +408,7 @@ class ProjectApplicationFormWriteBackService:
             try:
                 return self._office.write_word_application_form_fields_with_owned_session(
                     working, fields, sample_rows=(), **options,
+                    **({"test_requirement_rows": test_requirement_rows} if test_requirement_rows is not None else {}),
                 )
             except WordApplicationFormReplayRequired as exc:
                 issue = exc.issue

@@ -12,6 +12,7 @@ import {
   type NewProjectCompletionOptions,
   type Project,
   type ProjectBasicInformationResponse,
+  type ProjectBasicInformationTestRequirementRow,
   type ProjectLifecycleResponse,
 } from "../../api/client";
 import {
@@ -30,9 +31,13 @@ export type BackToWorkbenchOptions = {
 
 export type ProjectBasicInformationInitialValuesMode = "draft" | "authoritative";
 
-export type ProjectBasicInformationModel = {
-  response: ProjectBasicInformationResponse | null;
+type BasicInformationEdit = {
   values: Record<string, string>;
+  testRequirementRows?: ProjectBasicInformationTestRequirementRow[];
+};
+
+export type ProjectBasicInformationModel = BasicInformationEdit & {
+  response: ProjectBasicInformationResponse | null;
   testTypeInSheetOptions: string[];
   identityLabel: string;
   loading: boolean;
@@ -43,6 +48,7 @@ export type ProjectBasicInformationModel = {
   savedMessage: string | null;
   lifecycleReadonlyView: ProjectLifecycleReadonlyView;
   updateValue: (key: string, value: string) => void;
+  updateTestRequirementRows: (rows: ProjectBasicInformationTestRequirementRow[]) => void;
   confirm: () => Promise<void>;
   back: () => void;
   pending: boolean;
@@ -70,7 +76,7 @@ export function useProjectBasicInformationModel({
   const key = JSON.stringify([runtime?.environment, runtime?.instance_id, projectId]);
   const edited = useRef(false);
   const [response, setResponse] = useState<ProjectBasicInformationResponse | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [{values, testRequirementRows}, setEditable] = useState<BasicInformationEdit>({values: {}});
   const [completionOptions, setCompletionOptions] =
     useState<NewProjectCompletionOptions | null>(null);
   const [lifecycle, setLifecycle] = useState<ProjectLifecycleResponse | null>(null);
@@ -110,13 +116,11 @@ export function useProjectBasicInformationModel({
         const resume = retained.get(key) === snapshot(nextResponse) && !nextLifecycle.readonly;
         if (!resume) retained.delete(key);
         edited.current = false;
-        setValues(
-          normalizeBasicInformationFieldValues(
-            initialValuesMode === "authoritative" && !resume
-              ? selectAuthoritativeValues(nextResponse)
-              : nextResponse.draft.values
-          )
-        );
+        const authoritative = initialValuesMode === "authoritative" && !resume && nextResponse.latest_confirmed;
+        setEditable({
+          values: normalizeBasicInformationFieldValues(authoritative ? selectAuthoritativeValues(nextResponse) : nextResponse.draft.values),
+          testRequirementRows: (authoritative ? authoritative.test_requirement_rows : nextResponse.draft.test_requirement_rows) ?? undefined,
+        });
         setDraftDirty(false);
       })
       .catch((err) => {
@@ -171,8 +175,10 @@ export function useProjectBasicInformationModel({
       const draftValues = { ...values };
       setSaving(true);
       setError(null);
-      void saveProjectBasicInformationDraft(projectId, draftValues)
-        .then((nextResponse) => {
+      const save = testRequirementRows === undefined
+        ? saveProjectBasicInformationDraft(projectId, draftValues)
+        : saveProjectBasicInformationDraft(projectId, draftValues, testRequirementRows);
+      void save.then((nextResponse) => {
           if (!active || autosaveRevisionRef.current !== revision) {
             return;
           }
@@ -195,20 +201,24 @@ export function useProjectBasicInformationModel({
         clearTimeout(autosaveTimerRef.current);
       }
     };
-  }, [draftDirty, lifecycle, projectId, values, retry]);
+  }, [draftDirty, lifecycle, projectId, values, testRequirementRows, retry]);
 
-  function updateValue(key: string, value: string): void {
-    if (lifecycle?.readonly) {
-      return;
-    }
+  function updateEdit(change: (previous: BasicInformationEdit) => BasicInformationEdit): void {
+    if (lifecycle?.readonly) return;
     setSavedMessage(null);
     setError(null);
     autosaveRevisionRef.current += 1;
-    setValues((previous) => {
-      const nextValues = { ...previous, [key]: value };
+    setEditable(change);
+    edited.current = true;
+    setDraftDirty(true);
+  }
+
+  function updateValue(key: string, value: string): void {
+    updateEdit((previous) => {
+      const nextValues = { ...previous.values, [key]: value };
       if (key === "post_testing_disposition") {
-        const previousDisposition = previous.post_testing_disposition?.trim() ?? "";
-        const previousSampleDeposition = previous.sample_deposition?.trim() ?? "";
+        const previousDisposition = previous.values.post_testing_disposition?.trim() ?? "";
+        const previousSampleDeposition = previous.values.sample_deposition?.trim() ?? "";
         if (
           !previousSampleDeposition ||
           previousSampleDeposition === previousDisposition ||
@@ -217,10 +227,19 @@ export function useProjectBasicInformationModel({
           nextValues.sample_deposition = sampleDepositionFromDisposition(value);
         }
       }
-      return nextValues;
+      return {...previous, values: nextValues};
     });
-    edited.current = true;
-    setDraftDirty(true);
+  }
+
+  function updateTestRequirementRows(rows: ProjectBasicInformationTestRequirementRow[]): void {
+    updateEdit((previous) => ({
+      values: {
+        ...previous.values,
+        tests_to_be_performed: rows.map(row => row.tests_to_be_performed.trim()).filter(Boolean).join("\n"),
+        applicable_specifications: rows.map(row => row.applicable_specifications.trim()).filter(Boolean).join("\n"),
+      },
+      testRequirementRows: rows,
+    }));
   }
 
   async function confirm(): Promise<void> {
@@ -228,7 +247,7 @@ export function useProjectBasicInformationModel({
       setError(deriveProjectLifecycleReadonlyView(lifecycle).message);
       return;
     }
-    if (confirming || saving || !requiresBasicInformationConfirmation(response, values)) {
+    if (confirming || saving || !requiresBasicInformationConfirmation(response, values, testRequirementRows)) {
       return;
     }
     if (autosaveTimerRef.current) {
@@ -238,13 +257,15 @@ export function useProjectBasicInformationModel({
     setError(null);
     try {
       const nextValues = normalizeBasicInformationFieldValues(values);
-      const nextResponse = await confirmProjectBasicInformation(
-        projectId,
-        nextValues,
-        getBasicInformationConfirmedBy()
-      );
+      const confirmedBy = getBasicInformationConfirmedBy();
+      const nextResponse = await (testRequirementRows === undefined
+        ? confirmProjectBasicInformation(projectId, nextValues, confirmedBy)
+        : confirmProjectBasicInformation(projectId, nextValues, confirmedBy, testRequirementRows));
       setResponse(nextResponse);
-      setValues(normalizeBasicInformationFieldValues(nextResponse.draft.values));
+      setEditable({
+        values: normalizeBasicInformationFieldValues(nextResponse.draft.values),
+        testRequirementRows: nextResponse.draft.test_requirement_rows ?? undefined,
+      });
       retained.delete(key);
       onBackToWorkbench({ refreshBasicInformation: true });
     } catch (err) {
@@ -277,11 +298,13 @@ export function useProjectBasicInformationModel({
     loading,
     saving,
     confirming,
-    confirmationRequired: requiresBasicInformationConfirmation(response, values),
+    confirmationRequired: requiresBasicInformationConfirmation(response, values, testRequirementRows),
     error,
     savedMessage,
     lifecycleReadonlyView: deriveProjectLifecycleReadonlyView(lifecycle),
     updateValue,
+    testRequirementRows,
+    updateTestRequirementRows,
     confirm,
     back,
     pending: saving || (draftDirty && !error),
@@ -297,7 +320,7 @@ function selectAuthoritativeValues(
   }
   const values = { ...response.latest_confirmed.values };
   const suggestions = response.field_suggestions;
-  if (!values.applicable_specifications?.trim() && suggestions.applicable_specifications) {
+  if (!response.latest_confirmed.test_requirement_rows && !values.applicable_specifications?.trim() && suggestions.applicable_specifications) {
     values.applicable_specifications = suggestions.applicable_specifications.source_value;
   }
   if (!values.results_format?.trim() && suggestions.results_format) {

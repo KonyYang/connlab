@@ -261,6 +261,11 @@ export type ProjectBasicInformationSampleRow = {
   source_form_id: string | null;
 };
 
+export type ProjectBasicInformationTestRequirementRow = {
+  tests_to_be_performed: string;
+  applicable_specifications: string;
+};
+
 export type ProjectBasicInformationRecord = {
   record_id: string;
   project_id: string;
@@ -273,11 +278,13 @@ export type ProjectBasicInformationRecord = {
   confirmed_at?: string | null;
   confirmed_by?: string | null;
   sample_rows?: ProjectBasicInformationSampleRow[];
+  test_requirement_rows?: ProjectBasicInformationTestRequirementRow[] | null;
 };
 
 export type ProjectBasicInformationDraft = {
   values: Record<string, string>;
   sample_rows?: ProjectBasicInformationSampleRow[];
+  test_requirement_rows?: ProjectBasicInformationTestRequirementRow[] | null;
 };
 
 export type ProjectBasicInformationFieldSuggestion = {
@@ -303,10 +310,10 @@ export type ProjectBasicInformationResponse = {
 
 export type ProjectBasicInformationDraftRequest = {
   values: Record<string, string>;
+  test_requirement_rows?: ProjectBasicInformationTestRequirementRow[];
 };
 
-export type ProjectBasicInformationConfirmRequest = {
-  values: Record<string, string>;
+export type ProjectBasicInformationConfirmRequest = ProjectBasicInformationDraftRequest & {
   confirmed_by: string;
 };
 
@@ -4855,13 +4862,14 @@ export function getProjectBasicInformation(
 
 export function saveProjectBasicInformationDraft(
   projectId: string,
-  values: Record<string, string>
+  values: Record<string, string>,
+  testRequirementRows?: ProjectBasicInformationTestRequirementRow[]
 ): Promise<ProjectBasicInformationResponse> {
   return requestJson<ProjectBasicInformationResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/basic-information/draft`,
     {
       method: "PUT",
-      body: JSON.stringify({ values } satisfies ProjectBasicInformationDraftRequest),
+      body: JSON.stringify({ values, test_requirement_rows: testRequirementRows } satisfies ProjectBasicInformationDraftRequest),
     }
   );
 }
@@ -4869,7 +4877,8 @@ export function saveProjectBasicInformationDraft(
 export function confirmProjectBasicInformation(
   projectId: string,
   values: Record<string, string>,
-  confirmedBy: string
+  confirmedBy: string,
+  testRequirementRows?: ProjectBasicInformationTestRequirementRow[]
 ): Promise<ProjectBasicInformationResponse> {
   return requestJson<ProjectBasicInformationResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/basic-information/confirm`,
@@ -4878,6 +4887,7 @@ export function confirmProjectBasicInformation(
       body: JSON.stringify({
         values,
         confirmed_by: confirmedBy,
+        test_requirement_rows: testRequirementRows,
       } satisfies ProjectBasicInformationConfirmRequest),
     }
   );
