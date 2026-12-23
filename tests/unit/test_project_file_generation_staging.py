@@ -141,6 +141,12 @@ def test_application_form_detects_unconfirmed_pairing_even_when_scalar_projectio
 
     assert any("unconfirmed Basic Information" in warning for warning in service.unconfirmed_input_warnings("P1"))
 
+    del confirmed.test_requirement_rows  # Legacy snapshot.
+    draft.test_requirement_rows = (TestRequirementRow("First test", "First spec"), TestRequirementRow("", ""))
+    assert service.unconfirmed_input_warnings("P1") == ()
+    draft.test_requirement_rows = draft.test_requirement_rows[:1]
+    assert service.unconfirmed_input_warnings("P1") == ()
+
 
 def test_application_form_does_not_warn_about_sample_table_source_changes(tmp_path):
     from backend.application.project_basic_information_output import ProjectBasicInformationSnapshotReader

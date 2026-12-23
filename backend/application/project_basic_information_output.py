@@ -95,14 +95,17 @@ class ProjectBasicInformationSnapshotReader:
         if confirmed is None:
             return False
         if draft is not None and draft.updated_at > confirmed.updated_at:
-            draft_values = {key: draft.values[key] for key in fields & draft.values.keys()}
+            requirement_fields = {"tests_to_be_performed", "applicable_specifications"}
+            draft_rows = getattr(draft, "test_requirement_rows", None)
+            scalar_fields = fields
+            if draft_rows is not None and fields & requirement_fields:
+                if tuple(row for row in draft_rows if row.has_content) != _comparable_requirement_rows(confirmed):
+                    return True
+                scalar_fields = fields - requirement_fields
+            draft_values = {key: draft.values[key] for key in scalar_fields & draft.values.keys()}
             confirmed_values = {key: confirmed.values.get(key, "") for key in draft_values}
             if _confirmation_values(draft_values) != _confirmation_values(confirmed_values) or (
                 include_sample_rows and draft.sample_rows != confirmed.sample_rows
-            ) or (
-                fields & {"tests_to_be_performed", "applicable_specifications"}
-                and draft.test_requirement_rows is not None
-                and tuple(row for row in draft.test_requirement_rows if row.has_content) != confirmed.test_requirement_rows
             ):
                 return True
         changed = set(self._changed_sources(project_id)) if self._changed_sources is not None else set()
@@ -153,6 +156,15 @@ class ProjectBasicInformationSnapshotReader:
         )
 
 
+def _comparable_requirement_rows(record: ProjectBasicInformationRecord) -> tuple[TestRequirementRow, ...]:
+    rows = getattr(record, "test_requirement_rows", None)
+    if rows is not None:
+        return tuple(row for row in rows if row.has_content)
+    values = _confirmation_values(record.values)
+    legacy_pair = TestRequirementRow(values.get("tests_to_be_performed", ""), values.get("applicable_specifications", ""))
+    return (legacy_pair,) if legacy_pair.has_content else ()
+
+
 def snapshot_from_record(
     record: ProjectBasicInformationRecord,
 ) -> ConfirmedBasicInformationSnapshot:
@@ -165,5 +177,5 @@ def snapshot_from_record(
         confirmed_at=record.confirmed_at,
         confirmed_by=record.confirmed_by,
         sample_rows=record.sample_rows,
-        test_requirement_rows=record.test_requirement_rows,
+        test_requirement_rows=getattr(record, "test_requirement_rows", None),
     )
