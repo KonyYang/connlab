@@ -107,6 +107,89 @@ def test_basic_information_prefills_reviewed_request_specifications_and_preserve
         engine.dispose()
 
 
+
+def test_legacy_and_paired_requirements_survive_save_confirm_and_row_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'test-requirements.sqlite3'}")
+    init_db(engine)
+    try:
+        with Session(engine) as session:
+            monkeypatch.setitem(app.dependency_overrides, get_session, lambda: session)
+            ProjectRepository(session).create(Project("P1", None, "Connector", "Lab User"))
+            client = TestClient(app)
+            path = "/api/projects/P1/basic-information"
+            first = {"tests_to_be_performed": "Safety; precheck\nElectrical verification",
+                     "applicable_specifications": "IEC 62368-1; Annex G"}
+            second = {"tests_to_be_performed": "Visual inspection", "applicable_specifications": "EIA-364"}
+            blank = {"tests_to_be_performed": "", "applicable_specifications": ""}
+            values = {**_complete_values(), **first}
+
+            legacy = client.post(path + "/confirm", json={"values": values, "confirmed_by": "Lab User"})
+            assert legacy.status_code == 200, legacy.text
+            assert legacy.json()["latest_confirmed"]["test_requirement_rows"] is None
+            assert legacy.json()["draft"]["values"]["tests_to_be_performed"] == first["tests_to_be_performed"]
+
+            save = client.put(path + "/draft", json={"values": values, "test_requirement_rows": [first, second, blank]})
+            assert save.status_code == 200, save.text
+            assert client.get(path).json()["draft"]["test_requirement_rows"] == [first, second, blank]
+            assert save.json()["latest_confirmed"]["test_requirement_rows"] is None
+            legacy_confirm = client.post(path + "/confirm", json={
+                "values": save.json()["draft"]["values"], "confirmed_by": "Legacy client",
+            })
+            assert legacy_confirm.status_code == 409
+            assert client.get(path).json()["latest_confirmed"]["test_requirement_rows"] is None
+
+            confirmed = client.post(path + "/confirm", json={
+                "values": values, "test_requirement_rows": [first, second, blank], "confirmed_by": "Lab User",
+            })
+            assert confirmed.status_code == 200, confirmed.text
+            reopened = client.get(path).json()
+            assert reopened["latest_confirmed"]["test_requirement_rows"] == [first, second]
+            assert reopened["draft"]["test_requirement_rows"] == [first, second]
+            projected = reopened["latest_confirmed"]["values"]
+            assert projected["tests_to_be_performed"] == first["tests_to_be_performed"] + "\nVisual inspection"
+            assert projected["applicable_specifications"] == "IEC 62368-1; Annex G\nEIA-364"
+            assert all(isinstance(value, str) for value in projected.values())
+
+            old_client = client.put(path + "/draft", json={"values": {**projected, "phone": "1234"}})
+            assert old_client.status_code == 200, old_client.text
+            assert old_client.json()["draft"]["test_requirement_rows"] == [first, second]
+            conflict = client.put(path + "/draft", json={"values": {**projected, "tests_to_be_performed": "Flattened"}})
+            assert conflict.status_code == 409
+            assert client.get(path).json()["draft"]["test_requirement_rows"] == [first, second]
+
+            same_projection_draft = [first, {**second, "applicable_specifications": ""},
+                                     {**second, "tests_to_be_performed": ""}]
+            pending = client.put(path + "/draft", json={
+                "values": projected, "test_requirement_rows": same_projection_draft,
+            })
+            assert pending.status_code == 200, pending.text
+            assert pending.json()["draft"]["values"] == projected
+            blocked = client.post(path + "/confirm", json={"values": projected, "confirmed_by": "Legacy client"})
+            assert blocked.status_code == 409
+            assert client.get(path).json()["latest_confirmed"]["test_requirement_rows"] == [first, second]
+
+            removed = client.post(path + "/confirm", json={
+                "values": projected, "test_requirement_rows": [first], "confirmed_by": "Lab User",
+            })
+            assert removed.status_code == 200, removed.text
+            retained = client.get(path).json()
+            assert retained["latest_confirmed"]["test_requirement_rows"] == [first]
+            assert retained["draft"]["test_requirement_rows"] == [first]
+            assert retained["latest_confirmed"]["values"]["applicable_specifications"] == first["applicable_specifications"]
+
+            cleared = client.put(path + "/draft", json={
+                "values": {**projected, "test_item": "Independent heading"},
+                "test_requirement_rows": [{**first, "tests_to_be_performed": ""}],
+            })
+            assert cleared.status_code == 200, cleared.text
+            assert cleared.json()["draft"]["values"]["tests_to_be_performed"] == ""
+            assert cleared.json()["draft"]["values"]["test_item"] == "Independent heading"
+    finally:
+        engine.dispose()
+
+
 def test_review_shows_changed_and_removed_source_samples_without_changing_the_confirmed_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

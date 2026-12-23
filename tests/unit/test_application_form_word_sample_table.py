@@ -205,6 +205,65 @@ def test_partial_test_rows_preserve_merged_and_trailing_rows_with_position_and_c
     assert {issue.field_key for issue in result.issues} == {"tests_and_specifications"}
 
 
+
+def test_paired_requirements_keep_cell_content_and_report_unmatched_word_rows(tmp_path):
+    from backend.domain.test_requirement import TestRequirementRow as RequirementRow
+
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [
+        ["Tests to be Performed", "Applicable Specifications"],
+        ["Thermal; cycling Electrical verification", "IEC 62368-1; Annex G"],
+        ["Incomplete prior", "Incomplete prior spec"],
+        ["Third prior", "Third prior spec"],
+        ["Unmatched manual", "Unmatched manual spec"],
+        ["", ""],
+    ])
+    document.save(path)
+    first = RequirementRow("Thermal; cycling\nElectrical verification", "IEC 62368-1; Annex G")
+    third = RequirementRow("Visual check", "EIA-364")
+
+    writer = WordDocumentGateway()
+    result = writer.write_application_form_fields(
+        path, {"test_item": "Unpaired projection", "applicable_specifications": "Old scalar"},
+        sample_rows=(), test_requirement_rows=(first, RequirementRow("Incomplete test", ""), third),
+    )
+
+    rows = [[cell.text for cell in row.cells] for row in Document(path).tables[0].rows[1:]]
+    assert rows == [
+        [first.tests_to_be_performed, first.applicable_specifications],
+        ["Incomplete prior", "Incomplete prior spec"],
+        [third.tests_to_be_performed, third.applicable_specifications],
+        ["Unmatched manual", "Unmatched manual spec"],
+        ["", ""],
+    ]
+    assert (result.updated_rows, result.unchanged_rows) == (2, 0)
+    assert [issue.row_number for issue in result.issues] == [2, 4]
+
+    after_removal = writer.write_application_form_fields(path, {}, sample_rows=(), test_requirement_rows=(first,))
+    assert [[cell.text for cell in row.cells] for row in Document(path).tables[0].rows[1:]] == rows
+    assert (after_removal.updated_rows, after_removal.unchanged_rows) == (0, 1)
+    assert [issue.row_number for issue in after_removal.issues] == [2, 3, 4]
+
+
+def test_paired_requirements_do_not_write_scalar_lookalikes_without_a_plan_table(tmp_path):
+    from backend.domain.test_requirement import TestRequirementRow as RequirementRow
+
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [["Tests to be Performed", "Earlier reference"], ["Project Type", "Earlier type"]])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"test_item": "Do not overwrite", "project_type": "Qualification"},
+        sample_rows=(), test_requirement_rows=(RequirementRow("Tests", "Reference spec"),),
+    )
+
+    assert Document(path).tables[0].cell(0, 1).text == "Earlier reference"
+    assert Document(path).tables[0].cell(1, 1).text == "Qualification"
+    assert [issue.field_key for issue in result.issues] == ["tests_and_specifications"]
+
+
 def test_partial_plain_docx_replay_retains_both_cells_of_failed_row(tmp_path, monkeypatch):
     path = tmp_path / "application.docx"
     document = Document()

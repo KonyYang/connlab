@@ -334,6 +334,42 @@ def test_full_form_replays_entire_row_when_second_com_cell_refuses_after_first_c
     assert result.issues == (replay.value.issue,)
 
 
+
+@pytest.mark.parametrize("word_flattens_break", [False, True])
+def test_confirmed_com_pair_replaces_flattened_text_and_verifies_line_boundaries(
+    monkeypatch, application_form_com, word_flattens_break,
+):
+    from backend.domain.test_requirement import TestRequirementRow
+
+    document, session, _ = application_form_com
+    cells = [_FakeCell("First detail Second detail"), _FakeCell("Spec; Annex A")]
+    rows = [[_FakeCell("Tests to be Performed"), _FakeCell("Applicable Specifications")], cells]
+    monkeypatch.setattr(gateway, "com_iter", lambda _: [object()])
+    monkeypatch.setattr(gateway, "com_application_form_rows", lambda _: rows)
+
+    def write(cell, value):
+        cell.Range.Text = value.replace("\n", " " if word_flattens_break else "\v") + "\r\x07"
+        return None
+
+    monkeypatch.setattr(gateway, "_write_com_cell_value", write)
+    options = {
+        "word_session": session,
+        "sample_rows": (),
+        "test_requirement_rows": (TestRequirementRow("First detail\nSecond detail", "Spec; Annex A"),),
+    }
+    if word_flattens_break:
+        with pytest.raises(WordApplicationFormReplayRequired) as replay:
+            gateway.write_application_form_fields_with_com(_FakePath(), {}, **options)
+        assert replay.value.issue.row_number == 1
+        assert document.closed and not document.saved
+    else:
+        result = gateway.write_application_form_fields_with_com(_FakePath(), {}, **options)
+        assert cells[0].Range.Text == "First detail\vSecond detail\r\x07"
+        assert result.updated_rows == 1
+        assert result.issues == ()
+        assert document.closed and document.saved
+
+
 @pytest.mark.parametrize("heading_position", ["paragraph", "merged first row"])
 def test_full_com_form_excludes_titled_sample_table_and_cannot_read_its_rows_as_sections(heading_position):
     def table(rows, preceding=""):

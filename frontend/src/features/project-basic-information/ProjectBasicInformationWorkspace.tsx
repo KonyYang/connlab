@@ -1,6 +1,7 @@
+import { ActionButton, IconButton } from "../../components/common/Actions";
 import { PageBack } from "../../components/layout/PageBack";
 import { useLayoutEffect, useRef, type ReactElement } from "react";
-import type { ProjectBasicInformationResponse } from "../../api/client";
+import type { ProjectBasicInformationResponse, ProjectBasicInformationTestRequirementRow } from "../../api/client";
 import { createPortal } from "react-dom";
 import { useTopBarActionsRoot } from "../../components/layout/TopBarActionsContext";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./basicInformationFieldConfig";
 import {
   selectBasicInformationMissingLabels,
+  testRequirementRowFromValues,
 } from "./basicInformationSelectors";
 import { BasicInformationSourceReview, ComparedValues, focusReviewField, reviewFieldId } from "./BasicInformationSourceReview";
 import {
@@ -123,6 +125,8 @@ export function ProjectBasicInformationWorkspace({
                     readOnly={model.lifecycleReadonlyView.readonly}
                     testTypeInSheetOptions={model.testTypeInSheetOptions}
                     onChange={model.updateValue}
+                    testRequirementRows={model.testRequirementRows}
+                    onTestRequirementRowsChange={model.updateTestRequirementRows}
                   />
                 ))}
                 {panel.title === "Laboratory execution" &&
@@ -176,6 +180,8 @@ function BasicInformationFieldGroupView({
   readOnly,
   testTypeInSheetOptions,
   onChange,
+  testRequirementRows,
+  onTestRequirementRowsChange,
 }: {
   group: BasicInformationFieldGroup;
   review: ProjectBasicInformationResponse | null;
@@ -186,6 +192,8 @@ function BasicInformationFieldGroupView({
   readOnly: boolean;
   testTypeInSheetOptions: string[];
   onChange: (key: string, value: string) => void;
+  testRequirementRows?: ProjectBasicInformationTestRequirementRow[];
+  onTestRequirementRowsChange: (rows: ProjectBasicInformationTestRequirementRow[]) => void;
 }): ReactElement {
   const missingLabelSet = new Set(missingLabels);
   const missingDateLabelSet = new Set(missingDateLabels);
@@ -197,6 +205,32 @@ function BasicInformationFieldGroupView({
   ]
     .filter(Boolean)
     .join(" ");
+
+  function renderComparison(field: BasicInformationFieldConfig) {
+    return review?.changed_source_fields.includes(field.key) ? (
+      <ComparedValues id={reviewFieldId(field.key) + "-values"}
+        confirmed={review.latest_confirmed?.values[field.key]}
+        source={review.field_suggestions[field.key]?.source_value} />
+    ) : undefined;
+  }
+
+  function renderField(field: BasicInformationFieldConfig, value = values[field.key] ?? "", change = onChange) {
+    return <BasicInformationField
+      key={field.key}
+      field={field}
+      comparison={renderComparison(field)}
+      value={value}
+      missingRequired={missingLabelSet.has(field.label)}
+      missingDate={missingDateLabelSet.has(field.label)}
+      invalidDateSequence={invalidDateLabelSet.has(field.label)}
+      readOnly={readOnly}
+      testTypeInSheetOptions={testTypeInSheetOptions}
+      onChange={change}
+    />;
+  }
+
+  const testsField = group.fields.find(field => field.key === "tests_to_be_performed");
+  const specificationsField = group.fields.find(field => field.key === "applicable_specifications");
 
   return (
     <section className="basic-information-field-group">
@@ -210,26 +244,100 @@ function BasicInformationFieldGroupView({
         <h4>{group.title}</h4>
       )}
       <div className={fieldGridClassName}>
-        {group.fields.map((field) => (
-          <BasicInformationField
-            key={field.key}
-            field={field}
-            comparison={review?.changed_source_fields.includes(field.key) ? (
-              <ComparedValues id={reviewFieldId(field.key) + "-values"}
-                confirmed={review.latest_confirmed?.values[field.key]}
-                source={review.field_suggestions[field.key]?.source_value} />
-            ) : undefined}
-            value={values[field.key] ?? ""}
-            missingRequired={missingLabelSet.has(field.label)}
-            missingDate={missingDateLabelSet.has(field.label)}
-            invalidDateSequence={invalidDateLabelSet.has(field.label)}
-            readOnly={readOnly}
-            testTypeInSheetOptions={testTypeInSheetOptions}
-            onChange={onChange}
-          />
-        ))}
+        {group.fields.map((field) => {
+          if (!testsField || !specificationsField) return renderField(field);
+          if (field === specificationsField) return null;
+          return field === testsField
+            ? <BasicInformationTestRequirements
+                key={field.key}
+                rows={testRequirementRows?.length ? testRequirementRows : [testRequirementRowFromValues(values)]}
+                readOnly={readOnly}
+                testsField={testsField}
+                specificationsField={specificationsField}
+                renderField={renderField}
+                renderComparison={renderComparison}
+                onChange={onTestRequirementRowsChange}
+              />
+            : renderField(field);
+        })}
       </div>
     </section>
+  );
+}
+
+function BasicInformationTestRequirements({
+  rows, readOnly, testsField, specificationsField, renderField, renderComparison, onChange,
+}: {
+  rows: ProjectBasicInformationTestRequirementRow[];
+  readOnly: boolean;
+  testsField: BasicInformationFieldConfig;
+  specificationsField: BasicInformationFieldConfig;
+  renderField: (field: BasicInformationFieldConfig, value: string, change: (key: string, value: string) => void) => ReactElement;
+  renderComparison: (field: BasicInformationFieldConfig) => ReactElement | undefined;
+  onChange: (rows: ProjectBasicInformationTestRequirementRow[]) => void;
+}): ReactElement {
+  const editor = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusRow.current === null) return;
+    editor.current?.querySelectorAll<HTMLTextAreaElement>("textarea")[focusRow.current * 2]?.focus();
+    focusRow.current = null;
+  }, [rows.length]);
+
+  function update(index: number, field: keyof ProjectBasicInformationTestRequirementRow, value: string) {
+    onChange(rows.map((row, position) => position === index ? {...row, [field]: value} : row));
+  }
+
+  const columns = [
+    {key: "tests_to_be_performed", field: testsField},
+    {key: "applicable_specifications", field: specificationsField},
+  ] as const;
+
+  return (
+    <div className="basic-information-test-requirements" ref={editor}>
+      {rows.length === 1 ? (
+        <div className="basic-information-field-grid">
+          {columns.map(({key, field}) => renderField(field, rows[0][key], (_, value) => update(0, key, value)))}
+        </div>
+      ) : (
+        <table aria-label="Test requirements" className="basic-information-test-requirements-table">
+          <thead><tr>
+            {columns.map(({key, field}) => {
+              const comparison = renderComparison(field);
+              return (
+                <th key={key} scope="col" id={comparison ? reviewFieldId(key) : undefined}
+                  tabIndex={comparison ? -1 : undefined}>
+                  {field.label}{field.required ? " *" : ""}
+                  {comparison}
+                </th>
+              );
+            })}
+            <th scope="col" aria-label="Remove rows" />
+          </tr></thead>
+          <tbody>{rows.map((row, index) => (
+            <tr key={index}>
+              {columns.map(({key, field}) => (
+                <td key={key}>
+                  <textarea aria-label={`${field.label}, row ${index + 1}`} disabled={readOnly} rows={2}
+                    value={row[key]} onChange={event => update(index, key, event.target.value)} />
+                </td>
+              ))}
+              <td>
+                <IconButton icon="trash" variant="quiet" label={`Remove test requirement, row ${index + 1}`}
+                  disabled={readOnly} onClick={() => {
+                    focusRow.current = Math.min(index, rows.length - 2);
+                    onChange(rows.filter((_, position) => position !== index));
+                  }} />
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      <ActionButton icon="plus" variant="quiet" size="compact" disabled={readOnly} onClick={() => {
+        focusRow.current = rows.length;
+        onChange([...rows, testRequirementRowFromValues({})]);
+      }}>Add test requirement</ActionButton>
+    </div>
   );
 }
 

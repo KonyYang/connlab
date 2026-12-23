@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 from zipfile import BadZipFile, ZipFile
 
+from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office.application_form_header_ltr_xml import (
     normalize_header_ltr_layout,
 )
@@ -36,7 +37,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_LAB_FIELDS,
 )
 from backend.infrastructure.office.application_form_word_sample_table import (
-    apply_application_form_tables, explicitly_titled_sample_tables,
+    apply_application_form_tables, explicitly_titled_sample_tables, paired_requirement_text,
 )
 from backend.infrastructure.office.application_form_word_targets import (
     com_application_form_rows,
@@ -59,6 +60,7 @@ def write_application_form_fields_with_com(
     word_session: ApplicationFormWordSession | None = None,
     sample_rows: tuple[dict[str, str], ...] | None = None,
     skip_issues: tuple[WordApplicationFormIssue, ...] = (),
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
 ) -> WordSection2WriteResult:
     """Write Application Form fields through Word COM and verify visible values."""
     gateway_started = perf_counter()
@@ -112,12 +114,17 @@ def write_application_form_fields_with_com(
                 )
             section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
             sections = com_application_form_sections(document, tables, rows=section_rows)
+            update_partial_cell = _update_partial_com_cell if partial else None
+            if partial and test_requirement_rows is not None:
+                update_partial_cell = _update_paired_com_cell
             structure = apply_application_form_tables(
                 rows, fields, sample_rows or (), read_cell=_visible_com_value, write_cell=_write_com_cell_value,
                 excluded_tables=sections.non_request_tables() | titled_samples,
-                update_partial_cell=_update_partial_com_cell if partial else None,
+                update_partial_cell=update_partial_cell,
                 skip_rows=frozenset(row for key, row in issue_by_target if key == "tests_and_specifications" and row is not None),
                 cell_identity=_com_cell_identity,
+                test_requirement_rows=test_requirement_rows,
+                read_paired_cell=_visible_com_text,
             )
         if structure is not None:
             issues.extend(structure.issues)
@@ -296,7 +303,11 @@ def _find_location_in_business_unit_table(table, table_index: int):
 
 
 def _visible_com_value(cell) -> str:
-    """Read what a native Word control commits instead of its enclosing cell markup."""
+    return _com_clean(_visible_com_text(cell))
+
+
+def _visible_com_text(cell) -> str:
+    """Read control content without erasing Word line boundaries."""
     for name, method in (("ContentControls", "Range"), ("FormFields", "Result")):
         controls = getattr(cell.Range, name, None)
         if int(getattr(controls, "Count", 0) or 0) == 1:
@@ -306,11 +317,11 @@ def _visible_com_value(cell) -> str:
                     return ""
                 if int(getattr(control, "Type", -1)) == 8:
                     return "Yes" if bool(control.Checked) else "No"
-                return _com_clean(getattr(control.Range, "Text", ""))
+                return str(getattr(control.Range, "Text", "") or "")
             if int(getattr(control, "Type", -1)) == 71:
                 return "Yes" if bool(control.CheckBox.Value) else "No"
-            return _com_clean(getattr(control, method, ""))
-    return _com_clean(cell.Range.Text)
+            return str(getattr(control, method, "") or "")
+    return str(cell.Range.Text or "")
 
 
 def _location_issue(field_key: str, *, ambiguous: bool) -> WordApplicationFormIssue:
@@ -323,21 +334,30 @@ def _com_cell_identity(cell) -> object:
     return ("range", start) if start is not None else ("object", id(cell))
 
 
-def _update_partial_com_cell(cell, value: str, issue: WordApplicationFormIssue, *, old_value=None) -> str | None:
-    original = _visible_com_value(cell) if old_value is None else old_value
+def _update_paired_com_cell(cell, value: str, issue: WordApplicationFormIssue) -> str | None:
+    return _update_partial_com_cell(cell, value, issue, paired=True)
+
+
+def _update_partial_com_cell(
+    cell, value: str, issue: WordApplicationFormIssue, *, old_value=None, paired=False,
+) -> str | None:
+    read = _visible_com_text if paired else _visible_com_value
+    original = read(cell) if old_value is None else old_value
     refusal = _legacy_text_input_refusal(cell, value)
     if refusal:
         return refusal
     try:
         warning = _write_com_cell_value(cell, value)
-        visible = _visible_com_value(cell)
+        visible = read(cell)
     except Exception as exc:
         raise WordApplicationFormReplayRequired(issue) from exc
     if warning and visible == original:
         refusal = _known_prewrite_refusal(warning)
         if refusal:
             return refusal
-    if warning or not _field_value_matches(issue.field_key, visible, value):
+    matches = (paired_requirement_text(visible) == paired_requirement_text(value) if paired else
+               _field_value_matches(issue.field_key, visible, value))
+    if warning or not matches:
         raise WordApplicationFormReplayRequired(issue)
     return None
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -13,7 +14,11 @@ from backend.application.project_basic_information_service import (
     ProjectBasicInformationSampleRow,
     ProjectBasicInformationVersionConflictError,
 )
+from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.storage.models import ProjectBasicInformationRecordModel
+
+
+_TEST_REQUIREMENT_ROWS = "_connlab_test_requirement_rows"
 
 
 class ProjectBasicInformationRepository:
@@ -76,7 +81,7 @@ class ProjectBasicInformationRepository:
         if existing is None:
             self._session.add(_to_model(record))
         else:
-            existing.values_json = _values_to_json(record.values)
+            existing.values_json = _values_to_json(record)
             existing.source_signature_json = record.source_signature
             existing.sample_rows_json = _sample_rows_to_json(record.sample_rows)
             existing.updated_at = record.updated_at
@@ -114,7 +119,7 @@ def _to_model(record: ProjectBasicInformationRecord) -> ProjectBasicInformationR
         project_id=record.project_id,
         status=record.status,
         version=record.version,
-        values_json=_values_to_json(record.values),
+        values_json=_values_to_json(record),
         source_signature_json=record.source_signature,
         sample_rows_json=_sample_rows_to_json(record.sample_rows),
         created_at=record.created_at,
@@ -126,12 +131,14 @@ def _to_model(record: ProjectBasicInformationRecord) -> ProjectBasicInformationR
 
 def _to_domain(row: ProjectBasicInformationRecordModel) -> ProjectBasicInformationRecord:
     """Convert ORM row to domain record."""
+    values, requirements = _values_from_json(row.values_json)
     return ProjectBasicInformationRecord(
         record_id=row.record_id,
         project_id=row.project_id,
         status=row.status,
         version=row.version,
-        values=_values_from_json(row.values_json),
+        values=values,
+        test_requirement_rows=requirements,
         source_signature=row.source_signature_json,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -141,17 +148,22 @@ def _to_domain(row: ProjectBasicInformationRecordModel) -> ProjectBasicInformati
     )
 
 
-def _values_to_json(values: dict[str, str]) -> str:
-    """Serialize Basic Information values."""
+def _values_to_json(record: ProjectBasicInformationRecord) -> str:
+    """Keep compatible scalar values and optional paired rows in the existing column."""
+    values: dict[str, object] = {key: value for key, value in record.values.items() if key != _TEST_REQUIREMENT_ROWS}
+    if record.test_requirement_rows is not None:
+        values[_TEST_REQUIREMENT_ROWS] = [asdict(row) for row in record.test_requirement_rows]
     return json.dumps(values, ensure_ascii=False, sort_keys=True)
 
 
-def _values_from_json(payload: str) -> dict[str, str]:
-    """Deserialize Basic Information values."""
+def _values_from_json(payload: str) -> tuple[dict[str, str], tuple[TestRequirementRow, ...] | None]:
+    """Read older scalar-only values without inferring row pairings."""
     loaded = json.loads(payload)
     if not isinstance(loaded, dict):
-        return {}
-    return {str(key): str(value) for key, value in loaded.items()}
+        return {}, None
+    requirements = loaded.pop(_TEST_REQUIREMENT_ROWS, None)
+    rows = tuple(TestRequirementRow(**row) for row in requirements) if isinstance(requirements, list) else None
+    return {str(key): str(value) for key, value in loaded.items()}, rows
 
 
 def _sample_rows_to_json(

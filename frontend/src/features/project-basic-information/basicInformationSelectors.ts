@@ -1,4 +1,4 @@
-import type { ProjectBasicInformationResponse } from "../../api/client";
+import type { ProjectBasicInformationResponse, ProjectBasicInformationTestRequirementRow } from "../../api/client";
 import {
   BASIC_INFORMATION_FIELD_LABELS,
   normalizeBasicInformationFieldValues,
@@ -84,14 +84,31 @@ export function sourceReviewMessage(fieldLabel: string): string {
   return `${fieldLabel} changed in source material.`;
 }
 
+export function testRequirementRowFromValues(values: Record<string, string>): ProjectBasicInformationTestRequirementRow {
+  return {
+    tests_to_be_performed: values.tests_to_be_performed ?? "",
+    applicable_specifications: values.applicable_specifications ?? "",
+  };
+}
+
 export function requiresBasicInformationConfirmation(
   response: ProjectBasicInformationResponse | null,
-  values: Record<string, string>
+  values: Record<string, string>,
+  testRequirementRows?: ProjectBasicInformationTestRequirementRow[]
 ): boolean {
   if (!response) return false;
   if (!response.latest_confirmed || response.changed_source_fields.length > 0) return true;
   const current = normalizeBasicInformationFieldValues(values);
   const confirmed = normalizeBasicInformationFieldValues(response.latest_confirmed.values);
+  const confirmedRows = response.latest_confirmed.test_requirement_rows;
+  if (testRequirementRows || confirmedRows) {
+    const comparableRows = (source: Record<string, string>, rows?: ProjectBasicInformationTestRequirementRow[] | null) =>
+      (rows ?? [testRequirementRowFromValues(source)])
+        .map(row => [row.tests_to_be_performed.trim(), row.applicable_specifications.trim()])
+        .filter(([tests, specifications]) => tests || specifications);
+    if (JSON.stringify(comparableRows(current, testRequirementRows)) !==
+        JSON.stringify(comparableRows(confirmed, confirmedRows))) return true;
+  }
   return Array.from(new Set([...Object.keys(current), ...Object.keys(confirmed)])).some((key) => {
     const normalize = key === "date_lab_received_samples" || key === "requested_completion_date"
       ? normalizeBasicInformationDateValue

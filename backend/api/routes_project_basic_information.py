@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_project_basic_information_service
 from backend.api.lifecycle_errors import (
@@ -27,6 +27,7 @@ from backend.application.project_basic_information_service import (
     ProjectBasicInformationService,
     SaveProjectBasicInformationDraftCommand,
 )
+from backend.domain.test_requirement import TestRequirementRow
 
 
 router = APIRouter(
@@ -35,16 +36,27 @@ router = APIRouter(
 )
 
 
+class ProjectBasicInformationTestRequirementRow(BaseModel):
+    """One ordered tests and applicable specifications pair."""
+
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    tests_to_be_performed: str
+    applicable_specifications: str
+
+
 class ProjectBasicInformationDraftRequest(BaseModel):
     """Request DTO for saving Basic Information draft values."""
 
     values: dict[str, str] = Field(default_factory=dict)
+    test_requirement_rows: list[ProjectBasicInformationTestRequirementRow] | None = None
 
 
 class ProjectBasicInformationConfirmRequest(BaseModel):
     """Request DTO for confirming Basic Information values."""
 
     values: dict[str, str] = Field(default_factory=dict)
+    test_requirement_rows: list[ProjectBasicInformationTestRequirementRow] | None = None
     confirmed_by: str = Field(min_length=1)
 
 
@@ -62,6 +74,7 @@ class ProjectBasicInformationRecordResponse(BaseModel):
     confirmed_at: str | None
     confirmed_by: str | None
     sample_rows: list["ProjectBasicInformationSampleRowResponse"]
+    test_requirement_rows: list[ProjectBasicInformationTestRequirementRow] | None = None
 
 
 class ProjectBasicInformationSampleRowResponse(BaseModel):
@@ -85,6 +98,7 @@ class ProjectBasicInformationDraftResponse(BaseModel):
 
     values: dict[str, str]
     sample_rows: list[ProjectBasicInformationSampleRowResponse]
+    test_requirement_rows: list[ProjectBasicInformationTestRequirementRow] | None = None
 
 
 class ProjectBasicInformationFieldSuggestionResponse(BaseModel):
@@ -149,6 +163,7 @@ def save_basic_information_draft(
                 SaveProjectBasicInformationDraftCommand(
                     project_id=project_id,
                     values=request.values,
+                    test_requirement_rows=_requirement_rows_command(request.test_requirement_rows),
                 )
             )
         )
@@ -158,6 +173,8 @@ def save_basic_information_draft(
         raise lifecycle_guard_not_found(exc) from exc
     except ProjectLifecycleReadonlyError as exc:
         raise lifecycle_readonly_conflict(exc) from exc
+    except ProjectBasicInformationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/confirm", response_model=ProjectBasicInformationResponse)
@@ -175,6 +192,7 @@ def confirm_basic_information(
                 ConfirmProjectBasicInformationCommand(
                     project_id=project_id,
                     values=request.values,
+                    test_requirement_rows=_requirement_rows_command(request.test_requirement_rows),
                     confirmed_by=request.confirmed_by,
                 )
             )
@@ -215,6 +233,7 @@ def _response(result: ProjectBasicInformationResult) -> ProjectBasicInformationR
         draft=ProjectBasicInformationDraftResponse(
             values=result.draft.values,
             sample_rows=[_sample_row_response(row) for row in result.draft.sample_rows],
+            test_requirement_rows=_requirement_rows_response(result.draft.test_requirement_rows),
         ),
         latest_confirmed=(
             _record_response(result.latest_confirmed)
@@ -250,7 +269,22 @@ def _record_response(
         confirmed_at=record.confirmed_at,
         confirmed_by=record.confirmed_by,
         sample_rows=[_sample_row_response(row) for row in record.sample_rows],
+        test_requirement_rows=_requirement_rows_response(record.test_requirement_rows),
     )
+
+
+def _requirement_rows_command(
+    rows: list[ProjectBasicInformationTestRequirementRow] | None,
+) -> tuple[TestRequirementRow, ...] | None:
+    return tuple(TestRequirementRow(**row.model_dump()) for row in rows) if rows is not None else None
+
+
+def _requirement_rows_response(
+    rows: tuple[TestRequirementRow, ...] | None,
+) -> list[ProjectBasicInformationTestRequirementRow] | None:
+    if rows is None:
+        return None
+    return [ProjectBasicInformationTestRequirementRow.model_validate(row) for row in rows]
 
 
 def _sample_row_response(

@@ -11,6 +11,7 @@ from backend.application.project_basic_information_service import (
     ProjectBasicInformationSampleRow,
     _confirmation_values,
 )
+from backend.domain.test_requirement import TestRequirementRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,7 @@ class ConfirmedBasicInformationSnapshot:
     confirmed_at: str | None
     confirmed_by: str | None
     sample_rows: tuple[ProjectBasicInformationSampleRow, ...] = tuple()
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None
 
     @property
     def source_signature_hash(self) -> str:
@@ -97,6 +99,10 @@ class ProjectBasicInformationSnapshotReader:
             confirmed_values = {key: confirmed.values.get(key, "") for key in draft_values}
             if _confirmation_values(draft_values) != _confirmation_values(confirmed_values) or (
                 include_sample_rows and draft.sample_rows != confirmed.sample_rows
+            ) or (
+                fields & {"tests_to_be_performed", "applicable_specifications"}
+                and draft.test_requirement_rows is not None
+                and tuple(row for row in draft.test_requirement_rows if row.has_content) != confirmed.test_requirement_rows
             ):
                 return True
         changed = set(self._changed_sources(project_id)) if self._changed_sources is not None else set()
@@ -159,4 +165,5 @@ def snapshot_from_record(
         confirmed_at=record.confirmed_at,
         confirmed_by=record.confirmed_by,
         sample_rows=record.sample_rows,
+        test_requirement_rows=record.test_requirement_rows,
     )

@@ -21,6 +21,7 @@ from backend.application.project_basic_information_source import (
     SampleInfoRepositoryPort,
 )
 from backend.domain import Project
+from backend.domain.test_requirement import TestRequirementRow
 
 
 REQUIRED_FIELD_LABELS: dict[str, str] = {
@@ -75,6 +76,7 @@ class ProjectBasicInformationRecord:
     confirmed_at: str | None = None
     confirmed_by: str | None = None
     sample_rows: tuple[ProjectBasicInformationSampleRow, ...] = tuple()
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +85,7 @@ class ProjectBasicInformationDraft:
 
     values: dict[str, str]
     sample_rows: tuple[ProjectBasicInformationSampleRow, ...] = tuple()
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +111,7 @@ class SaveProjectBasicInformationDraftCommand:
 
     project_id: str
     values: dict[str, str]
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +121,7 @@ class ConfirmProjectBasicInformationCommand:
     project_id: str
     values: dict[str, str]
     confirmed_by: str
+    test_requirement_rows: tuple[TestRequirementRow, ...] | None = None
 
 
 class ProjectBasicInformationError(ValueError):
@@ -225,10 +230,12 @@ class ProjectBasicInformationService:
         latest_confirmed = self._records.get_latest_confirmed(project_id)
         suggestions = self._source_assembler.assemble(project)
         current_sample_rows = self._sample_rows(project_id)
+        requirement_rows = _latest_test_requirement_rows(latest_draft, latest_confirmed)
         base_values = self._merge_values(
             draft=latest_draft,
             confirmed=latest_confirmed,
             suggestions=suggestions,
+            test_requirement_rows=requirement_rows,
         )
         changed_fields = _changed_source_fields(
             latest_confirmed,
@@ -243,6 +250,7 @@ class ProjectBasicInformationService:
             status=status,
             draft=ProjectBasicInformationDraft(
                 values=base_values,
+                test_requirement_rows=requirement_rows,
                 sample_rows=_merge_sample_rows(
                     draft=latest_draft,
                     confirmed=latest_confirmed,
@@ -270,6 +278,10 @@ class ProjectBasicInformationService:
         self._require_project(command.project_id)
         now = self._clock()
         existing = self._records.get_latest_draft(command.project_id)
+        confirmed = self._records.get_latest_confirmed(command.project_id)
+        values, requirement_rows = _edited_test_requirements(
+            command.values, command.test_requirement_rows, existing, confirmed,
+        )
         project = self._require_project(command.project_id)
         sample_rows = self._sample_rows(command.project_id)
         source_signature = _source_signature(
@@ -281,7 +293,8 @@ class ProjectBasicInformationService:
             project_id=command.project_id,
             status="draft",
             version=0,
-            values=_clean_values(command.values),
+            values=values,
+            test_requirement_rows=requirement_rows,
             source_signature=source_signature,
             created_at=existing.created_at if existing else now,
             updated_at=now,
@@ -299,7 +312,11 @@ class ProjectBasicInformationService:
             LifecycleWriteOperation.BASIC_INFORMATION_CONFIRM,
         )
         self._require_project(command.project_id)
-        values = _clean_values(command.values)
+        latest = self._records.get_latest_confirmed(command.project_id)
+        current_draft = self._records.get_latest_draft(command.project_id)
+        values, requirement_rows = _edited_test_requirements(
+            command.values, command.test_requirement_rows, current_draft, latest, confirming=True,
+        )
         invalid_quantity_fields = _invalid_quantity_default_fields(values)
         if invalid_quantity_fields:
             raise ProjectBasicInformationInvalidQuantityDefaultsError(
@@ -322,10 +339,10 @@ class ProjectBasicInformationService:
             self._source_assembler.assemble(project),
             sample_rows,
         )
-        latest = self._records.get_latest_confirmed(command.project_id)
         if (
             latest is not None
             and _confirmation_values(latest.values) == _confirmation_values(values)
+            and latest.test_requirement_rows == requirement_rows
             and latest.source_signature == source_signature
             and latest.sample_rows == sample_rows
         ):
@@ -344,6 +361,7 @@ class ProjectBasicInformationService:
                 confirmed_at=now,
                 confirmed_by=command.confirmed_by,
                 sample_rows=sample_rows,
+                test_requirement_rows=requirement_rows,
             )
         )
         return self.get(command.project_id)
@@ -395,15 +413,16 @@ class ProjectBasicInformationService:
         draft: ProjectBasicInformationRecord | None,
         confirmed: ProjectBasicInformationRecord | None,
         suggestions: dict[str, ProjectBasicInformationFieldSuggestion],
+        test_requirement_rows: tuple[TestRequirementRow, ...] | None,
     ) -> dict[str, str]:
-        if draft is not None:
-            values = _normalize_basic_information_values(draft.values)
-        elif confirmed is not None:
-            values = _normalize_basic_information_values(confirmed.values)
+        record = draft or confirmed
+        values = dict(record.values) if record is not None else {}
+        if test_requirement_rows is None:
+            values = _normalize_basic_information_values(values)
         else:
-            values = {}
+            values.update(_test_requirement_projections(test_requirement_rows))
         field = "applicable_specifications"
-        if not values.get(field, "").strip():
+        if test_requirement_rows is None and not values.get(field, "").strip():
             confirmed_value = confirmed.values.get(field, "").strip() if confirmed else ""
             if confirmed_value:
                 values[field] = confirmed_value
@@ -412,6 +431,60 @@ class ProjectBasicInformationService:
         for key, suggestion in suggestions.items():
             values.setdefault(key, suggestion.source_value)
         return values
+
+
+def _latest_test_requirement_rows(
+    draft: ProjectBasicInformationRecord | None,
+    confirmed: ProjectBasicInformationRecord | None,
+) -> tuple[TestRequirementRow, ...] | None:
+    if draft is not None and (confirmed is None or draft.updated_at > confirmed.updated_at):
+        return draft.test_requirement_rows
+    return confirmed.test_requirement_rows if confirmed is not None else None
+
+
+def _test_requirement_projections(rows: tuple[TestRequirementRow, ...]) -> dict[str, str]:
+    return {
+        field: "\n".join(value for row in rows if (value := getattr(row, field)))
+        for field in ("tests_to_be_performed", "applicable_specifications")
+    }
+
+
+def _edited_test_requirements(
+    raw_values: dict[str, str],
+    rows: tuple[TestRequirementRow, ...] | None,
+    draft: ProjectBasicInformationRecord | None,
+    confirmed: ProjectBasicInformationRecord | None,
+    *,
+    confirming: bool = False,
+) -> tuple[dict[str, str], tuple[TestRequirementRow, ...] | None]:
+    values = _clean_values(raw_values)
+    if rows is None:
+        rows = _latest_test_requirement_rows(draft, confirmed)
+        if confirming:
+            confirmed_rows = confirmed.test_requirement_rows if confirmed is not None else None
+            if rows is not None and _populated_requirement_rows(rows) != confirmed_rows:
+                raise ProjectBasicInformationError(
+                    "Reload Basic Information and confirm the pending tests and specifications as paired rows."
+                )
+            rows = confirmed_rows
+        if rows is None:
+            return values, None
+        for field, previous in _test_requirement_projections(rows).items():
+            if field in raw_values and raw_values[field].strip() != previous:
+                raise ProjectBasicInformationError(
+                    "Reload Basic Information and edit the tests and specifications as paired rows."
+                )
+    else:
+        rows = tuple(TestRequirementRow(row.tests_to_be_performed.strip(), row.applicable_specifications.strip())
+                     for row in rows)
+    if confirming:
+        rows = _populated_requirement_rows(rows)
+    values.update(_test_requirement_projections(rows))
+    return values, rows
+
+
+def _populated_requirement_rows(rows: tuple[TestRequirementRow, ...]) -> tuple[TestRequirementRow, ...]:
+    return tuple(row for row in rows if row.has_content)
 
 
 def _result_status(
