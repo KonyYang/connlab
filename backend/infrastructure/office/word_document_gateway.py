@@ -374,10 +374,11 @@ def _plain_table_rows(table, *, include_merges=False):
 
 
 def _update_paired_plain_cell(cell, value: str, issue: WordApplicationFormIssue) -> None:
-    _update_partial_plain_cell(cell, value, issue, normalize=paired_requirement_text)
+    _update_partial_plain_cell(cell, value, issue, paired=True)
 
 
-def _update_partial_plain_cell(cell, value: str, issue: WordApplicationFormIssue, *, normalize=_clean) -> None:
+def _update_partial_plain_cell(cell, value: str, issue: WordApplicationFormIssue, *, paired=False) -> None:
+    normalize = paired_requirement_text if paired else _clean
     try:
         _write_plain_cell(cell, value)
         matches = normalize(cell.text) == normalize(value)
