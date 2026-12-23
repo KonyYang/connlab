@@ -6221,6 +6221,7 @@ export type ProjectFileOperation = {
   items: {key: ProjectFileKey; label: string; status: "pending" | "generating" | "published" | "completed" | "skipped" | "needs_input" | "failed";
     action: ProjectFileAction; outcome: "generated" | "replaced" | null; message: string | null;
     target_path: string | null; backup_path?: string | null; output_record_id?: string | null;
+    warnings?: string[] | null;
     application_issues?: ApplicationFormIssue[]}[];
 };
 export type ProjectFilesPreview = {
