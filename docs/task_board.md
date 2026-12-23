@@ -1853,13 +1853,13 @@
   "tasks": {
     "TASK_APPLICATION_FORM_FULL_REFRESH": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\form-full",
       "branch": "codex/application-form-full-refresh",
       "resources": [
         "project-file-generation-application-form-write"
       ],
-      "integrated_head": "4a1158e04d51447875323660bd1f7137d479f730",
+      "integrated_head": "f6316bdeadaf7f33868b1fdfb8047eeee881b224",
       "task": {
         "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
         "summary": "Regenerate the complete Application Form from confirmed project information",
@@ -1893,7 +1893,7 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T08:46:22.715665Z",
+        "updated_at": "2026-12-23T08:54:39.962827Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1903,7 +1903,88 @@
           "summary": "User approved the whole-document Application Form partial backfill plan: continue after field or row issues, retain original values for skipped items, show counts and manual confirmation details, and keep verified file replacement safeguards.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
+          "subject": "b7931a517d63cf68b568e370bcf44f4a8c3afc55",
+          "summary": "Continue Application Form generation after isolated field or row issues and save a durable backfill review receipt.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/application/project_file_generation_service.py",
+            "backend/application/project_file_generation_sources.py",
+            "backend/application/project_file_generation_types.py",
+            "backend/application/project_schedule_output.py",
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "backend/infrastructure/office/application_form_word_sample_table.py",
+            "backend/infrastructure/office/application_form_word_targets.py",
+            "backend/infrastructure/office/models.py",
+            "backend/infrastructure/office/office_facade.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "docs/architecture/project_file_generation.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+            "tests/integration/test_project_file_generation_api.py",
+            "tests/unit/test_application_form_word_gateway.py",
+            "tests/unit/test_application_form_word_sample_table.py",
+            "tests/unit/test_project_file_generation_staging.py",
+            "tests/unit/test_project_schedule_service.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "81 independent reviewer Word, schedule, staging and replay checks"
+            },
+            {
+              "status": "passed",
+              "name": "240 independent QA Python checks"
+            },
+            {
+              "status": "passed",
+              "name": "142 independent QA frontend checks"
+            },
+            {
+              "status": "passed",
+              "name": "169 Windows browser release checks and production TypeScript/Vite/PyInstaller build"
+            },
+            {
+              "status": "passed",
+              "name": "Exact Windows network release ConnLab_Web_202612231650_v0.1.0 verified with real Microsoft Word on an isolated attachment copy: 17 updated, 6 previously matched, 4 for review. Four tests and specifications rows retained their positions, row 5 was reported, all five Section 2 targets held exact values including the confirmed Matrix date, and sample controls and original SHA remained unchanged. Browser 1440×900 reopened the saved partial receipt."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Defined whole-document partial fill, protected LTR/sample exclusions and durable receipts."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented verified staged Word replay, Section 2 continuation, row isolation and operator receipts."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Accepted exact final commit after scope and safety review, 81 focused tests passed."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "240 Python and 142 frontend tests passed on exact clean commit. Exact Windows network release ConnLab_Web_202612231650_v0.1.0 verified with real Microsoft Word on an isolated attachment copy: 17 updated, 6 previously matched, 4 for review. Four tests and specifications rows retained their positions, row 5 was reported, all five Section 2 targets held exact values including the confirmed Matrix date, and sample controls and original SHA remained unchanged. Browser 1440×900 reopened the saved partial receipt."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified exact 20-path reservation, clean primary and task worktrees, board-only primary divergence and conflict-free preview. Serial local integration only."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b7931a517d63cf68b568e370bcf44f4a8c3afc55",
+            "primary_before": "862963d3450172df4c3d810a53830fe668ef3060",
+            "integrated_head": "f6316bdeadaf7f33868b1fdfb8047eeee881b224",
+            "recovered": false
+          }
+        }
       }
     }
   }
