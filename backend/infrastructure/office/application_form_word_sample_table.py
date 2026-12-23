@@ -132,8 +132,9 @@ def apply_application_form_tables(
                 {field: values[index].strip() for field, values in lines.items() if index < len(values)}
                 for index in range(max(map(len, lines.values()), default=0))
             ]
+        read = read_paired_cell if paired and read_paired_cell is not None else read_cell
         updated, unchanged, issues = _write_partial_plan_rows(
-            table_rows, columns, expected_rows, read_paired_cell or read_cell,
+            table_rows, columns, expected_rows, read,
             update_partial_cell, skip_rows, cell_identity, paired=paired,
         )
         return ApplicationFormTableResult(

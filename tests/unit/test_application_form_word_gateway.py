@@ -335,6 +335,23 @@ def test_full_form_replays_entire_row_when_second_com_cell_refuses_after_first_c
 
 
 
+def test_legacy_com_plan_still_counts_unchanged_cells_with_word_cell_markers(monkeypatch, application_form_com):
+    document, session, _ = application_form_com
+    cells = [_FakeCell("Existing test"), _FakeCell("Existing spec")]
+    rows = [[_FakeCell("Tests to be Performed"), _FakeCell("Applicable Specifications")], cells]
+    monkeypatch.setattr(gateway, "com_iter", lambda _: [object()])
+    monkeypatch.setattr(gateway, "com_application_form_rows", lambda _: rows)
+
+    result = gateway.write_application_form_fields_with_com(
+        _FakePath(), {"test_item": "Existing test", "applicable_specifications": "Existing spec"},
+        word_session=session, sample_rows=(),
+    )
+
+    assert (result.updated_rows, result.unchanged_rows) == (0, 1)
+    assert result.issues == ()
+    assert document.closed and not document.saved
+
+
 @pytest.mark.parametrize("word_flattens_break", [False, True])
 def test_confirmed_com_pair_replaces_flattened_text_and_verifies_line_boundaries(
     monkeypatch, application_form_com, word_flattens_break,
