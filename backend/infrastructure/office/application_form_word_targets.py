@@ -216,24 +216,28 @@ def com_application_form_sections(
     )
 
 
-def _inline_lab_control_label(cell: object, text: str) -> str:
-    """Find a supported label prefix only when the trailing value is one Word control."""
-    normalized_text = normalize_label(text)
+def _inline_lab_control_label(cell: object, text: str) -> tuple[str, bool]:
+    """Identify an inline label and whether its value is one unambiguous Word control."""
+    normalized_text = normalize_label(text) + " "
     if not any(normalized_text.startswith(normalize_label(alias) + " ")
                for key in APPLICATION_FORM_LAB_FIELDS for alias in APPLICATION_FORM_FIELD_LABELS[key]):
-        return ""
+        return "", False
     cell_range = cell.Range
     controls = getattr(cell_range, "ContentControls", None)
-    if int(getattr(controls, "Count", 0) or 0) != 1:
-        return ""
+    count = int(getattr(controls, "Count", 0) or 0)
+    if not count:
+        return "", False
     control_range = controls.Item(1).Range
-    if not cell_range.Start < control_range.Start <= control_range.End <= cell_range.End:
-        return ""
+    if not cell_range.Start < control_range.Start < cell_range.End:
+        return "", False
     prefix = cell_range.Duplicate
     prefix.End = control_range.Start
+    label = com_clean(prefix.Text)
+    if count != 1 or not control_range.Start <= control_range.End <= cell_range.End:
+        return label, False
     suffix = cell_range.Duplicate
     suffix.Start = control_range.End
-    return com_clean(prefix.Text) if not com_clean(suffix.Text) else ""
+    return label, not com_clean(suffix.Text)
 
 
 _FORM_LABELS = frozenset(
@@ -295,12 +299,12 @@ def _collect_table_targets(
             return
         label_text = com_clean(getattr(cell.Range, "Text", ""))
         eligible = wanted - targets.keys()
-        inline_label = ""
+        inline_label, inline_verified = "", False
         if sections is not None:
             if sections.permits_lab_field(table_index - 1, row_index - 1):
                 eligible |= wanted & APPLICATION_FORM_LAB_FIELDS
                 if eligible & APPLICATION_FORM_LAB_FIELDS:
-                    inline_label = _inline_lab_control_label(cell, label_text)
+                    inline_label, inline_verified = _inline_lab_control_label(cell, label_text)
             else:
                 eligible -= APPLICATION_FORM_LAB_FIELDS
         for field_key in eligible:
@@ -315,6 +319,8 @@ def _collect_table_targets(
                 continue
             target_label = inline_label if inline else label_text
             if inline:
+                if not inline_verified:
+                    raise ValueError(f"Application Form Section 2 field location is ambiguous: {field_key}")
                 target_row, target_column, target_cell = row_index, column_index, cell
             else:
                 adjacent = com_table_cell(table, row_index, column_index + 1)

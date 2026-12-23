@@ -176,3 +176,45 @@ def test_com_first_table_without_preceding_paragraph_leaves_optional_field_unmat
     )
 
     assert index.target_for("additional_information") is None
+
+
+
+@pytest.mark.parametrize("values", [(" ",), (" ", " ")])
+def test_com_blank_inline_lab_value_does_not_target_adjacent_cell(values):
+    label = "Estimated Completion Date: "
+    text = label + "".join(values) + "\r\x07"
+
+    class InlineRange:
+        def __init__(self):
+            self.Start, self.End = 0, len(text)
+
+        @property
+        def Text(self):
+            return text[self.Start:self.End]
+
+        @property
+        def Duplicate(self):
+            return InlineRange()
+
+    cell = SimpleNamespace(Range=InlineRange())
+    controls = []
+    offset = len(label)
+    for value in values:
+        controls.append(SimpleNamespace(Range=SimpleNamespace(Start=offset, End=offset + len(value))))
+        offset += len(value)
+    cell.Range.ContentControls = _FakeCollection(controls)
+    lab = _CountingTable([[text, "Unrelated note"]])
+    resolve_cell = lab.Cell
+    lab.Cell = lambda row, column: cell if (row, column) == (1, 1) else resolve_cell(row, column)
+    document = _FakeDocument([_CountingTable([["Section 2"]]), lab])
+
+    if len(values) > 1:
+        with pytest.raises(ValueError, match="Section 2 field location is ambiguous: estimated_completion_date"):
+            ApplicationFormWordTargetIndex.build(
+                document, field_keys={"estimated_completion_date"}, allow_legacy_fallbacks=False,
+            )
+    else:
+        index = ApplicationFormWordTargetIndex.build(
+            document, field_keys={"estimated_completion_date"}, allow_legacy_fallbacks=False,
+        )
+        assert index.target_for("estimated_completion_date").cell is cell
