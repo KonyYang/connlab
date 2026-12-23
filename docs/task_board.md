@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_SYNC_OPEN_LONG_UNC",
-    "tier": "high_risk",
-    "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
-    "summary": "Support long UNC paths in Sync to Open",
+    "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
+    "tier": "micro",
+    "subject": "33ec80c5577dcebe6da46d6528cae6b9ec641bdb",
+    "summary": "Prefill unpublished Rev. A record upon entering Report chapter 8",
     "disposition": "completed",
-    "decision_ref": "用户确认：关闭任务",
-    "closed_at": "2026-12-22T23:10:04.533930Z"
+    "decision_ref": "User explicitly confirmed local closure of the original micro task and activation of the archive task, without publication.",
+    "closed_at": "2026-12-23T01:02:10.128777Z"
   },
   "retained_history": [
     {
@@ -1830,75 +1830,66 @@
       "disposition": "completed",
       "decision_ref": "User explicitly instructed task closure after verified Application Form delivery.",
       "closed_at": "2026-12-22T15:24:41.688508Z"
+    },
+    {
+      "task_id": "TASK_SYNC_OPEN_LONG_UNC",
+      "tier": "high_risk",
+      "subject": "df2556dc1f330f857abd7141ed230bac5b21f441",
+      "summary": "Support long UNC paths in Sync to Open",
+      "disposition": "completed",
+      "decision_ref": "用户确认：关闭任务",
+      "closed_at": "2026-12-22T23:10:04.533930Z"
     }
   ],
   "tasks": {
-    "TASK_REPORT_INITIAL_REVISION_DEFAULTS": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-initial-revision-defaults",
-      "branch": "codex/report-initial-revision-defaults",
+    "TASK_REPORT_REVISION_ARCHIVE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\report-revision-archive",
+      "branch": "codex/report-revision-archive",
       "resources": [],
-      "integrated_head": "e546368162235c1ba3645abfb048b17805badc8a",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
-        "summary": "Prefill unpublished Rev. A record upon entering Report chapter 8",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Prefill missing or placeholder fields with existing defaults in the shared report draft; preserve authored data and explicit Word save.",
+        "task_id": "TASK_REPORT_REVISION_ARCHIVE",
+        "summary": "Allow Chapter 8 removal of unsaved rows and recoverable archive of the latest unissued revision",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Add row-level removal for successor revisions with confirmed verified archival and rebinding only for the current latest unissued revision. Preserve prior/issued reports, retained snapshots and delivery records; validate on isolated data.",
         "scope_paths": [
+          "backend/application/report_authoring/revision.py",
+          "backend/application/report_authoring/revision_archive.py",
+          "backend/application/report_authoring/live.py",
+          "backend/application/report_authoring/submission.py",
+          "backend/application/report_authoring/chapters.py",
+          "backend/application/report_authoring/service.py",
+          "backend/api/routes_live_report.py",
+          "backend/api/project_folder_write_guard.py",
+          "backend/api/dependencies.py",
+          "backend/infrastructure/office/report_authoring/live_files.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/infrastructure/files/report_revision_archive_receipt.py",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/api/reportChapters.ts",
           "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
+          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+          "frontend/src/features/report-workspace/reportRevisionRecord.css",
+          "frontend/src/features/report-workspace/ReportHistory.tsx",
+          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+          "tests/integration/test_report_revision.py",
+          "tests/unit/test_report_revision_archive_receipt.py",
+          "backend/api/routes_report_chapters.py",
+          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+          "backend/infrastructure/storage/repositories/report_authoring.py"
         ],
-        "risk_reasons": [],
-        "activation_head": "712100070b3a5649db313889c37791b363a64235",
-        "started_at": "2026-12-22T23:37:13.416897Z",
-        "updated_at": "2026-12-23T00:08:41.594754Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested a quiet Undo row action for the Chapter 8 initial row, keeping the existing undo behavior.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
-          "subject": "33ec80c5577dcebe6da46d6528cae6b9ec641bdb",
-          "summary": "Use a compact quiet Undo row action for the initial revision while preserving existing undo and successor cancellation behavior.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "121 Report Working Copy and Draft Recovery tests, including Undo row and removal of an unsaved successor on Cancel"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build and exact diff self-review"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Updated the initial row action and self-reviewed the exact two-file change."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "33ec80c5577dcebe6da46d6528cae6b9ec641bdb",
-            "primary_before": "4e3c0f093030a30d836708c67cceb3f227f46b90",
-            "integrated_head": "e546368162235c1ba3645abfb048b17805badc8a",
-            "recovered": false
-          }
-        }
+        "risk_reasons": [
+          "Moves an authoritative project Word file into recoverable history and changes the active report binding across filesystem and database state.",
+          "Must protect issued and later-referenced revisions and recover interrupted publication without overwriting business files."
+        ],
+        "activation_head": "f8f6420a583cfa7848ba788b19357535b4393dcb",
+        "started_at": "2026-12-23T01:02:10.393757Z",
+        "updated_at": "2026-12-23T01:02:10.393757Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
