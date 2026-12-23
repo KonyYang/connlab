@@ -1887,15 +1887,15 @@
         ],
         "activation_head": "f8f6420a583cfa7848ba788b19357535b4393dcb",
         "started_at": "2026-12-23T01:02:10.393757Z",
-        "updated_at": "2026-12-23T01:26:03.103363Z",
+        "updated_at": "2026-12-23T01:33:45.215440Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_REVISION_ARCHIVE",
           "stage": "shared_archive_recovery_review",
-          "status": "blocked",
-          "summary": "Archive UI and guarded Word rollback are implemented in the task worktree. Independent review requires scope confirmation for project-library snapshot and relocation guards, folder regeneration guard, and exact archived output lookup in delivery history before integration.",
-          "requires_user": true
+          "status": "running",
+          "summary": "User explicitly approved adding archive recovery protections for project snapshots, relocation and folder regeneration, and exact original delivery output lookup. Verify before merging into local master; no publication.",
+          "requires_user": false
         },
         "report": null
       }
