@@ -10,6 +10,7 @@ from backend.infrastructure.files.generation_journal import GenerationJournal
 from backend.shared.config import Settings
 from backend.application.project_file_generation_guard import require_project_file_generation_clear
 from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
+from backend.infrastructure.files.report_revision_archive_receipt import require_report_revision_archive_clear
 
 
 def require_project_folder_write_slot(
@@ -36,15 +37,22 @@ def require_project_folder_write_slot(
         basic = GenerationJournal(settings.data_dir / "basic_project_workspace").read(project_id)
         if basic and basic["status"] != "completed":
             raise HTTPException(409, "Basic project folder creation is unfinished. Resume it before changing project files.")
-        if not request.url.path.endswith('/report-workspace/authoring/delivery/resume'):
-            try:
-                require_report_delivery_clear(settings, project_id)
-            except ValueError as exc:
-                raise HTTPException(409, str(exc)) from exc
+        request_path = request.url.path
+        try:
+            if request_path.endswith('/report-workspace/authoring/delivery/resume'):
+                require_report_revision_archive_clear(settings.data_dir, project_id)
+            else:
+                require_report_delivery_clear(settings, project_id, recovering_archive=request_path.endswith((
+                    '/report-workspace/authoring/live/sync', '/report-workspace/authoring/live/revision/archive',
+                )))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         yield
 
 
-def require_report_delivery_clear(settings, project_id):
+def require_report_delivery_clear(settings, project_id, *, recovering_archive=False):
+    if not recovering_archive:
+        require_report_revision_archive_clear(settings.data_dir, project_id)
     from backend.infrastructure.files.report_delivery_receipt import ReportDeliveryReceipts
     from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
     try:

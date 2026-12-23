@@ -1623,6 +1623,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
 
     from backend.application.report_authoring.live import LiveReports
     from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+    from backend.infrastructure.files.report_revision_archive_receipt import revision_archive_journal
     from backend.infrastructure.office.report_authoring.live_workspace import resolve, official_name
     from backend.infrastructure.office.report_authoring.live_changes import changed_evidence
     from backend.infrastructure.storage.report_purpose_repository import ReportPurposeRepository
@@ -1643,7 +1644,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
 
     service.live = LiveReports(service, locate=lambda pid: resolve(service.delivery.workspace, pid),
         files=LiveReportFiles(), protection=protection, filename=official_name,
-        compare=changed_evidence, purpose=purpose)
+        compare=changed_evidence, purpose=purpose, revision_archive=revision_archive_journal(settings.data_dir))
 
     def write_worksheet(data, rows):
         from backend.infrastructure.office.report_authoring.worksheet_writer import write_worksheet
@@ -3389,6 +3390,7 @@ def get_project_registry_management_service(
     settings: Settings = Depends(get_settings),
 ):
     """Build one atomic registry management unit without starting background workers."""
+    from backend.infrastructure.files.report_revision_archive_receipt import require_report_revision_archive_clear
     from backend.application.project_registry_management_service import ProjectRegistryManagementService
     from backend.infrastructure.storage.repositories.project_registry import ProjectRegistryRepository
     from backend.infrastructure.storage.repositories.project_library import ProjectLibraryRepository
@@ -3399,5 +3401,8 @@ def get_project_registry_management_service(
         basic_information=ProjectBasicInformationRepository(session),
         temporary_context=ProjectTemporaryContextRepository(session),
         project_library_store=ProjectLibraryRepository(session),
-        check_other_writes=lambda project_id: _require_project_files_clear(settings, project_id),
+        check_other_writes=lambda project_id: (
+            _require_project_files_clear(settings, project_id),
+            require_report_revision_archive_clear(settings.data_dir, project_id),
+        ),
     )

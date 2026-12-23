@@ -20,6 +20,7 @@ export function ReportHistory({live,busy,canRestore,error,close,action}:{
           <div>
             <strong>{version.file_name || time}</strong>
             <small>{version.file_name && <>{time} · </>}{version.reason.replaceAll('_',' ')} · {version.sha256.slice(0,10)}</small>
+            {version.archive_name && <small>History/Report/{version.archive_name}</small>}
           </div>
           <ActionButton icon="file" size="compact" disabled={busy} onClick={() => action('preview',version.output_id)}>View in Word</ActionButton>
           {canRestore && version.can_restore !== false && <ActionButton icon="clock" size="compact" disabled={busy} onClick={() => {

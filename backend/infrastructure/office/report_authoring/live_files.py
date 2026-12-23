@@ -276,6 +276,49 @@ class LiveReportFiles:
             folders = 'the report folder' if root is None else 'the project and history folders'
             raise ReportAuthoringConflict(_BUSY + f' Check write access to {folders}.') from exc
 
+    def archive_facts(self, path: Path) -> dict:
+        """Read one exact regular Word file under the publication share mode."""
+        source = _checked(path, document=True)
+        try:
+            with _open(source, publishing=True) as stream:
+                data = _read(source, stream)
+                identity = _identity(os.fstat(stream.fileno()))
+        except PermissionError as exc:
+            raise ReportAuthoringConflict(_BUSY) from exc
+        return {'sha256': sha256(data).hexdigest(), 'identity': list(identity)}
+
+    def move_archive(self, source: Path, target: Path, expected: dict) -> None:
+        """Move reviewed bytes into an empty slot, without copying over an arrival."""
+        self._move_archive(source, target, expected, recovering=False)
+
+    def _move_archive(self, source, target, expected, *, recovering):
+        from backend.infrastructure.files.public_folder_workflow_gateway import _rename_directory_no_replace
+
+        source = _checked(source, document=True)
+        target = _checked(target, document=True)
+        try:
+            with _open(source, publishing=True) as stream:
+                _expect(_read(source, stream), expected['sha256'])
+                if list(_identity(os.fstat(stream.fileno()))) != expected['identity']:
+                    raise ReportAuthoringConflict(_CHANGED)
+                if not target.parent.is_dir() or source.stat().st_dev != target.parent.stat().st_dev:
+                    raise ReportAuthoringConflict('Keep the revision archive on the project file volume.')
+                checked = _checked(source, document=True)
+                if list(_identity(checked.lstat())) != expected['identity']:
+                    raise ReportAuthoringConflict(_CHANGED)
+                _rename_directory_no_replace(checked, _checked(target, document=True))
+        except FileExistsError as exc:
+            raise ReportAuthoringConflict('The destination is occupied. Both files were kept.') from exc
+        except PermissionError as exc:
+            raise ReportAuthoringConflict(_BUSY) from exc
+        captured = self.archive_facts(target)
+        if captured != expected:
+            if not recovering and not source.exists():
+                # A share-delete handle cannot stop an external rename over the
+                # source pathname. Put the newly captured file back only if empty.
+                self._move_archive(target, source, captured, recovering=True)
+            raise ReportAuthoringConflict('A report changed during archival. Keep both locations for recovery.')
+
     def open_editable(self, path: Path) -> None:
         target = _checked(path, document=True)
         if not target.stat().st_mode & stat.S_IWRITE:

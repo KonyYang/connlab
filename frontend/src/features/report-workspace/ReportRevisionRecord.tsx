@@ -1,9 +1,10 @@
 import {reportAccess} from './reportAccess';
 import {emptyDraft,type ReportDrafts} from './reportDrafts';
-import { ActionButton } from "../../components/common/Actions";
+import { ActionButton, IconButton } from "../../components/common/Actions";
+import { ReportDialog } from './ReportDialog';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createReportRevision, previewReportRevision,
-  type InitialReportRevision, type ReportAuthoringState, type ReportRevisionPreview } from '../../api/reportAuthoring';
+import { archiveReportRevision, createReportRevision, previewReportRevision, previewReportRevisionArchive,
+  type InitialReportRevision, type ReportAuthoringState, type ReportRevisionArchivePreview, type ReportRevisionPreview } from '../../api/reportAuthoring';
 import type { ReportChapter } from '../../api/reportChapters';
 import './reportRevisionRecord.css';
 
@@ -46,6 +47,7 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
   const initialDate = saved?.date ?? (prefillDismissed ? wordDate : initial?.release_date ?? '');
   const [adding, setAdding] = useState(false);
   const [review, setReview] = useState<ReportRevisionPreview>();
+  const [archiveReview, setArchiveReview] = useState<ReportRevisionArchivePreview>();
   const [level, setLevel] = useState('');
   const [description, setDescription] = useState('');
   const [releaseDate, setReleaseDate] = useState('');
@@ -55,8 +57,11 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
   const focusNewRow = useRef(false);
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const archiveTrigger = useRef<HTMLButtonElement>(null);
+  const firstSavedRow = history.findIndex(row => row.some(value => value.trim()));
+  const archiveCandidate = chapter.archive_revision;
   const editingInitial = !!initial && !adding;
-  const addDisabled = disabled || busy || !table || !canAddRevision || !output?.artifact || adding;
+  const addDisabled = disabled || busy || !table || !canAddRevision || !output?.artifact || adding || !!archiveReview;
 
   useEffect(() => {
     mounted.current = true;
@@ -113,6 +118,38 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
     }
   }
 
+  function reviewArchive(level: string, trigger: HTMLButtonElement) {
+    if (!output || addDisabled || state.live?.issued) return;
+    archiveTrigger.current = trigger;
+    void run(async () => {
+      const plan = await previewReportRevisionArchive(projectId, {
+        expected_revision: state.revision, output_id: output.output_id, revision_level: level,
+      });
+      if (!mounted.current) return;
+      setArchiveReview(plan);
+      onEditingChange(true);
+    });
+  }
+
+  function closeArchive() {
+    setArchiveReview(undefined);
+    setError('');
+    onEditingChange(false);
+  }
+
+  function confirmArchive() {
+    if (!archiveReview || !output || !canAddRevision || state.live?.issued) return;
+    void run(async () => {
+      const next = await archiveReportRevision(projectId, {
+        expected_revision: state.revision, output_id: output.output_id,
+        revision_level: archiveReview.revision_level, preview_sha256: archiveReview.preview_sha256,
+      });
+      if (!mounted.current) return;
+      closeArchive();
+      onChanged(next);
+    });
+  }
+
   function add() {
     if (!output || addDisabled) return;
     void run(async () => {
@@ -162,13 +199,18 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
       rows={2} maxLength={2000} disabled={busy || disabled} required /></td>
     <td><input aria-label="Release date" type="date" value={releaseDate} onChange={event => setReleaseDate(event.target.value)}
       disabled={busy || disabled} required /></td>
+    <td><IconButton icon="trash" variant="quiet" label="Remove new revision" disabled={busy || disabled} onClick={() => {
+      close();
+      requestAnimationFrame(() => addButton.current?.focus());
+    }} /></td>
   </tr>;
 
   return <section className="report-word-chapter report-revision-record" aria-label={chapter.title + ' content'}>
     <form onSubmit={event => {event.preventDefault(); save();}}>
       {!table ? <p>Check the revision record table in the current Word report.</p> :
         <div className="report-revision-table"><table aria-label="Revision record">
-          <thead><tr><th scope="col">Version</th><th scope="col">Change description</th><th scope="col">Release date</th></tr></thead>
+          <thead><tr><th scope="col">Version</th><th scope="col">Change description</th><th scope="col">Release date</th>
+            <th scope="col" aria-label="Revision actions" /></tr></thead>
           <tbody>
             {history.map((row, index) => editingInitial && index + 1 === initial?.row_index ?
               <tr key={index} aria-label="Initial revision">
@@ -178,9 +220,17 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
                   {row[1]?.trim() && !/^all$/i.test(row[1].trim()) && <small> · Pages {row[1]}</small>}</td>
                 <td><input aria-label="Release date" type="date" value={initialDate}
                   disabled={disabled} onChange={event => updateInitial(initialDescription, event.target.value)} /></td>
+                <td />
               </tr>
               : row.some(value => value.trim()) && <tr key={index}><td>{row[0]}</td><td>{row[2]}{row[1]?.trim() && !/^all$/i.test(row[1].trim()) &&
-                <small> · Pages {row[1]}</small>}</td><td>{row[3]}</td></tr>)}
+                <small> · Pages {row[1]}</small>}</td><td>{row[3]}</td><td>
+                  {index > firstSavedRow && <IconButton icon="trash" variant="quiet" label={'Remove revision ' + row[0]}
+                    disabled={addDisabled || !!state.live?.issued || archiveCandidate?.table_id !== table.id
+                      || archiveCandidate.row_index !== index + 1}
+                    onClick={event => {
+                      if (archiveCandidate?.row_index === index + 1) reviewArchive(archiveCandidate.revision_level, event.currentTarget);
+                    }} />}
+                </td></tr>)}
             {newRow}
           </tbody>
         </table></div>}
@@ -198,22 +248,27 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
         {busy && <p role="status">{level ? 'Saving revision record…' : 'Loading revision defaults…'}</p>}
         {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
       </>}
-      {error && <p className="report-revision-error" role="alert">{error}</p>}
+      {error && !archiveReview && <p className="report-revision-error" role="alert">{error}</p>}
       <div className="report-revision-actions">
         <ActionButton icon="new-project" size="compact" ref={addButton} type="button"
           disabled={addDisabled} onClick={add}>Add revision</ActionButton>
         {editingInitial && saved && <ActionButton variant="quiet" size="compact" icon="undo" type="button"
           disabled={disabled} onClick={undoInitial}>Undo row</ActionButton>}
-        {adding && <>
-          <ActionButton icon="save" variant="primary" type="submit" disabled={disabled || busy || !canSave}>
-            Save new version
-          </ActionButton>
-          <ActionButton type="button" disabled={busy || disabled} onClick={() => {
-            close();
-            requestAnimationFrame(() => addButton.current?.focus());
-          }}>Cancel</ActionButton>
-        </>}
+        {adding && <ActionButton icon="save" variant="primary" type="submit" disabled={disabled || busy || !canSave}>
+          Save new version
+        </ActionButton>}
       </div>
     </form>
+    {archiveReview && <ReportDialog title={'Archive revision ' + archiveReview.revision_level + '?'}
+      compact busy={busy} onClose={closeArchive} returnFocusTarget={archiveTrigger.current}>
+      <p>The following files will move to History/Report. The current report will return to <strong>{archiveReview.prior_file_name}</strong>.</p>
+      <ul>{archiveReview.files.map(file => <li key={file}>{file}</li>)}</ul>
+      {error && <p className="report-revision-error" role="alert">{error}</p>}
+      <div className="report-revision-actions">
+        <ActionButton type="button" disabled={busy} onClick={closeArchive}>Cancel</ActionButton>
+        <ActionButton type="button" variant="risk" icon="trash" disabled={busy || disabled || !canAddRevision}
+          onClick={confirmArchive}>Archive and switch back</ActionButton>
+      </div>
+    </ReportDialog>}
   </section>;
 }

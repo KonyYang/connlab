@@ -468,15 +468,28 @@ class ReportDelivery:
         return state, {key: item for key, item in entries.items()
                 if {f['role'] for f in item['items']} == {'internal', 'customer'}}, receipts
 
-    def _issued_path(self, state, entry, role, receipt, inventory):
-        # Live files change in place. Their reviewed bytes are immutable assets already
-        # retained by the exact delivery output ID, even after the project file advances.
+    def _history_inventory(self, project_id):
+        try:
+            return self.workspace.portable_inventory(project_id)
+        except (LookupError, OSError, ValueError, RuntimeError):
+            return {}
+
+    def _issued_path(self, state, entry, role, receipt, inventory=None):
+        # Immutable reviewed assets follow the exact delivery output, even if the
+        # formal Word's filename was reused for a later revision.
         project_id = state.project_id
+        issued = next(item for item in entry['items'] if item['role'] == role)
+        archive = None
         if getattr(state, 'live', None) is not None:
             output_id = entry['output_id' if role == 'internal' else 'customer_output_id']
             outputs = state.outputs if role == 'internal' else state.customer_outputs
             output = next((item for item in outputs if item['output_id'] == output_id), None)
-            issued = next(item for item in entry['items'] if item['role'] == role)
+            if output is None and (entry.get('scope') or {}).get('kind', 'final') == 'final':
+                for record in (state.live or {}).get('archived_revisions', ()):
+                    output = next((item for item in record['outputs'] if item['output_id'] == output_id), None)
+                    if output is not None:
+                        archive = record
+                        break
             if output and output['artifact']['sha256'] == issued['sha256']:
                 artifact = ReportSource(**output['artifact'])
                 try:
@@ -485,26 +498,31 @@ class ReportDelivery:
                     logger.warning('Checking project history for unavailable reviewed asset %s', output_id)
                 else:
                     return self.authoring.assets.path(project_id, artifact), issued['file_name']
+            elif archive:
+                raise ReportAuthoringConflict('The archived output no longer matches the delivery record.')
         if self.workspace is None:
             raise ReportAuthoringConflict('The project folder is not registered.')
         if receipt:
             original = next(item for item in receipt['items'] if item['role'] == role)
             path = self.workspace.issued_file(project_id, receipt, original)
-            return path, path.name
-        if not inventory:
-            raise ReportAuthoringConflict('The local delivery journal and a verified portable inventory are unavailable.')
-        item = next(item for item in entry['items'] if item['role'] == role)
-        path = self.workspace.restored_file(project_id, entry, item, inventory)
-        return path, path.name
+        else:
+            if inventory is None:
+                inventory = self._history_inventory(project_id)
+            if archive:
+                # A portable inventory proves bytes at a location, not which revision
+                # created a reused filename. Limit lookup to the recorded archive.
+                names = {f"History/Report/{item['archive_name']}" for item in archive['files']
+                         if item['file_name'] == output['artifact']['file_name']}
+                inventory = {name: value for name, value in inventory.items() if name in names}
+            if not inventory:
+                raise ReportAuthoringConflict('The local delivery journal and a verified portable inventory are unavailable.')
+            path = self.workspace.restored_file(project_id, entry, issued, inventory)
+        return path, issued['file_name'] if archive else path.name
 
     def history(self, project_id):
         state, entries, receipts = self._history_entries(project_id)
-        inventory = {}
-        if self.workspace and any(key not in receipts for key in entries):
-            try:
-                inventory = self.workspace.portable_inventory(project_id)
-            except (LookupError, OSError, ValueError, RuntimeError):
-                pass
+        inventory = (self._history_inventory(project_id)
+                     if self.workspace and any(key not in receipts for key in entries) else {})
         for key, entry in entries.items():
             for item in entry['items']:
                 try:
@@ -522,9 +540,7 @@ class ReportDelivery:
             raise LookupError('This reviewed report pair has not finished saving.')
         entry = entries[operation_id]
         item = next(item for item in entry['items'] if item['role'] == role)
-        receipt = receipts.get(operation_id)
-        inventory = self.workspace.portable_inventory(project_id) if not receipt and self.workspace else {}
-        path, _ = self._issued_path(state, entry, role, receipt, inventory)
+        path, _ = self._issued_path(state, entry, role, receipts.get(operation_id))
         data = path.read_bytes()
         if sha256(data).hexdigest() != item['sha256']:
             raise ReportAuthoringConflict('The saved Word file changed while being read.')

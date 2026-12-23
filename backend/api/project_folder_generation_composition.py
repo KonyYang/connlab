@@ -25,6 +25,7 @@ from backend.infrastructure.files.generation_journal import GenerationJournal, f
 from backend.infrastructure.files.recoverable_output_publisher import RecoverableOutputPublisher, file_hash, file_identity, require_safe_output_path
 from backend.infrastructure.files.recoverable_workspace_publisher import RecoverableWorkspacePublisher, tree_hash
 from backend.infrastructure.files.project_folder_required_forms_gateway import RecoverableContactRecordPublisher
+from backend.infrastructure.files.report_revision_archive_receipt import require_report_revision_archive_clear
 from backend.infrastructure.office.llcr_cr_specialized_record_workbook_gateway import LlcrCrSpecializedRecordWorkbookGateway
 from uuid import uuid4
 
@@ -75,6 +76,7 @@ class ProjectFolderGenerationRunner:
         RecoverableWorkspacePublisher(self.journal, state, verify_context=verify_context).finalize()
 
     def context(self, project_id, recovery=None):
+        require_report_revision_archive_clear(self.settings.data_dir, project_id)
         from backend.application.project_file_generation_guard import require_project_file_generation_clear
         from backend.infrastructure.files.project_file_generation_journal import ProjectFileGenerationJournal
         require_project_file_generation_clear(ProjectFileGenerationJournal(self.settings.data_dir / "project_file_generation"), project_id)
@@ -194,6 +196,7 @@ class ProjectFolderGenerationRunner:
     def preview(self, project_id, intent="create", recovery_state=None):
         if intent not in {"create", "backup_rebuild", "update_in_place"}:
             raise ValueError("Unsupported project folder preview intent.")
+        require_report_revision_archive_clear(self.settings.data_dir, project_id)
         rebuilding = intent == "backup_rebuild"
         from backend.api.routes_official_project_workspace import _preview_response
         with self.sessions() as session:

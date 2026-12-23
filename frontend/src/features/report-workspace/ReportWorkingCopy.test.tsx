@@ -45,6 +45,7 @@ vi.mock('../../api/reportAuthoring', async () => ({
   openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
   getReportEquipmentSeed: vi.fn(), inspectReportEquipmentIds: vi.fn(),
   previewReportRevision: vi.fn(), createReportRevision: vi.fn(), saveInitialReportRevision: vi.fn(), downloadReportDraft: vi.fn(),
+  previewReportRevisionArchive: vi.fn(), archiveReportRevision: vi.fn(),
 }));
 
 const live:authoring.LiveReport = {status:'current',message:'',file_name:'Reviewed Working.docx',protected:false,versions:[],legacy_purpose:''};
@@ -2143,7 +2144,7 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
   expect(screen.queryByRole('dialog',{name:'Create report revision'})).toBeNull();
   expect(screen.queryByLabelText('Affected pages')).toBeNull();
   expect(screen.queryByLabelText('Dates tested')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  fireEvent.click(row.getByRole('button',{name:'Remove new revision'}));
   expect(screen.queryByRole('row',{name:'New revision'})).toBeNull();
   expect(vi.mocked(authoring.createReportRevision)).not.toHaveBeenCalled();
 
@@ -2179,6 +2180,49 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
   expect(history.getByText(firstName)).toBeTruthy();
   expect(history.getByRole('button',{name:'View in Word'})).toBeTruthy();
   expect(history.queryByRole('button',{name:'Restore…'})).toBeNull();
+});
+
+
+it('confirms archival of the current saved row and keeps all other saved rows protected', async () => {
+  const a = 'DL-001 Qualification Report_Rev_A.docx';
+  const b = 'DL-001 Qualification Report_Rev_B.docx';
+  const c = 'DL-001 Qualification Report_Rev_C.docx';
+  const state = {...retained, live: {...live, file_name:c}, outputs:[{...retained.outputs[0], file_name:c}]};
+  const restored = {...state, revision:5, live:{...live, file_name:b},
+    outputs:[{...retained.outputs[0], output_id:'W2', file_name:b}]};
+  vi.mocked(authoring.getReportAuthoring).mockResolvedValue(state);
+  vi.mocked(getReportChapters).mockImplementation(async (_project, output_id, revision) => ({
+    output_id, revision, chapters:[{id:'revision-record', number:8, title:'8. REVISION RECORD',
+      archive_revision:revision===4 ? {table_id:'table',row_index:3,revision_level:'C'} : undefined,
+      blocks:[{id:'table',kind:'table',editable:false,layout:[],editable_cells:[],
+        rows:[['RevisionLevel','AffectedPages','Description','RevisionDate'],
+          ['A','All','Original Release','31/Aug/2025'],['B','All','Earlier change','08/Dec/2025'],
+          ...(revision===4 ? [['C','All','Mistaken change','09/Dec/2025']] : [])]}]}],
+  }));
+  vi.mocked(authoring.previewReportRevisionArchive).mockResolvedValue({
+    preview_sha256:'archive-token', revision_level:'C', prior_level:'B', prior_file_name:b, files:[c],
+  });
+  vi.mocked(authoring.archiveReportRevision).mockResolvedValue(restored);
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()} />);
+  const remove = await screen.findByRole('button',{name:'Remove revision C'});
+  expect(screen.queryByRole('button',{name:'Remove revision A'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Remove revision B'})).toHaveProperty('disabled',true);
+  fireEvent.click(remove);
+  const dialog = await screen.findByRole('dialog',{name:'Archive revision C?'});
+  expect(within(dialog).getByText(b)).toBeTruthy();
+  expect(within(dialog).getByText(c)).toBeTruthy();
+  expect(within(dialog).queryByText(a)).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
+  expect(authoring.archiveReportRevision).not.toHaveBeenCalled();
+  expect(screen.getByRole('button',{name:'Remove revision C'})).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button',{name:'Remove revision C'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Archive and switch back'}));
+  await waitFor(() => expect(authoring.archiveReportRevision).toHaveBeenCalledWith('P1',{
+    expected_revision:4,output_id:'W1',revision_level:'C',preview_sha256:'archive-token',
+  }));
+  expect(await screen.findByText(b)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Remove revision C'})).toBeNull();
 });
 
 

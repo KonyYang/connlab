@@ -307,6 +307,43 @@ def prepared_manual_project(client, root, ltr="DL-2026-09-032"):
     return member
 
 
+def test_unreadable_report_archive_fences_portable_prepare_and_project_relink(tmp_path):
+    from backend.infrastructure.files.report_revision_archive_receipt import revision_archive_journal
+
+    client, settings, engine = app_at(tmp_path / "library")
+    try:
+        member = prepared_manual_project(client, tmp_path / "manual")
+        url = "/api/project-library/members/" + member["member_id"]
+        root = Path(member["folder_path"])
+        snapshot = root / ".connlab" / "portable" / "snapshot.json"
+        retained = snapshot.read_bytes()
+        copy = tmp_path / "relocated project"
+        shutil.copytree(root, copy)
+        plan = client.post(url + "/location-plan", json={"folder": str(copy)})
+        assert plan.status_code == 200, plan.text
+        info = client.get(url + "/portable").json()
+        receipt = revision_archive_journal(settings.data_dir).project_path(member["project_id"]) / "operation.json"
+        receipt.parent.mkdir(parents=True)
+        receipt.write_text("{", encoding="utf-8")
+
+        blocked = client.get(url + "/portable").json()
+        assert blocked["status"] == "unavailable" and "recovery state cannot be read" in blocked["blockers"][0]
+        refresh = client.post(url + "/prepare", json={"fingerprint": info["fingerprint"]})
+        assert refresh.status_code == 409 and "recovery state cannot be read" in refresh.json()["detail"]
+        selected = {key: plan.json()[key] for key in ("plan_id", "fingerprint")}
+        relink = client.post(url + "/location", json=selected)
+        assert relink.status_code == 409 and "recovery state cannot be read" in relink.json()["detail"]
+        assert client.get(url).json()["folder_path"] == str(root)
+        assert snapshot.read_bytes() == retained
+
+        receipt.rename(tmp_path / "retained damaged archive receipt.json")
+        assert client.get(url + "/portable").json()["status"] == "current"
+        assert confirm(client, url + "/location", selected)["folder_path"] == str(copy)
+        assert snapshot.read_bytes() == retained
+    finally:
+        engine.dispose()
+
+
 @pytest.mark.parametrize("new_owner_ltr", ["DL-2026-09-033", "DL-2026-09-032"])
 def test_restore_review_tracks_relevant_ltr_owners_only(tmp_path, new_owner_ltr):
     from backend.infrastructure.storage.models import LtrRecordModel
