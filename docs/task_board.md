@@ -1859,7 +1859,33 @@
       "closed_at": "2026-12-23T02:11:18.530718Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_FEE_HOURLY_RATE_CONFIRM": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\fee-hourly-rate-confirm",
+      "branch": "codex/fee-hourly-rate-confirm",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
+        "summary": "Persist the displayed lab hourly rate before confirming Fee Evaluation",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Use the displayed fallback rate when confirming a saved pricing draft with no valid stored hourly rate; preserve valid manually entered rates and existing explicit-rate validation. Verify the Confirm workflow without submitting business data.",
+        "scope_paths": [
+          "frontend/src/features/fee-evaluation/feeEvaluationPricingDraftHydration.ts",
+          "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.pricingDraftHydration.test.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "11aef7fce469031f4d74bfb89aa7a26b625c1eef",
+        "started_at": "2026-12-23T17:32:09.648429Z",
+        "updated_at": "2026-12-23T17:32:09.648429Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
