@@ -1900,14 +1900,14 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T07:29:46.558083Z",
+        "updated_at": "2026-12-23T07:34:18.621067Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
           "stage": "revision",
           "status": "running",
-          "summary": "User requests that known local Word-field compatibility problems be reported and independent fields, including Section 2, continue. Preserve affected cells, verified staging and overwrite safeguards; validate on the supplied copy.",
+          "summary": "User clarified Test Sample Information is outside Create Files write-back and must not be validated or filled. Exclude sample row input and protect all sample cells while continuing confirmed Section 2 and the other supported fields. Keep unrelated verified-field safety and check the supplied attachment copy.",
           "requires_user": false
         },
         "report": null
