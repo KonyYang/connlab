@@ -1,6 +1,7 @@
 """Per-file authority selection for generation in an existing trusted workspace."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from backend.application.fee_evaluation_template_resource import resolve_fee_evaluation_template_path
 from backend.application.confirmed_fee_pricing_snapshot import edited_values_json_from_confirmed_fee_snapshot
@@ -14,6 +15,15 @@ from backend.application.test_record_template_resource import resolve_test_recor
 from backend.domain import ExternalResourceType
 from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileSource
+
+
+@dataclass(frozen=True, slots=True)
+class StagedApplicationForm:
+    path: Path
+    warnings: tuple[str, ...]
+
+    def __fspath__(self) -> str:
+        return str(self.path)
 
 
 class _RecordNotNeeded(ValueError):
@@ -165,12 +175,7 @@ class ProjectFileGenerationSources:
                     self.files.fingerprint({"projection": projection.preview_fingerprint, "layout": "record-v1"}), warnings)
         if key == "application_form":
             context = self.application.prepare_staging(project_id, path_guard=self.files.require_safe)
-            warnings = ()
-            if self.basic.has_newer_draft_value(project_id, "date_lab_received_samples"):
-                warnings = (
-                    "Lab Received Samples has an unconfirmed change. Confirm it in Basic Information "
-                    "and choose Refresh file list to use that date. Generation uses the last confirmed date.",
-                )
+            warnings = self.application.unconfirmed_input_warnings(project_id)
             return context["target"], self.files.fingerprint(context), warnings
         raise ValueError("Unsupported project file.")
 
@@ -180,7 +185,7 @@ class ProjectFileGenerationSources:
             raise ValueError("Open Matrix Editor, check the test steps and confirm the Matrix.")
         return matrix
 
-    def generate(self, project_id, key, stage_dir: Path, target_name: str) -> Path:
+    def generate(self, project_id, key, stage_dir: Path, target_name: str) -> Path | StagedApplicationForm:
         """Use the assigned operation stage; never publish or register here."""
         workspace = self.workspace(project_id)
         self.files.require_safe(stage_dir)
@@ -193,9 +198,11 @@ class ProjectFileGenerationSources:
             raise ValueError(item.message)
         if target_name != item.target.name or Path(target_name).name != target_name:
             raise ValueError("Staged filename does not match the reviewed target.")
+        warnings = []
         if key == "application_form":
             result = self.application.generate_staged(self.application.prepare_staging(project_id, path_guard=self.files.require_safe),
-                stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe)
+                stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe,
+                warnings=warnings)
         elif key in {"llcr_record", "cr_record", "ir_dwv_record"}:
             record_type = key.removesuffix("_record")
             projection = (self.ir if record_type == "ir_dwv" else self.llcr).preview(project_id, record_type)
@@ -211,7 +218,7 @@ class ProjectFileGenerationSources:
         self.files.require_safe(result)
         if result.parent != stage_dir or not self.files.is_file(result):
             raise ValueError("Generator returned a file outside its operation staging directory.")
-        return result
+        return StagedApplicationForm(result, tuple(warnings)) if warnings else result
 
     def registration(self, project_id, key):
         """Freeze lineage before publication, independent of later source availability."""

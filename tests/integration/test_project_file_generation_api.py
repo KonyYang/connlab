@@ -12,26 +12,20 @@ from backend.shared.config import Settings
 
 
 def test_create_files_regenerates_application_form_after_confirming_a_new_receipt_date(tmp_path):
-    from types import SimpleNamespace
     from docx import Document
+    from backend.infrastructure.office import OfficeFacade
+    from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
-    original = tmp_path / "request.docx"
-    document = Document()
-    document.add_paragraph("Applicant's original")
-    document.add_paragraph("")
+    original = build_real_style_application_form(tmp_path / "request.docx")
+    document = Document(original)
+    ltr = document.add_table(rows=1, cols=2)
+    ltr.cell(0, 0).text = "Lab Test Request Number"
+    ltr.cell(0, 1).text = "Previous LTR"
     document.save(original)
 
-    class WordWriter:
-        def write_word_application_form_fields_with_owned_session(self, path, fields):
-            edited = Document(path)
-            edited.paragraphs[1].text = fields["received_date"]
-            edited.save(path)
-            changes = tuple(SimpleNamespace(field_key=key, new_value=value) for key, value in fields.items())
-            return SimpleNamespace(changed_fields=changes, unchanged_fields=())
-
     _exercise_application_form_refresh(
-        tmp_path, original, WordWriter(),
-        read_date=lambda path: Document(path).paragraphs[1].text,
+        tmp_path, original, OfficeFacade(),
+        read_date=lambda path: Document(path).tables[2].cell(1, 1).text,
     )
 
 
@@ -128,11 +122,14 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
                 "test_item": "Qualification", "tests_to_be_performed": "Safety test", "requested_by": "Tester",
                 "project_leader": "Lab User", "lab_performing_tests": "Dongguan",
                 "condition_of_samples_when_received": "Acceptable",
+                "project_no": "PRJ-101", "sample_status": "Production",
             }
 
-            def confirm(date):
+            def confirm(date, *, requested_by="Tester", leader="Lab User"):
                 response = client.post(basic_url + "/confirm", json={
-                    "values": {**fields, "date_lab_received_samples": date}, "confirmed_by": "Lab User",
+                    "values": {**fields, "date_lab_received_samples": date, "requested_by": requested_by,
+                               "project_leader": leader},
+                    "confirmed_by": "Lab User",
                 })
                 assert response.status_code == 200, response.text
                 session.commit()
@@ -161,6 +158,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
                 result = client.get(file_url + "/operations/" + operation_id).json()
                 assert result["summary"]["replaced"] == 1, result
                 item, = result["items"]
+                assert any("no editable field" in warning for warning in item["warnings"])
                 return record.local_workspace_path / Path(item["backup_path"])
 
             confirm("10 Nov 2026")
@@ -170,13 +168,15 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             first_hash = publisher.hash(target)
 
             draft_saved = client.put(basic_url + "/draft", json={
-                "values": {**fields, "date_lab_received_samples": "12 Nov 2026"},
+                "values": {**fields, "date_lab_received_samples": "10 Nov 2026", "project_leader": "Draft Lead"},
             })
             assert draft_saved.status_code == 200, draft_saved.text
             session.commit()
             assert any("unconfirmed" in warning for warning in preview()[1]["warnings"])
 
-            confirm("12 Nov 2026")
+            assert Document(target).tables[2].cell(0, 3).text == "Lab User"
+
+            confirm("12 Nov 2026", requested_by="New Requestor", leader="Confirmed Lead")
             reviewed.append(SimpleNamespace(
                 draft_id="D2", project_id=project_id, version=2, reviewed_at="2026-11-02",
                 updated_at="2026-11-02", status=ProjectTestPlanDraftStatus.REVIEWED,
@@ -186,6 +186,15 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date)
             assert publisher.hash(second_backup) == first_hash
             assert read_date(second_backup) == "10 Nov 2026"
             assert read_date(target) == "12 Nov 2026"
+            regenerated = Document(target)
+            assert regenerated.tables[0].cell(0, 1).text == "New Requestor"
+            assert regenerated.tables[0].cell(2, 1).text == "PRJ-101"
+            assert regenerated.tables[0].cell(2, 3).text == "NPD"
+            assert regenerated.tables[0].cell(3, 5).text == "Production"
+            assert regenerated.tables[0].cell(3, 1).text == "Safety test"
+            assert regenerated.tables[0].cell(3, 3).text == "Validation"
+            assert regenerated.tables[2].cell(0, 3).text == "Confirmed Lead"
+            assert regenerated.tables[2].cell(1, 3).text == "30 Nov 2026"
             assert publisher.hash(original) == original_hash
 
             manual_copy = Document(target)

@@ -120,15 +120,19 @@ class OfficeFacade:
         self,
         source_path: Path,
         fields: dict[str, str],
+        *,
+        sample_rows: tuple[dict[str, str], ...] | None = None,
     ) -> WordSection2WriteResult:
         """Write Application Form fields with a ConnLab-owned hidden Word session."""
+        options = {"sample_rows": sample_rows} if sample_rows is not None else {}
         if not application_form_requires_com(Path(source_path)):
-            return self._word_gateway.write_application_form_fields(source_path, fields)
+            return self._word_gateway.write_application_form_fields(source_path, fields, **options)
         with ApplicationFormWordSession() as word_session:
             return self._word_gateway.write_application_form_fields(
                 source_path,
                 fields,
                 application_form_word_session=word_session,
+                **options,
             )
 
     def import_outlook_msg(

@@ -73,6 +73,18 @@ class ApplicationFormWriteBackIdentity:
     fields: dict[str, str]
 
 
+APPLICATION_FORM_CONFIRMED_INPUTS = frozenset({
+    "dl_number", "project_number", "project_no", "project_type", "description_pn", "product_description",
+    "test_item", "tests_to_be_performed", "applicable_specifications", "requested_by", "phone",
+    "requestor_email", "location", "project_leader", "business_unit", "requested_completion_date",
+    "results_format", "test_type", "requested_date", "request_date", "post_testing_disposition",
+    "additional_information", "test_sample_status", "sample_status", "lab_performing_tests", "date_lab_received_samples",
+    "test_fee", "remarks_po", "test_result", "sample_deposition", "failed_item",
+    "condition_of_samples_when_received", "confidential", "sub_contract",
+    "send_report_copies_to", "send_copies_recipients",
+})
+
+
 @dataclass(frozen=True, slots=True)
 class TestRecordHeaderIdentity:
     """Basic Information fields written to Test Record header metadata."""
@@ -126,7 +138,7 @@ def application_form_identity(
     values = snapshot.values
     fields = {
         "ltr_number": _text(values, "dl_number"),
-        "project_number": _text(values, "project_number"),
+        "project_number": _text(values, "project_no") or _text(values, "project_number"),
         "project_type": _text(values, "project_type"),
         "description_pn": _text(values, "description_pn"),
         "product_description": _text(values, "product_description"),
@@ -142,16 +154,23 @@ def application_form_identity(
         "business_unit": _text(values, "business_unit"),
         "requested_completion_date": _text(values, "requested_completion_date"),
         "results_format": _text(values, "results_format"),
-        "test_sample_status": _text(values, "test_sample_status"),
+        "test_type": _text(values, "test_type"),
+        "request_date": _text(values, "requested_date") or _text(values, "request_date"),
+        "post_testing_disposition": _text(values, "post_testing_disposition"),
+        "additional_information": _text(values, "additional_information"),
+        "test_sample_status": _text(values, "sample_status") or _text(values, "test_sample_status"),
         "lab": _text(values, "lab_performing_tests"),
         "received_date": _text(values, "date_lab_received_samples"),
         "estimated_completion_date": _text(values, "estimated_completion_date"),
         "test_fee": _text(values, "test_fee"),
+        "test_result": _text(values, "test_result"),
+        "sample_deposition": _text(values, "sample_deposition"),
+        "failed_item": _text(values, "failed_item"),
         "remarks_po": _text(values, "remarks_po"),
         "sample_condition": _text(values, "condition_of_samples_when_received"),
         "confidential": _text(values, "confidential"),
         "sub_contract": _text(values, "sub_contract"),
-        "send_report_copies_to": _text(values, "send_report_copies_to"),
+        "send_report_copies_to": _text(values, "send_report_copies_to") or _text(values, "send_copies_recipients"),
     }
     return ApplicationFormWriteBackIdentity(fields=fields)
 

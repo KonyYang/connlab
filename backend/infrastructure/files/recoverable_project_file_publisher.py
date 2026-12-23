@@ -1,8 +1,11 @@
 """Frozen-effect publisher with durable backups and exclusive target creation."""
 
+from contextlib import contextmanager
 import os
 import re
+import stat
 from datetime import datetime
+from hashlib import file_digest
 from pathlib import Path
 from uuid import uuid4
 from backend.application.project_file_generation_types import ProjectFileTargetLockedError
@@ -47,6 +50,67 @@ def sync_directory(path):
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
+
+
+def _overwrite_original_path(stage: Path, target: Path) -> Path:
+    return stage.parent / ".overwrite-original" / target.name
+
+
+def _open_overwrite_file(path, *, delete=False):
+    if os.name != "nt":
+        return path.open("rb")
+    import ctypes
+    import msvcrt
+    import pywintypes
+    import win32con
+    import win32file
+
+    from backend.infrastructure.project_library.material_paths import material_io_path
+
+    access = win32con.GENERIC_READ | (win32con.DELETE if delete else 0)
+    # Deny replacement and edits while the verified output and original are in use.
+    try:
+        handle = win32file.CreateFile(str(material_io_path(path)), access, win32con.FILE_SHARE_READ,
+                                      None, win32con.OPEN_EXISTING, win32file.FILE_FLAG_OPEN_REPARSE_POINT, None)
+    except pywintypes.error as exc:
+        raise ctypes.WinError(exc.winerror) from exc
+    try:
+        descriptor = msvcrt.open_osfhandle(int(handle), os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        handle.Close()
+        raise
+    handle.Detach()
+    return os.fdopen(descriptor, "rb")
+
+
+@contextmanager
+def _verified_overwrite_file(path, expected_identity, expected_sha, *, delete=False):
+    require_safe_output_path(path)
+    with _open_overwrite_file(path, delete=delete) as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or [info.st_dev, info.st_ino] != expected_identity
+                or file_digest(stream, "sha256").hexdigest() != expected_sha
+                or file_identity(path) != expected_identity):
+            raise ValueError("An Application Form changed during overwrite; retain files for review.")
+        yield stream
+
+
+def _remove_overwrite_original(path, expected_identity, expected_sha):
+    """On Windows, mark the same verified handle for deletion before releasing it."""
+    with _verified_overwrite_file(path, expected_identity, expected_sha, delete=True) as stream:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            import pywintypes
+            import win32file
+
+            try:
+                win32file.SetFileInformationByHandle(msvcrt.get_osfhandle(stream.fileno()),
+                                                     win32file.FileDispositionInfo, b"\x01")
+            except pywintypes.error as exc:
+                raise ctypes.WinError(exc.winerror) from exc
+        else:
+            path.unlink()
 
 
 def target_action(action, *args):
@@ -106,6 +170,8 @@ class RecoverableProjectFilePublisher:
         if file_hash(stage) != effect["sha"] or file_identity(stage) != effect["identity"]:
             raise ValueError("The owned staged file changed; retain it for recovery.")
         backup = Path(effect["backup"]) if effect["backup"] else None
+        if effect.get("overwrite_original"):
+            self._verify_overwrite_location(stage, target, backup, effect)
         if backup is not None and effect.get("timestamped_backup") and backup.parent.exists():
             self._verify_history_root(backup.parent.parent, self.state["backup_batch"])
         if backup is not None and effect["phase"] not in {"ready", "backup_intent"}:
@@ -122,7 +188,7 @@ class RecoverableProjectFilePublisher:
                 self._verify_backup(backup, effect)
             else:
                 if effect["phase"] not in {"ready", "backup_intent"}:
-                    raise ValueError("Verified History backup disappeared; recovery stopped.")
+                    raise ValueError("The retained previous file disappeared; recovery stopped.")
                 if effect.get("timestamped_backup"):
                     self._archive_to_timestamp_batch(stage, target, backup, effect)
                 else:
@@ -157,6 +223,9 @@ class RecoverableProjectFilePublisher:
             if (file_identity(backup.parent) != effect["backup_parent_identity"]
                     or file_identity(backup) != effect["prior_identity"]):
                 raise ValueError("History backup changed; retain both files for review.")
+        if backup is not None and effect.get("overwrite_original"):
+            self._verify_overwrite_directories(effect)
+            self._verify_backup(backup, effect)
         self._verify_publication_paths(stage, target, effect)
         if file_identity(stage) != effect["identity"]:
             raise ValueError("The owned staged file changed; retain it for recovery.")
@@ -167,6 +236,58 @@ class RecoverableProjectFilePublisher:
             raise ValueError("Published target changed before receipt verification.")
         effect["phase"] = "published"
         self.journal.save(self.state)
+
+    def complete_application_publication(self, effect):
+        """Remove only the verified private aliases after durable output registration."""
+        if (effect.get("application_cleanup") != "pending" or effect["phase"] != "published"
+                or self.state["effects"].get("application_form") is not effect):
+            raise ValueError("The Application Form publication was not registered.")
+        self.verify_workspace()
+        stage, target = (Path(effect[key]) for key in ("stage", "target"))
+        self._verify_publication_paths(stage, target, effect)
+        try:
+            with _verified_overwrite_file(target, effect["identity"], effect["sha"]):
+                if effect.get("overwrite_original"):
+                    self._discard_overwrite_original(stage, target, effect)
+                self._clean_link(stage, effect["stage_parent_identity"], effect["identity"], effect["sha"])
+        except PermissionError as exc:
+            raise ProjectFileTargetLockedError(str(exc)) from exc
+
+    def _discard_overwrite_original(self, stage, target, effect):
+        backup = Path(effect["backup"])
+        self._verify_overwrite_location(stage, target, backup, effect)
+        self._verify_overwrite_directories(effect)
+        require_safe_output_path(backup)
+        if backup.exists():
+            self._verify_backup(backup, effect)
+        # Older releases kept their completed stage hardlink. Only use aliases proven
+        # by a matching prior receipt for this target and this exact file identity.
+        for alias in effect.get("overwrite_aliases", []):
+            self._clean_link(Path(alias["path"]), alias["parent_identity"], effect["prior_identity"], effect["prior"])
+        self._clean_link(backup, effect["backup_parent_identity"], effect["prior_identity"], effect["prior"])
+
+    @staticmethod
+    def _clean_link(path, parent_identity, expected_identity, expected_sha):
+        require_safe_output_path(path)
+        if path.exists():
+            if file_identity(path.parent) != parent_identity:
+                raise ValueError("The Application Form staging directory changed; retain files for review.")
+            _remove_overwrite_original(path, expected_identity, expected_sha)
+        # A missing link is valid after a crash between deletion and the final receipt.
+        sync_directory(path.parent)
+
+    def _verify_overwrite_location(self, stage, target, backup, effect):
+        if (self.state["effects"].get("application_form") is not effect
+                or backup != _overwrite_original_path(stage, target)):
+            raise ValueError("The saved original Application Form location is invalid.")
+
+    @staticmethod
+    def _verify_overwrite_directories(effect):
+        for recorded in (effect["history_anchor"], *effect["history_directories"]):
+            path = Path(recorded["path"])
+            require_safe_output_path(path)
+            if not path.is_dir() or file_identity(path) != recorded["identity"]:
+                raise ValueError("The retained Application Form directory changed; recovery stopped.")
 
     @staticmethod
     def _verify_publication_paths(stage, target, effect):
@@ -255,6 +376,8 @@ class RecoverableProjectFilePublisher:
             elif (backup.parent != Path(batch["pending"])
                   or file_identity(backup.parent.parent) != batch["pending_parent_identity"]):
                 raise ValueError("The staged project backup parent changed; retain files for review.")
+        if effect.get("overwrite_original"):
+            self._verify_overwrite_directories(effect)
         if file_identity(backup.parent) != effect["backup_parent_identity"]:
             raise ValueError("The project backup directory changed; retain files for review.")
         require_safe_output_path(target)
@@ -279,7 +402,7 @@ class RecoverableProjectFilePublisher:
         require_safe_output_path(backup)
         if (not backup.exists() or file_identity(backup.parent) != effect["backup_parent_identity"]
                 or target_action(file_hash, backup) != effect["prior"] or file_identity(backup) != effect["prior_identity"]):
-            raise ValueError("History backup changed; retain both files for review.")
+            raise ValueError("The previous file or its backup changed; retain both files for review.")
 
     def _prepare_history(self, effect):
         anchor = effect["history_anchor"]
@@ -298,6 +421,8 @@ class RecoverableProjectFilePublisher:
                     raise ValueError("History directory ownership is unknown; retain it for review.")
                 self.journal.save(self.state)
                 path.mkdir()
+                if effect.get("overwrite_original"):
+                    sync_directory(path.parent)
                 directory["identity"] = file_identity(path)
                 self.journal.save(self.state)
 
@@ -437,7 +562,15 @@ class ProjectFilePublicationGateway:
         backup = None
         batch = state.get("backup_batch")
         timestamped = item["action"] == "replace_with_backup" and state.get("backup_layout") == "timestamp"
-        if item["action"] == "replace_with_backup":
+        overwrite = item["action"] == "overwrite"
+        if overwrite:
+            if item["key"] != "application_form":
+                raise ValueError("Overwrite is available only for the Application Form.")
+            backup = _overwrite_original_path(Path(generated), target)
+            require_safe_output_path(backup)
+            if backup.parent.exists():
+                raise ValueError("The original Application Form staging directory is already occupied.")
+        elif item["action"] == "replace_with_backup":
             history = Path(state["workspace"]["local"]) / "History"
             if timestamped:
                 if batch is None:
@@ -458,8 +591,49 @@ class ProjectFilePublicationGateway:
         if timestamped:
             effect["timestamped_backup"] = True
             state["backup_batch"] = batch
+        if overwrite:
+            effect["overwrite_original"] = True
         return effect
 
     @staticmethod
     def publish(journal, state, effect, verify_workspace):
         RecoverableProjectFilePublisher(journal, state, verify_workspace).publish(effect)
+
+    @staticmethod
+    def complete_application_publication(journal, state, effect, verify_workspace):
+        RecoverableProjectFilePublisher(journal, state, verify_workspace).complete_application_publication(effect)
+
+    @staticmethod
+    def find_overwrite_aliases(state, effect, prior_operations):
+        target = Path(effect["target"])
+        workspace = state["workspace"]
+        stages = Path(workspace["stage_parent"])
+        aliases = []
+        for operation in prior_operations:
+            if operation["project_id"] != state["project_id"]:
+                continue
+            # A refreshed manifest changes the workspace token without moving any file.
+            former_workspace = operation["workspace"]
+            if any(not former_workspace.get(key) or Path(former_workspace[key]) != Path(workspace[key])
+                   for key in ("local", "official", "stage_parent")):
+                continue
+            manifest = workspace.get("manifest")
+            former_manifest = former_workspace.get("manifest")
+            if bool(manifest) != bool(former_manifest) or (manifest and Path(manifest) != Path(former_manifest)):
+                continue
+            previous = operation["effects"].get("application_form")
+            previous_item = next((item for item in operation["items"] if item["key"] == "application_form"), None)
+            if (not previous or not previous_item or previous_item["status"] != "completed"
+                    or not previous_item.get("output_record_id") or previous.get("phase") != "published"
+                    or previous.get("identity") != effect["prior_identity"] or previous.get("sha") != effect["prior"]
+                    or previous.get("application_cleanup") == "complete" or Path(previous["target"]) != target):
+                continue
+            parent = stages / operation["operation_id"] / "application_form"
+            alias = parent / target.name
+            parent_identity = previous.get("stage_parent_identity")
+            if (parent_identity and Path(previous["stage"]) == alias and previous_item.get("stage") == str(parent)
+                    and previous_item.get("stage_identity") == parent_identity):
+                require_safe_output_path(alias)
+                if alias.exists() and file_identity(alias) == effect["prior_identity"]:
+                    aliases.append({"path": str(alias), "parent_identity": parent_identity})
+        return aliases

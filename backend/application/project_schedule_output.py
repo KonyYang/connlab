@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Protocol
 
+from backend.application.matrix_editor_session_draft_state import select_current_matrix_editor_draft_record
+
 from backend.application.matrix_schedule_planning import (
     MatrixScheduleValidationError,
     parse_buffer_days,
@@ -35,10 +37,23 @@ class ConfirmedProjectScheduleReader(Protocol):
 class ProjectScheduleOutputReader:
     """Read Matrix-owned dates, guarding unmigrated historical schedule revisions."""
 
-    def __init__(self, repository, basic_information_reader, confirmed_matrix_store) -> None:
+    def __init__(self, repository, basic_information_reader, confirmed_matrix_store, *, matrix_drafts=None) -> None:
         self._repository = repository
         self._basic_information = basic_information_reader
         self._confirmed_matrix = confirmed_matrix_store
+        self._matrix_drafts = matrix_drafts
+
+    def has_unconfirmed_estimated_completion(self, project_id: str) -> bool:
+        """Detect a saved date change on the Matrix's active working copy."""
+        if self._matrix_drafts is None:
+            return False
+        matrix = self._confirmed_matrix.get_active_by_project(project_id)
+        if matrix is None:
+            return False
+        draft = select_current_matrix_editor_draft_record(self._matrix_drafts.list_by_project(project_id), matrix.version)
+        if draft is None:
+            return False
+        return (draft.estimated_completion_date or "").strip() != (matrix.version.estimated_completion_date or "").strip()
 
     def get_latest_confirmed(
         self, project_id: str

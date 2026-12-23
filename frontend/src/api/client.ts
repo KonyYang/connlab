@@ -6208,7 +6208,7 @@ export function confirmPublicProjectFolderBinding(projectId: string, input: { ex
 
 
 export type ProjectFileKey = "customer_feedback_form" | "fee_form" | "test_record" | "test_status" | "application_form" | "llcr_record" | "cr_record" | "ir_dwv_record";
-export type ProjectFileAction = "generate_missing" | "skip" | "replace_with_backup";
+export type ProjectFileAction = "generate_missing" | "skip" | "replace_with_backup" | "overwrite";
 export type ProjectFileSelection = { key: ProjectFileKey; source_token: string | null; action: ProjectFileAction };
 type ApplicationFormIssue = { field: string; reason: string; expected_value?: string | null; next_step: string };
 export type ProjectFileOperation = {
@@ -6221,6 +6221,7 @@ export type ProjectFileOperation = {
   items: {key: ProjectFileKey; label: string; status: "pending" | "generating" | "published" | "completed" | "skipped" | "needs_input" | "failed";
     action: ProjectFileAction; outcome: "generated" | "replaced" | null; message: string | null;
     target_path: string | null; backup_path?: string | null; output_record_id?: string | null;
+    warnings?: string[] | null;
     application_issues?: ApplicationFormIssue[]}[];
 };
 export type ProjectFilesPreview = {

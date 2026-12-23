@@ -705,6 +705,7 @@ def get_project_schedule_output_reader(session: Session):
         ProjectScheduleRepository(session),
         ProjectBasicInformationSnapshotReader(ProjectBasicInformationRepository(session)),
         ConfirmedMatrixAuthorityRepository(session),
+        matrix_drafts=ProjectMatrixDraftRepository(session),
     )
 
 
@@ -2276,7 +2277,8 @@ def get_project_application_form_write_back_service(
             session
         ),
         basic_information_reader=ProjectBasicInformationSnapshotReader(
-            ProjectBasicInformationRepository(session)
+            ProjectBasicInformationRepository(session),
+            changed_sources=lambda project_id: get_project_basic_information_service(session).get(project_id).changed_source_fields,
         ),
         project_schedule_reader=get_project_schedule_output_reader(session),
         output_record_service=output_service,

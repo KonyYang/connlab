@@ -15,6 +15,10 @@ from backend.infrastructure.office.application_form_word_gateway import (
     normalize_label,
     write_application_form_fields_with_com,
 )
+from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
+from backend.infrastructure.office.application_form_word_targets import (
+    application_form_heading_field, application_value_is_below, is_application_form_label,
+)
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_CRITICAL_FIELDS,
     APPLICATION_FORM_FIELD_LABELS,
@@ -176,6 +180,7 @@ class WordDocumentGateway:
         fields: dict[str, str],
         *,
         application_form_word_session: object | None = None,
+        sample_rows: tuple[dict[str, str], ...] | None = None,
     ) -> WordSection2WriteResult:
         """Write known application fields into visible Word form/table targets."""
         path = Path(source_path)
@@ -196,6 +201,7 @@ class WordDocumentGateway:
                 path,
                 normalized_fields,
                 word_session=application_form_word_session,
+                **({"sample_rows": sample_rows} if sample_rows is not None else {}),
             )
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
@@ -204,7 +210,7 @@ class WordDocumentGateway:
                 path,
                 temporary,
             )
-            result = _write_plain_application_form(temporary, normalized_fields)
+            result = _write_plain_application_form(temporary, normalized_fields, sample_rows=sample_rows)
             self._protected_package_gateway.restore_password_protection(
                 temporary,
                 protection_state,
@@ -215,13 +221,23 @@ class WordDocumentGateway:
         return result
 
 
-def _write_plain_application_form(path: Path, fields: dict[str, str]) -> WordSection2WriteResult:
+def _write_plain_application_form(
+    path: Path, fields: dict[str, str], *, sample_rows: tuple[dict[str, str], ...] | None = None,
+) -> WordSection2WriteResult:
     document = Document(path)
+    structure = apply_application_form_tables(
+        (list(_plain_table_rows(table)) for table in document.tables),
+        fields, sample_rows or (), read_cell=lambda cell: cell.text, write_cell=_write_plain_cell,
+    ) if sample_rows is not None else None
+    if structure is not None:
+        fields = {key: value for key, value in fields.items() if key not in structure.handled_fields}
     locations = _locate_labeled_fields(
         document,
         fields,
         APPLICATION_FORM_FIELD_LABELS,
         next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
+        excluded_tables=structure.table_indices if structure else frozenset(),
+        allow_legacy_fallbacks=sample_rows is None,
     )
 
     changed: list[WordSection2FieldChange] = []
@@ -252,14 +268,40 @@ def _write_plain_application_form(path: Path, fields: dict[str, str]) -> WordSec
         if old_value == new_value:
             unchanged.append(update)
         else:
-            cell.text = new_value
+            _write_plain_cell(cell, new_value)
+            if _clean(cell.text) != _clean(new_value):
+                raise ValueError(f"Application Form field read-back mismatch for {field_key}: Word did not retain the requested value.")
             changed.append(update)
 
-    if changed:
+    if changed or (structure and structure.changed):
         document.save(path)
     return WordSection2WriteResult(
         changed_fields=tuple(changed), unchanged_fields=tuple(unchanged), warnings=tuple(warnings)
     )
+
+
+def _plain_table_rows(table):
+    seen = set()
+    for row in table.rows:
+        values = [None] * row.grid_cols_before
+        for cell in row.cells:
+            values.append(None if cell._tc in seen else cell)
+            seen.add(cell._tc)
+        yield values
+
+
+def _write_plain_cell(cell, value: str) -> None:
+    """Update a cell value while retaining the first run's formatting."""
+    paragraphs = cell.paragraphs
+    runs = [run for paragraph in paragraphs for run in paragraph.runs]
+    if runs:
+        runs[0].text = value
+        for run in runs[1:]:
+            run.text = ""
+    elif paragraphs:
+        paragraphs[0].add_run(value)
+    else:
+        cell.text = value
 
 
 def _table_rows(table) -> list[list[str]]:
@@ -554,12 +596,22 @@ def _locate_labeled_fields(
     aliases_by_field: dict[str, tuple[str, ...]],
     *,
     next_row_fields: set[str] | None = None,
+    excluded_tables: frozenset[int] = frozenset(),
+    allow_legacy_fallbacks: bool = True,
 ) -> dict[str, tuple[int, int, int, int]]:
     locations: dict[str, tuple[int, int, int, int]] = {}
     legacy_personnel: dict[str, tuple[int, int, int, int]] = {}
     requested = set(fields)
     next_row_fields = next_row_fields or set()
     for table_index, table in enumerate(document.tables):
+        if table_index in excluded_tables:
+            continue
+        previous = table._tbl.getprevious()
+        if previous is not None and previous.tag.endswith("}p") and len(table.rows) == 1:
+            heading = "".join(previous.xpath(".//w:t/text()"))
+            heading_field = application_form_heading_field(heading)
+            if heading_field in requested - locations.keys() and len(table.rows[0].cells) == 1:
+                locations[heading_field] = (table_index, 0, 0, 0)
         for row_index, row in enumerate(table.rows):
             cells = row.cells
             for column_index, cell in enumerate(cells):
@@ -568,23 +620,27 @@ def _locate_labeled_fields(
                     requested - locations.keys(),
                     aliases_by_field,
                 )
+                if field_key is None and "request_date" in requested - locations.keys() and (
+                    normalize_label(cell.text) == "date"
+                    and _field_key_for_label(cells[0].text, {"requested_by"}, APPLICATION_FORM_FIELD_LABELS)
+                ):
+                    field_key = "request_date"
                 if field_key is None:
                     continue
-                if field_key in next_row_fields:
+                value_column = _value_column(cells, column_index)
+                adjacent_text = cells[value_column].text if value_column is not None else None
+                if field_key in next_row_fields and application_value_is_below(field_key, adjacent_text):
                     if row_index + 1 >= len(table.rows):
                         continue
                     value_cells = table.rows[row_index + 1].cells
                     if column_index >= len(value_cells):
                         continue
-                    locations[field_key] = (
-                        table_index,
-                        row_index + 1,
-                        column_index,
-                        column_index,
-                    )
+                    target = value_cells[column_index]
+                    if target._tc is cell._tc or is_application_form_label(target.text):
+                        continue
+                    locations[field_key] = (table_index, row_index + 1, column_index, column_index)
                     continue
-                value_column = _value_column(cells, column_index)
-                if value_column is None:
+                if value_column is None or is_application_form_label(adjacent_text or ""):
                     continue
                 location = (table_index, row_index, column_index, value_column)
                 if normalize_label(cell.text) == "tested by":
@@ -593,7 +649,7 @@ def _locate_labeled_fields(
                         legacy_personnel.setdefault(field_key, location)
                 else:
                     locations[field_key] = location
-    return legacy_personnel | locations
+    return (legacy_personnel | locations) if allow_legacy_fallbacks else locations
 
 
 def _field_key_for_label(

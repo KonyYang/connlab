@@ -579,3 +579,201 @@ def test_legacy_backup_operation_and_browsing_keep_files_in_place(tmp_path):
     assert service.read("p1", operation["operation_id"])["backup_available"] is True
     assert service.preview("p1")["backup_available"] is True
     assert service.backup_location("p1", operation["operation_id"]) == (history, None)
+
+
+
+def test_application_form_overwrite_discards_only_its_previous_version_in_a_mixed_batch(tmp_path):
+    service, _, queue = build(tmp_path)
+    form = tmp_path / "official" / "application_form.xlsx"
+    test_status = tmp_path / "official" / "test_status.xlsx"
+    form.write_bytes(b"prior application form")
+    test_status.write_bytes(b"prior test status")
+    preview = service.preview("p1")
+    choices = [{"key": item["key"], "source_token": item["source_token"],
+                "action": "overwrite" if item["key"] == "application_form" else "replace_with_backup"}
+               for item in preview["items"] if item["key"] in {"application_form", "test_status"}]
+    operation = service.start("p1", {"request_id": "mixed", "workspace_token": "trusted", "items": choices})
+    execute, args = queue.pop()
+    execute(*args)
+    result = service.read("p1", operation["operation_id"])
+    rows = {item["key"]: item for item in result["items"]}
+    assert result["status"] == "completed", result
+    assert result["summary"]["replaced"] == 2
+    assert form.read_bytes() == b"application_form"
+    assert rows["application_form"]["backup_path"] is None
+    assert (tmp_path / rows["test_status"]["backup_path"]).read_bytes() == b"prior test status"
+    assert all(path.name != form.name for path in (tmp_path / "History").rglob("*"))
+    original = tmp_path / "stage" / operation["operation_id"] / "application_form" / ".overwrite-original" / form.name
+    assert not original.exists()
+    history, selected = service.backup_location("p1", operation["operation_id"])
+    assert selected == (tmp_path / rows["test_status"]["backup_path"]).parent
+    assert selected.parent == history
+
+
+@pytest.mark.parametrize("interruption", ["register", "after_discard"])
+def test_application_form_overwrite_resumes_without_losing_the_uncommitted_original(tmp_path, monkeypatch, interruption):
+    from backend.infrastructure.files import recoverable_project_file_publisher as publisher
+
+    service, components, queue = build(tmp_path)
+    form = tmp_path / "official" / "application_form.xlsx"
+    form.write_bytes(b"prior application form")
+    preview = service.preview("p1")
+    item = next(row for row in preview["items"] if row["key"] == "application_form")
+    operation = service.start("p1", {"request_id": "interrupted-overwrite", "workspace_token": "trusted", "items": [
+        {"key": "application_form", "source_token": item["source_token"], "action": "overwrite"}]})
+    original = tmp_path / "stage" / operation["operation_id"] / "application_form" / ".overwrite-original" / form.name
+    register = components.register
+    remove = publisher._remove_overwrite_original
+
+    def fail_registration(*args):
+        assert original.read_bytes() == b"prior application form"
+        raise RuntimeError("registration could not commit")
+
+    def discard_then_interrupt(path, *args):
+        assert components.records == ["application_form"]
+        remove(path, *args)
+        if path == original:
+            raise RuntimeError("interrupted after discarding the original")
+
+    if interruption == "register":
+        components.register = fail_registration
+    else:
+        monkeypatch.setattr(publisher, "_remove_overwrite_original", discard_then_interrupt)
+    execute, args = queue.pop()
+    execute(*args)
+    interrupted = service.read("p1", operation["operation_id"])
+    assert interrupted["status"] == "interrupted", interrupted
+    assert interrupted["backup_available"] is False
+    assert original.is_file() is (interruption == "register")
+
+    components.register = register
+    monkeypatch.setattr(publisher, "_remove_overwrite_original", remove)
+    service.resume("p1", operation["operation_id"])
+    execute, args = queue.pop()
+    execute(*args)
+    resumed = service.read("p1", operation["operation_id"])
+    assert resumed["status"] == "completed", resumed
+    assert resumed["summary"]["replaced"] == 1
+    assert resumed["backup_available"] is False
+    assert components.calls == components.records == ["application_form"]
+    assert form.read_bytes() == b"application_form"
+    assert not original.exists()
+    assert not (tmp_path / "History").exists()
+
+
+def test_application_form_overwrite_does_not_discard_a_changed_retained_file(tmp_path):
+    service, components, queue = build(tmp_path)
+    form = tmp_path / "official" / "application_form.xlsx"
+    form.write_bytes(b"prior application form")
+    preview = service.preview("p1")
+    item = next(row for row in preview["items"] if row["key"] == "application_form")
+    operation = service.start("p1", {"request_id": "changed-original", "workspace_token": "trusted", "items": [
+        {"key": "application_form", "source_token": item["source_token"], "action": "overwrite"}]})
+    original = tmp_path / "stage" / operation["operation_id"] / "application_form" / ".overwrite-original" / form.name
+    register = components.register
+
+    def replace_after_registration(*args):
+        record_id = register(*args)
+        original.write_bytes(b"external edit")
+        return record_id
+
+    components.register = replace_after_registration
+    execute, args = queue.pop()
+    execute(*args)
+    interrupted = service.read("p1", operation["operation_id"])
+    assert interrupted["status"] == "interrupted", interrupted
+    assert form.read_bytes() == b"application_form"
+    assert original.read_bytes() == b"external edit"
+
+
+def test_overwrite_rejects_other_file_kinds_and_stale_or_ineligible_form(tmp_path):
+    service, components, queue = build(tmp_path)
+    form = tmp_path / "official" / "application_form.xlsx"
+    form.write_bytes(b"verified old bytes")
+    preview = service.preview("p1")
+    items = {item["key"]: item for item in preview["items"]}
+
+    def overwrite(key, token):
+        return service.start("p1", {"request_id": "overwrite", "workspace_token": "trusted", "items": [
+            {"key": key, "source_token": token, "action": "overwrite"}]})
+
+    with pytest.raises(ValueError, match="only for the Application Form"):
+        overwrite("test_status", items["test_status"]["source_token"])
+    form.write_bytes(b"external edit")
+    with pytest.raises(ValueError, match="sources or target changed"):
+        overwrite("application_form", items["application_form"]["source_token"])
+    original_source = components.source
+    components.source = lambda project_id, key: replace(original_source(project_id, key),
+        status="blocked", source_token=None, message="Keep the edited copy.")
+    with pytest.raises(ValueError, match="Keep the edited copy"):
+        overwrite("application_form", None)
+    assert queue == []
+    assert form.read_bytes() == b"external edit"
+
+
+
+@pytest.mark.parametrize("refresh_manifest", [False, True])
+def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path, refresh_manifest):
+    import os
+
+    service, components, queue = build(tmp_path)
+    form = tmp_path / "official" / "application_form.xlsx"
+    form.write_bytes(b"original request")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_bytes(b'{"schema_version": 1}')
+    original_workspace = components.workspace
+
+    def workspace(project_id):
+        return {**original_workspace(project_id), "manifest": str(manifest),
+                "token": service.files.fingerprint({"manifest_identity": service.files.identity(manifest),
+                                                   "manifest_hash": service.files.hash(manifest)})}
+
+    components.workspace = workspace
+
+    def generate_with_current_value(project_id, key, stage_dir, target_name):
+        result = stage_dir / target_name
+        result.write_bytes(generated_content)
+        return result
+
+    components.generate = generate_with_current_value
+
+    def generate(action):
+        preview = service.preview("p1")
+        item = next(row for row in preview["items"] if row["key"] == "application_form")
+        operation = service.start("p1", {"request_id": action, "workspace_token": preview["workspace_token"], "items": [
+            {"key": "application_form", "source_token": item["source_token"], "action": action}]})
+        execute, args = queue.pop()
+        execute(*args)
+        result = service.read("p1", operation["operation_id"])
+        assert result["status"] == "completed", result
+        return result
+
+    generated_content = b"old generated form"
+    archived = generate("replace_with_backup")
+    history_copy = tmp_path / archived["items"][0]["backup_path"]
+    state = service.journal.read("p1")
+    effect = state["effects"]["application_form"]
+    stage = Path(effect["stage"])
+    assert not stage.exists()
+    # Recreate the old release's receipt and retained hardlink without changing the source inode.
+    effect.pop("application_cleanup")
+    service.journal.save(state)
+    os.link(form, stage)
+    unrelated = stage.parent / "operator.txt"
+    unrelated.write_text("keep", encoding="utf-8")
+
+    if refresh_manifest:
+        refreshed = manifest.with_suffix(".new")
+        refreshed.write_bytes(b'{"schema_version": 2}')
+        refreshed.replace(manifest)
+        assert workspace("p1")["token"] != state["workspace_token"]
+
+    generated_content = b"new generated form"
+    overwritten = generate("overwrite")
+    current_stage = Path(service.journal.read("p1")["effects"]["application_form"]["stage"])
+    assert overwritten["items"][0]["backup_path"] is None
+    assert form.read_bytes() == b"new generated form"
+    assert history_copy.read_bytes() == b"original request"
+    assert unrelated.read_text(encoding="utf-8") == "keep"
+    assert not stage.exists()
+    assert not current_stage.exists()

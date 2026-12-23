@@ -28,7 +28,10 @@ from backend.infrastructure.office.models import (
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_CRITICAL_FIELDS,
 )
+from backend.infrastructure.office.application_form_word_sample_table import apply_application_form_tables
 from backend.infrastructure.office.application_form_word_targets import (
+    com_application_form_rows,
+    com_iter,
     ApplicationFormWordTargetIndex,
     clean_word_text,
     com_clean as _com_clean,
@@ -43,6 +46,7 @@ def write_application_form_fields_with_com(
     fields: dict[str, str],
     *,
     word_session: ApplicationFormWordSession | None = None,
+    sample_rows: tuple[dict[str, str], ...] | None = None,
 ) -> WordSection2WriteResult:
     """Write Application Form fields through Word COM and verify visible values."""
     gateway_started = perf_counter()
@@ -79,20 +83,29 @@ def write_application_form_fields_with_com(
             )
             timings["header_ltr_com_write"] = perf_counter() - started
 
-        field_keys = {key for key, value in fields.items() if key != "ltr_number" and str(value).strip()}
+        full_form = sample_rows is not None
         started = perf_counter()
-        target_index = ApplicationFormWordTargetIndex.build(document, field_keys=field_keys)
+        structure = apply_application_form_tables(
+            (com_application_form_rows(table) for table in com_iter(document.Tables)),
+            fields, sample_rows or (), read_cell=_visible_com_value, write_cell=_write_com_cell_value,
+        ) if full_form else None
+        handled = structure.handled_fields if structure else frozenset()
+        field_keys = {key for key, value in fields.items() if key != "ltr_number" and key not in handled and str(value).strip()}
+        target_index = ApplicationFormWordTargetIndex.build(
+            document, field_keys=field_keys, excluded_tables=structure.table_indices if structure else frozenset(),
+            allow_legacy_fallbacks=not full_form,
+        )
         timings["target_index_build"] = perf_counter() - started
 
         started = perf_counter()
         for field_key, new_value in fields.items():
-            if field_key == "ltr_number" or not str(new_value).strip():
+            if field_key not in field_keys:
                 continue
             target = target_index.target_for(field_key)
             if target is None:
                 _handle_missing_field(field_key, warnings)
                 continue
-            old_value = target.visible_text()
+            old_value = _visible_com_value(target.cell)
             if _field_value_matches(field_key, old_value, str(new_value)):
                 unchanged.append(
                     WordSection2FieldChange(
@@ -105,19 +118,17 @@ def write_application_form_fields_with_com(
                 )
                 continue
             write_warning = _write_com_cell_value(target.cell, str(new_value))
-            visible_value = target.visible_text()
+            visible_value = _visible_com_value(target.cell)
             if write_warning:
+                if full_form:
+                    raise ValueError(f"{field_key}: {write_warning}")
                 _handle_field_warning(field_key, f"{field_key}: {write_warning}", warnings)
                 continue
             if not _field_value_matches(field_key, visible_value, str(new_value)):
-                _handle_field_warning(
-                    field_key,
-                    (
-                        f"Application Form field read-back mismatch for {field_key}: "
-                        f"expected {new_value!r}, got {visible_value!r}"
-                    ),
-                    warnings,
-                )
+                message = f"Application Form field read-back mismatch for {field_key}: Word did not retain the requested value."
+                if full_form:
+                    raise ValueError(message)
+                _handle_field_warning(field_key, message, warnings)
                 continue
             changed.append(
                 WordSection2FieldChange(
@@ -130,7 +141,7 @@ def write_application_form_fields_with_com(
             )
         timings["field_write_and_readback"] = perf_counter() - started
 
-        if changed:
+        if changed or (structure and structure.changed):
             started = perf_counter()
             document.Save()
             timings["document_save"] = perf_counter() - started
@@ -220,25 +231,48 @@ def _find_location_in_business_unit_table(table, table_index: int):
     return target.cell, target.label, target.location
 
 
+def _visible_com_value(cell) -> str:
+    """Read what a native Word control commits instead of its enclosing cell markup."""
+    for name, method in (("ContentControls", "Range"), ("FormFields", "Result")):
+        controls = getattr(cell.Range, name, None)
+        if int(getattr(controls, "Count", 0) or 0) == 1:
+            control = controls.Item(1)
+            if name == "ContentControls":
+                if bool(getattr(control, "ShowingPlaceholderText", False)):
+                    return ""
+                if int(getattr(control, "Type", -1)) == 8:
+                    return "Yes" if bool(control.Checked) else "No"
+                return _com_clean(getattr(control.Range, "Text", ""))
+            if int(getattr(control, "Type", -1)) == 71:
+                return "Yes" if bool(control.CheckBox.Value) else "No"
+            return _com_clean(getattr(control, method, ""))
+    return _com_clean(cell.Range.Text)
+
+
 def _write_com_cell_value(cell, value: str) -> str | None:
     """Write a visible value into a COM Word cell."""
     content_controls = getattr(cell.Range, "ContentControls", None)
-    if content_controls is not None and int(getattr(content_controls, "Count", 0) or 0):
-        return _write_content_control_value(content_controls.Item(1), value)
+    count = int(getattr(content_controls, "Count", 0) or 0)
+    if count:
+        return _write_content_control_value(content_controls.Item(1), value) if count == 1 else "Multiple Word controls share the target cell."
 
     form_fields = getattr(cell.Range, "FormFields", None)
-    if form_fields is not None and int(getattr(form_fields, "Count", 0) or 0):
-        return _write_form_field_value(form_fields.Item(1), value)
+    count = int(getattr(form_fields, "Count", 0) or 0)
+    if count:
+        return _write_form_field_value(form_fields.Item(1), value) if count == 1 else "Multiple legacy fields share the target cell."
 
-    cell.Range.Text = value
+    target = cell.Range
+    duplicate = getattr(target, "Duplicate", None)
+    if duplicate is not None:
+        duplicate.End -= 1  # Keep the end-of-cell marker and table layout.
+        target = duplicate
+    target.Text = value
     return None
 
 
 def _write_content_control_value(control, value: str) -> str | None:
     """Write a value into one Word content control."""
-    if bool(getattr(control, "LockContentControl", False)) or bool(
-        getattr(control, "LockContents", False)
-    ):
+    if bool(getattr(control, "LockContents", False)):
         return "Word content control is locked."
     control_type = int(getattr(control, "Type", -1))
     if control_type in {0, 1, 6}:
@@ -334,7 +368,7 @@ def _field_value_matches(field_key: str, actual: str, expected: str) -> bool:
     """Compare a visible field value, allowing Word date-control display formats."""
     if _body_value_matches(actual, expected):
         return True
-    if field_key not in {"received_date", "estimated_completion_date"}:
+    if field_key not in {"received_date", "estimated_completion_date", "request_date", "requested_completion_date"}:
         return False
     actual_date = _parse_date_value(actual)
     expected_date = _parse_date_value(expected)

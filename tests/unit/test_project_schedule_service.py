@@ -10,6 +10,7 @@ import pytest
 from backend.application.project_basic_information_output import ConfirmedBasicInformationSnapshot
 from backend.application.project_schedule_output import ProjectScheduleOutputReader
 from backend.application.project_schedule_service import ProjectScheduleConflictError, ProjectScheduleService
+from backend.domain import ProjectMatrixDraftStatus
 from backend.domain.project_schedule_models import ProjectScheduleRevision
 
 
@@ -80,6 +81,33 @@ def test_formal_output_requires_basic_receipt_without_blocking_matrix_authority(
     assert reader.get_latest_confirmed("P1") is not None
     matrix.start_date = ""
     assert reader.get_latest_confirmed("P1") is None
+
+
+def test_formal_output_warns_for_unconfirmed_matrix_date_without_using_it() -> None:
+    current = SimpleNamespace(
+        project_matrix_draft_id="current",
+        status=ProjectMatrixDraftStatus.DRAFT,
+        base_confirmed_matrix_id="matrix-2",
+        source_import_id="active-import",
+        updated_at="2026-09-09T00:00:00+00:00",
+        estimated_completion_date="2026-09-09",
+    )
+    stale = SimpleNamespace(**(
+        vars(current) | {"project_matrix_draft_id": "stale", "base_confirmed_matrix_id": "matrix-1",
+                         "updated_at": "2026-09-11T00:00:00+00:00"}
+    ))
+    unbound = SimpleNamespace(**(
+        vars(current) | {"project_matrix_draft_id": "unbound", "base_confirmed_matrix_id": None,
+                         "updated_at": "2026-09-12T00:00:00+00:00"}
+    ))
+    drafts = SimpleNamespace(list_by_project=lambda project_id: [unbound, stale, current])
+    reader = ProjectScheduleOutputReader(_Repository(), _BasicInformationReader(), _MatrixStore(), matrix_drafts=drafts)
+    assert reader.has_unconfirmed_estimated_completion("P1")
+    assert reader.get_latest_confirmed("P1").estimated_completion_date == "2026-09-07"
+    current.status = ProjectMatrixDraftStatus.SUPERSEDED
+    assert not reader.has_unconfirmed_estimated_completion("P1")
+    unbound.source_import_id = "new-import"
+    assert reader.has_unconfirmed_estimated_completion("P1")
 
 
 def test_legacy_retirement_requires_matching_identity_and_preserves_history() -> None:
@@ -209,6 +237,7 @@ class _MatrixStore:
             return None
         version = SimpleNamespace(
             confirmed_matrix_id="matrix-2", confirmed_revision=2,
+            source_import_id="active-import", confirmed_at="2026-09-08T00:00:00+00:00",
             post_test_buffer_days=self.post_buffer_days, planned_test_start_date=self.start_date,
             planned_test_complete_date="2026-09-05",
             estimated_completion_date="2026-09-07",

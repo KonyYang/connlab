@@ -31,7 +31,12 @@ Requests can identify a batch by operation ID. The server resolves the folder.
 
 Readiness and tokens belong to each file. A missing prerequisite or ordinary generator failure does
 not prevent independent selected files from completing. Explicitly skipped files stay skipped.
-Existing targets default to skip; replacement requires `replace_with_backup`. A target collision
+Existing targets default to skip. The Application Form offers **Overwrite**, **Back up**, and
+**Cancel**. Back up retains the previous file in the normal dated History folder through
+`replace_with_backup`, which also remains the replacement action for other files. Overwrite is
+limited to an eligible, byte-verified Application Form. It retains the previous file only in
+owned staging until the new Word file is published, verified and registered durably, then
+discards that exact file. Cancel does not start the batch. A target collision
 between selected kinds is rejected before dispatch. Tokens bind the selected authorities/templates,
 target parent identity, and reviewed existing file hash/identity rather than unrelated outputs.
 
@@ -70,7 +75,11 @@ unapproved file arrives during archival, the publisher retains it and stops for 
 
 Recovery resolves frozen publication and registration effects before rereading current sources.
 Published outputs register from frozen lineage with existing `ProjectOutputRecord` rows and an
-idempotent equality check; no database migration is needed. A crash after a database commit but before
+idempotent equality check; no database migration is needed. Overwrite records a separate cleanup
+intent after that commit. Resuming can finish cleanup after an interruption without discarding
+unverified bytes, republishing the document, or registering it again. Application Form generation
+also removes its verified staging link after the commit. Overwrite recognizes staging links for the
+same previous file left by earlier releases only when an intact completed receipt proves ownership. A crash after a database commit but before
 receipt completion reuses that row. Completed items are never regenerated. A reappeared target,
 changed/missing backup, changed parent, or staged bytes without durable file identity stops recovery
 and retains all evidence. No automatic History or staging cleanup is introduced.
