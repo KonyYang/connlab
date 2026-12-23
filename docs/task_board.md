@@ -1844,11 +1844,11 @@
   "tasks": {
     "TASK_REPORT_REVISION_ARCHIVE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-revision-archive",
       "branch": "codex/report-revision-archive",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "fe02c3a4f4017588ea7cd8bc462c98406dd6c95a",
       "task": {
         "task_id": "TASK_REPORT_REVISION_ARCHIVE",
         "summary": "Allow Chapter 8 removal of unsaved rows and recoverable archive of the latest unissued revision",
@@ -1886,7 +1886,7 @@
         ],
         "activation_head": "f8f6420a583cfa7848ba788b19357535b4393dcb",
         "started_at": "2026-12-23T01:02:10.393757Z",
-        "updated_at": "2026-12-23T01:41:46.660106Z",
+        "updated_at": "2026-12-23T01:52:43.613602Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1896,7 +1896,87 @@
           "summary": "User explicitly approved adding archive recovery protections for project snapshots, relocation and folder regeneration, and exact original delivery output lookup. Verify before merging into local master; no publication.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_REVISION_ARCHIVE",
+          "subject": "7ae8b70b8deeb4ee81ec88a2d198f93ae3769126",
+          "summary": "Support revision row removal and recoverable withdrawal of the latest unreleased Word revision. Prevent snapshot, migration and rebuild while archive recovery is pending. Resolve historical deliveries by original output identity.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/project_folder_generation_composition.py",
+            "backend/api/project_folder_write_guard.py",
+            "backend/api/routes_live_report.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/delivery.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/revision_archive.py",
+            "backend/application/report_authoring/service.py",
+            "backend/infrastructure/files/report_revision_archive_receipt.py",
+            "backend/infrastructure/office/report_authoring/live_files.py",
+            "backend/infrastructure/project_library/files.py",
+            "backend/infrastructure/project_library/portability.py",
+            "backend/infrastructure/storage/repositories/report_authoring.py",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportChapters.ts",
+            "frontend/src/features/report-workspace/ReportHistory.tsx",
+            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/reportRevisionRecord.css",
+            "tests/integration/test_project_library_portability.py",
+            "tests/integration/test_report_revision.py",
+            "tests/unit/test_report_revision_archive_receipt.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Developer: 296 targeted backend tests passed."
+            },
+            {
+              "status": "passed",
+              "name": "Independent reviewer: 10 isolated archive and project lifecycle tests passed."
+            },
+            {
+              "status": "passed",
+              "name": "Independent QA: all in-scope backend checks passed. Exact-subject ordered revision/live report rerun: 49 passed."
+            },
+            {
+              "status": "passed",
+              "name": "Independent QA: 779 frontend tests passed and the production build succeeded."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Reviewed release authority, rollback, file ownership and recovery boundaries."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented archive/restore, project lifecycle guards and original-ID delivery lookup."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review accepted the exact subject after shared writer and history checks."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Independent QA accepted exact subject. Broad backend run: 312 passed, 1 existing Windows creation timestamp conflict reproduced on unchanged master. Ordered reruns passed on subject (49) and baseline (39). Isolated SQLite and real local DOCX; no Office COM or public share."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Exact reviewed subject and task path diff verified against clean local master. User authorized local integration only."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "7ae8b70b8deeb4ee81ec88a2d198f93ae3769126",
+            "primary_before": "b8a521497671afd7468b15c420d77b58ba264e55",
+            "integrated_head": "fe02c3a4f4017588ea7cd8bc462c98406dd6c95a",
+            "recovered": false
+          }
+        }
       }
     }
   }
