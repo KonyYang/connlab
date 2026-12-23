@@ -1862,11 +1862,11 @@
   "tasks": {
     "TASK_FEE_HOURLY_RATE_CONFIRM": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\fee-hourly-rate-confirm",
       "branch": "codex/fee-hourly-rate-confirm",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "41fb0d4fe86d64ee023206b49d2804ae81819908",
       "task": {
         "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
         "summary": "Persist the displayed lab hourly rate before confirming Fee Evaluation",
@@ -1880,9 +1880,44 @@
         "risk_reasons": [],
         "activation_head": "11aef7fce469031f4d74bfb89aa7a26b625c1eef",
         "started_at": "2026-12-23T17:32:09.648429Z",
-        "updated_at": "2026-12-23T17:32:09.648429Z",
+        "updated_at": "2026-12-23T17:36:06.922607Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
+          "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
+          "summary": "Save the displayed default hourly rate before Confirm when the stored draft has a legacy blank or Pending rate. Confirm already-saved valid manual rates directly.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/fee-evaluation/feeEvaluationPricingDraftHydration.ts",
+            "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.pricingDraftHydration.test.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "Fee Evaluation frontend suite: 142 passed, including blank/Pending default 200 and stored manual 275.50/0."
+            },
+            {
+              "status": "passed",
+              "name": "Frontend TypeScript and Vite production build."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reviewed the exact change and reproduced the missing save before the fix. Following the fix the page saves 200 then confirms the new draft; manual rate cases retain their values and existing draft ID."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
+            "primary_before": "2fa4f9a06a514dc2aaeb87a1d58bdd5ee3ba6fc8",
+            "integrated_head": "41fb0d4fe86d64ee023206b49d2804ae81819908",
+            "recovered": false
+          }
+        }
       }
     }
   }
