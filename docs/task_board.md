@@ -1835,11 +1835,11 @@
   "tasks": {
     "TASK_REPORT_INITIAL_REVISION_DEFAULTS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-initial-revision-defaults",
       "branch": "codex/report-initial-revision-defaults",
       "resources": [],
-      "integrated_head": "c67538eb9511753ade43c281c3121ce103faedba",
+      "integrated_head": "e546368162235c1ba3645abfb048b17805badc8a",
       "task": {
         "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
         "summary": "Prefill unpublished Rev. A record upon entering Report chapter 8",
@@ -1853,7 +1853,7 @@
         "risk_reasons": [],
         "activation_head": "712100070b3a5649db313889c37791b363a64235",
         "started_at": "2026-12-22T23:37:13.416897Z",
-        "updated_at": "2026-12-23T00:07:11.859658Z",
+        "updated_at": "2026-12-23T00:08:41.594754Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1863,7 +1863,42 @@
           "summary": "User requested a quiet Undo row action for the Chapter 8 initial row, keeping the existing undo behavior.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
+          "subject": "33ec80c5577dcebe6da46d6528cae6b9ec641bdb",
+          "summary": "Use a compact quiet Undo row action for the initial revision while preserving existing undo and successor cancellation behavior.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "121 Report Working Copy and Draft Recovery tests, including Undo row and removal of an unsaved successor on Cancel"
+            },
+            {
+              "status": "passed",
+              "name": "TypeScript and Vite production build and exact diff self-review"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Updated the initial row action and self-reviewed the exact two-file change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "33ec80c5577dcebe6da46d6528cae6b9ec641bdb",
+            "primary_before": "4e3c0f093030a30d836708c67cceb3f227f46b90",
+            "integrated_head": "e546368162235c1ba3645abfb048b17805badc8a",
+            "recovered": false
+          }
+        }
       }
     }
   }
