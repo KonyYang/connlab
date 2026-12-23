@@ -40,11 +40,13 @@ discards that exact file. Cancel does not start the batch. A target collision
 between selected kinds is rejected before dispatch. Tokens bind the selected authorities/templates,
 target parent identity, and reviewed existing file hash/identity rather than unrelated outputs.
 
-Application Form writes the confirmed Basic Information sample receipt date and the confirmed Matrix
-schedule into the project copy. A newer saved receipt date is surfaced for confirmation. For the
-verified selected request, an older system-generated copy can be replaced when its recorded file
-hash still matches. A Word copy with manual edits is protected. Replacement keeps the previous
-file in History and publishes the staged Word file after its fields have been verified.
+Application Form writes mapped fields from confirmed Basic Information and the confirmed Matrix
+schedule into the project copy. It retains the Test Sample Information table from the selected Word
+file. The sample table is excluded from field write-back using its headings, so its values and
+controls do not affect generation. A newer saved receipt date is surfaced for confirmation. For
+the verified selected request, an older system-generated copy can be replaced when its recorded
+file hash still matches. A Word copy with manual edits is protected. Publication follows the
+selected replacement action after field verification.
 
 ## Publication and recovery
 

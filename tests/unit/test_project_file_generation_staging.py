@@ -77,6 +77,21 @@ def test_application_generation_stages_without_publishing_or_registering(tmp_pat
     assert calls[0]["estimated_completion_date"] == "20 Nov 2026"
 
 
+def test_application_form_does_not_warn_about_sample_table_source_changes(tmp_path):
+    from backend.application.project_basic_information_output import ProjectBasicInformationSnapshotReader
+
+    service, _, _ = application_service(tmp_path)
+    changed_sources = ["sample_information"]
+    service._basic_information = ProjectBasicInformationSnapshotReader(
+        SimpleNamespace(get_latest_confirmed=lambda _: object(), get_latest_draft=lambda _: None),
+        changed_sources=lambda _: changed_sources,
+    )
+
+    assert service.unconfirmed_input_warnings("P1") == ()
+    changed_sources.append("project_leader")
+    assert any("unconfirmed Basic Information" in warning for warning in service.unconfirmed_input_warnings("P1"))
+
+
 def test_application_stages_an_intact_outdated_system_copy_and_protects_manual_edits(tmp_path):
     from dataclasses import replace
     import pytest
