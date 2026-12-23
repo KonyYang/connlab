@@ -1835,7 +1835,7 @@
   "tasks": {
     "TASK_REPORT_INITIAL_REVISION_DEFAULTS": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\report-initial-revision-defaults",
       "branch": "codex/report-initial-revision-defaults",
       "resources": [],
@@ -1853,56 +1853,17 @@
         "risk_reasons": [],
         "activation_head": "712100070b3a5649db313889c37791b363a64235",
         "started_at": "2026-12-22T23:37:13.416897Z",
-        "updated_at": "2026-12-22T23:59:02.015610Z",
+        "updated_at": "2026-12-23T00:07:11.859658Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
           "stage": "revision",
           "status": "running",
-          "summary": "用户要求移除 Edit initial record，直接编辑表格，通过 Save report 写入 Word，并让 Add revision 始终可见。",
+          "summary": "User requested a quiet Undo row action for the Chapter 8 initial row, keeping the existing undo behavior.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_INITIAL_REVISION_DEFAULTS",
-          "subject": "82755f0fe2fac408ea344dbc0e15913248df6c88",
-          "summary": "Edit the eligible initial Rev. A row directly in Chapter 8 and keep Add revision visible with existing availability guards. Save report remains the Word commit for initial edits.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/ReportRevisionRecord.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "121 Report Working Copy and Draft Recovery tests, including inline edits, prefill, explicit Save report, Add revision availability and issued-report protection"
-            },
-            {
-              "status": "passed",
-              "name": "TypeScript and Vite production build"
-            },
-            {
-              "status": "passed",
-              "name": "Exact two-file diff self-reviewed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Revised and self-reviewed in the existing micro worktree."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "82755f0fe2fac408ea344dbc0e15913248df6c88",
-            "primary_before": "882b45f873243881c23ecf187dc87daa20cf2857",
-            "integrated_head": "c67538eb9511753ade43c281c3121ce103faedba",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
