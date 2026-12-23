@@ -1853,13 +1853,13 @@
   "tasks": {
     "TASK_APPLICATION_FORM_FULL_REFRESH": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\form-full",
       "branch": "codex/application-form-full-refresh",
       "resources": [
         "project-file-generation-application-form-write"
       ],
-      "integrated_head": "f6316bdeadaf7f33868b1fdfb8047eeee881b224",
+      "integrated_head": "4b96b1e21c036ff0f56124b3c0f3896674194869",
       "task": {
         "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
         "summary": "Regenerate the complete Application Form from confirmed project information",
@@ -1894,7 +1894,7 @@
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T10:37:37.571606Z",
+        "updated_at": "2026-12-23T10:49:27.222954Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1904,7 +1904,93 @@
           "summary": "User approved the Basic Information test requirements and specifications editor as part of Application Form behavior: one row initially, add and remove paired rows, keep existing projects and use confirmed row pairs in Word.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
+          "subject": "1e43ca9b383fb19dda8b387ae61d560ee6654130",
+          "summary": "Edit paired requirements in Project Basic Information and fill confirmed pairs into Word without changing legacy projects or protected sample tables.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_project_basic_information.py",
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/application/project_basic_information_output.py",
+            "backend/application/project_basic_information_service.py",
+            "backend/domain/test_requirement.py",
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "backend/infrastructure/office/application_form_word_sample_table.py",
+            "backend/infrastructure/office/office_facade.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "backend/infrastructure/storage/repositories/project_basic_information.py",
+            "docs/architecture/project_file_generation.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.test.tsx",
+            "frontend/src/features/project-basic-information/ProjectBasicInformationWorkspace.tsx",
+            "frontend/src/features/project-basic-information/basicInformationSelectors.ts",
+            "frontend/src/features/project-basic-information/useProjectBasicInformationModel.ts",
+            "frontend/src/workbench.css",
+            "tests/integration/test_project_basic_information_api.py",
+            "tests/unit/test_application_form_word_gateway.py",
+            "tests/unit/test_application_form_word_sample_table.py",
+            "tests/unit/test_project_file_generation_staging.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "name": "74 independent reviewer checks on exact final commit"
+            },
+            {
+              "status": "passed",
+              "name": "Developer completed 153 broad tests and 58 exact Word checks."
+            },
+            {
+              "status": "passed",
+              "name": "Independent QA passed 151 affected backend tests and 212 frontend tests on the exact final commit."
+            },
+            {
+              "status": "passed",
+              "name": "Windows packaging gate passed 169 tests before the last narrow Word comparator adjustment, which was covered by exact affected QA. Vite and PyInstaller built the exact commit, verified by the release manifest."
+            },
+            {
+              "status": "passed",
+              "name": "Real packaged browser verified legacy one-pair display, add and confirm, reopen both pairs, delete and confirm, and reopen with only intact row one."
+            },
+            {
+              "status": "passed",
+              "name": "Exact release ConnLab_Web_202612231839_v0.1.0 with real Word wrote both pairs at the expected rows and all five Section 2 values. After deletion, retained existing unmatched Word row two and reported it for review, preserving row one, the sample table and the user source SHA."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "Scoped one default row with reversible additions and deletions, confirmed pair authority, and compatible handling of legacy projects."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented Project Basic Information editing, snapshot compatibility and Word paired-row targeting while retaining partial backfill behavior."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Accepted exact final commit after scope, data-preservation and Word safety review; 74 focused tests passed."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Validated the exact final commit. Developer completed 153 broad tests and 58 exact Word checks. Independent QA passed 151 affected backend tests and 212 frontend tests on the exact final commit. Windows packaging gate passed 169 tests before the last narrow Word comparator adjustment, which was covered by exact affected QA. Vite and PyInstaller built the exact commit, verified by the release manifest. Real packaged browser verified legacy one-pair display, add and confirm, reopen both pairs, delete and confirm, and reopen with only intact row one. Exact release ConnLab_Web_202612231839_v0.1.0 with real Word wrote both pairs at the expected rows and all five Section 2 values. After deletion, retained existing unmatched Word row two and reported it for review, preserving row one, the sample table and the user source SHA."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified exact 21-path reservation, clean primary and task worktree, board-only primary divergence and conflict-free merge preview. Serial local integration only."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1e43ca9b383fb19dda8b387ae61d560ee6654130",
+            "primary_before": "0ecf736ed0c89896c9be5c2755f47660f2ac2468",
+            "integrated_head": "4b96b1e21c036ff0f56124b3c0f3896674194869",
+            "recovered": false
+          }
+        }
       }
     }
   }
