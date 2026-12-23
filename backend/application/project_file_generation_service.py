@@ -13,7 +13,8 @@ from backend.application.project_file_generation_types import FILE_DEFINITIONS, 
 
 
 logger = logging.getLogger(__name__)
-_ACTIONS = {"skip", "generate_missing", "replace_with_backup"}
+_REPLACEMENT_ACTIONS = {"replace_with_backup", "overwrite"}
+_ACTIONS = {"skip", "generate_missing", *_REPLACEMENT_ACTIONS}
 
 
 def fingerprint(value):
@@ -100,6 +101,8 @@ class ProjectFileGenerationService:
             raise ValueError("Choose each supported file at most once.")
         if any(item.get("action") not in _ACTIONS for item in choices):
             raise ValueError("Unsupported file generation action.")
+        if any(item["action"] == "overwrite" and item["key"] != "application_form" for item in choices):
+            raise ValueError("Overwrite is available only for the Application Form.")
         signature = fingerprint({"workspace_token": request.get("workspace_token"),
                                  "items": sorted(choices, key=lambda item: item["key"])})
         with self.shared.lock(project_id):
@@ -120,12 +123,16 @@ class ProjectFileGenerationService:
                 for choice in choices:
                     source = component.source(project_id, choice["key"])
                     facts = None if choice["action"] == "skip" else self.files.facts(source.target)
-                    if choice["action"] != "skip" and choice.get("source_token") != self._review_token(source, facts):
+                    review_token = self._review_token(source, facts)
+                    if choice["action"] != "skip" and choice.get("source_token") != review_token:
                         raise ValueError(f"{source.label} sources or target changed. Refresh the preview.")
                     if choice["action"] == "generate_missing" and facts:
-                        raise ValueError("An existing target requires explicit replacement with backup.")
-                    if choice["action"] == "replace_with_backup" and not facts:
-                        raise ValueError("The reviewed replacement target disappeared. Refresh the preview.")
+                        raise ValueError("An existing target requires an explicit replacement choice.")
+                    if choice["action"] in _REPLACEMENT_ACTIONS:
+                        if not review_token or source.status != "ready":
+                            raise ValueError(f"{source.label} is not ready for replacement. {source.message}")
+                        if not facts:
+                            raise ValueError("The reviewed replacement target disappeared. Refresh the preview.")
                     items.append({"key": source.key, "label": source.label, "target": str(source.target) if source.target else None,
                         "output_kind": source.output_kind, "source_token": source.source_token,
                         "review_token": choice.get("source_token"), "prior": facts,
@@ -240,7 +247,9 @@ class ProjectFileGenerationService:
         stage = self.files.prepare_stage(self.journal, state, item)
         try:
             with self._components() as component:
-                generated = Path(component.generate(project_id, key, stage, target.name))
+                output = component.generate(project_id, key, stage, target.name)
+                generated = Path(output)
+                item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
         except Exception as exc:
             self.files.verify_stage(item)
             item.update(status="failed", message=str(exc))
@@ -279,12 +288,26 @@ class ProjectFileGenerationService:
 
     def _recover(self, state, item):
         effect = state["effects"][item["key"]]
-        self.files.publish(self.journal, state, effect, lambda: self._verify_workspace(state))
-        item["status"] = "published"
-        self.journal.save(state)
-        with self._components() as component:
-            record_id = component.register(state, item, effect)
-        item.update(status="completed", output_record_id=record_id,
+        verify_workspace = lambda: self._verify_workspace(state)
+        if effect.get("application_cleanup") != "pending":
+            self.files.publish(self.journal, state, effect, verify_workspace)
+            item["status"] = "published"
+            self.journal.save(state)
+            with self._components() as component:
+                item["output_record_id"] = component.register(state, item, effect)
+            if item["key"] == "application_form":
+                if effect.get("overwrite_original"):
+                    prior_operations = self.journal.completed_operations(state["project_id"])
+                    effect["overwrite_aliases"] = self.files.find_overwrite_aliases(state, effect, prior_operations)
+                # Registration has committed. Save cleanup intent before removing any owned links.
+                effect["application_cleanup"] = "pending"
+                self.journal.save(state)
+        if effect.get("application_cleanup") == "pending":
+            if not item.get("output_record_id"):
+                raise ValueError("Cannot clean Application Form staging without a registered replacement.")
+            self.files.complete_application_publication(self.journal, state, effect, verify_workspace)
+            effect["application_cleanup"] = "complete"
+        item.update(status="completed",
                     outcome="replaced" if effect["backup"] else "generated", message="File generated and registered.")
         self.journal.save(state)
 
@@ -314,7 +337,7 @@ class ProjectFileGenerationService:
         items = []
         for item in state["items"]:
             effect = state["effects"].get(item["key"], {})
-            backup = effect.get("backup")
+            backup = None if effect.get("overwrite_original") else effect.get("backup")
             items.append({key: item.get(key) for key in ("key", "label", "status", "action", "message", "warnings", "outcome", "output_record_id")})
             items[-1].update(target_path=self._display_path(item.get("target"), workspace),
                 backup_path=Path(backup).relative_to(workspace["local"]).as_posix() if backup else None)

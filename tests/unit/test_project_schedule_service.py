@@ -10,6 +10,7 @@ import pytest
 from backend.application.project_basic_information_output import ConfirmedBasicInformationSnapshot
 from backend.application.project_schedule_output import ProjectScheduleOutputReader
 from backend.application.project_schedule_service import ProjectScheduleConflictError, ProjectScheduleService
+from backend.domain import ProjectMatrixDraftStatus
 from backend.domain.project_schedule_models import ProjectScheduleRevision
 
 
@@ -80,6 +81,20 @@ def test_formal_output_requires_basic_receipt_without_blocking_matrix_authority(
     assert reader.get_latest_confirmed("P1") is not None
     matrix.start_date = ""
     assert reader.get_latest_confirmed("P1") is None
+
+
+def test_formal_output_warns_for_unconfirmed_matrix_date_without_using_it() -> None:
+    draft = SimpleNamespace(
+        status=ProjectMatrixDraftStatus.DRAFT,
+        base_confirmed_matrix_id="matrix-2",
+        estimated_completion_date="2026-09-09",
+    )
+    drafts = SimpleNamespace(list_by_project=lambda project_id: [draft])
+    reader = ProjectScheduleOutputReader(_Repository(), _BasicInformationReader(), _MatrixStore(), matrix_drafts=drafts)
+    assert reader.has_unconfirmed_estimated_completion("P1")
+    assert reader.get_latest_confirmed("P1").estimated_completion_date == "2026-09-07"
+    draft.status = ProjectMatrixDraftStatus.SUPERSEDED
+    assert not reader.has_unconfirmed_estimated_completion("P1")
 
 
 def test_legacy_retirement_requires_matching_identity_and_preserves_history() -> None:

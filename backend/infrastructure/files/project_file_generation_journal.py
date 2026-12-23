@@ -48,6 +48,18 @@ class ProjectFileGenerationJournal(GenerationJournal):
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ValueError("File generation recovery journal is damaged; retain files for review.") from exc
 
+    def completed_operations(self, project_id):
+        """Read intact completed receipts for checking owned artifacts from older operations."""
+        history = self.project_path(project_id) / "history"
+        if history.is_dir():
+            for path in history.glob("*.json"):
+                try:
+                    state = self._read(project_id, path)
+                except ValueError:
+                    continue
+                if state and state["status"] == "completed" and path.stem == state["operation_id"]:
+                    yield state
+
     def find_request(self, project_id, request_id):
         current = self.read(project_id)
         matches = [current] if current and current["request_id"] == request_id else []

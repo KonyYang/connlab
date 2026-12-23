@@ -45,7 +45,7 @@ def application_service(tmp_path, *, selected=True, basic_available=True):
         path=tmp_path/"original.docx", original_name="application.docx",sha256=compute_sha256(target))
     calls = []
     class Office:
-        def write_word_application_form_fields_with_owned_session(self, path, fields):
+        def write_word_application_form_fields_with_owned_session(self, path, fields, *, sample_rows):
             assert len(str(path)) < 240
             calls.append(dict(fields))
             path.write_bytes(b"staged Word")
@@ -184,7 +184,7 @@ def test_partial_word_result_identifies_missing_field_and_never_returns_partial_
     import pytest
     service, target, _ = application_service(tmp_path)
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
-    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=lambda p, fields:
+    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=lambda p, fields, *, sample_rows:
         SimpleNamespace(changed_fields=(), unchanged_fields=tuple(
             SimpleNamespace(field_key=k, new_value=v) for k, v in fields.items() if k != "received_date"
         ), warnings=()))
@@ -215,7 +215,7 @@ def test_word_reports_field_reason_without_echoing_unsafe_read_back(tmp_path):
     service, target, _ = application_service(tmp_path)
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
 
-    def reject_value(path, fields):
+    def reject_value(path, fields, *, sample_rows):
         raise ValueError(
             "Application Form field read-back mismatch for project_leader: "
             "expected 'Leader', got 'private Word content mentioning lab'"

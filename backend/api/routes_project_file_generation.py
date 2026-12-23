@@ -20,7 +20,7 @@ class FileChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: Literal["customer_feedback_form", "fee_form", "test_record", "test_status", "application_form", "llcr_record", "cr_record", "ir_dwv_record"]
     source_token: str | None = None
-    action: Literal["generate_missing", "skip", "replace_with_backup"]
+    action: Literal["generate_missing", "skip", "replace_with_backup", "overwrite"]
 
 
 class StartFilesRequest(BaseModel):

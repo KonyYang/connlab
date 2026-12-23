@@ -397,6 +397,34 @@ describe("project file review", () => {
   await userEvent.click(screen.getByRole("button",{name:"Open backup"}));
   expect(openBackupMock).toHaveBeenLastCalledWith("p1",replaced.operation_id);
  });
+ it.each([
+  ["Overwrite", "overwrite"], ["Back up", "replace_with_backup"],
+ ] as const)("asks how to replace the existing Application Form and submits %s explicitly", async (label, action) => {
+  const initial = preview();
+  initial.items.push({...readyItem("application_form","Application Form"),status:"exists",default_action:"skip"});
+  previewMock.mockResolvedValue(initial);
+  render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
+  await userEvent.click(await screen.findByRole("checkbox",{name:"Application Form"}));
+  await userEvent.click(screen.getByRole("checkbox",{name:"Customer Feedback Form"}));
+  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
+  const confirmation = screen.getByRole("region",{name:"Confirm replacements"});
+  expect(document.activeElement).toBe(confirmation);
+  expect(within(confirmation).getByText("Replace the existing Application Form?")).toBeTruthy();
+  expect(screen.getByRole("button",{name:"Overwrite",exact:true})).toBeTruthy();
+  expect(screen.getByRole("button",{name:"Back up",exact:true})).toBeTruthy();
+  expect(startMock).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole("button",{name:"Cancel",exact:true}));
+  const generate = screen.getByRole("button",{name:"Generate selected files"});
+  expect(document.activeElement).toBe(generate);
+  expect(startMock).not.toHaveBeenCalled();
+
+  await userEvent.click(generate);
+  await userEvent.click(screen.getByRole("button",{name:label,exact:true}));
+  expect(startMock).toHaveBeenCalledOnce();
+  expect(startMock.mock.calls[0][1].items).toContainEqual({key:"application_form",source_token:"application_form-v1",action});
+  expect(startMock.mock.calls[0][1].items).toContainEqual({key:"customer_feedback_form",source_token:"feedback-v1",action:"replace_with_backup"});
+ });
  it("invalidates file readiness if the latest preview cannot refresh", async () => {
   render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()} />);
   await screen.findByRole("checkbox",{name:"Fee Form"});

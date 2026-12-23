@@ -16,8 +16,13 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const closeButton = useRef<HTMLButtonElement>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
   const replacementPanel = useRef<HTMLElement>(null);
+  const returnToGenerate = useRef(false);
   useEffect(() => {
     if (confirmReplacement) replacementPanel.current?.focus();
+    else if (returnToGenerate.current) {
+      returnToGenerate.current = false;
+      generateButton.current?.focus();
+    }
   }, [confirmReplacement]);
   useEffect(() => {
     setActions(Object.fromEntries((preview?.items ?? []).map(item => [item.key,
@@ -39,10 +44,21 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   }, [locked, loading, busy, running, recovering, preview, confirmReplacement]);
   const selections = (preview?.items ?? []).map(item => ({key: item.key, source_token: item.source_token, action: actions[item.key] ?? "skip" as ProjectFileAction}));
   const replacements = selections.filter(item => item.action === "replace_with_backup");
+  const replacingApplicationForm = replacements.some(item => item.key === "application_form");
+  const choosingApplicationReplacement = confirmReplacement && replacingApplicationForm;
   const selected = selections.filter(item => item.action !== "skip");
   const warnings = [...new Set([...(preview?.warnings ?? []), ...(batch?.warnings ?? [])].map(fileListMessage))];
   function change(key: ProjectFileKey, action: ProjectFileAction) {
     setActions(previous => ({...previous, [key]: action})); setConfirmReplacement(false);
+  }
+  function cancelReplacement() {
+    returnToGenerate.current = true;
+    setConfirmReplacement(false);
+  }
+  function submitApplicationReplacement(action: "replace_with_backup" | "overwrite", clickCount: number) {
+    if (locked || !choosingApplicationReplacement || clickCount > 1) return;
+    setConfirmReplacement(false);
+    void model.submit(selections.map(item => item.key === "application_form" ? {...item, action} : item));
   }
   return <ProjectManagementDialog title="Generate project files" onCancel={onClose} className="project-files-dialog">
     <div className="project-files-body">
@@ -71,7 +87,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
             !(checkedAfterBatch && file.status === "needs_input"));
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const replacing = !unavailable && action === "replace_with_backup";
-          const statusLabel = replacing ? "Back up and replace" : state.label;
+          const statusLabel = replacing ? item.key === "application_form" ? "Choose how to replace" : "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
           const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input"
             ? result.application_issues ?? item.application_issues
@@ -85,7 +101,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const showRefreshHint = preview.status === "ready" && !readonly && needsInput &&
             ![message, guidance, ...applicationIssues.map(issue => issue.next_step)]
               .some(text => text?.includes(refreshFileListLabel));
-          const showState = Boolean(statusLabel || message || guidance || showRefreshHint || item.warnings.length || hasApplicationIssues);
+          const fileWarnings = [...new Set([...item.warnings, ...(result?.warnings ?? [])].map(fileListMessage))];
+          const showState = Boolean(statusLabel || message || guidance || showRefreshHint || fileWarnings.length || hasApplicationIssues);
           const existingDescriptionId = statusLabel ? undefined : `${stateId}-existing`;
           const descriptionIds = [existingDescriptionId, showState ? stateId : undefined].filter(Boolean).join(" ");
           return <section className="project-files-row" key={item.key}>
@@ -113,30 +130,42 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                   </div>)}
                 </dl>}
                 {showRefreshHint && <p>After correcting this, choose {refreshFileListLabel}.</p>}
-                {item.warnings.map((warning, index) => <p key={index}>{fileListMessage(warning)}</p>)}
+                {fileWarnings.map(warning => <p key={warning}>{warning}</p>)}
               </div>
             </div>}
           </section>;
         })}
       </div> : null}
       {confirmReplacement ? <section ref={replacementPanel} tabIndex={-1} className="project-files-replacement" aria-label="Confirm replacements">
-        <strong>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</strong>
+        <strong>{choosingApplicationReplacement ? "Replace the existing Application Form?" : (
+          <>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</>
+        )}</strong>
         <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
-        <p>Originals are backed up in a dated folder under <code>History</code> in the local project workspace.</p>
-        <button type="button" disabled={locked} onClick={() => {
-          setConfirmReplacement(false);
-          generateButton.current?.focus();
-        }}>Back to selection</button>
+        {choosingApplicationReplacement ? <>
+          <p>Overwrite discards the old Application Form after saving the new one. Back up keeps the old form in a dated folder in <code>History</code>.</p>
+          {replacements.length > 1 && <p>Other selected replacements back up to <code>History</code>.</p>}
+        </> : <>
+          <p>Originals are backed up in a dated folder under <code>History</code> in the local project workspace.</p>
+          <button type="button" disabled={locked} onClick={cancelReplacement}>Back to selection</button>
+        </>}
       </section> : null}
     </div>
     <div className="project-files-actions" role="group" aria-label="File generation actions">
       {model.backupError && <p role="alert" className="project-files-backup-error project-files-status-error">{model.backupError}</p>}
-      {model.backupAvailable && <button type="button" className="ui-secondary-action project-files-backup"
+      {!choosingApplicationReplacement && model.backupAvailable && <button type="button" className="ui-secondary-action project-files-backup"
         aria-disabled={model.openingBackup} onClick={() => void model.openBackup()}>Open backup</button>}
       <div className="project-files-main-actions">
-        <button ref={closeButton} type="button" className="ui-secondary-action" onClick={onClose}>Close</button>
-        <button type="button" className="ui-secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>{refreshFileListLabel}</button>
-        <button ref={generateButton} type="button" className="ui-primary-action" disabled={locked || !selected.length} onClick={event => {
+        {!choosingApplicationReplacement && <>
+          <button ref={closeButton} type="button" className="ui-secondary-action" onClick={onClose}>Close</button>
+          <button type="button" className="ui-secondary-action" disabled={loading || busy || running} onClick={() => void model.refresh()}>{refreshFileListLabel}</button>
+        </>}
+        {choosingApplicationReplacement ? <>
+          <button type="button" className="ui-secondary-action" onClick={cancelReplacement}>Cancel</button>
+          <button type="button" className="ui-secondary-action" disabled={locked}
+            onClick={event => submitApplicationReplacement("overwrite", event.detail)}>Overwrite</button>
+          <button type="button" className="ui-primary-action" disabled={locked}
+            onClick={event => submitApplicationReplacement("replace_with_backup", event.detail)}>Back up</button>
+        </> : <button ref={generateButton} type="button" className="ui-primary-action" disabled={locked || !selected.length} onClick={event => {
           if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
           // The button stays under the pointer when it changes from generate to confirm.
           if (confirmReplacement && event.detail > 1) {
@@ -144,7 +173,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
             return;
           }
           setConfirmReplacement(false); void model.submit(selections);
-        }}>{confirmReplacement ? "Confirm backup and generate" : "Generate selected files"}</button>
+        }}>{confirmReplacement ? "Confirm backup and generate" : "Generate selected files"}</button>}
       </div>
     </div>
   </ProjectManagementDialog>;
@@ -179,7 +208,8 @@ function fileState(item: ProjectFilesPreview["items"][number], selectable: boole
 ): {label?: string; tone?: "success" | "warning" | "error"; message?: string} {
   if (result?.status === "completed" && result.outcome && result.target_path === item.target_path
     && (!checkedAfterBatch || item.status === "exists")) {
-    return {label: result.outcome === "generated" ? "Generated" : "Replaced with backup", tone: "success"};
+    if (result.outcome === "generated") return {label: "Generated", tone: "success"};
+    return {label: result.action === "overwrite" ? "Overwritten" : "Replaced with backup", tone: "success"};
   }
   if (result?.status === "failed" || result?.status === "needs_input") {
     return {label: result.status === "failed" ? "Failed" : "Action needed", tone: result.status === "failed" ? "error" : "warning",
@@ -187,7 +217,7 @@ function fileState(item: ProjectFilesPreview["items"][number], selectable: boole
   }
   if (result?.status === "published") {
     return {
-      label: "Output saved; registration pending",
+      label: result.output_record_id ? "Output saved; cleanup pending" : "Output saved; registration pending",
       tone: recovering ? "warning" : undefined,
       message: recovering && result.message ? fileListMessage(result.message) : undefined,
     };

@@ -68,10 +68,14 @@ class ConfirmedBasicInformationReader(Protocol):
 class ProjectBasicInformationSnapshotReader:
     """Adapt the Basic Information repository to output snapshot reads."""
 
-    def __init__(self, repository: object, *, download_sources: Callable[[str], dict[str, str]] | None = None) -> None:
+    def __init__(
+        self, repository: object, *, download_sources: Callable[[str], dict[str, str]] | None = None,
+        changed_sources: Callable[[str], tuple[str, ...]] | None = None,
+    ) -> None:
         """Create the reader from a repository with get_latest_confirmed."""
         self._repository = repository
         self._download_sources = download_sources
+        self._changed_sources = changed_sources
 
     def get_latest_confirmed(
         self, project_id: str
@@ -80,18 +84,23 @@ class ProjectBasicInformationSnapshotReader:
         record = self._repository.get_latest_confirmed(project_id)
         return snapshot_from_record(record) if record is not None else None
 
-    def has_newer_draft_value(self, project_id: str, field: str) -> bool:
-        """Detect newer saved edits that formal generation will leave for confirmation."""
+    def has_unconfirmed_changes(
+        self, project_id: str, fields: frozenset[str], *, include_sample_rows: bool = False,
+    ) -> bool:
+        """Check saved changes in a single read pair without returning draft values."""
         confirmed = self._repository.get_latest_confirmed(project_id)
         draft = self._repository.get_latest_draft(project_id)
-        return (
-            confirmed is not None
-            and draft is not None
-            and draft.updated_at > confirmed.updated_at
-            and field in draft.values
-            and _confirmation_values({field: draft.values[field]})
-            != _confirmation_values({field: confirmed.values.get(field, "")})
-        )
+        if confirmed is None:
+            return False
+        if draft is not None and draft.updated_at > confirmed.updated_at:
+            draft_values = {key: draft.values[key] for key in fields & draft.values.keys()}
+            confirmed_values = {key: confirmed.values.get(key, "") for key in draft_values}
+            if _confirmation_values(draft_values) != _confirmation_values(confirmed_values) or (
+                include_sample_rows and draft.sample_rows != confirmed.sample_rows
+            ):
+                return True
+        changed = set(self._changed_sources(project_id)) if self._changed_sources is not None else set()
+        return bool(fields & changed or (include_sample_rows and "sample_information" in changed))
 
     def get_download_snapshot(self, project_id: str) -> BasicInformationPreviewSnapshot | None:
         """Overlay explicitly present draft fields, including blank overrides, without writes."""
