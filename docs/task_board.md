@@ -1868,19 +1868,32 @@
         "scope": "Create Files only: all mapped confirmed Application Form fields and sample rows including Section 2; confirmed Matrix estimate; explicit unconfirmed input notice; overwrite with recoverable backup, move old copy to History, or cancel; preserve verified ownership and recovery. Validate Word in new packaged browser release. No remote publication before acceptance.",
         "scope_paths": [
           "backend/application/project_application_form_write_back_service.py",
+          "backend/application/project_file_generation_service.py",
+          "backend/application/project_file_generation_sources.py",
+          "backend/application/project_file_generation_types.py",
+          "backend/application/project_schedule_output.py",
           "backend/infrastructure/office/application_form_word_gateway.py",
-          "backend/infrastructure/office/application_form_word_mapping.py",
+          "backend/infrastructure/office/application_form_word_sample_table.py",
+          "backend/infrastructure/office/application_form_word_targets.py",
+          "backend/infrastructure/office/models.py",
+          "backend/infrastructure/office/office_facade.py",
+          "backend/infrastructure/office/word_document_gateway.py",
           "docs/architecture/project_file_generation.md",
+          "frontend/src/api/client.ts",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
           "tests/integration/test_project_file_generation_api.py",
           "tests/unit/test_application_form_word_gateway.py",
-          "tests/unit/test_project_file_generation_staging.py"
+          "tests/unit/test_application_form_word_sample_table.py",
+          "tests/unit/test_project_file_generation_staging.py",
+          "tests/unit/test_project_schedule_service.py"
         ],
         "risk_reasons": [
           "Changes controlled Word file replacement and journaled recovery"
         ],
         "activation_head": "879eff594fcb3d56e4d20c53658635ed59a600f0",
         "started_at": "2026-12-23T03:15:01.784231Z",
-        "updated_at": "2026-12-23T08:33:41.480357Z",
+        "updated_at": "2026-12-23T08:46:22.715665Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
