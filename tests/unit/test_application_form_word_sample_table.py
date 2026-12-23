@@ -3,6 +3,8 @@
 from docx import Document
 import pytest
 
+from backend.infrastructure.office.models import WordApplicationFormIssue, WordApplicationFormReplayRequired
+from backend.infrastructure.office import word_document_gateway
 from backend.infrastructure.office.word_document_gateway import WordDocumentGateway
 
 
@@ -87,18 +89,13 @@ def test_full_form_keeps_small_sample_headers_and_personnel_signoff(tmp_path):
     _table(document, [["Tested By", "Previous Signer"]])
     document.save(path)
 
-    with pytest.raises(ValueError, match="field location not found: project_leader"):
-        WordDocumentGateway().write_application_form_fields(path, {
-            "product_description": "Confirmed connector", "project_leader": "New Assignee",
-        }, sample_rows=())
-
-    result = WordDocumentGateway().write_application_form_fields(
-        path, {"product_description": "Confirmed connector"}, sample_rows=(),
-    )
+    result = WordDocumentGateway().write_application_form_fields(path, {
+        "product_description": "Confirmed connector", "project_leader": "New Assignee",
+    }, sample_rows=())
     output = Document(path)
     assert [cell.text for cell in output.tables[0].rows[0].cells] == ["Product Name", "Part Number"]
     assert output.tables[1].cell(0, 1).text == "Previous Signer"
-    assert result.warnings == ("Application Form field location not found: product_description",)
+    assert [issue.field_key for issue in result.issues] == ["product_description", "project_leader"]
 
 
 _LAB_VALUES = (
@@ -154,20 +151,167 @@ def test_reopened_full_form_contains_confirmed_laboratory_values_under_section_t
     assert reopened.tables[lab_index + 1].cell(1, 0).text == "Lab sample reference"
 
 
-@pytest.mark.parametrize("rows, failure", [
-    ([], "field location not found: lab"),
-    ([["Lab Performing the Tests", "First"], ["Lab Performing the Tests", "Second"]], "field location is ambiguous: lab"),
+@pytest.mark.parametrize("rows, reason", [
+    ([], "No matching editable Word field was found."),
+    ([["Lab Performing the Tests", "First"], ["Lab Performing the Tests", "Second"]],
+     "The Word field has more than one possible target."),
 ])
-def test_full_form_never_publishes_if_section_two_target_cannot_be_proven(tmp_path, rows, failure):
+def test_full_form_preserves_missing_or_ambiguous_section_two_target_and_updates_other_fields(tmp_path, rows, reason):
     path = tmp_path / "application.docx"
     document = Document()
     _table(document, [["Lab Performing the Tests", "Earlier reference"]])
     document.add_paragraph("Section 2")
-    _table(document, rows or [["Unrelated field", "Value"]])
+    _table(document, [*rows, ["Lab Personnel Assigned", "Old personnel"]])
     document.save(path)
-    before = path.read_bytes()
 
-    with pytest.raises(ValueError, match=f"Section 2 {failure}"):
-        WordDocumentGateway().write_application_form_fields(path, {"lab": "New laboratory"}, sample_rows=())
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"lab": "New laboratory", "project_leader": "New personnel"}, sample_rows=(),
+    )
 
-    assert path.read_bytes() == before
+    reopened = Document(path)
+    assert reopened.tables[0].cell(0, 1).text == "Earlier reference"
+    assert [row.cells[1].text for row in reopened.tables[1].rows] == [
+        *(row[1] for row in rows), "New personnel",
+    ]
+    assert result.issues == (WordApplicationFormIssue("lab", reason),)
+    assert [change.field_key for change in result.changed_fields] == ["project_leader"]
+
+
+def test_partial_test_rows_preserve_merged_and_trailing_rows_with_position_and_capacity(tmp_path):
+    path = tmp_path / "application.docx"
+    document = Document()
+    first_plan = _table(document, [
+        ["Tests to be Performed", "Applicable Specifications"],
+        ["Old test", "Old spec"],
+        ["Original merged test", "Original merged spec"],
+        ["Already matches", "Keep third spec"],
+        ["Old test four", "Keep fourth spec"],
+    ])
+    first_plan.cell(2, 0).merge(first_plan.cell(2, 1))
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(path, {
+        "test_item": "New test\nSkip merged row\nAlready matches\n\nOut of capacity",
+        "applicable_specifications": "New spec\nDo not write this\n",
+    }, sample_rows=())
+
+    rows = [[cell.text for cell in row.cells] for row in Document(path).tables[0].rows]
+    assert rows[1] == ["New test", "New spec"]
+    assert rows[2] == ["Original merged test\nOriginal merged spec"] * 2
+    assert rows[3] == ["Already matches", "Keep third spec"]
+    assert rows[4] == ["Old test four", "Keep fourth spec"]
+    assert (result.updated_rows, result.unchanged_rows) == (1, 1)
+    assert [issue.row_number for issue in result.issues] == [2, 5]
+    assert {issue.field_key for issue in result.issues} == {"tests_and_specifications"}
+
+
+def test_partial_plain_docx_replay_retains_both_cells_of_failed_row(tmp_path, monkeypatch):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [
+        ["Tests to be Performed", "Applicable Specifications"],
+        ["Original test", "Original spec"],
+        ["Other original test", "Other original spec"],
+        ["Trailing test", "Trailing spec"],
+    ])
+    document.save(path)
+    original = path.read_bytes()
+    write = word_document_gateway._write_plain_cell
+
+    def refuse_after_writing(cell, value):
+        write(cell, "Truncated" if value == "Request first spec" else value)
+
+    monkeypatch.setattr(word_document_gateway, "_write_plain_cell", refuse_after_writing)
+    fields = {"test_item": "Request first test\nRequest other test", "applicable_specifications": "Request first spec"}
+    with pytest.raises(WordApplicationFormReplayRequired) as replay:
+        WordDocumentGateway().write_application_form_fields(path, fields, sample_rows=())
+
+    assert path.read_bytes() == original
+    assert replay.value.issue.row_number == 1
+    result = WordDocumentGateway().write_application_form_fields(
+        path, fields, sample_rows=(), skip_issues=(replay.value.issue, replay.value.issue),
+    )
+    table = Document(path).tables[0]
+    assert [[cell.text for cell in row.cells] for row in table.rows[1:]] == [
+        ["Original test", "Original spec"], ["Request other test", "Other original spec"], ["Trailing test", "Trailing spec"],
+    ]
+    assert result.issues == (replay.value.issue,)
+    assert (result.updated_rows, result.unchanged_rows) == (1, 0)
+
+
+def test_partial_plain_docx_retains_all_rows_when_plan_columns_are_ambiguous(tmp_path):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [
+        ["Tests to be Performed", "Applicable Specifications", "Applicable Specifications"],
+        ["Old test", "Spec A", "Spec B"],
+    ])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"test_item": "New test", "applicable_specifications": "New spec"}, sample_rows=(),
+    )
+
+    assert [cell.text for cell in Document(path).tables[0].rows[1].cells] == ["Old test", "Spec A", "Spec B"]
+    assert result.issues == (WordApplicationFormIssue(
+        "tests_and_specifications", "The Word tests and specifications table or its columns are ambiguous."
+    ),)
+
+
+def test_partial_plain_docx_deduplicates_personnel_and_site_aliases_but_writes_independent_fields(tmp_path):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [["Mfg Site", "Old site", "Business Unit", "Old business unit"]])
+    document.add_paragraph("Section 2")
+    _table(document, [["Lab Personnel Assigned", "Old personnel"]])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(path, {
+        "location": "New site", "manufacturing_site": "New site", "business_unit": "New business unit",
+        "project_leader": "New personnel", "assigned_personnel": "New personnel",
+    }, sample_rows=())
+
+    assert result.issues == ()
+    assert [change.field_key for change in result.changed_fields] == ["location", "business_unit", "project_leader"]
+    reopened = Document(path)
+    assert [cell.text for cell in reopened.tables[0].rows[0].cells] == [
+        "Mfg Site", "New site", "Business Unit", "New business unit",
+    ]
+    assert reopened.tables[1].cell(0, 1).text == "New personnel"
+
+
+@pytest.mark.parametrize("other_header", ["", "Reference documents"])
+def test_partial_document_preserves_incomplete_plan_table_header(tmp_path, other_header):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [["Tests to be Performed", other_header], ["Existing test", "Existing reference"]])
+    _table(document, [["Business Unit", "Old unit"]])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(path, {
+        "test_item": "New test", "applicable_specifications": "New spec", "business_unit": "New unit",
+    }, sample_rows=())
+
+    reopened = Document(path)
+    assert [[cell.text for cell in row.cells] for row in reopened.tables[0].rows] == [
+        ["Tests to be Performed", other_header], ["Existing test", "Existing reference"],
+    ]
+    assert reopened.tables[1].cell(0, 1).text == "New unit"
+    assert [issue.field_key for issue in result.issues] == ["tests_and_specifications"]
+
+
+def test_partial_document_writes_tests_scalar_in_ordinary_label_value_table(tmp_path):
+    path = tmp_path / "application.docx"
+    document = Document()
+    _table(document, [["Tests to be Performed", "Old test"], ["Business Unit", "Old unit"]])
+    document.save(path)
+
+    result = WordDocumentGateway().write_application_form_fields(
+        path, {"test_item": "New test", "business_unit": "New unit"}, sample_rows=(),
+    )
+
+    assert [[cell.text for cell in row.cells] for row in Document(path).tables[0].rows] == [
+        ["Tests to be Performed", "New test"], ["Business Unit", "New unit"],
+    ]
+    assert result.issues == ()
+    assert [change.field_key for change in result.changed_fields] == ["test_item", "business_unit"]

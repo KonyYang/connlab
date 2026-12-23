@@ -17,6 +17,7 @@ from backend.infrastructure.office.models import (
     ImportedMailPackage,
     OfficeFileClassification,
     OfficeFileKind,
+    WordApplicationFormIssue,
     WordDocumentSnapshot,
     WordHeaderCellResult,
     WordSection2WriteResult,
@@ -122,9 +123,12 @@ class OfficeFacade:
         fields: dict[str, str],
         *,
         sample_rows: tuple[dict[str, str], ...] | None = None,
+        skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     ) -> WordSection2WriteResult:
         """Write Application Form fields with a ConnLab-owned hidden Word session."""
         options = {"sample_rows": sample_rows} if sample_rows is not None else {}
+        if skip_issues:
+            options["skip_issues"] = skip_issues
         if not application_form_requires_com(Path(source_path)):
             return self._word_gateway.write_application_form_fields(source_path, fields, **options)
         with ApplicationFormWordSession() as word_session:

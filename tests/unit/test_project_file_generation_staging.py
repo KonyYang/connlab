@@ -54,7 +54,9 @@ def application_service(tmp_path, *, selected=True, basic_available=True, office
             ), unchanged_fields=(), warnings=office_warnings)
     service = ProjectApplicationFormWriteBackService(
         project_store=SimpleNamespace(get=lambda _: object()),
-        workspace_store=SimpleNamespace(get_by_project=lambda _: SimpleNamespace(official_folder_path=official)),
+        workspace_store=SimpleNamespace(get_by_project=lambda _: SimpleNamespace(
+            official_folder_path=official, dl_number="DL-001",
+        )),
         application_form_store=SimpleNamespace(list_by_project=lambda _: [SimpleNamespace(form_id="F1",assigned_personnel="Leader")]),
         file_asset_store=SimpleNamespace(list_by_project=lambda _: [asset] if selected else []),
         basic_information_reader=SimpleNamespace(get_latest_confirmed=lambda _: basic if basic_available else None),
@@ -71,8 +73,9 @@ def test_application_generation_stages_without_publishing_or_registering(tmp_pat
     stage = tmp_path / "owned-stage"
     stage.mkdir()
     output = service.generate_staged(context, stage_dir=stage, target_name=target.name,path_guard=require_safe_output_path)
-    assert output == stage / "application.docx"
-    assert output.read_bytes() == b"staged Word"
+    assert output.path == stage / "application.docx"
+    assert output.path.read_bytes() == b"staged Word"
+    assert output.summary == {"updated": 6, "unchanged": 0, "needs_review": 0}
     assert target.read_bytes() == b"original Word"
     assert calls[0]["estimated_completion_date"] == "20 Nov 2026"
 
@@ -83,15 +86,13 @@ def test_application_generation_exposes_optional_word_field_warning(tmp_path):
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
     stage = tmp_path / "owned-stage"
     stage.mkdir()
-    observed_warnings = []
-
     output = service.generate_staged(
-        context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path, warnings=observed_warnings,
+        context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path,
     )
 
-    assert output.read_bytes() == b"staged Word"
+    assert output.path.read_bytes() == b"staged Word"
     assert target.read_bytes() == b"original Word"
-    assert observed_warnings == [warning]
+    assert output.warnings == (warning,)
 
 
 def test_application_form_does_not_warn_about_sample_table_source_changes(tmp_path):
@@ -201,10 +202,13 @@ def test_application_reports_confirmed_input_gaps_by_field(tmp_path):
     basic.values["estimated_completion_date"] = "unconfirmed legacy date"
     service._project_schedule = None
 
-    with pytest.raises(ValueError) as exc:
-        service.prepare_staging("P1", path_guard=require_safe_output_path)
-
-    issues = {issue["field"]: issue for issue in exc.value.issues}
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    output = service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+    issues = {issue["field"]: issue for issue in output.issues}
+    assert output.summary == {"updated": 3, "unchanged": 0, "needs_review": 3}
+    assert set(calls[0]) == {"ltr_number", "lab", "received_date"}
     assert set(issues) == {
         "Estimated Completion Date", "Condition of Samples when Received", "Lab Personnel Assigned",
     }
@@ -213,10 +217,9 @@ def test_application_reports_confirmed_input_gaps_by_field(tmp_path):
     assert "Basic Information" in issues["Condition of Samples when Received"]["next_step"]
     assert all(not issue.get("expected_value") for issue in issues.values())
     assert target.read_bytes() == b"original Word"
-    assert calls == []
 
 
-def test_partial_word_result_identifies_missing_field_and_never_returns_partial_file(tmp_path):
+def test_unverified_unreported_word_result_never_publishes(tmp_path):
     import pytest
     service, target, _ = application_service(tmp_path)
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
@@ -237,13 +240,46 @@ def test_partial_word_result_identifies_missing_field_and_never_returns_partial_
     assert target.read_bytes() == b"original Word"
 
 
-def test_proven_application_target_remains_available_without_basic_fill_authority(tmp_path):
-    import pytest
-    service,target,calls = application_service(tmp_path,basic_available=False)
-    assert service.staging_target("P1",path_guard=require_safe_output_path)["target"] == target
-    with pytest.raises(ValueError,match="Basic Information"):
-        service.prepare_staging("P1",path_guard=require_safe_output_path)
-    assert calls == []
+def test_proven_application_target_uses_registered_ltr_without_confirmed_basic_information(tmp_path):
+    service, target, _ = application_service(tmp_path, basic_available=False)
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    assert context["target"] == target
+    assert context["fields"] == {"ltr_number": "DL-001", "estimated_completion_date": "20 Nov 2026"}
+    assert len(context["issues"]) == 4
+
+
+def test_application_replays_a_failed_field_from_original_and_keeps_later_values(tmp_path):
+    from backend.infrastructure.office.models import WordApplicationFormIssue, WordApplicationFormReplayRequired
+
+    service, target, _ = application_service(tmp_path)
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    issue = WordApplicationFormIssue("project_leader", "Word did not retain the requested value.")
+    attempts = []
+
+    def write(path, fields, *, sample_rows, skip_issues=()):
+        assert path.read_bytes() == b"original Word"
+        attempts.append(skip_issues)
+        if not skip_issues:
+            path.write_bytes(b"unsafe partial attempt")
+            raise WordApplicationFormReplayRequired(issue)
+        path.write_bytes(b"verified staged Word with later fields")
+        return SimpleNamespace(
+            changed_fields=tuple(SimpleNamespace(field_key=key, new_value=value)
+                                 for key, value in fields.items() if key != "project_leader"),
+            unchanged_fields=(), issues=skip_issues, updated_rows=2, unchanged_rows=1,
+        )
+
+    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=write)
+    output = service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+
+    assert attempts == [(), (issue,)]
+    assert output.path.read_bytes() == b"verified staged Word with later fields"
+    assert target.read_bytes() == b"original Word"
+    assert output.summary == {"updated": 7, "unchanged": 1, "needs_review": 1}
+    assert output.issues[0]["field"] == "Lab Personnel Assigned"
+    assert output.issues[0]["section"] == "Section 2"
 
 
 def test_word_reports_field_reason_without_echoing_unsafe_read_back(tmp_path):

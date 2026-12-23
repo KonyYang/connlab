@@ -14,6 +14,25 @@ class ApplicationFieldIssue(TypedDict):
     reason: str
     next_step: str
     expected_value: NotRequired[str]
+    section: NotRequired[str]
+    row: NotRequired[int]
+
+
+class ApplicationBackfillSummary(TypedDict):
+    updated: int
+    unchanged: int
+    needs_review: int
+
+
+@dataclass(frozen=True, slots=True)
+class StagedApplicationForm:
+    path: Path
+    warnings: tuple[str, ...]
+    summary: ApplicationBackfillSummary
+    issues: tuple[ApplicationFieldIssue, ...]
+
+    def __fspath__(self) -> str:
+        return str(self.path)
 
 
 FILE_DEFINITIONS = (

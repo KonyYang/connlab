@@ -43,7 +43,14 @@ target parent identity, and reviewed existing file hash/identity rather than unr
 Application Form writes mapped fields from confirmed Basic Information and the confirmed Matrix
 schedule into the project copy. It retains the Test Sample Information table from the selected Word
 file. The sample table is excluded from field write-back using its headings, so its values and
-controls do not affect generation. A newer saved receipt date is surfaced for confirmation. For
+controls do not affect generation. The header LTR identifies the bound project and must be verified.
+Each laboratory field and each positional tests/specifications row can be skipped independently.
+Missing confirmed inputs and safely skipped Word targets retain their original values. A Word mutation
+that cannot be verified is discarded, then replayed from a verified copy with that target excluded.
+A Word session or save failure, unsafe source or unresolved identity still blocks publication.
+Successful and unchanged counts and review items belong to the existing per-file operation receipt,
+including for a successfully saved partial form. This receipt survives reopening the file dialog.
+A newer saved receipt date is surfaced for confirmation. For
 the verified selected request, an older system-generated copy can be replaced when its recorded
 file hash still matches. A Word copy with manual edits is protected. Publication follows the
 selected replacement action after field verification.

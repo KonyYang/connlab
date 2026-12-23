@@ -1,10 +1,12 @@
 """Write the recognized sample and testing tables of a reviewed Application Form."""
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 import re
 
-from backend.infrastructure.office.application_form_word_targets import normalize_label
+from backend.infrastructure.office.application_form_word_targets import is_application_form_label, normalize_label
+from backend.infrastructure.office.models import WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.modules.intake.application_form_parser_patterns import SAMPLE_ALIASES
 
 
@@ -25,6 +27,9 @@ class ApplicationFormTableResult:
     changed: bool
     handled_fields: frozenset[str]
     table_indices: frozenset[int]
+    issues: tuple[WordApplicationFormIssue, ...] = ()
+    updated_rows: int = 0
+    unchanged_rows: int = 0
 
 
 def apply_application_form_tables(
@@ -35,6 +40,9 @@ def apply_application_form_tables(
     read_cell: ReadCell,
     write_cell: WriteCell,
     excluded_tables: frozenset[int] = frozenset(),
+    update_partial_cell: Callable[[object, str, WordApplicationFormIssue], str | None] | None = None,
+    skip_rows: frozenset[int] = frozenset(),
+    cell_identity: Callable[[object], object] = id,
 ) -> ApplicationFormTableResult:
     """Write known columns and verify values without changing the template structure."""
     changed = False
@@ -42,6 +50,8 @@ def apply_application_form_tables(
     structural: set[int] = set()
     sample_found = False
     plan_found = False
+    plan_tables = []
+    requested_plan_columns = tuple(field for field in _TEST_COLUMNS if fields.get(field, "").strip())
     for table_index, table in enumerate(tables):
         if not table or table_index in excluded_tables:
             continue
@@ -57,6 +67,10 @@ def apply_application_form_tables(
             sample_found = True
             rows = _sample_values(sample_rows, headers, sample)
             changed |= _write_columns(table[1:], sample, rows, "sample", read_cell, write_cell)
+        elif update_partial_cell is not None:
+            if _is_test_table(headers, table[1:], read_cell):
+                structural.add(table_index)
+                plan_tables.append((table[1:], plan))
         elif len(plan) == len(_TEST_COLUMNS):
             structural.add(table_index)
             columns = {field: index for field, index in plan.items() if field in fields}
@@ -74,7 +88,88 @@ def apply_application_form_tables(
             handled.update(columns)
     if sample_rows and not sample_found:
         raise ValueError("Word could not locate the Application Form sample table.")
+    if update_partial_cell is not None and plan_tables and requested_plan_columns:
+        handled.update(requested_plan_columns)
+        if len(plan_tables) != 1 or len(plan_tables[0][1]) != len(_TEST_COLUMNS):
+            issue = WordApplicationFormIssue(
+                "tests_and_specifications", "The Word tests and specifications table or its columns are ambiguous."
+            )
+            return ApplicationFormTableResult(changed, frozenset(handled), frozenset(structural), (issue,))
+        table_rows, columns = plan_tables[0]
+        lines = {field: [line.strip() for line in fields[field].splitlines()] for field in requested_plan_columns}
+        updated, unchanged, issues = _write_partial_plan_rows(
+            table_rows, columns, lines, read_cell, update_partial_cell, skip_rows, cell_identity,
+        )
+        return ApplicationFormTableResult(
+            changed or bool(updated), frozenset(handled), frozenset(structural), issues, updated, unchanged,
+        )
     return ApplicationFormTableResult(changed, frozenset(handled), frozenset(structural))
+
+
+def _is_test_table(headers: list[str], body: Table, read_cell: ReadCell) -> bool:
+    labels = set(headers)
+    matched_headers = sum(bool(labels & names) for names in _TEST_COLUMNS.values())
+    if matched_headers == len(_TEST_COLUMNS):
+        return True
+    if not matched_headers or len(headers) < len(_TEST_COLUMNS) or not body:
+        return False
+
+    # A lone plan heading can also label a scalar in a regular label/value table.
+    # When the remaining rows do not have that layout, leave the incomplete header alone.
+    for row in body:
+        first_cell = next((cell for cell in row if cell is not None), None)
+        if first_cell is not None and is_application_form_label(read_cell(first_cell)):
+            return False
+    return True
+
+
+def _write_partial_plan_rows(table_rows, columns, lines, read, update, skip_rows, identity):
+    updated = unchanged = 0
+    issues = []
+    # Word range positions move as text changes. Record target identities before writing.
+    row_identities = [
+        [identity(cell) if cell is not None else None for cell in row] for row in table_rows
+    ]
+    cell_uses = Counter(key for row in row_identities for key in row if key is not None)
+
+    for index in range(max(map(len, lines.values()), default=0)):
+        row_number = index + 1
+        expected_values = {field: values[index] for field, values in lines.items() if index < len(values) and values[index]}
+        if row_number in skip_rows or not expected_values:
+            continue
+        if index >= len(table_rows):
+            issues.append(WordApplicationFormIssue(
+                "tests_and_specifications", "The Word table has no matching row.", row_number
+            ))
+            continue
+        row = table_rows[index]
+        identities = row_identities[index]
+        if any(column >= len(identities) or cell_uses[identities[column]] != 1 for column in columns.values()):
+            issues.append(WordApplicationFormIssue(
+                "tests_and_specifications", "A merged or missing Word cell prevents updating this row.", row_number
+            ))
+            continue
+
+        row_changed = False
+        for field, expected in expected_values.items():
+            cell = row[columns[field]]
+            if _normalized_text(read(cell)) == _normalized_text(expected):
+                continue
+            issue = WordApplicationFormIssue(
+                "tests_and_specifications", "Word could not verify this row after writing.", row_number
+            )
+            refusal = update(cell, expected, issue)
+            if refusal:
+                issue = WordApplicationFormIssue("tests_and_specifications", refusal, row_number)
+                if row_changed:
+                    raise WordApplicationFormReplayRequired(issue)
+                issues.append(issue)
+                break
+            row_changed = True
+        else:
+            updated += int(row_changed)
+            unchanged += int(not row_changed)
+    return updated, unchanged, tuple(issues)
 
 
 def _columns(headers: list[str], aliases: dict[str, set[str]]) -> dict[str, int]:

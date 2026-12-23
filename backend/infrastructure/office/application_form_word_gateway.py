@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
@@ -22,6 +24,8 @@ from backend.infrastructure.office.application_form_word_header import (
 )
 from backend.infrastructure.office.models import (
     OfficeTimingSnapshot,
+    WordApplicationFormIssue,
+    WordApplicationFormReplayRequired,
     WordSection2FieldChange,
     WordSection2WriteResult,
 )
@@ -51,6 +55,7 @@ def write_application_form_fields_with_com(
     *,
     word_session: ApplicationFormWordSession | None = None,
     sample_rows: tuple[dict[str, str], ...] | None = None,
+    skip_issues: tuple[WordApplicationFormIssue, ...] = (),
 ) -> WordSection2WriteResult:
     """Write Application Form fields through Word COM and verify visible values."""
     gateway_started = perf_counter()
@@ -60,6 +65,9 @@ def write_application_form_fields_with_com(
     document = None
     result: WordSection2WriteResult | None = None
     timings: dict[str, float] = {}
+    partial = sample_rows == ()
+    issue_by_target = {(issue.field_key, issue.row_number): issue for issue in skip_issues} if partial else {}
+    issues = list(issue_by_target.values())
     ltr_value = _field_value(fields, "ltr_number")
     if ltr_value:
         started = perf_counter()
@@ -98,20 +106,35 @@ def write_application_form_fields_with_com(
             structure = apply_application_form_tables(
                 rows, fields, sample_rows or (), read_cell=_visible_com_value, write_cell=_write_com_cell_value,
                 excluded_tables=sections.non_request_tables(),
+                update_partial_cell=_update_partial_com_cell if partial else None,
+                skip_rows=frozenset(row for key, row in issue_by_target if key == "tests_and_specifications" and row is not None),
+                cell_identity=_com_cell_identity,
             )
+        if structure is not None:
+            issues.extend(structure.issues)
         handled = structure.handled_fields if structure else frozenset()
         field_keys = {key for key, value in fields.items() if key != "ltr_number" and key not in handled and str(value).strip()}
         target_index = ApplicationFormWordTargetIndex.build(
             document, field_keys=field_keys, excluded_tables=structure.table_indices if structure else frozenset(),
-            allow_legacy_fallbacks=not full_form, sections=sections,
+            allow_legacy_fallbacks=not full_form, sections=sections, partial=partial,
         )
         timings["target_index_build"] = perf_counter() - started
 
         started = perf_counter()
+        physical_targets = {
+            key: _com_cell_identity(target.cell)
+            for key in field_keys
+            if partial and (target := target_index.target_for(key)) is not None
+        }
+        repeated_targets = Counter(physical_targets.values())
         for field_key, new_value in fields.items():
-            if field_key not in field_keys:
+            if field_key not in field_keys or (field_key, None) in issue_by_target:
                 continue
             target = target_index.target_for(field_key)
+            if partial and (target is None or repeated_targets[physical_targets.get(field_key)] > 1):
+                ambiguous = field_key in target_index.ambiguous or target is not None
+                issues.append(_location_issue(field_key, ambiguous=ambiguous))
+                continue
             if target is None:
                 if full_form and field_key in APPLICATION_FORM_LAB_FIELDS:
                     raise ValueError(f"Application Form Section 2 field location not found: {field_key}")
@@ -128,6 +151,16 @@ def write_application_form_fields_with_com(
                         target.location,
                     )
                 )
+                continue
+            if partial:
+                issue = WordApplicationFormIssue(field_key, "Word could not verify this field after writing.")
+                refusal = _update_partial_com_cell(target.cell, str(new_value), issue, old_value=old_value)
+                if refusal:
+                    issues.append(replace(issue, reason=refusal))
+                    continue
+                changed.append(WordSection2FieldChange(
+                    field_key, target.label, old_value, str(new_value), target.location
+                ))
                 continue
             optional_full_form_field = full_form and field_key not in APPLICATION_FORM_CRITICAL_FIELDS
             if optional_full_form_field:
@@ -173,6 +206,9 @@ def write_application_form_fields_with_com(
             unchanged_fields=tuple(unchanged),
             warnings=tuple(warnings),
             timings=OfficeTimingSnapshot.from_seconds(timings),
+            issues=tuple(issues),
+            updated_rows=structure.updated_rows if structure else 0,
+            unchanged_rows=structure.unchanged_rows if structure else 0,
         )
     finally:
         close_quit_started = perf_counter()
@@ -206,12 +242,7 @@ def write_application_form_fields_with_com(
         timings["header_xml_post_normalize"] = perf_counter() - started
     timings["gateway_total"] = perf_counter() - gateway_started
     if result is not None:
-        result = WordSection2WriteResult(
-            changed_fields=result.changed_fields,
-            unchanged_fields=result.unchanged_fields,
-            warnings=result.warnings,
-            timings=OfficeTimingSnapshot.from_seconds(timings),
-        )
+        result = replace(result, timings=OfficeTimingSnapshot.from_seconds(timings))
     if result is None:  # pragma: no cover - defensive guard
         raise RuntimeError("Application Form Word write-back did not produce a result.")
     return result
@@ -270,6 +301,35 @@ def _visible_com_value(cell) -> str:
                 return "Yes" if bool(control.CheckBox.Value) else "No"
             return _com_clean(getattr(control, method, ""))
     return _com_clean(cell.Range.Text)
+
+
+def _location_issue(field_key: str, *, ambiguous: bool) -> WordApplicationFormIssue:
+    reason = "The Word field has more than one possible target." if ambiguous else "No matching editable Word field was found."
+    return WordApplicationFormIssue(field_key, reason)
+
+
+def _com_cell_identity(cell) -> object:
+    start = getattr(cell.Range, "Start", None)
+    return ("range", start) if start is not None else ("object", id(cell))
+
+
+def _update_partial_com_cell(cell, value: str, issue: WordApplicationFormIssue, *, old_value=None) -> str | None:
+    original = _visible_com_value(cell) if old_value is None else old_value
+    refusal = _legacy_text_input_refusal(cell, value)
+    if refusal:
+        return refusal
+    try:
+        warning = _write_com_cell_value(cell, value)
+        visible = _visible_com_value(cell)
+    except Exception as exc:
+        raise WordApplicationFormReplayRequired(issue) from exc
+    if warning and visible == original:
+        refusal = _known_prewrite_refusal(warning)
+        if refusal:
+            return refusal
+    if warning or not _field_value_matches(issue.field_key, visible, value):
+        raise WordApplicationFormReplayRequired(issue)
+    return None
 
 
 def _legacy_text_input_refusal(cell, value: str) -> str | None:

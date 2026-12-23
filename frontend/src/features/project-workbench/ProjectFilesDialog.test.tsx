@@ -313,6 +313,35 @@ describe("project file review", () => {
   expect(within(row).queryByText(/Application Form could not be verified|Estimated Completion Date|View lab fields/)).toBeNull();
   expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Generated/})).toBeTruthy();
  });
+ it("shows the saved Application Form summary and lets the user expand row and field review details", async () => {
+  const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
+  const initial = {...preview(), items:[form]};
+  const completed = operation({status:"completed", outcome:"partial", items:[
+    {key:form.key, label:form.label, target_path:form.target_path, status:"completed", action:"generate_missing",
+      outcome:"generated", message:"Application Form saved with items to review.",
+      application_backfill:{updated:7, unchanged:2, needs_review:2},
+      application_issues:[
+        {section:"Section 1", field:"Tests to Be Performed / Applicable Specifications", row:3,
+          reason:"Word has no data row at this position.", next_step:"Review the table in the generated Word file."},
+        {section:"Section 2", field:"Estimated Completion Date",
+          reason:"No Matrix date is confirmed.", next_step:"Confirm the schedule in Matrix Editor."},
+      ]},
+  ]});
+  previewMock.mockResolvedValueOnce(initial).mockResolvedValue({...initial, operation:completed,
+    items:[{...form, status:"exists", default_action:"skip"}]});
+  startMock.mockResolvedValue(completed);
+  render(<ProjectFilesDialog projectId="p1" onClose={vi.fn()}/>);
+  const row = (await screen.findByRole("checkbox",{name:form.label})).closest("section")!;
+  await userEvent.click(screen.getByRole("button",{name:"Generate selected files"}));
+  expect(await within(row).findByText("Saved · partial backfill")).toBeTruthy();
+  expect(within(row).getByText("7 updated · 2 already matched · 2 to review")).toBeTruthy();
+  const details = within(row).getByText("Items to review").closest("details")!;
+  expect(details.open).toBe(false);
+  await userEvent.click(within(row).getByText("Items to review"));
+  expect(details.open).toBe(true);
+  expect(within(row).getByText(/Section 1.*Applicable Specifications.*Row 3/)).toBeTruthy();
+  expect(within(row).getByText(/Section 2.*Estimated Completion Date/)).toBeTruthy();
+ });
  it("shows only the successful Application Form result even with a legacy full preview", async () => {
   const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx",
     application_fields:{"Lab Test Request Number":"DL-2099-01-001","Lab Personnel Assigned":"Even Yang"}};

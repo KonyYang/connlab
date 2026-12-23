@@ -1,7 +1,6 @@
 """Per-file authority selection for generation in an existing trusted workspace."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from backend.application.fee_evaluation_template_resource import resolve_fee_evaluation_template_path
 from backend.application.confirmed_fee_pricing_snapshot import edited_values_json_from_confirmed_fee_snapshot
@@ -14,16 +13,7 @@ from backend.application.customer_feedback_template_discovery import CustomerFee
 from backend.application.test_record_template_resource import resolve_test_record_template_path
 from backend.domain import ExternalResourceType
 from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
-from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileSource
-
-
-@dataclass(frozen=True, slots=True)
-class StagedApplicationForm:
-    path: Path
-    warnings: tuple[str, ...]
-
-    def __fspath__(self) -> str:
-        return str(self.path)
+from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileSource, StagedApplicationForm
 
 
 class _RecordNotNeeded(ValueError):
@@ -198,11 +188,9 @@ class ProjectFileGenerationSources:
             raise ValueError(item.message)
         if target_name != item.target.name or Path(target_name).name != target_name:
             raise ValueError("Staged filename does not match the reviewed target.")
-        warnings = []
         if key == "application_form":
             result = self.application.generate_staged(self.application.prepare_staging(project_id, path_guard=self.files.require_safe),
-                stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe,
-                warnings=warnings)
+                stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe)
         elif key in {"llcr_record", "cr_record", "ir_dwv_record"}:
             record_type = key.removesuffix("_record")
             projection = (self.ir if record_type == "ir_dwv" else self.llcr).preview(project_id, record_type)
@@ -214,11 +202,11 @@ class ProjectFileGenerationSources:
             result = self.staging.generate(project_id=project_id, key=key, target_name=target_name,
                 basic_information=self._basic(project_id) if key != "test_status" else None,
                 confirmed_fee=self._fee(project_id) if key == "fee_form" else None, stage_dir=stage_dir)
-        result = Path(result)
-        self.files.require_safe(result)
-        if result.parent != stage_dir or not self.files.is_file(result):
+        path = Path(result)
+        self.files.require_safe(path)
+        if path.parent != stage_dir or not self.files.is_file(path):
             raise ValueError("Generator returned a file outside its operation staging directory.")
-        return StagedApplicationForm(result, tuple(warnings)) if warnings else result
+        return result
 
     def registration(self, project_id, key):
         """Freeze lineage before publication, independent of later source availability."""

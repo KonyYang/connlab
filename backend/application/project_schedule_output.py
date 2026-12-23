@@ -58,6 +58,15 @@ class ProjectScheduleOutputReader:
     def get_latest_confirmed(
         self, project_id: str
     ) -> ConfirmedProjectScheduleSnapshot | None:
+        return self._confirmed_schedule(project_id, require_received=True)
+
+    def get_confirmed_application_schedule(self, project_id: str) -> ConfirmedProjectScheduleSnapshot | None:
+        """Read the independent confirmed Matrix estimate for the Application Form."""
+        return self._confirmed_schedule(project_id, require_received=False)
+
+    def _confirmed_schedule(
+        self, project_id: str, *, require_received: bool,
+    ) -> ConfirmedProjectScheduleSnapshot | None:
         matrix = self._confirmed_matrix.get_active_by_project(project_id)
         if matrix is None:
             return None
@@ -98,7 +107,7 @@ class ProjectScheduleOutputReader:
             (basic.values.get("date_lab_received_samples") or "").strip()
             if basic is not None else ""
         )
-        if not received:
+        if require_received and not received:
             return None
         return ConfirmedProjectScheduleSnapshot(
             project_id=project_id,

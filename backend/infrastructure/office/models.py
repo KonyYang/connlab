@@ -155,6 +155,23 @@ class OfficeTimingSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class WordApplicationFormIssue:
+    """A field or table row ConnLab preserved from the original form."""
+
+    field_key: str
+    reason: str
+    row_number: int | None = None
+
+
+class WordApplicationFormReplayRequired(Exception):
+    """Discard the working copy and replay the operation without this target."""
+
+    def __init__(self, issue: WordApplicationFormIssue) -> None:
+        self.issue = issue
+        super().__init__(issue.reason)
+
+
+@dataclass(frozen=True, slots=True)
 class WordSection2WriteResult:
     """Result from writing Section 2 fields into a Word document."""
 
@@ -162,6 +179,9 @@ class WordSection2WriteResult:
     unchanged_fields: tuple[WordSection2FieldChange, ...]
     warnings: tuple[str, ...] = ()
     timings: OfficeTimingSnapshot | None = None
+    issues: tuple[WordApplicationFormIssue, ...] = ()
+    updated_rows: int = 0
+    unchanged_rows: int = 0
 
 
 
