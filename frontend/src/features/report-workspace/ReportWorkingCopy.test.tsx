@@ -2144,6 +2144,7 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
   expect(screen.queryByLabelText('Affected pages')).toBeNull();
   expect(screen.queryByLabelText('Dates tested')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(screen.queryByRole('row',{name:'New revision'})).toBeNull();
   expect(vi.mocked(authoring.createReportRevision)).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button',{name:'Add revision'}));
@@ -2216,7 +2217,7 @@ it.each([
   fireEvent.change(initial.getByLabelText('Release date'),{target:{value:'2026-12-03'}});
   fireEvent.click(screen.getByRole('button',{name:/Use report date/}));
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','2026-12-01');
-  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+  fireEvent.click(screen.getByRole('button',{name:'Undo row'}));
   expect(initial.getByLabelText('Change description')).toHaveProperty('value',draftRow[2]);
   expect(initial.getByLabelText('Release date')).toHaveProperty('value','');
   expect(vi.mocked(authoring.saveInitialReportRevision)).not.toHaveBeenCalled();
