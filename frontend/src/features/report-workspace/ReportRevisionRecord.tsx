@@ -84,7 +84,7 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
     drafts.update({...emptyDraft(state, chapter), initial: {description, date}}, unchanged);
   }
 
-  function cancelInitial() {
+  function undoInitial() {
     if (!drafts) return;
     setPrefillDismissed(true);
     drafts.update(emptyDraft(state, chapter), true);
@@ -202,7 +202,8 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
       <div className="report-revision-actions">
         <ActionButton icon="new-project" size="compact" ref={addButton} type="button"
           disabled={addDisabled} onClick={add}>Add revision</ActionButton>
-        {editingInitial && saved && <ActionButton type="button" disabled={disabled} onClick={cancelInitial}>Cancel</ActionButton>}
+        {editingInitial && saved && <ActionButton variant="quiet" size="compact" icon="undo" type="button"
+          disabled={disabled} onClick={undoInitial}>Undo row</ActionButton>}
         {adding && <>
           <ActionButton icon="save" variant="primary" type="submit" disabled={disabled || busy || !canSave}>
             Save new version
