@@ -1893,19 +1893,22 @@
         "scope": "Fix Word save handoff in private staging and verify physical Section 2 on the publisher input, preserving existing publication guards and backups.",
         "scope_paths": [
           "backend/application/project_application_form_write_back_service.py",
+          "backend/application/project_file_generation_service.py",
+          "backend/application/project_file_generation_types.py",
+          "backend/infrastructure/office/application_form_saved_package.py",
           "backend/infrastructure/office/application_form_word_gateway.py",
           "backend/infrastructure/office/application_form_word_session.py",
           "backend/infrastructure/office/word_document_gateway.py",
-          "backend/infrastructure/office/application_form_saved_package.py",
-          "tests/unit/test_project_file_generation_staging.py",
-          "tests/unit/test_application_form_word_gateway.py",
+          "docs/architecture/project_file_generation.md",
+          "tests/integration/test_project_file_generation_api.py",
           "tests/unit/test_application_form_saved_package.py",
-          "docs/architecture/project_file_generation.md"
+          "tests/unit/test_application_form_word_gateway.py",
+          "tests/unit/test_project_file_generation_staging.py"
         ],
         "risk_reasons": [],
         "activation_head": "886810e7290973eeb9799a850cb762b9572fd8f2",
         "started_at": "2026-12-24T14:33:05.625552Z",
-        "updated_at": "2026-12-24T14:33:05.625552Z",
+        "updated_at": "2026-12-24T14:35:49.657484Z",
         "checkpoint": null,
         "report": null
       }
