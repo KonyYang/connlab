@@ -1880,7 +1880,7 @@
   "tasks": {
     "TASK_APPLICATION_FORM_DISK_HANDOFF": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\disk",
       "branch": "codex/form-saved-package",
       "resources": [],
@@ -1908,62 +1908,17 @@
         "risk_reasons": [],
         "activation_head": "886810e7290973eeb9799a850cb762b9572fd8f2",
         "started_at": "2026-12-24T14:33:05.625552Z",
-        "updated_at": "2026-12-24T14:43:58.354738Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-24T15:05:41.660778Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
-          "subject": "2cc5a5deb21055e19211414316ea32bd38bb7958",
-          "summary": "Save edited native Application Forms to a fresh DOCX, compare visible Section 2 package values with confirmed data and reopened Word, and bind publication to the verified artifact.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/infrastructure/office/application_form_word_gateway.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "backend/infrastructure/office/application_form_saved_package.py",
-            "tests/unit/test_application_form_word_gateway.py",
-            "tests/unit/test_application_form_saved_package.py",
-            "docs/architecture/project_file_generation.md",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_types.py",
-            "tests/integration/test_project_file_generation_api.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "222 targeted unit and integration tests, including false Word readback and stale staged substitution."
-            },
-            {
-              "status": "passed",
-              "summary": "Two real Word Create Files runs on an isolated copy of the archived company output. Confirmed Dec 16 then Dec 18 in the published DOCX, verified other Section 2 fields, test row, source, preserved sample values, backup, registry and actual file fingerprints."
-            },
-            {
-              "status": "passed",
-              "summary": "169 release checks passed in the browser packaging gate."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused review of saved/package reads, cleanup and verified artifact handoff."
-            },
-            "qa": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "2cc5a5deb21055e19211414316ea32bd38bb7958",
-            "primary_before": "e572ffe3b1ccd6d4ca941eee1c8b42d10a8de766",
-            "integrated_head": "e70016033854a32e6b6f9b7cee74975c0af622df",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "Verify the published Submitted Material form before success, restore the original on mismatch and trace the Word save and publication.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
