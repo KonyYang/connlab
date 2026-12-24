@@ -11,7 +11,7 @@ from backend.infrastructure.files.project_file_generation_journal import Project
 from backend.shared.config import Settings
 
 
-@pytest.mark.parametrize("failure", [None, "missing_lab", "lost_saved_dates"])
+@pytest.mark.parametrize("failure", [None, "missing_lab", "lost_saved_dates", "stale_stage"])
 def test_create_files_updates_confirmed_application_fields_and_preserves_the_sample_table(tmp_path, failure):
     from copy import deepcopy
     from docx import Document
@@ -155,7 +155,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                     item for item in choices["items"] if item["key"] == "application_form"
                 )
 
-            def regenerate(request_id, *, failed_fields=()):
+            def regenerate(request_id, *, failed_fields=(), stage_mismatch=False):
                 workspace_token, item = preview()
                 assert item["status"] == "exists" and item["source_token"], item
                 response = client.post(file_url + "/start", json={
@@ -169,6 +169,12 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 run, args = queue.pop()
                 run(*args)
                 result = client.get(file_url + "/operations/" + operation_id).json()
+                if stage_mismatch:
+                    item, = result["items"]
+                    assert item["status"] == "failed"
+                    assert "differs from the verified Word file" in item["message"]
+                    assert result["summary"]["replaced"] == 0 and not item.get("application_backfill")
+                    return
                 if failed_fields:
                     item, = result["items"]
                     assert item["status"] == "failed", item
@@ -223,6 +229,18 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 updated_at="2026-11-02", status=ProjectTestPlanDraftStatus.REVIEWED,
             ))
             assert not preview()[1]["warnings"]
+            if failure == "stale_stage":
+                prepare = publisher.prepare
+
+                def substitute_before_publication(journal, state, item, generated):
+                    copy2(original, generated)
+                    return prepare(journal, state, item, generated)
+
+                publisher.prepare = substitute_before_publication
+                regenerate("stale-stage", stage_mismatch=True)
+                assert publisher.hash(target) == first_hash
+                assert publisher.hash(first_backup) == original_hash
+                return
             if failure == "lost_saved_dates":
                 write = office.write_word_application_form_fields_with_owned_session
 

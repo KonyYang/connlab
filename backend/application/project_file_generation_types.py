@@ -49,6 +49,7 @@ class StagedApplicationForm:
     summary: ApplicationBackfillSummary
     issues: tuple[ApplicationFieldIssue, ...]
     details: ApplicationResultDetails
+    verified_sha256: str
 
     def __fspath__(self) -> str:
         return str(self.path)

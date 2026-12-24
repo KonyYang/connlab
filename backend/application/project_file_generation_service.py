@@ -252,11 +252,6 @@ class ProjectFileGenerationService:
                 output = component.generate(project_id, key, stage, target.name)
                 generated = Path(output)
                 item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
-                if isinstance(output, StagedApplicationForm):
-                    item["application_backfill"] = output.summary
-                    item["application_details"] = output.details
-                    if output.issues:
-                        item["application_issues"] = list(output.issues)
         except Exception as exc:
             self.files.verify_stage(item)
             item.update(status="failed", message=str(exc))
@@ -281,6 +276,14 @@ class ProjectFileGenerationService:
         self._verify_workspace(state)
         try:
             effect = self.files.prepare(self.journal, state, item, generated)
+            if isinstance(output, StagedApplicationForm):
+                if effect["sha"] != output.verified_sha256:
+                    raise ValueError("The staged Application Form differs from the verified Word file. The project file was kept.")
+                item["verified_package_sha256"] = output.verified_sha256
+                item["application_backfill"] = output.summary
+                item["application_details"] = output.details
+                if output.issues:
+                    item["application_issues"] = list(output.issues)
         except (ValueError, OSError) as exc:
             item.update(status="failed", message=str(exc))
             self.journal.save(state)

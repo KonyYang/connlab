@@ -218,6 +218,29 @@ def application_form_com(monkeypatch):
     return document, session, target
 
 
+def test_generated_form_saves_changes_to_a_new_file(application_form_com, tmp_path):
+    document, session, target = application_form_com
+    target("lab", _FakeCell("Previous lab"))
+    source = tmp_path / "input.docx"
+    saved = tmp_path / "saved.docx"
+    source.write_bytes(b"original")
+    document.SaveFormat = 12
+
+    def save_as(**options):
+        assert options == {"FileName": str(saved), "FileFormat": 12, "AddToRecentFiles": False}
+        assert not saved.exists()
+        saved.write_bytes(b"saved")
+
+    document.SaveAs2 = save_as
+    result = gateway.write_application_form_fields_with_com(
+        source, {"lab": "Dongguan"}, word_session=session, sample_rows=(), save_to=saved,
+    )
+    assert [change.field_key for change in result.changed_fields] == ["lab"]
+    assert document.closed
+    assert source.read_bytes() == b"original"
+    assert saved.read_bytes() == b"saved"
+
+
 @pytest.mark.parametrize(
     ("requested", "reason"),
     [
