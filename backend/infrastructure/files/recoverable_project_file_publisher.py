@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import os
 import re
+import shutil
 import stat
 from datetime import datetime
 from hashlib import file_digest
@@ -111,6 +112,28 @@ def _remove_overwrite_original(path, expected_identity, expected_sha):
                 raise ctypes.WinError(exc.winerror) from exc
         else:
             path.unlink()
+
+
+def _copy_restoration_file(source, destination):
+    if os.name == "nt":
+        import ctypes
+        import pywintypes
+        import win32file
+        from backend.infrastructure.project_library.material_paths import material_io_path
+
+        # A stream copy of the DOCX bytes would drop NTFS alternate streams and
+        # other native file metadata. Refuse collisions at the OS copy boundary.
+        try:
+            win32file.CopyFile(str(material_io_path(source)), str(material_io_path(destination)), True)
+        except pywintypes.error as exc:
+            raise ctypes.WinError(exc.winerror) from exc
+        sync_file(destination)
+    else:
+        with destination.open("xb") as output, source.open("rb") as original:
+            shutil.copyfileobj(original, output)
+            output.flush()
+            os.fsync(output.fileno())
+        shutil.copystat(source, destination)
 
 
 def target_action(action, *args):
@@ -252,6 +275,59 @@ class RecoverableProjectFilePublisher:
                 self._clean_link(stage, effect["stage_parent_identity"], effect["identity"], effect["sha"])
         except PermissionError as exc:
             raise ProjectFileTargetLockedError(str(exc)) from exc
+
+    def rollback_application_publication(self, effect):
+        """Undo only our verified link and exclusively restore the previous contents."""
+        if (effect.get("application_verification") != "rollback_pending" or effect["phase"] != "published"
+                or self.state["effects"].get("application_form") is not effect or effect.get("application_cleanup")):
+            raise ValueError("The Application Form has no unregistered publication to restore.")
+        self.verify_workspace()
+        stage, target = Path(effect["stage"]), Path(effect["target"])
+        self._verify_publication_paths(stage, target, effect)
+        backup = Path(effect["backup"]) if effect["backup"] else None
+        if backup:
+            if effect.get("overwrite_original"):
+                self._verify_overwrite_location(stage, target, backup, effect)
+                self._verify_overwrite_directories(effect)
+            if effect.get("timestamped_backup"):
+                self._verify_history_root(backup.parent.parent, self.state["backup_batch"])
+            self._verify_backup(backup, effect)
+            restore = self._prepare_restoration(stage, target, backup, effect)
+            if target.exists() and file_identity(target) == effect["restore_identity"]:
+                # Process loss after the exclusive move and before recording completion.
+                with _verified_overwrite_file(target, effect["restore_identity"], effect["prior"]):
+                    sync_directory(target.parent)
+                return
+            with _verified_overwrite_file(restore, effect["restore_identity"], effect["prior"]):
+                pass
+        if target.exists():
+            target_action(_remove_overwrite_original, target, effect["identity"], effect["sha"])
+        sync_directory(target.parent)
+        if backup:
+            self.verify_workspace()
+            self._verify_publication_paths(stage, target, effect)
+            target_action(_move_without_replace, restore, target)
+            with _verified_overwrite_file(target, effect["restore_identity"], effect["prior"]):
+                sync_directory(target.parent)
+                sync_directory(restore.parent)
+
+    def _prepare_restoration(self, stage, target, backup, effect):
+        # Keep an independent History copy. Prepare and identify all recovery bytes
+        # before the first change to the operator-visible target.
+        if "restore_file" not in effect:
+            restore = stage.parent / f"restore-{uuid4().hex}.docx"
+            with _verified_overwrite_file(backup, effect["prior_identity"], effect["prior"]):
+                _copy_restoration_file(backup, restore)
+            if file_hash(restore) != effect["prior"]:
+                raise ValueError("The prepared Application Form restoration differs from the retained original.")
+            sync_directory(restore.parent)
+            effect.update(restore_file=str(restore), restore_identity=file_identity(restore))
+            self.journal.save(self.state)
+        restore = Path(effect["restore_file"])
+        if restore.parent != stage.parent or restore in {stage, target, backup}:
+            raise ValueError("The Application Form restoration path changed.")
+        require_safe_output_path(restore)
+        return restore
 
     def _discard_overwrite_original(self, stage, target, effect):
         backup = Path(effect["backup"])
@@ -602,6 +678,10 @@ class ProjectFilePublicationGateway:
     @staticmethod
     def complete_application_publication(journal, state, effect, verify_workspace):
         RecoverableProjectFilePublisher(journal, state, verify_workspace).complete_application_publication(effect)
+
+    @staticmethod
+    def rollback_application_publication(journal, state, effect, verify_workspace):
+        RecoverableProjectFilePublisher(journal, state, verify_workspace).rollback_application_publication(effect)
 
     @staticmethod
     def find_overwrite_aliases(state, effect, prior_operations):

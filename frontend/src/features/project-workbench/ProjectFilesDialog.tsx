@@ -97,12 +97,15 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const backfill = result?.status === "completed" && result.target_path === item.target_path
             ? result.application_backfill : undefined;
           const details = result?.target_path === item.target_path ? result?.application_details : undefined;
-          const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input"
-            ? result.application_issues ?? item.application_issues
+          const verifyingSubmittedFile = details?.verification_source === "submitted_material";
+          const pendingRecovery = verifyingSubmittedFile && result?.status !== "completed";
+          const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input" || pendingRecovery
+            ? result?.application_issues ?? item.application_issues
             : backfill ? result?.application_issues : !result ? item.application_issues : undefined) ?? [])
             .map(issue => ({...issue, next_step: fileListMessage(issue.next_step)}));
           const hasApplicationIssues = applicationIssues.length > 0;
-          const message = hasApplicationIssues ? undefined : state.message;
+          const message = hasApplicationIssues && !verifyingSubmittedFile
+            ? undefined : state.message;
           const guidance = !hasApplicationIssues && !canSelect && item.message ? fileListMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");

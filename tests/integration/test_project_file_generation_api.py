@@ -11,8 +11,10 @@ from backend.infrastructure.files.project_file_generation_journal import Project
 from backend.shared.config import Settings
 
 
-@pytest.mark.parametrize("failure", [None, "missing_lab", "lost_saved_dates", "stale_stage"])
-def test_create_files_updates_confirmed_application_fields_and_preserves_the_sample_table(tmp_path, failure):
+@pytest.mark.parametrize("failure", [
+    None, "missing_lab", "lost_saved_dates", "stale_stage", "official_overwrite", "official_replace_with_backup",
+])
+def test_create_files_updates_confirmed_application_fields_and_preserves_the_sample_table(tmp_path, failure, caplog):
     from copy import deepcopy
     from docx import Document
     from backend.infrastructure.office import OfficeFacade
@@ -31,11 +33,27 @@ def test_create_files_updates_confirmed_application_fields_and_preserves_the_sam
     ltr.cell(0, 1).text = "Previous LTR"
     document.save(original)
 
+    office = OfficeFacade()
+    reads = []
+    verify = office.verify_saved_lab_fields
+
+    def observe_readback(path, expected):
+        reads.append((path, expected["received_date"]))
+        return verify(path, expected)
+
+    office.verify_saved_lab_fields = observe_readback
+    caplog.set_level("INFO", logger="backend")
     _exercise_application_form_refresh(
-        tmp_path, original, OfficeFacade(),
+        tmp_path, original, office,
         read_date=lambda path: Document(path).tables[3].cell(1, 1).text,
         failure=failure,
     )
+    if failure is None:
+        target, = [p for p in tmp_path.rglob(original.name) if p.parent.name == "Submitted Material"]
+        assert [date for path, date in reads if path == target] == ["10 Nov 2026", "12 Nov 2026"]
+        assert any(str(target) in line and "submitted_material" in line and "received_date" in line
+                   and "12 Nov 2026" in line for line in caplog.messages)
+        assert any(str(target) in line and ".connlab-file-staging" in line for line in caplog.messages)
 
 
 def _exercise_application_form_refresh(tmp_path, original, office, *, read_date, failure=None):
@@ -155,14 +173,14 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                     item for item in choices["items"] if item["key"] == "application_form"
                 )
 
-            def regenerate(request_id, *, failed_fields=(), stage_mismatch=False):
+            def regenerate(request_id, *, failed_fields=(), stage_mismatch=False, overwrite=False, extra_choices=()):
                 workspace_token, item = preview()
                 assert item["status"] == "exists" and item["source_token"], item
                 response = client.post(file_url + "/start", json={
                     "request_id": request_id, "workspace_token": workspace_token, "items": [{
                         "key": item["key"], "source_token": item["source_token"],
-                        "action": "replace_with_backup",
-                    }],
+                        "action": "overwrite" if overwrite else "replace_with_backup",
+                    }, *extra_choices],
                 })
                 assert response.status_code == 202, response.text
                 operation_id = response.json()["operation_id"]
@@ -176,17 +194,24 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                     assert result["summary"]["replaced"] == 0 and not item.get("application_backfill")
                     return
                 if failed_fields:
-                    item, = result["items"]
+                    item = result["items"][0]
                     assert item["status"] == "failed", item
+                    assert result["status"] == "completed" and result["outcome"] == "partial"
                     assert result["summary"]["replaced"] == 0
                     assert {issue["field"] for issue in item["application_issues"]} == set(failed_fields)
                     assert all(issue["section"] == "Section 2" for issue in item["application_issues"])
                     assert not item.get("application_backfill")
                     comparisons = {row["field"]: row for row in item["application_details"]["section2"]}
-                    if failure == "lost_saved_dates":
+                    if failure in {"lost_saved_dates", "official_overwrite", "official_replace_with_backup"}:
                         date = comparisons["Date Lab Received Samples"]
                         assert date["confirmed_value"] == "12 Nov 2026"
                         assert date["saved_value"] == "10 Nov 2026"
+                    if failure in {"official_overwrite", "official_replace_with_backup"}:
+                        assert "restor" in item["message"].lower()
+                        assert "updated" not in item["application_details"]
+                        assert result["summary"]["generated"] == 1
+                        following = result["items"][1]
+                        assert following["key"] == "test_status" and following["status"] == "completed"
                     return
                 assert result["summary"]["replaced"] == 1, result
                 item, = result["items"]
@@ -194,6 +219,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 assert item["application_backfill"]["updated"] > 0
                 assert item["application_backfill"]["needs_review"] == len(item.get("application_issues", []))
                 details = item["application_details"]
+                assert details["verification_source"] == "submitted_material"
                 assert len(details["updated"]) == item["application_backfill"]["updated"]
                 assert len(details["unchanged"]) == item["application_backfill"]["unchanged"]
                 assert details["sample_table"] == "preserved"
@@ -229,6 +255,48 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 updated_at="2026-11-02", status=ProjectTestPlanDraftStatus.REVIEWED,
             ))
             assert not preview()[1]["warnings"]
+            if failure in {"official_overwrite", "official_replace_with_backup"}:
+                registrations = [row.output_record_id for row in outputs.list_records(project_id)]
+                verify = office.verify_saved_lab_fields
+                official_reads = []
+                previous_form = tmp_path / "previous-official.docx"
+                copy2(target, previous_form)
+
+                def read_previous_form_at_official_path(path, expected):
+                    if path != target:
+                        return verify(path, expected)
+                    official_reads.append(path)
+                    assert read_date(target) == "12 Nov 2026"
+                    # Model Word showing the previous saved Section 2 only when opened at the final path.
+                    return verify(previous_form, expected)
+
+                office.verify_saved_lab_fields = read_previous_form_at_official_path
+                # A later independent output in the same batch must still publish and register.
+                components.confirmed.value = SimpleNamespace(
+                    version=SimpleNamespace(confirmed_matrix_id="M1", confirmed_revision=1),
+                    rows=[], groups=[], step_quantities=[],
+                )
+
+                def stage_test_status(*, stage_dir, target_name, **_):
+                    from openpyxl import Workbook
+                    path = stage_dir / target_name
+                    Workbook().save(path)
+                    return path
+
+                components.staging = SimpleNamespace(generate=stage_test_status)
+                status = next(row for row in client.get(file_url).json()["items"] if row["key"] == "test_status")
+                regenerate("official-readback", failed_fields=["Date Lab Received Samples", "Lab Personnel Assigned"],
+                           overwrite=failure == "official_overwrite",
+                           extra_choices=[{"key": "test_status", "action": "generate_missing",
+                                           "source_token": status["source_token"]}])
+                assert official_reads == [target]
+                assert publisher.hash(target) == first_hash
+                assert read_date(target) == "10 Nov 2026"
+                assert publisher.hash(first_backup) == original_hash
+                all_records = outputs.list_records(project_id)
+                assert [row.output_record_id for row in all_records if row.output_path == str(target)] == registrations
+                assert any(Path(row.output_path).name.endswith("test status.xlsx") for row in all_records)
+                return
             if failure == "stale_stage":
                 prepare = publisher.prepare
 

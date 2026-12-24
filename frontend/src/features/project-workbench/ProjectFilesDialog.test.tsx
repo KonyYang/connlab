@@ -313,6 +313,26 @@ describe("project file review", () => {
   expect(within(row).queryByText(/Application Form could not be verified|Estimated Completion Date|View lab fields/)).toBeNull();
   expect(screen.getByRole("checkbox",{name:"Fee Form",description:/Generated/})).toBeTruthy();
  });
+ it.each([
+  ["completed", "failed", "The previous Application Form was restored."],
+  ["interrupted", "generating", "Recovery is pending because the submitted file changed."],
+ ] as const)("shows the submitted file readback during %s recovery", async (status, fileStatus, message) => {
+  const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
+  const failed = operation({status, outcome:status === "completed" ? "partial" : null, items:[{
+    key:form.key, label:form.label, target_path:form.target_path, status:fileStatus, action:"overwrite", outcome:null,
+    message,
+    application_issues:[{field:"Date Lab Received Samples", reason:"The submitted date differs.", next_step:"Review the form."}],
+    application_details:{verification_source:"submitted_material",
+      section2:[{field:"Date Lab Received Samples", confirmed_value:"2026-12-18", saved_value:"12/16/2026"}]},
+  }]});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(), operation:failed,
+    items:[{...form, status:"exists", default_action:"skip"}]}} onClose={vi.fn()}/>);
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.getByText("The submitted date differs.")).toBeTruthy();
+  await userEvent.click(screen.getByText("Section 2 · Submitted Material verification"));
+  expect(screen.getByRole("columnheader", {name:"Read from submitted file"})).toBeTruthy();
+  expect(screen.getByText("12/16/2026")).toBeTruthy();
+ });
  it("shows the saved Application Form summary and lets the user expand row and field review details", async () => {
   const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
   const initial = {...preview(), items:[form]};

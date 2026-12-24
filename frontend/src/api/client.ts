@@ -6224,6 +6224,7 @@ type ApplicationFormIssue = {
   field: string; reason: string; expected_value?: string | null; next_step: string; section?: string; row?: number;
 };
 export type ApplicationFormResultDetails = {
+  verification_source?: "submitted_material";
   updated?: {field: string; row?: number}[];
   unchanged?: {field: string; row?: number}[];
   section2: {field: string; confirmed_value: string | null; saved_value: string | null}[];

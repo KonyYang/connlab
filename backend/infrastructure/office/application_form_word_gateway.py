@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
+import logging
 from pathlib import Path
 from shutil import copyfile
 from time import perf_counter
@@ -218,6 +219,7 @@ def write_application_form_fields_with_com(
             else:
                 # A fresh destination cannot silently fall back to the header-normalized input.
                 document.SaveAs2(FileName=str(save_to), FileFormat=document.SaveFormat, AddToRecentFiles=False)
+                logging.getLogger(__name__).info("Application Form Word SaveAs2 input=%s destination=%s", path, save_to)
             timings["document_save"] = perf_counter() - started
         result = WordSection2WriteResult(
             changed_fields=tuple(changed),
@@ -257,6 +259,7 @@ def write_application_form_fields_with_com(
     if save_to is not None:
         if not changed and not (structure and structure.changed):
             copyfile(path, save_to)
+            logging.getLogger(__name__).info("Application Form Word unchanged input=%s copied_to=%s", path, save_to)
         path = save_to
     if ltr_value:
         started = perf_counter()
@@ -282,6 +285,10 @@ def read_saved_lab_values_with_com(path: Path, keys: set[str]) -> dict[str, str]
     """Resolve the lab targets again in the saved document, in a fresh read-only Word session."""
     with ApplicationFormWordSession() as session:
         document = session.open_document(path, read_only=True)
+        opened = Path(str(document.FullName))
+        logging.getLogger(__name__).info("Application Form Word read-only open requested=%s opened=%s", path, opened)
+        if opened.resolve() != path.resolve():
+            raise ValueError("Word opened a different document during Section 2 verification.")
         tables = com_iter(document.Tables)
         rows = [com_application_form_rows(table) for table in tables]
         sections, samples = _form_sections(document, tables, rows, exclude_samples=True)
