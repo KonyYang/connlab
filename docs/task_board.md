@@ -1877,7 +1877,40 @@
       "closed_at": "2026-12-24T11:03:20.883162Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_APPLICATION_FORM_DISK_HANDOFF": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\disk",
+      "branch": "codex/form-saved-package",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
+        "summary": "Persist and verify the exact generated Application Form package before publication",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Fix Word save handoff in private staging and verify physical Section 2 on the publisher input, preserving existing publication guards and backups.",
+        "scope_paths": [
+          "backend/application/project_application_form_write_back_service.py",
+          "backend/infrastructure/office/application_form_word_gateway.py",
+          "backend/infrastructure/office/application_form_word_session.py",
+          "backend/infrastructure/office/word_document_gateway.py",
+          "backend/infrastructure/office/application_form_saved_package.py",
+          "tests/unit/test_project_file_generation_staging.py",
+          "tests/unit/test_application_form_word_gateway.py",
+          "tests/unit/test_application_form_saved_package.py",
+          "docs/architecture/project_file_generation.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "886810e7290973eeb9799a850cb762b9572fd8f2",
+        "started_at": "2026-12-24T14:33:05.625552Z",
+        "updated_at": "2026-12-24T14:33:05.625552Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
