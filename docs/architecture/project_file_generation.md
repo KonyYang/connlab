@@ -44,12 +44,16 @@ Application Form writes mapped fields from confirmed Basic Information and the c
 schedule into the project copy. It retains the Test Sample Information table from the selected Word
 file. The sample table is excluded from field write-back using its headings, so its values and
 controls do not affect generation. The header LTR identifies the bound project and must be verified.
+Before publication, Create Files reopens the saved staging document and independently checks each
+confirmed laboratory value in Section 2. Forms with Word controls are reopened read-only in Word.
+A missing, ambiguous, unreadable or mismatched confirmed field fails this file and identifies the
+affected fields in its receipt. The existing project file and its registration are preserved.
 Basic Information offers one tests/specifications pair initially and can store any added pairs in order.
 Older records present their existing two field values as one editable pair. Once explicitly edited,
 confirmed pairs retain their association even when either cell contains line breaks or semicolons.
 Word uses confirmed pairs in order. An incomplete pair or unmatched nonblank Word row is flagged
-for review without clearing existing Word content. Each laboratory field and each positional
-tests/specifications row can be skipped independently. Missing confirmed inputs and safely skipped
+for review without clearing existing Word content. Each positional tests/specifications row can
+be skipped independently. Missing confirmed inputs and safely skipped
 Word targets retain their original values. A Word mutation
 that cannot be verified is discarded, then replayed from a verified copy with that target excluded.
 A Word session or save failure, unsafe source or unresolved identity still blocks publication.

@@ -11,8 +11,8 @@ from backend.infrastructure.files.project_file_generation_journal import Project
 from backend.shared.config import Settings
 
 
-@pytest.mark.parametrize("missing_lab", [False, True])
-def test_create_files_updates_confirmed_application_fields_and_preserves_the_sample_table(tmp_path, missing_lab):
+@pytest.mark.parametrize("failure", [None, "missing_lab", "lost_saved_dates"])
+def test_create_files_updates_confirmed_application_fields_and_preserves_the_sample_table(tmp_path, failure):
     from copy import deepcopy
     from docx import Document
     from backend.infrastructure.office import OfficeFacade
@@ -24,7 +24,7 @@ def test_create_files_updates_confirmed_application_fields_and_preserves_the_sam
     heading = document.add_paragraph("SECTION 2 TO BE COMPLETED BY THE TESTING LABORATORY")
     lab._tbl.addprevious(deepcopy(lab._tbl))
     lab._tbl.addprevious(heading._p)
-    if missing_lab:
+    if failure == "missing_lab":
         lab.cell(0, 0).text = "Manual-only lab location"
     ltr = document.add_table(rows=1, cols=2)
     ltr.cell(0, 0).text = "Lab Test Request Number"
@@ -34,11 +34,11 @@ def test_create_files_updates_confirmed_application_fields_and_preserves_the_sam
     _exercise_application_form_refresh(
         tmp_path, original, OfficeFacade(),
         read_date=lambda path: Document(path).tables[3].cell(1, 1).text,
-        missing_lab=missing_lab,
+        failure=failure,
     )
 
 
-def _exercise_application_form_refresh(tmp_path, original, office, *, read_date, missing_lab=False):
+def _exercise_application_form_refresh(tmp_path, original, office, *, read_date, failure=None):
     """Exercise Create Files with the real publisher and a configurable Word adapter."""
     from pathlib import Path
     from shutil import copy2
@@ -155,7 +155,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                     item for item in choices["items"] if item["key"] == "application_form"
                 )
 
-            def regenerate(request_id):
+            def regenerate(request_id, *, failed_fields=()):
                 workspace_token, item = preview()
                 assert item["status"] == "exists" and item["source_token"], item
                 response = client.post(file_url + "/start", json={
@@ -169,20 +169,29 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 run, args = queue.pop()
                 run(*args)
                 result = client.get(file_url + "/operations/" + operation_id).json()
+                if failed_fields:
+                    item, = result["items"]
+                    assert item["status"] == "failed", item
+                    assert result["summary"]["replaced"] == 0
+                    assert {issue["field"] for issue in item["application_issues"]} == set(failed_fields)
+                    assert all(issue["section"] == "Section 2" for issue in item["application_issues"])
+                    assert not item.get("application_backfill")
+                    return
                 assert result["summary"]["replaced"] == 1, result
                 item, = result["items"]
                 assert item["status"] == "completed"
                 assert item["application_backfill"]["updated"] > 0
                 assert item["application_backfill"]["needs_review"] == len(item.get("application_issues", []))
-                if missing_lab:
-                    assert result["outcome"] == "partial"
-                    assert any(issue["field"] == "Lab Performing the Tests" for issue in item["application_issues"])
                 saved = client.get(file_url).json()["operation"]["items"][0]
                 assert saved["application_backfill"] == item["application_backfill"]
                 assert saved.get("application_issues") == item.get("application_issues")
                 return record.local_workspace_path / Path(item["backup_path"])
 
             confirm("10 Nov 2026")
+            if failure == "missing_lab":
+                regenerate("missing", failed_fields=["Lab Performing the Tests"])
+                assert publisher.hash(target) == original_hash
+                return
             first_backup = regenerate("first")
             assert read_date(target) == "10 Nov 2026"
             assert Document(target).tables[1]._tbl.xml == Document(original).tables[1]._tbl.xml
@@ -204,6 +213,22 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 updated_at="2026-11-02", status=ProjectTestPlanDraftStatus.REVIEWED,
             ))
             assert not preview()[1]["warnings"]
+            if failure == "lost_saved_dates":
+                write = office.write_word_application_form_fields_with_owned_session
+
+                def lose_dates_on_save(path, fields, **options):
+                    result = write(path, fields, **options)
+                    saved = Document(path)
+                    saved.tables[3].cell(1, 1).text = "10 Nov 2026"
+                    saved.tables[3].cell(1, 3).text = ""
+                    saved.save(path)
+                    return result
+
+                office.write_word_application_form_fields_with_owned_session = lose_dates_on_save
+                regenerate("lost", failed_fields=["Date Lab Received Samples", "Estimated Completion Date"])
+                assert publisher.hash(target) == first_hash
+                assert publisher.hash(first_backup) == original_hash
+                return
             second_backup = regenerate("second")
             assert publisher.hash(second_backup) == first_hash
             assert read_date(second_backup) == "10 Nov 2026"
@@ -221,7 +246,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                 "Connector Lab", "Charlie Tester", "2026-04-28", "2026-05-15", "Good",
             ]
             assert [section_two.cell(row, column).text for row, column in ((0, 1), (0, 3), (1, 1), (1, 3), (2, 1))] == [
-                "Connector Lab" if missing_lab else "Dongguan", "Confirmed Lead", "12 Nov 2026", "30 Nov 2026", "Acceptable",
+                "Dongguan", "Confirmed Lead", "12 Nov 2026", "30 Nov 2026", "Acceptable",
             ]
             assert publisher.hash(original) == original_hash
 

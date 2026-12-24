@@ -108,12 +108,7 @@ def write_application_form_fields_with_com(
         if full_form:
             tables = com_iter(document.Tables)
             rows = [com_application_form_rows(table) for table in tables]
-            if partial:
-                titled_samples = explicitly_titled_sample_tables(
-                    rows, lambda index: com_preceding_table_heading(tables[index]), lambda cell: _com_clean(cell.Range.Text),
-                )
-            section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
-            sections = com_application_form_sections(document, tables, rows=section_rows)
+            sections, titled_samples = _form_sections(document, tables, rows, exclude_samples=partial)
             update_partial_cell = _update_partial_com_cell if partial else None
             if partial and test_requirement_rows is not None:
                 update_partial_cell = _update_paired_com_cell
@@ -263,6 +258,31 @@ def write_application_form_fields_with_com(
     if result is None:  # pragma: no cover - defensive guard
         raise RuntimeError("Application Form Word write-back did not produce a result.")
     return result
+
+
+def _form_sections(document, tables, rows, *, exclude_samples):
+    samples = explicitly_titled_sample_tables(
+        rows, lambda index: com_preceding_table_heading(tables[index]), lambda cell: _com_clean(cell.Range.Text),
+    ) if exclude_samples else frozenset()
+    section_rows = [row if index not in samples else () for index, row in enumerate(rows)]
+    return com_application_form_sections(document, tables, rows=section_rows), samples
+
+
+def read_saved_lab_values_with_com(path: Path, keys: set[str]) -> dict[str, str]:
+    """Resolve the lab targets again in the saved document, in a fresh read-only Word session."""
+    with ApplicationFormWordSession() as session:
+        document = session.open_document(path, read_only=True)
+        tables = com_iter(document.Tables)
+        rows = [com_application_form_rows(table) for table in tables]
+        sections, samples = _form_sections(document, tables, rows, exclude_samples=True)
+        index = ApplicationFormWordTargetIndex.build(
+            document, field_keys=keys, excluded_tables=samples, allow_legacy_fallbacks=False,
+            sections=sections, partial=True,
+        )
+        targets = index.targets
+        owners = Counter(_com_cell_identity(target.cell) for target in targets.values())
+        return {key: _visible_com_value(target.cell) for key, target in targets.items()
+                if owners[_com_cell_identity(target.cell)] == 1}
 
 
 def drop_duplicate_application_form_aliases(fields: dict[str, str]) -> None:

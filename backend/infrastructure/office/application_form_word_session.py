@@ -88,7 +88,7 @@ class ApplicationFormWordSession:
         if cleanup_error is not None and exc_type is None:
             raise cleanup_error
 
-    def open_document(self, path: Path):
+    def open_document(self, path: Path, *, read_only: bool = False):
         """Open one document and track it for cleanup."""
         if self._word is None:
             raise RuntimeError("Word session is not started.")
@@ -96,7 +96,7 @@ class ApplicationFormWordSession:
             str(Path(path).resolve()),
             PasswordDocument=OFFICE_DOCUMENT_PASSWORD,
             WritePasswordDocument=OFFICE_DOCUMENT_PASSWORD,
-            ReadOnly=False,
+            ReadOnly=read_only,
             AddToRecentFiles=False,
         )
         if document is None:

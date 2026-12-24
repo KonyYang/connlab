@@ -45,6 +45,11 @@ def application_service(tmp_path, *, selected=True, basic_available=True, office
         path=tmp_path/"original.docx", original_name="application.docx",sha256=compute_sha256(target))
     calls = []
     class Office:
+        def verify_saved_lab_fields(self, path, expected):
+            assert path.read_bytes() == b"staged Word"
+            assert "ltr_number" not in expected
+            return ()
+
         def write_word_application_form_fields_with_owned_session(self, path, fields, *, sample_rows):
             assert len(str(path)) < 240
             calls.append(dict(fields))
@@ -99,7 +104,7 @@ def test_application_generation_supplies_confirmed_pairs_to_the_staged_word_writ
         called.append(test_requirement_rows)
         return existing(path, fields, sample_rows=sample_rows)
 
-    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=writer)
+    service._office.write_word_application_form_fields_with_owned_session = writer
     stage = tmp_path / "stage"
     stage.mkdir()
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
@@ -293,6 +298,29 @@ def test_unverified_unreported_word_result_never_publishes(tmp_path):
     assert target.read_bytes() == b"original Word"
 
 
+def test_unreadable_saved_document_reports_unverified_fields_before_publication(tmp_path):
+    import pytest
+    from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
+
+    service, target, _ = application_service(tmp_path)
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+
+    def cannot_read(path, fields):
+        raise OSError("private temporary path")
+
+    service._office.verify_saved_lab_fields = cannot_read
+    with pytest.raises(ProjectApplicationFormFieldsError) as caught:
+        service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+    assert {issue["field"] for issue in caught.value.issues} == {
+        "Lab Performing the Tests", "Lab Personnel Assigned", "Date Lab Received Samples",
+        "Estimated Completion Date", "Condition of Samples when Received",
+    }
+    assert not list(stage.iterdir())
+    assert target.read_bytes() == b"original Word"
+
+
 def test_proven_application_target_uses_registered_ltr_without_confirmed_basic_information(tmp_path):
     service, target, _ = application_service(tmp_path, basic_available=False)
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
@@ -308,7 +336,8 @@ def test_application_replays_a_failed_field_from_original_and_keeps_later_values
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
     stage = tmp_path / "stage"
     stage.mkdir()
-    issue = WordApplicationFormIssue("project_leader", "Word did not retain the requested value.")
+    context["fields"]["product_description"] = "Connector"
+    issue = WordApplicationFormIssue("product_description", "Word did not retain the requested value.")
     attempts = []
 
     def write(path, fields, *, sample_rows, skip_issues=()):
@@ -317,22 +346,22 @@ def test_application_replays_a_failed_field_from_original_and_keeps_later_values
         if not skip_issues:
             path.write_bytes(b"unsafe partial attempt")
             raise WordApplicationFormReplayRequired(issue)
-        path.write_bytes(b"verified staged Word with later fields")
+        path.write_bytes(b"staged Word")
         return SimpleNamespace(
             changed_fields=tuple(SimpleNamespace(field_key=key, new_value=value)
-                                 for key, value in fields.items() if key != "project_leader"),
+                                 for key, value in fields.items() if key != "product_description"),
             unchanged_fields=(), issues=skip_issues, updated_rows=2, unchanged_rows=1,
         )
 
-    service._office = SimpleNamespace(write_word_application_form_fields_with_owned_session=write)
+    service._office.write_word_application_form_fields_with_owned_session = write
     output = service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
 
     assert attempts == [(), (issue,)]
-    assert output.path.read_bytes() == b"verified staged Word with later fields"
+    assert output.path.read_bytes() == b"staged Word"
     assert target.read_bytes() == b"original Word"
-    assert output.summary == {"updated": 7, "unchanged": 1, "needs_review": 1}
-    assert output.issues[0]["field"] == "Lab Personnel Assigned"
-    assert output.issues[0]["section"] == "Section 2"
+    assert output.summary == {"updated": 8, "unchanged": 1, "needs_review": 1}
+    assert output.issues[0]["field"] == "Product description"
+    assert output.issues[0]["section"] == "Request fields"
 
 
 def test_word_reports_field_reason_without_echoing_unsafe_read_back(tmp_path):
