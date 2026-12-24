@@ -45,7 +45,12 @@ schedule into the project copy. It retains the Test Sample Information table fro
 file. The sample table is excluded from field write-back using its headings, so its values and
 controls do not affect generation. The header LTR identifies the bound project and must be verified.
 Before publication, Create Files reopens the saved staging document and independently checks each
-confirmed laboratory value in Section 2. Forms with Word controls are reopened read-only in Word.
+confirmed laboratory value in Section 2. For forms with native Word controls, changes are saved
+to a separate DOCX before the write session closes. The native reader checks Word's display
+and independently reads visible Section 2 values in the saved package, including placeholders.
+The saved-file column comes from these package bytes. The verified fingerprint is recorded with
+the operation and must equal the staged effect fingerprint before replacement. Registration
+checks that same fingerprint on the project file. A fully matching rerun can retain its bytes.
 A missing, ambiguous, unreadable or mismatched confirmed field fails this file and identifies the
 affected fields in its receipt. The existing project file and its registration are preserved.
 Basic Information offers one tests/specifications pair initially and can store any added pairs in order.

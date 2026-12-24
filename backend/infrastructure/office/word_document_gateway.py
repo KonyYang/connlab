@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 from pathlib import Path
 from uuid import uuid4
 
@@ -11,6 +13,7 @@ from docx import Document
 from docx.text.paragraph import Paragraph
 
 from backend.domain.test_requirement import TestRequirementRow
+from backend.infrastructure.office.application_form_saved_package import saved_control_lab_values
 from backend.infrastructure.office.application_form_word_gateway import (
     _field_value_matches,
     _location_issue,
@@ -190,8 +193,10 @@ class WordDocumentGateway:
         """Read back the saved Word package independently of the writer's in-memory receipt."""
         with self._protected_package_gateway.readable_copy(path) as readable:
             if application_form_requires_com(readable):
-                values = read_saved_lab_values_with_com(readable, set(expected))
+                word_values = read_saved_lab_values_with_com(readable, set(expected))
+                values = saved_control_lab_values(readable, set(expected))
             else:
+                word_values = None
                 document = Document(readable)
                 tables = document.tables
                 rows = [list(_plain_table_rows(table)) for table in tables]
@@ -210,6 +215,8 @@ class WordDocumentGateway:
                 issues.append(WordApplicationFormIssue(key, "Could not identify a unique field in the saved Word file."))
             elif not _field_value_matches(key, values[key], value):
                 issues.append(WordApplicationFormIssue(key, "The saved Word value does not match the confirmed value."))
+            elif word_values is not None and not _field_value_matches(key, word_values.get(key, ""), value):
+                issues.append(WordApplicationFormIssue(key, "Word did not display the confirmed value on reopening."))
         return SavedLabVerification(values, tuple(issues))
 
     def write_application_form_fields(
@@ -237,14 +244,16 @@ class WordDocumentGateway:
         with self._protected_package_gateway.readable_copy(path) as readable_path:
             requires_com = application_form_requires_com(readable_path)
         if requires_com:
-            return write_application_form_fields_with_com(
-                path,
-                normalized_fields,
-                word_session=application_form_word_session,
-                **({"sample_rows": sample_rows} if sample_rows is not None else {}),
-                **({"skip_issues": skip_issues} if skip_issues else {}),
-                **({"test_requirement_rows": test_requirement_rows} if test_requirement_rows is not None else {}),
-            )
+            options = {"word_session": application_form_word_session}
+            if sample_rows is not None:
+                options["sample_rows"] = sample_rows
+            if skip_issues:
+                options["skip_issues"] = skip_issues
+            if test_requirement_rows is not None:
+                options["test_requirement_rows"] = test_requirement_rows
+            if sample_rows == ():
+                return self._save_generated_form(path, normalized_fields, options)
+            return write_application_form_fields_with_com(path, normalized_fields, **options)
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
         try:
@@ -263,6 +272,27 @@ class WordDocumentGateway:
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
+        return result
+
+
+    def _save_generated_form(self, path: Path, fields: dict[str, str], options: dict) -> WordSection2WriteResult:
+        with TemporaryDirectory(prefix="word-", dir=path.parent) as folder:
+            source = Path(folder) / "input.docx"
+            output = Path(folder) / "saved.docx"
+            protection = self._protected_package_gateway.stage_editable_copy(path, source)
+            with ZipFile(source) as package:
+                original_body = package.read("word/document.xml")
+            result = write_application_form_fields_with_com(source, fields, save_to=output, **options)
+            if not output.is_file():
+                raise ValueError("Word did not create the saved Application Form.")
+            with ZipFile(output) as package:
+                saved_body = package.read("word/document.xml")
+            body_changes = [change.label for change in result.changed_fields if change.field_key != "ltr_number"]
+            body_changes.extend(f"Tests and specifications row {n}" for n in result.updated_row_numbers)
+            if body_changes and saved_body == original_body:
+                raise ValueError("Word did not save the reported body changes: " + ", ".join(body_changes))
+            self._protected_package_gateway.restore_password_protection(output, protection)
+            os.replace(output, path)
         return result
 
 

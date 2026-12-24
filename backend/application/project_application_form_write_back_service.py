@@ -389,6 +389,7 @@ class ProjectApplicationFormWriteBackService:
             ]
             if missing:
                 raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
+            verified_sha = sha256_file(working)
             comparisons = self._verify_saved_lab_fields(working, fields)
             issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
             word_warnings = getattr(result, "warnings", ())
@@ -397,9 +398,12 @@ class ProjectApplicationFormWriteBackService:
                 shutil.copyfileobj(source, destination)
         updated = _backfill_entries(result.changed_fields, getattr(result, "updated_row_numbers", ()))
         unchanged = _backfill_entries(result.unchanged_fields, getattr(result, "unchanged_row_numbers", ()))
-        return StagedApplicationForm(output, warnings, {
-            "updated": len(updated), "unchanged": len(unchanged), "needs_review": len(issues),
-        }, issues, {"updated": updated, "unchanged": unchanged, "section2": comparisons, "sample_table": "preserved"})
+        return StagedApplicationForm(
+            path=output, warnings=warnings, verified_sha256=verified_sha,
+            summary={"updated": len(updated), "unchanged": len(unchanged), "needs_review": len(issues)},
+            issues=issues,
+            details={"updated": updated, "unchanged": unchanged, "section2": comparisons, "sample_table": "preserved"},
+        )
 
     def _verify_saved_lab_fields(self, working: Path, fields: dict[str, str]) -> list[LabFieldComparison]:
         expected = {key: fields.get(key, "") for key in _APPLICATION_FORM_REQUIRED_LABELS if key != "ltr_number"}

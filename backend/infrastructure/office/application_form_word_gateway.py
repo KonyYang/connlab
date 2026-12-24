@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from shutil import copyfile
 from time import perf_counter
 from zipfile import BadZipFile, ZipFile
 
@@ -61,6 +62,7 @@ def write_application_form_fields_with_com(
     sample_rows: tuple[dict[str, str], ...] | None = None,
     skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
+    save_to: Path | None = None,
 ) -> WordSection2WriteResult:
     """Write Application Form fields through Word COM and verify visible values."""
     gateway_started = perf_counter()
@@ -211,7 +213,11 @@ def write_application_form_fields_with_com(
 
         if changed or (structure and structure.changed):
             started = perf_counter()
-            document.Save()
+            if save_to is None:
+                document.Save()
+            else:
+                # A fresh destination cannot silently fall back to the header-normalized input.
+                document.SaveAs2(FileName=str(save_to), FileFormat=document.SaveFormat, AddToRecentFiles=False)
             timings["document_save"] = perf_counter() - started
         result = WordSection2WriteResult(
             changed_fields=tuple(changed),
@@ -248,6 +254,10 @@ def write_application_form_fields_with_com(
             raise close_error
         if owns_session and session_entered and quit_error is not None:
             raise quit_error
+    if save_to is not None:
+        if not changed and not (structure and structure.changed):
+            copyfile(path, save_to)
+        path = save_to
     if ltr_value:
         started = perf_counter()
         normalize_header_ltr_layout(path, ltr_value)
