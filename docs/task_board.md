@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
-    "tier": "standard",
-    "subject": "0f8d6c435ae5704cfc00de3fd3994c0524cefeab",
-    "summary": "Verify saved Application Form laboratory fields before replacement",
+    "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
+    "tier": "micro",
+    "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
+    "summary": "Persist the displayed lab hourly rate before confirming Fee Evaluation",
     "disposition": "completed",
-    "decision_ref": "User explicitly confirmed closing the Application Form task",
-    "closed_at": "2026-12-24T11:03:20.883162Z"
+    "decision_ref": "用户确认费率确认任务可以关闭",
+    "closed_at": "2026-12-24T11:17:45.030932Z"
   },
   "retained_history": [
     {
@@ -1866,70 +1866,18 @@
       "disposition": "completed",
       "decision_ref": "User requested final close of TASK_APPLICATION_FORM_FULL_REFRESH after delivery of the verified Basic Information paired rows and Application Form refresh.",
       "closed_at": "2026-12-23T10:58:30.128721Z"
+    },
+    {
+      "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
+      "tier": "standard",
+      "subject": "0f8d6c435ae5704cfc00de3fd3994c0524cefeab",
+      "summary": "Verify saved Application Form laboratory fields before replacement",
+      "disposition": "completed",
+      "decision_ref": "User explicitly confirmed closing the Application Form task",
+      "closed_at": "2026-12-24T11:03:20.883162Z"
     }
   ],
-  "tasks": {
-    "TASK_FEE_HOURLY_RATE_CONFIRM": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\fee-hourly-rate-confirm",
-      "branch": "codex/fee-hourly-rate-confirm",
-      "resources": [],
-      "integrated_head": "41fb0d4fe86d64ee023206b49d2804ae81819908",
-      "task": {
-        "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
-        "summary": "Persist the displayed lab hourly rate before confirming Fee Evaluation",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Use the displayed fallback rate when confirming a saved pricing draft with no valid stored hourly rate; preserve valid manually entered rates and existing explicit-rate validation. Verify the Confirm workflow without submitting business data.",
-        "scope_paths": [
-          "frontend/src/features/fee-evaluation/feeEvaluationPricingDraftHydration.ts",
-          "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.pricingDraftHydration.test.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "11aef7fce469031f4d74bfb89aa7a26b625c1eef",
-        "started_at": "2026-12-23T17:32:09.648429Z",
-        "updated_at": "2026-12-23T17:36:06.922607Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
-          "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
-          "summary": "Save the displayed default hourly rate before Confirm when the stored draft has a legacy blank or Pending rate. Confirm already-saved valid manual rates directly.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/fee-evaluation/feeEvaluationPricingDraftHydration.ts",
-            "frontend/src/features/fee-evaluation/FeeEvaluationReviewExportPage.pricingDraftHydration.test.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "Fee Evaluation frontend suite: 142 passed, including blank/Pending default 200 and stored manual 275.50/0."
-            },
-            {
-              "status": "passed",
-              "name": "Frontend TypeScript and Vite production build."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Reviewed the exact change and reproduced the missing save before the fix. Following the fix the page saves 200 then confirms the new draft; manual rate cases retain their values and existing draft ID."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
-            "primary_before": "2fa4f9a06a514dc2aaeb87a1d58bdd5ee3ba6fc8",
-            "integrated_head": "41fb0d4fe86d64ee023206b49d2804ae81819908",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
