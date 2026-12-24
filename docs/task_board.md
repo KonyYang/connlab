@@ -1922,11 +1922,11 @@
     },
     "TASK_APPLICATION_FORM_SAVED_SECTION2": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\s2",
       "branch": "codex/application-form-saved-section2",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "b733059893411254ae67baaaebcd2df949e205c8",
       "task": {
         "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
         "summary": "Verify saved Application Form laboratory fields before replacement",
@@ -1946,9 +1946,58 @@
         "risk_reasons": [],
         "activation_head": "7e97f5ea915758014b6b2d0f9db450637f5f5575",
         "started_at": "2026-12-24T09:02:23.764818Z",
-        "updated_at": "2026-12-24T09:03:44.168689Z",
+        "updated_at": "2026-12-24T09:08:39.203132Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
+          "subject": "db967d1c0d076f931995f6ee7f189e676ac1245b",
+          "summary": "Create Files verifies saved Section 2 against confirmed laboratory values before replacement, returning field-level failures.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "backend/infrastructure/office/application_form_word_session.py",
+            "backend/infrastructure/office/office_facade.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "tests/unit/test_project_file_generation_staging.py",
+            "tests/integration/test_project_file_generation_api.py",
+            "docs/architecture/project_file_generation.md"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "200 focused Python tests; missing target and lost saved dates reproduced against baseline."
+            },
+            {
+              "status": "passed",
+              "summary": "Company copy, real Word, isolated SQLite and Create Files API: confirmed date 21 to 24 Dec; History retained 21 Dec; injected stale save on 25 Dec rejected, old hash preserved."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Focused checks and real Word verification"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent focused diff and publication-boundary review"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Focused checks and real Word verification"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "db967d1c0d076f931995f6ee7f189e676ac1245b",
+            "primary_before": "b3d17ba765efe896f7e6f8e7286b0c0b1e78d357",
+            "integrated_head": "b733059893411254ae67baaaebcd2df949e205c8",
+            "recovered": false
+          }
+        }
       }
     }
   }
