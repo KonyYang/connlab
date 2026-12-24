@@ -176,13 +176,23 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                     assert {issue["field"] for issue in item["application_issues"]} == set(failed_fields)
                     assert all(issue["section"] == "Section 2" for issue in item["application_issues"])
                     assert not item.get("application_backfill")
+                    comparisons = {row["field"]: row for row in item["application_details"]["section2"]}
+                    if failure == "lost_saved_dates":
+                        date = comparisons["Date Lab Received Samples"]
+                        assert date["confirmed_value"] == "12 Nov 2026"
+                        assert date["saved_value"] == "10 Nov 2026"
                     return
                 assert result["summary"]["replaced"] == 1, result
                 item, = result["items"]
                 assert item["status"] == "completed"
                 assert item["application_backfill"]["updated"] > 0
                 assert item["application_backfill"]["needs_review"] == len(item.get("application_issues", []))
+                details = item["application_details"]
+                assert len(details["updated"]) == item["application_backfill"]["updated"]
+                assert len(details["unchanged"]) == item["application_backfill"]["unchanged"]
+                assert details["sample_table"] == "preserved"
                 saved = client.get(file_url).json()["operation"]["items"][0]
+                assert saved["application_details"] == details
                 assert saved["application_backfill"] == item["application_backfill"]
                 assert saved.get("application_issues") == item.get("application_issues")
                 return record.local_workspace_path / Path(item["backup_path"])

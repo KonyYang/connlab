@@ -350,6 +350,29 @@ describe("project file review", () => {
   expect(screen.queryByRole("region", {name:"File generation progress"})).toBeNull();
   expect(startMock).toHaveBeenCalledOnce();
  });
+ it("expands persisted field, row and saved Word comparisons after reopening", async () => {
+  const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx"};
+  const completed = operation({status:"completed", outcome:"complete", items:[{
+    ...form, status:"completed", action:"replace_with_backup", outcome:"replaced",
+    application_backfill:{updated:2, unchanged:1, needs_review:0},
+    application_details:{
+      updated:[{field:"Date Lab Received Samples"}, {field:"Tests / Specifications", row:3}],
+      unchanged:[{field:"Lab Performing the Tests"}], sample_table:"preserved",
+      section2:[{field:"Date Lab Received Samples", confirmed_value:"24 Dec 2026", saved_value:"12/24/2026"}],
+    },
+  }]});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={{...preview(), operation:completed,
+    items:[{...form, status:"exists", default_action:"skip"}]}} onClose={vi.fn()}/>);
+  await userEvent.click(screen.getByText("2 updated"));
+  expect(screen.getByText("Tests / Specifications · Row 3").closest("details")?.open).toBe(true);
+  await userEvent.click(screen.getByText("1 already matched"));
+  expect(screen.getByText("Lab Performing the Tests").closest("details")?.open).toBe(true);
+  await userEvent.click(screen.getByText("Section 2 · Saved Word verification"));
+  const table = screen.getByRole("table", {name:"Section 2 field comparison"});
+  expect(within(table).getByText("24 Dec 2026")).toBeTruthy();
+  expect(within(table).getByText("12/24/2026")).toBeTruthy();
+  expect(screen.getByText("Test Sample Information · Preserved as supplied")).toBeTruthy();
+ });
  it("shows only the successful Application Form result even with a legacy full preview", async () => {
   const form = {...readyItem("application_form", "Application Form"), target_path:"Submitted Material/Request.docx",
     application_fields:{"Lab Test Request Number":"DL-2099-01-001","Lab Personnel Assigned":"Even Yang"}};

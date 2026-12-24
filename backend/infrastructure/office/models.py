@@ -163,6 +163,12 @@ class WordApplicationFormIssue:
     row_number: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class SavedLabVerification:
+    values: dict[str, str]
+    issues: tuple[WordApplicationFormIssue, ...] = ()
+
+
 class WordApplicationFormReplayRequired(Exception):
     """Discard the working copy and replay the operation without this target."""
 
@@ -180,8 +186,16 @@ class WordSection2WriteResult:
     warnings: tuple[str, ...] = ()
     timings: OfficeTimingSnapshot | None = None
     issues: tuple[WordApplicationFormIssue, ...] = ()
-    updated_rows: int = 0
-    unchanged_rows: int = 0
+    updated_row_numbers: tuple[int, ...] = ()
+    unchanged_row_numbers: tuple[int, ...] = ()
+
+    @property
+    def updated_rows(self) -> int:
+        return len(self.updated_row_numbers)
+
+    @property
+    def unchanged_rows(self) -> int:
+        return len(self.unchanged_row_numbers)
 
 
 

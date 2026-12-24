@@ -219,8 +219,8 @@ def write_application_form_fields_with_com(
             warnings=tuple(warnings),
             timings=OfficeTimingSnapshot.from_seconds(timings),
             issues=tuple(issues),
-            updated_rows=structure.updated_rows if structure else 0,
-            unchanged_rows=structure.unchanged_rows if structure else 0,
+            updated_row_numbers=structure.updated_row_numbers if structure else (),
+            unchanged_row_numbers=structure.unchanged_row_numbers if structure else (),
         )
     finally:
         close_quit_started = perf_counter()

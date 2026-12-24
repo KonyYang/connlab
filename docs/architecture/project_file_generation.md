@@ -58,7 +58,10 @@ Word targets retain their original values. A Word mutation
 that cannot be verified is discarded, then replayed from a verified copy with that target excluded.
 A Word session or save failure, unsafe source or unresolved identity still blocks publication.
 Successful and unchanged counts and review items belong to the existing per-file operation receipt,
-including for a successfully saved partial form. This receipt survives reopening the file dialog.
+including for a successfully saved partial form. New receipts list updated and matched fields and
+one-based testing requirement data rows separately. They retain the confirmed and independently
+read Word values for Section 2 (also on a saved-value verification failure). A successful receipt
+marks Test Sample Information as preserved. Older receipts retain their original counts. This receipt survives reopening the file dialog.
 A newer saved receipt date is surfaced for confirmation. For
 the verified selected request, an older system-generated copy can be replaced when its recorded
 file hash still matches. A Word copy with manual edits is protected. Publication follows the

@@ -42,6 +42,11 @@
 .project-files-choice small { display: block; color: var(--color-ink-muted); overflow-wrap: anywhere; }
 .project-files-state { display: grid; min-width: 0; gap: 6px; font-size: 13px; }
 .project-files-state p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.application-form-result { display: grid; gap: 4px; margin-block: 4px; min-width: 0; }
+.application-form-result summary { cursor: pointer; }
+.application-form-result table { border-collapse: collapse; table-layout: fixed; width: 100%; margin-block: 4px; }
+.application-form-result th, .application-form-result td { text-align: start; vertical-align: top; padding: 4px; overflow-wrap: anywhere; border-bottom: 1px solid var(--color-border); }
+.application-form-result tbody th { font-weight: inherit; }
 .project-files-lab-fields { margin: 6px 0; }
 .project-files-lab-fields div { margin-top: 5px; }
 .project-files-lab-fields dt { color: var(--color-ink-muted); }
