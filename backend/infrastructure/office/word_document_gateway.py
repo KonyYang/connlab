@@ -34,6 +34,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_NEXT_ROW_FIELDS,
 )
 from backend.infrastructure.office.models import (
+    SavedLabVerification,
     WordApplicationFormIssue,
     WordApplicationFormReplayRequired,
     WordDocumentSnapshot,
@@ -185,7 +186,7 @@ class WordDocumentGateway:
             temporary.unlink(missing_ok=True)
         return result
 
-    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> tuple[WordApplicationFormIssue, ...]:
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
         """Read back the saved Word package independently of the writer's in-memory receipt."""
         with self._protected_package_gateway.readable_copy(path) as readable:
             if application_form_requires_com(readable):
@@ -203,11 +204,13 @@ class WordDocumentGateway:
                           for key, (table, row, _, column) in locations.items()}
         issues = []
         for key, value in expected.items():
+            if not value:
+                continue
             if key not in values:
                 issues.append(WordApplicationFormIssue(key, "Could not identify a unique field in the saved Word file."))
             elif not _field_value_matches(key, values[key], value):
                 issues.append(WordApplicationFormIssue(key, "The saved Word value does not match the confirmed value."))
-        return tuple(issues)
+        return SavedLabVerification(values, tuple(issues))
 
     def write_application_form_fields(
         self,
@@ -355,8 +358,8 @@ def _write_plain_application_form(
         document.save(path)
     return WordSection2WriteResult(
         changed_fields=tuple(changed), unchanged_fields=tuple(unchanged), warnings=tuple(warnings),
-        issues=tuple(issues), updated_rows=structure.updated_rows if structure else 0,
-        unchanged_rows=structure.unchanged_rows if structure else 0,
+        issues=tuple(issues), updated_row_numbers=structure.updated_row_numbers if structure else (),
+        unchanged_row_numbers=structure.unchanged_row_numbers if structure else (),
     )
 
 

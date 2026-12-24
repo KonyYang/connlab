@@ -6223,6 +6223,12 @@ export type ProjectFileSelection = { key: ProjectFileKey; source_token: string |
 type ApplicationFormIssue = {
   field: string; reason: string; expected_value?: string | null; next_step: string; section?: string; row?: number;
 };
+export type ApplicationFormResultDetails = {
+  updated?: {field: string; row?: number}[];
+  unchanged?: {field: string; row?: number}[];
+  section2: {field: string; confirmed_value: string | null; saved_value: string | null}[];
+  sample_table?: "preserved";
+};
 export type ProjectFileOperation = {
   project_id: string; operation_id: string;
   status: "queued" | "running" | "interrupted" | "blocked" | "completed";
@@ -6235,6 +6241,7 @@ export type ProjectFileOperation = {
     target_path: string | null; backup_path?: string | null; output_record_id?: string | null;
     warnings?: string[] | null;
     application_issues?: ApplicationFormIssue[];
+    application_details?: ApplicationFormResultDetails;
     application_backfill?: {updated: number; unchanged: number; needs_review: number}}[];
 };
 export type ProjectFilesPreview = {

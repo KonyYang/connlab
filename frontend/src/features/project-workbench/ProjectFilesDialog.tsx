@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ProjectFileAction, ProjectFileKey, ProjectFileOperation, ProjectFilesPreview } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { useProjectFiles } from "./useProjectFiles";
+import { ApplicationFormResult } from "./ApplicationFormResultDetails";
 import "./ProjectFilesDialog.css";
 
 const refreshFileListLabel = "Refresh file list";
@@ -32,8 +33,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const recovering = Boolean(operation && operation.status !== "completed" && !running);
   const locked = loading || model.needsFileCheck || busy || running || recovering || readonly || preview?.status !== "ready";
   const batch = operation && (operation.status !== "completed" || operation.operation_id === model.receiptId) ? operation : null;
-  const savedPartialForm = !batch && operation?.status === "completed" ? operation.items.find(item =>
-    item.key === "application_form" && item.status === "completed" && item.application_backfill?.needs_review) : undefined;
+  const savedForm = !batch && operation?.status === "completed" ? operation.items.find(item =>
+    item.key === "application_form" && (item.application_details || item.application_backfill?.needs_review)) : undefined;
   const checkedAfterBatch = batch?.status === "completed" && preview?.operation?.status === "completed"
     && preview.operation.operation_id === batch.operation_id;
   useEffect(() => {
@@ -87,14 +88,15 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           // Once rechecked, current file conditions replace the batch's missing-input notice.
           const result = batch?.items.find(file => file.key === item.key && file.action !== "skip" &&
             !(checkedAfterBatch && file.status === "needs_input")) ??
-            (item.key === "application_form" && item.status === "exists" && savedPartialForm?.target_path === item.target_path
-              ? savedPartialForm : undefined);
+            (item.key === "application_form" && item.status === "exists" && savedForm?.target_path === item.target_path
+              ? savedForm : undefined);
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const replacing = !unavailable && action === "replace_with_backup";
           const statusLabel = replacing ? item.key === "application_form" ? "Choose how to replace" : "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
           const backfill = result?.status === "completed" && result.target_path === item.target_path
             ? result.application_backfill : undefined;
+          const details = result?.target_path === item.target_path ? result?.application_details : undefined;
           const applicationIssues = ((result?.status === "failed" || result?.status === "needs_input"
             ? result.application_issues ?? item.application_issues
             : backfill ? result?.application_issues : !result ? item.application_issues : undefined) ?? [])
@@ -108,7 +110,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
             ![message, guidance, ...applicationIssues.map(issue => issue.next_step)]
               .some(text => text?.includes(refreshFileListLabel));
           const fileWarnings = [...new Set([...item.warnings, ...(result?.warnings ?? [])].map(fileListMessage))];
-          const showState = Boolean(statusLabel || message || guidance || showRefreshHint || fileWarnings.length || hasApplicationIssues);
+          const showState = Boolean(statusLabel || message || guidance || showRefreshHint || fileWarnings.length || hasApplicationIssues || details);
           const existingDescriptionId = statusLabel ? undefined : `${stateId}-existing`;
           const descriptionIds = [existingDescriptionId, showState ? stateId : undefined].filter(Boolean).join(" ");
           return <section className="project-files-row" key={item.key}>
@@ -125,9 +127,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                 </strong>}
                 {message && <p>{message}</p>}
                 {guidance && guidance !== message && <p>{guidance}</p>}
-                {backfill && <p>{backfill.updated} updated · {backfill.unchanged} already matched · {backfill.needs_review} to review</p>}
+                {details && <ApplicationFormResult details={details} />}
+                {backfill && !details && <p>{backfill.updated} updated · {backfill.unchanged} already matched · {backfill.needs_review} to review</p>}
                 {hasApplicationIssues && (backfill
-                  ? <details><summary>Items to review</summary><ApplicationIssues issues={applicationIssues} /></details>
+                  ? <details><summary>{details ? `${backfill.needs_review} to review` : "Items to review"}</summary><ApplicationIssues issues={applicationIssues} /></details>
                   : <ApplicationIssues issues={applicationIssues} />)}
                 {showRefreshHint && <p>After correcting this, choose {refreshFileListLabel}.</p>}
                 {fileWarnings.map(warning => <p key={warning}>{warning}</p>)}

@@ -201,6 +201,8 @@ def test_partial_test_rows_preserve_merged_and_trailing_rows_with_position_and_c
     assert rows[3] == ["Already matches", "Keep third spec"]
     assert rows[4] == ["Old test four", "Keep fourth spec"]
     assert (result.updated_rows, result.unchanged_rows) == (1, 1)
+    assert result.updated_row_numbers == (1,)
+    assert result.unchanged_row_numbers == (3,)
     assert [issue.row_number for issue in result.issues] == [2, 5]
     assert {issue.field_key for issue in result.issues} == {"tests_and_specifications"}
 

@@ -254,6 +254,7 @@ class ProjectFileGenerationService:
                 item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
                 if isinstance(output, StagedApplicationForm):
                     item["application_backfill"] = output.summary
+                    item["application_details"] = output.details
                     if output.issues:
                         item["application_issues"] = list(output.issues)
         except Exception as exc:
@@ -261,6 +262,8 @@ class ProjectFileGenerationService:
             item.update(status="failed", message=str(exc))
             if isinstance(exc, ProjectApplicationFormFieldsError):
                 item["application_issues"] = list(exc.issues)
+                if exc.details is not None:
+                    item["application_details"] = exc.details
             self.journal.save(state)
             return
         item["unverified_generated_path"] = str(generated)
@@ -350,6 +353,10 @@ class ProjectFileGenerationService:
                 backup_path=Path(backup).relative_to(workspace["local"]).as_posix() if backup else None)
             if item.get("application_issues"):
                 items[-1]["application_issues"] = item["application_issues"]
+            if "application_details" in item and (item["status"] == "completed" or (
+                item["status"] == "failed" and "updated" not in item["application_details"]
+            )):
+                items[-1]["application_details"] = item["application_details"]
             if item["status"] == "completed" and "application_backfill" in item:
                 items[-1]["application_backfill"] = item["application_backfill"]
         summary = {name: 0 for name in ("generated", "replaced", "skipped", "needs_input", "failed")}

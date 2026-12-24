@@ -41,7 +41,9 @@ from backend.application.project_application_form_write_back_support import (
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
 from backend.application.project_output_record_service import RegisterProjectOutputCommand
 from backend.application.project_folder_required_forms_service import RequiredFormsFileGateway
-from backend.application.project_file_generation_types import ApplicationFieldIssue, StagedApplicationForm
+from backend.application.project_file_generation_types import (
+    ApplicationFieldIssue, ApplicationResultDetails, ApplicationResultEntry, LabFieldComparison, StagedApplicationForm,
+)
 from backend.domain import (
     ApplicationForm,
     FileAsset,
@@ -57,7 +59,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
     OPTIONAL_WORD_FIELD_WARNING_PREFIX,
 )
-from backend.infrastructure.office.models import WordApplicationFormIssue, WordApplicationFormReplayRequired
+from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
@@ -89,8 +91,9 @@ class ProjectApplicationFormWriteBackNotFoundError(ProjectApplicationFormWriteBa
 class ProjectApplicationFormFieldsError(ProjectApplicationFormWriteBackError):
     """Report failed fields without returning the values for the rest of the form."""
 
-    def __init__(self, message: str, issues: list[ApplicationFieldIssue]) -> None:
+    def __init__(self, message: str, issues: list[ApplicationFieldIssue], *, details: ApplicationResultDetails | None = None) -> None:
         self.issues = tuple(issues)
+        self.details = details
         super().__init__(f"{message}: " + ", ".join(issue["field"] for issue in issues) + ".")
 
 
@@ -125,7 +128,7 @@ class FileAssetStore(Protocol):
 class ApplicationFormWordWriter(Protocol):
     """Office write boundary for Application Form fields."""
 
-    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> tuple[WordApplicationFormIssue, ...]:
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
         """Independently read confirmed laboratory fields from the saved file."""
 
     def write_word_application_form_fields(
@@ -386,36 +389,38 @@ class ProjectApplicationFormWriteBackService:
             ]
             if missing:
                 raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
-            self._verify_saved_lab_fields(working, fields)
+            comparisons = self._verify_saved_lab_fields(working, fields)
             issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
             word_warnings = getattr(result, "warnings", ())
             warnings = tuple(warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX))
             with working.open("rb") as source, output.open("xb") as destination:
                 shutil.copyfileobj(source, destination)
+        updated = _backfill_entries(result.changed_fields, getattr(result, "updated_row_numbers", ()))
+        unchanged = _backfill_entries(result.unchanged_fields, getattr(result, "unchanged_row_numbers", ()))
         return StagedApplicationForm(output, warnings, {
-            "updated": len(result.changed_fields) + getattr(result, "updated_rows", 0),
-            "unchanged": len(result.unchanged_fields) + getattr(result, "unchanged_rows", 0),
-            "needs_review": len(issues),
-        }, issues)
+            "updated": len(updated), "unchanged": len(unchanged), "needs_review": len(issues),
+        }, issues, {"updated": updated, "unchanged": unchanged, "section2": comparisons, "sample_table": "preserved"})
 
-    def _verify_saved_lab_fields(self, working: Path, fields: dict[str, str]) -> None:
-        expected = {key: fields[key] for key in _APPLICATION_FORM_REQUIRED_LABELS
-                    if key != "ltr_number" and fields.get(key)}
-        if not expected:
-            return
+    def _verify_saved_lab_fields(self, working: Path, fields: dict[str, str]) -> list[LabFieldComparison]:
+        expected = {key: fields.get(key, "") for key in _APPLICATION_FORM_REQUIRED_LABELS if key != "ltr_number"}
         try:
-            problems = self._office.verify_saved_lab_fields(working, expected)
+            verification = self._office.verify_saved_lab_fields(working, expected)
         except Exception as exc:
             # Office and package readers have different exceptions. Both must stop publication.
             problems = tuple(WordApplicationFormIssue(key, "Could not reopen or read the saved Word file.")
-                             for key in expected)
-            raise self._saved_lab_error(problems, expected) from exc
-        if problems:
-            raise self._saved_lab_error(problems, expected)
+                             for key, value in expected.items() if value)
+            comparisons = _lab_comparisons(expected, {})
+            if problems:
+                raise self._saved_lab_error(problems, expected, comparisons) from exc
+            return comparisons
+        comparisons = _lab_comparisons(expected, verification.values)
+        if verification.issues:
+            raise self._saved_lab_error(verification.issues, expected, comparisons)
+        return comparisons
 
     @staticmethod
     def _saved_lab_error(
-        problems: tuple[WordApplicationFormIssue, ...], expected: dict[str, str],
+        problems: tuple[WordApplicationFormIssue, ...], expected: dict[str, str], comparisons: list[LabFieldComparison],
     ) -> ProjectApplicationFormFieldsError:
         issues: list[ApplicationFieldIssue] = [{
             "field": _APPLICATION_FORM_REQUIRED_LABELS[issue.field_key],
@@ -424,7 +429,8 @@ class ProjectApplicationFormWriteBackService:
             "reason": issue.reason,
             "next_step": "Check the confirmed value and the field in the request form, then retry Create Files.",
         } for issue in problems]
-        return ProjectApplicationFormFieldsError("Saved Application Form failed Section 2 verification", issues)
+        return ProjectApplicationFormFieldsError("Saved Application Form failed Section 2 verification", issues,
+                                                 details={"section2": comparisons})
 
     def _write_staged_word(
         self, source: Path, working: Path, expected: str, fields: dict[str, str],
@@ -733,6 +739,17 @@ def _word_error_issue(message: str, fields: dict[str, str]) -> ApplicationFieldI
             continue
         return _word_field_issue(key, fields[key], reason)
     return None
+
+
+def _lab_comparisons(expected: dict[str, str], saved: dict[str, str]) -> list[LabFieldComparison]:
+    return [{"field": _APPLICATION_FORM_REQUIRED_LABELS[key], "confirmed_value": value or None,
+             "saved_value": saved.get(key)} for key, value in expected.items()]
+
+
+def _backfill_entries(changes, rows: tuple[int, ...]) -> list[ApplicationResultEntry]:
+    entries: list[ApplicationResultEntry] = [{"field": _application_word_label(item.field_key)} for item in changes]
+    entries.extend({"field": "Tests to Be Performed / Applicable Specifications", "row": row} for row in rows)
+    return entries
 
 
 def _application_word_label(key: str) -> str:

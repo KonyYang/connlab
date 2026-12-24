@@ -24,12 +24,31 @@ class ApplicationBackfillSummary(TypedDict):
     needs_review: int
 
 
+class ApplicationResultEntry(TypedDict):
+    field: str
+    row: NotRequired[int]
+
+
+class LabFieldComparison(TypedDict):
+    field: str
+    confirmed_value: str | None
+    saved_value: str | None
+
+
+class ApplicationResultDetails(TypedDict):
+    section2: list[LabFieldComparison]
+    updated: NotRequired[list[ApplicationResultEntry]]
+    unchanged: NotRequired[list[ApplicationResultEntry]]
+    sample_table: NotRequired[str]
+
+
 @dataclass(frozen=True, slots=True)
 class StagedApplicationForm:
     path: Path
     warnings: tuple[str, ...]
     summary: ApplicationBackfillSummary
     issues: tuple[ApplicationFieldIssue, ...]
+    details: ApplicationResultDetails
 
     def __fspath__(self) -> str:
         return str(self.path)

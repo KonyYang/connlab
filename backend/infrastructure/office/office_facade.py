@@ -16,6 +16,7 @@ from backend.infrastructure.office.models import (
     ExcelTabularReadResult,
     ExcelStructureProbeResult,
     ImportedMailPackage,
+    SavedLabVerification,
     OfficeFileClassification,
     OfficeFileKind,
     WordApplicationFormIssue,
@@ -118,7 +119,7 @@ class OfficeFacade:
         """Write known application fields through the configured Word gateway."""
         return self._word_gateway.write_application_form_fields(source_path, fields)
 
-    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> tuple[WordApplicationFormIssue, ...]:
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
         """Verify the saved Application Form before it is published."""
         return self._word_gateway.verify_saved_lab_fields(path, expected)
 

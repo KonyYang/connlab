@@ -47,8 +47,9 @@ def application_service(tmp_path, *, selected=True, basic_available=True, office
     class Office:
         def verify_saved_lab_fields(self, path, expected):
             assert path.read_bytes() == b"staged Word"
+            from backend.infrastructure.office.models import SavedLabVerification
             assert "ltr_number" not in expected
-            return ()
+            return SavedLabVerification(dict(expected))
 
         def write_word_application_form_fields_with_owned_session(self, path, fields, *, sample_rows):
             assert len(str(path)) < 240
@@ -350,7 +351,7 @@ def test_application_replays_a_failed_field_from_original_and_keeps_later_values
         return SimpleNamespace(
             changed_fields=tuple(SimpleNamespace(field_key=key, new_value=value)
                                  for key, value in fields.items() if key != "product_description"),
-            unchanged_fields=(), issues=skip_issues, updated_rows=2, unchanged_rows=1,
+            unchanged_fields=(), issues=skip_issues, updated_row_numbers=(1, 3), unchanged_row_numbers=(2,),
         )
 
     service._office.write_word_application_form_fields_with_owned_session = write

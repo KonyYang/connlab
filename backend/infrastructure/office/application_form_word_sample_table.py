@@ -30,8 +30,16 @@ class ApplicationFormTableResult:
     handled_fields: frozenset[str]
     table_indices: frozenset[int]
     issues: tuple[WordApplicationFormIssue, ...] = ()
-    updated_rows: int = 0
-    unchanged_rows: int = 0
+    updated_row_numbers: tuple[int, ...] = ()
+    unchanged_row_numbers: tuple[int, ...] = ()
+
+    @property
+    def updated_rows(self) -> int:
+        return len(self.updated_row_numbers)
+
+    @property
+    def unchanged_rows(self) -> int:
+        return len(self.unchanged_row_numbers)
 
 
 def explicitly_titled_sample_tables(tables: Sequence[Table], preceding_title: Callable[[int], str], read: ReadCell) -> frozenset[int]:
@@ -161,7 +169,8 @@ def _is_test_table(headers: list[str], body: Table, read_cell: ReadCell) -> bool
 
 
 def _write_partial_plan_rows(table_rows, columns, expected_rows, read, update, skip_rows, identity, *, paired):
-    updated = unchanged = 0
+    updated = []
+    unchanged = []
     issues = []
     # Word range positions move as text changes. Record target identities before writing.
     row_identities = [
@@ -212,8 +221,7 @@ def _write_partial_plan_rows(table_rows, columns, expected_rows, read, update, s
                 break
             row_changed = True
         else:
-            updated += int(row_changed)
-            unchanged += int(not row_changed)
+            (updated if row_changed else unchanged).append(row_number)
     if paired:
         for row_number, row in enumerate(table_rows[len(expected_rows):], start=len(expected_rows) + 1):
             if any(column < len(row) and row[column] is not None and normalize(read(row[column]))
@@ -223,7 +231,7 @@ def _write_partial_plan_rows(table_rows, columns, expected_rows, read, update, s
                     "This Word row contains existing content without a matching confirmed pair. Its values were kept.",
                     row_number,
                 ))
-    return updated, unchanged, tuple(issues)
+    return tuple(updated), tuple(unchanged), tuple(issues)
 
 
 def paired_requirement_text(value: str) -> str:
