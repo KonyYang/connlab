@@ -118,6 +118,10 @@ class OfficeFacade:
         """Write known application fields through the configured Word gateway."""
         return self._word_gateway.write_application_form_fields(source_path, fields)
 
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> tuple[WordApplicationFormIssue, ...]:
+        """Verify the saved Application Form before it is published."""
+        return self._word_gateway.verify_saved_lab_fields(path, expected)
+
     def write_word_application_form_fields_with_owned_session(
         self,
         source_path: Path,

@@ -125,6 +125,9 @@ class FileAssetStore(Protocol):
 class ApplicationFormWordWriter(Protocol):
     """Office write boundary for Application Form fields."""
 
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> tuple[WordApplicationFormIssue, ...]:
+        """Independently read confirmed laboratory fields from the saved file."""
+
     def write_word_application_form_fields(
         self,
         source_path: Path,
@@ -383,6 +386,7 @@ class ProjectApplicationFormWriteBackService:
             ]
             if missing:
                 raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
+            self._verify_saved_lab_fields(working, fields)
             issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
             word_warnings = getattr(result, "warnings", ())
             warnings = tuple(warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX))
@@ -393,6 +397,34 @@ class ProjectApplicationFormWriteBackService:
             "unchanged": len(result.unchanged_fields) + getattr(result, "unchanged_rows", 0),
             "needs_review": len(issues),
         }, issues)
+
+    def _verify_saved_lab_fields(self, working: Path, fields: dict[str, str]) -> None:
+        expected = {key: fields[key] for key in _APPLICATION_FORM_REQUIRED_LABELS
+                    if key != "ltr_number" and fields.get(key)}
+        if not expected:
+            return
+        try:
+            problems = self._office.verify_saved_lab_fields(working, expected)
+        except Exception as exc:
+            # Office and package readers have different exceptions. Both must stop publication.
+            problems = tuple(WordApplicationFormIssue(key, "Could not reopen or read the saved Word file.")
+                             for key in expected)
+            raise self._saved_lab_error(problems, expected) from exc
+        if problems:
+            raise self._saved_lab_error(problems, expected)
+
+    @staticmethod
+    def _saved_lab_error(
+        problems: tuple[WordApplicationFormIssue, ...], expected: dict[str, str],
+    ) -> ProjectApplicationFormFieldsError:
+        issues: list[ApplicationFieldIssue] = [{
+            "field": _APPLICATION_FORM_REQUIRED_LABELS[issue.field_key],
+            "section": "Section 2",
+            "expected_value": expected[issue.field_key],
+            "reason": issue.reason,
+            "next_step": "Check the confirmed value and the field in the request form, then retry Create Files.",
+        } for issue in problems]
+        return ProjectApplicationFormFieldsError("Saved Application Form failed Section 2 verification", issues)
 
     def _write_staged_word(
         self, source: Path, working: Path, expected: str, fields: dict[str, str],

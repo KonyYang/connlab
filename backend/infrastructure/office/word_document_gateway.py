@@ -12,10 +12,12 @@ from docx.text.paragraph import Paragraph
 
 from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office.application_form_word_gateway import (
+    _field_value_matches,
     _location_issue,
     application_form_requires_com,
     drop_duplicate_application_form_aliases,
     normalize_label,
+    read_saved_lab_values_with_com,
     write_application_form_fields_with_com,
 )
 from backend.infrastructure.office.application_form_word_sample_table import (
@@ -183,6 +185,30 @@ class WordDocumentGateway:
             temporary.unlink(missing_ok=True)
         return result
 
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> tuple[WordApplicationFormIssue, ...]:
+        """Read back the saved Word package independently of the writer's in-memory receipt."""
+        with self._protected_package_gateway.readable_copy(path) as readable:
+            if application_form_requires_com(readable):
+                values = read_saved_lab_values_with_com(readable, set(expected))
+            else:
+                document = Document(readable)
+                tables = document.tables
+                rows = [list(_plain_table_rows(table)) for table in tables]
+                sections, samples = _plain_form_sections(document, rows, exclude_samples=True)
+                locations = _locate_labeled_fields(
+                    document, expected, APPLICATION_FORM_FIELD_LABELS, sections=sections,
+                    excluded_tables=samples, allow_legacy_fallbacks=False, ambiguous=set(),
+                )
+                values = {key: tables[table].rows[row].cells[column].text
+                          for key, (table, row, _, column) in locations.items()}
+        issues = []
+        for key, value in expected.items():
+            if key not in values:
+                issues.append(WordApplicationFormIssue(key, "Could not identify a unique field in the saved Word file."))
+            elif not _field_value_matches(key, values[key], value):
+                issues.append(WordApplicationFormIssue(key, "The saved Word value does not match the confirmed value."))
+        return tuple(issues)
+
     def write_application_form_fields(
         self,
         source_path: Path,
@@ -252,12 +278,7 @@ def _write_plain_application_form(
     if sample_rows is not None:
         tables = document.tables
         rows = [list(_plain_table_rows(table)) for table in tables]
-        if partial:
-            titled_samples = explicitly_titled_sample_tables(
-                rows, lambda index: _plain_preceding_table_heading(tables[index]), lambda cell: cell.text,
-            )
-        section_rows = [row if index not in titled_samples else () for index, row in enumerate(rows)]
-        sections = _plain_application_form_sections(document, section_rows)
+        sections, titled_samples = _plain_form_sections(document, rows, exclude_samples=partial)
         update_partial_cell = _update_partial_plain_cell if partial else None
         if partial and test_requirement_rows is not None:
             update_partial_cell = _update_paired_plain_cell
@@ -344,6 +365,15 @@ def _plain_preceding_table_heading(table) -> str:
     if previous is not None and previous.tag.endswith("}p"):
         return "".join(previous.xpath(".//w:t/text()"))
     return ""
+
+
+def _plain_form_sections(document, rows, *, exclude_samples):
+    tables = document.tables
+    samples = explicitly_titled_sample_tables(
+        rows, lambda index: _plain_preceding_table_heading(tables[index]), lambda cell: cell.text,
+    ) if exclude_samples else frozenset()
+    section_rows = [row if index not in samples else () for index, row in enumerate(rows)]
+    return _plain_application_form_sections(document, section_rows), samples
 
 
 def _plain_application_form_sections(document, rows) -> ApplicationFormSections:
