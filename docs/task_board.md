@@ -1919,6 +1919,37 @@
           }
         }
       }
+    },
+    "TASK_APPLICATION_FORM_SAVED_SECTION2": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\s2",
+      "branch": "codex/application-form-saved-section2",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
+        "summary": "Verify saved Application Form laboratory fields before replacement",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Read back confirmed laboratory values from the saved staging document and report field failures before publication; verify regeneration on an isolated company form.",
+        "scope_paths": [
+          "backend/application/project_application_form_write_back_service.py",
+          "backend/infrastructure/office/application_form_word_gateway.py",
+          "backend/infrastructure/office/application_form_word_session.py",
+          "backend/infrastructure/office/models.py",
+          "backend/infrastructure/office/office_facade.py",
+          "tests/unit/test_application_form_word_gateway.py",
+          "tests/unit/test_project_file_generation_staging.py",
+          "docs/architecture/project_file_generation.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "7e97f5ea915758014b6b2d0f9db450637f5f5575",
+        "started_at": "2026-12-24T09:02:23.764818Z",
+        "updated_at": "2026-12-24T09:02:23.764818Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
