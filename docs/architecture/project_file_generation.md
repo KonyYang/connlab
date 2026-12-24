@@ -48,11 +48,22 @@ Before publication, Create Files reopens the saved staging document and independ
 confirmed laboratory value in Section 2. For forms with native Word controls, changes are saved
 to a separate DOCX before the write session closes. The native reader checks Word's display
 and independently reads visible Section 2 values in the saved package, including placeholders.
-The saved-file column comes from these package bytes. The verified fingerprint is recorded with
-the operation and must equal the staged effect fingerprint before replacement. Registration
-checks that same fingerprint on the project file. A fully matching rerun can retain its bytes.
-A missing, ambiguous, unreadable or mismatched confirmed field fails this file and identifies the
-affected fields in its receipt. The existing project file and its registration are preserved.
+The operation freezes the five Section 2 inputs and the verified package fingerprint. Before
+registration, it opens the published file at the actual Submitted Material path and checks each
+confirmed value again. Controlled forms are opened read-only in a fresh Word session and the
+visible package values are also checked. The result dialog identifies this final read explicitly.
+Registration checks the same target identity and fingerprint. A fully matching rerun can retain its bytes.
+
+If the published file fails verification, the receipt identifies the affected fields and records
+the rollback intent before restoring the previous file. For a first generation the failed new
+file is removed. A locked or independently changed target leaves recovery pending with its backup
+retained. A successful readback is recorded before registration so recovery can finish an
+interrupted registration against those exact bytes.
+
+In the packaged runtime log, locate the Application Form operation ID and its stage and target
+paths. The linked entries give the selected input and fingerprint, Word working file, native
+save destination, published path, each confirmed and read-back laboratory value, and any
+restoration outcome. A completed legacy receipt retains its original verification description.
 Basic Information offers one tests/specifications pair initially and can store any added pairs in order.
 Older records present their existing two field values as one editable pair. Once explicitly edited,
 confirmed pairs retain their association even when either cell contains line breaks or semicolons.

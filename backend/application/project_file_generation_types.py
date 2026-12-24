@@ -37,6 +37,7 @@ class LabFieldComparison(TypedDict):
 
 class ApplicationResultDetails(TypedDict):
     section2: list[LabFieldComparison]
+    verification_source: NotRequired[str]
     updated: NotRequired[list[ApplicationResultEntry]]
     unchanged: NotRequired[list[ApplicationResultEntry]]
     sample_table: NotRequired[str]
@@ -50,6 +51,7 @@ class StagedApplicationForm:
     issues: tuple[ApplicationFieldIssue, ...]
     details: ApplicationResultDetails
     verified_sha256: str
+    confirmed_lab_fields: dict[str, str]
 
     def __fspath__(self) -> str:
         return str(self.path)

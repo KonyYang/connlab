@@ -8,7 +8,9 @@ import json
 from uuid import uuid4
 from threading import Lock
 
-from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
+from backend.application.project_application_form_write_back_service import (
+    ProjectApplicationFormFieldsError, confirmed_lab_fields_from_receipt,
+)
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileTargetLockedError, StagedApplicationForm
 
 
@@ -179,12 +181,8 @@ class ProjectFileGenerationService:
                     # Resolve every frozen filesystem/registration effect before any
                     # current document source is consulted after process loss.
                     for item in state["items"]:
-                        if item["key"] in state["effects"] and item["status"] != "completed":
-                            try:
-                                self._recover(state, item)
-                            except ProjectFileTargetLockedError as exc:
-                                item["message"] = str(exc)
-                                self.journal.save(state)
+                        if item["key"] in state["effects"] and item["status"] not in {"completed", "failed"}:
+                            self._attempt_recovery(state, item)
                     for item in state["items"]:
                         if item["status"] in {"completed", "skipped", "failed", "needs_input"}:
                             continue
@@ -247,6 +245,9 @@ class ProjectFileGenerationService:
             return
         target = Path(item["target"])
         stage = self.files.prepare_stage(self.journal, state, item)
+        if key == "application_form":
+            logger.info("Application Form generation project=%s operation=%s stage_directory=%s target=%s",
+                        project_id, state["operation_id"], stage, target)
         try:
             with self._components() as component:
                 output = component.generate(project_id, key, stage, target.name)
@@ -280,6 +281,7 @@ class ProjectFileGenerationService:
                 if effect["sha"] != output.verified_sha256:
                     raise ValueError("The staged Application Form differs from the verified Word file. The project file was kept.")
                 item["verified_package_sha256"] = output.verified_sha256
+                effect["confirmed_lab_fields"] = output.confirmed_lab_fields
                 item["application_backfill"] = output.summary
                 item["application_details"] = output.details
                 if output.issues:
@@ -290,19 +292,60 @@ class ProjectFileGenerationService:
             return
         state["effects"][key] = effect
         self.journal.save(state)
+        self._attempt_recovery(state, item)
+
+    def _attempt_recovery(self, state, item):
+        effect = state["effects"][item["key"]]
         try:
             self._recover(state, item)
-        except ProjectFileTargetLockedError as exc:
-            # A locked individual target must not starve independent files.
-            # Its frozen receipt remains pending and continues fencing writers.
-            item.update(status="published" if effect["phase"] == "published" else "generating", message=str(exc))
+        except (ProjectFileTargetLockedError, ValueError, OSError) as exc:
+            # A failed final journal flush does not undo a durable restoration or
+            # registration. Preserve that terminal state for the outer retry.
+            if item["status"] in {"completed", "failed"}:
+                raise
+            if not isinstance(exc, ProjectFileTargetLockedError) and "confirmed_lab_fields" not in effect:
+                raise
+            message = str(exc)
+            if effect.get("application_verification") == "rollback_pending":
+                message = f"Application Form verification failed. Recovery is pending: {exc}"
+            logger.warning("Project file recovery pending operation=%s target=%s backup=%s reason=%s",
+                           state["operation_id"], effect["target"], effect.get("backup"), message)
+            awaiting_check = "confirmed_lab_fields" in effect and effect.get("application_verification") != "passed"
+            status = "published" if effect["phase"] == "published" and not awaiting_check else "generating"
+            item.update(status=status, message=message)
             self.journal.save(state)
 
     def _recover(self, state, item):
         effect = state["effects"][item["key"]]
         verify_workspace = lambda: self._verify_workspace(state)
+        if (item["key"] == "application_form" and "confirmed_lab_fields" not in effect
+                and ("application_backfill" in item or Path(effect["target"]).suffix.lower() == ".docx")):
+            # Older receipts froze the display rows only. Never substitute current
+            # live data for confirmation values from an interrupted operation.
+            rows = item.get("application_details", {}).get("section2", [])
+            effect["confirmed_lab_fields"] = confirmed_lab_fields_from_receipt(rows)
+            effect["legacy_application_verification"] = True
+            if effect["confirmed_lab_fields"] is None and effect["phase"] == "ready":
+                item.pop("application_details", None)
+                item.pop("application_backfill", None)
+                item.update(status="failed", message="The earlier operation has no confirmed Section 2 values. Generate a new Application Form.")
+                self.journal.save(state)
+                return
+            self.journal.save(state)
+        if effect.get("application_verification") == "rollback_pending":
+            self._rollback_form(state, item, effect, verify_workspace)
+            return
         if effect.get("application_cleanup") != "pending":
+            if "confirmed_lab_fields" in effect:
+                logger.info("Application Form publishing operation=%s stage=%s target=%s backup=%s sha256=%s",
+                            state["operation_id"], effect["stage"], effect["target"], effect["backup"], effect["sha"])
             self.files.publish(self.journal, state, effect, verify_workspace)
+        if "confirmed_lab_fields" in effect and effect.get("application_verification") != "passed":
+            if not self._verify_published_form(state, item, effect):
+                if effect.get("application_verification") == "rollback_pending":
+                    self._rollback_form(state, item, effect, verify_workspace)
+                return
+        if effect.get("application_cleanup") != "pending":
             item["status"] = "published"
             self.journal.save(state)
             with self._components() as component:
@@ -322,6 +365,61 @@ class ProjectFileGenerationService:
         message = ("Application Form saved with items to review."
                    if item.get("application_backfill", {}).get("needs_review") else "File generated and registered.")
         item.update(status="completed", outcome="replaced" if effect["backup"] else "generated", message=message)
+        self.journal.save(state)
+
+    def _verify_published_form(self, state, item, effect):
+        target = Path(effect["target"])
+        logger.info("Application Form reopening published target operation=%s target=%s expected_sha256=%s",
+                    state["operation_id"], target, effect["sha"])
+        try:
+            if effect["confirmed_lab_fields"] is None:
+                raise ProjectApplicationFormFieldsError("The earlier operation has no confirmed Section 2 values.", [])
+            with self._components() as component:
+                rows = component.application.verify_published_lab_fields(target, effect["confirmed_lab_fields"])
+        except ProjectApplicationFormFieldsError as exc:
+            registered = item.get("output_record_id")
+            if effect.get("legacy_application_verification") and not registered:
+                # An older binary could commit registration before journal.save.
+                # Never restore an unregistered version over a committed output.
+                with self._components() as component:
+                    registered = component.registered_output_id(state, item, effect)
+            item.pop("application_backfill", None)
+            effect["verification_error"] = str(exc)
+            item.update(application_issues=list(exc.issues), message=str(exc), application_details={
+                "section2": [], **(exc.details or {}), "verification_source": "submitted_material",
+            })
+            if registered:
+                item.update(status="failed", output_record_id=registered,
+                            message=f"{exc} The previous operation already registered the file. Review the retained files.")
+                effect["application_verification"] = "failed_after_registration"
+            else:
+                effect["application_verification"] = "rollback_pending"
+            logger.warning("Application Form target verification failed operation=%s target=%s fields=%s",
+                           state["operation_id"], target, [issue["field"] for issue in exc.issues])
+            self.journal.save(state)
+            return False
+        if self.files.facts(target) != {"sha": effect["sha"], "identity": effect["identity"]}:
+            raise ValueError("The published Application Form changed during Section 2 verification. Retain it for review.")
+        item["application_details"].update(section2=rows, verification_source="submitted_material")
+        # Persist proof before database registration. On recovery publish/register
+        # both recheck this same target identity and SHA before reusing the proof.
+        effect["application_verification"] = "passed"
+        logger.info("Application Form published target verified operation=%s target=%s sha256=%s",
+                    state["operation_id"], target, effect["sha"])
+        self.journal.save(state)
+        return True
+
+    def _rollback_form(self, state, item, effect, verify_workspace):
+        logger.warning("Application Form rollback starting operation=%s target=%s backup=%s",
+                       state["operation_id"], effect["target"], effect["backup"])
+        self.files.rollback_application_publication(self.journal, state, effect, verify_workspace)
+        effect["application_verification"] = "rolled_back"
+        reason = effect.get("verification_error", "Section 2 verification failed.")
+        action = "The previous Application Form was restored." if effect["backup"] else "The new Application Form was removed."
+        message = f"{reason} {action}"
+        item.update(status="failed", outcome=None, message=message)
+        logger.warning("Application Form rollback completed operation=%s target=%s original=%s outcome=%s",
+                       state["operation_id"], effect["target"], effect["backup"], message)
         self.journal.save(state)
 
     def _recover_incomplete_stage(self, state, item):
@@ -357,7 +455,8 @@ class ProjectFileGenerationService:
             if item.get("application_issues"):
                 items[-1]["application_issues"] = item["application_issues"]
             if "application_details" in item and (item["status"] == "completed" or (
-                item["status"] == "failed" and "updated" not in item["application_details"]
+                (item["status"] == "failed" or effect.get("application_verification") == "rollback_pending")
+                and "updated" not in item["application_details"]
             )):
                 items[-1]["application_details"] = item["application_details"]
             if item["status"] == "completed" and "application_backfill" in item:

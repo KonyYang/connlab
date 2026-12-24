@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from tempfile import TemporaryDirectory
@@ -193,7 +194,7 @@ class WordDocumentGateway:
         """Read back the saved Word package independently of the writer's in-memory receipt."""
         with self._protected_package_gateway.readable_copy(path) as readable:
             if application_form_requires_com(readable):
-                word_values = read_saved_lab_values_with_com(readable, set(expected))
+                word_values = read_saved_lab_values_with_com(path, set(expected))
                 values = saved_control_lab_values(readable, set(expected))
             else:
                 word_values = None
@@ -216,6 +217,12 @@ class WordDocumentGateway:
             elif not _field_value_matches(key, values[key], value):
                 issues.append(WordApplicationFormIssue(key, "The saved Word value does not match the confirmed value."))
             elif word_values is not None and not _field_value_matches(key, word_values.get(key, ""), value):
+                logging.getLogger(__name__).warning("Application Form readback discrepancy path=%s field=%s package=%r Word=%r",
+                                                    path, key, values[key], word_values.get(key))
+                if key in word_values:
+                    values[key] = word_values[key]
+                else:
+                    del values[key]
                 issues.append(WordApplicationFormIssue(key, "Word did not display the confirmed value on reopening."))
         return SavedLabVerification(values, tuple(issues))
 
@@ -280,6 +287,8 @@ class WordDocumentGateway:
             source = Path(folder) / "input.docx"
             output = Path(folder) / "saved.docx"
             protection = self._protected_package_gateway.stage_editable_copy(path, source)
+            logging.getLogger(__name__).info("Application Form Word working=%s editable_input=%s save_destination=%s",
+                                             path, source, output)
             with ZipFile(source) as package:
                 original_body = package.read("word/document.xml")
             result = write_application_form_fields_with_com(source, fields, save_to=output, **options)
@@ -293,6 +302,7 @@ class WordDocumentGateway:
                 raise ValueError("Word did not save the reported body changes: " + ", ".join(body_changes))
             self._protected_package_gateway.restore_password_protection(output, protection)
             os.replace(output, path)
+            logging.getLogger(__name__).info("Application Form saved package=%s installed_as_working=%s", output, path)
         return result
 
 

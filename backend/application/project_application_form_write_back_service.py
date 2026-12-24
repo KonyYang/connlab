@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from backend.application.project_folder_generation_outcome import ProjectFolderOutputUnavailable
 
+import logging
 import shutil
 from tempfile import TemporaryDirectory
 from dataclasses import dataclass
@@ -61,6 +62,8 @@ from backend.infrastructure.office.application_form_word_mapping import (
 )
 from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
+
+logger = logging.getLogger(__name__)
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
     "ltr_number": "Lab Test Request Number",
@@ -378,7 +381,18 @@ class ProjectApplicationFormWriteBackService:
         with TemporaryDirectory(prefix="connlab-word-") as directory:
             working = Path(directory) / "form.docx"
             fields = context["fields"]
+            confirmed_lab = {key: fields.get(key, "") for key in _APPLICATION_FORM_REQUIRED_LABELS if key != "ltr_number"}
+            logger.info("Application Form input=%s input_sha256=%s working=%s stage=%s target=%s",
+                        target, expected, working, output, context["target"])
+            for key, value in confirmed_lab.items():
+                origin = "confirmed Matrix schedule" if key == "estimated_completion_date" else "confirmed Basic Information"
+                logger.info("Application Form Section 2 input working=%s field=%s source=%s confirmed=%r",
+                            working, key, origin, value)
             result = self._write_staged_word(target, working, expected, fields, context.get("test_requirement_rows"))
+            for change in result.changed_fields:
+                if change.field_key in confirmed_lab:
+                    logger.info("Application Form Word edit working=%s field=%s previous=%r requested=%r",
+                                working, change.field_key, getattr(change, "old_value", None), confirmed_lab[change.field_key])
             verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
             word_issues = getattr(result, "issues", ())
             skipped = {issue.field_key for issue in word_issues}
@@ -390,34 +404,48 @@ class ProjectApplicationFormWriteBackService:
             if missing:
                 raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
             verified_sha = sha256_file(working)
-            comparisons = self._verify_saved_lab_fields(working, fields)
+            comparisons = self._verify_saved_lab_fields(working, confirmed_lab, "staging")
             issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
             word_warnings = getattr(result, "warnings", ())
             warnings = tuple(warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX))
             with working.open("rb") as source, output.open("xb") as destination:
                 shutil.copyfileobj(source, destination)
+            logger.info("Application Form copied verified working=%s to stage=%s verified_sha256=%s",
+                        working, output, verified_sha)
         updated = _backfill_entries(result.changed_fields, getattr(result, "updated_row_numbers", ()))
         unchanged = _backfill_entries(result.unchanged_fields, getattr(result, "unchanged_row_numbers", ()))
         return StagedApplicationForm(
-            path=output, warnings=warnings, verified_sha256=verified_sha,
+            path=output, warnings=warnings, verified_sha256=verified_sha, confirmed_lab_fields=confirmed_lab,
             summary={"updated": len(updated), "unchanged": len(unchanged), "needs_review": len(issues)},
             issues=issues,
             details={"updated": updated, "unchanged": unchanged, "section2": comparisons, "sample_table": "preserved"},
         )
 
-    def _verify_saved_lab_fields(self, working: Path, fields: dict[str, str]) -> list[LabFieldComparison]:
-        expected = {key: fields.get(key, "") for key in _APPLICATION_FORM_REQUIRED_LABELS if key != "ltr_number"}
+    def verify_published_lab_fields(self, path: Path, expected: dict[str, str]) -> list[LabFieldComparison]:
+        """Open the installed document using the confirmed inputs frozen at generation."""
+        if expected.keys() != _APPLICATION_FORM_REQUIRED_LABELS.keys() - {"ltr_number"}:
+            raise ValueError("The confirmed Section 2 fields for this publication are incomplete.")
+        return self._verify_saved_lab_fields(path, expected, "submitted_material")
+
+    def _verify_saved_lab_fields(self, path: Path, expected: dict[str, str], location: str) -> list[LabFieldComparison]:
+        logger.info("Application Form reopening location=%s path=%s", location, path)
         try:
-            verification = self._office.verify_saved_lab_fields(working, expected)
+            verification = self._office.verify_saved_lab_fields(path, expected)
         except Exception as exc:
             # Office and package readers have different exceptions. Both must stop publication.
+            logger.exception("Application Form could not reopen location=%s path=%s", location, path)
             problems = tuple(WordApplicationFormIssue(key, "Could not reopen or read the saved Word file.")
-                             for key, value in expected.items() if value)
+                             for key, value in expected.items() if value or not any(expected.values()))
             comparisons = _lab_comparisons(expected, {})
             if problems:
                 raise self._saved_lab_error(problems, expected, comparisons) from exc
             return comparisons
         comparisons = _lab_comparisons(expected, verification.values)
+        failed = {issue.field_key: issue.reason for issue in verification.issues}
+        for key, confirmed in expected.items():
+            logger.info("Application Form Section 2 location=%s path=%s field=%s confirmed=%r read_back=%r result=%s",
+                        location, path, key, confirmed, verification.values.get(key),
+                        failed.get(key) or ("matched" if confirmed else "not confirmed"))
         if verification.issues:
             raise self._saved_lab_error(verification.issues, expected, comparisons)
         return comparisons
@@ -454,6 +482,8 @@ class ProjectApplicationFormWriteBackService:
                 )
             except WordApplicationFormReplayRequired as exc:
                 issue = exc.issue
+                logger.warning("Application Form retry from input=%s working=%s skipped_field=%s row=%s reason=%s",
+                               source, working, issue.field_key, issue.row_number, issue.reason)
                 key = (issue.field_key, issue.row_number)
                 if key in replay_issues or issue.field_key == "ltr_number":
                     raise ValueError("Word could not safely complete the Application Form after retrying.") from exc
@@ -743,6 +773,23 @@ def _word_error_issue(message: str, fields: dict[str, str]) -> ApplicationFieldI
             continue
         return _word_field_issue(key, fields[key], reason)
     return None
+
+
+def confirmed_lab_fields_from_receipt(rows: list[LabFieldComparison]) -> dict[str, str] | None:
+    """Recover only a complete, unambiguous confirmed snapshot from a legacy receipt."""
+    labels = {label: key for key, label in _APPLICATION_FORM_REQUIRED_LABELS.items() if key != "ltr_number"}
+    if not isinstance(rows, list) or len(rows) != len(labels):
+        return None
+    confirmed = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("field"), str) or "confirmed_value" not in row:
+            return None
+        key = labels.get(row["field"])
+        value = row["confirmed_value"]
+        if key is None or key in confirmed or (value is not None and not isinstance(value, str)):
+            return None
+        confirmed[key] = value or ""
+    return confirmed
 
 
 def _lab_comparisons(expected: dict[str, str], saved: dict[str, str]) -> list[LabFieldComparison]:

@@ -235,17 +235,28 @@ class ProjectFileGenerationSources:
             output_path=str(target), draft_id=frozen.get("draft_id"),
             output_sha256=effect["sha"], output_size_bytes=size,
             source_context_signature=frozen["source_context_signature"])
-        for record in self.outputs.list_records(state["project_id"]):
-            if all(getattr(record, field) == getattr(command, field) for field in (
-                "draft_id", "output_kind", "status", "source", "output_path", "output_sha256",
-                "output_size_bytes", "source_context_signature")):
-                self.commit()
-                return str(record.output_record_id)
+        previous_id = self.registered_output_id(state, item, effect)
+        if previous_id is not None:
+            self.commit()
+            return previous_id
         record = self.outputs.register_output(command)
         if self.files.hash(target) != effect["sha"] or self.files.identity(target) != effect["identity"]:
             raise ValueError("Published output changed during registration.")
         self.commit()
         return str(record.output_record_id)
+
+    def registered_output_id(self, state, item, effect):
+        """Recognize a committed publication across the database/journal boundary."""
+        frozen = item["registration"]
+        for record in self.outputs.list_records(state["project_id"]):
+            if (record.output_kind == ProjectOutputKind(frozen["output_kind"])
+                    and record.status == ProjectOutputStatus.CURRENT and record.source == ProjectOutputSource.SYSTEM_GENERATED
+                    and record.output_path == effect["target"] and record.output_sha256 == effect["sha"]
+                    and record.draft_id == frozen.get("draft_id")
+                    and record.output_size_bytes == self.files.size(Path(effect["target"]))
+                    and record.source_context_signature == frozen["source_context_signature"]):
+                return str(record.output_record_id)
+        return None
 
     def _basic(self, project_id):
         basic = self.basic.get_latest_confirmed(project_id)
