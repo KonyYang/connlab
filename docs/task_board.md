@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
-    "tier": "high_risk",
-    "subject": "1e43ca9b383fb19dda8b387ae61d560ee6654130",
-    "summary": "Regenerate the complete Application Form from confirmed project information",
+    "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
+    "tier": "standard",
+    "subject": "0f8d6c435ae5704cfc00de3fd3994c0524cefeab",
+    "summary": "Verify saved Application Form laboratory fields before replacement",
     "disposition": "completed",
-    "decision_ref": "User requested final close of TASK_APPLICATION_FORM_FULL_REFRESH after delivery of the verified Basic Information paired rows and Application Form refresh.",
-    "closed_at": "2026-12-23T10:58:30.128721Z"
+    "decision_ref": "User explicitly confirmed closing the Application Form task",
+    "closed_at": "2026-12-24T11:03:20.883162Z"
   },
   "retained_history": [
     {
@@ -1857,6 +1857,15 @@
       "disposition": "completed",
       "decision_ref": "User accepted Chapter 8 revision archive and authorized closing the task and publishing master to origin/master.",
       "closed_at": "2026-12-23T02:11:18.530718Z"
+    },
+    {
+      "task_id": "TASK_APPLICATION_FORM_FULL_REFRESH",
+      "tier": "high_risk",
+      "subject": "1e43ca9b383fb19dda8b387ae61d560ee6654130",
+      "summary": "Regenerate the complete Application Form from confirmed project information",
+      "disposition": "completed",
+      "decision_ref": "User requested final close of TASK_APPLICATION_FORM_FULL_REFRESH after delivery of the verified Basic Information paired rows and Application Form refresh.",
+      "closed_at": "2026-12-23T10:58:30.128721Z"
     }
   ],
   "tasks": {
@@ -1915,111 +1924,6 @@
             "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
             "primary_before": "2fa4f9a06a514dc2aaeb87a1d58bdd5ee3ba6fc8",
             "integrated_head": "41fb0d4fe86d64ee023206b49d2804ae81819908",
-            "recovered": false
-          }
-        }
-      }
-    },
-    "TASK_APPLICATION_FORM_SAVED_SECTION2": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\s2",
-      "branch": "codex/application-form-saved-section2",
-      "resources": [],
-      "integrated_head": "c1da5fe58e8648420799add02992de6b7ed2a5a3",
-      "task": {
-        "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
-        "summary": "Verify saved Application Form laboratory fields before replacement",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Read back confirmed laboratory values from the saved staging document and report field failures before publication; verify regeneration on an isolated company form.",
-        "scope_paths": [
-          "backend/application/project_application_form_write_back_service.py",
-          "backend/application/project_file_generation_service.py",
-          "backend/application/project_file_generation_types.py",
-          "backend/infrastructure/office/application_form_word_gateway.py",
-          "backend/infrastructure/office/application_form_word_sample_table.py",
-          "backend/infrastructure/office/application_form_word_session.py",
-          "backend/infrastructure/office/models.py",
-          "backend/infrastructure/office/office_facade.py",
-          "backend/infrastructure/office/word_document_gateway.py",
-          "docs/architecture/project_file_generation.md",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ApplicationFormResultDetails.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "tests/integration/test_project_file_generation_api.py",
-          "tests/unit/test_application_form_word_sample_table.py",
-          "tests/unit/test_project_file_generation_staging.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "7e97f5ea915758014b6b2d0f9db450637f5f5575",
-        "started_at": "2026-12-24T09:02:23.764818Z",
-        "updated_at": "2026-12-24T10:18:32.688540Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
-          "stage": "revision",
-          "status": "running",
-          "summary": "User requested expandable Application Form generation details and saved Section 2 comparisons",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_SAVED_SECTION2",
-          "subject": "0f8d6c435ae5704cfc00de3fd3994c0524cefeab",
-          "summary": "Expand current generation field and row lists, persisted Word comparisons and sample preservation in Create Files.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_types.py",
-            "backend/infrastructure/office/application_form_word_gateway.py",
-            "backend/infrastructure/office/application_form_word_sample_table.py",
-            "backend/infrastructure/office/models.py",
-            "backend/infrastructure/office/office_facade.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "docs/architecture/project_file_generation.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ApplicationFormResultDetails.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.css",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-            "tests/integration/test_project_file_generation_api.py",
-            "tests/unit/test_application_form_word_sample_table.py",
-            "tests/unit/test_project_file_generation_staging.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "200 Python cases, 36 frontend dialog tests, production TypeScript/Vite build; pre-change API regression failed without detailed receipts."
-            },
-            {
-              "status": "passed",
-              "summary": "Company document copy + isolated project + real Word and Create Files: 21 to 24 Dec, backup retained, one updated and nine matched including testing row 1; stale save blocked. Reopened actual receipt in Chrome."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent focused review of scope, persisted outcomes, and older receipts."
-            },
-            "qa": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "0f8d6c435ae5704cfc00de3fd3994c0524cefeab",
-            "primary_before": "d48f615362ac4330e50782725d7ce2a75580527f",
-            "integrated_head": "c1da5fe58e8648420799add02992de6b7ed2a5a3",
             "recovered": false
           }
         }
