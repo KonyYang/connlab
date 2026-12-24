@@ -1905,6 +1905,7 @@
           "frontend/src/api/client.ts",
           "frontend/src/features/project-workbench/ApplicationFormResultDetails.tsx",
           "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
           "tests/integration/test_project_file_generation_api.py",
           "tests/unit/test_application_form_saved_package.py",
           "tests/unit/test_application_form_word_gateway.py",
@@ -1915,7 +1916,7 @@
         "risk_reasons": [],
         "activation_head": "886810e7290973eeb9799a850cb762b9572fd8f2",
         "started_at": "2026-12-24T14:33:05.625552Z",
-        "updated_at": "2026-12-24T15:05:59.915294Z",
+        "updated_at": "2026-12-24T15:06:55.637261Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
