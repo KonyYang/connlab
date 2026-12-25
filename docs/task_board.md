@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
-    "tier": "micro",
-    "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
-    "summary": "Persist the displayed lab hourly rate before confirming Fee Evaluation",
+    "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
+    "tier": "standard",
+    "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
+    "summary": "Persist and verify the exact generated Application Form package before publication",
     "disposition": "completed",
-    "decision_ref": "用户确认费率确认任务可以关闭",
-    "closed_at": "2026-12-24T11:17:45.030932Z"
+    "decision_ref": "User requested closing the Application Form task and pushing for expert diagnosis.",
+    "closed_at": "2026-12-25T03:18:12.735879Z"
   },
   "retained_history": [
     {
@@ -1875,124 +1875,18 @@
       "disposition": "completed",
       "decision_ref": "User explicitly confirmed closing the Application Form task",
       "closed_at": "2026-12-24T11:03:20.883162Z"
+    },
+    {
+      "task_id": "TASK_FEE_HOURLY_RATE_CONFIRM",
+      "tier": "micro",
+      "subject": "06ec9fd894542519cb3b62e5514d188a4e6a3837",
+      "summary": "Persist the displayed lab hourly rate before confirming Fee Evaluation",
+      "disposition": "completed",
+      "decision_ref": "用户确认费率确认任务可以关闭",
+      "closed_at": "2026-12-24T11:17:45.030932Z"
     }
   ],
-  "tasks": {
-    "TASK_APPLICATION_FORM_DISK_HANDOFF": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\disk",
-      "branch": "codex/form-saved-package",
-      "resources": [],
-      "integrated_head": "977e49b300025bb2f6e8cd7d88a277b2ee314878",
-      "task": {
-        "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
-        "summary": "Persist and verify the exact generated Application Form package before publication",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Fix Word save handoff in private staging and verify physical Section 2 on the publisher input, preserving existing publication guards and backups.",
-        "scope_paths": [
-          "backend/application/project_application_form_write_back_service.py",
-          "backend/application/project_file_generation_service.py",
-          "backend/application/project_file_generation_sources.py",
-          "backend/application/project_file_generation_types.py",
-          "backend/infrastructure/files/recoverable_project_file_publisher.py",
-          "backend/infrastructure/office/application_form_saved_package.py",
-          "backend/infrastructure/office/application_form_word_gateway.py",
-          "backend/infrastructure/office/application_form_word_session.py",
-          "backend/infrastructure/office/word_document_gateway.py",
-          "docs/architecture/project_file_generation.md",
-          "frontend/src/api/client.ts",
-          "frontend/src/features/project-workbench/ApplicationFormResultDetails.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "tests/integration/test_project_file_generation_api.py",
-          "tests/unit/test_application_form_saved_package.py",
-          "tests/unit/test_application_form_word_gateway.py",
-          "tests/unit/test_project_file_generation_protocol.py",
-          "tests/unit/test_project_file_generation_service.py",
-          "tests/unit/test_project_file_generation_staging.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "886810e7290973eeb9799a850cb762b9572fd8f2",
-        "started_at": "2026-12-24T14:33:05.625552Z",
-        "updated_at": "2026-12-24T15:15:08.586894Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Verify the published Submitted Material form before success, restore the original on mismatch and trace the Word save and publication.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
-          "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
-          "summary": "Reopen the installed Application Form at its Submitted Material path before marking it updated. Check its confirmed Section 2 values, record the on-disk results, restore the previous file on failure and trace the input-to-target chain.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_sources.py",
-            "backend/application/project_file_generation_types.py",
-            "backend/infrastructure/files/recoverable_project_file_publisher.py",
-            "backend/infrastructure/office/application_form_word_gateway.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "docs/architecture/project_file_generation.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ApplicationFormResultDetails.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-            "tests/integration/test_project_file_generation_api.py",
-            "tests/unit/test_application_form_saved_package.py",
-            "tests/unit/test_project_file_generation_protocol.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "234 backend tests and 38 Create Files dialog tests passed. Regression failed against the pre-revision behavior and passed for overwrite and backup replacements, unmodified registration, rollback and independent files."
-            },
-            {
-              "status": "passed",
-              "summary": "Isolated full DL-2026-12-071 project copy and actual Word: both publication modes; dates Dec 16 then Dec 18 read back on the actual Submitted Material target with all five fields. Other 16 original files stayed byte-identical. Trace showed four Word opens, two SaveAs2, ten final field comparisons and two verified publications."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "Independent design review of final verification, restore ordering and recovery."
-            },
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Independent review, nine targeted Windows, NTFS, crash, manual edit and recovery tests."
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "Independent final backend regression run."
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "Independent review of integration, scope and branch readiness."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
-            "primary_before": "33b344307d0154d0a92b80b9cca09c54dca8a9c3",
-            "integrated_head": "977e49b300025bb2f6e8cd7d88a277b2ee314878",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
