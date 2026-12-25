@@ -1889,11 +1889,11 @@
   "tasks": {
     "TASK_WORD_OUTPUT_COMPLETION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
       "branch": "codex/word-output-completion",
       "resources": [],
-      "integrated_head": "c4ba68f9c8a81b797839cb5ec31f5adca62baec0",
+      "integrated_head": "9019c2866d91e5f81e3bba5726439c06d92b9fc0",
       "task": {
         "task_id": "TASK_WORD_OUTPUT_COMPLETION",
         "summary": "Verify Word save and export artifacts while the owning document is still open",
@@ -1911,7 +1911,7 @@
         "risk_reasons": [],
         "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
         "started_at": "2026-12-25T05:16:25.845982Z",
-        "updated_at": "2026-12-25T13:13:04.245934Z",
+        "updated_at": "2026-12-25T13:20:08.916785Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1921,7 +1921,53 @@
           "summary": "Capture same-path Application Form body SHA-256 before Save, on return, and after Word Close. Preserve the current Save, verification and recovery behavior.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+          "subject": "a63b9927a8fc938602ad02b1e9c2902043b7ce4e",
+          "summary": "Capture the Word body fingerprint at the three boundaries of in-place Save/Close using a short read-only file snapshot, without changing existing validation, publication or recovery.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "docs/architecture/project_file_generation.md",
+            "tests/unit/test_application_form_word_gateway.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "253 relevant backend tests passed. Red/green tests verify actual phase ordering, closed-file reversion, and unavailable intermediate samples."
+            },
+            {
+              "status": "passed",
+              "summary": "Real Word using archived company DOCX bytes verified six readable same-path body fingerprints, replace with backup and overwrite, initial and revised receipt dates, and unchanged source bytes."
+            },
+            {
+              "status": "passed",
+              "summary": "169 browser release checks passed. The read handle permits renaming the original and installing its successor; it is released before parsing the snapshot."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent focused review confirmed pre/post Save and pre-header Close snapshots, read-error isolation and unchanged verification/publication."
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a63b9927a8fc938602ad02b1e9c2902043b7ce4e",
+            "primary_before": "96df92ac678b36fc5ab23857565ec3639668e6e4",
+            "integrated_head": "9019c2866d91e5f81e3bba5726439c06d92b9fc0",
+            "recovered": false
+          }
+        }
       }
     }
   }
