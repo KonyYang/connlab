@@ -1889,7 +1889,7 @@
   "tasks": {
     "TASK_WORD_OUTPUT_COMPLETION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
       "branch": "codex/word-output-completion",
       "resources": [],
@@ -1911,58 +1911,17 @@
         "risk_reasons": [],
         "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
         "started_at": "2026-12-25T05:16:25.845982Z",
-        "updated_at": "2026-12-25T05:22:05.134666Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-25T06:39:26.039924Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORD_OUTPUT_COMPLETION",
-          "subject": "90712894097a97f0933c7eba8bd3fdb3877bdc31",
-          "summary": "Distinguish COM return from an actual DOCX or PDF output, wait for the exact readable artifact before releasing Word, and diagnose path mismatches and later disappearance without touching original documents.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/infrastructure/office/application_form_word_gateway.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "backend/infrastructure/office/office_output_artifact.py",
-            "tests/unit/test_application_form_word_gateway.py",
-            "tests/unit/test_word_document_gateway.py",
-            "docs/architecture/project_file_generation.md"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "129 focused backend tests passed, including deferred output, wrong Word path, missing output and disappearance on close."
-            },
-            {
-              "status": "passed",
-              "summary": "Real local Word using exact archived company DOCX: replaced with backup and overwrote to read 12/16 then 12/18 on the formal target. Source retained. Read-only isolated PDF preview produced three parsed pages."
-            },
-            {
-              "status": "passed",
-              "summary": "169 browser release checks passed. Corporate machine cannot be accessed from this workspace."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "Same-agent review of Word session cleanup, path identity, fixed format export, and the retained publication gates."
-            },
-            "qa": {
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "90712894097a97f0933c7eba8bd3fdb3877bdc31",
-            "primary_before": "c65666d411c2765c3efeb0d6ec6aa0b865c5ae37",
-            "integrated_head": "0082c17574a0bffdceec8d9bb98d50bb70ae4750",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "Use in-place Word Save on the Application Form working copy. Retain body, published and recovery checks. Compare Save and SaveAs2 on the same company input; leave report preview changes out of this revision.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
