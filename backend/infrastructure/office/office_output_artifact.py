@@ -7,7 +7,6 @@ from typing import Callable
 
 logger = logging.getLogger(__name__)
 
-WORD_DOCX_SIGNATURE = b"PK\x03\x04"
 WORD_PDF_SIGNATURE = b"%PDF-"
 _OUTPUT_WAIT_SECONDS = 5.0
 

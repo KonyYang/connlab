@@ -208,6 +208,87 @@ def test_application_form_requires_com_does_not_fallback_to_false_success(
         )
 
 
+@pytest.mark.parametrize("saved_body", [True, False])
+def test_controlled_application_form_saves_the_existing_working_copy(tmp_path, monkeypatch, saved_body):
+    from backend.infrastructure.office.models import WordSection2FieldChange, WordSection2WriteResult
+
+    working = tmp_path / "form.docx"
+    original = Document()
+    original.add_paragraph("Original laboratory section")
+    original.save(working)
+    original_bytes = working.read_bytes()
+    monkeypatch.setattr(word_gateway_module, "application_form_requires_com", lambda _: True)
+
+    def write_with_word(path, fields, **kwargs):
+        assert path == working
+        assert "save_to" not in kwargs
+        if saved_body:
+            document = Document(path)
+            document.paragraphs[0].text = fields["lab"]
+            document.save(path)
+        return WordSection2WriteResult(
+            changed_fields=(WordSection2FieldChange("lab", "Lab Performing the Tests", "", fields["lab"], "Section 2"),),
+            unchanged_fields=(),
+        )
+
+    monkeypatch.setattr(word_gateway_module, "write_application_form_fields_with_com", write_with_word)
+    gateway = WordDocumentGateway()
+    if saved_body:
+        gateway.write_application_form_fields(working, {"lab": "Confirmed lab"}, sample_rows=())
+        assert Document(working).paragraphs[0].text == "Confirmed lab"
+    else:
+        with pytest.raises(ValueError, match="Word did not save the reported body changes: Lab Performing the Tests"):
+            gateway.write_application_form_fields(working, {"lab": "Confirmed lab"}, sample_rows=())
+        assert working.read_bytes() == original_bytes
+
+
+def test_protected_controlled_application_form_restores_protection_after_in_place_save(tmp_path, monkeypatch):
+    from shutil import copyfile
+    from backend.infrastructure.office.models import WordSection2FieldChange, WordSection2WriteResult
+    from backend.infrastructure.office.office_protected_document_gateway import WordPackageProtectionState
+
+    working = tmp_path / "protected.docx"
+    working.write_bytes(b"protected")
+    decrypted = tmp_path / "decrypted.docx"
+    doc = Document()
+    doc.add_paragraph("Old lab")
+    doc.save(decrypted)
+
+    @contextmanager
+    def readable_copy(source):
+        assert source == working
+        yield decrypted
+
+    def stage_editable_copy(source, editable):
+        assert source == working and editable != working
+        copyfile(decrypted, editable)
+        return WordPackageProtectionState(was_password_protected=True)
+
+    def restore_password_protection(editable, state):
+        assert state.was_password_protected and working.read_bytes() == b"protected"
+        assert Document(editable).paragraphs[0].text == "Confirmed lab"
+        editable.write_bytes(b"protected updated")
+
+    def write_with_word(editable, fields, **kwargs):
+        assert editable.name == "form.docx" and "save_to" not in kwargs
+        document = Document(editable)
+        document.paragraphs[0].text = fields["lab"]
+        document.save(editable)
+        return WordSection2WriteResult(
+            changed_fields=(WordSection2FieldChange("lab", "Lab Performing the Tests", "Old lab", fields["lab"], "Section 2"),),
+            unchanged_fields=(),
+        )
+
+    monkeypatch.setattr(word_gateway_module, "application_form_requires_com", lambda _: True)
+    monkeypatch.setattr(word_gateway_module, "write_application_form_fields_with_com", write_with_word)
+    protections = SimpleNamespace(readable_copy=readable_copy, stage_editable_copy=stage_editable_copy,
+                                  restore_password_protection=restore_password_protection)
+    WordDocumentGateway(protected_package_gateway=protections).write_application_form_fields(
+        working, {"lab": "Confirmed lab"}, sample_rows=(),
+    )
+    assert working.read_bytes() == b"protected updated"
+
+
 def test_convert_legacy_doc_to_docx_uses_caller_output_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

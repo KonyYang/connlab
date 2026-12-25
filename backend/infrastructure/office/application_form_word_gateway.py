@@ -7,7 +7,6 @@ from dataclasses import replace
 from datetime import datetime
 import logging
 from pathlib import Path
-from shutil import copyfile
 from time import perf_counter
 from zipfile import BadZipFile, ZipFile
 
@@ -17,9 +16,6 @@ from backend.infrastructure.office.application_form_header_ltr_xml import (
 )
 from backend.infrastructure.office.application_form_word_session import (
     ApplicationFormWordSession,
-)
-from backend.infrastructure.office.office_output_artifact import (
-    WORD_DOCX_SIGNATURE, require_word_output_after_close, wait_for_word_output,
 )
 from backend.infrastructure.office.application_form_word_header import (
     header_ltr_is_normalized as _header_ltr_is_normalized,
@@ -66,7 +62,6 @@ def write_application_form_fields_with_com(
     sample_rows: tuple[dict[str, str], ...] | None = None,
     skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
-    save_to: Path | None = None,
 ) -> WordSection2WriteResult:
     """Write Application Form fields through Word COM and verify visible values."""
     gateway_started = perf_counter()
@@ -75,7 +70,6 @@ def write_application_form_fields_with_com(
     session_entered = False
     document = None
     result: WordSection2WriteResult | None = None
-    saved_by_word = False
     timings: dict[str, float] = {}
     partial = sample_rows == ()
     issue_by_target = {(issue.field_key, issue.row_number): issue for issue in skip_issues} if partial else {}
@@ -218,11 +212,13 @@ def write_application_form_fields_with_com(
 
         if changed or (structure and structure.changed):
             started = perf_counter()
-            if save_to is None:
-                document.Save()
-            else:
-                _save_application_form_copy(document, path, save_to)
-                saved_by_word = True
+            if partial:
+                logger = logging.getLogger(__name__)
+                logger.info("Application Form Word Save starting working=%s", path)
+            document.Save()
+            if partial:
+                logger.info("Application Form Word Save returned working=%s elapsed_ms=%.0f",
+                            path, (perf_counter() - started) * 1000)
             timings["document_save"] = perf_counter() - started
         result = WordSection2WriteResult(
             changed_fields=tuple(changed),
@@ -259,13 +255,6 @@ def write_application_form_fields_with_com(
             raise close_error
         if owns_session and session_entered and quit_error is not None:
             raise quit_error
-    if save_to is not None:
-        if saved_by_word:
-            require_word_output_after_close(save_to, WORD_DOCX_SIGNATURE, method="SaveAs2")
-        else:
-            copyfile(path, save_to)
-            logging.getLogger(__name__).info("Application Form Word unchanged input=%s copied_to=%s", path, save_to)
-        path = save_to
     if ltr_value:
         started = perf_counter()
         normalize_header_ltr_layout(path, ltr_value)
@@ -276,28 +265,6 @@ def write_application_form_fields_with_com(
     if result is None:  # pragma: no cover - defensive guard
         raise RuntimeError("Application Form Word write-back did not produce a result.")
     return result
-
-
-def _save_application_form_copy(document, source: Path, destination: Path) -> None:
-    from pythoncom import PumpWaitingMessages
-
-    logger = logging.getLogger(__name__)
-    expected = destination.resolve()
-    if expected.exists():
-        raise ValueError("The Word SaveAs2 destination already exists.")
-    word = document.Application
-    save_format = document.SaveFormat
-    logger.info("Application Form Word SaveAs2 starting input=%s destination=%s Word_version=%s format=%s",
-                source, expected, word.Version, save_format)
-    started = perf_counter()
-    document.SaveAs2(FileName=str(expected), FileFormat=save_format, AddToRecentFiles=False)
-    actual = Path(str(document.FullName)).resolve()
-    logger.info("Application Form Word SaveAs2 returned input=%s requested=%s actual=%s saved=%s elapsed_ms=%.0f",
-                source, expected, actual, bool(document.Saved), (perf_counter() - started) * 1000)
-    if actual != expected:
-        raise ValueError("Word SaveAs2 selected a different path from the requested Application Form. See connlab.log.")
-    wait_for_word_output(expected, WORD_DOCX_SIGNATURE, method="SaveAs2",
-                         pending_saves=lambda: int(word.BackgroundSavingStatus), pump_events=PumpWaitingMessages)
 
 
 def _form_sections(document, tables, rows, *, exclude_samples):
