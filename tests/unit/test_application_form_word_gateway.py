@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from hashlib import sha256
+import logging
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -218,23 +220,52 @@ def application_form_com(monkeypatch):
     return document, session, target
 
 
-def test_generated_form_uses_save_on_the_open_working_document(application_form_com, tmp_path):
+@pytest.mark.parametrize("readable_after_save", [True, False])
+def test_generated_form_logs_body_before_save_on_return_and_after_close(
+    application_form_com, caplog, tmp_path, readable_after_save,
+):
     document, session, target = application_form_com
     target("lab", _FakeCell("Previous lab"))
     working = tmp_path / "form.docx"
-    working.write_bytes(b"original")
+    original_body = b"<document>original</document>"
+    saved_body = b"<document>saved</document>"
+
+    def write_body(body):
+        with ZipFile(working, "w") as package:
+            package.writestr("word/document.xml", body)
 
     def save():
         assert not document.closed
-        working.write_bytes(b"saved")
+        if readable_after_save:
+            write_body(saved_body)
+        else:
+            working.unlink()
 
+    def close_document(opened, *, save):
+        assert not save
+        opened.Close(SaveChanges=save)
+        write_body(original_body)
+
+    write_body(original_body)
     document.Save = save
-    result = gateway.write_application_form_fields_with_com(
-        working, {"lab": "Dongguan"}, word_session=session, sample_rows=(),
-    )
+    session.close_document = close_document
+    with caplog.at_level(logging.INFO, logger=gateway.__name__):
+        result = gateway.write_application_form_fields_with_com(
+            working, {"lab": "Dongguan"}, word_session=session, sample_rows=(),
+        )
     assert [change.field_key for change in result.changed_fields] == ["lab"]
     assert document.closed
-    assert working.read_bytes() == b"saved"
+    trace = [line for line in caplog.messages if "Application Form Word body fingerprint" in line]
+    assert len(trace) == 3
+    for phase, line in zip(("before_save", "after_save", "after_close"), trace, strict=True):
+        assert f"phase={phase}" in line and f"working={working}" in line
+    original_sha = sha256(original_body).hexdigest()
+    assert f"body_sha256={original_sha}" in trace[0]
+    assert f"body_sha256={original_sha}" in trace[2]
+    if readable_after_save:
+        assert f"body_sha256={sha256(saved_body).hexdigest()}" in trace[1]
+    else:
+        assert "status=unavailable" in trace[1] and "error=FileNotFoundError" in trace[1]
 
 
 @pytest.mark.parametrize(
