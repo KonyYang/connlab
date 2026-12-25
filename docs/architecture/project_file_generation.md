@@ -46,7 +46,11 @@ file. The sample table is excluded from field write-back using its headings, so 
 controls do not affect generation. The header LTR identifies the bound project and must be verified.
 Before publication, Create Files reopens the saved staging document and independently checks each
 confirmed laboratory value in Section 2. For forms with native Word controls, changes are saved
-to a separate DOCX before the write session closes. The native reader checks Word's display
+to a separate DOCX before the write session closes. SaveAs2 returning is not an artifact
+receipt. Verify Word's actual destination and wait briefly for the background save queue to
+empty and the exact DOCX path to become readable while the document is open. Check that
+path again after closing and before header processing. A mismatched path, absent artifact
+or incomplete save fails generation and leaves the original untouched. The native reader checks Word's display
 and independently reads visible Section 2 values in the saved package, including placeholders.
 The operation freezes the five Section 2 inputs and the verified package fingerprint. Before
 registration, it opens the published file at the actual Submitted Material path and checks each
@@ -63,7 +67,10 @@ interrupted registration against those exact bytes.
 In the packaged runtime log, locate the Application Form operation ID and its stage and target
 paths. The linked entries give the selected input and fingerprint, Word working file, native
 save destination, published path, each confirmed and read-back laboratory value, and any
-restoration outcome. A completed legacy receipt retains its original verification description.
+restoration outcome. The Word output log distinguishes its state before and after document
+close and records the save queue and actual SaveAs2 destination. The isolated report PDF
+preview also checks its own output before and after Word closes. A completed legacy receipt
+retains its original verification description.
 Basic Information offers one tests/specifications pair initially and can store any added pairs in order.
 Older records present their existing two field values as one editable pair. Once explicitly edited,
 confirmed pairs retain their association even when either cell contains line breaks or semicolons.

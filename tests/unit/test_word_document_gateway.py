@@ -68,6 +68,44 @@ def test_preview_owns_window_not_nonexistent_application_hwnd(tmp_path, monkeypa
         assert not any(call[0] == 'open' for call in calls)
 
 
+def test_isolated_preview_waits_for_pdf_before_disposing_word(tmp_path, monkeypatch):
+    source, output = tmp_path / "copy.docx", tmp_path / "preview.pdf"
+    source.write_bytes(b"isolated")
+    exported = []
+    closed = []
+    probe = SimpleNamespace(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=55)),
+                            Close=lambda **_: None)
+    document = SimpleNamespace(
+        Windows=probe.Windows, ReadOnly=True, ExportAsFixedFormat=lambda *args: exported.append(args[0]),
+        Close=lambda **_: closed.append(output.exists()), Repaginate=lambda: None,
+    )
+    options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
+    word = SimpleNamespace(
+        Documents=SimpleNamespace(Count=0, Add=lambda **_: probe, Open=lambda *_: document),
+        Options=options, Quit=lambda: None,
+    )
+    process = SimpleNamespace(ProcessId=99, ExecutablePath="C:/Office/WINWORD.EXE",
+                              CommandLine="WINWORD.EXE /Automation -Embedding")
+    client = SimpleNamespace(DispatchEx=lambda _: word, GetObject=lambda _: SimpleNamespace(ExecQuery=lambda _: [process]))
+
+    def pump_messages():
+        assert not closed
+        output.write_bytes(b"%PDF-after-return")
+
+    monkeypatch.setitem(sys.modules, "pythoncom", SimpleNamespace(
+        CoInitialize=lambda: None, CoUninitialize=lambda: None, PumpWaitingMessages=pump_messages,
+    ))
+    monkeypatch.setitem(sys.modules, "win32com", SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+    monkeypatch.setitem(sys.modules, "win32process", SimpleNamespace(
+        EnumProcesses=lambda: [1], GetWindowThreadProcessId=lambda _: (1, process.ProcessId),
+    ))
+    WordDocumentGateway().export_preview_pdf(source, output, on_owned_word=lambda _: None)
+    assert exported == [str(output)]
+    assert output.read_bytes() == b"%PDF-after-return"
+    assert closed == [True]
+
+
 def test_read_word_document_uses_protected_package_access(tmp_path: Path) -> None:
     protected = tmp_path / "protected.docx"
     protected.write_bytes(b"encrypted")

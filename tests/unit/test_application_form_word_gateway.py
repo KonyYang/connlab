@@ -202,7 +202,12 @@ def test_application_form_word_gateway_default_path_quits_owned_session(monkeypa
 
 @pytest.fixture
 def application_form_com(monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "pythoncom", SimpleNamespace(PumpWaitingMessages=lambda: None))
     document = _FakeWordDocument("request.docx")
+    document.Application = SimpleNamespace(Version="16.0", BackgroundSavingStatus=0)
+    document.Saved = True
     session = SimpleNamespace(
         open_document=lambda _: document,
         close_document=lambda doc, *, save: doc.Close(SaveChanges=save),
@@ -229,7 +234,8 @@ def test_generated_form_saves_changes_to_a_new_file(application_form_com, tmp_pa
     def save_as(**options):
         assert options == {"FileName": str(saved), "FileFormat": 12, "AddToRecentFiles": False}
         assert not saved.exists()
-        saved.write_bytes(b"saved")
+        document.FullName = str(saved)
+        saved.write_bytes(b"PK\x03\x04saved")
 
     document.SaveAs2 = save_as
     result = gateway.write_application_form_fields_with_com(
@@ -238,7 +244,92 @@ def test_generated_form_saves_changes_to_a_new_file(application_form_com, tmp_pa
     assert [change.field_key for change in result.changed_fields] == ["lab"]
     assert document.closed
     assert source.read_bytes() == b"original"
-    assert saved.read_bytes() == b"saved"
+    assert saved.read_bytes() == b"PK\x03\x04saved"
+
+
+def test_generated_form_waits_for_word_save_to_finish_before_close(application_form_com, tmp_path):
+    document, session, target = application_form_com
+    target("lab", _FakeCell("Previous lab"))
+    source, saved = tmp_path / "input.docx", tmp_path / "saved.docx"
+    source.write_bytes(b"original")
+    document.SaveFormat = 12
+    document.Saved = True
+
+    class Word:
+        Version = "16.0"
+        checks = 0
+
+        @property
+        def BackgroundSavingStatus(self):
+            assert not document.closed
+            self.checks += 1
+            if self.checks == 1:
+                return 1
+            saved.write_bytes(b"PK\x03\x04completed")
+            return 0
+
+    document.Application = Word()
+
+    def save_as(**options):
+        document.FullName = options["FileName"]
+
+    document.SaveAs2 = save_as
+    gateway.write_application_form_fields_with_com(
+        source, {"lab": "Dongguan"}, word_session=session, sample_rows=(), save_to=saved,
+    )
+    assert saved.read_bytes() == b"PK\x03\x04completed"
+    assert document.closed
+    assert source.read_bytes() == b"original"
+
+
+def test_generated_form_rejects_a_different_word_save_path(application_form_com, tmp_path):
+    document, session, target = application_form_com
+    target("lab", _FakeCell("Previous lab"))
+    source, saved = tmp_path / "input.docx", tmp_path / "saved.docx"
+    source.write_bytes(b"original")
+    document.SaveFormat = 12
+    document.SaveAs2 = lambda **options: setattr(document, "FullName", str(source))
+
+    with pytest.raises(ValueError, match="different path"):
+        gateway.write_application_form_fields_with_com(
+            source, {"lab": "Dongguan"}, word_session=session, sample_rows=(), save_to=saved,
+        )
+    assert document.closed
+    assert source.read_bytes() == b"original"
+
+
+@pytest.mark.parametrize("disappears", [True, False])
+def test_generated_form_reports_when_word_output_never_arrives_or_disappears(
+    application_form_com, tmp_path, monkeypatch, disappears,
+):
+    from backend.infrastructure.office import office_output_artifact
+
+    document, session, target = application_form_com
+    target("lab", _FakeCell("Previous lab"))
+    source, saved = tmp_path / "input.docx", tmp_path / "saved.docx"
+    source.write_bytes(b"original")
+    document.SaveFormat = 12
+    monkeypatch.setattr(office_output_artifact, "_OUTPUT_WAIT_SECONDS", 0)
+
+    def save_as(**options):
+        document.FullName = options["FileName"]
+        if disappears:
+            saved.write_bytes(b"PK\x03\x04saved")
+
+    def close_document(doc, *, save):
+        doc.Close(SaveChanges=save)
+        if disappears:
+            saved.unlink()
+
+    document.SaveAs2 = save_as
+    session.close_document = close_document
+    pattern = "missing after Word closed" if disappears else "missing, background saves: 0"
+    with pytest.raises(ValueError, match=pattern):
+        gateway.write_application_form_fields_with_com(
+            source, {"lab": "Dongguan"}, word_session=session, sample_rows=(), save_to=saved,
+        )
+    assert document.closed
+    assert source.read_bytes() == b"original"
 
 
 @pytest.mark.parametrize(
