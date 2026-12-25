@@ -253,6 +253,7 @@ class WordDocumentGateway:
         drop_duplicate_application_form_aliases(normalized_fields)
         with self._protected_package_gateway.readable_copy(path) as readable_path:
             requires_com = application_form_requires_com(readable_path)
+            password_protected = readable_path != path
         if requires_com:
             options = {"word_session": application_form_word_session}
             if sample_rows is not None:
@@ -262,7 +263,9 @@ class WordDocumentGateway:
             if test_requirement_rows is not None:
                 options["test_requirement_rows"] = test_requirement_rows
             if sample_rows == ():
-                return self._save_generated_form(path, normalized_fields, options)
+                if password_protected:
+                    return self._save_protected_generated_form(path, normalized_fields, options)
+                return _save_generated_form(path, normalized_fields, options)
             return write_application_form_fields_with_com(path, normalized_fields, **options)
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
@@ -285,28 +288,32 @@ class WordDocumentGateway:
         return result
 
 
-    def _save_generated_form(self, path: Path, fields: dict[str, str], options: dict) -> WordSection2WriteResult:
+    def _save_protected_generated_form(
+        self, path: Path, fields: dict[str, str], options: dict,
+    ) -> WordSection2WriteResult:
         with TemporaryDirectory(prefix="word-", dir=path.parent) as folder:
-            source = Path(folder) / "input.docx"
-            output = Path(folder) / "saved.docx"
-            protection = self._protected_package_gateway.stage_editable_copy(path, source)
-            logging.getLogger(__name__).info("Application Form Word working=%s editable_input=%s save_destination=%s",
-                                             path, source, output)
-            with ZipFile(source) as package:
-                original_body = package.read("word/document.xml")
-            result = write_application_form_fields_with_com(source, fields, save_to=output, **options)
-            if not output.is_file():
-                raise ValueError("Word did not create the saved Application Form.")
-            with ZipFile(output) as package:
-                saved_body = package.read("word/document.xml")
-            body_changes = [change.label for change in result.changed_fields if change.field_key != "ltr_number"]
-            body_changes.extend(f"Tests and specifications row {n}" for n in result.updated_row_numbers)
-            if body_changes and saved_body == original_body:
-                raise ValueError("Word did not save the reported body changes: " + ", ".join(body_changes))
-            self._protected_package_gateway.restore_password_protection(output, protection)
-            os.replace(output, path)
-            logging.getLogger(__name__).info("Application Form saved package=%s installed_as_working=%s", output, path)
+            editable = Path(folder) / "form.docx"
+            protection = self._protected_package_gateway.stage_editable_copy(path, editable)
+            result = _save_generated_form(editable, fields, options)
+            self._protected_package_gateway.restore_password_protection(editable, protection)
+            os.replace(editable, path)
+            logging.getLogger(__name__).info("Application Form protected editable=%s installed_as_working=%s", editable, path)
         return result
+
+
+def _save_generated_form(path: Path, fields: dict[str, str], options: dict) -> WordSection2WriteResult:
+    """Save the owned application-form copy and verify that Word persisted body edits."""
+    with ZipFile(path) as package:
+        original_body = package.read("word/document.xml")
+    result = write_application_form_fields_with_com(path, fields, **options)
+    with ZipFile(path) as package:
+        saved_body = package.read("word/document.xml")
+    body_changes = [change.label for change in result.changed_fields if change.field_key != "ltr_number"]
+    body_changes.extend(f"Tests and specifications row {n}" for n in result.updated_row_numbers)
+    if body_changes and saved_body == original_body:
+        raise ValueError("Word did not save the reported body changes: " + ", ".join(body_changes))
+    logging.getLogger(__name__).info("Application Form saved on disk working=%s body_changed=%s", path, saved_body != original_body)
+    return result
 
 
 def _write_plain_application_form(
