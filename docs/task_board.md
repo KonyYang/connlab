@@ -1889,11 +1889,11 @@
   "tasks": {
     "TASK_WORD_OUTPUT_COMPLETION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
       "branch": "codex/word-output-completion",
       "resources": [],
-      "integrated_head": "0082c17574a0bffdceec8d9bb98d50bb70ae4750",
+      "integrated_head": "c4ba68f9c8a81b797839cb5ec31f5adca62baec0",
       "task": {
         "task_id": "TASK_WORD_OUTPUT_COMPLETION",
         "summary": "Verify Word save and export artifacts while the owning document is still open",
@@ -1911,7 +1911,7 @@
         "risk_reasons": [],
         "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
         "started_at": "2026-12-25T05:16:25.845982Z",
-        "updated_at": "2026-12-25T06:39:26.039924Z",
+        "updated_at": "2026-12-25T06:44:34.352191Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1921,7 +1921,56 @@
           "summary": "Use in-place Word Save on the Application Form working copy. Retain body, published and recovery checks. Compare Save and SaveAs2 on the same company input; leave report preview changes out of this revision.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+          "subject": "e4d710f95ccf3b8a78f3b371ff153c679d7d9e3d",
+          "summary": "Restore in-place Word Save on the owned Application Form working copy. Preserve body fingerprint and field checks, published Submitted Material readback, password protection and recovery. Report preview behavior remains outside this revision.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/infrastructure/office/application_form_word_gateway.py",
+            "backend/infrastructure/office/word_document_gateway.py",
+            "backend/infrastructure/office/office_output_artifact.py",
+            "tests/unit/test_application_form_word_gateway.py",
+            "tests/unit/test_word_document_gateway.py",
+            "docs/architecture/project_file_generation.md"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "A/B local real Word on independent copies of the same company DOCX (SHA aa216c2b…): Save and SaveAs2 both wrote all five fields and preserved sample rows."
+            },
+            {
+              "status": "passed",
+              "summary": "Revised real Word Create Files API flow on a company DOCX copy: back up and replace read 12/16/2026, then overwrite read 12/18/2026 in the actual Submitted Material DOCX, with verified target, registration, source and backup fingerprints."
+            },
+            {
+              "status": "passed",
+              "summary": "252 backend regression tests and 169 browser release checks passed, including rejection of non-persisted body changes, protected form saving, and official path readback and restoration."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Same-agent review confirmed in-place use of the isolated working copy, protected package restoration, and unmodified published readback, recovery and preview code."
+            },
+            "qa": {
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e4d710f95ccf3b8a78f3b371ff153c679d7d9e3d",
+            "primary_before": "0e8d2012e487eb3e9693a2f623b00aa83b261441",
+            "integrated_head": "c4ba68f9c8a81b797839cb5ec31f5adca62baec0",
+            "recovered": false
+          }
+        }
       }
     }
   }
