@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
+from io import BytesIO
 import logging
 import os
 from pathlib import Path
@@ -281,8 +282,10 @@ def _log_body_fingerprint(path: Path, phase: str) -> None:
     try:
         with _open_working_copy_for_trace(path) as stream:
             info = os.fstat(stream.fileno())
-            with ZipFile(stream) as package:
-                body_sha256 = sha256(package.read("word/document.xml")).hexdigest()
+            snapshot = stream.read()
+        # Release the file handle before decompressing or hashing the body.
+        with ZipFile(BytesIO(snapshot)) as package:
+            body_sha256 = sha256(package.read("word/document.xml")).hexdigest()
     except Exception as exc:
         # Word can lock the file or replace it while saving. A failed sample
         # must not interfere with Save, Close, or the existing disk verification.
