@@ -64,8 +64,11 @@ interrupted registration against those exact bytes.
 In the packaged runtime log, locate the Application Form operation ID and its stage and target
 paths. The linked entries give the selected input and fingerprint, Word working file, native
 save destination, published path, each confirmed and read-back laboratory value, and any
-restoration outcome. The Application Form log records the in-place save and whether the
-working copy's body changed on disk. The isolated report PDF
+restoration outcome. Find the `Application Form Word body fingerprint` entries for the same
+`working` path to compare `word/document.xml` SHA-256 at `before_save`, `after_save` and
+`after_close`. The last sample runs before the header post-processing. If Word locks or
+temporarily replaces the working file, the log records the read failure and the normal
+verification still runs. The isolated report PDF
 preview also checks its own output before and after Word closes. A completed legacy receipt
 retains its original verification description.
 Basic Information offers one tests/specifications pair initially and can store any added pairs in order.

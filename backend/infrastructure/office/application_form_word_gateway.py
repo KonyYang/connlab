@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
+from hashlib import sha256
+from io import BytesIO
 import logging
+import os
 from pathlib import Path
 from time import perf_counter
 from zipfile import BadZipFile, ZipFile
@@ -54,6 +57,9 @@ from backend.infrastructure.office.application_form_word_targets import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 def write_application_form_fields_with_com(
     path: Path,
     fields: dict[str, str],
@@ -71,6 +77,7 @@ def write_application_form_fields_with_com(
     document = None
     result: WordSection2WriteResult | None = None
     timings: dict[str, float] = {}
+    trace_save = False
     partial = sample_rows == ()
     issue_by_target = {(issue.field_key, issue.row_number): issue for issue in skip_issues} if partial else {}
     issues = list(issue_by_target.values())
@@ -211,15 +218,17 @@ def write_application_form_fields_with_com(
         timings["field_write_and_readback"] = perf_counter() - started
 
         if changed or (structure and structure.changed):
-            started = perf_counter()
             if partial:
-                logger = logging.getLogger(__name__)
+                trace_save = True
+                _log_body_fingerprint(path, "before_save")
                 logger.info("Application Form Word Save starting working=%s", path)
+            started = perf_counter()
             document.Save()
+            timings["document_save"] = perf_counter() - started
             if partial:
                 logger.info("Application Form Word Save returned working=%s elapsed_ms=%.0f",
-                            path, (perf_counter() - started) * 1000)
-            timings["document_save"] = perf_counter() - started
+                            path, timings["document_save"] * 1000)
+                _log_body_fingerprint(path, "after_save")
         result = WordSection2WriteResult(
             changed_fields=tuple(changed),
             unchanged_fields=tuple(unchanged),
@@ -240,6 +249,8 @@ def write_application_form_fields_with_com(
                 close_error = exc
             finally:
                 timings["document_close"] = perf_counter() - started
+            if trace_save and close_error is None:
+                _log_body_fingerprint(path, "after_close")
         if owns_session and session_entered:
             started = perf_counter()
             quit_error: BaseException | None = None
@@ -265,6 +276,51 @@ def write_application_form_fields_with_com(
     if result is None:  # pragma: no cover - defensive guard
         raise RuntimeError("Application Form Word write-back did not produce a result.")
     return result
+
+
+def _log_body_fingerprint(path: Path, phase: str) -> None:
+    try:
+        with _open_working_copy_for_trace(path) as stream:
+            info = os.fstat(stream.fileno())
+            snapshot = stream.read()
+        # Release the file handle before decompressing or hashing the body.
+        with ZipFile(BytesIO(snapshot)) as package:
+            body_sha256 = sha256(package.read("word/document.xml")).hexdigest()
+    except Exception as exc:
+        # Word can lock the file or replace it while saving. A failed sample
+        # must not interfere with Save, Close, or the existing disk verification.
+        logger.info("Application Form Word body fingerprint phase=%s working=%s status=unavailable "
+                    "error=%s errno=%s winerror=%s",
+                    phase, path, type(exc).__name__, getattr(exc, "errno", None), getattr(exc, "winerror", None))
+        return
+    logger.info("Application Form Word body fingerprint phase=%s working=%s status=readable "
+                "body_sha256=%s bytes=%s mtime_ns=%s file_id=%s",
+                phase, path, body_sha256, info.st_size, info.st_mtime_ns, info.st_ino)
+
+
+def _open_working_copy_for_trace(path: Path):
+    if os.name != "nt":
+        return path.open("rb")
+    import ctypes
+    import msvcrt
+    import pywintypes
+    import win32con
+    import win32file
+
+    # Do not prevent Word from writing or replacing the file during sampling.
+    share = win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE
+    try:
+        handle = win32file.CreateFile(str(path), win32con.GENERIC_READ, share, None,
+                                      win32con.OPEN_EXISTING, win32con.FILE_ATTRIBUTE_NORMAL, None)
+    except pywintypes.error as exc:
+        raise ctypes.WinError(exc.winerror) from exc
+    try:
+        descriptor = msvcrt.open_osfhandle(int(handle), os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        handle.Close()
+        raise
+    handle.Detach()
+    return os.fdopen(descriptor, "rb")
 
 
 def _form_sections(document, tables, rows, *, exclude_samples):
