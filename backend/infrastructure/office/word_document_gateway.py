@@ -48,6 +48,9 @@ from backend.infrastructure.office.models import (
     WordTableLocation,
 )
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
+from backend.infrastructure.office.office_output_artifact import (
+    WORD_PDF_SIGNATURE, require_word_output_after_close, wait_for_word_output,
+)
 from backend.infrastructure.office.office_protected_document_gateway import (
     ProtectedWordPackageGateway,
 )
@@ -646,7 +649,13 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             if not read_only:
                 raise OfficeAutomationUnavailable(f'Word did not honor read-only opening: expected_pid={pid}, document_pid={document_pid}, read_only={read_only}. The owned copy will be closed without saving.')
         document.Repaginate()
+        logger = logging.getLogger(__name__)
+        logger.info("Word PDF export starting source=%s target=%s", source, output)
         document.ExportAsFixedFormat(str(output), wd_export_format_pdf, False)
+        logger.info("Word PDF export returned source=%s target=%s", source, output)
+        if on_owned_word:
+            wait_for_word_output(output, WORD_PDF_SIGNATURE, method="ExportAsFixedFormat",
+                                 pump_events=lambda: pythoncom.PumpWaitingMessages())
     finally:
         try:
             if document is not None:
@@ -665,6 +674,8 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
                 # apartment before uninitializing it (including failed exports).
                 document = word = processes = None
                 pythoncom.CoUninitialize()
+    if on_owned_word:
+        require_word_output_after_close(output, WORD_PDF_SIGNATURE, method="ExportAsFixedFormat")
 
 
 def _convert_legacy_doc_to_docx_with_com(source_path: Path, output_path: Path) -> None:
