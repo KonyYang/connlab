@@ -1886,7 +1886,37 @@
       "closed_at": "2026-12-24T11:17:45.030932Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORD_OUTPUT_COMPLETION": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
+      "branch": "codex/word-output-completion",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+        "summary": "Verify Word save and export artifacts while the owning document is still open",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Use company evidence to isolate missing Word outputs. Confirm exact paths and wait for readable Word/PDF artifacts before closing, with phase logs and regression coverage. Preserve existing publication, backup, and enterprise policy handling.",
+        "scope_paths": [
+          "backend/infrastructure/office/application_form_word_gateway.py",
+          "backend/infrastructure/office/word_document_gateway.py",
+          "backend/infrastructure/office/office_output_artifact.py",
+          "tests/unit/test_application_form_word_gateway.py",
+          "tests/unit/test_word_document_gateway.py",
+          "docs/architecture/project_file_generation.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
+        "started_at": "2026-12-25T05:16:25.845982Z",
+        "updated_at": "2026-12-25T05:16:25.845982Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
