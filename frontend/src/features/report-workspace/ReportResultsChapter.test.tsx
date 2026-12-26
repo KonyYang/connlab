@@ -128,6 +128,14 @@ async function showPreview(name='Preview report') {
   return vi.mocked(previewReport).mock.lastCall![1];
 }
 
+function publishedWorksheet(basis=report.outputs[0].artifact!.sha256) {
+  return {
+    project_id:'P',matrix_id:'M',status:'current' as const,basis,file_name:'Project.docx',notice:'',
+    groups:['A','B'].map(label=>({label,headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:['1','3(a)'].map(token=>[token,'Visual inspection','No damage','Examine sample','',''])})),
+  };
+}
+
 function photosChapter(preparing=false) {
   const groups:ReportChapter['result_photos']=[
     {group_id:'a',group_label:'A',issue:'Check unmatched images in Word.'},
@@ -406,6 +414,7 @@ it('saves one group under its table, protects pending photos and signatures, and
   expect(second).toEqual({...first,request_id:second.request_id});
   const saved={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
   vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue(publishedWorksheet());
   await act(async()=>accept(saved));
   await result();
   expect(unload()).toBe(true);
@@ -634,6 +643,8 @@ it('publishes independent table edits after a worksheet draft failure and keeps 
   fireEvent.change(field,{target:{value:'Cracked'}});
   fireEvent.blur(field);
   await screen.findByText(/Save failed/);
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:8,chapters});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue(publishedWorksheet());
   fireEvent.click(button('Save report'));
   await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[0]?.[1]).toMatchObject({
     chapters:[{kind:'tables',request:{chapters:[{chapter_id:'description'}]}}],
@@ -1185,6 +1196,27 @@ it('opens the submitted Comment in the requested group even with a repeated step
   await waitFor(()=>expect(document.activeElement).toBe(cell));
   expect(screen.getByLabelText('Current group')).toHaveProperty('value','b');
   expect(saveReport).toHaveBeenCalledTimes(1);
+});
+
+it('stops after a saved report when a successful read has a different revision or Word basis',async()=>{
+  const next={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
+  vi.mocked(saveReport).mockImplementationOnce(savedReport(next));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await result();
+  // The endpoint reports success, but sends the previous outline.
+  fireEvent.click(button('Save report'));
+  await screen.findByText(/outline does not match the saved report/);
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue(publishedWorksheet('other-file'));
+  fireEvent.click(button('Reload report'));
+  await screen.findByText(/Word changed while opening/);
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  const retry=await screen.findByRole('button',{name:'Reload report'});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue(publishedWorksheet());
+  fireEvent.click(retry);
+  await waitFor(()=>expect(button('Save report')).toHaveProperty('disabled',false));
+  expect(saveReport).toHaveBeenCalledOnce();
 });
 
 it('keeps a conflicting request on a canceled or failed reload and discards only after a verified read',async()=>{

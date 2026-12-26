@@ -1,3 +1,8 @@
+.report-workspace-page .report-editor > .report-save-bar:has(.report-workspace-dialog-backdrop) {
+  /* A sticky worksheet header must never cover a dialog inside the save bar. */
+  z-index:1000;
+  overflow:visible;
+}
 .report-workspace-page .report-workspace-dialog:has(.report-receipt-details) {
   width: min(100%, 770px);
   min-width: 0;

@@ -132,6 +132,6 @@ export function receiptSummary(model:ReceiptModel) {
   if(applied.length)parts.push(count(applied.length,groupNotes?'group note':'section')+' updated');
   if(!changes.length && applied.length && !create)parts.push('No result cells changed.');
   if(create && !changes.length && !unchanged.length && !missing && !model.review.length &&
-      model.retained.every(row=>!row.step || row.status==='blank' || row.status==='suggestion'))parts.push('No results entered.');
+      model.retained.every(row=>!row.step || ['blank','suggestion','professional'].includes(row.status ?? '')))parts.push('No results entered.');
   return parts.join(' · ');
 }

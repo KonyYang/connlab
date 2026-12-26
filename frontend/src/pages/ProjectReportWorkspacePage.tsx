@@ -28,8 +28,11 @@ export function ProjectReportWorkspacePage({
   const explicit=active && hasStepIdentity(query);
   const invalid=explicit && !readStepLink(projectId,query);
   const [started,setStarted]=useState(!invalid);
+  const [heldQuery,hold]=useState('');
+  if (!active && heldQuery) hold('');
+  if (explicit && !invalid && visit?.activity.holdTarget && query!==search && query!==heldQuery) hold(query);
   if (active && !invalid && !started) setStarted(true);
-  if (explicit && !invalid && !visit?.activity.problem && !visit?.activity.pending && !visit?.activity.saving && query!==search) setSearch(query);
+  if (explicit && !invalid && !visit?.activity.holdTarget && query!==heldQuery && query!==search) setSearch(query);
   const step=useMemo(()=>readStepLink(projectId,search),[projectId,search]);
   const [identity, setIdentity] = useState<{ projectId: string; label: string } | null>(null);
 
@@ -70,6 +73,9 @@ export function ProjectReportWorkspacePage({
   </section> : null;
 
   return <>
+    {active && heldQuery && visit?.activity.holdTarget && <p role="status">
+      Finish the current report edit before opening another step from Workspace.
+    </p>}
     {invalid && <p role="alert">Incomplete or ambiguous step link. Return to Workspace and select the step again.</p>}
     <ReportWorkspace onOpenBasicInformation={onOpenBasicInformation}
     returnToHeader={returnToHeader} onHeaderReturned={onHeaderReturned}

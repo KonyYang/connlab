@@ -1,8 +1,8 @@
-import {memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {memo, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState} from "react";
 import type {TestGroup} from "../../api/client";
 import {ActionBar, ActionButton, SearchField} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
-import {LaunchWorksheet, rememberPosition, restorePosition, returnPosition} from "./worksheetNavigation";
+import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 import {buildProgress, defaultView, executionLabels, executionMarks, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
@@ -27,7 +27,7 @@ function MatrixProjection(props:Props) {
     ? buildMatrixProjectionViewModel(reads.preview) : null,[reads.preview]);
   const origin = useMemo(() => returnPosition(props.projectId),[props.projectId]);
   const target = useMemo(() => {
-    if (!origin || !plan) return;
+    if (!origin?.step || !plan) return;
     const {step} = origin;
     const matches = plan.rows.flatMap(row => Object.values(row.cellsByGroupKey).flat())
       .filter(({evidenceStep:link}) => link && link.matrix === step.matrix && link.group === step.group
@@ -54,15 +54,20 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const progress = useMemo(() => plan && buildProgress(plan,completion),[plan,completion]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
-  const [view,setView] = useState<MatrixView>(() => target && origin?.view && Object.hasOwn(filters,origin.view.filter)
+  const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
+  const [view,setView] = useState<MatrixView>(() => sameVisit && origin?.view && Object.hasOwn(filters,origin.view.filter)
     && typeof origin.view.search === "string" ? origin.view : defaultView);
   const [pinned,setPinned] = useState(!!target);
   const [blocked,setBlocked] = useState("");
   const [detail,setDetail]=useState<{item:TestGroup; button:HTMLButtonElement}>();
   const dirty=useRef(false);
   const saving = useRef(false);
-  const restoring = useRef(!!target);
+  const restoring = useRef(sameVisit);
   const table = useRef<HTMLTableElement>(null);
+  const capture=useContext(CaptureMatrixView);
+  useImperativeHandle(capture,()=>()=>{
+    if (plan && table.current) rememberPosition({projectId,matrix:plan.confirmedMatrixId},table.current,view);
+  },[projectId,plan,view]);
   useEffect(() => {onTokenSelect?.(null);},[onTokenSelect]);
   useEffect(() => { if (selected) onTokenSelect?.(selected); },[selected,onTokenSelect]);
 
@@ -77,8 +82,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const waiting = view.filter!=="all" && loadingGroups;
   useLayoutEffect(() => {
     if (!restoring.current || !origin || waiting) return;
-    const button = table.current?.querySelector<HTMLButtonElement>("button.is-selected");
-    if (button) return restorePosition(origin,button);
+    const anchor = origin.step ? table.current?.querySelector<HTMLButtonElement>("button.is-selected") : table.current;
+    if (anchor) return restorePosition(origin,anchor);
   },[origin,waiting,loadingGroups]);
 
   const stopRestore = () => { restoring.current = false; };
@@ -100,7 +105,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       return;
     }
     if (guard()) return;
-    rememberPosition(step,button,view);
+    rememberPosition({step},button,view);
     launch(step);
   },[guard,launch,progress,projectId,view]);
 
@@ -111,14 +116,11 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const other = completion?.groups.filter(item => !plan?.groupColumns.some(group => item.group_key === group.groupKey));
   useLayoutEffect(() => {
     if (restoring.current || !view.search && view.filter === "all") return;
-    const wrap = table.current?.parentElement;
-    const first = table.current?.querySelector("button.runtime-console-matrix-token");
-    if (!wrap || !first) return;
-    const box = wrap.getBoundingClientRect(), cell = first.getBoundingClientRect();
-    if (cell.right > box.right) wrap.scrollLeft += cell.right - box.right + 32;
+    if (table.current) revealMatch(table.current);
   },[view,waiting]);
 
   const setFilter = (next:MatrixView) => {
+    stopRestore();
     setPinned(false);
     setView(next);
     const wrap = table.current?.parentElement;
@@ -148,7 +150,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       open={step=>{setDetail(undefined);activate(step.cell,detail.button);}}/>}
     {blocked && <p role="alert" className="error">{blocked}</p>}
     {!detail && completionError && <p role="alert" className="error">{completionError}</p>}
-    {origin && !target && <p role="status">The previous step is no longer unique in this Matrix. Choose a current step.</p>}
+    {origin?.step && !target && <p role="status">The previous step is no longer unique in this Matrix. Choose a current step.</p>}
     {other?.length ? <div aria-label="Other groups" className="wb-other-groups">
       {other.map(item => <div key={item.group_key}>{item.group_label}: {renderCompletion(item)}</div>)}
     </div> : null}

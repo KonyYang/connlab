@@ -53,6 +53,7 @@ export type ReportSave={
   resumeCell?:WorksheetCell;
   uncertain?:boolean;
   onReviewBasis?:()=>void;
+  expectedWord?:{basis:string;file:string};
   onReadError?:(failed:boolean)=>void;
   onBusy?:(busy:boolean)=>void;
   onEdit?:()=>void;

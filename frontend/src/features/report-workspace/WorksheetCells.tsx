@@ -23,6 +23,16 @@ function localTime(iso:string) {
   const date=new Date(iso);
   return Number.isFinite(date.valueOf()) ? date.toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'}) : iso;
 }
+function previousLabel(prior:NonNullable<ReturnType<WorksheetEdits['previousConfirmation']>>) {
+  const {decision,version,result,comment,observation,requirement,condition}=prior;
+  return [
+    'Previous confirmation · v'+version,labels[decision.outcome],decision.confirmed_by,localTime(decision.confirmed_at),
+    'Result · '+(result || '(blank)'),'Comment · '+(comment || '(blank)'),
+    observation && observation!==result && 'Observation · '+observation,
+    requirement && 'Requirement · '+requirement,condition && 'Condition · '+condition,
+    'This confirmation does not apply to the current input.',
+  ].filter(Boolean).join(' · ');
+}
 function blockedDecision(step:Match['step'],outcome?:string) {
   return !!step.execution_issue && (outcome==='pass' || outcome==='fail');
 }
@@ -109,6 +119,12 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const actions=useRef<HTMLTableRowElement>(null);
   const measurement=props.measurements;
   const {signed,suggest}=props;
+  useLayoutEffect(()=>{
+    if (signed && entry?.saved?.decision && !entry.status && !review && !measurement) {
+      edits?.rememberConfirmation(entry.saved,step.requirement,step.condition);
+    }
+  },[signed,entry,review,measurement,edits,step]);
+  const prior=edits?.previousConfirmation(rowKey(base),entry);
   const bodyWritten=(!!entry?.saved?.body_written || !!props.readback) && !stale && !entry?.status && !entry?.needsRefresh && props.word?.status==='current';
   const previous=entry?.saved?.word_state==='outdated' ||
     (entry?.status && (entry.saved?.word_state==='written' || entry.saved?.body_written));
@@ -147,6 +163,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
           <WordIndicator state={documentState} token={step.token} vacant={vacant}
             open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
         {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
+        {i===4 && prior && <span className="c6-note">Previous confirmation · v{prior.version}</span>}
         {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">
           {entry.saved.word_reason || 'Word conflict · Review again'}</span>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
@@ -174,7 +191,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
     base={base} value={value} word={props.word} unmatched={unmatched} version={entry?.status?undefined:entry?.saved?.version}
     suggestedResult={suggest?step.normal_result:undefined}
     confirmation={signed && decision && !measurement && !conflict
-      ? labels[decision.outcome]+' · '+decision.confirmed_by+' · '+localTime(decision.confirmed_at) : undefined}
+      ? labels[decision.outcome]+' · '+decision.confirmed_by+' · '+localTime(decision.confirmed_at)+' · v'+entry?.saved?.version
+      : prior ? previousLabel(prior) : undefined}
     close={closeInline} withdraw={props.withdraw}/>}
   </>;
 });
@@ -263,6 +281,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
   }
   const pending=entry?.status;
   const decision=entry?.saved?.decision;
+  const prior=edits?.previousConfirmation(key,entry);
   const ready=allowed && !locked && !review && match.step.qualitative && !props.batchOpen;
   const status=entry?.status;
   const latest=entry?.latest;
@@ -324,12 +343,13 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       </select>}
       </div>}
     </div>}
-    {!props.batchOpen && expanded && props.open?.mode!=='source' && (base.result || base.comment) &&
+    {!props.batchOpen && expanded && props.open?.mode!=='source' && (base.result || base.comment || prior) &&
       <div className="c6-source" role="region" aria-label="Compare Word">
         <span>Word original · {base.result || '(blank)'} · {base.comment || '(blank)'}</span>
         <span>Worksheet · {value.result || '(blank)'} · {value.comment || '(blank)'}</span>
         {entry?.saved && <span>v{entry.saved.version}</span>}
         <span>{props.word?.file_name}</span>
+        {prior && <span className="c6-difference">{previousLabel(prior)}</span>}
       </div>}
     {!props.batchOpen && props.measurements && <div className="c6-note">
       {props.measurements.source_name} · {props.measurements.summary}
@@ -341,7 +361,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       {match.step.execution_issue}
     </div>}
     {expanded && props.open?.mode!=='source' && decision && !pending && !review && entry?.saved?.word_state!=='conflict' && !blockedDecision(match.step,decision.outcome) && <div className="c6-note">
-      {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation}
+      {labels[decision.outcome]} · {decision.confirmed_by} · {localTime(decision.confirmed_at)} · {value.observation} · v{entry?.saved?.version}
     </div>}
     {expanded && !props.batchOpen && allowed && !review &&
       <ObservationReview value={value} match={match} locked={locked} ready={ready} entry={entry} edits={edits}

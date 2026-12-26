@@ -70,7 +70,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   openEvidence,restoredImport}: Props & {retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
-  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId);
+  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
   const [chosen,choose]=useState<StepLink | undefined>(()=>restoredImport.current?.step);
   const [restorePhotos]=useState(photoEditor?.photos.draft?.id);
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
@@ -130,9 +130,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   },[editing,edits?.lastBatch,onEdit]);
   const onBusy=reportSave?.onBusy;
   useLayoutEffect(()=>{
-    onBusy?.(writing);
+    onBusy?.(writing || !!(reportSave?.expectedWord && !word && !error));
     return ()=>onBusy?.(false);
-  },[onBusy,writing]);
+  },[onBusy,writing,reportSave?.expectedWord?.basis,word,error]);
   const [batch,setBatch]=useState<'fill'|'review'>();
   const [receipt,showReceipt]=useState('');
   useLayoutEffect(()=>{ if (unsaved) showReceipt(''); },[unsaved]);
@@ -170,7 +170,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     if (group && location?.row!==step) selectStep(group,step);
   },[group,location,selectStep]);
   useLayoutEffect(()=>{
-    if (!group || !visible || reportSave?.uncertain) return;
+    if (!group || !visible || reportSave?.uncertain || document.querySelector('[aria-modal="true"],dialog[open]')) return;
     if (restoredImport.current) return;
     const previous=positions.current.get(group.id);
     if (previous && table.current && !focusNext.current) {
@@ -195,7 +195,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   useLayoutEffect(()=>{
     // A late read can enable the requested field but must never reclaim focus.
     const cell=table.current?.querySelector<HTMLElement>('tr.is-target td[data-result]');
-    if (visible && !reportSave?.uncertain && word && cell && document.activeElement===cell) {
+    if (visible && !reportSave?.uncertain && word && cell && document.activeElement===cell &&
+        !document.querySelector('[aria-modal="true"],dialog[open]')) {
       cell.querySelector<HTMLTextAreaElement>('textarea:enabled')?.focus({preventScroll:true});
       cell.scrollIntoView?.({block:'nearest',inline:'nearest'});
     }

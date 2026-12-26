@@ -88,7 +88,11 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
       review:review?review+' to review':
         results!==undefined && !evidence?'Review unavailable':'',
     };
-    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,issues,checked,eligible:eligible.length,legacy:!counts}];
+    // Group Test Status combines execution and evidence issues. Engineering
+    // review lists steps excluded from normal confirmation independently.
+    const scope=Object.values(issues).some(Boolean)?'Test Status':'';
+    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,
+      issues:{scope,...issues},checked,eligible:eligible.length,legacy:!counts}];
   }));
   return {items,ordered,summaries};
 }
@@ -255,9 +259,12 @@ export function TestedCount({locate}:{locate:(index:number)=>void}) {
       {incomplete>0 && <small> · {incomplete} incomplete</small>}
       {conflicts.length>0 && <small className="c6-progress-problem"> · Check execution · {conflicts.join(', ')}</small>}
     </span>
-    {issues.failed && <span className="c6-progress-problem">{issues.failed}</span>}
-    {issues.reported && <span className="c6-progress-reported">{issues.reported}</span>}
-    {issues.review && <span className="c6-progress-review">{issues.review}</span>}
+    {issues.scope && <span>
+      {issues.scope} ·
+      {issues.failed && <span className="c6-progress-problem">{issues.failed}</span>}
+      {issues.reported && <span className="c6-progress-reported">{issues.reported}</span>}
+      {issues.review && <span className="c6-progress-review">{issues.review}</span>}
+    </span>}
     {excluded.length>0 && <details className="c6-excluded">
       <summary>{excluded.length} excluded from batch</summary>
       {excluded.map(({row,index})=><ActionButton key={rowKey(row)} icon="arrow-right" size="compact" variant="quiet"

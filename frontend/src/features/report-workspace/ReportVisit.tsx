@@ -8,6 +8,7 @@ export type ReportActivity = {
   label?:string;
   review?:import('./LocalEdits').LocalReview;
   pending?:string;
+  holdTarget?:boolean;
   problem?:string;
   saved?:string;
   dirty?:boolean;

@@ -53,6 +53,15 @@ it.each([true,false])('binds excluded objects and non-consecutive chapter receip
   fireEvent.click(screen.getByRole('button',{name:'Review source'}));
   expect(jump.mock.lastCall?.[0]).toBe('new5');
 });
+it('reports a blank creation with empty professional rows, never with original or unreadable wording',()=>{
+  const blank:ReportPlan={...plan,action:'create',targets:[],applied:[],excluded:[],body_review:[],
+    retained:[{...s1,status:'blank'},{...s2,status:'suggestion'},{...s3,status:'professional'}]};
+  expect(receiptSummary(receiptModel(blank,request,chapters,state))).toBe('No results entered.');
+  for (const status of ['unverified','original']) {
+    const held={...blank,retained:[{...s3,status}]};
+    expect(receiptSummary(receiptModel(held,request,chapters,state))).not.toContain('No results entered.');
+  }
+});
 it('counts changed steps separately from verified originals, clears and distinct review identities',()=>{
   const p={...plan,applied:[],excluded:[],
     targets:[{...s1,mode:'write',base_result:'Initial',base_comment:'Pass',result:'',comment:'Pass'},

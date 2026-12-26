@@ -249,7 +249,7 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
         priorEquipment.current=null;
       }
       const action=refreshed ? 'Review the refreshed header and save again.' :
-        /occupied|in use|locked|close .*word/i.test(message) ? 'Close the open file and save again.' :
+        /occupied|in use|locked|close .*word|word is using/i.test(message) ? 'Close the open file and save again.' :
         rejected ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
       if (active.current) setError(receiptOnly && pending ?
         'The original request is still pending. Check the receipt again.' : receiptOnly && unknown ?

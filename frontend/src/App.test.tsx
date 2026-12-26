@@ -238,6 +238,18 @@ it("keeps the original Matrix visit when a legacy link opens Report",async()=>{
   expect(history.state.worksheetOrigin).toEqual(position);
 });
 
+it.each(["P2","P3"])("returns a view-only Matrix position only to the originating project · %s",async projectId=>{
+  const position={projectId,matrix:"M",view:{search:"Group 12",filter:"execution_unknown"},scroll:[[470,110]]};
+  history.replaceState({connlabRuntimeScope:storageNamespace("history"),matrixReturn:{search:"?batch=a",position}},"",
+    "/projects/P2/report-workspace");
+  const user=userEvent.setup();
+  render(<App/>);
+  await user.click(await screen.findByRole("button",{name:"Back to overview"}));
+  await screen.findByRole("region",{name:"Project Workbench"});
+  expect(location.search).toBe(projectId==="P2"?"?batch=a":"");
+  expect(history.state.worksheetOrigin).toEqual(projectId==="P2"?position:undefined);
+});
+
 it("returns once to the original Matrix after an explicit discard from a step",async()=>{
   const position = {step:{projectId:"P2",matrix:"M",group:"B",row:"R",token:"3(a)"},view:{search:"Visual",filter:"open"},scroll:[[200,120]]};
   history.replaceState({connlabRuntimeScope:storageNamespace("history"),fromMatrix:"P2",matrixReturn:{search:"?batch=a",position}},"",

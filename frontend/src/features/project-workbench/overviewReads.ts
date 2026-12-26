@@ -22,7 +22,7 @@ export function useOverviewReturn(projectId:string) {
   useEffect(() => {
     const origin = returnPosition(projectId);
     if (visit.current?.projectId !== projectId) {
-      visit.current = {projectId, matrix:origin?.step.matrix, completion:readCompletion(projectId)};
+      visit.current = {projectId, matrix:origin?.step?.matrix ?? origin?.matrix, completion:readCompletion(projectId)};
     }
   },[projectId]);
   return visit;

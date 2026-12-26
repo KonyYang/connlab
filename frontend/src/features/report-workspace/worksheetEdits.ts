@@ -80,6 +80,22 @@ export class WorksheetEdits {
   private stopped=false;
   private writes: Array<()=>Promise<void>>=[];
   private entries = new Map<string,Entry>();
+  // Display only. Keep the last verified manual decision seen in this mounted
+  // worksheet apart from the autosave queue, recovery copy and signing inputs.
+  private readonly confirmations = new Map<string,{
+    version:number; result:string; comment:string; observation:string;
+    decision:NonNullable<WorksheetDraft['decision']>; condition?:string; requirement:string;
+  }>();
+  rememberConfirmation(row:WorksheetDraft,requirement:string,condition?:string) {
+    const {decision,version,result,comment,observation}=row;
+    if (!decision || decision.outcome==='pending' || this.stopped) return;
+    this.confirmations.set(rowKey(row),{version,result,comment,observation,decision,condition,requirement});
+  }
+  previousConfirmation(key:string,entry?:Entry) {
+    const prior=this.confirmations.get(key);
+    if (prior && entry && (entry.status || !entry.saved?.decision || entry.saved.word_state==='outdated' ||
+        entry.saved.word_state==='conflict')) return prior;
+  }
   private idle?: number;
   private deadline?: number;
   private due=false;
@@ -123,6 +139,7 @@ export class WorksheetEdits {
     this.stopped=true;
     this.clearTimers();
     this.listeners.clear();
+    this.confirmations.clear();
     this.writes=[];
   }
   private recover() {

@@ -1,5 +1,5 @@
 import {bindRuntime,clearRuntimeBinding} from '../../runtimeEnvironment';
-import {LaunchWorksheet} from './worksheetNavigation';
+import {CaptureMatrixView, LaunchWorksheet} from './worksheetNavigation';
 import {GroupEditGuard} from "./groupEditGuard";
 import {ProjectWorkbenchCloseConfirmation} from "./ProjectWorkbenchCloseConfirmation";
 import userEvent from '@testing-library/user-event';
@@ -642,6 +642,45 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("searchbox")).toHaveProperty("value","");
     expect(screen.getByRole("combobox")).toHaveProperty("value","all");
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false,true])("returns to current filters and scroll without carrying over a previous step · %s",async(previous)=>{
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview();
+    const capture:{current:(()=>void)|null}={current:null};
+    const launch=vi.fn();
+    const view=<CaptureMatrixView.Provider value={capture}>
+      <div role="region" aria-label="Matrix scroll" style={{overflowX:"auto"}}>
+        <LaunchWorksheet.Provider value={launch}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>
+      </div>
+    </CaptureMatrixView.Provider>;
+    if (previous) {
+      const first=render(view);
+      fireEvent.click(await screen.findByRole("button",{name:"3(a)"}));
+      first.unmount();
+    }
+    const page=render(view);
+    const search=await screen.findByRole("searchbox");
+    fireEvent.change(search,{target:{value:"No damage"}});
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"pending"}});
+    await screen.findByRole("button",{name:"6"});
+    const region=screen.getByRole("region",{name:"Matrix scroll"});
+    region.scrollLeft=420;
+    capture.current!();
+    page.unmount();
+    const back=render(view);
+    const returned=screen.getByRole("region",{name:"Matrix scroll"});
+    await waitFor(()=>expect(returned.scrollLeft).toBe(420));
+    expect(screen.getByRole("searchbox")).toHaveProperty("value","No damage");
+    expect(screen.getByRole("combobox")).toHaveProperty("value","pending");
+    expect(screen.queryByRole("button",{name:"3(a)"})).toBeNull();
+    expect(screen.queryByText(/outside the filter|previous step is no longer unique/)).toBeNull();
+    expect(launch).toHaveBeenCalledTimes(previous?1:0);
+    back.unmount();
+    progressPreview("cm-2");
+    render(view);
+    expect(await screen.findByRole("searchbox")).toHaveProperty("value","");
+    expect(screen.getByRole("combobox")).toHaveProperty("value","all");
   });
 
   it("does not open an ambiguous target or reuse another matrix's draft", async () => {

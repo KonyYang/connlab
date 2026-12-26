@@ -9,7 +9,7 @@ import {clearPending} from './pendingChapter';
 import {runtimeSessionStorage} from '../../runtimeEnvironment';
 import {useReportLeaveGuard} from './useReportLeaveGuard';
 import {DeliveryRecovery} from './DeliveryRecovery';
-import {useCallback,useEffect,useRef,useState,type ReactElement} from "react";
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type ReactElement} from "react";
 import {
   ApiRequestError, cancelLlcrResultPreview, confirmLlcrResultImport, fetchReportWorkspace,
   inspectLlcrResultWorkbook, type EquipmentListOneClickResult,
@@ -186,9 +186,11 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   };
   const publish=visit?.publish;
   const problem=session.notice?.message || activity.problem;
-  useEffect(()=>{
-    publish?.({...activity,problem,dirty:unsaved});
-  },[publish,activity,problem,unsaved]);
+  const holdTarget=worksheetPending || toolEdited || revisionEditing || finderError || !!busyAction || modal ||
+    !!activity.pending || !!activity.saving || !!problem;
+  useLayoutEffect(()=>{
+    publish?.({...activity,problem,dirty:unsaved,holdTarget});
+  },[publish,activity,problem,unsaved,holdTarget]);
   const leave = useReportLeaveGuard(unresolved || worksheetPending || finderError || revisionEditing || toolEdited ||
     (activeDirty && !retained),visit?projectId:undefined,unresolved);
   useEffect(() => {

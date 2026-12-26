@@ -146,7 +146,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       if (explicit && guard.dirty) {
         const before=installed.current;
         if (!before) throw new Error('Review the report before reloading.');
-        const snapshot=await readBeforeDiscard(before,next,reviewed?.target);
+        const snapshot=await readBeforeDiscard(before,next,reviewed);
         if (!valid()) return;
         if (reviewed && (reviewed.entries!==local.current?.entries || reviewed.change!==local.current?.change ||
             reviewed.equipment!==local.current?.equipment)) {

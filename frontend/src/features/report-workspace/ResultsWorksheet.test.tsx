@@ -666,6 +666,7 @@ it('requires the edited step to be readable in the requested Word version before
   const incomplete={...current,groups:[{...current.groups[0],rows:current.groups[0].rows.slice(1)}]};
   vi.mocked(getWorksheetWord).mockResolvedValue(incomplete);
   await expect(loadVerifiedWorksheet(state,undefined,step)).rejects.toThrow(/edited step/);
+  await expect(loadVerifiedWorksheet(state,undefined,[step,{...step,token:'10(a)'}])).rejects.toThrow(/edited step/);
   vi.mocked(getWorksheetWord).mockResolvedValue({...current,basis:'other'});
   await expect(loadVerifiedWorksheet(state,undefined,step)).rejects.toThrow(/Word changed/);
 });

@@ -193,6 +193,8 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
   const [attempt, setAttempt] = useState(0);
   const [conclusionRefreshAttempt, setConclusionRefreshAttempt] = useState<number>();
   const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
+  const written=useRef<{revision:number;output:string;chapter?:number} | undefined>(undefined);
+  const afterWrite=written.current?.revision===state.revision && written.current.output===output.output_id;
   const initialOutline=verified?.state===state && !attempt ? verified.outline : undefined;
   const [outline, setOutline] = useState<{ output: string; photoRevision?:number; preferredTitle: string; chapters: ReportChapter[]; attempt: number; error?: string }|undefined>(()=>initialOutline && {
     output:output.output_id,preferredTitle,attempt,chapters:initialOutline.chapters,photoRevision:initialOutline.revision,
@@ -200,19 +202,25 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
   useEffect(() => {
     let active = true;
     if (initialOutline) return;
-    readOutline(projectId, output.output_id, state.revision).then(
-      result => { if (active) setOutline({ output: output.output_id, preferredTitle, attempt, chapters: result.chapters,
-        photoRevision:result.output_id===output.output_id ? result.revision : undefined }); },
-      error => {
+    readOutline(projectId, output.output_id, state.revision).then(result=>{
+      if (!active) return;
+      const expected=written.current;
+      if (afterWrite && (result.output_id!==output.output_id || result.revision!==state.revision ||
+          !result.chapters.length || (expected?.chapter!==undefined &&
+            result.chapters.filter(item=>item.number===expected.chapter).length!==1))) {
+        throw new Error('The Word outline does not match the saved report. Check the current version and reload.');
+      }
+      setOutline({output:output.output_id,preferredTitle,attempt,chapters:result.chapters,
+        photoRevision:result.output_id===output.output_id ? result.revision : undefined});
+    }).catch(error=>{
         if (active) setOutline(current => ({
           output: output.output_id, preferredTitle, attempt,
           chapters: current?.output === output.output_id ? current.chapters : [],
           error: error instanceof Error ? error.message : "Unable to read the Word outline.",
         }));
-      }
-    );
+    });
     return () => { active = false; };
-  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline, resultEpoch]);
+  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline, resultEpoch,afterWrite]);
   const currentChapters = outline?.output === output.output_id ? outline.chapters : undefined;
   const { chapters, options, numberCounts } = useMemo(() => {
     const chapters = currentChapters ?? [];
@@ -516,6 +524,8 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
         } : undefined}
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
           onCellFocus:handoff.onCellFocus,recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
+          expectedWord:afterWrite && state.live?.status==='current' && output.artifact ?
+            {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
           onReviewBasis:chapters.filter(c=>c.number===5).length===1 ? ()=>void choose(chapters.find(c=>c.number===5)!.id) : undefined,
           onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,onAuthored:saving.recordAuthored,
@@ -631,6 +641,9 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
     state,scope:previewScope,chapters,drafts,begin:beginSave ?? beginOperation,navigate:navigateReceipt,reloadReport,navigationBusy,
     onCreationConflict,refreshHeader:header?()=>refreshHeaderSources(header):undefined,
     onChanged:(next,changedHeader)=>{
+      const saved=next.outputs.at(-1);
+      if (saved) written.current={revision:next.revision,output:saved.output_id,
+        chapter:chapter?.number!=null && numberCounts.get(chapter.number)===1 ? chapter.number : undefined};
       // Photo insertions can change Word block IDs. Resolve the same unique
       // chapter in the new outline, without relying on the old block ID.
       if (chapter?.number!==undefined && chapter.number!==null && numberCounts.get(chapter.number)===1) {
@@ -643,7 +656,7 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
   const sourceOnly=access.locked || !!state.live?.busy;
   const readFailed=saving.rereadRequired || (!!saving.lastReceipt && (!!outline?.error || worksheetReadFailed));
   const handoff=useEditorHandoff({onActivity,revision:state.revision,matrix:state.context.matrix_id,
-    entries:drafts.entries,equipment:equipmentRows ?? equipmentDraft?.rows,steps:state.context.steps,inResults:currentChapters && !outline?.error ? chapter?.number===6 || !!resultsFallback : undefined,
+    entries:drafts.entries,chapters,equipment:equipmentRows ?? equipmentDraft?.rows,steps:state.context.steps,inResults:currentChapters && !outline?.error ? chapter?.number===6 || !!resultsFallback : undefined,
     dirty:dirty || saving.worksheetEdited,
     pending:saving.pendingRequestId,saving:saving.busy,readFailed,
     problem:externalNotice || (readFailed?'Report saved. Reload report to check the current content.':undefined),
@@ -657,7 +670,7 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
     if (!returning || !visit) return;
     const resume=visit.resume.current;
     visit.resume.current=false;
-    if (!canNavigate || externalNotice || saving.pendingRequestId || readFailed || saving.busy ||
+    if (visit.activity.holdTarget || !canNavigate || externalNotice || saving.pendingRequestId || readFailed || saving.busy ||
         numberCounts.get(6)!==1) return;
     const explicit=hasStepIdentity(window.location.search) && step;
     const cell=explicit ? {step:explicit,field:'result' as const} : resume && handoff.editing;
@@ -677,7 +690,7 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor"
-    data-report-viewport={!customer || undefined}
+    data-report-viewport={viewActive && !customer || undefined}
     data-chapter-viewport={customer ? undefined : chapter?.number ?? (section==='results' ? 6 : undefined)}
     onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
     <header className="report-editor-file">
@@ -805,6 +818,7 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
         <span role="status">Unsaved changes</span>}
       {!customer && !saving.busy && saving.feedback}
       {readFailed && !saving.rereadRequired && <span role="alert">Report saved. Check the current content.
+        {outline?.error && <span> {outline.error}</span>}
         <button type="button" className="report-editor-link" disabled={navigationBusy}
           onClick={()=>{if (outline?.error) setAttempt(value=>value+1); else setWorksheetRetry(value=>value+1);}}>Reload report</button>
       </span>}

@@ -13,6 +13,7 @@ type Options={
   inResults:boolean | undefined;
   steps:ReportMatrixStep[];
   entries:Drafts;
+  chapters?:import('../../api/reportChapters').ReportChapter[];
   equipment?:import('./equipmentRows').EquipmentRow[];
   dirty:boolean;
   problem?:string;
@@ -22,7 +23,7 @@ type Options={
   lastReceipt?:{requestId:string;summary:string;revision:number};
 };
 
-export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,entries,equipment,dirty,problem,pending,saving,readFailed,lastReceipt}:Options) {
+export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,entries,chapters,equipment,dirty,problem,pending,saving,readFailed,lastReceipt}:Options) {
   const active=useReportVisit()?.active ?? true;
   const [editing,setEditing]=useState<EditedCell>();
   const [resumeCell,setResumeCell]=useState<EditedCell>();
@@ -39,18 +40,24 @@ export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,ent
     if (saving && !pending) atSave.current=focused.current;
     if (inResults===false) focused.current=undefined;
   },[saving,pending,inResults]);
-  const changes=useRef({cells:new Map<string,string>(),sequence:0});
+  const changes=useRef({cells:new Map<string,string>(),targets:new Map<string,StepLink>(),sequence:0});
   const recordInput=(cell:EditedCell,value:string)=>{
+    const {group,row,token}=cell.step;
+    changes.current.targets.set(JSON.stringify([group,row,token]),cell.step);
     const title=describeCell(steps,cell);
     if (title) changes.current.cells.set(title,value);
     changes.current.sequence++;
   };
   useLayoutEffect(()=>{
-    if (lastReceipt?.revision===revision && !dirty && !pending && !saving) changes.current.cells.clear();
+    if (lastReceipt?.revision===revision && !dirty && !pending && !saving) {
+      changes.current.cells.clear();
+      changes.current.targets.clear();
+    }
   },[revision,lastReceipt,dirty,pending,saving]);
   const sequence=changes.current.sequence;
-  const review=useMemo(()=>problem || pending ? reviewItems(entries,steps,revision,changes.current.cells,sequence,editing?.step,equipment) : undefined,
-    [problem,pending,entries,steps,revision,sequence,editing,equipment]);
+  const review=useMemo(()=>problem || pending ? reviewItems(entries,steps,revision,changes.current.cells,sequence,
+    [...changes.current.targets.values()],equipment,chapters) : undefined,
+    [problem,pending,entries,steps,revision,sequence,chapters,equipment]);
   const identity=lastReceipt?.requestId;
   const saved=!dirty && lastReceipt?.revision===revision ? lastReceipt.summary : undefined;
   const label=editing && describeCell(steps,editing);

@@ -2,6 +2,8 @@ import {act,cleanup,fireEvent,render,renderHook,screen} from '@testing-library/r
 import {afterEach,expect,it,vi} from 'vitest';
 import {ReportVisit,ReportHandoff,useReportVisit,type EditedCell,type ReportActivity} from './ReportVisit';
 import {useEditorHandoff} from './useEditorHandoff';
+import {checkDiscardScope} from './verifiedRead';
+import type {Draft} from './reportDrafts';
 import {LocalEdits,reviewItems} from './LocalEdits';
 
 afterEach(cleanup);
@@ -48,8 +50,22 @@ it('returns to the column at Save while Last edit records only the actual change
   expect(onActivity.mock.lastCall?.[0].label).toBe('Group 8 · Step 3a · Result');
 });
 
+it('rejects an incomplete cross-chapter read, even when the latest group is present',()=>{
+  const chapters=[{id:'orig',number:6,title:'6. Test results',blocks:[]}];
+  const entries={notes:{chapter:'orig',edits:{},title:'Notes',notes:{group_id:'A',items:[]}},
+    photos:{chapter:'orig',edits:{},title:'Photos',photoGroup:{id:'B'}}} as unknown as Record<string,Draft>;
+  const review={items:[],entries,chapters,revision:5,change:0,targets:[]};
+  const notes={group_id:'A',group_label:'Group A',report_notes:[]};
+  const photos={group_id:'B',group_label:'Group B',photo_plan:{start:1,groups:[]}};
+  const next={...chapters[0],id:'new'};
+  for (const result_photos of [[photos],[notes],[notes,photos,photos],[{...notes,notes_issue:'Unavailable'},photos]]) {
+    expect(()=>checkDiscardScope(review,[{...next,result_photos}])).toThrow(/Cannot uniquely verify/);
+  }
+  expect(()=>checkDiscardScope(review,[{...next,result_photos:[notes,photos]}])).not.toThrow();
+});
+
 it('includes equipment, cleared fields and the correct revision in the selectable review before discard',()=>{
-  const review=reviewItems({},steps,12,new Map([['Group 8 · Step 3a · Result','']]),1,step,
+  const review=reviewItems({},steps,12,new Map([['Group 8 · Step 3a · Result',''] ]),1,[step],
     [{key:'d',id:'DG-L-0312',values:{source:'manual',fields:['Handwritten']}}]);
   render(<LocalEdits review={review}/>);
   expect(screen.getByText('Local edits · Revision 12')).toBeTruthy();
