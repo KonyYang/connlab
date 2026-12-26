@@ -152,14 +152,18 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
     try:
         if facts.get('inconsistent'):
             raise ValueError('The saved progress identity is inconsistent.')
-        plan = plan_for_snapshot(snapshot)
+        from backend.application.report_authoring.status_evidence import checked_exclusions, has_exclusion_candidates
+        # The registry defers Word verification, except when the denominator
+        # could change. Unpublished draft signatures also need the complete plan.
+        execution_only = (registry and (not facts['drafts'] or facts['has_word'])
+                          and not has_exclusion_candidates(facts['drafts'], facts['professional']))
+        plan = plan_for_snapshot(snapshot, execution_only=execution_only)
         prior_conflicts = {
             key[0] for mid, entries in histories.items() if mid != matrix
             for key, state in validate_history(entries).items() if state == 'not_tested'
         }
         evidence, word_unverified = _evidence(plan, facts, detailed)
         if not detailed and worksheet:
-            from backend.application.report_authoring.status_evidence import checked_exclusions
             active = checked_exclusions(worksheet, plan, facts['drafts'], facts['linked'], facts['professional'])
         else:
             active = {key for key, row in evidence.items() if row['not_applicable']}

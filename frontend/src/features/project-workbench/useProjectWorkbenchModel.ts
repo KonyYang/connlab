@@ -482,7 +482,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     // on a slow or unavailable evidence source.
     const overview = overviewRead?.();
     supportingReads.current = overview && Promise.race([
-      overview, new Promise(resolve => window.setTimeout(resolve, 200)),
+      overview, new Promise(resolve => window.setTimeout(resolve, 550)),
     ]);
     // Read the current Matrix once per visit, ahead of folder and output work.
     // No project, version or access decision is cached across Workbench visits.

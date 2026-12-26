@@ -97,12 +97,12 @@ def _word_cells(result, comparison, group, step, key, former):
 def _observation(result, step, draft, linked, comparison, has_word):
     if not draft:
         return ()
-    current = current_decision(draft, step, linked)
-    decision = (current.get('decision') or {}).get('outcome')
     if has_word and comparison is None:
         # Projects advertises evidence_pending once. The batch read cannot
         # tell an unchanged Word from a hand edit or a revoked receipt.
         return ()
+    current = current_decision(draft, step, linked)
+    decision = (current.get('decision') or {}).get('outcome')
     fields = authored_fields(draft)
     if not draft.get('decision') and not fields and not draft.get('revocation') and not draft.get('measurement_id'):
         result['draft'] = bool(draft.get('observation') or draft.get('suggestion_id'))
@@ -279,10 +279,13 @@ def _retained(rows, service, state, plan, comparison, *, only_keys=None):
             _retained_row(rows[key], item, comparison, basis, scoped, adopted)
 
 
+def has_exclusion_candidates(drafts, professional):
+    return bool(professional) or any((d.get('decision') or {}).get('outcome') == 'not_applicable' for d in drafts)
+
+
 def checked_exclusions(worksheet, plan, drafts, linked, professional):
     """Inspect only live exclusion candidates, without constructing a report or running full coverage."""
-    candidates = {step_key(d) for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable'}
-    if not candidates and not professional:
+    if not has_exclusion_candidates(drafts, professional):
         return set()
     ws = worksheet()
     state, comparison = _word(ws, ws.authoring.repository.get(plan['project_id']), plan)

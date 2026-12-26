@@ -165,6 +165,22 @@ def test_unrecognized_matrix_token_never_disappears_into_a_completed_group(lab):
     group = check(client)
     assert group['status'] == 'check_matrix' and not group['completed'] and not group['passed']
 
+def test_registry_with_word_keeps_execution_scope_and_defers_reported_failure(lab):
+    from tests.integration.test_worksheet_adoption import WORD, original
+
+    client = lab['client']
+    original(lab)
+    basis = ok(client.get(WORD))['basis']
+    ok(client.post(DRAFTS, json=edit(result='Damage', comment='Fail', basis=basis)))
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    rows = ok(client.get('/api/projects/registry'))
+    project = next(p for p in rows if p['project_id'] == 'P1')
+    assert project['test_progress']['evidence_pending']
+    assert project['test_progress']['tested'] == 1
+    group = check(client)
+    assert group['summary']['reported_fail'] == 1 and group['completed'] and not group['passed']
+
+
 def test_word_conflict_invalidates_adopted_exclusion_on_all_surfaces(lab):
     from docx import Document
     from tests.integration.test_worksheet_adoption import WORD, adopt, command as adoption, original, sync
