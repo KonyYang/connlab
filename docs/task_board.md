@@ -1913,7 +1913,53 @@
       "closed_at": "2026-12-26T07:50:23.083104Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\w1",
+      "branch": "codex/workspace-group-progress-w1",
+      "resources": [
+        "w1-isolated-46100-46149",
+        "workspace-test-progress"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
+        "summary": "Workspace 组别执行进度及 Test Status 自动汇总",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "W1-A/B only. Derive applicable execution, historical completion and independent result summaries from confirmed evidence. Integrate Report, Workspace, Projects, notes and refresh. Isolated tests, visual acceptance and performance. No release, real data changes, publication or closure.",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure/storage",
+          "backend/shared",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/projects-registry",
+          "frontend/src/pages",
+          "frontend/src/components",
+          "frontend/src/App.tsx",
+          "frontend/src/styles.css",
+          "tests/integration",
+          "tests/unit",
+          "tests/fixtures",
+          "docs/workspace_test_status.md"
+        ],
+        "risk_reasons": [
+          "Shared execution semantics, evidence validity, version continuity, legacy progress and library recovery across three surfaces."
+        ],
+        "activation_head": "8d7f8eee048d22a998ca1a4354ec5b1010fd7dba",
+        "started_at": "2026-12-26T10:12:52.440300Z",
+        "updated_at": "2026-12-26T10:12:52.440300Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
