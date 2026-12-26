@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKSPACE_GROUP_NOTES_FONT",
-    "tier": "micro",
-    "subject": "38138c686127f254afa0314c5c5bab29e4bdbc02",
-    "summary": "Match Workspace group notes typography to the surrounding Matrix",
+    "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+    "tier": "standard",
+    "subject": "8bce9313fb6d32e09995c39498481549f8e0c8da",
+    "summary": "Verify Word save and export artifacts while the owning document is still open",
     "disposition": "completed",
-    "decision_ref": "User accepted Workspace notes font and requested local-only close of TASK_WORKSPACE_GROUP_NOTES_FONT without push.",
-    "closed_at": "2026-12-26T07:50:23.083104Z"
+    "decision_ref": "用户明确要求关闭任务，按本任务不推送远端的要求仅本地关闭，公司电脑实测待后续反馈",
+    "closed_at": "2026-12-26T09:56:28.017146Z"
   },
   "retained_history": [
     {
@@ -1902,143 +1902,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted TASK_MICRO_DIAGNOSTICS_GUIDELINE and explicitly requested local-only closure to release the micro slot. Preserve the Word task. No push.",
       "closed_at": "2026-12-26T07:31:11.462767Z"
+    },
+    {
+      "task_id": "TASK_WORKSPACE_GROUP_NOTES_FONT",
+      "tier": "micro",
+      "subject": "38138c686127f254afa0314c5c5bab29e4bdbc02",
+      "summary": "Match Workspace group notes typography to the surrounding Matrix",
+      "disposition": "completed",
+      "decision_ref": "User accepted Workspace notes font and requested local-only close of TASK_WORKSPACE_GROUP_NOTES_FONT without push.",
+      "closed_at": "2026-12-26T07:50:23.083104Z"
     }
   ],
-  "tasks": {
-    "TASK_WORD_OUTPUT_COMPLETION": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
-      "branch": "codex/word-output-completion",
-      "resources": [],
-      "integrated_head": "cef638f78fedab8a33c754b61b0bd718ca8def13",
-      "task": {
-        "task_id": "TASK_WORD_OUTPUT_COMPLETION",
-        "summary": "Verify Word save and export artifacts while the owning document is still open",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Use company evidence to isolate missing Word outputs. Confirm exact paths and wait for readable Word/PDF artifacts before closing, with phase logs and regression coverage. Preserve existing publication, backup, and enterprise policy handling.",
-        "scope_paths": [
-          "backend/api/development.py",
-          "backend/api/diagnostic_route.py",
-          "backend/api/routes_diagnostics.py",
-          "backend/api/routes_report_preview.py",
-          "backend/application/office_diagnostic_summary.py",
-          "backend/application/office_diagnostics.py",
-          "backend/application/project_application_form_write_back_service.py",
-          "backend/application/project_application_form_write_back_support.py",
-          "backend/application/project_file_generation_service.py",
-          "backend/application/report_authoring/isolated_preview.py",
-          "backend/application/support_diagnostic_bundle_service.py",
-          "backend/desktop/packaged_server.py",
-          "backend/desktop/runtime_paths.py",
-          "backend/infrastructure/files/project_folder_required_forms_gateway.py",
-          "backend/infrastructure/files/recoverable_output_publisher.py",
-          "backend/infrastructure/office",
-          "backend/shared/logging.py",
-          "backend/shared/office_trace.py",
-          "backend/shared/operation_diagnostics.py",
-          "docs/architecture/office_diagnostics.md",
-          "docs/architecture/project_file_generation.md",
-          "frontend/src/api",
-          "frontend/src/features/report-workspace",
-          "frontend/src/pages",
-          "tests/integration",
-          "tests/unit"
-        ],
-        "risk_reasons": [],
-        "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
-        "started_at": "2026-12-25T05:16:25.845982Z",
-        "updated_at": "2026-12-26T09:46:49.760012Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORD_OUTPUT_COMPLETION",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Acceptance findings from actual exported ZIP. Separate brief summary and detailed attempts and sessions, require evidence of simple A6 open, preserve P3 source and input identity for P4-P6. Keep protected business behavior, prior packages and UNC baseline. No Close or push.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORD_OUTPUT_COMPLETION",
-          "subject": "8bce9313fb6d32e09995c39498481549f8e0c8da",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/office_diagnostic_summary.py",
-            "backend/application/office_diagnostics.py",
-            "backend/application/report_authoring/isolated_preview.py",
-            "backend/infrastructure/office/application_form_word_session.py",
-            "docs/architecture/office_diagnostics.md",
-            "frontend/src/pages/SettingsDiagnostics.test.tsx",
-            "frontend/src/pages/SettingsDiagnostics.tsx",
-            "tests/integration/test_isolated_report_preview.py",
-            "tests/integration/test_office_diagnostics.py",
-            "tests/unit/test_office_trace.py"
-          ],
-          "summary": "Acceptance revision of Office diagnostics. Split the concise recent summary from complete attempt and session evidence. Require a confirmed simplified writable A6 open. Preserve P3 source, input and candidate identity during P4-P6 replay. Local 17:34 package and browser export verified. Await company smoke without Close or push.",
-          "validation": [
-            {
-              "status": "passed",
-              "check": "Review and QA regressions",
-              "evidence": "197 Python checks passed. 34 Settings frontend tests passed. TypeScript and Vite build and 174 release checks passed."
-            },
-            {
-              "status": "passed",
-              "check": "Web release and installed Word",
-              "release": "ConnLab_Web_202612261734_v0.1.0-office-diagnostics",
-              "zip_sha256": "f1fdb069f034894ae100a81ffcfdd1fda7ce911b97b4dcb5a0a596cbdadac3bf",
-              "exe_sha256": "5463ff32ca184a30b671db9f25cbdd740c7b40e04f03c60540f91f7443da735c",
-              "evidence": "1346 archive entries verified, release and EXE matched. Two isolated writes each verified all five fields. Injected body_verify and parse_pdf failures blocked, stale preview produced HTTP 409, revised input saved after replanning."
-            },
-            {
-              "status": "passed",
-              "check": "Chrome download and diagnostic comparisons",
-              "download_sha256": "d9302461dbbd8205e705bcef1f59c9809e0dbe7978caf71454c270011455f87e",
-              "evidence": "9 allowed entries, 44 summary lines and 1400 detail lines. All 2207 Office events matched exported logs. All 14 probes and process checks passed. Separate protected Word sample correctly marked A6 inconclusive. P3-P6 had identical source, input ID and candidate digest and each rendered two pages."
-            },
-            {
-              "status": "passed",
-              "check": "Evidence preservation and export coverage",
-              "evidence": "Previous download replay preserved four evidence files and represented 18 attempts and 31 sessions. Verified restart, rotation, 26 technical markers, explicit log location, partial export warning and 503 for missing logs."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent revision planning covered three acceptance findings and preserved prior safety checks."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Targeted changes and tests for concise evidence, attempts, A6 and PDF provenance."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent review of the final revision, safety and focused regression coverage."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA passed the affected checks and packaged browser acceptance.",
-              "limitations": "The full non-Office matrix was not repeated for this scoped revision. Earlier Python 3.11 bare UNC failure reproduced on both baseline and task trees. Both passed the same suite on 3.13. No blanket full-suite pass claimed. Company environment not yet tested."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Verified ancestry, clean registered trees, 10 reserved paths, primary board-only changes, exact release and downloaded evidence. Primary writer performs serial local integration."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "8bce9313fb6d32e09995c39498481549f8e0c8da",
-            "primary_before": "fca5a199b4ee5681a23be44c82383a22e0d93ee0",
-            "integrated_head": "cef638f78fedab8a33c754b61b0bd718ca8def13",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
