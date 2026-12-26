@@ -7,7 +7,7 @@ from backend.domain.results_worksheet import checked_leader, execution_restricti
 from backend.domain.step_execution import inverse_changes, validate_history
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .delivery_scope import step_key
-from .worksheet_drafts import WorksheetLocked, _digest, current_decision
+from .worksheet_drafts import WorksheetLocked, _digest
 
 
 def _actor(service):
@@ -20,11 +20,13 @@ def _actor(service):
         return None
 
 
-def execution_snapshot(plan, history, notes, drafts, linked, exclusions):
+def execution_snapshot(plan, history, notes, active_exclusions, exclusions, professional):
     """Compute eligibility and denominators once for Report, Workspace and Projects."""
+    exclusions = dict(exclusions)
+    for key, at in professional.items():
+        exclusions[key] = max(exclusions.get(key, ''), at)
     states = validate_history(history)
     times = test_times(history) if exclusions else {}
-    signed = {step_key(d): d for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable'}
     rows, scopes, counts = [], {}, {}
     for group in plan['groups']:
         members = []
@@ -39,7 +41,7 @@ def execution_snapshot(plan, history, notes, drafts, linked, exclusions):
                 raise Conflict('Missing Matrix row identity. Check the step in Workbench.')
             state = states.get(key, 'unknown')
             issue = execution_restriction(step, note)
-            excluded = key in signed and bool(current_decision(signed[key], step, linked)['decision'])
+            excluded = key in active_exclusions
             restriction, blocked = restrictions(issue, excluded, state, times.get(key), exclusions.get(key))
             # Applicability changes invalidate an outstanding batch, ordinary text edits do not.
             members.append([*key, restriction, blocked, exclusions.get(key)])
@@ -60,10 +62,12 @@ def _read(service, project_id, matrix_id):
     history = store.progress_history(project_id, matrix_id)
     drafts = store.rows(project_id, matrix_id)
     exclusions = store.last_exclusions(project_id, matrix_id) if drafts else {}
-    linked = store.associated_steps(project_id, matrix_id) if exclusions else set()
+    from .status_evidence import checked_exclusions
+    linked, professional = store.professional_exclusions(project_id, matrix_id)
+    active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
 
     def project(events):
-        return execution_snapshot(plan, events, notes, drafts, linked, exclusions)
+        return execution_snapshot(plan, events, notes, active, exclusions, professional)
 
     notes = store.group_sample_notes(matrix_id)
     current = project(history)

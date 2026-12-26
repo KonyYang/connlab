@@ -67,6 +67,21 @@ def applied_dataset_evidence(outputs):
     return None
 
 
+def previously_applied_entries(outputs, dataset):
+    """Include only entries actually adopted from this exact dataset revision."""
+    if not dataset:
+        return set()
+    applied = set()
+    for output in outputs:
+        receipt = applied_dataset_evidence([output])
+        if not receipt or receipt.get('dataset_id') != dataset.dataset_id or receipt.get('appendix_issues'):
+            continue
+        if 'rows' not in receipt:
+            return {entry_id(dataset, entry) for entry in dataset.payload.entries}
+        applied.update(row['result_id'] for row in receipt['rows'] if not row['issues'])
+    return applied
+
+
 def _worksheet_steps(receipt):
     return {(row['group_id'], row['row_id'], row['step_token'])
             for key in ('worksheet_rows', 'worksheet_body') for row in receipt.get(key, ())}

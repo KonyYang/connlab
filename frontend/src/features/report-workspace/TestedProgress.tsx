@@ -73,11 +73,19 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
     const unknown=counts?.unknown ?? eligible.filter(row=>row.state==='unknown').length;
     const total=counts?.applicable ?? rows.length-na;
     const incomplete=counts?.incomplete ?? rows.filter(row=>row.restriction==='incomplete').length;
-    const evidence=results?.get(group.id)?.summary;
+    const result=results?.get(group.id);
+    const evidence=result?.summary;
+    // A Tested receipt can resolve an execution conflict without changing the
+    // evidence. Count each step once even if both still need attention.
+    const review=counts && result ? counts.conflict+counts.incomplete+result.steps.filter(step=>{
+      if(!step.evidence_review_required) return false;
+      const current=items.get(rowKey(step));
+      return current && current.restriction!=='conflict' && current.restriction!=='incomplete';
+    }).length : evidence?.review_required;
     const issues={
       failed:evidence?.verified_fail?evidence.verified_fail+' failed':'',
       reported:evidence?.reported_fail?evidence.reported_fail+' reported':'',
-      review:evidence?.review_required?evidence.review_required+' to review':
+      review:review?review+' to review':
         results!==undefined && !evidence?'Review unavailable':'',
     };
     return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,issues,checked,eligible:eligible.length,legacy:!counts}];

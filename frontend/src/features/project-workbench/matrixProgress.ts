@@ -1,4 +1,4 @@
-import type {GroupCompletion, StepStatus, TestGroup} from "../../api/client";
+import type {GroupCompletion, StepStatus, TestGroup, TestSummary} from "../../api/client";
 import {tokenIdentity, type MatrixProjectionTokenCell, type MatrixProjectionViewModel} from "./projectWorkbenchMatrixProjectionSelectors";
 
 export const reports = {
@@ -21,6 +21,12 @@ export const executionLabels = {
   incomplete:"Incomplete", conflict:"Check execution", not_applicable:"N/A",
 };
 export const executionMarks = {tested:"✓", not_tested:"○", unknown:"?", incomplete:"◐", conflict:"!", not_applicable:"–"};
+export function executionSummary(summary:TestSummary,applicableGroups?:number|null) {
+  if (summary.applicable) return `${summary.tested}/${summary.applicable} tested`;
+  // An unresolved Matrix can also yield zero applicable steps, with no exclusions.
+  return applicableGroups===0 && summary.na_groups>0 && summary.total>0 && summary.not_applicable===summary.total
+    ? "Not applicable" : "Check Matrix";
+}
 export const groupLabels:Record<TestGroup["status"],string> = {
   completed:"Completed", in_progress:"In progress", not_tested:"Not tested", unknown:"Unknown",
   not_applicable:"Not applicable", check_execution:"Check execution", check_completion:"Check completion",

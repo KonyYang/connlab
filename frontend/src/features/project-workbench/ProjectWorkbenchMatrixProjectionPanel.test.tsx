@@ -68,6 +68,19 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     });
   }
 
+  it.each([
+    {status:"check_matrix",total:0,na_groups:0,label:"Check Matrix"},
+    {status:"not_applicable",total:1,na_groups:1,label:"Not applicable"},
+  ])("distinguishes no reliable steps from an all-N/A Matrix · $status",async({status,total,na_groups,label})=>{
+    descriptionPreview();
+    const summary={...counts,total,applicable:0,eligible:0,unknown:0,not_applicable:total,na_groups};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,total_count:1-na_groups,groups:[{...initial,status,summary}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const progress=within(await screen.findByLabelText("Matrix progress"));
+    expect(progress.getByText(label)).toBeTruthy();
+    expect(progress.queryByText("0/0 tested")).toBeNull();
+  });
+
   it("saves description explicitly without changing completion and retains failed drafts", async () => {
     descriptionPreview();
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1" />);

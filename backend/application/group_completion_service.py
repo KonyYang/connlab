@@ -140,7 +140,7 @@ def _uncertain_groups(snapshot):
     return uncertain
 
 
-def _project(snapshot, history, records, facts, detailed, *, registry=False):
+def _project(snapshot, history, records, facts, detailed, *, registry=False, worksheet=None):
     version = snapshot.version
     matrix = version.confirmed_matrix_id
     histories = facts['histories']
@@ -148,6 +148,7 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False):
     grouped = defaultdict(list)
     uncertain = _uncertain_groups(snapshot)
     reliable = True
+    word_unverified = False
     try:
         if facts.get('inconsistent'):
             raise ValueError('The saved progress identity is inconsistent.')
@@ -156,17 +157,22 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False):
             key[0] for mid, entries in histories.items() if mid != matrix
             for key, state in validate_history(entries).items() if state == 'not_tested'
         }
-        execution = execution_snapshot(plan, events, {g.confirmed_group_id: g.sample_note for g in snapshot.groups},
-                                       facts['drafts'], facts['linked'], facts['exclusions'])
+        evidence, word_unverified = _evidence(plan, facts, detailed)
+        if not detailed and worksheet:
+            from backend.application.report_authoring.status_evidence import checked_exclusions
+            active = checked_exclusions(worksheet, plan, facts['drafts'], facts['linked'], facts['professional'])
+        else:
+            active = {key for key, row in evidence.items() if row['not_applicable']}
+        notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
+        execution = execution_snapshot(plan, events, notes, active, facts['exclusions'], facts['professional'])
     except ValueError:
         logger.warning('Cannot match execution history to the confirmed Matrix for %s', version.project_id,
                        exc_info=True)
         reliable = False
     if reliable:
-        evidence = _evidence(plan, facts, detailed)
         for row in execution['rows']:
             result = evidence[step_key(row)]
-            item = dict(row, **result)
+            item = dict(row, evidence_review_required=result['review_required'], **result)
             if row['restriction'] in ('incomplete', 'conflict'):
                 item.update(review_required=True, verified_pass=False, reasons=[row['blocked'], *item['reasons']])
             grouped[row['group_id']].append(item)
@@ -178,28 +184,33 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False):
         groups.append(_group(snapshot, group, records, history, prior_conflicts if valid else set(), steps, valid))
     result = project_progress(groups)
     if registry:
-        # No per-project file access on the registry path. Show the limit of this result to the user.
+        # Only current N/A candidates warrant source checks in the registry.
         result['summary']['evidence_pending'] = bool(facts['has_sources'] or facts['linked'] or
                                                      facts['has_word'] or uncertain or not reliable)
         groups = [{k: g[k] for k in ('group_label', 'completed', 'needs_review', 'status', 'historical')}
                   for g in groups]
     return dict(project_id=version.project_id, confirmed_matrix_id=matrix, revision=len(events),
+                word_unverified=word_unverified,
                 estimated_completion_date=version.estimated_completion_date, groups=groups, **result)
 
 
 def _evidence(plan, facts, detailed):
     from backend.application.report_authoring.status_evidence import draft_evidence, step_evidence
 
+    previous = facts.get('previous_failures', ())
     if detailed:
         worksheet, measurements = detailed
-        return step_evidence(worksheet, measurements, plan, drafts=facts['drafts'], linked=facts['linked'])
-    return draft_evidence(plan, facts['drafts'], facts['linked'], has_word=facts['has_word'])
+        return step_evidence(worksheet, measurements, plan, drafts=facts['drafts'], linked=facts['linked'],
+                             previous_failures=previous)
+    return draft_evidence(plan, facts['drafts'], facts['linked'], has_word=facts['has_word'],
+                          previous_failures=previous), False
 
 
 class GroupCompletionService:
-    def __init__(self, matrices, records, guard, clock, *, detailed=None):
+    def __init__(self, matrices, records, guard, clock, *, detailed=None, worksheet=None):
         self.matrices, self.records, self.guard, self.clock = matrices, records, guard, clock
         self.detailed = detailed
+        self.worksheet = worksheet
 
     def read(self, project_id):
         snapshot = self.matrices.get_active_by_project(project_id)
@@ -231,7 +242,8 @@ class GroupCompletionService:
         facts = self.records.progress_inputs(
             {key: value.version.confirmed_matrix_id for key, value in active.items()},
             [s.version.confirmed_matrix_id for s in snapshots], detailed=False)
-        return {key: _project(value, history[key], records.get(key, []), facts[key], None, registry=True)
+        return {key: _project(value, history[key], records.get(key, []), facts[key], None, registry=True,
+                              worksheet=self.worksheet)
                 for key, value in active.items()}
 
     def update(self, project_id, matrix_id, group_key, completed=None, *, description=_UNSET, expected_event_id=_UNSET):

@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {LaunchWorksheet, rememberPosition, restorePosition, returnPosition} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, executionLabels, executionMarks, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, executionLabels, executionMarks, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -156,12 +156,13 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <ActionBar className="wb-progress-bar" label="Matrix progress">
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
         {summary && completion ? <>
-          <span className="wb-tested" aria-live="polite">{summary.applicable?`${summary.tested}/${summary.applicable} tested`:"Not applicable"}</span>
+          <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}</span>
           <button type="button" className="wb-jump-groups" title="Go to Test Status" onClick={jump}>
             <span>{completion.total_count?`${completion.completed_count}/${countLabel(completion.total_count,"group")} completed`:"No applicable groups"}
               {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
           </button>
           {!!summary.na_groups && <span>{summary.na_groups} N/A {summary.na_groups===1?"group":"groups"}</span>}
+          {completion.word_unverified && <span className="wb-reported">Check original Word in Report</span>}
           {!!summary.verified_fail && <button type="button" className="wb-issue wb-failed"
             onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
           {!!summary.reported_fail && <button type="button" className="wb-issue wb-reported"
@@ -174,7 +175,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         <details className="wb-chapter-progress">
           <summary>Details</summary>
           <span>Ch. 6{completion ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : loadingGroups?" · …":" · Unknown"}</span>
-          {completion && <span>{written} written to Word</span>}
+          {completion && !completion.word_unverified && <span>{written} written to Word</span>}
           {summary && <span>{[summary.unknown && summary.unknown+" unknown",summary.not_applicable && summary.not_applicable+" N/A",
             summary.incomplete && summary.incomplete+" incomplete",summary.conflict && countLabel(summary.conflict,"conflict"),
             summary.verified_pass && summary.verified_pass+" passed",summary.pending_review && summary.pending_review+" pending review"

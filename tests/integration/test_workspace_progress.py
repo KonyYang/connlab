@@ -164,3 +164,57 @@ def test_unrecognized_matrix_token_never_disappears_into_a_completed_group(lab):
         db.commit()
     group = check(client)
     assert group['status'] == 'check_matrix' and not group['completed'] and not group['passed']
+
+def test_word_conflict_invalidates_adopted_exclusion_on_all_surfaces(lab):
+    from docx import Document
+    from tests.integration.test_worksheet_adoption import WORD, adopt, command as adoption, original, sync
+
+    client = lab['client']
+    leader(lab, 'Engineer')
+    path = original(lab)
+    evidence = confirm(outcome='not_applicable', basis=ok(client.get(WORD))['basis'],
+                       result='N/A', comment='N/A', observation='Excluded by customer scope')
+    ok(client.post(CONFIRM, json=evidence))
+    ok(adopt(client, adoption(client)))
+    assert check(client)['status'] == 'not_applicable'
+    doc = Document(path)
+    for table in doc.tables:
+        if len(table.columns) == 6:
+            table.rows[1].cells[4].text = 'Damage observed'
+            table.rows[1].cells[5].text = 'Fail'
+    doc.save(path)
+    sync(client)
+    after = path.read_bytes()
+    group = check(client)
+    assert group['summary']['applicable'] == group['summary']['eligible'] == 1
+    assert group['steps'][0]['review_required'] and not group['steps'][0]['not_applicable']
+    assert path.read_bytes() == after
+
+
+def test_reviewed_specialist_exclusion_requires_current_source(lab):
+    from tests.integration.test_report_preparation_coverage import confirm_cr, upload
+
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixRowModel, ROW).test_item = 'Contact Resistance (CR)'
+        db.commit()
+    client = lab['client']
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    state = ok(upload(lab, role='cr', name='CR.csv', content=b'SN,V,I\nSN1,50,100\n'))
+    reviewed = confirm_cr(lab, state, outcome='not_applicable')
+    assert check(client)['status'] == 'not_applicable'
+    assert ok(client.post(TESTED, json=group_command(client, 1)))['changed'] == 0
+    ok(upload(lab, role='cr', name='CR.csv', revision=reviewed['revision'],
+              content=b'SN,V,I\nSN1,60,100\n'))
+    group = check(client)
+    assert group['summary']['applicable'] == 1 and not group['completed']
+    assert group['steps'][0]['restriction'] == 'conflict'
+
+def test_missing_original_warns_once_without_manufacturing_failures(lab):
+    from tests.integration.test_worksheet_adoption import original
+
+    path = original(lab)
+    path.rename(path.with_suffix('.unavailable'))
+    status = ok(lab['client'].get(STATUS))
+    assert status['word_unverified']
+    assert status['summary']['verified_fail'] == status['summary']['verified_pass'] == 0
+    assert status['summary']['review_required'] == 0 and not status['groups'][0]['passed']

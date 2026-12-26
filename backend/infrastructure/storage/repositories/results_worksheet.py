@@ -71,6 +71,11 @@ class WorksheetRepository:
     def rows(self, project_id, matrix_id):
         return [row for _, _, row in self.latest(project_id, matrix_id).values()]
 
+    def professional_exclusions(self, project_id, matrix_id):
+        from .progress_reads import report_index
+        _, linked, retained = report_index(self.session, {project_id: matrix_id})
+        return linked[project_id], retained[project_id]
+
     def last_exclusions(self, project_id, matrix_id):
         return exclusion_history(self.session, [matrix_id]).get((project_id, matrix_id), {})
 

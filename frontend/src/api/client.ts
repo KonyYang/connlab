@@ -100,6 +100,7 @@ export type TestSummary = import("./tested").ExecutionCounts & {
 };
 export type StepStatus = import("./tested").TestedRow & {
   verified_pass:boolean; verified_fail:boolean; reported_fail:boolean; review_required:boolean;
+  evidence_review_required:boolean;
   previous_fail:boolean; linked:boolean; written:boolean; reasons:string[];
   pending:boolean; suggestion:boolean; draft:boolean; has_entry:boolean; saved_result:string;
   decision:import("./resultsWorksheet").Outcome|null;
@@ -114,6 +115,7 @@ export type TestGroup = {
 };
 export type GroupCompletion = {
   project_id: string;
+  word_unverified?:boolean;
   read_only?:string|null;
   revision: number;
   summary: TestSummary;

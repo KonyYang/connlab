@@ -36,6 +36,50 @@ def key(step='1', group=1):
     return f'cmg-cmv-1-{group}', f'cmr-cmv-1-{group}', step
 
 
+def test_unpublished_failure_survives_edits_and_pending_until_another_decision(lab):
+    from tests.integration.test_worksheet_batch import scope
+    client = lab['client']
+    scope(lab)
+    ok(client.post(CONFIRM, json=confirm(
+        result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail.')))
+    assert evidence(lab)[key()]['verified_fail']
+    for route, request in (
+        (DRAFTS, edit(1, result='Reviewing', comment='Pending')),
+        (CONFIRM, confirm(2, outcome='pending', observation='Review specimen', result='Rechecking', comment='')),
+        (DRAFTS, edit(3, result='Review continues', comment='Pending')),
+    ):
+        ok(client.post(route, json=request))
+        rows = evidence(lab)
+        row = rows[key()]
+        assert row['previous_fail'] and row['review_required'] and row['reasons']
+        assert not (row['verified_fail'] or row['verified_pass'] or row['reported_fail'])
+        assert not rows[key('10(a)')]['previous_fail']  # Same group and row, independent token.
+        summary = next(p['test_progress'] for p in ok(client.get('/api/projects/registry'))
+                       if p['project_id'] == 'P1')
+        assert summary['review_required'] == 1 and not summary['verified_fail']
+    ok(client.post(DRAFTS, json=edit(4, result='Another crack', comment='Fail')))
+    row = evidence(lab)[key()]
+    assert row['reported_fail'] and row['previous_fail'] and not row['verified_fail']
+    ok(client.post(CONFIRM, json=confirm(5)))
+    resolved = evidence(lab)[key()]
+    assert resolved['verified_pass'] and not (resolved['review_required'] or resolved['previous_fail'])
+    ok(client.post(DRAFTS, json=edit(6, result='More checks', comment='')))
+    assert not evidence(lab)[key()]['previous_fail']
+
+
+def test_unsigned_na_remains_in_scope_and_requests_a_review(lab):
+    client = lab['client']
+    ok(client.post(DRAFTS, json=edit(result='N/A', comment='', observation='')))
+    row = evidence(lab)[key()]
+    assert row['review_required'] and any('N/A' in reason for reason in row['reasons'])
+    assert not row['not_applicable'] and row['restriction'] is None
+    ok(client.post(CONFIRM, json=confirm(1, outcome='not_applicable', result='N/A', comment='',
+                                         observation='Excluded by approved scope')))
+    row = evidence(lab)[key()]
+    assert row['not_applicable'] and row['restriction'] == 'not_applicable'
+    assert not row['review_required']
+
+
 def test_explicit_draft_fail_is_not_a_signature_or_a_word_receipt(lab):
     client = lab['client']
     ok(client.post(DRAFTS, json=edit(result='Broken lock', comment='Fail.')))
@@ -263,7 +307,7 @@ def test_temperature_needs_sample_identity_even_when_an_outcome_was_saved(lab, s
     assert row['review_required'] is not bool(samples)
 
 
-def test_written_retained_result_and_invalidated_source_do_not_rewrite_the_original(lab):
+def _applied_cr(lab, outcome, *, alternative=False):
     client = lab['client']
     with lab['factory']() as db:
         test = db.get(ConfirmedMatrixRowModel, key()[1])
@@ -278,14 +322,49 @@ def test_written_retained_result_and_invalidated_source_do_not_rewrite_the_origi
     sync(client)
     revision = _stored(lab).revision
     source = ok(retain(lab, revision=revision, role='cr', name='CR.csv', content=b'SN,V,I\nSN1,50,100\n'))
-    state = confirm_cr(lab, source, outcome='fail')
+    state = confirm_cr(lab, source, outcome=outcome)
     row = evidence(lab)[key()]
-    assert row['verified_fail'] and row['linked'] and not row['written']
+    assert row[f'verified_{outcome}'] and row['linked'] and not row['written']
+    if alternative:
+        state = confirm_cr(lab, state, outcome='pass')
     output = state['outputs'][-1]
     receipt = ok(client.post(BASE + '/results/apply', json=dict(
         expected_revision=state['revision'], output_id=output['output_id'],
         output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
         result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')))
+    return path, receipt
+
+
+@pytest.mark.parametrize('outcome,alternative', [('pass', False), ('fail', False), ('fail', True)])
+def test_replaced_verdict_cannot_regain_authority_when_word_is_synchronized(lab, outcome, alternative):
+    from tests.integration.test_worksheet_tested import TESTED, group_command
+    client = lab['client']
+    path, _ = _applied_cr(lab, outcome, alternative=alternative)
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    assert evidence(lab)[key()][f'verified_{outcome}']
+    doc = Document(path)
+    cells = next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells
+    cells[4].text, cells[5].text = 'Rechecking new results', 'Pending'
+    doc.save(path)
+    before = path.read_bytes()
+    for synchronized in (False, True):
+        if synchronized:
+            sync(client)
+            coverage = ok(client.get(BASE + '/coverage'))['rows'][0]
+            assert not coverage['applied_result_ids'] and coverage['evidence'][0]['status'] == 'available'
+        row = evidence(lab)[key()]
+        assert row['review_required'] and not row['verified_pass'] and not row['verified_fail']
+        assert row['previous_fail'] is (outcome == 'fail') and not row['reported_fail']
+        assert not ok(client.get('/api/projects/P1/group-completion'))['groups'][0]['passed']
+    confirm_cr(lab, ok(client.get(BASE)), outcome='pass')
+    row = evidence(lab)[key()]
+    assert row['verified_pass'] and not (row['review_required'] or row['previous_fail'])
+    assert path.read_bytes() == before
+
+
+def test_written_retained_result_and_invalidated_source_do_not_rewrite_the_original(lab):
+    client = lab['client']
+    path, receipt = _applied_cr(lab, 'fail')
     before = path.read_bytes()
     assert ok(client.get(WORD))['groups'][0]['rows'][0][-1] == 'Fail'
     row = evidence(lab)[key()]

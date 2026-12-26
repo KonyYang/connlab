@@ -306,8 +306,10 @@ const DEFAULT_APPROVAL_INPUT_SOURCES: ApprovalInputSources = {
   evidence_source_paths: "auto"
 };
 
-export function useProjectWorkbenchModel(projectId: string, entryProject?: Project): ProjectWorkbenchModel {
+export function useProjectWorkbenchModel(projectId: string, entryProject?: Project,
+  overviewRead?: () => Promise<unknown> | undefined): ProjectWorkbenchModel {
   const lifecycleEpoch = useRef(0);
+  const supportingReads = useRef<Promise<unknown> | undefined>(undefined);
   const publicFolderRequestEpoch = useRef(0);
   const publicFolderExecutionRef = useRef<{ epoch: number; request: number } | null>(null);
   useEffect(() => () => {lifecycleEpoch.current += 1;}, [projectId]);
@@ -475,12 +477,20 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     setConfirmedFeeLatest(null);
     setPublicFolderWorkflowContext(null);
     setOutputStatusSummary(null);
+    // Folder and fee projections compete with Test Status for the same local
+    // database. Give the first Matrix paint priority without gating other work
+    // on a slow or unavailable evidence source.
+    const overview = overviewRead?.();
+    supportingReads.current = overview && Promise.race([
+      overview, new Promise(resolve => window.setTimeout(resolve, 200)),
+    ]);
     // Read the current Matrix once per visit, ahead of folder and output work.
     // No project, version or access decision is cached across Workbench visits.
     void Promise.all([
       loadOverviewMatrix(epoch),
       onRefreshLifecycle(),
       loadIdentity(epoch, entryProject),
+      supportingReads.current,
     ]).then(() => {
       if (epoch !== lifecycleEpoch.current) return;
       void onRefreshPublicFolderWorkflowContext();
@@ -493,7 +503,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
 
   const basicWorkspace = useBasicProjectWorkspace(projectId, async () => {
     await onRefreshPublicFolderWorkflowContext();
-  });
+  }, () => supportingReads.current);
 
   const generation = useProjectFolderGeneration(projectId, async () => {
     await Promise.all([

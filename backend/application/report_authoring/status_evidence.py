@@ -42,6 +42,8 @@ def _verdict(text):
         return 'fail'
     if _ACCEPT.match(value):
         return 'accept'
+    if value.rstrip('.。') in ('n/a', 'n.a', 'na', 'n a', 'not applicable', '不适用'):
+        return 'not_applicable'
     if match := _CURRENT_VERDICT.match(value):
         if any(term in match[0] for term in ('fail', '未通过', '不通过', '不合格')):
             return 'fail'
@@ -77,7 +79,7 @@ def _word_cells(result, comparison, group, step, key, former):
         # A historical table can differ from the Matrix wording even before any
         # engineering work. Ordinary blanks and unsigned Pass are still pending.
         if (key in comparison.records or key in comparison.text or location in former
-                or (entry and any(_verdict(v) in ('fail', 'accept') for v in entry[2]))):
+                or (entry and any(_verdict(v) in ('fail', 'accept', 'not_applicable') for v in entry[2]))):
             _review(result, _COMPARE)
         return ()
     result['written'] = any(value.strip() for value in entry[2])
@@ -97,7 +99,6 @@ def _observation(result, step, draft, linked, comparison, has_word):
         return ()
     current = current_decision(draft, step, linked)
     decision = (current.get('decision') or {}).get('outcome')
-    result['not_applicable'] = decision == 'not_applicable'
     if has_word and comparison is None:
         # Projects advertises evidence_pending once. The batch read cannot
         # tell an unchanged Word from a hand edit or a revoked receipt.
@@ -114,6 +115,9 @@ def _observation(result, step, draft, linked, comparison, has_word):
     conflict = (result['word_state'] == 'conflict' or result['body_basis_review']
                 or checked.get('body_incomplete')
                 or (not has_word and draft['basis'] != 'none'))
+    # An incomplete pair of output fields need not withdraw the exclusion itself.
+    result['not_applicable'] = bool(decision == 'not_applicable' and checked.get('decision')
+                                    and (not conflict or checked.get('body_incomplete')))
     if conflict:
         _review(result, _COMPARE)
     if draft.get('decision') and (not decision or conflict):
@@ -156,6 +160,8 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             verdicts = {_verdict(value) for value in (*changed, *original)}
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')
+            if 'not_applicable' in verdicts and not row['not_applicable']:
+                _review(row, 'Confirm the N/A decision in Report. This step still counts as applicable.')
             row['reported_fail'] = 'fail' in verdicts
     return results
 
@@ -232,6 +238,8 @@ def _retained_row(row, coverage, comparison, basis, scoped, adopted):
             row['previous_fail'] |= any(item['outcome'] == 'fail' for item in selected)
         else:
             outcomes.add(selected[0]['outcome'])
+    if outcomes == {'not_applicable'} and coverage['status'] == 'not_applicable':
+        row['not_applicable'] = not (row['verified_fail'] or row['reported_fail'])
     row['verified_fail'] |= 'fail' in outcomes
     row['verified_pass'] |= outcomes == {'pass'} and coverage['status'] == 'ready'
 
@@ -255,20 +263,34 @@ def _dataset(rows, service, plan):
     return dataset
 
 
-def _retained(rows, service, state, plan, comparison):
+def _retained(rows, service, state, plan, comparison, *, only_keys=None):
     dataset = _dataset(rows, service, plan)
     if not state.results and not dataset and not applied_dataset_evidence(state.outputs):
         return
     context = service.project_context(state.project_id)
     if context['matrix_id'] != plan['matrix_id']:
         raise ReportAuthoringConflict('The Matrix changed. Refresh the project.')
-    coverage, _, adopted = service.retained_coverage(state, context, dataset)
+    coverage, _, adopted = service.retained_coverage(
+        state, context, dataset, only_keys=only_keys, exclude_retired=True)
     basis = state.outputs[-1]['artifact']['sha256'] if state.outputs else ''
     scoped = {item['result_id'] for item in state.results if measurement(item)}
     for item in coverage['rows']:
         key = step_key(item)
         if key in rows and item['evidence']:
             _retained_row(rows[key], item, comparison, basis, scoped, adopted)
+
+
+def checked_exclusions(worksheet, plan, drafts, linked, professional):
+    """Inspect only live exclusion candidates, without constructing a report or running full coverage."""
+    candidates = {step_key(d) for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable'}
+    if not candidates and not professional:
+        return set()
+    ws = worksheet()
+    state, comparison = _word(ws, ws.authoring.repository.get(plan['project_id']), plan)
+    rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)
+    if professional:
+        _retained(rows, ws.authoring, state, plan, comparison, only_keys=professional.keys())
+    return {key for key, row in rows.items() if row['not_applicable']}
 
 
 def _finish(rows):
@@ -279,7 +301,7 @@ def _finish(rows):
             _review(row, _SIGNATURE)
         elif row['reported_fail']:
             _review(row, 'Confirm the reported failure in Report.')
-        elif row['linked'] and not row['verified_pass'] and not row['review_required']:
+        elif row['linked'] and not row['not_applicable'] and not row['verified_pass'] and not row['review_required']:
             _review(row, _SOURCE)
         if row['review_required'] or row['verified_fail']:
             row['verified_pass'] = False
@@ -288,12 +310,20 @@ def _finish(rows):
     return rows
 
 
-def draft_evidence(plan, drafts, linked, *, has_word=False):
+def _with_history(rows, previous_failures):
+    for key in previous_failures:
+        row = rows.get(key)
+        if row and not (row['verified_pass'] or row['verified_fail'] or row['not_applicable']):
+            row['previous_fail'] = True
+    return _finish(rows)
+
+
+def draft_evidence(plan, drafts, linked, *, has_word=False, previous_failures=()):
     """Projects can show signed observations and authored text without parsing Word."""
-    return _finish(_worksheet(plan, drafts, linked, has_word=has_word))
+    return _with_history(_worksheet(plan, drafts, linked, has_word=has_word), previous_failures)
 
 
-def step_evidence(ws, store, plan, *, drafts=None, linked=None):
+def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failures=()):
     """Workspace reads one project, one confirmed Matrix and the exact current Word."""
     project, matrix = plan['project_id'], plan['matrix_id']
     if drafts is None:
@@ -304,4 +334,11 @@ def step_evidence(ws, store, plan, *, drafts=None, linked=None):
     rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)
     _measurements(rows, ws, store, plan, {step_key(d): d for d in drafts}, linked, comparison)
     _retained(rows, ws.authoring, state, plan, comparison)
-    return _finish(rows)
+    unverified = comparison is not None and not comparison.cache[comparison.basis]
+    if unverified:
+        # One project alert is sufficient for an unreadable legacy table. Do not
+        # attach a fabricated issue to every blank step or attest a group Pass.
+        for row in rows.values():
+            if row['verified_pass']:
+                _review(row, _COMPARE)
+    return _with_history(rows, previous_failures), unverified
