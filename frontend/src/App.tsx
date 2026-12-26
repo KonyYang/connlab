@@ -1,4 +1,5 @@
 import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
+import { ReportVisit } from './features/report-workspace/ReportVisit';
 import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
 import { isResultsRoute, stepQuery, type StepLink } from './features/report-workspace/stepLink';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
@@ -360,7 +361,8 @@ export default function App(): ReactElement {
       topBarTitle={topBarTitle}
       onNavigate={handleShellNavigate}
     >
-      <RouteLoadBoundary key={JSON.stringify(route)}>
+      <RouteLoadBoundary key={route.name==='projectDetail'||route.name==='projectReportWorkspace'
+        ? 'project-visit:'+route.projectId : JSON.stringify(route)}>
       <Suspense fallback={<RouteLoadingFallback />}>
       {route.name === "reference" && <ReferenceLibraryPage onOpenSettings={() => navigate("/settings")} />}
       {(route.name === "projects" || route.name === "projectLibraryList") && (
@@ -416,8 +418,9 @@ export default function App(): ReactElement {
       )}
       {isProjectWorkspaceRoute(route) && 'projectId' in route ? <LegacyPlanningBoundary key={route.projectId} projectId={route.projectId}
         onTools={()=>navigate('/tools?planning=matrix')} onIntake={()=>navigate('/intake')}
-        renderProject={route.name === "projectReportWorkspace" ? entryProject => (
-          <ReportRoute key={route.projectId+window.location.search} entryProject={entryProject}
+        renderProject={route.name === "projectReportWorkspace" || route.name==="projectDetail" ? entryProject => (
+          <ReportVisit active={route.name==="projectReportWorkspace"} report={
+          <ReportRoute entryProject={entryProject}
             onOpenBasicInformation={() => {
               window.history.replaceState({
                 ...window.history.state,reportHeaderReturn:route.projectId,connlabRuntimeScope:storageNamespace("history"),
@@ -432,7 +435,7 @@ export default function App(): ReactElement {
             projectId={route.projectId}
             onBackToWorkbench={() => backToMatrix(route.projectId)}
           />
-        ) : route.name === "projectDetail" ? entryProject => (
+          }>
         <LaunchWorksheet.Provider value={step => openReport(route.projectId, step)}>
         <ProjectWorkbenchPage
           entryProject={entryProject}
@@ -455,6 +458,7 @@ export default function App(): ReactElement {
           onBrowseProjectFiles={() => navigate(`/reference?entry=${encodeURIComponent(`project:${route.projectId}`)}`)}
         />
         </LaunchWorksheet.Provider>
+        </ReportVisit>
         ) : undefined}>
       {route.name === "projectMatrixEditor" && (
         <ProjectMatrixEditorPage

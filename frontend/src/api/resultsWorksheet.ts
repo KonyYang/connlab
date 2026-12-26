@@ -13,7 +13,11 @@ export type WorksheetPlan = {
   project_id: string; matrix_id: string; revision: number; groups: WorksheetGroup[];
 };
 export type WordGroup = {label: string; headers: string[]; rows: string[][]};
+export type WorksheetBodyReceipt = WorksheetIdentity & {
+  draft_version:number|null; written:boolean; reported_fail:boolean; body_basis_review:boolean;
+};
 export type WorksheetWord = {
+  body_receipts?:WorksheetBodyReceipt[];
   project_id: string; matrix_id: string;
   status: 'none' | 'current' | 'changed' | 'preparing' | 'unavailable' | 'unbound';
   basis: string; file_name: string; notice: string; groups: WordGroup[];

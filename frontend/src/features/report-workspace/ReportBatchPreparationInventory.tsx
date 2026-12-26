@@ -1,6 +1,8 @@
 import type { ReportSourceRole } from '../../api/reportAuthoring';
 import type { ReportCoverage, ReportInventory } from '../../api/reportAuthoringBatch';
 
+import {inventoryStatus} from './inventoryStatus';
+
 const roles: [ReportSourceRole, string][] = [
   ['original', "This project's Internal Report"], ['layout_reference', 'Layout reference'],
   ['tools_result_package', 'Tools results package'], ['temperature', 'Temperature data'],
@@ -15,7 +17,8 @@ export function ReportBatchPreparationInventory({ inventory, coverage, selected,
 }) {
   return <>
     {inventory && <details open className="report-batch-section">
-      <summary>Project materials — {inventory.items.length} files inspected</summary>
+      <summary>Project materials — {inventoryStatus(inventory)==='complete' ? inventory.items.length+' files inspected' :
+        inventoryStatus(inventory)==='partial'?'Scan incomplete. Total file count unknown.':'Scan failed. File count unknown.'}</summary>
       <p>Only the linked project folder is inspected. Retaining a copy does not confirm its meaning or approve a result.</p>
       {!inventory.available && <p role="status">{inventory.reason || 'No project folder is available. Use Retain a source above instead.'}</p>}
       {inventory.warnings.length > 0 && <ul>{inventory.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}

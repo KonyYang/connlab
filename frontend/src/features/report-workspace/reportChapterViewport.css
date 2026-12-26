@@ -28,13 +28,19 @@
     padding-block-end: 10px;
   }
 
+  /* A long file name, release warning or open receipt can consume most of a
+     short window. Let the editor scroll before the active chapter disappears. */
+  .report-editor[data-report-viewport] {
+    overflow-y: auto;
+  }
+
   .report-editor[data-report-viewport] > :not(.report-editor-columns) {
     flex: none;
   }
 
   .report-editor[data-report-viewport] > .report-editor-columns {
     flex: 1;
-    min-block-size: 0;
+    min-block-size: 240px;
     grid-template-rows: minmax(0, 1fr);
   }
 
@@ -140,9 +146,38 @@
 }
 
 @media (min-height: 440px) and (max-width: 760px) {
+  /* Keep Save reachable when the full English toolbar wraps. Reserve the
+     same area for focus scrolling, including a multi-line partial receipt. */
+  .report-editor[data-report-viewport] {
+    --report-narrow-actions: clamp(196px, 40dvh, 320px);
+    scroll-padding-block-end: var(--report-narrow-actions);
+  }
+
+  .report-editor[data-report-viewport] > .report-save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    max-block-size: var(--report-narrow-actions);
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+
   .report-editor[data-report-viewport] > .report-editor-columns {
     grid-template-areas: "picker" "detail";
     grid-template-rows: auto minmax(0, 1fr);
+    min-block-size: 396px;
+  }
+
+  .report-editor[data-report-viewport] .report-editor-detail {
+    overscroll-behavior-y: auto;
+  }
+
+  .report-editor[data-chapter-viewport="6"] .c6-label {
+    position: static;
+  }
+
+  .report-editor[data-chapter-viewport="6"] .report-editor-detail {
+    scroll-padding-block-start: 54px;
   }
 
   .report-editor[data-chapter-viewport] .report-equipment-table td:nth-child(3) .report-equipment-id {

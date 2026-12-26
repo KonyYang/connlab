@@ -1,3 +1,4 @@
+import { ReportHandoff } from "../report-workspace/ReportVisit";
 import { ProjectFileEncryptionAction } from "./ProjectFileEncryptionAction";
 import { ProjectFolderActionsSurface, WorkspaceFolderActions } from "./ProjectFolderTaskList";
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -636,6 +637,7 @@ export function ProjectWorkbenchLayout({
           void basicWorkspace?.refresh();
         }} /> : null}
       {topBarActionsRoot ? createPortal(runtimeConsoleTopbar, topBarActionsRoot) : runtimeConsoleTopbar}
+      <ReportHandoff open={onOpenReportWorkspace} />
       {project.former_ltr_numbers?.length ? (
         <div className="runtime-console-workflow-alert">
           <span>Former LTR (transferred) — {project.former_ltr_numbers.join(", ")}</span>

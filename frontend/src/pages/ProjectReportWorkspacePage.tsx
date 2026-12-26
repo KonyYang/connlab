@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getProject, getProjectBasicInformation, listProjectLtrs, type Project } from "../api/client";
 import { buildProjectIdentityLine } from "../features/projectIdentity";
 import { hasStepIdentity, isResultsRoute, readStepLink } from "../features/report-workspace/stepLink";
+import { useReportVisit } from "../features/report-workspace/ReportVisit";
 import { ReportHeader } from "../features/report-workspace/ReportLayout";
 import { ReportWorkspace } from "../features/report-workspace/ReportWorkspace";
 import "../workbench.css";
@@ -16,14 +17,20 @@ type ProjectReportWorkspacePageProps = {
   onHeaderReturned?: () => void;
 };
 
-// The router remounts this page for a new project or query. A step link
-// supplies an initial position, never a different report session.
+// Step links change the target within this project's existing editor.
 export function ProjectReportWorkspacePage({
   projectId, entryProject, onBackToWorkbench, onOpenBasicInformation, returnToHeader, onHeaderReturned,
 }: ProjectReportWorkspacePageProps) {
-  const [search] = useState(() => window.location.search);
-  const [step] = useState(() => readStepLink(projectId, search));
-  const invalid = !step && hasStepIdentity(search);
+  const visit=useReportVisit();
+  const [search,setSearch]=useState(()=>window.location.search);
+  const query=window.location.search;
+  const active=visit?.active ?? true;
+  const explicit=active && hasStepIdentity(query);
+  const invalid=explicit && !readStepLink(projectId,query);
+  const [started,setStarted]=useState(!invalid);
+  if (active && !invalid && !started) setStarted(true);
+  if (explicit && !invalid && !visit?.activity.problem && !visit?.activity.pending && !visit?.activity.saving && query!==search) setSearch(query);
+  const step=useMemo(()=>readStepLink(projectId,search),[projectId,search]);
   const [identity, setIdentity] = useState<{ projectId: string; label: string } | null>(null);
 
   useEffect(() => {
@@ -57,16 +64,18 @@ export function ProjectReportWorkspacePage({
     return () => { active = false; };
   }, [projectId, entryProject, invalid]);
 
-  if (invalid) return <section className="report-workspace-page">
+  if (!started) return active ? <section className="report-workspace-page">
     <ReportHeader identity={entryProject?.project_no || projectId} back={onBackToWorkbench}/>
     <p role="alert">Incomplete or ambiguous step link. Return to Workspace and select the step again.</p>
-  </section>;
+  </section> : null;
 
-  return <ReportWorkspace onOpenBasicInformation={onOpenBasicInformation}
+  return <>
+    {invalid && <p role="alert">Incomplete or ambiguous step link. Return to Workspace and select the step again.</p>}
+    <ReportWorkspace onOpenBasicInformation={onOpenBasicInformation}
     returnToHeader={returnToHeader} onHeaderReturned={onHeaderReturned}
     evidenceStep={step} initialChapter={!returnToHeader && isResultsRoute(search) ? 6 : undefined}
     identityLabel={identity?.projectId === projectId ? identity.label : "Connector Project"}
     onBack={onBackToWorkbench}
     projectId={projectId}
-  />;
+  /></>;
 }

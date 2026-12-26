@@ -115,3 +115,15 @@ it('leaves ambiguous evidence out of both signed and normal candidates even with
   measurements.pop();
   expect(progress().measurementFor(rowKey(row))?.status).toBe('review');
 });
+
+it('does not give a newer unsaved draft credit for a previous Word result',()=>{
+  const {word,data,progress}=report(1,1);
+  const draft=data.rows[0];
+  draft.decision=null;
+  draft.word_state='outdated';
+  word.body_receipts=[{group_id:draft.group_id,row_id:draft.row_id,step_token:draft.step_token,
+    draft_version:draft.version,written:true,body_basis_review:false,reported_fail:true}];
+  expect(progress().counts.written).toBe(0);
+  expect(progress().groups.get('A')?.counts.written).toBe(0);
+  expect(progress().readbacks.size).toBe(0);
+});

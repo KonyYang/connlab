@@ -361,3 +361,22 @@ it('keeps retests out of normal batches and submits an explicit individual decis
   await screen.findByText('Confirmation processed');
   expect(bodyAt(3)).toMatchObject({token:'new',selected:['repeat'],rows:[{id:'repeat',reason:'Checked the replacement record'}]});
 });
+
+it('only reports zero after a complete scan and removes obsolete counts on failure',async()=>{
+  const empty={root_token:'root',available:true,reason:'',items:[],warnings:[]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce(review)
+    .mockResolvedValueOnce(empty)
+    .mockResolvedValueOnce({...empty,available:false,root_token:null,reason:'Unsupported manifest.'})
+    .mockResolvedValueOnce({...empty,warnings:['Skipped folder.']})
+    .mockResolvedValueOnce({...empty,items:[{name:'report.xlsx',relative_path:'report.xlsx',status:'blocked',reason:'File in use.'}]})
+    .mockRejectedValueOnce(new Error('Unable to scan.'));
+  await open();
+  click('Scan project folder');
+  await screen.findByText('Project folder · 0 supported files');
+  for (const reason of ['Unsupported manifest.','Skipped folder.','File in use.','Unable to scan.']) {
+    click('Scan project folder');
+    await screen.findByText(reason);
+    expect(screen.queryByText(/0 supported files/)).toBeNull();
+    expect(button('Choose files').disabled).toBe(false);
+  }
+});

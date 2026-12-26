@@ -94,7 +94,7 @@ export class ReportDrafts {
         this.problem='Check unsaved chapter changes in another window before saving.';this.notify();return false;
       }
       if (storage.getItem(this.key)!==this.raw) {this.problem=conflict; this.notify(); return false;}
-    } catch {this.problem=failed;this.notify();}
+    } catch {this.problem=failed;this.notify();return false;}
     return true;
   };
   watch=()=>{
@@ -135,11 +135,17 @@ export class ReportDrafts {
     if (this.problem) this.earlier=previous;
   };
   discard=()=>{
-    for (const entry of Object.values(this.entries)) {
-      if (entry.purposeKey) tab.removeItem(entry.purposeKey);
-    }
+    if (!this.check()) throw new Error(this.problem);
+    const previous=this.entries;
     this.entries={};
     this.persist();
+    if (this.problem) {
+      this.entries=previous;
+      throw new Error(this.problem);
+    }
+    for (const entry of Object.values(previous)) {
+      if (entry.purposeKey) tab.removeItem(entry.purposeKey);
+    }
   };
   next?:ReportDrafts;
   advance(state:ReportAuthoringState,remaining:Drafts) {

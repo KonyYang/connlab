@@ -1,9 +1,11 @@
-import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
+import type {ReportAuthoringState} from '../../api/reportAuthoring';
+import {VerifiedReadContext} from './verifiedRead';
+import {useContext,useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {getWorksheet, checkWorksheet, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
 import type {StepLink} from './stepLink';
-import {locateTarget} from './worksheetComparison';
+import {compareGroup,locateTarget} from './worksheetComparison';
 import {WorksheetEdits, type Entry} from './worksheetEdits';
 
 type Read = {plan?: WorksheetPlan; word?: WorksheetWord; edits?: WorksheetEdits; error?: string};
@@ -64,8 +66,33 @@ export function initialStep(plan:WorksheetPlan,target:StepLink|null):StepLink|un
   if (row && group) return {projectId:plan.project_id,matrix:plan.matrix_id,group:group.id,row:row.row_id,token:row.token};
 }
 
+// Discard is irreversible. Validate the content returned by the worksheet endpoints
+// against the synchronized document before the caller can drop local input.
+export async function loadVerifiedWorksheet(state:ReportAuthoringState,
+    signal:AbortSignal=new AbortController().signal, target?:StepLink|null) {
+  const {project_id:project,context:{matrix_id:matrix},live}=state;
+  const [plan,{word,drafts}]=await Promise.all([getWorksheet(project,signal),checkWorksheet(project,matrix,signal)]);
+  const selected=locateTarget(plan,target ?? initialStep(plan,null) ?? null);
+  if (!selected || [plan,word,drafts].some(item=>item.project_id!==project || item.matrix_id!==matrix))
+    throw new Error('The Matrix or result step changed during the read. Check the current step.');
+  const output=state.outputs.at(-1);
+  const current=live?.status==='current' && word.status==='current' && word.groups.length>0 &&
+    !!word.basis && word.basis===output?.artifact?.sha256 && word.file_name===live.file_name;
+  const preparing=live?.status==='preparing' && word.basis==='none' &&
+    (word.status==='preparing' || word.status==='none');
+  if ((!current && !preparing) || (drafts.adoption && drafts.adoption.basis!==word.basis) || !Array.isArray(drafts.rows))
+    throw new Error('Word changed or the results could not be verified. Check the current file and retry.');
+  if (target && current && !compareGroup(plan,selected.group,word).rows.some(
+    match=>match.step===selected.row && !match.unmatched)) {
+    throw new Error('The edited step could not be matched to the current Word table. Review your local input.');
+  }
+  return {plan,word,drafts};
+}
+
 export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:string) {
   const [read,setRead]=useState<Read>({});
+  // Only this mount can adopt the snapshot accepted by an explicit reload.
+  const verified=useContext(VerifiedReadContext)?.worksheet;
   useEffect(()=>{
     const controller=new AbortController();
     const {signal}=controller;
@@ -75,8 +102,8 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
       try {
         // The full report has already synchronized and resolved its Word headings.
         // Both reads can start now. Neither response by itself authorizes editing.
-        const reading=getWorksheet(projectId,signal);
-        const checking=matrixId && (!target || target.matrix===matrixId)
+        const reading=verified ? Promise.resolve(verified.plan) : getWorksheet(projectId,signal);
+        const checking=verified ? {value:verified} : matrixId && (!target || target.matrix===matrixId)
           ? checkWorksheet(projectId,matrixId,signal).then(value=>({value}),error=>({error}))
           : undefined;
         plan=await reading;

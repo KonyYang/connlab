@@ -1,23 +1,33 @@
 import {useCallback,useContext,useLayoutEffect,useRef,useState} from 'react';
-import type {ReportAuthoringState} from '../../api/reportAuthoring';
+import {getLiveStatus,type ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportChapters,type ReportChapter} from '../../api/reportChapters';
-import type {DraftReceipt,PreviewItem,PreviewRequest,ReportPlan} from '../../api/reportPreview';
+import type {DraftReceipt,PreviewRequest,ReportPlan} from '../../api/reportPreview';
 import {saveReport,type SaveRequest} from '../../api/reportSave';
 import {ApiRequestError} from '../../api/client';
 import {PreviewContext,previewRequest,type ScopeReader} from './previewInputs';
 import {finishEquipmentDraftImport,readEquipmentDraftForTemplate} from './ReportEquipmentEditor';
 import {draftIdentity,type ReportDrafts} from './reportDrafts';
-import type {StepLink} from './stepLink';
-import {itemChapter,itemLocation,relocateDrafts,retainedDrafts} from './reportReceipt';
+import type {ReceiptNavigate} from './useReceiptNavigation';
+import {relocateDrafts,retainedDrafts} from './reportReceipt';
+
+import {receiptModel,receiptSummary} from './receiptModel';
+import {ReportReceiptFeedback,type Receipt} from './ReportReceiptFeedback';
 
 type SaveOptions={
+  viewActive?:boolean; expired?:boolean; chaptersReady?:boolean; reloadReport?:()=>void; navigationBusy?:boolean;
   state:ReportAuthoringState; scope:ScopeReader; chapters:ReportChapter[]; drafts:ReportDrafts;
   begin:(receiptOnly?:boolean)=>null|(()=>void); onChanged:(next:ReportAuthoringState,header:boolean)=>void;
   onCreationConflict?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>Promise<boolean>;
   refreshHeader?:()=>Promise<boolean>;
-  navigate:(chapter:string,target?:StepLink)=>void;
+  navigate:ReceiptNavigate;
 };
-type Outcome={request:PreviewRequest;plan:ReportPlan;chapters:ReportChapter[];warning?:string;equipmentRaw?:string;entries:ReportDrafts['entries']};
+type Origin={entries:ReportDrafts['entries']; equipmentRaw?:string};
+type Readback={next:ReportAuthoringState; request:PreviewRequest; verified:ReportPlan;
+  origin:Origin; previous:ReportChapter[]};
+
+function partialKey(data:Receipt['data']) {
+  return JSON.stringify(data.excluded.map(row=>[row.chapter,row.target,row.title,row.description,row.input,row.before,row.content]));
+}
 
 function chapterIntent(request:PreviewRequest) {
   // Do not keep uploaded image bytes alive after closing the PDF. Source hashes
@@ -32,15 +42,35 @@ function summary(plan:ReportPlan) {
   return plan.action==='create'?'Report created.':'Report saved.';
 }
 
-export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
+// Remounting the chapter republishes its immutable inputs while selecting the
+// initial block. Treat that as navigation only. The write guard still requires
+// the original object and the storage check, including across window changes.
+function sameDisplayedInputs(a:Origin['entries'],b:Origin['entries']) {
+  if(a===b)return true;
+  if(Object.keys(a).length!==Object.keys(b).length)return false;
+  return Object.entries(a).every(([key,left])=>{
+    const right=b[key];
+    if(!right || left===right)return left===right;
+    const fields=new Set([...Object.keys(left),...Object.keys(right)] as (keyof typeof left)[]);
+    return [...fields].every(k=>k==='targetId' || k==='title' || left[k]===right[k]);
+  });
+}
+
+export function useReportSave({viewActive=true,expired=false,chaptersReady=true,reloadReport,navigationBusy=false,state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
   const channels=useContext(PreviewContext);
-  const [outcome,setOutcome]=useState<Outcome>();
+  const [history,setHistory]=useState<Receipt[]>([]);
+  const lastReceipt=history[0];
+  const [binding,bind]=useState<(Origin & {identity:string})>();
+  const [autoOpen,setAutoOpen]=useState<string>();
+  const [readback,waitForRead]=useState<Readback>();
+  const rereadRequired=!!readback;
   const [worksheetEdited,setWorksheetEdited]=useState(false);
   const newWorksheetInput=useRef(false);
   const markWorksheetEdit=useCallback(()=>{
     newWorksheetInput.current=true;
     setWorksheetEdited(true);
   },[]);
+  const [superseded,setSuperseded]=useState<string>();
   const [error,setError]=useState('');
   const [detail,setDetail]=useState('');
   const [busy,setBusy]=useState(false);
@@ -54,8 +84,72 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
   useLayoutEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   const project=state.project_id;
 
+  function unchanged(origin:Origin){
+    return origin.entries===drafts.entries && !newWorksheetInput.current &&
+      origin.equipmentRaw===readEquipmentDraftForTemplate(project,state)?.raw && drafts.check();
+  }
+
+  // Never issue another save to repair a successful reply. Keep the previous editor
+  // and its File handles until the matching version can take over the excluded inputs.
+  async function install(task:Readback,again=false) {
+    const {next,request,verified,origin,previous}=task;
+    const changed=draftIdentity(next)!==draftIdentity(state);
+    const conflict='Earlier save verified. New edits are still here. Copy them before reloading the updated report.';
+    function hold(message:string){
+      if(active.current){waitForRead(task);setError(message);setDetail('');}
+    }
+    if(!unchanged(origin))return hold(conflict);
+    if(changed){
+      try {
+        const remaining=retainedDrafts(origin.entries,request,verified);
+        let moved=remaining;
+        if (again || Object.keys(remaining).length) {
+          const output=next.outputs.at(-1)!;
+          const fresh=await getReportChapters(project,output.output_id,next.revision);
+          if (!active.current)return;
+          if (fresh.output_id!==output.output_id || fresh.revision!==next.revision)throw new Error();
+          if(again){
+            const status=await getLiveStatus(project);
+            if(!active.current)return;
+            if(status.revision!==next.revision || status.status!==next.live?.status || status.busy ||
+                (status.file_name!==undefined && status.file_name!==next.live.file_name)) {
+              return hold('Report saved. The report changed during reload. Check the current version before continuing.');
+            }
+          }
+          moved=relocateDrafts(remaining,next,previous,fresh.chapters,verified);
+        }
+        if(!unchanged(origin) || !drafts.advance(next,moved))return hold(conflict);
+      } catch {
+        return hold('Report saved. Check the earlier draft. Some edits could not be matched safely to the new Word version.');
+      }
+      const index=request.chapters.findIndex(p=>p.kind==='equipment');
+      finishEquipmentDraftImport(project,priorEquipment.current,next,index>=0 && !verified.excluded.some(i=>i.index===index) &&
+        [...verified.applied,...verified.retained].some(i=>i.index===index));
+    }
+    waitForRead(undefined);
+    priorEquipment.current=null;
+    retriedEntries.current=undefined;
+    setError('');
+    setDetail('');
+    setWorksheetEdited(false);
+    bind({identity:draftIdentity(next),entries:(drafts.next ?? drafts).entries,
+      equipmentRaw:readEquipmentDraftForTemplate(project,next)?.raw});
+    if (changed)onChanged(next,verified.applied.some(item=>item.chapter===0 ||
+      (item.index!==undefined && request.chapters[item.index]?.request.chapter_id===previous.find(c=>c.number===0)?.id &&
+        request.chapters[item.index]?.kind==='chapter')));
+  }
+  async function retryRead(){
+    if(!readback || running.current || !viewActive)return;
+    const finish=begin(true);
+    if(!finish)return;
+    running.current=true;
+    setBusy(true);
+    try {await install(readback,true);}
+    finally {finish();running.current=false;if(active.current)setBusy(false);}
+  }
+
   async function save(trigger:HTMLButtonElement,receiptOnly=false) {
-    if (running.current || !channels || channels.worksheet?.().busy || (retry.current && !receiptOnly)) return;
+    if (!viewActive || readback || running.current || !channels || channels.worksheet?.().busy || (retry.current && !receiptOnly)) return;
     if (!receiptOnly && state.live?.creation_review && state.live.status==='preparing' &&
         !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return;
     const finish=begin(receiptOnly);
@@ -65,7 +159,8 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
     const ids=receiptOnly ? priorEquipment.current : readEquipmentDraftForTemplate(project,state);
     running.current=true;
     setBusy(true);
-    setOutcome(undefined);
+    setAutoOpen(undefined);
+    setSuperseded(undefined);
     if (!receiptOnly) setError('');
     try {
       const {signal}=new AbortController();
@@ -109,44 +204,21 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
           !['ready','partial','pending_only','verify_only','unchanged'].includes(verified.status)) {
         throw new Error('Could not verify the save receipt. Check Word and retry with the same inputs.');
       }
+      // Save scope, submitted text and source labels are immutable once verified.
+      // The session history retains only display data, never uploads or PDF bytes.
+      const data=receiptModel(verified,request,chapters,state);
+      const status=summary(verified),stats=receiptSummary(data);
+      const requestId=body.request_id;
+      const receipt={plan:verified,data,status,stats,summary:[status,stats].filter(Boolean).join(' '),
+        revision:next.revision,requestId};
+      setHistory(previous=>[receipt,...previous.slice(0,9)]);
+      if (data.missing && (!lastReceipt || partialKey(data)!==partialKey(lastReceipt.data)))setAutoOpen(requestId);
       retry.current=undefined;
       plan.current=undefined;
+      bind(undefined);
       setError('');
-      if ((receiptOnly && (retriedEntries.current!==captured || newWorksheetInput.current)) ||
-          ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw) {
-        setError('Earlier save verified. New edits are still here. Copy them before reloading the updated report.');
-        return;
-      }
-      retriedEntries.current=undefined;
-      const changed=draftIdentity(next)!==draftIdentity(state);
-      let warning='';
-      if (captured!==drafts.entries || !drafts.check()) {
-        warning='Edits changed while saving. Review the retained input before using it.';
-      } else if (changed) {
-        const remaining=retainedDrafts(captured,request,verified);
-        try {
-          if (Object.keys(remaining).length) {
-            const output=next.outputs.at(-1)!;
-            const fresh=await getReportChapters(project,output.output_id,next.revision);
-            if (fresh.output_id!==output.output_id || fresh.revision!==next.revision) throw new Error();
-            const moved=relocateDrafts(remaining,next,chapters,fresh.chapters,verified);
-            if (!drafts.advance(next,moved)) throw new Error();
-          } else if (!drafts.advance(next,{})) throw new Error();
-        } catch {
-          warning='Check the earlier draft. Some edits could not be matched safely to the new Word version.';
-        }
-        const index=request.chapters.findIndex(p=>p.kind==='equipment');
-        finishEquipmentDraftImport(project,ids,next,index>=0 && !verified.excluded.some(i=>i.index===index) &&
-          [...verified.applied,...verified.retained].some(i=>i.index===index));
-      }
-      if (!active.current) return;
-      setWorksheetEdited(false);
-      setOutcome({plan:verified,chapters,equipmentRaw:readEquipmentDraftForTemplate(project,next)?.raw,
-        entries:(drafts.next ?? drafts).entries,request:{...request,worksheet:[],
-        chapters:request.chapters.map(({kind,request})=>({kind,request}))},warning});
-      if (changed) onChanged(next,verified.applied.some(item=>item.chapter===0 ||
-        (item.index!==undefined && request.chapters[item.index]?.request.chapter_id===chapters.find(c=>c.number===0)?.id &&
-          request.chapters[item.index]?.kind==='chapter')));
+      const origin={entries:retriedEntries.current ?? captured,equipmentRaw:ids?.raw};
+      await install({next,request,verified,origin,previous:chapters});
     } catch (cause) {
       const code=cause instanceof ApiRequestError ? (cause.detail as {code?:string}|null)?.code : undefined;
       const pending=code==='report_receipt_pending';
@@ -156,6 +228,7 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
           retriedEntries.current=undefined;
           setError('No save receipt was found. Word is unchanged. Review your edits and save again.');
         } else {
+          setSuperseded(retry.current?.request_id);
           setError('Could not verify this save. Your edits are still here. Copy them before reloading. Reopen the report to compare versions.');
         }
         setDetail(cause.message);
@@ -170,11 +243,17 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       const refreshed=active.current && rejected && await refreshHeader?.().catch(()=>false);
       const message=cause instanceof Error ? cause.message : 'Review the report before continuing.';
       const unknown=!!retry.current && (pending || receiptOnly || !(cause instanceof ApiRequestError) || cause.status>=500);
-      if (!unknown) retry.current=undefined;
+      if (!unknown) {
+        retry.current=undefined;
+        retriedEntries.current=undefined;
+        priorEquipment.current=null;
+      }
       const action=refreshed ? 'Review the refreshed header and save again.' :
         /occupied|in use|locked|close .*word/i.test(message) ? 'Close the open file and save again.' :
         rejected ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
-      if (active.current) setError(unknown ?
+      if (active.current) setError(receiptOnly && pending ?
+        'The original request is still pending. Check the receipt again.' : receiptOnly && unknown ?
+        'Connection lost again. The save has not been verified. Check the receipt before saving again.' : unknown ?
         'Check save status. Word may have changed. Your inputs are retained. Check the receipt before saving again.' :
         'Save failed. No Word update was confirmed. Your edits are still here. '+action);
       setDetail(message);
@@ -185,55 +264,53 @@ export function useReportSave({state,scope,chapters,drafts,begin,onChanged,navig
       if (active.current) setBusy(false);
     }
   }
-  const currentReceipt=!!outcome && !worksheetEdited && outcome.entries===drafts.entries &&
-    outcome.equipmentRaw===readEquipmentDraftForTemplate(project,state)?.raw;
-  const needsReview=!!(error || (currentReceipt && (outcome.warning || outcome.plan.excluded.length)));
-  const conflicts=(currentReceipt ? outcome.plan.body_conflicts : undefined) ?? chapters.find(c=>c.number===2)?.body_conflicts;
+  const currentReceipt=!!lastReceipt && !error && !expired && !worksheetEdited && !!binding &&
+    binding.identity===draftIdentity(state) && sameDisplayedInputs(binding.entries,drafts.entries) &&
+    binding.equipmentRaw===readEquipmentDraftForTemplate(project,state)?.raw;
+  const needsReview=!!(error || (currentReceipt && lastReceipt?.data.missing));
+  const conflicts=(currentReceipt ? lastReceipt.plan.body_conflicts : undefined) ?? chapters.find(c=>c.number===2)?.body_conflicts;
   const conclusion=chapters.find(c=>c.number===2);
   const results=chapters.find(c=>c.number===6);
-  const conflictNotice=!!conflicts?.length && <div role="status" className="report-conclusion-alert">
+  const conflictLinks=conflicts?.map(item=>
+    <button key={JSON.stringify([item.group_id,item.row_id,item.step_token])}
+      type="button" className="report-editor-link" disabled={!results || busy}
+      onClick={event=>{
+        event.currentTarget.closest('details')?.removeAttribute('open');
+        if (results) navigate(results.id,{projectId:project,matrix:state.context.matrix_id,
+          group:item.group_id,row:item.row_id,token:item.step_token});
+      }}>
+      {/^group /i.test(item.group_label)?item.group_label:'Group '+item.group_label} · Step {item.step_token}
+    </button>);
+  const conflictNotice=!!conflictLinks?.length && <div role="status" className="report-conclusion-alert">
     <button type="button" className="report-editor-link" onClick={()=>conclusion && navigate(conclusion.id)}
-      disabled={!conclusion || busy}>Chapter 2</button> claims success · Fail in {conflicts.map((item,i)=>
-      <span key={JSON.stringify([item.group_id,item.row_id,item.step_token])}>{i>0?', ':''}
-        <button type="button" className="report-editor-link" disabled={!results || busy}
-          onClick={()=>results && navigate(results.id,{projectId:project,matrix:state.context.matrix_id,
-            group:item.group_id,row:item.row_id,token:item.step_token})}>
-          {/^group /i.test(item.group_label)?item.group_label:'Group '+item.group_label} · Step {item.step_token}
-        </button></span>)}. Check the wording and evidence before release.
-  </div>;
-  function location(item:PreviewItem,i:number) {
-    if (!outcome) return;
-    const id=itemChapter(item,outcome.request);
-    const number=item.kind==='worksheet' || item.step_token?6:item.kind==='equipment'?7:item.kind==='revision'?8:
-      outcome.chapters.find(ch=>ch.id===id)?.number;
-    const target=chapters.find(ch=>ch.number===number);
-    const label=itemLocation(item,outcome.request,outcome.chapters,state);
-    const step=item.step_token && item.group_id && item.row_id ?{projectId:project,matrix:state.context.matrix_id,
-      group:item.group_id,row:item.row_id,token:item.step_token}:undefined;
-    return <div key={i}>{target?<button type="button" className="report-editor-link"
-      onClick={()=>navigate(target.id,step)}>{label}</button>:label} · {item.reason}</div>;
-  }
-  const feedback=error ? <div className="report-save-feedback" role="alert"><span>{error}</span>
-    {detail && <details><summary>Details</summary><span>{detail}</span></details>}
-    {retry.current && <button type="button" className="report-editor-link" disabled={busy}
-      onClick={event=>void save(event.currentTarget,true)}>Check receipt</button>}
-  </div> : currentReceipt && <div className="report-save-feedback" role="status">
-    {summary(outcome.plan)}
-    {outcome.warning && <span role="alert">{outcome.warning}</span>}
-    {!!outcome.plan.excluded.length && !!outcome.plan.targets.length && <span> · {outcome.plan.targets.filter(i=>i.mode!=='verify').length} results written to Word</span>}
-    {!!outcome.plan.excluded.length && <details open>
-      <summary>{outcome.plan.excluded.length} not applied · Review</summary>
-      {outcome.plan.excluded.map(location)}
-    </details>}
-    {!!outcome.plan.body_review?.length && <details>
-      <summary>Engineering review · {outcome.plan.body_review.length}</summary>
-      {outcome.plan.body_review.map(location)}
+      disabled={!conclusion || busy}>Chapter 2</button> claims success · Fail in {conflictLinks[0]}.
+    {' '}Check the wording and evidence before release.
+    {conflictLinks.length>1 && <details>
+      <summary>{conflictLinks.length-1} more {conflictLinks.length===2?'step':'steps'}</summary>
+      <div>{conflictLinks.slice(1)}</div>
     </details>}
   </div>;
+  const pendingRequestId=retry.current?.request_id;
+  const feedback=<>
+    {!!error && <div className="report-save-feedback" role="alert">
+      <span>{error}</span>
+      {pendingRequestId && <small>Revision {retry.current?.expected_revision} · Request {pendingRequestId}</small>}
+      {detail && <details><summary>Details</summary><span>{detail}</span></details>}
+      {pendingRequestId && <button type="button" className="report-editor-link" disabled={busy || navigationBusy}
+        onClick={event=>void save(event.currentTarget,true)}>Check receipt</button>}
+      {pendingRequestId && pendingRequestId===superseded && reloadReport &&
+        <button type="button" className="report-editor-link" disabled={busy || navigationBusy}
+          onClick={reloadReport}>Reload and discard edits…</button>}
+      {rereadRequired && <button type="button" className="report-editor-link" disabled={busy || navigationBusy}
+        onClick={()=>void retryRead()}>Reload report</button>}
+    </div>}
+    <ReportReceiptFeedback current={currentReceipt} state={state} chapters={chapters} navigate={navigate}
+      history={history} active={viewActive} ready={chaptersReady} autoOpen={autoOpen} dismiss={()=>setAutoOpen(undefined)}/>
+  </>;
   return {busy,save,feedback,conflictNotice,needsReview,currentReceipt,markWorksheetEdit,worksheetEdited,recordAuthored,
-    checkReceipt:!!retry.current && !!error,
+    checkReceipt:!!retry.current && !!error,lastReceipt,pendingRequestId,rereadRequired,retryRead,
     onPlan:(value:ReportPlan,request:PreviewRequest)=>{
-      if (!retry.current) {
+      if (!retry.current && !readback) {
         plan.current={id:value.plan_id,guard:value.save_guard,chapters:chapterIntent(request),edits:[]};
         setError('');
       }

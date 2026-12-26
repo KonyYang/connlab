@@ -15,7 +15,7 @@ from .report_composition import _conclusions
 from .save_chapters import compose_edits
 from .save_evidence import Publication
 from .save_inputs import Unavailable, capture
-from .save_results import check_targets, protected_rows, recheck_preserved, select_rows
+from .save_results import check_targets, include_receipt_values, protected_rows, recheck_preserved, select_rows
 
 
 def _same_package(before, after):
@@ -62,7 +62,7 @@ def _project(service, inputs, source, items):
 
 
 def _combine(service, inputs, source, info):
-    items = select_rows(service, inputs, source, info)
+    items, comparison = select_rows(service, inputs, source, info)
     # Rebuild from the untouched base if a method or photo edit changed applicability.
     # Each retry removes credit or an unsafe target. Never undo in-place XML changes.
     while True:
@@ -94,7 +94,7 @@ def _combine(service, inputs, source, info):
     for item in excluded:
         info['retained' if item.get('status') == 'unchanged' else 'excluded'].append(item)
     recheck_preserved(service, inputs.snapshot[2], data, info)
-    return data, publication
+    return data, publication, comparison
 
 
 def _status(info):
@@ -125,7 +125,7 @@ def _construct(preparation, inputs):
     info.update(input_id=inputs.input_id, action='create' if create else 'update',
                 file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
                 warnings=[], issues=[], body_review=[], excluded=list(inputs.excluded), mode='working')
-    candidate, publication = _combine(service, inputs, data, info)
+    candidate, publication, comparison = _combine(service, inputs, data, info)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions
@@ -148,6 +148,8 @@ def _construct(preparation, inputs):
                               info['targets'], info['applied'], info['excluded']])
     info['document_sha256'] = sha256(candidate).hexdigest()
     save_replan.bind(inputs, info)
+    # Read-only receipt data never participates in writing or granting authority.
+    include_receipt_values(inputs, comparison, info)
     return candidate, info, publication
 
 

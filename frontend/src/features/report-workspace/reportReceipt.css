@@ -1,0 +1,74 @@
+.report-workspace-page .report-workspace-dialog:has(.report-receipt-details) {
+  width: min(100%, 770px);
+  min-width: 0;
+  padding: var(--cl-inset);
+  gap: var(--cl-gap);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.report-workspace-page .report-receipt-summary {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-right: auto;
+}
+.report-workspace-page .report-receipt-summary > button { margin: 0; }
+.report-receipt-summary [role="status"] { font-weight: 600; }
+.report-save-feedback > small, .report-receipt-details > small {
+  display: block;
+  color: var(--cl-muted);
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.report-receipt-details {
+  min-height: 0;
+  overflow: auto;
+  font-size: var(--cl-data);
+  line-height: 1.5;
+}
+.report-receipt-body h3 { font-size: 15px; margin: 14px 0 4px; }
+.report-receipt-body p { margin: 6px 0; color: var(--cl-muted); }
+.report-receipt-body summary { color: var(--cl-accent-hover); padding: 5px 0; cursor: pointer; }
+.report-receipt-body details > details { margin-inline-start: var(--cl-inset); }
+.report-receipt-body ul.report-receipt-list {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.report-receipt-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cl-gap);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cl-line);
+  overflow-wrap: anywhere;
+}
+.report-receipt-list span, .report-receipt-list b { display: block; }
+.report-receipt-list span { white-space: pre-wrap; color: var(--cl-muted); }
+.report-receipt-comparison {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 6px;
+}
+.report-receipt-comparison > div { background: var(--cl-head); padding: 6px 8px; border-radius: var(--cl-radius); }
+.report-receipt-comparison b { font-size: 12px; }
+.report-receipt-actions, .report-receipt-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.report-receipt-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-right: auto; min-width: 0; }
+.report-receipt-controls select { min-width: 0; max-width: 100%; }
+.report-workspace-page .report-receipt-excluded { color: var(--cl-warning); }
+@media (max-width: 650px) {
+  .report-receipt-list > li { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .report-receipt-list > li > button { justify-self: start; }
+  .report-receipt-actions { justify-content: flex-start; }
+  .report-receipt-comparison { grid-template-columns: minmax(0,1fr); }
+}

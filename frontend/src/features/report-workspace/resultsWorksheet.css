@@ -246,7 +246,7 @@
 .c6-save-slot { display: contents; }
 
 .c6-sheet { container: worksheet / inline-size; }
-.c6-assist, .c6-bulk span {
+.c6-assist {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -387,24 +387,50 @@
 .c6-document[data-state=ready], .c6-document:hover { color: var(--cl-accent); }
 .c6-tools { gap: 4px; margin-block: 8px; font-size: var(--cl-label); }
 .c6-step-name > span { display: block; }
-.c6-tools .c6-compact-details, .c6-tools .c6-width { display: none; }
+.c6-tools .c6-width { display: none; }
+.c6-basis-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cl-gap); color: var(--cl-warning); }
+.c6-report-counts > summary { color: var(--cl-accent); }
+.c6-report-counts[open] { flex-basis: 100%; }
+.c6-summary .c6-written { color: #126343; }
 .c6-choices { flex-basis: 100%; }
 @container worksheet (max-width: 690px) {
   .c6-label.cl-bar { gap: 4px 6px; }
   .c6-tools .c6-width { display: inline-flex; }
-  .c6-tools .c6-compact-details { display: block; }
   .c6-grid[data-full=true] table { min-width: 880px; }
-  .c6-grid[data-full=false] tr > :is(:nth-child(3),:nth-child(4)) { display: none; }
-  .c6-grid[data-full=false] tr > :first-child { width: 7%; }
-  .c6-grid[data-full=false] th:nth-child(2) { width: 26%; }
-  .c6-grid[data-full=false] th:nth-child(6) { width: 18%; }
+  /* Keep the same inputs and tab order. The compact grid repeats the real
+     header on every cell; the group Tested control stays in the table head. */
+  .c6-grid[data-full=false] :is(table,thead,tbody,tr,td) { display: block; }
+  .c6-grid[data-full=false] thead { position: sticky; top: var(--report-table-heading-offset,0); z-index: 2; }
+  .c6-grid[data-full=false] thead th:not(:last-child) {
+    position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+  }
+  .c6-grid[data-full=false] thead th:last-child { display: block; position: static; width: 100%; height: auto; }
+  .c6-grid[data-full=false] .c6-confirm { flex-direction: row; min-height: 32px; gap: var(--cl-gap); }
+  .c6-grid[data-full=false] tr[data-step-row] {
+    display: grid;
+    grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
+    gap: 6px 10px;
+    padding: 10px;
+    border-bottom: 1px solid var(--cl-line);
+  }
+  .c6-grid[data-full=false] tr[data-step-row]:is(.is-target,:focus-within) {
+    box-shadow: inset 3px 0 var(--cl-accent);
+    background: var(--cl-tint);
+  }
+  .c6-grid[data-full=false] tr[data-step-row] > td[data-label] {
+    width: auto; height: auto; min-width: 0; position: static; text-align: left;
+    padding: 0; border: none; box-shadow: none; background: transparent;
+  }
+  .c6-grid[data-full=false] td[data-label]::before {
+    display: block; content: attr(data-label); font-size: var(--cl-label);
+    font-weight: var(--cl-emphasis); color: var(--cl-muted); margin-bottom: 2px;
+  }
+  .c6-grid[data-full=false] td.c6-sign { grid-column: 1 / -1; display: flex; align-items: center; }
+  .c6-grid[data-full=false] td:is(:first-child,.c6-sign)::before { display: inline-block; margin: 0 7px 0 0; }
 }
 @media (max-width: 820px) {
   .c6-progress-slot { flex-basis: 100%; }
   .c6-grid tr > :last-child { width: 62px; }
-}
-@container worksheet (max-width: 505px) {
-  .c6-grid table { min-width: 498px; }
 }
 
 .c6-label .c6-group-actions { flex-wrap:wrap; align-items:center; }

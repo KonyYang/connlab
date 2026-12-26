@@ -1063,3 +1063,185 @@ it('never presents a mismatched write receipt as a successful save',async()=>{
   await waitFor(()=>expect(vi.mocked(saveReport).mock.calls[1]?.[1]).toEqual({...original,receipt_only:true}));
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
 });
+
+it('saves once from the reviewed preview and reopens a partial receipt without another write',async()=>{
+  mockPreview();
+  const issue={kind:'worksheet',group_id:'b',row_id:'v',step_token:'3(a)',status:'figure_pending',reason:'Check reference'};
+  vi.mocked(saveReport).mockImplementation(savedReport(report,{
+    status:'partial',excluded:[issue],applied:[{kind:'chapter',chapter:4}],
+  }));
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByRole('button',{name:'Add note'});
+  await showPreview();
+  const preview=screen.getByRole('dialog',{name:'Preview report'});
+  expect(saveReport).not.toHaveBeenCalled();
+  fireEvent.click(within(preview).getByRole('button',{name:'Save report'}));
+  const receipt=await screen.findByRole('dialog',{name:'Save receipt'});
+  expect(within(receipt).getByText('Test plan')).toBeTruthy();
+  expect(vi.mocked(saveReport).mock.calls[0][1].plan_id).toBe('previewed');
+  fireEvent.click(within(receipt).getByRole('button',{name:'Back to editing'}));
+  fireEvent.click(button('View receipt'));
+  expect(screen.getByRole('dialog',{name:'Save receipt'})).toBeTruthy();
+  fireEvent.click(button('Back to editing'));
+  expect(saveReport).toHaveBeenCalledTimes(1);
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(saveReport).toHaveBeenCalledTimes(2));
+  await screen.findByRole('button',{name:'View receipt'});
+  expect(screen.queryByRole('dialog',{name:'Save receipt'})).toBeNull();
+  fireEvent.click(button('View receipt'));
+  const select=screen.getByLabelText('Session receipts');
+  fireEvent.change(select,{target:{value:vi.mocked(saveReport).mock.calls[0][1].request_id}});
+  const previous=screen.getByRole('dialog',{name:'Previous receipt'});
+  expect(within(previous).queryByRole('button',{name:'Go to'})).toBeNull();
+  expect(saveReport).toHaveBeenCalledTimes(2);
+});
+
+it('retains the local method after successful publication until the matching chapters can be reloaded',async()=>{
+  const next={...report,revision:8};
+  vi.mocked(saveReport).mockImplementationOnce(savedReport(next,{
+    status:'partial',applied:[{kind:'tables',index:0,part:'description'}],
+    excluded:[{kind:'tables',index:0,part:'methods',reason:'Check this method'}],
+  }));
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Add note'}));
+  edit('Note','Accepted');
+  edit('Report section','methods');
+  edit('DWV · Condition','Keep this method');
+  vi.mocked(getReportChapters).mockRejectedValueOnce(new Error('Read failed'))
+    .mockImplementation(async(_,output_id,revision)=>({output_id,revision,chapters}));
+  fireEvent.click(button('Save report'));
+  await screen.findByText(/Check the earlier draft/);
+  expect(screen.getByDisplayValue('Keep this method')).toBeTruthy();
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  vi.mocked(getLiveStatus).mockResolvedValueOnce({status:'current',message:'',revision:9});
+  fireEvent.click(button('Reload report'));
+  await screen.findByText(/The report changed during reload/);
+  expect(screen.getByDisplayValue('Keep this method')).toBeTruthy();
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  vi.mocked(getLiveStatus).mockResolvedValue({status:'current',message:'',revision:8});
+  fireEvent.click(button('Reload report'));
+  const receipt=await screen.findByRole('dialog',{name:'Save receipt'});
+  expect(within(receipt).getByText(/DWV · Condition · DC/)).toBeTruthy();
+  expect(within(receipt).getByText(/DWV · Condition · Keep this method/)).toBeTruthy();
+  expect(await screen.findByDisplayValue('Keep this method')).toBeTruthy();
+  expect(saveReport).toHaveBeenCalledTimes(1);
+});
+
+it('focuses the omitted photo gallery, method table and suffixed worksheet step without writing again',async()=>{
+  mockPreview();
+  const sample={id:'samples',number:3,title:'3. Sample description',blocks:[],photo_plan:{start:1,groups:[]}};
+  const issue={kind:'worksheet',group_id:'b',row_id:'v',step_token:'3(a)',status:'figure_pending',reason:'Check reference'};
+  const source={...report,context:{...report.context,
+    steps:[{...issue,group_label:'B',test_item:'Visual inspection'}]}};
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,chapters:[...chapters,sample]});
+  vi.mocked(syncLiveReport).mockResolvedValue(source);
+  const omitted=[issue,{kind:'sample',chapter:3,part:'photos',reason:'Check photos'},
+    {kind:'tables',chapter:5,reason:'Check source'}];
+  vi.mocked(previewReport).mockImplementationOnce(async (_,request)=>({
+    input_id:'1'.repeat(64),plan_id:'previewed',mode:request.mode,action:'update',status:'partial',
+    word_changed:true,retained:[],applied:[],content_base64:btoa('%PDF-1.4'),page_count:2,
+    targets:[],excluded:omitted,warnings:[],
+  }));
+  vi.mocked(saveReport).mockImplementation(savedReport(source,{
+    status:'partial',excluded:omitted,applied:[{kind:'chapter',chapter:4}],
+  }));
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByRole('button',{name:'Add note'});
+  await showPreview();
+  fireEvent.click(button('Review photos'));
+  const photos=await screen.findByRole('region',{name:'Sample photos'});
+  expect(photos.contains(document.activeElement)).toBe(true);
+  expect(saveReport).not.toHaveBeenCalled();
+  fireEvent.click(button('Save report'));
+  const receipt=await screen.findByRole('dialog',{name:'Save receipt'});
+  fireEvent.click(within(receipt).getByRole('button',{name:'Review source'}));
+  const method=await screen.findByLabelText('DWV · Condition');
+  expect(method.closest('.rt-editor')!.contains(document.activeElement)).toBe(true);
+  fireEvent.click(button('View receipt'));
+  fireEvent.click(button('Review step'));
+  const field=await result();
+  await waitFor(()=>expect(document.activeElement).toBe(field));
+  expect(screen.getByLabelText('Current group')).toHaveProperty('value','b');
+  fireEvent.click(button('View receipt'));
+  fireEvent.click(within(screen.getByRole('dialog',{name:'Save receipt'})).getByRole('button',{name:'Review step'}));
+  await waitFor(()=>expect(document.activeElement).toBe(field));
+  expect(saveReport).toHaveBeenCalledTimes(1);
+});
+
+it('opens the submitted Comment in the requested group even with a repeated step number',async()=>{
+  const identity={group_id:'b',row_id:'v',step_token:'3(a)'};
+  const source={...report,context:{...report.context,
+    steps:['a','b'].map(group_id=>({...identity,group_id,group_label:group_id.toUpperCase(),test_item:'Visual inspection'}))}};
+  vi.mocked(syncLiveReport).mockResolvedValue(source);
+  vi.mocked(saveReport).mockImplementation(savedReport(source,{
+    targets:[{...identity,mode:'write',base_result:'Before',base_comment:'Pass',result:'After',comment:'Fail'}],
+  }));
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByRole('button',{name:'Add note'});
+  fireEvent.click(button('Save report'));
+  fireEvent.click(await screen.findByRole('button',{name:'View receipt'}));
+  fireEvent.click(button('Go to Comment'));
+  const cell=await screen.findByRole('textbox',{name:'Step 3(a) Comment'});
+  await waitFor(()=>expect(document.activeElement).toBe(cell));
+  expect(screen.getByLabelText('Current group')).toHaveProperty('value','b');
+  expect(saveReport).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a conflicting request on a canceled or failed reload and discards only after a verified read',async()=>{
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  try{
+    render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Add note'}));
+    edit('Note','Keep my note');
+    vi.mocked(saveReport).mockRejectedValueOnce(new TypeError('Connection lost'))
+      .mockRejectedValueOnce(new ApiRequestError('That save has changed or been superseded.',409,null));
+    fireEvent.click(button('Save report'));
+    fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
+    const reload=await screen.findByRole('button',{name:'Reload and discard edits…'});
+    const id=vi.mocked(saveReport).mock.calls[0][1].request_id;
+    fireEvent.click(reload);
+    expect(screen.getByDisplayValue('Keep my note')).toBeTruthy();
+    expect(button('Save report')).toHaveProperty('disabled',true);
+    vi.mocked(getReportChapters).mockRejectedValueOnce(new Error('Reload interrupted.'));
+    fireEvent.click(reload);
+    await screen.findByText('Reload interrupted.');
+    expect(screen.getByDisplayValue('Keep my note')).toBeTruthy();
+    expect(screen.getByText(new RegExp(id))).toBeTruthy();
+    expect(button('Save report')).toHaveProperty('disabled',true);
+    fireEvent.click(button('Reload and discard edits…'));
+    await waitFor(()=>expect(screen.queryByDisplayValue('Keep my note')).toBeNull());
+    expect(screen.queryByText(new RegExp(id))).toBeNull();
+    expect(saveReport).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(saveReport).mock.lastCall![1]).toMatchObject({request_id:id,receipt_only:true});
+  } finally {confirm.mockRestore();}
+});
+
+it('keeps a retained gallery receipt active across chapter visits until the actual caption is changed',async()=>{
+  mockPreview();
+  const sample={id:'samples',number:3,title:'3. Sample description',blocks:[],photo_plan:{start:1,groups:[]}};
+  vi.mocked(getReportChapters).mockImplementation(async(_,output_id,revision)=>({output_id,revision,chapters:[...chapters,sample]}));
+  vi.mocked(saveReport).mockImplementationOnce(savedReport({...report,revision:8},{
+    status:'partial',applied:[{kind:'sample',index:0,chapter:3}],
+    excluded:[{kind:'sample',index:0,part:'photos',reason:'Check this photo'}],
+  }));
+  render(<ReportWorkspace projectId="P" onBack={vi.fn()}/>);
+  await screen.findByRole('button',{name:'Add note'});
+  edit('Report section','samples');
+  fireEvent.change(await screen.findByLabelText('Local sample photos'),{target:{files:[new File(['img'],'sample.png')]}});
+  edit('Figure 1:','Current sample');
+  edit('Report section','description');
+  fireEvent.click(button('Save report'));
+  const receipt=await screen.findByRole('dialog',{name:'Save receipt'});
+  expect(within(receipt).getByText('0 photos')).toBeTruthy();
+  expect(within(receipt).getByText(/1 photo · Current sample/)).toBeTruthy();
+  fireEvent.click(within(receipt).getByRole('button',{name:'Review photos'}));
+  await screen.findByDisplayValue('Current sample');
+  fireEvent.click(button('View receipt'));
+  fireEvent.click(button('Back to editing'));
+  edit('Report section','methods');
+  edit('Report section','samples');
+  expect(button('View receipt')).toBeTruthy();
+  edit('Figure 1:','Changed caption');
+  expect(await screen.findByRole('button',{name:'View previous receipt'})).toBeTruthy();
+  expect(saveReport).toHaveBeenCalledTimes(1);
+});

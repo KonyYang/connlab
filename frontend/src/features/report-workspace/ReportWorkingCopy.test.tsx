@@ -1067,7 +1067,17 @@ it('keeps unsaved edits through Word locks, conflicts, cancellation and failed r
     fireEvent.click(reload);
     await screen.findByText('Folder unavailable');
     expect(screen.getByDisplayValue('My edits')).toBeTruthy();
-    purposeChapter('Saved in Word');
+    vi.mocked(getReportChapters).mockRejectedValueOnce(new Error('Chapter read interrupted'));
+    fireEvent.click(reload);
+    await screen.findByText(/Chapter read interrupted/);
+    expect(screen.getByDisplayValue('My edits')).toBeTruthy();
+    vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[{
+      id:'purpose',number:1,title:'1. Purpose',blocks:[{id:'p',kind:'paragraph',editable:true,text:'Saved in Word'}]}]});
+    vi.mocked(authoring.getLiveStatus).mockResolvedValueOnce({revision:5,status:'current',message:''});
+    fireEvent.click(reload);
+    await screen.findByText(/changed during reload/i);
+    expect(screen.getByDisplayValue('My edits')).toBeTruthy();
+    vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'current',message:'',file_name:live.file_name});
     fireEvent.click(reload);
     expect(await screen.findByDisplayValue('Saved in Word')).toBeTruthy();
   } finally { confirm.mockRestore(); }

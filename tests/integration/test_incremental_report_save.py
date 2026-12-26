@@ -286,6 +286,11 @@ def test_body_manual_one_column_clear_and_external_collision(lab):
     sync(client)
     plan = ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']
     assert plan['status'] == 'pending_only' and result_cells(path) == ['', 'External']
+    # Show the actual protected Word cells, not the draft's stale base.
+    rejected = next(i for i in plan['excluded'] if i['kind'] == 'worksheet')
+    assert rejected['word_value'] == {'result': '', 'comment': 'External'}
+    assert rejected['draft_value'] == {'result': '', 'comment': 'Ref.'}
+    assert not plan['targets']
 
 
 @pytest.mark.parametrize('legacy', [False, True])

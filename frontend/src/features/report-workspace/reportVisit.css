@@ -1,0 +1,21 @@
+.report-local-edits {
+  width:min(40rem,90vw); max-height:75vh; padding:0 16px 12px;
+  border:1px solid var(--cl-line); border-radius:8px; color:var(--cl-ink);
+  overflow:auto; overflow-wrap:anywhere; text-align:left; user-select:text;
+}
+.report-local-edits::backdrop {background:rgb(11 33 60 / 35%)}
+.report-local-edits header {
+  display:flex; justify-content:space-between; gap:12px; align-items:center;
+  position:sticky; top:0; padding:12px 0; background:var(--cl-paper);
+}
+.report-local-edits section {padding-block:8px; border-top:1px solid var(--cl-line)}
+.report-local-edits section div {white-space:pre-wrap}
+.report-visit:not([hidden]) { display:contents }
+.report-visit[hidden] { display:none !important }
+.report-handoff {
+  display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap;
+  padding:6px 12px; background:#eef5ff; color:#173c68;
+  font-size:13px; border-inline-start:3px solid var(--cl-accent); overflow-wrap:anywhere;
+}
+.report-handoff.has-risk { background:#fff4df; color:#723804; border-color:#a45d12 }
+.report-handoff button { margin-inline-start:auto; min-height:30px; white-space:normal }

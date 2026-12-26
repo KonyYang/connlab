@@ -1,10 +1,11 @@
+import {readBeforeDiscard} from './verifiedRead';
 import {reportAccess} from './reportAccess';
 import {watchResultChanges} from '../../api/reportEvidenceChanges';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
 
 type Notice = {message:string; syncFailed?:boolean};
-const changed = 'The project report changed. Your edits are still here. Export or copy them before reloading Word content.';
+const changed = 'The project report changed. Review your local edits before reloading Word content.';
 
 // StrictMode may remount while discovery still holds the project lock.
 type Entry = ReportAuthoringState & {beginError?:string};
@@ -29,16 +30,21 @@ function syncOnce(projectId:string) {
 }
 
 // Never install an asynchronous snapshot over a newer save or an edit begun during the read.
-export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, discardPending?:()=>void) {
+export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, discardPending?:()=>void, review?:import('./LocalEdits').LocalReview) {
   const [state,setState] = useState<Entry | null>(null);
   const [notice,setNotice] = useState<Notice>();
   const [advisory,setAdvisory] = useState<string>();
   const [loading,setLoading] = useState(true);
   const [reset,setReset] = useState(0);
   const [resultEpoch,setResultEpoch] = useState(0);
+  const [verified,setVerified]=useState<Awaited<ReturnType<typeof readBeforeDiscard>>>();
   const [external,setExternal] = useState<Notice>();
   const current = useRef({busy,dirty,request:0,epoch:0,revision:-1,active:false,pending:false,live:undefined as ReportAuthoringState["live"]});
+  const local=useRef(review);
+  local.current=review;
   const guard = current.current;
+  const installed=useRef(state);
+  installed.current=state;
   guard.busy = busy;
   guard.dirty = dirty;
 
@@ -50,12 +56,18 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
     }
   }),[guard,projectId]);
 
+  useEffect(()=>{
+    // This snapshot may seed only the mount following a verified discard.
+    if (verified) setVerified(undefined);
+  },[verified]);
+
   const accept = useCallback((next:ReportAuthoringState) => {
     if (!guard.active || next.project_id !== projectId || next.revision < guard.revision) return;
     guard.epoch++;
     guard.revision = next.revision;
     guard.live = next.live;
     setAdvisory(undefined);
+    setVerified(previous=>previous?.state===next?previous:undefined);
     setState(next);
     setNotice(undefined);
   },[guard,projectId]);
@@ -63,7 +75,13 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
   const check = useCallback(async (mode:'entry'|'focus'|'poll'|'reload') => {
     const explicit = mode === 'reload';
     if (!guard.active || (mode !== 'entry' && !explicit && guard.busy) || (guard.pending && !explicit)) return;
-    if (explicit && guard.dirty && !window.confirm('Discard unsaved changes and load the latest project report?')) return;
+    const reviewed=local.current;
+    if (explicit && guard.dirty) {
+      const titles=reviewed?.items.map(item=>item.title).join('\n');
+      const question='Discard unsaved changes and load the latest project report?';
+      const equipment=reviewed?.equipment ? '\nSaved equipment drafts are kept separately. Review earlier IDs before use.' : '';
+      if (!window.confirm(titles ? question+'\n\n'+titles+'\n\nSaved worksheet drafts are kept separately.'+equipment : question)) return;
+    }
     const epoch = guard.epoch;
     const request = ++guard.request;
     const valid = () => guard.active && request === guard.request && epoch === guard.epoch && (mode === 'entry' || explicit || !guard.busy);
@@ -126,7 +144,17 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
         return;
       }
       if (explicit && guard.dirty) {
+        const before=installed.current;
+        if (!before) throw new Error('Review the report before reloading.');
+        const snapshot=await readBeforeDiscard(before,next,reviewed?.target);
+        if (!valid()) return;
+        if (reviewed && (reviewed.entries!==local.current?.entries || reviewed.change!==local.current?.change ||
+            reviewed.equipment!==local.current?.equipment)) {
+          throw new Error('Your edits changed during reload. Review them and try again.');
+        }
+        if (before!==installed.current) throw new Error('The report changed during reload. Try again.');
         discardPending?.();
+        setVerified(snapshot);
         setReset(value => value+1);
       }
       if (explicit) {
@@ -158,5 +186,5 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       document.removeEventListener('visibilitychange',focus);
     };
   },[check,guard]);
-  return {state,notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,reload:() => void check('reload')};
+  return {state,verified,notice:notice?.syncFailed?notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,reload:() => void check('reload')};
 }

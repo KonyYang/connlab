@@ -4,6 +4,8 @@ import type {ReportChapter} from '../../api/reportChapters';
 import {watchResultChanges} from '../../api/reportEvidenceChanges';
 import {previewReport,validateReportPreview,type PreviewItem,type PreviewMode,type PreviewRequest,type ReportPreviewResult} from '../../api/reportPreview';
 import {itemLocation} from './reportReceipt';
+import {receiptModel} from './receiptModel';
+import {ReceiptDetails,type ReceiptNavigate} from './ReportReceiptDetails';
 import {ActionBar,ActionButton} from '../../components/common/Actions';
 import {PreviewContext,previewRequest,usePreviewInvalidation,type ScopeReader} from './previewInputs';
 import {ReportDialog} from './ReportDialog';
@@ -11,7 +13,8 @@ import './reportPreview.css';
 
 type Props = {
   onPlan?:(plan:Omit<ReportPreviewResult,'content_base64'>,request:PreviewRequest)=>void;
-  sourceOnly?:boolean;
+  sourceOnly?:boolean; viewActive?:boolean;
+  navigate?:ReceiptNavigate; onSave?:(trigger:HTMLButtonElement)=>void;
   state:ReportAuthoringState; disabled:boolean; scope?:ScopeReader; chapters?:ReportChapter[];
 };
 type DocumentView = {request:PreviewRequest; result:Omit<ReportPreviewResult,'content_base64'>; url:string};
@@ -24,13 +27,14 @@ const reasons:Record<string,string>={
   verify:'Matches Word · verify only',write:'Write result',replace_manual:'Replace reviewed text',
 };
 
-function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringState;chapters:ReportChapter[]}) {
+function Details({view,state,chapters,navigate}:{view:DocumentView;state:ReportAuthoringState;chapters:ReportChapter[];navigate?:ReceiptNavigate}) {
   const {result,request}=view;
   const warnings=[...new Set([result.reason,request.reason,...result.warnings].filter(Boolean))];
   const groups=new Map(state.context.steps.map(step=>[step.group_id,step.group_label]));
   const retained=result.retained?.filter(item=>item.status==='written') ?? [];
   const excluded=result.excluded;
-  const changed=[...new Set(result.applied?.map(item=>itemLocation(item,request,chapters,state)))];
+  const data=receiptModel(result,request,chapters,state);
+  const changed=[...new Set(data.applied.map(item=>item.title))];
   function row(item:PreviewItem,index:number) {
     if (!item.group_id || !item.step_token) return <li key={index}>{itemLocation(item,request,chapters,state)} · {item.reason}</li>;
     const label=groups.get(item.group_id) || item.group_id;
@@ -47,10 +51,7 @@ function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringS
       Chapter 2 claims success · Fail in Chapter 6 ({result.body_conflicts.map(i=>
         (/^group /i.test(i.group_label)?i.group_label:'Group '+i.group_label)+' · Step '+i.step_token).join(', ')}). Check both entries before release.
     </p>}
-    {!!result.body_review?.length && <details>
-      <summary>Engineering review · {result.body_review.length}</summary>
-      <ul>{result.body_review.map(row)}</ul>
-    </details>}
+    <ReceiptDetails data={data} preview state={state} chapters={chapters} navigate={navigate}/>
     {(result.targets.length>0 || result.excluded.length>0) && <details>
       <summary>{result.targets.length} selected · {retained.length} already in Word · {excluded.length} excluded · Review scope</summary>
       {!!result.targets.length && <ul aria-label="Result targets">{result.targets.map(row)}</ul>}
@@ -60,7 +61,7 @@ function Details({view,state,chapters}:{view:DocumentView;state:ReportAuthoringS
   </div>;
 }
 
-export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnly=false}:Props) {
+export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnly=false,navigate,onSave,viewActive=true}:Props) {
   const mode=sourceOnly?'write':'save';
   const inputs=useContext(PreviewContext);
   usePreviewInvalidation([state,disabled]);
@@ -72,6 +73,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
   const resume=useRef<(()=>void)|undefined>(undefined);
   const button=useRef<HTMLButtonElement>(null);
   const back=useRef<HTMLButtonElement>(null);
+  const restoreTarget=useRef<HTMLElement|null>(null);
   const project=state.project_id;
 
   function release() {
@@ -99,6 +101,14 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
     showDocument(undefined);
   }
   useLayoutEffect(()=>()=>dismiss(),[inputs]);
+  useLayoutEffect(()=>{
+    if(!viewActive && trigger)close();
+    if(!trigger){
+      const target=restoreTarget.current;
+      restoreTarget.current=null;
+      if(viewActive && target?.isConnected)target.focus({preventScroll:true});
+    }
+  },[viewActive,trigger]);
 
   async function render(next:PreviewMode,origin?:HTMLElement) {
     if (disabled || !inputs) return;
@@ -144,7 +154,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
   }
 
   useEffect(()=>{
-    if (!trigger) return;
+    if (!trigger || !viewActive) return;
     const invalidate=()=>expired();
     const unwatch=watchResultChanges(project,invalidate);
     const check=async (foreground:boolean)=>{
@@ -173,10 +183,10 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
       window.removeEventListener('focus',focus);
       document.removeEventListener('visibilitychange',focus);
     };
-  },[trigger,project]);
+  },[trigger,project,viewActive]);
 
   useEffect(()=>{
-    if (disabled || trigger) return;
+    if (!viewActive || disabled || trigger) return;
     const shortcut=(event:KeyboardEvent)=>{
       if (!event.altKey || event.code!=='KeyP' || event.isComposing || event.repeat ||
         document.querySelector('[role="dialog"],dialog[open]')) return;
@@ -188,22 +198,34 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
   });
 
   const busy=!documentView && !error;
+  function returnToEditor(){
+    restoreTarget.current=trigger ?? null;
+    close();
+  }
+  const canSubmit=documentView && !sourceOnly && !disabled && onSave && !checking &&
+    (documentView.result.word_changed || documentView.result.targets.some(t=>t.mode==='verify'));
   return <>
     <ActionButton ref={button} icon="eye" size="compact" title="Preview report · Alt+P"
       aria-keyshortcuts="Alt+P" disabled={disabled || !!trigger} onClick={e=>void render(mode,e.currentTarget)}>
       Preview report
     </ActionButton>
-    {trigger && <ReportDialog title="Preview report" busy={false} focusHeading returnFocusTarget={trigger} onClose={close}>
+    {viewActive && trigger && <ReportDialog title="Preview report" busy={false} focusHeading returnFocusTarget={null} onClose={returnToEditor}>
       <ActionBar label="Report preview controls" className="report-preview-controls">
         <strong>{sourceOnly?'Read-only Word original · Unsaved changes excluded':'Draft preview · Not for release'}</strong>
-        <ActionButton ref={back} size="compact" icon="close" onClick={close}>Back to editor</ActionButton>
+        <ActionButton ref={back} size="compact" icon="close" onClick={returnToEditor}>Back to editor</ActionButton>
+        {canSubmit && <ActionButton size="compact" variant="primary" icon="save"
+          onClick={()=>{if(!session.current?.document)return;
+            close();onSave(button.current!);}}>
+          {documentView.result.action==='create'?'Create report':'Save report'}
+        </ActionButton>}
       </ActionBar>
       {busy && <p role="status">Rendering a copy in Word…</p>}
       {error && <div role="alert">{error} <ActionButton size="compact" icon="refresh" disabled={disabled}
         onClick={()=>void render(mode)}>Preview again</ActionButton></div>}
       {checking && <p role="status">Checking the preview against the latest report…</p>}
       {documentView && <div className="report-preview-document" hidden={checking}>
-        {!sourceOnly && <Details view={documentView} state={state} chapters={chapters}/>}
+        {!sourceOnly && <Details view={documentView} state={state} chapters={chapters}
+          navigate={navigate?(...args)=>{close();navigate(...args);}:undefined}/>}
         <iframe title="Report preview PDF" src={documentView.url+'#view=FitH&navpanes=0'}/>
       </div>}
     </ReportDialog>}
