@@ -1916,7 +1916,7 @@
   "tasks": {
     "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\w1",
       "branch": "codex/workspace-group-progress-w1",
       "resources": [
@@ -1954,78 +1954,17 @@
         ],
         "activation_head": "8d7f8eee048d22a998ca1a4354ec5b1010fd7dba",
         "started_at": "2026-12-26T10:12:52.440300Z",
-        "updated_at": "2026-12-26T12:49:02.495385Z",
+        "updated_at": "2026-12-26T12:53:25.095028Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
           "stage": "revision",
           "status": "running",
-          "summary": "用户定点补修：004 的 30 步 LLCR 第 6 章正文可定位而第 5 章组合依据待核，需独立识别人工 Fail 与已写入 Word，不改变工程判定、Tested 或交付保护。隔离 DOCX、浏览器对照后重新待验收，不关闭。",
+          "summary": "用户再次要求在原任务 Revise 复查 004 的 54/84 漏报。按当前 master 及内存 select_rows、compose、Comparison.check 和 step_evidence 对照，保留工程和交付保护，实际 Chrome 与 DOCX 验证后回到待验收。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
-          "subject": "80ff635aefa4ad8016db609ca240238ca52d6de9",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "docs/workspace_test_status.md",
-            "tests/integration/test_status_evidence.py"
-          ],
-          "summary": "W1-A/B 原任务 Revise。Workspace 分开统计人工失败、Word 正文、签认和执行。004 的 8 步 Initial LLCR、22 步 ΔR 恢复显示并保留判据复核，既有 UI、签认和正式交付路径保持不变。 已接受的 Projects 首开低负载增加 26.8%、Historical 显示及重复 Review pending 保留后续优化记录。本轮不扩展后续阶段。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "先建立回归并证实正文回读及回执有效却漏报，再验证只改一列、只改观察记录及旧签认误报。最终定点 5 例通过。独立复审回测失效专业来源、撤销及历史换版。"
-            },
-            {
-              "status": "passed",
-              "summary": "004 隔离副本使用真实批量草稿和统一保存。DOCX XML 逐行回读，84 正文及回执，0 签认，修前后文件 SHA-256 完全一致。保存前后人工 Fail 均由 54 恢复至 84，Word 数从 0 变 84。30 步依据待核，执行和组完成未变。单步、成功结论、空结论与外部冲突复测通过，过期请求两次 409。"
-            },
-            {
-              "status": "passed",
-              "summary": "实际 Chrome 在现有 W1 构建核对草稿和已写两个状态，Reported failures 均可筛出 84 步。第 1 组 1/2/4 步详情、Report 定位及返回筛选和焦点均通过。隔离样本可选 folder/latest 返回 404，回退为空目录记录，浏览期间 Word 和关键业务表未变。未启用原生 Office，未重新构建前端或打包。"
-            },
-            {
-              "status": "passed",
-              "summary": "首版候选扩大验证 152 项通过。复审补修后，最终提交独立 QA 63 项通过（status_evidence、workspace_progress、worksheet_check、worksheet_adoption）。定点用例与各批有重叠。验收页 revision.html 已核对 26 个链接、5 幅截图与 84 条逐步对照。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立核实保存、Comparison、Workspace 与前端筛选边界，以正文回执和判据复核分离作为修订条件。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "原任务隔离树先提交失效回归，再修订状态汇总并复用正文回执归属判断。保留完整 _compatible、既有签认和交付判定，无界面或持久化变更。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审发现旧签认和过期专业结果两处误报，修正后重新验证并只读重放 004，80ff635a 无未决阻断。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 对 80ff635a 重跑 63 项接口测试、Chrome 保存前后筛选和定位、004 统一保存及独立解包 DOCX、SQLite 只读核验。确认仅 30 条 LLCR 恢复，54 条未变，无待修阻断。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立集成预检通过。主仓 176b80e2 与任务树 80ff635a 均干净，共同基线 fc1e3aae 以来主仓仅变更看板，任务 3 个提交 4 个路径在预留范围内。复核高风险角色交接、失败与通过证据、004 实际回读和两组 Chrome 记录，同意本地串行集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "80ff635aefa4ad8016db609ca240238ca52d6de9",
-            "primary_before": "176b80e21b93c4163fc4967068a0a83c83e31dcf",
-            "integrated_head": "6b86d70b73d787eb40c1f4dbe29cb5e8ca927ecf",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
