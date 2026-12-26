@@ -325,7 +325,9 @@ def worksheet_check(service, store, project, matrix):
     if comparison:
         from .status_evidence import worksheet_body_receipts
 
-        word['body_receipts'] = worksheet_body_receipts(comparison, snapshot, result['rows'])
+        receipts = worksheet_body_receipts(comparison, snapshot, result['rows'])
+        if receipts:
+            word['body_receipts'] = receipts
     if source:
         _, path, data, _ = source
         if path is not None and service.authoring.live.files.read(path) != data:

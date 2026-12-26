@@ -669,7 +669,7 @@ def test_worksheet_new_text_must_not_inherit_older_receipt(lab):
     changed = ok(client.get(check))
     assert changed['drafts']['rows'][0]['word_state'] == 'outdated'
     assert result_cells(path) == ['Damage', 'Fail']
-    assert not changed['word']['body_receipts']
+    assert 'body_receipts' not in changed['word']
     # Workspace still has a reportable original Fail in Word.
     row = evidence(lab)[key()]
     assert row['written'] and row['reported_fail'] and not row['verified_fail']
