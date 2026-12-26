@@ -1253,6 +1253,30 @@ it.each(['Result','Comment'])('publishes success only when the same $0 accepts t
   expect(saveReport).toHaveBeenCalledTimes(1);
 });
 
+it('keeps the newly focused worksheet row selected during a late Word read',async()=>{
+  const next={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
+  vi.mocked(saveReport).mockImplementationOnce(savedReport(next));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const original=await result();
+  act(()=>original.focus());
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
+  let release!:()=>void;
+  vi.mocked(worksheet.getWorksheetWord).mockImplementationOnce(()=>new Promise(resolve=>{
+    release=()=>resolve(publishedWorksheet());
+  }));
+  fireEvent.click(button('Save report'));
+  await waitFor(()=>expect(release).toBeDefined());
+  const other=await screen.findByRole('cell',{name:'Step 1 Result'});
+  act(()=>other.focus());
+  expect(other.closest('tr')?.classList.contains('is-target')).toBe(true);
+  await act(async()=>release());
+  await screen.findByText('Report saved.');
+  const field=screen.getByRole('textbox',{name:'Step 1 Result'});
+  expect(document.activeElement).toBe(field);
+  expect(field.closest('tr')?.classList.contains('is-target')).toBe(true);
+  expect(saveReport).toHaveBeenCalledTimes(1);
+});
+
 it('does not take back focus after the user moves on during a worksheet read',async()=>{
   const next={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
   vi.mocked(saveReport).mockImplementationOnce(savedReport(next));

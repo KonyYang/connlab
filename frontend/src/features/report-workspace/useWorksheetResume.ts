@@ -16,6 +16,20 @@ type Props={
 export function useWorksheetResume({grid,plan,group,activeKey,requested,canResume,selectStep,onResume,loaded}:Props) {
   useEditorVisibility(grid,group);
   const consumed=useRef<WorksheetCell|undefined>(undefined);
+  const compactField=useRef<HTMLTextAreaElement|null>(null);
+  useLayoutEffect(()=>{
+    // Measure the wrapped receipt after it replaces the progress message,
+    // before the first success frame. Keep the step above its input in view.
+    const field=compactField.current;
+    if (onResume || !field) return;
+    compactField.current=null;
+    const chapter=field.closest<HTMLElement>('.report-editor-detail');
+    const bar=chapter?.closest('.report-editor')?.querySelector('.report-save-bar');
+    if (chapter && bar && document.activeElement===field) {
+      field.scrollIntoView?.({block:'center',inline:'nearest'});
+      revealStep(chapter,field,bar.getBoundingClientRect().top);
+    }
+  },[onResume]);
   useLayoutEffect(()=>{
     const table=grid.current;
     if (!requested || consumed.current===requested || !plan || !loaded) return;
@@ -32,8 +46,8 @@ export function useWorksheetResume({grid,plan,group,activeKey,requested,canResum
     // The user may already be browsing another control while the verified
     // worksheet is being read. A completed save must not redirect that input.
     const owner=document.activeElement;
-    if (onResume && owner && owner!==document.body && !owner.matches(':disabled') &&
-        !table.contains(owner)) return finish();
+    // Even a different row in this table now owns both focus and step tools.
+    if (onResume && owner && owner!==document.body && !owner.matches(':disabled')) return finish();
     const {row}=found;
     if (found.group!==group || activeKey!==rowKey({group_id:group.id,row_id:row.row_id,step_token:row.token})) {
       selectStep(found.group,row);
@@ -44,11 +58,12 @@ export function useWorksheetResume({grid,plan,group,activeKey,requested,canResum
       if (onResume) finish();
       return;
     }
-    if (onResume && owner && table.contains(owner) && owner!==field) return finish();
     field.focus({preventScroll:true});
     if (document.activeElement===field) {
       field.setSelectionRange(field.value.length,field.value.length);
-      field.scrollIntoView?.({block:'nearest',inline:'nearest'});
+      const bar=onResume && field.closest('.report-editor')?.querySelector('.report-save-bar');
+      if (bar && getComputedStyle(bar).position==='sticky') compactField.current=field;
+      else field.scrollIntoView?.({block:'nearest',inline:'nearest'});
     }
     finish();
   },[plan,group,activeKey,requested,canResume,grid,selectStep,onResume,loaded]);
