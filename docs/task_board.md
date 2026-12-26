@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
+    "task_id": "TASK_WORKSPACE_GROUP_NOTES_FONT",
     "tier": "micro",
-    "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
-    "summary": "Add one project guideline for useful exported diagnostics",
+    "subject": "38138c686127f254afa0314c5c5bab29e4bdbc02",
+    "summary": "Match Workspace group notes typography to the surrounding Matrix",
     "disposition": "completed",
-    "decision_ref": "User accepted TASK_MICRO_DIAGNOSTICS_GUIDELINE and explicitly requested local-only closure to release the micro slot. Preserve the Word task. No push.",
-    "closed_at": "2026-12-26T07:31:11.462767Z"
+    "decision_ref": "User accepted Workspace notes font and requested local-only close of TASK_WORKSPACE_GROUP_NOTES_FONT without push.",
+    "closed_at": "2026-12-26T07:50:23.083104Z"
   },
   "retained_history": [
     {
@@ -1893,6 +1893,15 @@
       "disposition": "completed",
       "decision_ref": "User requested closing the Application Form task and pushing for expert diagnosis.",
       "closed_at": "2026-12-25T03:18:12.735879Z"
+    },
+    {
+      "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
+      "tier": "micro",
+      "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
+      "summary": "Add one project guideline for useful exported diagnostics",
+      "disposition": "completed",
+      "decision_ref": "User accepted TASK_MICRO_DIAGNOSTICS_GUIDELINE and explicitly requested local-only closure to release the micro slot. Preserve the Word task. No push.",
+      "closed_at": "2026-12-26T07:31:11.462767Z"
     }
   ],
   "tasks": {
@@ -1951,64 +1960,6 @@
           "requires_user": false
         },
         "report": null
-      }
-    },
-    "TASK_WORKSPACE_GROUP_NOTES_FONT": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\notes-font",
-      "branch": "codex/workspace-group-notes-font",
-      "resources": [],
-      "integrated_head": "21e3bc96c7590b6edbc2b2fd6561d1f7492de55c",
-      "task": {
-        "task_id": "TASK_WORKSPACE_GROUP_NOTES_FONT",
-        "summary": "Match Workspace group notes typography to the surrounding Matrix",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Inherit the Workspace font for the group description textarea including its placeholder, preserving layout and behavior.",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/workbenchMatrix.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "34664a26fe27699e657828bf89ad71a90d5517da",
-        "started_at": "2026-12-26T07:40:13.082952Z",
-        "updated_at": "2026-12-26T07:44:34.396023Z",
-        "checkpoint": null,
-        "report": {
-          "version": 1,
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "Isolated real GroupCompletionControl in Chrome at 582x821 and 1366x768. Typed jds 备注 and reverted. Placeholder and input match label font stack, 12px size and 44px box height unchanged. Before/after PNGs in notes-font-qa/output/playwright."
-            },
-            {
-              "status": "passed",
-              "summary": "git diff --check and one-line scope review passed."
-            }
-          ],
-          "task_id": "TASK_WORKSPACE_GROUP_NOTES_FONT",
-          "changed_paths": [
-            "frontend/src/features/project-workbench/workbenchMatrix.css"
-          ],
-          "schema": "connlab.sol-task-report",
-          "scope_ok": true,
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Micro self-review: one scoped font-family declaration, no behavior or layout changes."
-            }
-          },
-          "summary": "Workspace group notes and placeholders now inherit the same font as the surrounding table.",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "38138c686127f254afa0314c5c5bab29e4bdbc02",
-            "primary_before": "413e7ac8f5b54a86f866ded0362849f90e2b3052",
-            "integrated_head": "21e3bc96c7590b6edbc2b2fd6561d1f7492de55c",
-            "recovered": false
-          },
-          "subject": "38138c686127f254afa0314c5c5bab29e4bdbc02"
-        }
       }
     }
   }
