@@ -267,6 +267,34 @@ def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
     assert row['written'] and row['reported_fail'] and not row['verified_fail']
 
 
+def _word_evidence_without_drafts(lab):
+    from backend.application.report_authoring.status_evidence import step_evidence
+
+    with lab['factory']() as db:
+        service = get_report_authoring_service(db, lab['settings'])
+        ws = service.worksheet()
+        plan = ws._plan('P1', 'cmv-1')
+        rows, unverified = step_evidence(ws, service.measurement_store, plan, drafts=[])
+        assert not unverified
+        return rows
+
+
+def test_llcr_body_receipt_remains_visible_without_a_draft_projection(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+
+    path = _manual_llcr_drafts(lab)
+    before = _word_evidence_without_drafts(lab)
+    ok(lab['client'].post(SAVE, json=submit(snapshot(lab))))
+    after = _word_evidence_without_drafts(lab)
+    for token in ('2', '6'):
+        assert result_cells(path, token) == ['Review sample', 'Fail']
+        assert not (before[key(token)]['reported_fail'] or before[key(token)]['written'])
+        row = after[key(token)]
+        assert (row['reported_fail'], row['written']) == (True, True)
+        assert row['body_basis_review'] and row['review_required']
+        assert not (row['decision'] or row['verified_fail'] or row['verified_pass'] or row['draft'])
+
+
 def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
     from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
 
@@ -281,10 +309,13 @@ def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
     doc.save(path)
     before = path.read_bytes()
     rows = evidence(lab)
+    without_drafts = _word_evidence_without_drafts(lab)
     for token in ('2', '6'):
         row = rows[key(token)]
         assert row['review_required'] and row['word_state'] == 'conflict'
         assert not (row['written'] or row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
+        original = without_drafts[key(token)]
+        assert original['review_required'] and not (original['written'] or original['reported_fail'])
     assert path.read_bytes() == before
 
 
