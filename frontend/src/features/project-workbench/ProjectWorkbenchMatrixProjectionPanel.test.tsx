@@ -451,7 +451,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const open = vi.fn();
     render(<LaunchWorksheet.Provider value={open}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
     await screen.findByText("1/2 tested");
-    fireEvent.click(screen.getByRole("button",{name:"1 to review"}));
+    fireEvent.click(screen.getByRole("button",{name:"1 step to review"}));
     expect(screen.queryByRole("button",{name:"3"})).toBeNull();
     const target = screen.getByRole("button",{name:"3(a)"});
     expect(target.getAttribute("aria-description")).toContain(blocked);
@@ -464,7 +464,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       {...rows[0],state:"tested"},{...rows[1],state:"not_tested",blocked},
     ]}));
     await screen.findByText("1/1 tested");
-    expect(screen.queryByRole("button",{name:"1 to review"})).toBeNull();
+    expect(screen.queryByRole("button",{name:"1 step to review"})).toBeNull();
   });
 
   it("keeps the latest Tested progress when a focus refresh races another tab", async () => {

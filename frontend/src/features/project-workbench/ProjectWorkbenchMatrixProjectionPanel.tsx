@@ -169,7 +169,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onClick={()=>setFilter({search:"",filter:"reported"})}>{summary.reported_fail} reported</button>}
           {attention>0 && <ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
             onClick={()=>setFilter({search:"",filter:view.filter==="attention"?"all":"attention"})}
-            aria-pressed={view.filter==="attention"}>{attention} to review</ActionButton>}
+            aria-pressed={view.filter==="attention"}>{countLabel(attention,"step")} to review</ActionButton>}
           {completion.estimated_completion_date && <span>Est. {completion.estimated_completion_date}</span>}
         </>:<span>{loadingGroups?"Tested · …":"Tested unavailable"}</span>}
         <details className="wb-chapter-progress">

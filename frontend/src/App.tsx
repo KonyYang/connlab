@@ -2,7 +2,7 @@ import {getRuntimeEnvironment, storageNamespace} from "./runtimeEnvironment";
 import { LaunchWorksheet, returnPosition } from './features/project-workbench/worksheetNavigation';
 import { isResultsRoute, stepQuery, type StepLink } from './features/report-workspace/stepLink';
 import { LegacyPlanningBoundary } from './features/tools/LegacyPlanningBoundary';
-import { lazy, Suspense, useEffect, useState, type ComponentProps, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactElement } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { RouteLoadBoundary } from "./components/layout/RouteLoadBoundary";
 import { FrontendDiagnosticsReporter } from "./components/support/FrontendDiagnosticsReporter";
@@ -45,29 +45,31 @@ const ProjectBasicInformationPage = lazy(() =>
     default: module.ProjectBasicInformationPage,
   }))
 );
-const ProjectWorkbenchPage = lazy(() =>
-  import("./pages/ProjectWorkbenchPage").then((module) => ({
-    default: module.ProjectWorkbenchPage,
-  }))
-);
-type ReportPage = typeof import("./pages/ProjectReportWorkspacePage").ProjectReportWorkspacePage;
-
-// The project check already displayed a loading state. Mount immediately when the
-// route chunk arrives, without a second Suspense fallback between check and sync.
-function ReportRoute(props: ComponentProps<ReportPage>) {
-  const [page, setPage] = useState<{ Page: ReportPage } | { error: unknown }>();
-  useEffect(() => {
-    let active = true;
-    void import("./pages/ProjectReportWorkspacePage").then(
-      module => { if (active) setPage({ Page: module.ProjectReportWorkspacePage }); },
-      error => { if (active) setPage({ error }); },
-    );
-    return () => { active = false; };
-  }, []);
-  if (!page) return <RouteLoadingFallback />;
-  if ("error" in page) throw page.error;
-  return <page.Page {...props} />;
+// Project validation already displayed a loading state. Mount the selected chunk
+// immediately to avoid a second Suspense delay before loading the progress.
+function projectRoute<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return function ProjectRoute(props: P) {
+    const [page, setPage] = useState<{ Page: ComponentType<P> } | { error: unknown }>();
+    useEffect(() => {
+      let active = true;
+      void load().then(
+        Page => { if (active) setPage({ Page }); },
+        error => { if (active) setPage({ error }); },
+      );
+      return () => { active = false; };
+    }, []);
+    if (!page) return <RouteLoadingFallback />;
+    if ("error" in page) throw page.error;
+    return <page.Page {...props} />;
+  };
 }
+
+const ProjectWorkbenchPage = projectRoute(() =>
+  import("./pages/ProjectWorkbenchPage").then(module => module.ProjectWorkbenchPage)
+);
+const ReportRoute = projectRoute(() =>
+  import("./pages/ProjectReportWorkspacePage").then(module => module.ProjectReportWorkspacePage)
+);
 
 const SettingsPage = lazy(() =>
   import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage }))
