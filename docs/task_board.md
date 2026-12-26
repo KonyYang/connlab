@@ -1907,7 +1907,7 @@
   "tasks": {
     "TASK_WORD_OUTPUT_COMPLETION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
       "branch": "codex/word-output-completion",
       "resources": [],
@@ -1949,136 +1949,17 @@
         "risk_reasons": [],
         "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
         "started_at": "2026-12-25T05:16:25.845982Z",
-        "updated_at": "2026-12-26T08:59:49.363753Z",
+        "updated_at": "2026-12-26T09:14:51.774700Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORD_OUTPUT_COMPLETION",
           "stage": "revision",
           "status": "running",
-          "summary": "Company Save and PDF failure persists. User authorized same-ID high-risk investigation, Office comparisons, Settings diagnostics, protected disk checks, local integration and tested Web package. No Close or push.",
+          "summary": "Acceptance findings from actual exported ZIP. Separate brief summary and detailed attempts and sessions, require evidence of simple A6 open, preserve P3 source and input identity for P4-P6. Keep protected business behavior, prior packages and UNC baseline. No Close or push.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORD_OUTPUT_COMPLETION",
-          "subject": "bb0fa77012534f72c334694b929d143822400abc",
-          "summary": "Verify Word Section 2 across save, independent reopen and publication, protect originals and recovery, trace isolated PDF rendering, and run serial Office comparisons from Settings with one redacted support export. Local Web release verified. Company smoke pending, no Close or push.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/development.py",
-            "backend/api/routes_diagnostics.py",
-            "backend/api/routes_report_preview.py",
-            "backend/application/office_diagnostic_summary.py",
-            "backend/application/office_diagnostics.py",
-            "backend/application/project_application_form_write_back_service.py",
-            "backend/application/project_application_form_write_back_support.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/report_authoring/isolated_preview.py",
-            "backend/application/support_diagnostic_bundle_service.py",
-            "backend/desktop/packaged_server.py",
-            "backend/desktop/runtime_paths.py",
-            "backend/infrastructure/files/project_folder_required_forms_gateway.py",
-            "backend/infrastructure/files/recoverable_output_publisher.py",
-            "backend/infrastructure/office/application_form_saved_package.py",
-            "backend/infrastructure/office/application_form_word_gateway.py",
-            "backend/infrastructure/office/application_form_word_session.py",
-            "backend/infrastructure/office/compatibility_probes.py",
-            "backend/infrastructure/office/office_facade.py",
-            "backend/infrastructure/office/office_output_artifact.py",
-            "backend/infrastructure/office/report_authoring/visual_preview.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "backend/shared/logging.py",
-            "backend/shared/office_trace.py",
-            "backend/shared/operation_diagnostics.py",
-            "docs/architecture/office_diagnostics.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/officeDiagnostics.ts",
-            "frontend/src/pages/SettingsDiagnostics.css",
-            "frontend/src/pages/SettingsDiagnostics.test.tsx",
-            "frontend/src/pages/SettingsDiagnostics.tsx",
-            "frontend/src/pages/SettingsPage.tsx",
-            "tests/integration/test_isolated_report_preview.py",
-            "tests/integration/test_office_diagnostics.py",
-            "tests/integration/test_project_file_generation_api.py",
-            "tests/integration/test_project_folder_generation_complete_chain.py",
-            "tests/integration/test_project_folder_generation_recovery.py",
-            "tests/integration/test_report_preview_api.py",
-            "tests/unit/report_authoring/test_visual_preview.py",
-            "tests/unit/test_application_form_saved_package.py",
-            "tests/unit/test_application_form_word_gateway.py",
-            "tests/unit/test_application_form_word_session.py",
-            "tests/unit/test_office_trace.py",
-            "tests/unit/test_operation_diagnostics.py",
-            "tests/unit/test_project_application_form_write_back_service.py",
-            "tests/unit/test_project_file_generation_staging.py",
-            "tests/unit/test_support_diagnostic_bundle_service.py",
-            "tests/unit/test_word_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "check": "Targeted backend regressions",
-              "evidence": "164 passes at final subject. The full folder and crash recovery suites passed all 38 after replacing invalid binary test writer output with real DOCX tables and preserving production verification."
-            },
-            {
-              "status": "passed",
-              "check": "Installed Office",
-              "evidence": "31 passed. Real Word form date and all five fields verified, encrypted and unchanged forms checked, existing test document preserved."
-            },
-            {
-              "status": "passed",
-              "check": "Frontend and build",
-              "evidence": "Bounded rerun after initial timing failures: 2213 passed, 1 skipped. Focused 455 and final 28 passed. TypeScript and Vite build passed."
-            },
-            {
-              "status": "passed",
-              "check": "Packaged Web EXE and Word",
-              "evidence": "174 release checks passed. Two isolated replacements and five fields each independently verified. Two-page PDF parsed. Stale preview rejected and edited report saved with replanning. Injected body_verify and parse_pdf failures correctly blocked.",
-              "release": "ConnLab_Web_202612261642_v0.1.0-office-diagnostics",
-              "zip_sha256": "02e2da0df993b6ea03b9f1856360e6d271897be36a6c132c4a721a4fffcb6a6b",
-              "exe_sha256": "acc5b2d7df20b2cbc7f923a8bead7dc64d1d7d3f2386b368ca8349518738690f"
-            },
-            {
-              "status": "passed",
-              "check": "Browser diagnostics and evidence",
-              "evidence": "14/14 Office probes and process checks passed. 8 allowed ZIP entries, 2209/2209 Office events matched. Current DOCX replay identical. Default, library, explicit, restart, rotation and 26 technical markers verified. Locked log flagged partial and missing logs returned 503.",
-              "download_sha256": "1a61f3b6f70caeaee00819009be8ca466e98c9cc690d237fec263d9c111ca713"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "Independent historical comparisons, failure boundaries, isolation and verification plan."
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "Scoped implementation with observed failures, regression coverage and focused retesting."
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "Independent code, business safety and privacy reviews. Follow-up reviews accepted recovery, log export, fixture, cancellation and layout changes."
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "Independent QA accepted affected behavior, packaged EXE and actual browser download.",
-              "limitations": "Full non-Office Python 3.11 first run: 8741 passed, 16 failed, 17 skipped. 15 fixture failures passed on affected-suite rerun. Remaining test_windows_io_path bare UNC failure reproduced on both 7b75dace and the task branch under 3.11 (19 passed, 1 failed each). Both passed all 20 on 3.13. No blanket full-suite pass claimed. Company environment not tested."
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "Independent check of clean primary and registered task tree, ancestry, 48 scoped paths, release and support ZIP contents and QA records. Writer controls local merge."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "bb0fa77012534f72c334694b929d143822400abc",
-            "primary_before": "7b75daceef5c3d5f04b7906cad258a004772b74d",
-            "integrated_head": "90337d7458f87377908d77dd3504b25f0e1e717b",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
