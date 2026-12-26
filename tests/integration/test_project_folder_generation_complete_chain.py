@@ -26,6 +26,30 @@ def _ok(response):
     return response.json()
 
 
+def _write_form_fixture(path, fields):
+    # The pipeline now reopens both the staged and installed document.
+    # Keep the writer fake, but exercise the real package reader on both copies.
+    from docx import Document
+
+    labels = {
+        "ltr_number": "Lab Test Request Number",
+        "lab": "Lab Performing the Tests",
+        "project_leader": "Lab Personnel Assigned",
+        "received_date": "Date Lab Received Samples",
+        "estimated_completion_date": "Estimated Completion Date",
+        "sample_condition": "Condition of Samples when Received",
+    }
+    document = Document()
+    document.add_paragraph("Section 2")
+    table = document.add_table(rows=0, cols=2)
+    for key, label in labels.items():
+        row = table.add_row()
+        row.cells[0].text = label
+        row.cells[1].text = fields[key]
+    document.save(path)
+    return SimpleNamespace(changed_fields=tuple(fields), unchanged_fields=(), warnings=())
+
+
 def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1&P2", samples="5+5(d)", include_contact=False):
     """Complete isolated Create folder fixture, reusable for browser/recovery checks."""
     fixture = runpy.run_path(str(Path(__file__).with_name("test_matrix_editor_session_api.py")))
@@ -94,8 +118,7 @@ def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1
         path.write_bytes(b"isolated Office output")
         return path
     def application(_self, path, fields):
-        path.write_bytes(b"isolated completed application")
-        return SimpleNamespace(changed_fields=tuple(fields), unchanged_fields=(), warnings=())
+        return _write_form_fixture(path, fields)
     monkeypatch.setattr(deps.TestRecordDocumentGateway, "generate_from_confirmed_matrix", document)
     monkeypatch.setattr(deps.FeeEvaluationWorkbookGateway, "generate_matrix_basic_fill",
                         lambda self, **kwargs: FeeEvaluationWorkbookWriteResult(output_path=document(self, **kwargs), status="generated"))
@@ -607,8 +630,7 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
 
         def write_application(self, path, fields):
             assert path != source
-            path.write_bytes(b"completed Application Form")
-            return SimpleNamespace(changed_fields=tuple(fields), unchanged_fields=(), warnings=())
+            return _write_form_fixture(path, fields)
 
         monkeypatch.setattr(deps.TestRecordDocumentGateway, "generate_from_confirmed_matrix", write_document)
         monkeypatch.setattr(deps.FeeEvaluationWorkbookGateway, "generate_matrix_basic_fill", write_fee)
