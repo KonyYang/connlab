@@ -123,7 +123,7 @@ class ReportAuthoringService:
             except (ValueError, LookupError, OSError) as exc:
                 errors[result['result_id']] = str(exc) if isinstance(exc, ValueError) else 'Retained result source is unavailable. Review its source copy.'
         projected = coverage_results(dataset) if dataset else ()
-        active, history = self._result_adoptions(state)
+        active, history = self._result_adoptions(state, track_history=exclude_retired)
         applied, issues, stale = word_coverage(state, dataset, projected,
             getattr(self.sections, 'dataset_store', None), active)
         if exclude_retired:
@@ -958,13 +958,20 @@ class ReportAuthoringService:
         return active
 
     @staticmethod
-    def _result_adoptions(state, *, include_retained_regions=False):
+    def _result_adoptions(state, *, include_retained_regions=False, track_history=False):
         """Cell replacement retires grade authority but leaves separate disclosure regions in Word."""
+        from backend.application.report_authoring.delivery_scope import step_key
         from backend.application.report_authoring.matrix_evidence import invalidated_results
+        from backend.domain.electrical_workbook_blocks import component_key
+
+        def assignment(result):
+            component = result.get('data', {}).get('force_component') or component_key(result)
+            return (*step_key(result['target']), component)
 
         results = {item['result_id']: item for item in state.results}
         active = {}
         history = set()
+        withdrawn = {}
         for output in state.outputs:
             operation = output['operation']
             evidence = output.get('evidence', {})
@@ -980,6 +987,9 @@ class ReportAuthoringService:
                        if row['matches'] or row.get('resolution') == 'keep_word']
             elif operation == 'project_information' or 'matrix_invalidated_steps' in evidence:
                 retired = invalidated_results(state.results, evidence)
+                if track_history and operation == 'external_edit':
+                    withdrawn.update({key: output['artifact']['created_at']
+                                      for key, value in active.items() if value in retired})
                 active = {key: value for key, value in active.items() if value not in retired}
                 continue
             elif operation in {'batch_assembly', 'force_update'}:
@@ -992,15 +1002,21 @@ class ReportAuthoringService:
                 result = results.get(result_id)
                 if result is None:
                     continue
-                step = tuple(result['target'][field] for field in ('group_id', 'row_id', 'step_token'))
-                from backend.domain.electrical_workbook_blocks import component_key
-                component = result.get('data', {}).get('force_component') or component_key(result)
+                key = assignment(result)
+                step, component = key[:3], key[3]
                 if not component:
                     active = {key:value for key,value in active.items() if key[:3] != step}
                 else:
                     active.pop((*step, ''), None)
-                active[(*step, component)] = result_id
-                history.add(result_id)
+                active[key] = result_id
+                if track_history:
+                    history.add(result_id)
+        # A competing candidate that predates the external edit is not a new
+        # confirmation. Keep unrelated components independent.
+        if withdrawn:
+            for result in results.values():
+                if (at := withdrawn.get(assignment(result))) and result.get('confirmed_at', '') <= at:
+                    history.add(result['result_id'])
         return list(active.values()), history
 
     @classmethod
