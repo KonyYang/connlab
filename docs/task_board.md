@@ -1952,6 +1952,30 @@
         },
         "report": null
       }
+    },
+    "TASK_WORKSPACE_GROUP_NOTES_FONT": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\12\\01a268a4-4617-70e1-9720-721ed40a239c\\notes-font",
+      "branch": "codex/workspace-group-notes-font",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKSPACE_GROUP_NOTES_FONT",
+        "summary": "Match Workspace group notes typography to the surrounding Matrix",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Inherit the Workspace font for the group description textarea including its placeholder, preserving layout and behavior.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/workbenchMatrix.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "34664a26fe27699e657828bf89ad71a90d5517da",
+        "started_at": "2026-12-26T07:40:13.082952Z",
+        "updated_at": "2026-12-26T07:40:13.082952Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
