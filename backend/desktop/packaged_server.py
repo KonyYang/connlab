@@ -140,7 +140,11 @@ def run_packaged_web_server(
 def _initialize_browser_app(paths, executable_location):
     """Start storage only after the server owns its port."""
     prepare_packaged_runtime_environment(paths, legacy_template_directory=False)
-    configure_packaged_logging(log_path=paths.logs_dir / "connlab.log")
+    logs_dir = Path(os.environ.get("CONNLAB_LOGS_DIR") or paths.logs_dir).resolve()
+    os.environ["CONNLAB_LOGS_DIR"] = str(logs_dir)
+    configure_packaged_logging(log_path=logs_dir / "connlab.log")
+    from backend.shared.office_trace import environment, event
+    event("backend_started", channel="runtime", **environment())
     from backend.api.dependencies import get_settings, get_session_factory
     from backend.desktop.browser_storage import register_browser_storage, uses_legacy_defaults
     from backend.infrastructure.files.browser_template_seed import seed_browser_templates

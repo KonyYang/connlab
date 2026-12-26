@@ -1,0 +1,94 @@
+import io
+import json
+import logging
+from zipfile import ZipFile
+
+import pytest
+
+from backend.application.support_diagnostic_bundle_service import SupportDiagnosticBundleService
+
+
+def test_web_logging_follows_selected_library(monkeypatch, tmp_path):
+    from backend.desktop import packaged_server as server
+    from backend.desktop.runtime_paths import build_packaged_runtime_paths
+    paths = build_packaged_runtime_paths(app_root=tmp_path, user_root=tmp_path / "default")
+    destination = tmp_path / "library/Logs"
+    monkeypatch.setenv("CONNLAB_LOGS_DIR", str(destination))
+    monkeypatch.setattr(server, "prepare_packaged_runtime_environment", lambda *a, **kw: None)
+    def capture(*, log_path):
+        assert log_path == destination / "connlab.log"
+        raise StopIteration()
+    monkeypatch.setattr(server, "configure_packaged_logging", capture)
+    with pytest.raises(StopIteration):
+        server._initialize_browser_app(paths, tmp_path)
+
+
+def test_empty_export_fails_visibly(tmp_path):
+    (tmp_path / "connlab.log").touch()
+    (tmp_path / "123").write_text("private")
+    with pytest.raises(ValueError, match="logs"):
+        SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+
+
+def test_rotated_trace_coexists_with_redacted_history(tmp_path, caplog):
+    from backend.shared.office_trace import event, phase, trace_scope, snapshot
+    from backend.shared.operation_diagnostics import operation
+    caplog.set_level(logging.INFO)
+    source = tmp_path / "private-customer.docx"
+    with ZipFile(source, "w") as archive:
+        archive.writestr("word/document.xml", "restricted-body")
+    with operation("write", operation_id="op-12"), trace_scope(attempt_id="try-3"):
+        event("after_close", artifact=snapshot(source))
+    with trace_scope(channel="report_preview", preview_id="pv-13"):
+        with pytest.raises(OSError), phase("document_open"):
+            failure = OSError(5, "private-customer")
+            failure.hresult = -22
+            failure.winerror = 32
+            raise failure
+    (tmp_path / "connlab.log.1").write_text(caplog.text, encoding="utf-8")
+    (tmp_path / "connlab.log").write_text(
+        "Application Form saved field=received_date expected='private-customer' actual='restricted-body'\n"
+        "pywintypes.com_error: (-22, 'private-customer', None)\n"
+        "Authorization: Bearer private-customer\n", encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with ZipFile(io.BytesIO(bundle.content)) as archive:
+        payload = b"".join(archive.read(name) for name in archive.namelist())
+        for value in [b"private-customer", b"restricted-body"]:
+            assert value not in payload
+        assert b"try-3" in payload and b"op-12" in payload and b"body_sha256" in payload
+        trace = archive.read("report-preview-trace.jsonl").decode().splitlines()
+        failure = json.loads(trace[-1])
+        assert failure["phase"] == "document_open" and failure["preview_id"] == "pv-13"
+        assert failure["winerror"] == 32 and failure["hresult"] == -22
+        assert failure["elapsed_ms"] >= 0
+        assert "document_open" in archive.read("summary.txt").decode()
+
+
+
+def test_partial_export_marks_unreadable_and_skips_expired_rotation(tmp_path):
+    import os
+    (tmp_path / "connlab.log").mkdir()
+    (tmp_path / "connlab.log.1").write_text("method=Save status=passed", encoding="utf-8")
+    old = tmp_path / "connlab.log.2"
+    old.write_text("method=Save status=failed", encoding="utf-8")
+    os.utime(old, (1, 1))
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    assert bundle.incomplete and old.exists()
+    with ZipFile(io.BytesIO(bundle.content)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["included_logs"] == ["connlab.log.1"]
+        assert manifest["warnings"] and "logs/connlab.log.2" not in archive.namelist()
+
+
+def test_technical_fields_survive_but_unapproved_office_payload_does_not(tmp_path):
+    row = {"channel": "application_form", "schema": "connlab.office.1", "phase": "after_save", "status": "failed",
+           "artifact": {"body_sha256": "a" * 64, "customer": "restricted", "workspace_token": "restricted"},
+           "customer": "restricted", "secret": "restricted", "confirmed": "restricted",
+           "filename": "restricted", "hresult": -1, "winerror": 5}
+    line = "2026-12-26 01:02:03,456 INFO [connlab.office] " + json.dumps(row)
+    (tmp_path / "connlab.log").write_text(line, encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with ZipFile(io.BytesIO(bundle.content)) as archive:
+        assert all(b"restricted" not in archive.read(name) for name in archive.namelist())
+        item = json.loads(archive.read("application-form-trace.jsonl"))
+        assert item["artifact"]["body_sha256"] == "a" * 64 and item["winerror"] == 5

@@ -1,7 +1,10 @@
 """Project Word layout preview. A PDF is never a publication or a review receipt."""
 from hashlib import sha256
+from time import perf_counter
+from uuid import uuid4
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.shared.office_trace import event, phase, policy, trace_scope
 
 from . import worksheet_publish
 from .live import latest
@@ -12,10 +15,15 @@ from .worksheet_coverage import stamp
 
 def _check_cancel(cancel):
     if cancel is not None and cancel.is_set():
+        event('cancelled', status='failed')
         raise ValueError('Word preview cancelled.')
 
 
-def _snapshot(preparation, project_id):
+class DiagnosticReportUnavailable(ValueError):
+    """No current report exists for the independent existing-file comparison."""
+
+
+def _report_state(preparation, project_id):
     service = preparation.authoring
     state = service.repository.get(project_id)
     context = service.project_context(project_id)
@@ -26,6 +34,12 @@ def _snapshot(preparation, project_id):
     if (live.get('replacement_pending') or live.get('creation_replace_sha256')
             or binding.get('replacement') or binding.get('selected_legacy')):
         raise Conflict('Resolve the template replacement or file selection before previewing.')
+    return state, context, live
+
+
+def _snapshot(preparation, project_id):
+    service = preparation.authoring
+    state, context, live = _report_state(preparation, project_id)
     matrix = context.get('matrix_id')
     ws = service.worksheet()
     plan = ws._plan(project_id, matrix) if matrix else None
@@ -58,6 +72,8 @@ def _base(preparation, snapshot, *, require_matrix=True):
     else:
         data = service.assets.read(project_id, latest(state))
 
+    if policy('channel') == 'report_preview':
+        event('source_document', source_document_sha256=sha256(data).hexdigest(), source_mode=status)
     reason = live.get('protection_reason') or ws._protection(project_id)
     if reason or live.get('busy') or (require_matrix and plan is None):
         # Never turn a read-only view into an offer to apply changes.
@@ -120,37 +136,82 @@ class IsolatedReportPreview:
             if live['status'] != 'new':
                 preparation.authoring.assets.read(project_id, latest(state))
 
-    def render(self, project_id, *, cancel=None, composition=None):
-        from time import perf_counter
-        start = perf_counter()
-        _check_cancel(cancel)
+    def diagnostic_source(self, project_id):
+        """Read only an existing current report. Never create, refresh or publish a file."""
         with self.open_preparation() as preparation:
+            # P2 must remain independent of the worksheet and candidate builder.
+            with phase('report_identity'):
+                state, _, live = _report_state(preparation, project_id)
+            if live['status'] != 'current':
+                raise DiagnosticReportUnavailable('Select a project with a current internal report.')
+            with phase('existing_report'):
+                source = latest(state)
+                data = preparation.authoring.assets.read(project_id, source)
+                fingerprint = sha256(data).hexdigest()
+                if fingerprint != source.sha256:
+                    raise Conflict('The retained report does not match the current document.')
+                event('candidate_docx', input_id=digest([source.source_id, fingerprint]),
+                      candidate_source='current', builder='retained_document',
+                      source_document_sha256=fingerprint, candidate_document_sha256=fingerprint)
+                return data
+
+    def diagnostic_candidate(self, project_id):
+        """Use the normal save planner with persisted inputs and no browser-only edits."""
+        with phase('request_input'), self.open_preparation() as preparation:
+            state, live, matrix, _, _ = _snapshot(preparation, project_id)
+            source = latest(state) if live['status'] != 'new' else None
+            composition = dict(mode='save', action='none', expected_revision=state.revision,
+                               matrix_id=matrix['matrix_id'] if matrix else None,
+                               output_id=source.source_id if source else None,
+                               output_sha256=source.sha256 if source else None,
+                               creation_review=live.get('creation_review', ''),
+                               worksheet_review=live.get('worksheet_review', ''),
+                               chapters=[], worksheet=[], worksheet_versions=None, reason='', token='')
+        data, info, _ = self._candidate(project_id, composition)
+        return data, info, composition
+
+    def _candidate(self, project_id, composition):
+        mode = composition['mode'] if composition is not None else 'project'
+        builder = 'plan_report' if mode == 'save' else 'compose_report' if composition is not None else 'project'
+        with phase(builder, preview_composition_mode=mode), self.open_preparation() as preparation:
             renderer = preparation.authoring.document_review.renderer
-            if renderer is None:
-                raise ValueError('Microsoft Word preview is not configured on this computer.')
-            if composition and composition['mode'] == 'save':
+            if mode == 'save':
                 from .save_plan import plan_report
                 data, info = plan_report(preparation, project_id, composition)
                 if data is None:
+                    event('plan_unavailable', plan_status=info['status'])
                     raise Conflict(info['reason'])
                 info['mode'] = 'save'
             else:
-                snapshot = _snapshot(preparation, project_id)
+                current = _snapshot(preparation, project_id)
                 if composition is None:
-                    data, info = _project(preparation, snapshot)
+                    data, info = _project(preparation, current)
                 else:
                     from .report_composition import compose_report
-                    data, info = compose_report(preparation, snapshot, composition)
-        _check_cancel(cancel)
-        built = perf_counter()
-        pdf = renderer.render(data, review={}, cancel=cancel)
-        rendered = perf_counter()
-        _check_cancel(cancel)
-        self.validate(project_id, info['input_id'], composition=composition)
-        _check_cancel(cancel)
-        if composition is not None:
-            info['timing_ms'] = dict(compose=round(1000 * (built - start)),
-                                     render=round(1000 * (rendered - built)),
-                                     validate=round(1000 * (perf_counter() - rendered)))
-        return {**info, 'document_sha256': sha256(data).hexdigest(),
-                'content': pdf['content'], 'page_count': pdf['page_count']}
+                    data, info = compose_report(preparation, current, composition)
+        event('candidate_docx', input_id=info['input_id'], builder=builder, preview_composition_mode=mode,
+              candidate_source=info.get('source_mode', info.get('mode')), candidate_document_sha256=sha256(data).hexdigest())
+        return data, info, renderer
+
+    def render(self, project_id, *, cancel=None, composition=None):
+        with trace_scope(channel='report_preview', preview_id=policy('preview_id') or uuid4().hex):
+            start = perf_counter()
+            _check_cancel(cancel)
+            data, info, renderer = self._candidate(project_id, composition)
+            _check_cancel(cancel)
+            built = perf_counter()
+            if renderer is None:
+                event('renderer_unavailable', status='failed')
+                raise ValueError('Microsoft Word preview is not configured on this computer.')
+            pdf = renderer.render(data, review={}, cancel=cancel)
+            rendered = perf_counter()
+            _check_cancel(cancel)
+            with phase('post_render_validate', input_id=info['input_id']):
+                self.validate(project_id, info['input_id'], composition=composition)
+            _check_cancel(cancel)
+            if composition is not None:
+                info['timing_ms'] = dict(compose=round(1000 * (built - start)),
+                                         render=round(1000 * (rendered - built)),
+                                         validate=round(1000 * (perf_counter() - rendered)))
+            return {**info, 'document_sha256': sha256(data).hexdigest(),
+                    'content': pdf['content'], 'page_count': pdf['page_count']}

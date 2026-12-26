@@ -49,13 +49,14 @@ from backend.infrastructure.office.models import (
 )
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 from backend.infrastructure.office.office_output_artifact import (
-    WORD_PDF_SIGNATURE, require_word_output_after_close, wait_for_word_output,
+    WORD_PDF_SIGNATURE, observe_pdf_output, require_word_output_after_close, wait_after_word_quit,
 )
 from backend.infrastructure.office.office_protected_document_gateway import (
     ProtectedWordPackageGateway,
 )
 from backend.infrastructure.office.word_numbering import paragraph_texts_with_numbering
 from backend.shared.office_document_password import OFFICE_DOCUMENT_PASSWORD
+from backend.shared.office_trace import event, phase, snapshot, word_info
 
 
 SECTION2_FIELDS = {"lab", "assigned_personnel", "received_date", "estimated_completion_date", "sample_condition"}
@@ -195,10 +196,13 @@ class WordDocumentGateway:
 
     def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
         """Read back the saved Word package independently of the writer's in-memory receipt."""
+        controls = {}
         with self._protected_package_gateway.readable_copy(path) as readable:
             if application_form_requires_com(readable):
-                word_values = read_saved_lab_values_with_com(path, set(expected))
-                values = saved_control_lab_values(readable, set(expected))
+                with phase("independent_reopen"):
+                    word_values = read_saved_lab_values_with_com(path, set(expected))
+                with phase("read_package"):
+                    values = saved_control_lab_values(readable, set(expected), controls=controls)
             else:
                 word_values = None
                 document = Document(readable)
@@ -215,13 +219,14 @@ class WordDocumentGateway:
         for key, value in expected.items():
             if not value:
                 continue
+            event("saved_field", field=key, control=controls.get(key),
+                  package_match=key in values and _field_value_matches(key, values[key], value),
+                  word_match=None if word_values is None else _field_value_matches(key, word_values.get(key, ""), value))
             if key not in values:
                 issues.append(WordApplicationFormIssue(key, "Could not identify a unique field in the saved Word file."))
             elif not _field_value_matches(key, values[key], value):
                 issues.append(WordApplicationFormIssue(key, "The saved Word value does not match the confirmed value."))
             elif word_values is not None and not _field_value_matches(key, word_values.get(key, ""), value):
-                logging.getLogger(__name__).warning("Application Form readback discrepancy path=%s field=%s package=%r Word=%r",
-                                                    path, key, values[key], word_values.get(key))
                 if key in word_values:
                     values[key] = word_values[key]
                 else:
@@ -278,11 +283,7 @@ class WordDocumentGateway:
                 temporary, normalized_fields, sample_rows=sample_rows, skip_issues=skip_issues,
                 test_requirement_rows=test_requirement_rows,
             )
-            self._protected_package_gateway.restore_password_protection(
-                temporary,
-                protection_state,
-            )
-            os.replace(temporary, path)
+            self._install_form(temporary, protection_state, path)
         finally:
             temporary.unlink(missing_ok=True)
         return result
@@ -295,10 +296,34 @@ class WordDocumentGateway:
             editable = Path(folder) / "form.docx"
             protection = self._protected_package_gateway.stage_editable_copy(path, editable)
             result = _save_generated_form(editable, fields, options)
-            self._protected_package_gateway.restore_password_protection(editable, protection)
-            os.replace(editable, path)
-            logging.getLogger(__name__).info("Application Form protected editable=%s installed_as_working=%s", editable, path)
+            self._install_form(editable, protection, path)
         return result
+
+    def _install_form(self, editable, protection, path):
+        from hashlib import file_digest
+
+        with phase("protection_restore", protected=protection.was_password_protected):
+            event("before_protection", artifact=snapshot(editable))
+            if protection.was_password_protected:
+                with ZipFile(editable) as package:
+                    original_body = package.read("word/document.xml")
+            self._protected_package_gateway.restore_password_protection(editable, protection)
+            if protection.was_password_protected:
+                with self._protected_package_gateway.readable_copy(editable) as readable:
+                    if readable == editable:
+                        raise ValueError("Application Form password protection was not restored.")
+                    with ZipFile(readable) as package:
+                        if package.read("word/document.xml") != original_body:
+                            raise ValueError("The Application Form body changed while restoring protection.")
+                    event("restored_body", artifact=snapshot(readable))
+        with phase("working_install"):
+            with editable.open("rb") as source:
+                expected = file_digest(source, "sha256").hexdigest()
+            os.replace(editable, path)
+            with path.open("rb") as installed:
+                if file_digest(installed, "sha256").hexdigest() != expected:
+                    raise ValueError("The installed Application Form differs from the edited copy.")
+            event("working_install", artifact=snapshot(path), verified_sha256=expected)
 
 
 def _save_generated_form(path: Path, fields: dict[str, str], options: dict) -> WordSection2WriteResult:
@@ -310,9 +335,9 @@ def _save_generated_form(path: Path, fields: dict[str, str], options: dict) -> W
         saved_body = package.read("word/document.xml")
     body_changes = [change.label for change in result.changed_fields if change.field_key != "ltr_number"]
     body_changes.extend(f"Tests and specifications row {n}" for n in result.updated_row_numbers)
-    if body_changes and saved_body == original_body:
-        raise ValueError("Word did not save the reported body changes: " + ", ".join(body_changes))
-    logging.getLogger(__name__).info("Application Form saved on disk working=%s body_changed=%s", path, saved_body != original_body)
+    with phase("body_verify", body_changed=saved_body != original_body, changes_requested=bool(body_changes)):
+        if body_changes and saved_body == original_body:
+            raise ValueError("Word did not save the reported body changes: " + ", ".join(body_changes))
     return result
 
 
@@ -585,104 +610,160 @@ def _read_table_locations_with_com(path: Path) -> tuple[WordTableLocation, ...]:
         pythoncom.CoUninitialize()
 
 
-def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_word=None) -> None:
-    """Export one Word document to PDF through Microsoft Word COM."""
+def _identify_automation_server(client, prior_processes):
+    processes = client.GetObject('winmgmts:').ExecQuery(
+        "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='WINWORD.EXE'")
+    candidates = []
+    new_count = path_count = 0
     try:
-        import pythoncom  # type: ignore[import-not-found]
-        import win32com.client  # type: ignore[import-not-found]
-    except ImportError as exc:  # pragma: no cover - depends on Windows host
-        raise OfficeAutomationUnavailable("Word COM automation requires pywin32.") from exc
-
-    source = source_path.resolve()
-    output = output_pdf_path.resolve()
-    wd_export_format_pdf = 17
-    pythoncom.CoInitialize()
-    word = None
-    document = None
-    owned_word = on_owned_word is None
-    old_options = {}
-    try:
-        if on_owned_word:
-            import win32process
-            prior_processes = set(win32process.EnumProcesses())
-        word = win32com.client.DispatchEx("Word.Application")
-        if on_owned_word:
-            # Word exposes Window.Hwnd, not Application.Hwnd. Identify the new
-            # automation server first, then cross-check the opened copy's window.
-            processes = win32com.client.GetObject('winmgmts:').ExecQuery(
-                "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name='WINWORD.EXE'")
-            candidates = [int(item.ProcessId) for item in processes
-                if int(item.ProcessId) not in prior_processes
-                and Path(str(item.ExecutablePath or '')).name.casefold() == 'winword.exe'
-                and re.search(r'/Automation\s+-Embedding', str(item.CommandLine or ''), re.I)]
-            if len(candidates) != 1:
-                raise OfficeAutomationUnavailable('Cannot uniquely identify the new Word automation server; existing Word was not touched.')
-            pid = candidates[0]
-            if word.Documents.Count != 0:
-                raise OfficeAutomationUnavailable('Unexpected documents in the automation instance; no report was opened.')
-        word.Visible = False
-        word.DisplayAlerts = 0
-        word.AutomationSecurity = 3
-        for option in ('UpdateLinksAtOpen', 'UpdateLinksAtPrint', 'UpdateFieldsAtPrint'):
-            old_options[option] = getattr(word.Options, option)
-            setattr(word.Options, option, False)
-        if on_owned_word:
-            # A private, never-saved blank document exposes Word.Window.Hwnd.
-            # Do not arm timeout termination until COM object and PID agree.
-            document = word.Documents.Add(Visible=False)
-            _, probe_pid = win32process.GetWindowThreadProcessId(int(document.Windows.Item(1).Hwnd))
-            if probe_pid != pid:
-                raise OfficeAutomationUnavailable('The private Word window does not match the new automation process.')
-            owned_word = True
-            on_owned_word(pid)
-            document.Close(SaveChanges=False)
-            document = None
-        document = word.Documents.Open(
-            str(source), False, True, False, OFFICE_DOCUMENT_PASSWORD,
-        )
-        if on_owned_word:
-            try:
-                _, document_pid = win32process.GetWindowThreadProcessId(int(document.Windows.Item(1).Hwnd))
-                if document_pid != pid:
-                    raise OfficeAutomationUnavailable(
-                        f'The read-only report window does not match the owned Word process: expected_pid={pid}, document_pid={document_pid}.')
-            except Exception:
-                # Losing proof of ownership also disarms Close in the finally block.
-                document = None
-                owned_word = False
-                on_owned_word(None)
-                raise
-            read_only = bool(document.ReadOnly)
-            if not read_only:
-                raise OfficeAutomationUnavailable(f'Word did not honor read-only opening: expected_pid={pid}, document_pid={document_pid}, read_only={read_only}. The owned copy will be closed without saving.')
-        document.Repaginate()
-        logger = logging.getLogger(__name__)
-        logger.info("Word PDF export starting source=%s target=%s", source, output)
-        document.ExportAsFixedFormat(str(output), wd_export_format_pdf, False)
-        logger.info("Word PDF export returned source=%s target=%s", source, output)
-        if on_owned_word:
-            wait_for_word_output(output, WORD_PDF_SIGNATURE, method="ExportAsFixedFormat",
-                                 pump_events=lambda: pythoncom.PumpWaitingMessages())
+        for item in processes:
+            pid = int(item.ProcessId)
+            if pid in prior_processes:
+                continue
+            new_count += 1
+            if Path(str(item.ExecutablePath or '')).name.casefold() != 'winword.exe':
+                continue
+            path_count += 1
+            if re.search(r'/Automation\s+-Embedding', str(item.CommandLine or ''), re.I):
+                candidates.append(pid)
     finally:
+        # WMI can omit fields under restricted user accounts. Record which test
+        # excluded candidates without retaining paths or process command lines.
+        processes = item = None
+        event('automation_candidates', new_processes=new_count, verified_paths=path_count, count=len(candidates))
+    if len(candidates) != 1:
+        raise OfficeAutomationUnavailable(
+            'Cannot uniquely identify the new Word automation server; existing Word was not touched.')
+    return candidates[0]
+
+
+def _verify_word_window(document, pid, *, probe=False):
+    import win32process
+    _, window_pid = win32process.GetWindowThreadProcessId(int(document.Windows.Item(1).Hwnd))
+    event('window_pid', probe=probe, matches=window_pid == pid)
+    if window_pid != pid:
+        if probe:
+            raise OfficeAutomationUnavailable('The private Word window does not match the new automation process.')
+        raise OfficeAutomationUnavailable('The read-only report window does not match the owned Word process.')
+
+
+def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_word=None) -> None:
+    """Export through an isolated, owned instance when called by the report renderer."""
+    source, output = source_path.resolve(), output_pdf_path.resolve()
+    with phase('com_initialize', call='CoInitialize'):
         try:
-            if document is not None:
+            import pythoncom
+            import win32com.client
+        except ImportError as exc:  # pragma: no cover - depends on Windows host
+            raise OfficeAutomationUnavailable("Word COM automation requires pywin32.") from exc
+        pythoncom.CoInitialize()
+
+    word = document = None
+    owned_word = on_owned_word is None
+    close_first = wait_after_word_quit()
+    old_options = {}
+    primary = cleanup_error = None
+
+    def cleanup(name, action, **fields):
+        nonlocal cleanup_error
+        try:
+            with phase(name, **fields):
+                action()
+        except Exception as exc:
+            if cleanup_error is None:
+                cleanup_error = exc
+
+    try:
+        if on_owned_word:
+            with phase('process_identification', call='EnumProcesses'):
+                import win32process
+                prior_processes = set(win32process.EnumProcesses())
+        with phase('word_dispatch', call='DispatchEx'):
+            word = win32com.client.DispatchEx("Word.Application")
+        if on_owned_word:
+            with phase('process_identification', call='WMI.ExecQuery'):
+                pid = _identify_automation_server(win32com.client, prior_processes)
+                if word.Documents.Count != 0:
+                    raise OfficeAutomationUnavailable('Unexpected documents in the automation instance; no report was opened.')
+        with phase('word_options'):
+            word.Visible = False
+            word.DisplayAlerts = 0
+            word.AutomationSecurity = 3
+            for option in ('UpdateLinksAtOpen', 'UpdateLinksAtPrint', 'UpdateFieldsAtPrint'):
+                event('setting_option', option=option)
+                old_options[option] = getattr(word.Options, option)
+                setattr(word.Options, option, False)
+
+        if on_owned_word:
+            # Do not arm Close, Quit or timeout termination until the COM window
+            # and the newly created automation server agree.
+            with phase('word_window_verification', call='Documents.Add', probe=True):
+                document = word.Documents.Add(Visible=False)
+                _verify_word_window(document, pid, probe=True)
+                owned_word = True
+                event('word_owned', owned_pid=pid)
+            with phase('process_identification', call='OpenProcess'):
+                on_owned_word(pid)
+            event('word_environment', **word_info(word))
+            with phase('close_probe', call='Document.Close'):
                 document.Close(SaveChanges=False)
-        finally:
+                document = None
+        event('open_options', read_only=True, open_password_mode='document', add_to_recent_files=False)
+        with phase('document_open', call='Documents.Open'):
+            document = word.Documents.Open(str(source), False, True, False, OFFICE_DOCUMENT_PASSWORD)
+        if on_owned_word:
             try:
-                if word is not None:
-                    try:
-                        for option, value in old_options.items():
-                            setattr(word.Options, option, value)
-                    finally:
-                        if owned_word:
-                            word.Quit()
-            finally:
-                # Release the Word and WMI proxies on the preview worker's COM
-                # apartment before uninitializing it (including failed exports).
-                document = word = processes = None
-                pythoncom.CoUninitialize()
+                with phase('word_window_verification', call='Window.Hwnd', probe=False):
+                    _verify_word_window(document, pid)
+            except Exception:
+                # Losing proof also revokes timeout termination, even if releasing the handle fails.
+                owned_word = False
+                cleanup('release_handle', lambda: on_owned_word(None))
+                raise
+            with phase('document_identity', call='Document.ReadOnly'):
+                read_only = bool(document.ReadOnly)
+                same_file = source.samefile(document.FullName)
+                event('opened_input', read_only=read_only, matches=same_file)
+                if not read_only or not same_file:
+                    raise OfficeAutomationUnavailable('Word did not open the expected read-only report copy.')
+        with phase('repaginate', call='Document.Repaginate'):
+            document.Repaginate()
+        try:
+            with phase('export', call='Document.ExportAsFixedFormat'):
+                wd_export_format_pdf = 17
+                document.ExportAsFixedFormat(str(output), wd_export_format_pdf, False)
+        finally:
+            if on_owned_word:
+                event('after_export', file=snapshot(output, kind='pdf'))
+        if on_owned_word and not close_first:
+            observe_pdf_output(output, pump_events=lambda: pythoncom.PumpWaitingMessages())
+    except BaseException as exc:
+        primary = exc
+        raise
+    finally:
+        if document is not None and owned_word:
+            cleanup('close', lambda: document.Close(SaveChanges=False), call='Document.Close')
+            if on_owned_word:
+                event('after_close', file=snapshot(output, kind='pdf'))
+        for option, value in old_options.items():
+            cleanup('restore_options', lambda: setattr(word.Options, option, value), option=option)
+        if word is not None and owned_word:
+            cleanup('quit', lambda: word.Quit(), call='Application.Quit')
+            if on_owned_word:
+                event('after_quit', file=snapshot(output, kind='pdf'))
+        elif word is not None:
+            event('quit_not_run', status='skipped', reason='ownership_not_verified')
+        document = word = None
+        cleanup('com_uninitialize', pythoncom.CoUninitialize, call='CoUninitialize')
+        if primary is None and cleanup_error is not None:
+            raise cleanup_error
     if on_owned_word:
-        require_word_output_after_close(output, WORD_PDF_SIGNATURE, method="ExportAsFixedFormat")
+        if close_first:
+            observe_pdf_output(output)
+        with phase('verify_output'):
+            # Some exporters do not release the finished file until Close/Quit.
+            # A fresh output, then a full PDF parse by WordReportPreview, are mandatory.
+            require_word_output_after_close(output, WORD_PDF_SIGNATURE, method="ExportAsFixedFormat")
 
 
 def _convert_legacy_doc_to_docx_with_com(source_path: Path, output_path: Path) -> None:

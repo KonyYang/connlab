@@ -321,3 +321,65 @@ def test_worksheet_edit_downgrades_visible_success_without_altering_written_rece
     ok(client.post(PREVIEW, json=dict(body, mode='write')))
     assert cells(render.docs[-1]) == ['No damage', 'Pass']
     assert before == (_stored(lab), path.read_bytes())
+
+
+def test_preview_browser_disconnect_reaches_renderer():
+    import asyncio
+    import json
+    from threading import Event
+    from fastapi import FastAPI
+    from backend.api.routes_report_preview import preview_service, router
+
+    received = Event()
+
+    class Renderer:
+        def render(self, project, *, composition, cancel=None):
+            if cancel is not None and cancel.wait(2):
+                received.set()
+            raise ValueError('Cancelled test preview.')
+
+    async def exercise():
+        app = FastAPI()
+        app.include_router(router, prefix='/report/{project_id}')
+        app.dependency_overrides[preview_service] = Renderer
+        payload = dict(mode='working', action='none', expected_revision=0)
+        messages = iter(({'type': 'http.request', 'body': json.dumps(payload).encode()},
+                         {'type': 'http.disconnect'}))
+
+        async def receive():
+            return next(messages)
+
+        async def send(message):
+            return None
+
+        await app(dict(type='http', method='POST', path='/report/P1/preview',
+                       headers=[(b'content-type', b'application/json')], query_string=b''), receive, send)
+
+    asyncio.run(exercise())
+    assert received.is_set()
+
+
+def test_api_preview_identifies_input_and_failed_step_without_project_values(lab, render):
+    from hashlib import sha256
+    from backend.shared.office_trace import trace_scope
+
+    records = []
+    path = original(lab)
+    body = request(lab, mode='save')
+    with trace_scope(observer=records.append):
+        response = lab['client'].post(PREVIEW, json=body)
+        assert response.status_code == 200
+        preview_id = response.headers['X-Preview-ID']
+        entries = [r for r in records if r.get('preview_id') == preview_id]
+        source = next(r for r in entries if r['phase'] == 'source_document')
+        candidate = next(r for r in entries if r['phase'] == 'candidate_docx')
+        assert source['source_document_sha256'] == sha256(path.read_bytes()).hexdigest()
+        assert candidate['candidate_document_sha256'] == sha256(render.docs[-1]).hexdigest()
+        assert candidate['builder'] == 'plan_report' and candidate['input_id'] == response.json()['input_id']
+        assert any(r['phase'] == 'api_response' and r['status'] == 'passed' for r in entries)
+        records.clear()
+        blocked = lab['client'].post(PREVIEW, json=dict(body, expected_revision=999))
+    assert blocked.status_code == 409
+    assert records and all(r.get('preview_id') != preview_id for r in records)
+    assert any(r['phase'] == 'plan_report' and r['status'] == 'failed' for r in records)
+    assert not any(r['phase'] in ('word_dispatch', 'export') for r in records)

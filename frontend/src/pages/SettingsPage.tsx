@@ -1,13 +1,11 @@
 import {getRuntimeEnvironment} from "../runtimeEnvironment";
-import { useState, type ReactElement } from "react";
+import { type ReactElement } from "react";
 import {
-  downloadSupportDiagnosticBundle,
   type ExternalResource
 } from "../api/client";
 import { ErrorMessage } from "../components/common/ErrorMessage";
 import { LoadingState } from "../components/common/LoadingState";
-import { ActionButton } from "../components/common/Actions";
-import { UiIcon } from "../components/common/UiIcon";
+import {SettingsDiagnostics} from "./SettingsDiagnostics";
 import { SettingsExternalResourcesPanel } from "../features/settings/SettingsExternalResourcesPanel";
 import "../settings.css";
 import { useSettingsResources } from "../features/settings/useSettingsResources";
@@ -18,27 +16,6 @@ export function SettingsPage(): ReactElement {
   const showDefaultLocations = runtime?.environment === "release" && !runtime.storage_locations;
   const settings = useSettingsResources(showDefaultLocations);
   const {resources, loading, error} = settings;
-  const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
-  const [diagnosticsMessage, setDiagnosticsMessage] = useState<string | null>(null);
-
-  async function handleExportDiagnostics(): Promise<void> {
-    setExportingDiagnostics(true);
-    setDiagnosticsMessage(null);
-    try {
-      const result = await downloadSupportDiagnosticBundle();
-      const objectUrl = window.URL.createObjectURL(result.blob);
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = result.fileName ?? "ConnLab_Diagnostics.zip";
-      anchor.click();
-      window.URL.revokeObjectURL(objectUrl);
-      setDiagnosticsMessage("Diagnostic package downloaded.");
-    } catch (err) {
-      setDiagnosticsMessage(`Unable to export diagnostics: ${(err as Error).message}`);
-    } finally {
-      setExportingDiagnostics(false);
-    }
-  }
 
   return (
     <section className="settings-page">
@@ -60,19 +37,7 @@ export function SettingsPage(): ReactElement {
       <section>
         <h2>System &amp; support</h2>
         <div className="setting-list">
-          <article className="setting-row">
-            <span className="setting-symbol"><UiIcon name="diagnostics" /></span>
-            <strong className="setting-title">Diagnostics</strong>
-            <div className="setting-value">
-              <span>Recent logs and release details. Excludes project files, the database and settings files.</span>
-              {diagnosticsMessage && <span className="setting-status" role="status">{diagnosticsMessage}</span>}
-            </div>
-            <div className="setting-actions">
-              <ActionButton icon="download" busy={exportingDiagnostics} onClick={() => void handleExportDiagnostics()}>
-                {exportingDiagnostics ? "Exporting…" : "Export diagnostics"}
-              </ActionButton>
-            </div>
-          </article>
+          <SettingsDiagnostics />
         </div>
       </section>
     </section>

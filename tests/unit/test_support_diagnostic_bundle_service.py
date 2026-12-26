@@ -71,3 +71,44 @@ def test_bundle_preserves_fields_after_redacted_path(tmp_path):
     assert "Fee Secret" not in text and "Private" not in text
     assert '"winerror": 5' in text and '"operation_id": "op-123"' in text
     assert "winerror=32 stage=archive_old_file" in text
+
+
+def test_office_text_and_json_evidence_survives_export_without_private_values(tmp_path):
+    markers = dict(operation_id="op-1", preview_id="pv-2", attempt_id="at-3", word_session_id="wd-4",
+                   diagnostic_run_id="run-5", phase="after_close", stage="publish", method="ExportAsFixedFormat",
+                   status="readable", result="mismatch", output="readable", error_type="PermissionError",
+                   errno=13, winerror=5, HRESULT="0x80070005", elapsed_ms=123.5, duration_ms=7,
+                   pending_saves=0, file_exists=True, file_size=2048, mtime_ns=987654321,
+                   file_id="12:321", sha256="a" * 64, body_sha256="b" * 64, page_count=3, field="received_date")
+    text = (r'Word output after close method=ExportAsFixedFormat path=C:\客户\Private dir\preview.pdf output=readable' "\n"
+            r'Word output before close path=\\corp\Private share\preview.pdf output=empty or incomplete pending_saves=1' "\n"
+            r"Application Form Section 2 location=submitted_material path=C:\业务\Private form.docx "
+            r"field=received_date confirmed='x operation_id=Private status=matched' read_back='Private' result=mismatch" "\n"
+            r'Application Form publishing operation=op-1 stage=C:\Private data target="D:\Private\result.docx" '
+            r'backup=\\corp\Private share\form.docx sha256=' + "a" * 64 + "\n"
+            "pywintypes.com_error: (-2147024891, 'Private text', None, None)\n"
+            '  File "C:\\Users\\Private\\backend\\module.py", line 103, in save\n'
+            "OSError: [WinError 32] Private document\n"
+            "password=Private token=Private Authorization: Bearer Private\n"
+            + "Private" * 1500 + " " + " ".join(f"{k}={v}" for k, v in markers.items()) + "\n")
+    (tmp_path / "connlab.log.1").write_text(text, encoding="utf-8")
+    (tmp_path / "connlab.log").write_text(json.dumps({
+        **markers, "token": "Private", "password": "Private", "customer": "Private",
+        "diagnostic": {"exceptions": [{"message": "Private"}] * 70 + [{"winerror": 32}]},
+    }), encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        rows = archive.read("logs/connlab.log.1").decode().splitlines()
+        structured = json.loads(archive.read("logs/connlab.log"))
+        all_data = b"".join(archive.read(name) for name in archive.namelist()).decode("utf-8")
+    assert not any(s in all_data for s in ("Private", "客户", "业务", "corp", "preview.pdf", "result.docx"))
+    assert "method=ExportAsFixedFormat" in rows[0] and "output=readable" in rows[0]
+    assert "output=empty or incomplete pending_saves=1" in rows[1]
+    assert "field=received_date" in rows[2] and "result=mismatch" in rows[2]
+    assert "sha256=" + "a" * 64 in rows[3]
+    assert "-2147024891" in rows[4] and "module.py" in rows[5] and "103" in rows[5]
+    assert "winerror=32" in rows[6]
+    for key, value in markers.items():
+        assert f"{key}={value}" in rows[-1]
+        assert structured[key] == value
+    assert structured["diagnostic"]["exceptions"][-1]["winerror"] == 32

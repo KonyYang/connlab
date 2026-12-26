@@ -33,7 +33,7 @@ def test_preview_owns_window_not_nonexistent_application_hwnd(tmp_path, monkeypa
     calls = []
     options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
     document = SimpleNamespace(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=55)), ReadOnly=True,
-        Close=lambda **kwargs: calls.append(('close', kwargs)), Repaginate=lambda: calls.append(('paginate',)),
+        FullName=str(tmp_path / 'copy.docx'), Close=lambda **kwargs: calls.append(('close', kwargs)), Repaginate=lambda: calls.append(('paginate',)),
         ExportAsFixedFormat=lambda target, *_: Path(target).write_bytes(b'%PDF-isolated'))
     def opened(*args, **kwargs):
         assert word.AutomationSecurity == 3 and options.UpdateLinksAtOpen is False
@@ -76,7 +76,7 @@ def test_isolated_preview_waits_for_pdf_before_disposing_word(tmp_path, monkeypa
     probe = SimpleNamespace(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=55)),
                             Close=lambda **_: None)
     document = SimpleNamespace(
-        Windows=probe.Windows, ReadOnly=True, ExportAsFixedFormat=lambda *args: exported.append(args[0]),
+        Windows=probe.Windows, FullName=str(source), ReadOnly=True, ExportAsFixedFormat=lambda *args: exported.append(args[0]),
         Close=lambda **_: closed.append(output.exists()), Repaginate=lambda: None,
     )
     options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
@@ -242,7 +242,8 @@ def test_controlled_application_form_saves_the_existing_working_copy(tmp_path, m
         assert working.read_bytes() == original_bytes
 
 
-def test_protected_controlled_application_form_restores_protection_after_in_place_save(tmp_path, monkeypatch):
+@pytest.mark.parametrize("lost_edit", [True, False])
+def test_protected_controlled_application_form_restores_protection_after_in_place_save(tmp_path, monkeypatch, lost_edit):
     from shutil import copyfile
     from backend.infrastructure.office.models import WordSection2FieldChange, WordSection2WriteResult
     from backend.infrastructure.office.office_protected_document_gateway import WordPackageProtectionState
@@ -256,7 +257,8 @@ def test_protected_controlled_application_form_restores_protection_after_in_plac
 
     @contextmanager
     def readable_copy(source):
-        assert source == working
+        if source != working:
+            assert source.read_bytes() == b"protected updated"
         yield decrypted
 
     def stage_editable_copy(source, editable):
@@ -267,6 +269,8 @@ def test_protected_controlled_application_form_restores_protection_after_in_plac
     def restore_password_protection(editable, state):
         assert state.was_password_protected and working.read_bytes() == b"protected"
         assert Document(editable).paragraphs[0].text == "Confirmed lab"
+        if not lost_edit:
+            copyfile(editable, decrypted)
         editable.write_bytes(b"protected updated")
 
     def write_with_word(editable, fields, **kwargs):
@@ -283,9 +287,13 @@ def test_protected_controlled_application_form_restores_protection_after_in_plac
     monkeypatch.setattr(word_gateway_module, "write_application_form_fields_with_com", write_with_word)
     protections = SimpleNamespace(readable_copy=readable_copy, stage_editable_copy=stage_editable_copy,
                                   restore_password_protection=restore_password_protection)
-    WordDocumentGateway(protected_package_gateway=protections).write_application_form_fields(
-        working, {"lab": "Confirmed lab"}, sample_rows=(),
-    )
+    gateway = WordDocumentGateway(protected_package_gateway=protections)
+    if lost_edit:
+        with pytest.raises(ValueError, match="protection"):
+            gateway.write_application_form_fields(working, {"lab": "Confirmed lab"}, sample_rows=())
+        assert working.read_bytes() == b"protected"
+        return
+    gateway.write_application_form_fields(working, {"lab": "Confirmed lab"}, sample_rows=())
     assert working.read_bytes() == b"protected updated"
 
 
