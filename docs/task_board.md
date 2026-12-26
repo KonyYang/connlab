@@ -1969,14 +1969,14 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T15:13:02.119124Z",
+        "updated_at": "2026-12-26T15:33:41.694434Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
           "stage": "qa",
           "status": "running",
-          "summary": "Candidate ff28738a. A01 preview edit 409 fixed and independently reviewed, short window retested. QA running full Python, Office, targeted and integration checks. No public release or closure. Evidence tmp/ux01_batch1.",
+          "summary": "Reviewed 943bc19d. A19 lock and comparison, A28 exact undo, 21 retained-draft widths, 003, 004, 89-step handoff and Word 2392-cell independent verification complete. QA regression suites continue. Evidence tmp/ux01_batch1. Local only, no close.",
           "requires_user": false
         },
         "report": null
