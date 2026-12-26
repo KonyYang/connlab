@@ -147,3 +147,60 @@ def test_timeout_blocks_later_probes_until_owner_releases(monkeypatch):
         gate.set()
         with module._form_worker:
             pass
+
+
+def test_simplified_open_requires_evidence_from_the_writable_session():
+    def run(mode, *, fail=False):
+        class Modes(Probes):
+            def form(self, *args, **kwargs):
+                if mode:
+                    event("open_options", requested_read_only=False, open_password_mode=mode)
+                if fail:
+                    with phase("document_open"):
+                        raise ValueError("private")
+                released()
+                event("open_options", requested_read_only=True, open_password_mode="simple")
+
+        rows = OfficeDiagnostics(Modes(), Preview(), form=b"sample").run()
+        return next(r for r in rows if r.get("case_id") == "A6" and r["status"] != "running")
+
+    assert run("simple")["status"] == "passed"
+    protected = run("protected_or_unknown")
+    assert protected["status"] == "inconclusive" and protected["reason"] == "simple_open_not_verified"
+    assert protected["open_password_mode"] == "protected_or_unknown"
+    assert run(None)["status"] == "inconclusive"
+    assert run("protected_or_unknown", fail=True)["status"] == "failed"
+
+
+def test_export_preserves_replay_source_before_failed_render_without_inventing_blank_source(tmp_path, caplog):
+    import logging
+    from hashlib import sha256
+    from backend.application.support_diagnostic_bundle_service import SupportDiagnosticBundleService
+
+    caplog.set_level(logging.INFO)
+    provenance = {"input_id": "c" * 64, "source_document_sha256": "b" * 64}
+
+    class Source(Preview):
+        def diagnostic_candidate(self, project_id):
+            return b"composed", provenance, {"mode": "save"}
+
+        def validate(self, project_id, input_id, *, composition):
+            assert input_id == provenance["input_id"]
+
+    replay = OfficeDiagnostics(Probes(), Source(), project_id="test", alternate=tmp_path)
+    blank = OfficeDiagnostics(Probes(), Source(), alternate=tmp_path)
+    list(replay.run())
+    list(blank.run())
+    (tmp_path / "connlab.log").write_text(caplog.text, encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with ZipFile(BytesIO(bundle.content)) as archive:
+        rows = [json.loads(r) for r in archive.read("report-preview-trace.jsonl").splitlines()]
+    for case in ("P3", "P4", "P5", "P6"):
+        group = [r for r in rows if r.get("diagnostic_run_id") == replay.run_id and r.get("case_id") == case]
+        record = next(r for r in group if r["phase"] == "candidate_docx")
+        assert provenance.items() <= record.items()
+        assert record["candidate_document_sha256"] == sha256(b"composed").hexdigest()
+        assert group.index(record) < next(i for i, r in enumerate(group) if r["phase"] == "word_dispatch")
+    fallback = [r for r in rows if r.get("diagnostic_run_id") == blank.run_id and r["phase"] == "candidate_docx"]
+    assert {r["case_id"] for r in fallback} == {"P1", "P5", "P6"}
+    assert all("input_id" not in r and "source_document_sha256" not in r for r in fallback)

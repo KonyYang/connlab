@@ -19,6 +19,7 @@ const reasons: Record<string, string> = {
   current_report_required: "No current internal report",
   candidate_unavailable: "No candidate document", already_equal: "Values already match",
   exit_unconfirmed: "Content verified, Word exit unconfirmed",
+  simple_open_not_verified: "Simplified write open unconfirmed. Use an unprotected form copy.",
   worker_timeout: "Timed out waiting for Word",
   word_still_busy: "Previous Word session still busy"
 };

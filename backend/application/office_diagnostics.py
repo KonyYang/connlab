@@ -107,12 +107,23 @@ class OfficeDiagnostics:
                 else:
                     result.update(status="failed", first_failure=first, reason=type(exc).__name__)
                 event("case_error", **error_info(exc))
+            self._record_open_mode(observed, result)
             self._check_release(observed, result)
-            actual = next((r["open_password_mode"] for r in observed if r["phase"] == "open_options"), None)
-            if actual:
-                result["open_password_mode"] = actual
             event("case_result", elapsed_ms=round(1000 * (perf_counter() - start), 2), **result)
         return result
+
+    @staticmethod
+    def _record_open_mode(observed, result):
+        # The independent read-only reopen may use different options from the write.
+        options = [r for r in observed if r["phase"] == "open_options"]
+        if result["case_id"] == "A6":
+            modes = [r.get("open_password_mode") for r in options if r.get("requested_read_only") is False]
+            if modes:
+                result["open_password_mode"] = modes[0]
+            if result["status"] == "passed" and (not modes or any(mode != "simple" for mode in modes)):
+                result.update(status="inconclusive", reason="simple_open_not_verified")
+        elif options:
+            result["open_password_mode"] = options[0].get("open_password_mode")
 
     def _check_release(self, observed, result):
         dispatches = sum(r["phase"] == "word_dispatch" and r.get("status") == "passed" for r in observed)
@@ -152,10 +163,14 @@ class OfficeDiagnostics:
         if case == "P2":
             data = self.preview.diagnostic_source(self.project_id)
         elif case != "P1" and self.candidate:
-            data = self.candidate[0]
+            data, info, _ = self.candidate
+            event("candidate_docx", candidate_document_sha256=sha256(data).hexdigest(),
+                  source_document_sha256=info.get("source_document_sha256"), input_id=info["input_id"],
+                  candidate_source="P3" if case != "P3" else info.get("source_mode"),
+                  builder="plan_report" if case == "P3" else "replay")
         else:
             data = self.blank
-        event("candidate_docx", candidate_document_sha256=sha256(data).hexdigest())
+            event("candidate_docx", candidate_document_sha256=sha256(data).hexdigest(), candidate_source="blank")
         pages = self.probes.pdf(data)
         event("pdf_result", page_count=pages)
         if case in ("P3", "P4", "P5", "P6") and self.candidate:

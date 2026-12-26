@@ -255,7 +255,8 @@ class ApplicationFormWordSession:
             mode = policy("open_password_mode") if policy("diagnostic_run_id") and not read_only else None
             if mode not in ("legacy", "explicit_password"):
                 mode = _open_mode(requested)
-            event("open_options", open_password_mode=mode, requested=snapshot(requested),
+            event("open_options", open_password_mode=mode, requested_read_only=read_only,
+                  requested=snapshot(requested),
                   call_style="historical_keywords" if mode == "legacy" else "explicit_positional")
             if mode == "legacy":
                 document = self._word.Documents.Open(
