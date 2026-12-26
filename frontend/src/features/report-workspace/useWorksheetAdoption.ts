@@ -51,6 +51,7 @@ export type ReportSave={
   recordInput?:(cell:WorksheetCell,value:string)=>void;
   onCellEdit?:(step:StepLink,field:WorksheetCell['field'])=>void;
   resumeCell?:WorksheetCell;
+  onResume?:(cell:WorksheetCell)=>void;
   uncertain?:boolean;
   onReviewBasis?:()=>void;
   expectedWord?:{basis:string;file:string};

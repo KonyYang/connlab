@@ -1220,6 +1220,61 @@ it('opens the submitted Comment in the requested group even with a repeated step
   expect(saveReport).toHaveBeenCalledTimes(1);
 });
 
+it.each(['Result','Comment'])('publishes success only when the same $0 accepts the first key',async column=>{
+  const next={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
+  vi.mocked(saveReport).mockImplementationOnce(savedReport(next));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const label='Step 3(a) '+column;
+  const original=await screen.findByRole('textbox',{name:label});
+  act(()=>original.focus());
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
+  let release!:()=>void;
+  vi.mocked(worksheet.getWorksheetWord).mockImplementationOnce(()=>new Promise(resolve=>{
+    release=()=>resolve(publishedWorksheet());
+  }));
+  const save=button('Save report');
+  act(()=>save.focus());
+  fireEvent.click(save);
+  await waitFor(()=>expect(release).toBeDefined());
+  expect(screen.queryByText('Report saved.')).toBeNull();
+  expect(screen.getByText(/Written to Word · Restoring worksheet/)).toBeTruthy();
+  expect(button('Save report')).toHaveProperty('disabled',true);
+  await act(async()=>release());
+  await screen.findByText('Report saved.');
+  const field=screen.getByRole('textbox',{name:label}) as HTMLTextAreaElement;
+  expect(document.activeElement).toBe(field);
+  expect(field.disabled).toBe(false);
+  expect(field.selectionStart).toBe(field.value.length);
+  expect(screen.getByLabelText('Current group')).toHaveProperty('value','b');
+  const final=field.value+'12.3abc';
+  fireEvent.change(field,{target:{value:final}});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalled());
+  expect(field.value).toBe(final);
+  expect(saveReport).toHaveBeenCalledTimes(1);
+});
+
+it('does not take back focus after the user moves on during a worksheet read',async()=>{
+  const next={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
+  vi.mocked(saveReport).mockImplementationOnce(savedReport(next));
+  render(<><button>Another task</button><ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/></>);
+  const original=await result();
+  act(()=>original.focus());
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W2',revision:8,chapters});
+  let release!:()=>void;
+  vi.mocked(worksheet.getWorksheetWord).mockImplementationOnce(()=>new Promise(resolve=>{
+    release=()=>resolve(publishedWorksheet());
+  }));
+  fireEvent.click(button('Save report'));
+  await screen.findByText(/Written to Word · Restoring worksheet/);
+  const other=button('Another task');
+  act(()=>other.focus());
+  await waitFor(()=>expect(release).toBeDefined());
+  await act(async()=>release());
+  await screen.findByText('Report saved.');
+  expect(document.activeElement).toBe(other);
+  expect(button('Save report')).toHaveProperty('disabled',false);
+});
+
 it('stops after a saved report when a successful read has a different revision or Word basis',async()=>{
   const next={...report,revision:8,outputs:[{...report.outputs[0],output_id:'W2'}]};
   vi.mocked(saveReport).mockImplementationOnce(savedReport(next));

@@ -524,6 +524,7 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
         } : undefined}
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
           onCellFocus:handoff.onCellFocus,recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
+          onResume:restoring ? handoff.onResume : undefined,
           expectedWord:afterWrite && state.live?.status==='current' && output.artifact ?
             {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
@@ -680,7 +681,9 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
     }
     handoff.setResumeCell({...cell});
   });
-  const saveBlocked=readFailed || saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
+  const restoring=handoff.restoring && saving.currentReceipt && !!saving.lastReceipt?.plan.word_changed &&
+    !saving.lastReceipt.data.missing;
+  const saveBlocked=restoring || readFailed || saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
     interruptedSave || composing || !chapterReady || worksheetBusy || (preparing && !canWriteDraft);
   usePreviewInvalidation([activeId,held,photos.draft,tables.draft,drafts.entries,drafts.problem,chapterDirty,chapterBlocked,photoBlocked,
     resultEpoch,header,revisionEditing,toolEdited]);
@@ -816,7 +819,9 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
       {photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
       {shared && !saving.busy && !saving.checkReceipt && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
         <span role="status">Unsaved changes</span>}
-      {!customer && !saving.busy && saving.feedback}
+      {!customer && !saving.busy && (restoring
+        ? <span role="status">Written to Word · Restoring worksheet…</span>
+        : saving.feedback)}
       {readFailed && !saving.rereadRequired && <span role="alert">Report saved. Check the current content.
         {outline?.error && <span> {outline.error}</span>}
         <button type="button" className="report-editor-link" disabled={navigationBusy}

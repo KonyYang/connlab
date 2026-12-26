@@ -187,7 +187,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   },[group,location,selectStep]);
   useLayoutEffect(()=>{
     if (!group || !visible || reportSave?.uncertain || document.querySelector('[aria-modal="true"],dialog[open]')) return;
-    if (restoredImport.current) return;
+    if (restoredImport.current || reportSave?.onResume) return;
     const previous=positions.current.get(group.id);
     if (previous && table.current && !focusNext.current) {
       worksheetScrollRegion(table.current).scrollTop=previous.top;
@@ -218,6 +218,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     }
   },[word,disabled]);
   useWorksheetResume({grid:table,plan,group,activeKey,selectStep,requested:reportSave?.resumeCell,
+    onResume:reportSave?.onResume,loaded:!!(edits && word),
     canResume:!!(visible && edits && !disabled && !writeLocked && !unreadable &&
       !reportSave?.uncertain && !adoption.applied && !batch && !photoEditor?.photos.dirty)});
   function navigate(next:WorksheetGroup,index?:number) {

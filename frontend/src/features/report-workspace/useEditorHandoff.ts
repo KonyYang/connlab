@@ -27,6 +27,10 @@ export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,ent
   const active=useReportVisit()?.active ?? true;
   const [editing,setEditing]=useState<EditedCell>();
   const [resumeCell,setResumeCell]=useState<EditedCell>();
+  const [restore,setRestore]=useState<{id:string;cell:EditedCell}>();
+  const onResume=useCallback((cell:EditedCell)=>{
+    setRestore(current=>current?.cell===cell ? undefined : current);
+  },[]);
   const onCellEdit=useCallback((step:StepLink,field:EditedCell['field'])=>{
     setEditing(old=>old && old.field===field && old.step.row===step.row && old.step.group===step.group &&
       old.step.matrix===step.matrix && old.step.token===step.token ? old : {step,field});
@@ -71,12 +75,18 @@ export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,ent
     previous.current={active,identity,inResults:results};
     const next=applied ? atSave.current ?? editing : editing;
     if ((returning || applied) && active && !pending && !problem && results && next?.step.matrix===matrix) {
-      setResumeCell({...next});
+      const cell={...next};
+      setResumeCell(cell);
+      if (applied && identity) setRestore({id:identity,cell});
     }
     if (!active || inResults===false) setResumeCell(undefined);
   },[active,identity,editing,pending,problem,inResults,matrix]);
   useLayoutEffect(()=>{
     onActivity?.({editing,label,review,pending,problem,saved,dirty,saving,readFailed});
   },[onActivity,editing,label,review,pending,problem,saved,dirty,saving,readFailed]);
-  return {resumeCell,onCellFocus,recordInput,onCellEdit,setResumeCell,editing,label};
+  // Keep the verified write distinct from readiness for the next keystroke.
+  // Only the editor that received this request's target can complete the handoff.
+  const restoring=active && !problem && !pending && !!restore && restore.cell===resumeCell &&
+    restore.id===identity && lastReceipt?.revision===revision;
+  return {resumeCell,restoring,onResume,onCellFocus,recordInput,onCellEdit,setResumeCell,editing,label};
 }
