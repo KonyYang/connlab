@@ -74,3 +74,17 @@ def test_translated_exception_retains_deepest_failure_stage():
     detail = failure_details(caught.value)
     assert detail["stage"] == "move_existing_folder_to_backup"
     assert [item["type"] for item in detail["exceptions"]] == ["RuntimeError", "PermissionError"]
+
+
+def test_redact_paths_without_eating_trailing_machine_fields():
+    from backend.shared.operation_diagnostics import safe_text
+    line = (r"method=ExportAsFixedFormat path=C:\项目\Private dir\a.pdf output=readable pending_saves=0 "
+            r"target=\\corp\Private share\new.docx field=received_date result=mismatch "
+            r'working="D:/Private/A B.docx" sha256=' + "f" * 64)
+    value = safe_text(line)
+    assert value.count("<LOCAL_PATH>") == 3 and "Private" not in value
+    assert "output=readable pending_saves=0" in value
+    assert "field=received_date result=mismatch" in value
+    assert "sha256=" + "f" * 64 in value
+    bounded = safe_text("Attention " * 900 + line + " HRESULT=-2147024891")
+    assert len(bounded) <= 4000 and "HRESULT=-2147024891" in bounded

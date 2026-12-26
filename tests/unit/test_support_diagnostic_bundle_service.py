@@ -71,3 +71,104 @@ def test_bundle_preserves_fields_after_redacted_path(tmp_path):
     assert "Fee Secret" not in text and "Private" not in text
     assert '"winerror": 5' in text and '"operation_id": "op-123"' in text
     assert "winerror=32 stage=archive_old_file" in text
+
+
+def test_office_text_and_json_evidence_survives_export_without_private_values(tmp_path):
+    markers = dict(operation_id="op-1", preview_id="pv-2", attempt_id="at-3", word_session_id="wd-4",
+                   diagnostic_run_id="run-5", phase="after_close", stage="publish", method="ExportAsFixedFormat",
+                   status="readable", result="mismatch", output="readable", error_type="PermissionError",
+                   errno=13, winerror=5, HRESULT="0x80070005", elapsed_ms=123.5, duration_ms=7,
+                   pending_saves=0, file_exists=True, file_size=2048, mtime_ns=987654321,
+                   file_id="12:321", sha256="a" * 64, body_sha256="b" * 64, page_count=3, field="received_date")
+    text = (r'Word output after close method=ExportAsFixedFormat path=C:\客户\Private dir\preview.pdf output=readable' "\n"
+            r'Word output before close path=\\corp\Private share\preview.pdf output=empty or incomplete pending_saves=1' "\n"
+            r"Application Form Section 2 location=submitted_material path=C:\业务\Private form.docx "
+            r"field=received_date confirmed='x operation_id=Private status=matched' read_back='Private' result=mismatch" "\n"
+            r'Application Form publishing operation=op-1 stage=C:\Private data target="D:\Private\result.docx" '
+            r'backup=\\corp\Private share\form.docx sha256=' + "a" * 64 + "\n"
+            "pywintypes.com_error: (-2147024891, 'Private text', None, None)\n"
+            '  File "C:\\Users\\Private\\backend\\module.py", line 103, in save\n'
+            "OSError: [WinError 32] Private document\n"
+            "password=Private token=Private Authorization: Bearer Private\n"
+            + "Private" * 1500 + " " + " ".join(f"{k}={v}" for k, v in markers.items()) + "\n")
+    (tmp_path / "connlab.log.1").write_text(text, encoding="utf-8")
+    (tmp_path / "connlab.log").write_text(json.dumps({
+        **markers, "token": "Private", "password": "Private", "customer": "Private",
+        "diagnostic": {"exceptions": [{"message": "Private"}] * 70 + [{"winerror": 32}]},
+    }), encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        rows = archive.read("logs/connlab.log.1").decode().splitlines()
+        structured = json.loads(archive.read("logs/connlab.log"))
+        all_data = b"".join(archive.read(name) for name in archive.namelist()).decode("utf-8")
+    assert not any(s in all_data for s in ("Private", "客户", "业务", "corp", "preview.pdf", "result.docx"))
+    assert "method=ExportAsFixedFormat" in rows[0] and "output=readable" in rows[0]
+    assert "output=empty or incomplete pending_saves=1" in rows[1]
+    assert "field=received_date" in rows[2] and "result=mismatch" in rows[2]
+    assert "sha256=" + "a" * 64 in rows[3]
+    assert "-2147024891" in rows[4] and "module.py" in rows[5] and "103" in rows[5]
+    assert "winerror=32" in rows[6]
+    for key, value in markers.items():
+        assert f"{key}={value}" in rows[-1]
+        assert structured[key] == value
+    assert structured["diagnostic"]["exceptions"][-1]["winerror"] == 32
+
+
+def test_frontend_error_text_cannot_supply_evidence_even_as_json(tmp_path):
+    prefix = "2026-12-26 01:02:03,456 ERROR [connlab.frontend] "
+    (tmp_path / "connlab.log").write_text(
+        prefix + "frontend_error kind=window_error page=/test message=Unable to load project "
+        "field=AcmeConfidential error=SecretA stack=\n"
+        'frontend_error kind=unhandled_rejection message=foo stack={"error":"CustomerA"}\n'
+        + prefix + '{"error":"CustomerA","schema":"connlab.office.1","phase":"save"}\n',
+        encoding="utf-8",
+    )
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        payload = b"".join(archive.read(name) for name in archive.namelist())
+        assert all(value not in payload for value in (b"AcmeConfidential", b"SecretA", b"CustomerA"))
+        assert b"kind=window_error" in payload and b"kind=unhandled_rejection" in payload
+
+
+def test_legacy_saved_lab_reasons_are_mapped_without_arbitrary_text(tmp_path):
+    reasons = ["The saved Word value does not match the confirmed value.",
+               "Word did not display the confirmed value on reopening.",
+               "Could not identify a unique field in the saved Word file.",
+               "Untrusted text about the confirmed value."]
+    (tmp_path / "connlab.log").write_text("".join(
+        f"Application Form Section 2 field=received_date read_back='Private' result={reason}\n"
+        for reason in reasons), encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        log = archive.read("logs/connlab.log").decode()
+        assert log.count("result=mismatch") == 2 and log.count("result=missing") == 1
+        assert "Private" not in log and "Untrusted" not in log
+
+
+def test_assignments_in_unquoted_legacy_paths_never_export_filenames(tmp_path):
+    (tmp_path / "connlab.log").write_text(
+        r"Application Form Section 2 location=working path=C:\Customers\Site field=PrivateClient.docx field=received_date" "\n"
+        r"Word output after close method=ExportAsFixedFormat path=\\pub\Cases\Project Name error=PrivateProject.pdf output=readable",
+        encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        data = archive.read("logs/connlab.log")
+    assert b"Private" not in data and b"field=received_date" in data and b"output=readable" in data
+
+
+def test_malformed_office_events_are_partial_without_losing_valid_evidence(tmp_path):
+    prefix = "2026-12-26 01:02:03,456 INFO [connlab.office] "
+    good = dict(channel="application_form", schema="connlab.office.1", phase="after_save", status="failed")
+    malformed = [dict(good, phase="case_result"), dict(good, channel=["application_form"]),
+                 dict(good, phase=[]), dict(good, status={}), dict(good, diagnostic_run_id={}),
+                 dict(good, operation_id=[]), dict(good, word_version=[]),
+                 dict(good, artifact={"readable": True, "lab_fields": {"lab": []}}),
+                 dict(good, phase="case_result", case_id="P99", diagnostic_run_id="fake"),
+                 dict(good, schema=[]), {"phase": "save", "schema": "connlab.office.1"}, []]
+    (tmp_path / "connlab.log").write_text("".join(prefix + json.dumps(row) + "\n"
+        for row in [*malformed, good]), encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        assert bundle.incomplete and json.loads(archive.read("manifest.json"))["warnings"]
+        assert json.loads(archive.read("application-form-trace.jsonl")) == good
+        assert json.loads(archive.read("compatibility-results.json")) == []

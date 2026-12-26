@@ -33,9 +33,15 @@ def test_preview_owns_window_not_nonexistent_application_hwnd(tmp_path, monkeypa
     calls = []
     options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
     document = SimpleNamespace(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=55)), ReadOnly=True,
-        Close=lambda **kwargs: calls.append(('close', kwargs)), Repaginate=lambda: calls.append(('paginate',)),
+        FullName=str(tmp_path / 'copy.docx'), Close=lambda **kwargs: calls.append(('close', kwargs)), Repaginate=lambda: calls.append(('paginate',)),
         ExportAsFixedFormat=lambda target, *_: Path(target).write_bytes(b'%PDF-isolated'))
     def opened(*args, **kwargs):
+        if not args:
+            assert kwargs == {'Visible': False}
+            assert (word.Visible, word.DisplayAlerts, word.AutomationSecurity) == (True, 9, 1)
+            assert options.UpdateLinksAtOpen and options.UpdateLinksAtPrint and options.UpdateFieldsAtPrint
+            calls.append(('probe',))
+            return document
         assert word.AutomationSecurity == 3 and options.UpdateLinksAtOpen is False
         assert options.UpdateLinksAtPrint is False and options.UpdateFieldsAtPrint is False
         if args:
@@ -43,7 +49,7 @@ def test_preview_owns_window_not_nonexistent_application_hwnd(tmp_path, monkeypa
         calls.append(('open', kwargs))
         return document
     documents = SimpleNamespace(Count=0, Add=opened, Open=opened)
-    word = SimpleNamespace(Documents=documents, Options=options, Quit=lambda: calls.append(('quit',)))
+    word = SimpleNamespace(Documents=documents, Options=options, Visible=True, DisplayAlerts=9, AutomationSecurity=1, Quit=lambda: calls.append(('quit',)))
     client = SimpleNamespace(DispatchEx=lambda _: word, GetObject=lambda _: SimpleNamespace(ExecQuery=lambda _:
         [SimpleNamespace(ProcessId=999, ExecutablePath='C:/Office/WINWORD.EXE', CommandLine='WINWORD.EXE /Automation -Embedding')]))
     monkeypatch.setitem(sys.modules, 'pythoncom', SimpleNamespace(CoInitialize=lambda: None, CoUninitialize=lambda: calls.append(('uninit',))))
@@ -61,6 +67,8 @@ def test_preview_owns_window_not_nonexistent_application_hwnd(tmp_path, monkeypa
             WordDocumentGateway().export_preview_pdf(source, tmp_path / 'preview.pdf', on_owned_word=ownership.append)
     assert ownership == expected_ownership
     assert (('quit',) in calls) == should_quit
+    if not expected_ownership:
+        assert (word.Visible, word.DisplayAlerts, word.AutomationSecurity) == (True, 9, 1)
     assert options.UpdateLinksAtOpen is True
     assert options.UpdateLinksAtPrint is True and options.UpdateFieldsAtPrint is True
     assert source.read_bytes() == b'isolated'
@@ -76,7 +84,7 @@ def test_isolated_preview_waits_for_pdf_before_disposing_word(tmp_path, monkeypa
     probe = SimpleNamespace(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=55)),
                             Close=lambda **_: None)
     document = SimpleNamespace(
-        Windows=probe.Windows, ReadOnly=True, ExportAsFixedFormat=lambda *args: exported.append(args[0]),
+        Windows=probe.Windows, FullName=str(source), ReadOnly=True, ExportAsFixedFormat=lambda *args: exported.append(args[0]),
         Close=lambda **_: closed.append(output.exists()), Repaginate=lambda: None,
     )
     options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
@@ -242,7 +250,8 @@ def test_controlled_application_form_saves_the_existing_working_copy(tmp_path, m
         assert working.read_bytes() == original_bytes
 
 
-def test_protected_controlled_application_form_restores_protection_after_in_place_save(tmp_path, monkeypatch):
+@pytest.mark.parametrize("lost_edit", [True, False])
+def test_protected_controlled_application_form_restores_protection_after_in_place_save(tmp_path, monkeypatch, lost_edit):
     from shutil import copyfile
     from backend.infrastructure.office.models import WordSection2FieldChange, WordSection2WriteResult
     from backend.infrastructure.office.office_protected_document_gateway import WordPackageProtectionState
@@ -256,7 +265,8 @@ def test_protected_controlled_application_form_restores_protection_after_in_plac
 
     @contextmanager
     def readable_copy(source):
-        assert source == working
+        if source != working:
+            assert source.read_bytes() == b"protected updated"
         yield decrypted
 
     def stage_editable_copy(source, editable):
@@ -267,6 +277,8 @@ def test_protected_controlled_application_form_restores_protection_after_in_plac
     def restore_password_protection(editable, state):
         assert state.was_password_protected and working.read_bytes() == b"protected"
         assert Document(editable).paragraphs[0].text == "Confirmed lab"
+        if not lost_edit:
+            copyfile(editable, decrypted)
         editable.write_bytes(b"protected updated")
 
     def write_with_word(editable, fields, **kwargs):
@@ -283,9 +295,13 @@ def test_protected_controlled_application_form_restores_protection_after_in_plac
     monkeypatch.setattr(word_gateway_module, "write_application_form_fields_with_com", write_with_word)
     protections = SimpleNamespace(readable_copy=readable_copy, stage_editable_copy=stage_editable_copy,
                                   restore_password_protection=restore_password_protection)
-    WordDocumentGateway(protected_package_gateway=protections).write_application_form_fields(
-        working, {"lab": "Confirmed lab"}, sample_rows=(),
-    )
+    gateway = WordDocumentGateway(protected_package_gateway=protections)
+    if lost_edit:
+        with pytest.raises(ValueError, match="protection"):
+            gateway.write_application_form_fields(working, {"lab": "Confirmed lab"}, sample_rows=())
+        assert working.read_bytes() == b"protected"
+        return
+    gateway.write_application_form_fields(working, {"lab": "Confirmed lab"}, sample_rows=())
     assert working.read_bytes() == b"protected updated"
 
 
@@ -364,3 +380,44 @@ def _read_application_form_plain_docx(path: Path) -> dict[str, str]:
         same_row.cell(1, 2).text.strip(): same_row.cell(1, 3).text.strip(),
         same_row.cell(2, 0).text.strip(): same_row.cell(2, 1).text.strip(),
     }
+
+
+@pytest.mark.parametrize('protected', [False, True])
+def test_edit_failure_remains_primary_when_disposing_form_scratch_fails(tmp_path, monkeypatch, protected):
+    from backend.shared.office_trace import trace_scope
+
+    source = tmp_path / 'form.docx'
+    source.write_bytes(b'original')
+
+    @contextmanager
+    def readable_copy(path):
+        yield tmp_path / 'readable.docx' if protected else path
+
+    def stage(path, editable):
+        editable.write_bytes(b'partial stage')
+        raise ValueError('original write failure')
+
+    monkeypatch.setattr(word_gateway_module, 'application_form_requires_com', lambda _: protected)
+    if protected:
+        dispose = word_gateway_module.TemporaryDirectory.cleanup
+
+        def failed_cleanup(directory):
+            dispose(directory)
+            raise PermissionError('failed scratch disposal')
+        monkeypatch.setattr(word_gateway_module.TemporaryDirectory, 'cleanup', failed_cleanup)
+    else:
+        unlink = Path.unlink
+
+        def failed_unlink(path, **kwargs):
+            unlink(path, **kwargs)
+            if path.parent == tmp_path and path.name.startswith('.connlab-word-edit-'):
+                raise PermissionError('failed scratch disposal')
+        monkeypatch.setattr(Path, 'unlink', failed_unlink)
+    package = SimpleNamespace(readable_copy=readable_copy, stage_editable_copy=stage)
+    records = []
+    with trace_scope(observer=records.append), pytest.raises(ValueError, match='original write failure'):
+        WordDocumentGateway(protected_package_gateway=package).write_application_form_fields(
+            source, {'lab': 'test'}, sample_rows=())
+    assert source.read_bytes() == b'original'
+    assert any(r['phase'] == 'cleanup' and r['status'] == 'failed' and r['error'] == 'PermissionError'
+               for r in records)

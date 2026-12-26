@@ -200,6 +200,111 @@ def _settings(root):
                     database_path=root / "fixture.sqlite")
 
 
+@pytest.mark.parametrize("failure", ["locked", "reopen", "external"])
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(tmp_path, monkeypatch, failure, interrupted):
+    from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
+    from backend.infrastructure.files.recoverable_output_publisher import file_hash, file_identity
+    from backend.infrastructure.office import OfficeFacade
+
+    fixtures = runpy.run_path(str(Path(__file__).parents[1] / "unit" / "test_project_application_form_write_back_service.py"))
+    target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
+    fixtures["_write_docx"](target)
+    prior = target.read_bytes()
+    journal = GenerationJournal(tmp_path / "journal")
+    state = journal.create("P1", None, "inputs")
+    state.update(status="blocked", completed_steps=["materials"])
+    state["effects"]["materials:request"] = {
+        "type": "file", "step": "materials", "target": str(target),
+        "identity": file_identity(target), "sha": file_hash(target),
+    }
+    publisher = RecoverableOutputPublisher(journal, state, "application_form")
+    outputs = fixtures["_OutputStore"]()
+    office = OfficeFacade()
+    verify = office.verify_saved_lab_fields
+    checkpoints = []
+    save = journal.save
+    replace = os.replace
+
+    def save_checkpoint(current):
+        save(current)
+        if current["effects"].get("application_form:application_form", {}).get("verification_pending"):
+            checkpoints.append(journal.read("P1"))
+
+    def replace_unless_locked(source, destination):
+        if destination == target and failure == "locked":
+            raise PermissionError("target locked")
+        return replace(source, destination)
+
+    def reject_installed(path, expected):
+        if path != target:
+            return verify(path, expected)
+        if failure == "external":
+            # An unrelated replacement with the same bytes is not a proven rollback.
+            external = tmp_path / "edited.docx"
+            external.write_bytes(prior)
+            replace(external, target)
+        raise ValueError("reopen failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(journal, "save", save_checkpoint)
+        patch.setattr(os, "replace", replace_unless_locked)
+        patch.setattr(office, "verify_saved_lab_fields", reject_installed)
+        with pytest.raises(PermissionError if failure == "locked" else ProjectApplicationFormFieldsError):
+            fixtures["_direct_service"](target, outputs, office=office).write_back("P1", recovery=publisher)
+    assert target.read_bytes() == prior and not outputs.commands
+    if interrupted:
+        # Simulate process loss after the filesystem action, before journal cleanup.
+        save(checkpoints[-1])
+    resumed = RecoverableOutputPublisher(journal, journal.read("P1"), "application_form")
+    records = []
+    if failure == "external":
+        with pytest.raises(ValueError, match="verification"):
+            resumed.recover_files(records.append)
+        assert not ProjectFolderGenerationService._can_replace(resumed.state)
+    else:
+        if not interrupted:
+            assert ProjectFolderGenerationService._can_replace(resumed.state)
+        resumed.recover_files(records.append)
+        resumed.verify_completed_files()
+        assert ProjectFolderGenerationService._can_replace(journal.read("P1"))
+        assert not list(target.parent.glob(".connlab-*"))
+        assert resumed.state["effects"]["materials:request"]["identity"] == file_identity(target)
+        assert fixtures["_direct_service"](target, outputs).write_back("P1", recovery=resumed).status == "updated"
+    assert not records
+
+
+@pytest.mark.parametrize("failure", ["wrong_stage", "unverified"])
+def test_recoverable_form_never_registers_a_wrong_or_unverified_installation(tmp_path, failure):
+    from backend.infrastructure.files.recoverable_output_publisher import file_hash, file_identity
+    journal = GenerationJournal(tmp_path / "journal")
+    state = journal.create("P1", None, "inputs")
+    source, target = tmp_path / "candidate.docx", tmp_path / "original.docx"
+    source.write_bytes(b"verified")
+    target.write_bytes(b"original")
+    publisher = RecoverableOutputPublisher(journal, state, "application_form")
+    digest = file_hash(source)
+    if failure == "wrong_stage":
+        source.write_bytes(b"unverified replacement")
+
+    def verify(identity):
+        assert identity == file_identity(target)
+        raise ValueError("reopen failed")
+
+    with pytest.raises(ValueError, match="verified|reopen failed"):
+        publisher.publish_file("application_form", source, target, file_hash(target), {"kind": "form"},
+                               expected_sha256=digest, expected_identity=file_identity(target), verify_installed=verify)
+    records = []
+    resumed = RecoverableOutputPublisher(journal, journal.read("P1"), "application_form")
+    if failure == "wrong_stage":
+        resumed.recover_files(records.append)
+        assert target.read_bytes() == b"original"
+    else:
+        with pytest.raises(ValueError, match="verification"):
+            resumed.recover_files(records.append)
+    assert not records
+
+
 @pytest.mark.parametrize("phase", ["publish", "stage", "recover"])
 def test_output_publisher_rejects_redirected_target_and_staging_ancestors(tmp_path, phase):
     if os.name != "nt":
@@ -1400,6 +1505,11 @@ def _application_child(root, mode):
     official, source = root / "official", root / "source.docx"
     target = official / "Submitted Material" / "application.docx"
     class FakeOffice:
+        def verify_saved_lab_fields(self, path, expected):
+            from backend.infrastructure.office.models import SavedLabVerification
+            assert path.read_bytes() == b"complete fake Office result"
+            return SavedLabVerification(dict(expected))
+
         def write_word_application_form_fields_with_owned_session(self, staged, fields):
             assert staged != target
             assert target.read_bytes() == source.read_bytes()

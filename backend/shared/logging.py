@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -38,6 +39,7 @@ def configure_packaged_logging(
     """Configure process-wide console and rotating-file logging for packaged runs."""
     root_logger = logging.getLogger()
     root_logger.setLevel(_resolve_level(level))
+    logging.getLogger("connlab.office").setLevel(logging.INFO)
 
     for handler in list(root_logger.handlers):
         if getattr(handler, _MANAGED_HANDLER_ATTRIBUTE, False):
@@ -59,9 +61,16 @@ def configure_packaged_logging(
             encoding="utf-8",
         )
     except OSError as exc:
-        root_logger.warning("Persistent runtime logging is unavailable: %s", exc)
+        root_logger.warning("Persistent runtime logging is unavailable (%s)", type(exc).__name__)
         return root_logger
 
+    # Keep the failure visible to Support without changing the business operation.
+    file_handler.write_failed = False
+
+    def remember_write_error(record):
+        file_handler.write_failed = True
+
+    file_handler.handleError = remember_write_error
     file_handler.setFormatter(formatter)
     setattr(file_handler, _MANAGED_HANDLER_ATTRIBUTE, True)
     root_logger.addHandler(file_handler)
@@ -73,3 +82,20 @@ def _resolve_level(level: str) -> int:
     """Translate a string log level into the stdlib logging constant."""
     normalized_level = level.strip().upper()
     return getattr(logging, normalized_level, logging.INFO)
+
+
+
+def log_destination():
+    """The live managed handler is the authority when present, including after a config edit."""
+    requested = Path(os.environ.get("CONNLAB_LOGS_DIR") or "logs").absolute()
+    managed = [h for h in logging.getLogger().handlers if getattr(h, _MANAGED_HANDLER_ATTRIBUTE, False)]
+    for handler in managed:
+        if isinstance(handler, logging.FileHandler):
+            folder = Path(handler.baseFilename).parent
+            if getattr(handler, "write_failed", False):
+                return folder, "Some runtime log writes failed. Check storage and available space."
+            if folder != requested:
+                return folder, "Configured log location changed. This export follows the active handler."
+            return folder, None
+    warning = "Persistent log storage unavailable. New events are missing." if managed else None
+    return requested, warning

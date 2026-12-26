@@ -3344,6 +3344,7 @@ async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
 }
 
 export type BlobDownloadResponse = {
+  incomplete?: boolean;
   blob: Blob;
   fileName: string | null;
 };
@@ -3375,7 +3376,7 @@ async function blobDownloadFromResponse(
   const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   const asciiName = disposition.match(/filename=\"?([^\";]+)\"?/i)?.[1];
   const fileName = decodeURIComponent(utf8Name ?? asciiName ?? "").trim() || null;
-  return { blob, fileName };
+  return { blob, fileName, ...(response.headers.get("X-ConnLab-Diagnostics") === "partial" ? {incomplete: true} : {}) };
 }
 
 export async function requestNoContent(path: string, init?: RequestInit): Promise<void> {

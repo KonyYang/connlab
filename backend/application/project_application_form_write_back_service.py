@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from backend.application.project_folder_generation_outcome import ProjectFolderOutputUnavailable
 
-import logging
+from contextlib import contextmanager
+from uuid import uuid4
 import shutil
 from tempfile import TemporaryDirectory
 from dataclasses import dataclass
@@ -55,6 +56,7 @@ from backend.domain import (
     ProjectOutputStatus,
 )
 from backend.domain.test_requirement import TestRequirementRow
+from backend.infrastructure.files.recoverable_output_publisher import file_identity, require_safe_output_path
 from backend.infrastructure.office import OfficeFacade, WordSection2FieldChange
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
@@ -63,7 +65,8 @@ from backend.infrastructure.office.application_form_word_mapping import (
 from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
-logger = logging.getLogger(__name__)
+from backend.shared.office_trace import environment, event, phase, policy, snapshot, trace_scope
+from backend.shared.operation_diagnostics import context_payload
 
 _APPLICATION_FORM_REQUIRED_LABELS = {
     "ltr_number": "Lab Test Request Number",
@@ -98,6 +101,12 @@ class ProjectApplicationFormFieldsError(ProjectApplicationFormWriteBackError):
         self.issues = tuple(issues)
         self.details = details
         super().__init__(f"{message}: " + ", ".join(issue["field"] for issue in issues) + ".")
+
+
+class ApplicationFormFileGateway(RequiredFormsFileGateway, Protocol):
+    def archive_application_form(self, target, workspace, *, prior, identity) -> Path: ...
+    def install_application_form(self, source, target, *, prior, identity, verified_sha256,
+                                 before_replace=None) -> list[int]: ...
 
 
 class ProjectStore(Protocol):
@@ -178,6 +187,24 @@ class ProjectApplicationFormWriteBackResult:
     office_timings: tuple[ApplicationFormWriteBackTiming, ...] = tuple()
 
 
+@contextmanager
+def _working_directory():
+    directory = TemporaryDirectory(prefix="connlab-word-", dir=policy("work_root"))
+    failed = False
+    try:
+        yield directory.name
+    except BaseException:
+        failed = True
+        raise
+    finally:
+        try:
+            with phase("cleanup", resource="working_directory"):
+                directory.cleanup()
+        except Exception:
+            if not failed:
+                raise
+
+
 class ProjectApplicationFormWriteBackService:
     """Write application/project metadata into the copied request Word form."""
 
@@ -192,7 +219,7 @@ class ProjectApplicationFormWriteBackService:
         basic_information_reader: ConfirmedBasicInformationReader,
         project_schedule_reader: ConfirmedProjectScheduleReader | None = None,
         output_record_service: OutputRecordService,
-        file_gateway: RequiredFormsFileGateway,
+        file_gateway: ApplicationFormFileGateway,
         office: ApplicationFormWordWriter | None = None,
         reusable_artifact_store: ReusableApplicationFormArtifactStore | None = None,
     ) -> None:
@@ -211,7 +238,11 @@ class ProjectApplicationFormWriteBackService:
         )
 
     def write_back(self, project_id: str, recovery=None) -> ProjectApplicationFormWriteBackResult:
-        return self._write_back(project_id, recovery=recovery)
+        identifier = policy("operation_id") or context_payload().get("operation_id") or uuid4().hex
+        with trace_scope(channel="application_form", operation_id=identifier, attempt_id=uuid4().hex):
+            event("write_back", **environment())
+            with phase("write_back"):
+                return self._write_back(project_id, recovery=recovery)
 
     def preview(self, project_id: str) -> dict:
         """Check the same source, authority and target safety without writing files."""
@@ -376,42 +407,43 @@ class ProjectApplicationFormWriteBackService:
         if not stage_dir.is_dir() or output.exists():
             raise ValueError("Application Form staging must be an existing empty operation destination.")
         expected = context["source_sha256"]
-        if sha256_file(target) != expected:
-            raise ValueError("Application Form input changed before generation.")
-        with TemporaryDirectory(prefix="connlab-word-") as directory:
+        with phase("source", expected_sha256=expected):
+            event("source", artifact=snapshot(target), stage=output, target=Path(context["target"]),
+                  working_dir_policy=policy("working_dir_policy", "default"), **environment())
+            if sha256_file(target) != expected:
+                raise ValueError("Application Form input changed before generation.")
+        with _working_directory() as directory:
             working = Path(directory) / "form.docx"
             fields = context["fields"]
             confirmed_lab = {key: fields.get(key, "") for key in _APPLICATION_FORM_REQUIRED_LABELS if key != "ltr_number"}
-            logger.info("Application Form input=%s input_sha256=%s working=%s stage=%s target=%s",
-                        target, expected, working, output, context["target"])
-            for key, value in confirmed_lab.items():
-                origin = "confirmed Matrix schedule" if key == "estimated_completion_date" else "confirmed Basic Information"
-                logger.info("Application Form Section 2 input working=%s field=%s source=%s confirmed=%r",
-                            working, key, origin, value)
-            result = self._write_staged_word(target, working, expected, fields, context.get("test_requirement_rows"))
-            for change in result.changed_fields:
-                if change.field_key in confirmed_lab:
-                    logger.info("Application Form Word edit working=%s field=%s previous=%r requested=%r",
-                                working, change.field_key, getattr(change, "old_value", None), confirmed_lab[change.field_key])
-            verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
-            word_issues = getattr(result, "issues", ())
-            skipped = {issue.field_key for issue in word_issues}
-            missing = [
-                _word_field_issue(key, fields[key], "Word could not verify the value in this field.")
-                for key in _APPLICATION_FORM_REQUIRED_LABELS
-                if key in fields and verified.get(key) != fields[key] and (key == "ltr_number" or key not in skipped)
-            ]
-            if missing:
-                raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
-            verified_sha = sha256_file(working)
-            comparisons = self._verify_saved_lab_fields(working, confirmed_lab, "staging")
-            issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
-            word_warnings = getattr(result, "warnings", ())
-            warnings = tuple(warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX))
-            with working.open("rb") as source, output.open("xb") as destination:
-                shutil.copyfileobj(source, destination)
-            logger.info("Application Form copied verified working=%s to stage=%s verified_sha256=%s",
-                        working, output, verified_sha)
+            result, attempt_id = self._write_staged_word(
+                target, working, expected, fields, context.get("test_requirement_rows")
+            )
+            with trace_scope(attempt_id=attempt_id):
+                verified = {change.field_key: change.new_value for change in (*result.changed_fields, *result.unchanged_fields)}
+                word_issues = getattr(result, "issues", ())
+                skipped = {issue.field_key for issue in word_issues}
+                missing = [
+                    _word_field_issue(key, fields[key], "Word could not verify the value in this field.")
+                    for key in _APPLICATION_FORM_REQUIRED_LABELS
+                    if key in fields and verified.get(key) != fields[key] and (key == "ltr_number" or key not in skipped)
+                ]
+                if missing:
+                    raise ProjectApplicationFormFieldsError("Word could not verify the requested fields", missing)
+                with phase("working_verify"):
+                    verified_sha = sha256_file(working)
+                    comparisons = self._verify_saved_lab_fields(working, confirmed_lab, "working")
+                    if sha256_file(working) != verified_sha:
+                        raise ValueError("The Application Form changed during working copy verification.")
+                issues = (*context["issues"], *(_application_backfill_issue(issue) for issue in word_issues))
+                word_warnings = getattr(result, "warnings", ())
+                warnings = tuple(warning for warning in word_warnings if warning.startswith(OPTIONAL_WORD_FIELD_WARNING_PREFIX))
+                with phase("stage_copy", verified_sha256=verified_sha):
+                    with working.open("rb") as source, output.open("xb") as destination:
+                        shutil.copyfileobj(source, destination)
+                    event("stage_copy", artifact=snapshot(output))
+                    if sha256_file(output) != verified_sha:
+                        raise ValueError("The staged Application Form differs from the verified Word file. The project file was kept.")
         updated = _backfill_entries(result.changed_fields, getattr(result, "updated_row_numbers", ()))
         unchanged = _backfill_entries(result.unchanged_fields, getattr(result, "unchanged_row_numbers", ()))
         return StagedApplicationForm(
@@ -428,12 +460,12 @@ class ProjectApplicationFormWriteBackService:
         return self._verify_saved_lab_fields(path, expected, "submitted_material")
 
     def _verify_saved_lab_fields(self, path: Path, expected: dict[str, str], location: str) -> list[LabFieldComparison]:
-        logger.info("Application Form reopening location=%s path=%s", location, path)
+        event("readback", location=location, artifact=snapshot(path))
         try:
-            verification = self._office.verify_saved_lab_fields(path, expected)
+            with phase("readback", location=location):
+                verification = self._office.verify_saved_lab_fields(path, expected)
         except Exception as exc:
             # Office and package readers have different exceptions. Both must stop publication.
-            logger.exception("Application Form could not reopen location=%s path=%s", location, path)
             problems = tuple(WordApplicationFormIssue(key, "Could not reopen or read the saved Word file.")
                              for key, value in expected.items() if value or not any(expected.values()))
             comparisons = _lab_comparisons(expected, {})
@@ -441,13 +473,17 @@ class ProjectApplicationFormWriteBackService:
                 raise self._saved_lab_error(problems, expected, comparisons) from exc
             return comparisons
         comparisons = _lab_comparisons(expected, verification.values)
-        failed = {issue.field_key: issue.reason for issue in verification.issues}
+        failed = {issue.field_key for issue in verification.issues}
+        missing = tuple(
+            WordApplicationFormIssue(key, "The saved field could not be verified.")
+            for key, value in expected.items() if value and key not in failed and not verification.values.get(key)
+        )
+        failed.update(issue.field_key for issue in missing)
         for key, confirmed in expected.items():
-            logger.info("Application Form Section 2 location=%s path=%s field=%s confirmed=%r read_back=%r result=%s",
-                        location, path, key, confirmed, verification.values.get(key),
-                        failed.get(key) or ("matched" if confirmed else "not confirmed"))
-        if verification.issues:
-            raise self._saved_lab_error(verification.issues, expected, comparisons)
+            event("field_verification", field=key, location=location,
+                  status="failed" if key in failed else "passed" if confirmed else "skipped")
+        if failed:
+            raise self._saved_lab_error((*verification.issues, *missing), expected, comparisons)
         return comparisons
 
     @staticmethod
@@ -470,29 +506,41 @@ class ProjectApplicationFormWriteBackService:
     ):
         replay_issues: dict[tuple[str, int | None], WordApplicationFormIssue] = {}
         while True:
-            # Discard the entire dirty Word attempt before excluding its failed field or row.
-            shutil.copy2(source, working)
-            if sha256_file(working) != expected or sha256_file(source) != expected:
-                raise ValueError("Application Form input changed during staging.")
-            options = {"skip_issues": tuple(replay_issues.values())} if replay_issues else {}
-            try:
-                return self._office.write_word_application_form_fields_with_owned_session(
-                    working, fields, sample_rows=(), **options,
-                    **({"test_requirement_rows": test_requirement_rows} if test_requirement_rows is not None else {}),
-                )
-            except WordApplicationFormReplayRequired as exc:
-                issue = exc.issue
-                logger.warning("Application Form retry from input=%s working=%s skipped_field=%s row=%s reason=%s",
-                               source, working, issue.field_key, issue.row_number, issue.reason)
-                key = (issue.field_key, issue.row_number)
-                if key in replay_issues or issue.field_key == "ltr_number":
-                    raise ValueError("Word could not safely complete the Application Form after retrying.") from exc
-                replay_issues[key] = issue
-            except ValueError as exc:
-                issue = _word_error_issue(str(exc), fields)
-                if issue is None:
-                    raise
-                raise ProjectApplicationFormFieldsError("Word could not fill the requested field", [issue]) from exc
+            # The new attempt starts before copying over a discarded partial edit.
+            attempt = uuid4().hex
+            with trace_scope(channel="application_form", attempt_id=attempt):
+                skipped = sorted({key for key, _ in replay_issues})
+                with phase("working_copy", skipped=skipped, recopy=bool(replay_issues)):
+                    shutil.copy2(source, working)
+                    event("working_copy", artifact=snapshot(working), requested_fields=sorted(fields),
+                          skipped=skipped, skip_rows=[row for _, row in replay_issues if row is not None])
+                    if sha256_file(working) != expected or sha256_file(source) != expected:
+                        raise ValueError("Application Form input changed during staging.")
+                options = {"skip_issues": tuple(replay_issues.values())} if replay_issues else {}
+                if test_requirement_rows is not None:
+                    options["test_requirement_rows"] = test_requirement_rows
+                try:
+                    with phase("write_form"):
+                        result = self._office.write_word_application_form_fields_with_owned_session(
+                            working, fields, sample_rows=(), **options,
+                        )
+                    return result, attempt
+                except WordApplicationFormReplayRequired as exc:
+                    issue = exc.issue
+                    if getattr(exc, "cleanup_failed", False):
+                        event("replay", status="skipped", reason="cleanup_failed", field=issue.field_key)
+                        raise ValueError("Word could not release the working copy. No retry was attempted.") from exc
+                    event("replay", field=issue.field_key, row=issue.row_number,
+                          reason="unverified_edit", artifact=snapshot(working))
+                    key = (issue.field_key, issue.row_number)
+                    if key in replay_issues or issue.field_key == "ltr_number":
+                        raise ValueError("Word could not safely complete the Application Form after retrying.") from exc
+                    replay_issues[key] = issue
+                except ValueError as exc:
+                    issue = _word_error_issue(str(exc), fields)
+                    if issue is None:
+                        raise
+                    raise ProjectApplicationFormFieldsError("Word could not fill the requested field", [issue]) from exc
 
     def _write_back(self, project_id: str, recovery=None, *, preview_only=False):
         """Write known project/application fields into the copied Word form."""
@@ -541,7 +589,7 @@ class ProjectApplicationFormWriteBackService:
         context_signature = source_context_signature(
             form,
             basic_information,
-            source_sha256=selected_target.source_sha256,
+            source_sha256=selected_target.source_sha256, verified_lab=True,
         )
         if schedule is not None:
             context_signature += f"|{schedule.context_signature}"
@@ -549,14 +597,22 @@ class ProjectApplicationFormWriteBackService:
         append_timing(timings, "application_form.basic_information", basic_start)
         safety_start = perf_counter()
         summary = self._outputs.get_status_summary(project_id)
+        expected_lab = {key: value for key, value in fields.items() if key != "ltr_number"}
+        require_safe_output_path(target)
+        prior_identity = file_identity(target)
+        prior = sha256_file(target)
+        publication = dict(workspace=workspace.local_workspace_path, prior=prior,
+                           identity=prior_identity, expected_lab=expected_lab)
         _ensure_safe_managed_target(
             summary,
             target,
             source_sha256=selected_target.source_sha256,
         )
         current_item = _latest_section_write_back_item(summary, target)
-        if (recovery is not None or preview_only) and current_item is None and (
-            not selected_target.source_sha256 or sha256_file(target) != selected_target.source_sha256
+        has_source = bool(selected_target.source_sha256)
+        if current_item is None and (
+            (has_source and prior != selected_target.source_sha256)
+            or (not has_source and (recovery is not None or preview_only))
         ):
             raise ProjectApplicationFormWriteBackError(
                 "Application Form target has no proven source or managed output identity. Review it before generation."
@@ -571,6 +627,8 @@ class ProjectApplicationFormWriteBackService:
                     "source_context_signature": context_signature}
         reuse_start = perf_counter()
         if is_current_target_reusable(current_item, target, context_signature):
+            self._verify_direct_form(target, expected_lab, "submitted_material", prior, prior_identity)
+            event("reuse", source="current", artifact=snapshot(target))
             append_timing(timings, "application_form.reuse_lookup", reuse_start)
             append_timing(timings, "application_form.total", total_start)
             return ProjectApplicationFormWriteBackResult(
@@ -593,15 +651,18 @@ class ProjectApplicationFormWriteBackService:
             )
         append_timing(timings, "application_form.reuse_lookup", reuse_start)
         if reusable is not None:
+            event("reuse", source="verified_artifact", artifact=snapshot(reusable))
             copy_start = perf_counter()
-            self._publish_staged(project_id, reusable, target, summary, context_signature, recovery)
+            target_sha = self._publish_staged(
+                project_id, reusable, target, summary, context_signature, recovery, **publication,
+            )
             append_timing(timings, "application_form.reuse_copy", copy_start)
             register_start = perf_counter()
             record = self._register_output(
                 project_id=project_id,
                 target=target,
                 summary=summary,
-                context_signature=context_signature,
+                context_signature=context_signature, target_sha256=target_sha,
             )
             append_timing(timings, "application_form.register_output", register_start)
             append_timing(timings, "application_form.total", total_start)
@@ -620,10 +681,14 @@ class ProjectApplicationFormWriteBackService:
         try:
             # Word COM can return None for long paths. Keep its working copy short;
             # the publisher still owns durable staging and target conflict checks.
-            with TemporaryDirectory(prefix="connlab-word-") as directory:
+            with _working_directory() as directory:
                 staged = Path(directory) / ("form" + target.suffix)
-                prior = sha256_file(target)
-                shutil.copy2(target, staged)
+                event("source", artifact=snapshot(target), expected_sha256=prior)
+                with phase("working_copy"):
+                    shutil.copy2(target, staged)
+                    if sha256_file(staged) != prior:
+                        raise ValueError("Application Form input changed during staging.")
+                    event("working_copy", artifact=snapshot(staged))
                 try:
                     write_result = self._office.write_word_application_form_fields_with_owned_session(
                         staged, fields,
@@ -632,13 +697,16 @@ class ProjectApplicationFormWriteBackService:
                     if recovery is not None:
                         raise ProjectFolderOutputUnavailable("application_form", "Application Form", str(exc)) from exc
                     raise
-                self._publish_staged(project_id, staged, target, summary, context_signature, recovery, prior)
+                target_sha = self._publish_staged(
+                    project_id, staged, target, summary, context_signature, recovery, **publication,
+                )
+        except ProjectApplicationFormWriteBackError:
+            raise
         except OfficeAutomationUnavailable as exc:
             raise ProjectApplicationFormWriteBackError(str(exc)) from exc
         except ValueError as exc:
             raise ProjectApplicationFormWriteBackError(str(exc)) from exc
         append_timing(timings, "application_form.office_write", office_start)
-        target_sha = sha256_file(target)
         try:
             self._reusable_artifacts.save_current_artifact(
                 project_id=project_id,
@@ -646,8 +714,8 @@ class ProjectApplicationFormWriteBackService:
                 source_path=target,
                 source_sha256=target_sha,
             )
-        except OSError:
-            pass
+        except OSError as exc:
+            event("reuse", status="failed", failure=exc)
         register_start = perf_counter()
         record = self._register_output(
             project_id=project_id,
@@ -671,21 +739,64 @@ class ProjectApplicationFormWriteBackService:
             office_timings=office_timings(write_result),
         )
 
-    def _publish_staged(self, project_id, staged, target, summary, context, recovery, prior=None):
-        prior = prior or sha256_file(target)
-        if recovery is None:
-            self._files.update_managed(
-                staged, target, key="application_form", expected_existing_sha256=prior,
-            )
-            return
-        command = RegisterProjectOutputCommand(
-            project_id=project_id, output_kind=ProjectOutputKind.SECTION2_WRITE_BACK,
-            status=ProjectOutputStatus.CURRENT, source=ProjectOutputSource.SYSTEM_GENERATED,
-            output_path=str(target), draft_id=getattr(summary, "active_draft_id", None),
-            output_sha256=sha256_file(staged), output_size_bytes=staged.stat().st_size,
-            source_context_signature=context,
-        )
-        recovery.publish_file("application_form", staged, target, prior, command)
+    def _verify_direct_form(self, path, expected_lab, location, digest, identity):
+        def check_artifact():
+            require_safe_output_path(path)
+            if sha256_file(path) != digest or file_identity(path) != identity:
+                raise ProjectApplicationFormWriteBackError("Application Form changed during verification.")
+
+        check_artifact()
+        self._verify_saved_lab_fields(path, expected_lab, location)
+        check_artifact()
+
+    def _publish_staged(self, project_id, staged, target, summary, context, recovery, *,
+                        workspace, prior, identity, expected_lab):
+        with phase("working_verify"):
+            digest = sha256_file(staged)
+            self._verify_direct_form(staged, expected_lab, "working", digest, file_identity(staged))
+        with phase("backup"):
+            backup = self._files.archive_application_form(target, workspace, prior=prior, identity=identity)
+
+        def verify_installed(installed_identity):
+            try:
+                with phase("published_verify"):
+                    event("published_verify", artifact=snapshot(target))
+                    self._verify_direct_form(target, expected_lab, "submitted_material", digest, installed_identity)
+            except BaseException:
+                # Never overwrite a manual edit made during readback. The durable
+                # History copy remains available even if restoration is refused.
+                try:
+                    with phase("rollback", restore_previous=True):
+                        restored = self._files.install_application_form(
+                            backup, target, prior=digest, identity=installed_identity, verified_sha256=prior,
+                            before_replace=recovery.record_application_restore if recovery is not None else None,
+                        )
+                        if file_identity(target) != restored or sha256_file(target) != prior:
+                            raise ValueError("Application Form restoration could not be verified.")
+                        event("after_rollback", artifact=snapshot(target), restored=True)
+                except Exception as exc:
+                    event("rollback_pending", status="failed", failure=exc, backup=snapshot(backup))
+                raise
+
+        with phase("publish", stage=staged, target=target, verified_sha256=digest):
+            if recovery is None:
+                installed = self._files.install_application_form(
+                    staged, target, prior=prior, identity=identity, verified_sha256=digest,
+                )
+                verify_installed(installed)
+            else:
+                command = RegisterProjectOutputCommand(
+                    project_id=project_id, output_kind=ProjectOutputKind.SECTION2_WRITE_BACK,
+                    status=ProjectOutputStatus.CURRENT, source=ProjectOutputSource.SYSTEM_GENERATED,
+                    output_path=str(target), draft_id=getattr(summary, "active_draft_id", None),
+                    output_sha256=digest, output_size_bytes=staged.stat().st_size,
+                    source_context_signature=context,
+                )
+                recovery.publish_file(
+                    "application_form", staged, target, prior, command, expected_sha256=digest,
+                    expected_identity=identity, verify_installed=verify_installed,
+                )
+        return digest
 
     def _register_output(
         self,
@@ -697,7 +808,9 @@ class ProjectApplicationFormWriteBackService:
         target_sha256: str | None = None,
     ) -> object:
         active_draft_id = getattr(summary, "active_draft_id", None)
-        sha = target_sha256 or sha256_file(target)
+        sha = sha256_file(target)
+        if target_sha256 is not None and sha != target_sha256:
+            raise ProjectApplicationFormWriteBackError("Application Form changed before output registration.")
         return self._outputs.register_output(
             RegisterProjectOutputCommand(
                 project_id=project_id,

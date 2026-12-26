@@ -189,3 +189,180 @@ def test_cancel_before_ownership_prevents_late_document_open(monkeypatch):
             worker.join(2)
             assert not worker.is_alive()
     assert actions == ['close']
+
+
+@pytest.fixture
+def word_server(monkeypatch):
+    """Script a private COM process, retaining the actual exporter and PDF reader."""
+    from backend.infrastructure.office import office_output_artifact
+    from reportlab.pdfgen import canvas
+    monkeypatch.setattr(office_output_artifact, '_OUTPUT_WAIT_SECONDS', 0)
+    calls = []
+    state = SimpleNamespace(output=None, failure=None, cleanup_error=False, calls=calls,
+                            available_at='export', pid=901, output_kind='valid', foreign=False)
+
+    def call(name):
+        calls.append(name)
+        if name == state.failure:
+            raise RuntimeError(f'first failure at {name}')
+        if state.cleanup_error and name in ('close', 'quit', 'handle_close'):
+            raise RuntimeError(f'secondary {name} error')
+        if name == state.available_at and state.output:
+            if state.output_kind == 'valid':
+                document = canvas.Canvas(str(state.output))
+                document.drawString(30, 700, 'Fresh export')
+                document.save()
+            else:
+                state.output.write_bytes(dict(empty=b'', corrupt=b'bad', invalid=b'%PDF-invalid')[state.output_kind])
+
+    def export(path, *_):
+        state.output = Path(path)
+        call('export')
+        if state.foreign:
+            word.Documents.Count = 1
+
+    def opened(source, *_):
+        call('open')
+        return SimpleNamespace(Windows=windows, FullName=source, ReadOnly=True, Repaginate=lambda: call('repaginate'),
+                               ExportAsFixedFormat=export, Close=lambda **_: call('close'))
+
+    def identify(*_):
+        call('wmi')
+        return [SimpleNamespace(ProcessId=state.pid, ExecutablePath='WINWORD.EXE',
+                                CommandLine='/Automation -Embedding')]
+
+    windows = SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=state.pid))
+    probe = SimpleNamespace(Windows=windows, Close=lambda **_: call('probe_close'))
+    word = SimpleNamespace(Documents=SimpleNamespace(Count=0, Add=lambda **_: probe, Open=opened),
+                           Quit=lambda: call('quit'), Options=SimpleNamespace(
+                               UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True))
+    client = SimpleNamespace(DispatchEx=lambda _: word, GetObject=lambda _: SimpleNamespace(ExecQuery=identify))
+    monkeypatch.setitem(sys.modules, 'pythoncom', SimpleNamespace(CoInitialize=lambda: None, CoUninitialize=lambda: call('uninit')))
+    monkeypatch.setitem(sys.modules, 'win32com', SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, 'win32com.client', client)
+    monkeypatch.setitem(sys.modules, 'win32process', SimpleNamespace(
+        EnumProcesses=lambda: [100], GetWindowThreadProcessId=lambda hwnd: (1, hwnd)))
+    handle = SimpleNamespace(Close=lambda: call('handle_close'))
+    monkeypatch.setitem(sys.modules, 'win32api', SimpleNamespace(OpenProcess=lambda *_: handle))
+    return state
+
+
+@pytest.mark.parametrize('when', ['close', 'quit'])
+def test_fresh_delayed_pdf_is_read_after_word_releases_it(word_server, when):
+    word_server.available_at = when
+    rendered = WordReportPreview().render(b'isolated', review={})
+    assert rendered['page_count'] == 1 and 'Fresh export' in rendered['pages'][0]['text']
+    assert not word_server.output.parent.exists()
+
+
+@pytest.mark.parametrize('failure', ['open', 'repaginate', 'export'])
+def test_first_word_failure_survives_close_quit_and_handle_errors(word_server, failure):
+    word_server.failure = failure
+    word_server.cleanup_error = True
+    with pytest.raises(ValueError) as caught:
+        WordReportPreview().render(b'isolated', review={})
+    assert str(caught.value.__cause__) == f'first failure at {failure}'
+    assert word_server.calls[-3:] == ['quit', 'uninit', 'handle_close']
+
+
+@pytest.mark.parametrize('kind', ['missing', 'empty', 'corrupt', 'invalid'])
+def test_new_pdf_must_exist_and_parse_before_preview(word_server, kind):
+    if kind == 'missing':
+        word_server.available_at = None
+    else:
+        word_server.output_kind = kind
+    with pytest.raises(ValueError):
+        WordReportPreview().render(b'isolated', review={})
+    assert 'close' in word_server.calls and 'quit' in word_server.calls
+    assert not word_server.output.parent.exists()
+
+
+@pytest.mark.parametrize('failure,expected_phase', [
+    ('wmi', 'process_identification'), ('open', 'document_open'),
+    ('repaginate', 'repaginate'), ('export', 'export'), ('invalid', 'parse_pdf'),
+])
+def test_fault_trace_stays_with_the_preview_through_cleanup(tmp_path, word_server, failure, expected_phase):
+    from backend.shared.office_trace import trace_scope
+    from hashlib import sha256
+    records = []
+    if failure == 'invalid':
+        word_server.output_kind = 'invalid'
+    else:
+        word_server.failure = failure
+    with trace_scope(observer=records.append, preview_id='independent', work_root=tmp_path):
+        with pytest.raises(ValueError):
+            WordReportPreview().render(b'synthetic-candidate', review={})
+    assert records and all(r.get('preview_id') == 'independent' for r in records)
+    assert next(r for r in records if r.get('status') == 'failed')['phase'] == expected_phase
+    sample = next(r for r in records if r['phase'] == 'rendered_input')
+    assert sample['rendered_input_sha256'] == sha256(b'synthetic-candidate').hexdigest()
+    assert 'synthetic-candidate' not in str(records) and 'first failure at' not in str(records)
+    assert any(r['phase'] == 'before_cleanup' for r in records)
+    if failure in ('wmi', 'open', 'repaginate'):
+        assert not any(r['phase'] == 'export' for r in records)
+    if failure == 'wmi':
+        assert 'quit' not in word_server.calls
+    if failure == 'invalid':
+        assert word_server.output.parent.parent == tmp_path
+        for phase_name in ('after_export', 'after_wait', 'after_close', 'after_quit', 'before_cleanup'):
+            assert next(r for r in records if r['phase'] == phase_name)['file']['pdf_header']
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('diagnostic,policy,after_quit', [
+    (True, 'close_then_verify', True), (False, 'close_then_verify', False), (True, 'private', False),
+])
+def test_close_first_wait_is_diagnostic_only_and_still_parses_the_same_candidate(
+        word_server, diagnostic, policy, after_quit):
+    from backend.shared.office_trace import trace_scope
+    records = []
+    word_server.available_at = 'quit'
+    with trace_scope(observer=records.append, diagnostic_run_id='probe' if diagnostic else None,
+                     preview_output_policy=policy):
+        output = WordReportPreview().render(b'same-candidate', review={})
+    assert output['page_count'] == 1 and word_server.calls.count('export') == 1
+    sequence = [r['phase'] for r in records if r.get('status') != 'started']
+    assert (sequence.index('after_wait') > sequence.index('after_quit')) == after_quit
+    assert sequence.index('verify_output') > sequence.index('after_wait')
+    assert sequence.index('parse_pdf') > sequence.index('verify_output')
+
+
+def test_close_first_diagnostic_still_rejects_missing_output(word_server):
+    from backend.shared.office_trace import trace_scope
+    records = []
+    word_server.available_at = None
+    with trace_scope(observer=records.append, diagnostic_run_id='probe', preview_output_policy='close_then_verify'):
+        with pytest.raises(ValueError):
+            WordReportPreview().render(b'no-pdf', review={})
+    assert not word_server.output.parent.exists()
+    assert any(r['phase'] == 'verify_output' and r.get('status') == 'failed' for r in records)
+
+
+def test_preview_revokes_process_when_an_unexpected_document_remains(word_server):
+    word_server.foreign = True
+    with pytest.raises(ValueError):
+        WordReportPreview().render(b'isolated', review={})
+    assert 'close' in word_server.calls and 'quit' not in word_server.calls
+    assert word_server.calls.count('handle_close') == 1
+    assert not word_server.output.parent.exists()
+
+def test_diagnostic_cancel_waits_for_late_word_cleanup():
+    from backend.shared.office_trace import trace_scope
+    records, cancel, finished = [], Event(), Event()
+
+    def export(source, target, **kwargs):
+        cancel.set()
+        finished.wait(.25)
+        finished.set()
+
+    try:
+        with trace_scope(diagnostic_run_id="probe", observer=records.append):
+            with pytest.raises(ValueError, match="cancelled"):
+                WordReportPreview(export).render(b"isolated", review={}, cancel=cancel)
+        assert finished.is_set()
+        assert any(r["phase"] == "cleanup" and r["status"] == "passed" for r in records)
+    finally:
+        finished.set()
+        for worker in threads():
+            if worker.name == "connlab-word-preview":
+                worker.join(2)

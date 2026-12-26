@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-from datetime import datetime
-from hashlib import sha256
+from concurrent.futures import CancelledError
 from io import BytesIO
-import logging
-import os
+import sys
 from pathlib import Path
 from time import perf_counter
 from zipfile import BadZipFile, ZipFile
@@ -55,9 +53,10 @@ from backend.infrastructure.office.application_form_word_targets import (
     normalize_label,
     _find_location_in_business_unit_table as _indexed_location_in_business_unit_table,
 )
-
-
-logger = logging.getLogger(__name__)
+from backend.infrastructure.office.application_form_saved_package import (
+    parse_date_value as _parse_date_value, saved_control_lab_values,
+)
+from backend.shared.office_trace import event, phase, policy, snapshot
 
 
 def write_application_form_fields_with_com(
@@ -77,14 +76,14 @@ def write_application_form_fields_with_com(
     document = None
     result: WordSection2WriteResult | None = None
     timings: dict[str, float] = {}
-    trace_save = False
+    inspect = _inspect_lab_fields(fields)
     partial = sample_rows == ()
     issue_by_target = {(issue.field_key, issue.row_number): issue for issue in skip_issues} if partial else {}
     issues = list(issue_by_target.values())
     ltr_value = _field_value(fields, "ltr_number")
     if ltr_value:
         started = perf_counter()
-        normalize_header_ltr_layout(path, ltr_value)
+        _normalize_header(path, ltr_value, "header_pre_normalize", inspect)
         timings["header_xml_pre_normalize"] = perf_counter() - started
     try:
         if owns_session:
@@ -95,6 +94,8 @@ def write_application_form_fields_with_com(
         started = perf_counter()
         document = session.open_document(path)
         timings["document_open"] = perf_counter() - started
+        if hasattr(session, "watch_file"):
+            session.watch_file(path, inspect)
         changed: list[WordSection2FieldChange] = []
         unchanged: list[WordSection2FieldChange] = []
         warnings: list[str] = []
@@ -153,6 +154,7 @@ def write_application_form_fields_with_com(
             target = target_index.target_for(field_key)
             if partial and (target is None or repeated_targets[physical_targets.get(field_key)] > 1):
                 ambiguous = field_key in target_index.ambiguous or target is not None
+                event("field_write", field=field_key, status="skipped", reason="ambiguous" if ambiguous else "missing")
                 issues.append(_location_issue(field_key, ambiguous=ambiguous))
                 continue
             if target is None:
@@ -160,8 +162,11 @@ def write_application_form_fields_with_com(
                     raise ValueError(f"Application Form Section 2 field location not found: {field_key}")
                 _handle_missing_field(field_key, warnings)
                 continue
-            old_value = _visible_com_value(target.cell)
+            with phase("field_read", field=field_key):
+                old_value = _visible_com_value(target.cell)
+                _record_control(target.cell, field_key)
             if _field_value_matches(field_key, old_value, str(new_value)):
+                event("field_readback", field=field_key, status="unchanged")
                 unchanged.append(
                     WordSection2FieldChange(
                         field_key,
@@ -176,6 +181,7 @@ def write_application_form_fields_with_com(
                 issue = WordApplicationFormIssue(field_key, "Word could not verify this field after writing.")
                 refusal = _update_partial_com_cell(target.cell, str(new_value), issue, old_value=old_value)
                 if refusal:
+                    event("field_write", field=field_key, status="skipped", reason="refused")
                     issues.append(replace(issue, reason=refusal))
                     continue
                 changed.append(WordSection2FieldChange(
@@ -188,8 +194,12 @@ def write_application_form_fields_with_com(
                 if refusal:
                     warnings.append(_optional_word_field_warning(field_key, refusal))
                     continue
-            write_warning = _write_com_cell_value(target.cell, str(new_value))
-            visible_value = _visible_com_value(target.cell)
+            with phase("field_write", field=field_key):
+                write_warning = _write_com_cell_value(target.cell, str(new_value))
+            with phase("field_readback", field=field_key):
+                visible_value = _visible_com_value(target.cell)
+            event("memory_check", field=field_key,
+                  matched=_field_value_matches(field_key, visible_value, str(new_value)))
             if write_warning:
                 if full_form:
                     if optional_full_form_field and visible_value == old_value:
@@ -217,18 +227,24 @@ def write_application_form_fields_with_com(
             )
         timings["field_write_and_readback"] = perf_counter() - started
 
+        event("memory_result", changed=[item.field_key for item in changed],
+              unchanged=[item.field_key for item in unchanged], skipped=[issue.field_key for issue in issues],
+              changed_rows=structure.updated_row_numbers if structure else ())
         if changed or (structure and structure.changed):
-            if partial:
-                trace_save = True
-                _log_body_fingerprint(path, "before_save")
-                logger.info("Application Form Word Save starting working=%s", path)
+            cancel = policy("cancel")
+            if policy("diagnostic_run_id") and cancel is not None and cancel.is_set():
+                event("save", status="cancelled")
+                raise CancelledError
+            _observe_save(path, document, "before_save", inspect)
             started = perf_counter()
-            document.Save()
-            timings["document_save"] = perf_counter() - started
-            if partial:
-                logger.info("Application Form Word Save returned working=%s elapsed_ms=%.0f",
-                            path, timings["document_save"] * 1000)
-                _log_body_fingerprint(path, "after_save")
+            try:
+                with phase("save", call="Document.Save", save_method="Save"):
+                    document.Save()
+            finally:
+                timings["document_save"] = perf_counter() - started
+                _observe_save(path, document, "after_save", inspect)
+        else:
+            event("save", status="skipped", reason="unchanged")
         result = WordSection2WriteResult(
             changed_fields=tuple(changed),
             unchanged_fields=tuple(unchanged),
@@ -249,13 +265,12 @@ def write_application_form_fields_with_com(
                 close_error = exc
             finally:
                 timings["document_close"] = perf_counter() - started
-            if trace_save and close_error is None:
-                _log_body_fingerprint(path, "after_close")
+                event("after_close", artifact=snapshot(path, inspect_bytes=inspect), closed=close_error is None)
         if owns_session and session_entered:
             started = perf_counter()
             quit_error: BaseException | None = None
             try:
-                session.__exit__(None, None, None)
+                session.__exit__(*(sys.exc_info() if result is None else (None, None, None)))
             except BaseException as exc:
                 quit_error = exc
             finally:
@@ -263,12 +278,15 @@ def write_application_form_fields_with_com(
         if document is not None or (owns_session and session_entered):
             timings["document_close_quit"] = perf_counter() - close_quit_started
         if close_error is not None:
-            raise close_error
-        if owns_session and session_entered and quit_error is not None:
+            if result is not None:
+                raise close_error
+            if isinstance(sys.exception(), WordApplicationFormReplayRequired):
+                sys.exception().cleanup_failed = True
+        if result is not None and owns_session and session_entered and quit_error is not None:
             raise quit_error
     if ltr_value:
         started = perf_counter()
-        normalize_header_ltr_layout(path, ltr_value)
+        _normalize_header(path, ltr_value, "header_post_normalize", inspect)
         timings["header_xml_post_normalize"] = perf_counter() - started
     timings["gateway_total"] = perf_counter() - gateway_started
     if result is not None:
@@ -278,49 +296,72 @@ def write_application_form_fields_with_com(
     return result
 
 
-def _log_body_fingerprint(path: Path, phase: str) -> None:
+def _normalize_header(path, ltr_value, stage, inspect):
+    with phase(stage):
+        with ZipFile(path) as package:
+            original = package.read("word/document.xml")
+        event(stage, before=snapshot(path, inspect_bytes=inspect))
+        try:
+            normalize_header_ltr_layout(path, ltr_value)
+            with ZipFile(path) as package:
+                if package.read("word/document.xml") != original:
+                    raise ValueError("The Application Form body changed during header normalization.")
+        finally:
+            event(stage, artifact=snapshot(path, inspect_bytes=inspect))
+
+
+def _inspect_lab_fields(fields):
+    expected = {key: str(value) for key, value in fields.items() if key in APPLICATION_FORM_LAB_FIELDS and value}
+
+    def inspect(data):
+        if not expected:
+            return {}
+        try:
+            controls = {}
+            values = saved_control_lab_values(BytesIO(data), set(expected), controls=controls)
+        except Exception as exc:
+            return {"lab_read_error": type(exc).__name__}
+        return {"controls": controls, "lab_fields": {key: "missing" if key not in values else
+                              "matched" if _field_value_matches(key, values[key], value) else "mismatch"
+                              for key, value in expected.items()}}
+
+    return inspect
+
+
+def _observe_save(path, document, stage, inspect):
+    artifact = snapshot(path, inspect_bytes=inspect)
+    state = {}
     try:
-        with _open_working_copy_for_trace(path) as stream:
-            info = os.fstat(stream.fileno())
-            snapshot = stream.read()
-        # Release the file handle before decompressing or hashing the body.
-        with ZipFile(BytesIO(snapshot)) as package:
-            body_sha256 = sha256(package.read("word/document.xml")).hexdigest()
+        state["saved"] = bool(document.Saved)
+        state["background_saves"] = int(document.Application.BackgroundSavingStatus)
     except Exception as exc:
-        # Word can lock the file or replace it while saving. A failed sample
-        # must not interfere with Save, Close, or the existing disk verification.
-        logger.info("Application Form Word body fingerprint phase=%s working=%s status=unavailable "
-                    "error=%s errno=%s winerror=%s",
-                    phase, path, type(exc).__name__, getattr(exc, "errno", None), getattr(exc, "winerror", None))
-        return
-    logger.info("Application Form Word body fingerprint phase=%s working=%s status=readable "
-                "body_sha256=%s bytes=%s mtime_ns=%s file_id=%s",
-                phase, path, body_sha256, info.st_size, info.st_mtime_ns, info.st_ino)
+        state["state_error"] = type(exc).__name__
+    event(stage, artifact=artifact, **state)
 
 
-def _open_working_copy_for_trace(path: Path):
-    if os.name != "nt":
-        return path.open("rb")
-    import ctypes
-    import msvcrt
-    import pywintypes
-    import win32con
-    import win32file
-
-    # Do not prevent Word from writing or replacing the file during sampling.
-    share = win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE
+def _record_control(cell, field):
+    # Never record a control title, tag, binding path, placeholder or text.
+    info = {}
     try:
-        handle = win32file.CreateFile(str(path), win32con.GENERIC_READ, share, None,
-                                      win32con.OPEN_EXISTING, win32con.FILE_ATTRIBUTE_NORMAL, None)
-    except pywintypes.error as exc:
-        raise ctypes.WinError(exc.winerror) from exc
-    try:
-        descriptor = msvcrt.open_osfhandle(int(handle), os.O_RDONLY | os.O_BINARY)
-    except BaseException:
-        handle.Close()
-        raise
-    handle.Detach()
-    return os.fdopen(descriptor, "rb")
+        location = cell.Range
+        info["range_start"] = getattr(location, "Start", None)
+        controls = getattr(location, "ContentControls", None)
+        info["count"] = int(getattr(controls, "Count", 0) or 0)
+        if info["count"] == 1:
+            control = controls.Item(1)
+            info["control_type"] = int(control.Type)
+            info["control_id"] = int(control.ID)
+            info["locked"] = bool(control.LockContents)
+            info["locked_control"] = bool(control.LockContentControl)
+            info["placeholder"] = bool(control.ShowingPlaceholderText)
+            info["binding"] = bool(control.XMLMapping.IsMapped)
+            if info["control_type"] == 6:
+                pattern = str(control.DateDisplayFormat)
+                info["date_format"] = pattern.replace("/", "-") if set(pattern) <= set("dmMyY-./ ") else "custom"
+                info["date_storage"] = int(control.DateStorageFormat)
+    except Exception as exc:
+        info["metadata_error"] = type(exc).__name__
+    event("control", field=field, **info)
 
 
 def _form_sections(document, tables, rows, *, exclude_samples):
@@ -336,7 +377,6 @@ def read_saved_lab_values_with_com(path: Path, keys: set[str]) -> dict[str, str]
     with ApplicationFormWordSession() as session:
         document = session.open_document(path, read_only=True)
         opened = Path(str(document.FullName))
-        logging.getLogger(__name__).info("Application Form Word read-only open requested=%s opened=%s", path, opened)
         if opened.resolve() != path.resolve():
             raise ValueError("Word opened a different document during Section 2 verification.")
         tables = com_iter(document.Tables)
@@ -434,8 +474,10 @@ def _update_partial_com_cell(
     if refusal:
         return refusal
     try:
-        warning = _write_com_cell_value(cell, value)
-        visible = read(cell)
+        with phase("field_write", field=issue.field_key, row=issue.row_number):
+            warning = _write_com_cell_value(cell, value)
+        with phase("field_readback", field=issue.field_key, row=issue.row_number):
+            visible = read(cell)
     except Exception as exc:
         raise WordApplicationFormReplayRequired(issue) from exc
     if warning and visible == original:
@@ -444,6 +486,7 @@ def _update_partial_com_cell(
             return refusal
     matches = (paired_requirement_text(visible) == paired_requirement_text(value) if paired else
                _field_value_matches(issue.field_key, visible, value))
+    event("memory_check", field=issue.field_key, row=issue.row_number, matched=matches)
     if warning or not matches:
         raise WordApplicationFormReplayRequired(issue)
     return None
@@ -621,16 +664,6 @@ def _field_value_matches(field_key: str, actual: str, expected: str) -> bool:
 
 def _body_value_matches(actual: str, expected: str) -> bool:
     return clean_word_text(actual).casefold() == clean_word_text(expected).casefold()
-
-
-def _parse_date_value(value: str):
-    text = clean_word_text(value)
-    for date_format in ("%d %b %Y", "%Y-%m-%d", "%m/%d/%Y"):
-        try:
-            return datetime.strptime(text, date_format).date()
-        except ValueError:
-            continue
-    return None
 
 
 def _to_bool(value: str) -> bool | None:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
-import logging
+from backend.shared.office_trace import trace_scope
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -163,7 +163,9 @@ def test_office_timing_snapshot_returns_named_stage_seconds() -> None:
     assert snapshot.total_seconds == 3.75
 
 
-def test_application_form_word_gateway_records_split_close_and_quit_timings() -> None:
+def test_application_form_word_gateway_records_split_close_and_quit_timings(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "request.docx").touch()
     word = _FakeWordApplication()
     session = ApplicationFormWordSession(dispatch_factory=lambda: word)
 
@@ -183,7 +185,9 @@ def test_application_form_word_gateway_records_split_close_and_quit_timings() ->
     assert word.quit_called
 
 
-def test_application_form_word_gateway_default_path_quits_owned_session(monkeypatch) -> None:
+def test_application_form_word_gateway_default_path_quits_owned_session(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "request.docx").touch()
     word = _FakeWordApplication()
 
     monkeypatch.setattr(
@@ -222,7 +226,7 @@ def application_form_com(monkeypatch):
 
 @pytest.mark.parametrize("readable_after_save", [True, False])
 def test_generated_form_logs_body_before_save_on_return_and_after_close(
-    application_form_com, caplog, tmp_path, readable_after_save,
+    application_form_com, tmp_path, readable_after_save,
 ):
     document, session, target = application_form_com
     target("lab", _FakeCell("Previous lab"))
@@ -249,23 +253,23 @@ def test_generated_form_logs_body_before_save_on_return_and_after_close(
     write_body(original_body)
     document.Save = save
     session.close_document = close_document
-    with caplog.at_level(logging.INFO, logger=gateway.__name__):
+    records = []
+    with trace_scope(observer=records.append):
         result = gateway.write_application_form_fields_with_com(
             working, {"lab": "Dongguan"}, word_session=session, sample_rows=(),
         )
     assert [change.field_key for change in result.changed_fields] == ["lab"]
     assert document.closed
-    trace = [line for line in caplog.messages if "Application Form Word body fingerprint" in line]
-    assert len(trace) == 3
-    for phase, line in zip(("before_save", "after_save", "after_close"), trace, strict=True):
-        assert f"phase={phase}" in line and f"working={working}" in line
+    trace = [row for row in records if row["phase"] in {"before_save", "after_save", "after_close"}]
+    assert [row["phase"] for row in trace] == ["before_save", "after_save", "after_close"]
+    assert len({row["artifact"]["path_id"] for row in trace}) == 1
     original_sha = sha256(original_body).hexdigest()
-    assert f"body_sha256={original_sha}" in trace[0]
-    assert f"body_sha256={original_sha}" in trace[2]
+    assert trace[0]["artifact"]["body_sha256"] == trace[2]["artifact"]["body_sha256"] == original_sha
     if readable_after_save:
-        assert f"body_sha256={sha256(saved_body).hexdigest()}" in trace[1]
+        assert trace[1]["artifact"]["body_sha256"] == sha256(saved_body).hexdigest()
     else:
-        assert "status=unavailable" in trace[1] and "error=FileNotFoundError" in trace[1]
+        assert trace[1]["artifact"]["error"] == "FileNotFoundError"
+    assert "Previous lab" not in str(records) and "Dongguan" not in str(records)
 
 
 @pytest.mark.parametrize(
@@ -859,9 +863,10 @@ class _FakePath:
 
 class _FakeDocumentCollection:
     def __init__(self) -> None:
+        self.Count = 0
         self.opened: list[_FakeWordDocument] = []
 
-    def Open(self, path: str, **kwargs):
+    def Open(self, path: str, *args, **kwargs):
         document = _FakeWordDocument(path)
         self.opened.append(document)
         return document
@@ -870,6 +875,8 @@ class _FakeDocumentCollection:
 class _FakeWordDocument:
     def __init__(self, path: str) -> None:
         self.path = path
+        self.FullName = path
+        self.ReadOnly = False
         self.Tables = _FakeCount(0)
         self.closed = False
         self.saved = False
@@ -890,3 +897,56 @@ class _FakeWordApplication:
 
     def Quit(self) -> None:
         self.quit_called = True
+
+
+def test_word_save_failure_survives_later_close_failure(application_form_com, tmp_path):
+    document, session, target = application_form_com
+    target("lab", _FakeCell("Previous lab"))
+
+    def fail_save():
+        raise RuntimeError("failed Save")
+
+    def fail_close(*args, **options):
+        raise LookupError("failed Close")
+
+    document.Save = fail_save
+    session.close_document = fail_close
+    with pytest.raises(RuntimeError, match="failed Save"):
+        gateway.write_application_form_fields_with_com(
+            tmp_path / "form.docx", {"lab": "Confirmed"}, word_session=session, sample_rows=(),
+        )
+
+
+def test_header_rewrite_must_not_undo_word_body(application_form_com, monkeypatch, tmp_path):
+    from backend.infrastructure.office.models import WordSection2FieldChange
+    document, session, target = application_form_com
+    target("lab", _FakeCell("Previous lab"))
+    working = tmp_path / "form.docx"
+
+    def body(text):
+        with ZipFile(working, "w") as package:
+            package.writestr("word/document.xml", text)
+
+    body(b"original")
+    document.Save = lambda: body(b"confirmed")
+    monkeypatch.setattr(gateway, "normalize_header_ltr_layout", lambda *args: body(b"original"))
+    monkeypatch.setattr(gateway, "_write_header_ltr_with_com", lambda *args:
+                        WordSection2FieldChange("ltr_number", "LTR", "", "DL-001", "header"))
+    with pytest.raises(ValueError, match="body"):
+        gateway.write_application_form_fields_with_com(
+            working, {"ltr_number": "DL-001", "lab": "Confirmed"}, word_session=session, sample_rows=(),
+        )
+
+
+def test_cancelled_diagnostic_cannot_save_an_edit(application_form_com, tmp_path):
+    from concurrent.futures import CancelledError
+    from threading import Event
+    document, session, target = application_form_com
+    target("lab", _FakeCell("old"))
+    cancel = Event()
+    cancel.set()
+    with trace_scope(diagnostic_run_id="run-cancel", cancel=cancel), pytest.raises(CancelledError):
+        gateway.write_application_form_fields_with_com(
+            tmp_path / "form.docx", {"lab": "Changed"}, word_session=session, sample_rows=(),
+        )
+    assert document.closed and not document.saved

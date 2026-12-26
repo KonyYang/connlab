@@ -1,9 +1,16 @@
 """Shared editor snapshot for private Word rendering and explicit internal publication."""
+import asyncio
 from base64 import b64encode
 from contextlib import contextmanager
+from threading import Event
+from time import perf_counter
 from typing import Literal
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -12,9 +19,43 @@ from backend.api.routes_live_report import CreateReportRevision, InitialReportRe
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring.isolated_preview import IsolatedReportPreview
 from backend.application.report_authoring.sample_photos import MAX_BATCH_BYTES, MAX_PHOTO_BYTES
+from backend.shared.office_trace import environment, event, phase, trace_scope
 
 
-router = APIRouter()
+class ReportTraceRoute(APIRoute):
+    """Cover dependency and payload errors as well as final response serialization."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def traced(request):
+            save = self.name == 'save_report'
+            identifier = uuid4().hex
+            header = 'X-Operation-ID' if save else 'X-Preview-ID'
+            context = dict(operation='report_save', operation_id=identifier) if save else dict(
+                operation=self.name, preview_id=identifier)
+            with trace_scope(channel='report_preview', **context):
+                start = perf_counter()
+                event('request_received', environment=await run_in_threadpool(environment))
+                try:
+                    response = await handler(request)
+                except BaseException as exc:
+                    if isinstance(exc, RequestValidationError):
+                        event('request_input', status='failed', error=type(exc).__name__)
+                    event('api_response', status='failed', error=type(exc).__name__,
+                          status_code=getattr(exc, 'status_code', None),
+                          elapsed_ms=round((perf_counter() - start) * 1000, 2))
+                    if isinstance(exc, HTTPException):
+                        exc.headers = {**(exc.headers or {}), header: identifier}
+                    raise
+                response.headers[header] = identifier
+                event('api_response', status='passed', status_code=response.status_code,
+                      elapsed_ms=round((perf_counter() - start) * 1000, 2))
+                return response
+        return traced
+
+
+router = APIRouter(route_class=ReportTraceRoute)
 
 
 class EquipmentRow(BaseModel, extra='forbid'):
@@ -184,23 +225,53 @@ def preview_service(session=Depends(get_session), settings=Depends(get_settings)
     return IsolatedReportPreview(read)
 
 
+async def _watch_disconnect(http, cancel):
+    # FastAPI has already consumed the request body. An aborted fetch now
+    # reaches the same Event observed by composition and the owned Word worker.
+    try:
+        while True:
+            if (await http.receive())['type'] == 'http.disconnect':
+                event('client_disconnected')
+                cancel.set()
+                return
+    except Exception as exc:
+        event('disconnect_monitor', status='failed', error=type(exc).__name__)
+
+
+def _render_preview(project_id, request, service, cancel):
+    with phase('request_input', preview_composition_mode=request.mode):
+        composition = request.snapshot()
+    result = service.render(project_id, composition=composition, cancel=cancel)
+    with phase('encode_pdf'):
+        result['content_base64'] = b64encode(result.pop('content')).decode('ascii')
+    return result
+
+
 @router.post('/preview')
-def preview_report(project_id: str, request: EditorSnapshot, response: Response, service=Depends(preview_service)):
+async def preview_report(project_id: str, request: EditorSnapshot, http: Request,
+                         response: Response, service=Depends(preview_service)):
     from backend.api.routes_report_authoring import _error
     response.headers['Cache-Control'] = 'no-store'
+    cancel = Event()
+    watcher = asyncio.create_task(_watch_disconnect(http, cancel))
     try:
-        result = service.render(project_id, composition=request.snapshot())
-        result['content_base64'] = b64encode(result.pop('content')).decode('ascii')
-        return result
+        return await run_in_threadpool(_render_preview, project_id, request, service, cancel)
+    except asyncio.CancelledError:
+        cancel.set()
+        raise
     except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:
         raise _error(exc) from exc
+    finally:
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
 
 
 @router.post('/preview/validate')
 def validate_preview(project_id: str, request: PreviewCheck, service=Depends(preview_service)):
     from backend.api.routes_report_authoring import _error
     try:
-        service.validate(project_id, request.input_id, composition=request.snapshot(checking=True))
+        with phase('validate_input', input_id=request.input_id):
+            service.validate(project_id, request.input_id, composition=request.snapshot(checking=True))
         return {'valid': True}
     except (LookupError, ValueError, OSError, RuntimeError, CurrentReportFileConflictError) as exc:
         raise _error(exc) from exc
@@ -215,11 +286,16 @@ def save_report(project_id: str, request: SaveRequest, response: Response,
 
     response.headers['Cache-Control'] = 'no-store'
     try:
-        if request.replan and request.plan_id:
-            raise ValueError('Choose the exact preview or recheck current edits, not both.')
-        plan, replayed = save(get_working_report_preparation(authoring), isolated.open_preparation, project_id,
-                              request.snapshot(), request.request_id, request.plan_id, receipt_only=request.receipt_only,
-                              replan=request.replan.model_dump() if request.replan else None)
+        with phase('request_input'):
+            if request.replan and request.plan_id:
+                raise ValueError('Choose the exact preview or recheck current edits, not both.')
+            editor = request.snapshot()
+        with phase('save_report', receipt_only=request.receipt_only, replan=bool(request.replan)):
+            plan, replayed = save(get_working_report_preparation(authoring), isolated.open_preparation, project_id,
+                                  editor, request.request_id, request.plan_id, receipt_only=request.receipt_only,
+                                  replan=request.replan.model_dump() if request.replan else None)
+            event('report_plan', action=plan.get('action'), input_id=plan.get('input_id'), replayed=replayed,
+                  word_changed=plan.get('word_changed'), candidate_document_sha256=plan.get('document_sha256'))
         return dict(plan=plan, state=_state(authoring, project_id), request_id=request.request_id, replayed=replayed)
     except ReceiptMissing as exc:
         raise HTTPException(409, {'code': 'report_receipt_missing', 'message': str(exc)}) from exc

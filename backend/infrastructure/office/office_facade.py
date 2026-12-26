@@ -26,6 +26,7 @@ from backend.infrastructure.office.models import (
     WordTableLocation,
 )
 from backend.infrastructure.office.outlook_msg_gateway import OutlookMsgGateway
+from backend.shared.office_trace import policy
 from backend.infrastructure.office.application_form_word_session import (
     ApplicationFormWordSession,
 )
@@ -138,7 +139,10 @@ class OfficeFacade:
             options["skip_issues"] = skip_issues
         if test_requirement_rows is not None:
             options["test_requirement_rows"] = test_requirement_rows
-        if not application_form_requires_com(Path(source_path)):
+        # Diagnostic A8 lets the same writer own the session so its existing
+        # close/quit block runs before package post-processing.
+        diagnostic_quit = policy("diagnostic_run_id") and policy("word_lifecycle_policy") == "quit_before_header"
+        if diagnostic_quit or not application_form_requires_com(Path(source_path)):
             return self._word_gateway.write_application_form_fields(source_path, fields, **options)
         with ApplicationFormWordSession() as word_session:
             return self._word_gateway.write_application_form_fields(

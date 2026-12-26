@@ -42,18 +42,31 @@ def test_create_files_updates_confirmed_application_fields_and_preserves_the_sam
         return verify(path, expected)
 
     office.verify_saved_lab_fields = observe_readback
-    caplog.set_level("INFO", logger="backend")
+    caplog.set_level("INFO", logger="connlab.office")
     _exercise_application_form_refresh(
         tmp_path, original, office,
         read_date=lambda path: Document(path).tables[3].cell(1, 1).text,
         failure=failure,
     )
+    import json
+    records = [json.loads(row.getMessage()) for row in caplog.records if row.name == "connlab.office"]
+    assert records and all(row["operation_id"] for row in records)
+    assert all("12 Nov 2026" not in str(row) and str(tmp_path) not in str(row) for row in records)
+    if failure in {"official_overwrite", "official_replace_with_backup"}:
+        assert any(row["phase"] == "published_verify" and row.get("status") == "failed" for row in records)
+        assert any(row["phase"] == "rollback" and row.get("status") == "passed" for row in records)
+        original_sha = next(row["artifact"]["sha256"] for row in records if row["phase"] == "published_result")
+        assert next(row["artifact"]["sha256"] for row in records if row["phase"] == "after_rollback") == original_sha
     if failure is None:
         target, = [p for p in tmp_path.rglob(original.name) if p.parent.name == "Submitted Material"]
         assert [date for path, date in reads if path == target] == ["10 Nov 2026", "12 Nov 2026"]
-        assert any(str(target) in line and "submitted_material" in line and "received_date" in line
-                   and "12 Nov 2026" in line for line in caplog.messages)
-        assert any(str(target) in line and ".connlab-file-staging" in line for line in caplog.messages)
+        assert any(row.get("location") == "submitted_material" and row.get("field") == "received_date"
+                   and row["status"] == "passed" for row in records)
+        for publication in (row for row in records if row["phase"] == "published_result"):
+            stage, = [row for row in records if row["operation_id"] == publication["operation_id"]
+                      and row["phase"] == "stage_copy" and "artifact" in row]
+            assert stage["artifact"]["sha256"] == publication["artifact"]["sha256"] == publication["verified_sha256"]
+            assert stage["artifact"]["path_id"] != publication["artifact"]["path_id"]
 
 
 def _exercise_application_form_refresh(tmp_path, original, office, *, read_date, failure=None):

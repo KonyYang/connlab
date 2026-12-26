@@ -340,6 +340,8 @@ def test_application_replays_a_failed_field_from_original_and_keeps_later_values
     context["fields"]["product_description"] = "Connector"
     issue = WordApplicationFormIssue("product_description", "Word did not retain the requested value.")
     attempts = []
+    from backend.shared.office_trace import trace_scope
+    events = []
 
     def write(path, fields, *, sample_rows, skip_issues=()):
         assert path.read_bytes() == b"original Word"
@@ -355,8 +357,14 @@ def test_application_replays_a_failed_field_from_original_and_keeps_later_values
         )
 
     service._office.write_word_application_form_fields_with_owned_session = write
-    output = service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
-
+    with trace_scope(observer=events.append, operation_id="op-replay"):
+        output = service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+    copies = [entry for entry in events if entry["phase"] == "working_copy" and entry.get("status") == "passed"]
+    assert len({entry["attempt_id"] for entry in copies}) == 2
+    assert all(entry["operation_id"] == "op-replay" for entry in events)
+    assert [entry["skipped"] for entry in copies] == [[], ["product_description"]]
+    assert all("Connector" not in str(entry) for entry in events)
+    assert any(entry["phase"] == "stage_copy" and entry.get("status") == "passed" for entry in events)
     assert attempts == [(), (issue,)]
     assert output.path.read_bytes() == b"staged Word"
     assert target.read_bytes() == b"original Word"
@@ -389,3 +397,24 @@ def test_word_reports_field_reason_without_echoing_unsafe_read_back(tmp_path):
     assert "private Word content" not in repr(issue)
     assert "private Word content" not in str(exc.value)
     assert not list(stage.iterdir())
+
+
+def test_stage_copy_must_match_verified_working_bytes(tmp_path, monkeypatch):
+    import pytest
+    import shutil
+
+    service, target, _ = application_service(tmp_path)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    context = service.prepare_staging("P1", path_guard=require_safe_output_path)
+    original = shutil.copyfileobj
+
+    def corrupted_copy(source, output, *args, **kwargs):
+        original(source, output, *args, **kwargs)
+        if Path(output.name).parent == stage:
+            output.write(b"unexpected")
+
+    monkeypatch.setattr(shutil, "copyfileobj", corrupted_copy)
+    with pytest.raises(ValueError, match="staged Application Form"):
+        service.generate_staged(context, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
+    assert target.read_bytes() == b"original Word"

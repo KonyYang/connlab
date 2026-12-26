@@ -24,9 +24,13 @@ def safe_text(value):
     text = re.sub(r'''(?i)\b(password|passwd|token|api[_-]?key|secret)\s*[=:]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)''',
                   r'\1=<REDACTED>', text)
     text = re.sub(r'''(["'])(?:[a-zA-Z]:[\\/]|\\\\).*?\1''', '"<LOCAL_PATH>"', text)
-    text = re.sub(r'(?im)(?:[a-z]:[\\/]|\\\\).*?(?=\s+(?:winerror|errno|hresult|stage|operation_id|status|elapsed_ms)=|$)',
+    # Unquoted Windows paths may contain whitespace. A new key=value pair marks
+    # the next field, even when the logging call adds a field we have never seen.
+    text = re.sub(r'(?im)(?:[a-z]:[\\/]|\\\\).*?(?=(?<![ \t])[ \t]+[a-z_]\w{0,63}=|$)',
                   '<LOCAL_PATH>', text)
-    return text[:4000]
+    if len(text) > 4000:
+        return text[:1996] + " ... " + text[-1999:]
+    return text
 
 
 def safe_value(value):
@@ -34,7 +38,8 @@ def safe_value(value):
         return {str(k): "<REDACTED>" if re.fullmatch(r"(?i)password|passwd|token|api[_-]?key|secret", str(k))
                 else safe_value(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [safe_value(v) for v in value[:64]]
+        items = value if len(value) <= 64 else value[:32] + value[-32:]
+        return [safe_value(v) for v in items]
     if value is None or isinstance(value, (int, float, bool)):
         return value
     return safe_text(value)
