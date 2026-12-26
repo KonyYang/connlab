@@ -210,6 +210,7 @@ def test_diagnostic_source_and_current_save_plan_remain_independent_and_read_onl
     assert report.diagnostic_source('P1') == before[0]
     data, info, composition = report.diagnostic_candidate('P1')
     assert composition['mode'] == info['mode'] == 'save'
+    assert info['source_document_sha256'] == sha256(before[0]).hexdigest()
     assert info['document_sha256'] == sha256(data).hexdigest()
     assert cells(data) == ['No damage', 'Pass'] and data != before[0]
     assert before == (path.read_bytes(), _stored(lab)) and not recorder.docs
@@ -228,5 +229,6 @@ def test_diagnostic_source_requires_existing_report_and_does_not_block_creation_
         report.diagnostic_source('P1')
     data, info, composition = report.diagnostic_candidate('P1')
     assert info['action'] == 'create' and data.startswith(b'PK')
+    assert len(info['source_document_sha256']) == 64
     report.validate('P1', info['input_id'], composition=composition)
     assert not recorder.docs and not list(folder.iterdir()) and before == _stored(lab)

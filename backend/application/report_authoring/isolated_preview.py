@@ -73,7 +73,11 @@ def _base(preparation, snapshot, *, require_matrix=True):
         data = service.assets.read(project_id, latest(state))
 
     if policy('channel') == 'report_preview':
-        event('source_document', source_document_sha256=sha256(data).hexdigest(), source_mode=status)
+        fingerprint = sha256(data).hexdigest()
+        event('source_document', source_document_sha256=fingerprint, source_mode=status)
+        if policy('diagnostic_candidate'):
+            # Preserve the exact pre-composition bytes, including a newly generated draft.
+            info['source_document_sha256'] = fingerprint
     reason = live.get('protection_reason') or ws._protection(project_id)
     if reason or live.get('busy') or (require_matrix and plan is None):
         # Never turn a read-only view into an offer to apply changes.
@@ -167,7 +171,8 @@ class IsolatedReportPreview:
                                creation_review=live.get('creation_review', ''),
                                worksheet_review=live.get('worksheet_review', ''),
                                chapters=[], worksheet=[], worksheet_versions=None, reason='', token='')
-        data, info, _ = self._candidate(project_id, composition)
+        with trace_scope(channel='report_preview', diagnostic_candidate=True):
+            data, info, _ = self._candidate(project_id, composition)
         return data, info, composition
 
     def _candidate(self, project_id, composition):
@@ -189,8 +194,10 @@ class IsolatedReportPreview:
                 else:
                     from .report_composition import compose_report
                     data, info = compose_report(preparation, current, composition)
-        event('candidate_docx', input_id=info['input_id'], builder=builder, preview_composition_mode=mode,
-              candidate_source=info.get('source_mode', info.get('mode')), candidate_document_sha256=sha256(data).hexdigest())
+        if not policy('diagnostic_candidate'):
+            event('candidate_docx', input_id=info['input_id'], builder=builder, preview_composition_mode=mode,
+                  candidate_source=info.get('source_mode', info.get('mode')),
+                  candidate_document_sha256=sha256(data).hexdigest())
         return data, info, renderer
 
     def render(self, project_id, *, cancel=None, composition=None):
