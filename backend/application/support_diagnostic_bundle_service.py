@@ -85,7 +85,15 @@ class SupportDiagnosticBundleService:
                 warnings.append("No Office evidence from this backend.")
             started = {r.get("diagnostic_run_id") for r in records if r["phase"] == "diagnostics_start"}
             completed = {r.get("diagnostic_run_id") for r in records if r["phase"] == "diagnostics_complete"}
-            if started != completed:
+            from backend.application.office_diagnostics import CASES
+            results = {}
+            for row in records:
+                if run := row.get("diagnostic_run_id"):
+                    cases = results.setdefault(run, [])
+                    if row["phase"] == "case_result":
+                        cases.append(row["case_id"])
+            if (started != completed or started != results.keys()
+                    or any(sorted(cases) != sorted(CASES) for cases in results.values())):
                 warnings.append("Incomplete Office runs in retained logs. Check the latest run ID.")
             if records or warnings:
                 write_office_views(archive, records, warnings)
@@ -94,7 +102,7 @@ class SupportDiagnosticBundleService:
                 "runtime": {"platform": platform.platform(), "python": platform.python_version(),
                             **environment()},
                 "release": release, "warnings": warnings, "included_logs": included,
-                "log_window_days": 14,
+                "log_window_days": 14, "log_directory": public_fields(self._logs_dir),
             }, ensure_ascii=False, indent=2))
         timestamp = created_at.strftime("%Y%m%d_%H%M%S")
         return DiagnosticBundle(filename=f"ConnLab_Diagnostics_{timestamp}.zip",
@@ -214,36 +222,101 @@ def _text_evidence(line):
     return " ".join(markers) or "<REDACTED>"
 
 
+_LAB_RESULTS = {
+    "The saved Word value does not match the confirmed value.": "mismatch",
+    "Word did not display the confirmed value on reopening.": "mismatch",
+    "Could not identify a unique field in the saved Word file.": "missing",
+}
+
+
 def _append_field(markers, key, raw):
     value = raw.strip(" \t,;")
+    if key.lower() == "result":
+        value = _LAB_RESULTS.get(value, value)
     if key.lower() == "password":
         markers.append("password=<REDACTED>")
     elif _allowed_scalar(key.lower(), value):
         markers.append(f"{key}={value}")
 
 
+def _valid_office_event(record):
+    """Only admit typed records usable by both the summary and the run index."""
+    if not isinstance(record, dict) or record.get("schema") != "connlab.office.1":
+        return False
+    channel, phase = record.get("channel"), record.get("phase")
+    if channel not in ("application_form", "report_preview", "runtime"):
+        return False
+    if not isinstance(phase, str) or not _ID.fullmatch(phase):
+        return False
+    for key in ("operation_id", "preview_id", "attempt_id", "word_session_id", "backend_id",
+                "diagnostic_run_id", "case_id"):
+        value = record.get(key)
+        if value is not None and not (isinstance(value, str) and _ID.fullmatch(value)):
+            return False
+    if any(key in record and not isinstance(record[key], str) for key in ("status", "word_version", "timestamp_utc")):
+        return False
+    if phase in ("diagnostics_start", "diagnostics_complete", "case_start", "case_result"):
+        if not record.get("diagnostic_run_id"):
+            return False
+        if phase.startswith("diagnostics_") and channel != "runtime":
+            return False
+    if phase in ("case_start", "case_result"):
+        from backend.application.office_diagnostics import CASES
+
+        case = record.get("case_id")
+        if case not in CASES or channel != ("application_form" if case.startswith("A") else "report_preview"):
+            return False
+        if phase == "case_result" and record.get("status") not in (
+                "passed", "failed", "skipped", "inconclusive", "cancelled", "unavailable"):
+            return False
+    for artifact in record.values():
+        if not isinstance(artifact, dict):
+            continue
+        if artifact.get("body_sha256") is not None and not _allowed_scalar("body_sha256", artifact["body_sha256"]):
+            return False
+        lab = artifact.get("lab_fields", {})
+        if not isinstance(lab, dict) or not all(isinstance(state, str) for state in lab.values()):
+            return False
+    return True
+
+
 def _redact_log_text(text, records, warnings):
     lines = []
-    for line in text.splitlines():
+    for line in text.split("\n"):
+        line = line.rstrip("\r")
+        if not line:
+            continue
         prefix = _PREFIX.match(line)
         safe = prefix.group() if prefix else ""
-        before, start, tail = line.partition("{")
+        payload = line[len(safe):]
+        # Browser text (including stack and page) is user-controlled even if it looks like JSON.
+        if "[connlab.frontend]" in line or re.search(r"\bfrontend_error\b", line):
+            kind = re.match(r"(?:\[connlab\.frontend\] )?frontend_error kind=(window_error|unhandled_rejection)(?:\s|$)", payload)
+            lines.append(safe + (f"frontend_error kind={kind[1]}" if kind else "<REDACTED>"))
+            continue
+        captured = re.match(r"INFO\s+connlab\.office:office_trace\.py:\d+\s+", line)
+        if safe.endswith("[connlab.office] ") or captured:
+            try:
+                record = json.loads(line[captured.end():] if captured else payload)
+                if _valid_office_event(record):
+                    item = public_fields(record)
+                    lines.append(safe + json.dumps(item, ensure_ascii=False))
+                    records.append(item)
+                    continue
+            except (ValueError, RecursionError):
+                pass
+            if "Malformed Office evidence." not in warnings:
+                warnings.append("Malformed Office evidence.")
+            lines.append(safe + "<REDACTED>")
+            continue
+        _, start, tail = payload.partition("{")
         if start:
             try:
                 record = json.loads(start + tail)
                 if isinstance(record, dict):
-                    if (record.get("schema") == "connlab.office.1" and (
-                            (safe == before and before.endswith("[connlab.office] ")) or
-                            re.fullmatch(r"INFO\s+connlab\.office:office_trace\.py:\d+\s+", before))
-                            and isinstance(record.get("phase"), str)):
-                        item = public_fields(record)
-                        records.append(item)
-                    else:
-                        item = _generic(record)
-                    lines.append(safe + json.dumps(item, ensure_ascii=False))
+                    lines.append(safe + json.dumps(_generic(record), ensure_ascii=False))
                     continue
             except (ValueError, RecursionError):
-                if "connlab.office" in before and "Malformed Office evidence." not in warnings:
-                    warnings.append("Malformed Office evidence.")
-        lines.append(safe + _text_evidence(line[len(safe):]))
+                pass
+        lines.append(safe + _text_evidence(payload))
     return "\n".join(lines) + "\n"

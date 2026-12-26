@@ -25,7 +25,7 @@ def _details(records):
         parts = []
         for key in ("field", "field_key", "error", "hresult", "winerror", "page_count", "output_state",
                     "restored", "exited", "matched", "read_only", "save_method", "call_style",
-                    "body_changed", "changed", "unchanged", "skipped", "background_saves", "owned_pid"):
+                    "body_changed", "process_cleanup", "verification", "changed", "unchanged", "skipped", "background_saves", "owned_pid"):
             if key in row:
                 parts.append(f"{key}={row[key]}")
         for key, obj in row.items():
@@ -102,7 +102,7 @@ def write_office_views(archive, records, warnings):
                      f"{row.get('reason', '')} {row.get('first_failure', '')} "
                      f"{row.get('working_dir_policy', '')} {row.get('open_password_mode', '')} "
                      f"{row.get('word_lifecycle_policy', '')} {row.get('preview_composition_mode', '')} "
-                     f"{row.get('preview_output_policy', '')}")
+                     f"{row.get('preview_output_policy', '')}  Word 退出核实 {row.get('process_cleanup', '未记录')}")
     for (channel, run, key), rows in reversed(groups.items()):
         lines.extend(["", f"{channel}  {run or ''}  {key}  {rows[0].get('timestamp_utc', '')}  "
                          + ("本次启动" if rows[0].get("backend_id") == runtime.get("backend_id") else "历史记录"), *_details(rows)])

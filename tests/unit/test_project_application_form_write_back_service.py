@@ -5,6 +5,10 @@ from backend.infrastructure.files.project_folder_required_forms_gateway import P
 from types import SimpleNamespace
 
 from docx import Document
+import pytest
+
+from backend.infrastructure.office import OfficeFacade
+from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue
 
 from backend.application.project_basic_information_output import (
     ConfirmedBasicInformationSnapshot,
@@ -64,7 +68,7 @@ def test_application_form_write_back_updates_copied_submitted_material_docx(
     assert output_store.commands[-1].source_context_signature == (
         "application-form:F1@source:unknown|"
         "basic:2@394f0d9772b800b7086b0d43d7a5bb748f33efafc474c39e9e25d4dc481712fe"
-        "|application-form-output:lab_section_v2|schedule:psr-1@fp"
+        "|verified-lab:v1|application-form-output:lab_section_v2|schedule:psr-1@fp"
     )
     assert output_store.commands[-1].status is ProjectOutputStatus.CURRENT
     assert output_store.commands[-1].source is ProjectOutputSource.SYSTEM_GENERATED
@@ -172,7 +176,7 @@ def test_application_form_write_back_skips_current_matching_target(
 ) -> None:
     official = tmp_path / "DL-001" / "DL-001 Connector Qualification test"
     target = official / "Submitted Material" / "application.docx"
-    _write_docx(target)
+    _write_verified_docx(target)
     target_sha = compute_sha256(target)
     output_store = _OutputStore(
         items=(
@@ -220,7 +224,7 @@ def test_application_form_write_back_reuses_verified_artifact_without_office(
     target = official / "Submitted Material" / "application.docx"
     reusable = tmp_path / "cache" / "application.docx"
     _write_docx(target)
-    _write_docx(reusable)
+    _write_verified_docx(reusable)
     source_sha = compute_sha256(target)
     reusable_sha = compute_sha256(reusable)
     output_store = _OutputStore()
@@ -466,6 +470,16 @@ def test_application_form_write_back_allows_rebuilt_target_restored_to_source(
     assert office.calls == 1
 
 
+def _write_verified_docx(path):
+    _write_docx(path)
+    document = Document(path)
+    for row, value in zip(document.tables[0].rows,
+                          ("DL-001", "Dongguan", "BI Leader", "20 Jun 2026", "30 Jun 2026", "Acceptable"),
+                          strict=True):
+        row.cells[1].text = value
+    document.save(path)
+
+
 def _write_docx(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     document = Document()
@@ -658,6 +672,9 @@ class _ScheduleReader:
 
 
 class _RejectingOffice:
+    def verify_saved_lab_fields(self, path, expected):
+        return OfficeFacade().verify_saved_lab_fields(path, expected)
+
     def __init__(self) -> None:
         self.calls = 0
 
@@ -675,6 +692,9 @@ class _RejectingOffice:
 
 
 class _CapturingOffice:
+    def verify_saved_lab_fields(self, path, expected):
+        return SavedLabVerification(values=dict(expected))
+
     def __init__(self) -> None:
         self.calls = 0
         self.default_calls = 0
@@ -747,7 +767,7 @@ def _context(source_sha: str = "unknown") -> str:
     return (
         f"application-form:F1@source:{source_sha}|"
         "basic:2@394f0d9772b800b7086b0d43d7a5bb748f33efafc474c39e9e25d4dc481712fe"
-        "|application-form-output:lab_section_v2"
+        "|verified-lab:v1|application-form-output:lab_section_v2"
     )
 
 
@@ -808,3 +828,102 @@ def _basic_information_missing_lab() -> ConfirmedBasicInformationSnapshot:
         confirmed_at="2026-06-21T00:00:00+00:00",
         confirmed_by="Lab User",
     )
+
+
+def _direct_service(target, outputs, *, office=None, cache=None):
+    return ProjectApplicationFormWriteBackService(
+        file_gateway=ProjectFolderRequiredFormsFileGateway(),
+        project_store=_ProjectStore(), workspace_store=_WorkspaceStore(target.parent.parent),
+        application_form_store=_ApplicationFormStore(), file_asset_store=_FileAssetStore(target),
+        request_material_collection_store=_CollectionStore(target, compute_sha256(target)),
+        basic_information_reader=_BasicInformationReader(_basic_information()),
+        output_record_service=outputs, office=office, reusable_artifact_store=cache,
+    )
+
+
+@pytest.mark.parametrize("scenario", ["old_context", "current", "reusable", "empty_receipt"])
+def test_direct_write_requires_verified_lab_values_even_without_changes(tmp_path, scenario):
+    target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
+    _write_docx(target)
+    original = target.read_bytes()
+    source_sha = compute_sha256(target)
+    items = ()
+    office = OfficeFacade()
+    cache = None
+    if scenario in {"current", "old_context"}:
+        context = _context(source_sha)
+        if scenario == "old_context":
+            context = context.replace("|verified-lab:v1", "")
+        items = (ProjectOutputStatusItem(
+            output_kind=ProjectOutputKind.SECTION2_WRITE_BACK, status=ProjectOutputStatus.CURRENT,
+            output_path=str(target), source=ProjectOutputSource.SYSTEM_GENERATED, draft_id="D1",
+            draft_version=1, reason="current", updated_at="2026-06-20T00:00:00+00:00",
+            output_sha256=source_sha, output_size_bytes=target.stat().st_size, source_context_signature=context,
+        ),)
+    elif scenario == "reusable":
+        cached = tmp_path / "cache" / "application.docx"
+        _write_docx(cached)
+        cache = _ReusableStore(cached)
+    else:
+        office.write_word_application_form_fields_with_owned_session = (
+            _CapturingOffice().write_word_application_form_fields_with_owned_session
+        )
+    outputs = _OutputStore(items=items)
+    service = _direct_service(target, outputs, office=office, cache=cache)
+    if scenario == "old_context":
+        assert service.preview("P1")["action"] == "update"
+        assert service.write_back("P1").status == "updated"
+        assert _read_table_values(target)["Date Lab Received Samples"] == "20 Jun 2026"
+        return
+    with pytest.raises(ProjectApplicationFormWriteBackError, match="Section 2"):
+        service.write_back("P1")
+    assert not outputs.commands and target.read_bytes() == original
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_direct_write_rolls_back_only_its_own_publication_and_keeps_original(tmp_path, conflict):
+    target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
+    _write_docx(target)
+    original = target.read_bytes()
+    outputs = _OutputStore()
+    office = OfficeFacade()
+    verify = office.verify_saved_lab_fields
+
+    def fail_on_final(path, expected):
+        assert len(expected) == 5
+        if path == target:
+            if conflict:
+                target.write_bytes(b"external edit")
+            return SavedLabVerification({}, (WordApplicationFormIssue("received_date", "mismatch"),))
+        return verify(path, expected)
+
+    office.verify_saved_lab_fields = fail_on_final
+    with pytest.raises(ProjectApplicationFormWriteBackError, match="Section 2"):
+        _direct_service(target, outputs, office=office).write_back("P1")
+    assert not outputs.commands
+    assert target.read_bytes() == (b"external edit" if conflict else original)
+    assert any(path.read_bytes() == original for path in (tmp_path / "project" / "History").rglob("*.docx"))
+
+
+def test_unmanaged_target_does_not_overwrite_an_edit_after_collection(tmp_path):
+    target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
+    _write_docx(target)
+    outputs = _OutputStore()
+    service = _direct_service(target, outputs, office=_RejectingOffice())
+    _write_verified_docx(target)
+    changed = target.read_bytes()
+    with pytest.raises(ProjectApplicationFormWriteBackError, match="source|changed"):
+        service.write_back("P1")
+    assert target.read_bytes() == changed and not outputs.commands
+
+
+def test_direct_write_does_not_accept_missing_verification_results(tmp_path):
+    target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
+    _write_docx(target)
+    original = target.read_bytes()
+    outputs = _OutputStore()
+    office = _CapturingOffice()
+    office.verify_saved_lab_fields = lambda path, expected: SavedLabVerification({})
+    with pytest.raises(ProjectApplicationFormWriteBackError, match="Section 2"):
+        _direct_service(target, outputs, office=office).write_back("P1")
+    assert target.read_bytes() == original and not outputs.commands

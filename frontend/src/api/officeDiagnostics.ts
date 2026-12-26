@@ -5,6 +5,7 @@ export type OfficeProgress = {
   diagnostic_run_id?: string;
   status: "starting" | "running" | "passed" | "failed" | "cancelled" | "inconclusive" | "skipped" | "busy" | "complete";
   first_failure?: string;
+  process_cleanup?: string;
   reason?: string;
   environment?: {git_commit?: string; pid: number; frozen: boolean; manifest_match?: boolean};
 };

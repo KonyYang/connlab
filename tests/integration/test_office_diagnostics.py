@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from backend.api.routes_diagnostics import preview_service, router
 from backend.application.office_diagnostics import OfficeDiagnostics
 from backend.infrastructure.office.compatibility_probes import WordProbes
-from backend.shared.office_trace import phase, policy
+from backend.shared.office_trace import event, phase, policy
 
 
 class Preview:
@@ -22,7 +22,16 @@ class Preview:
         assert input_id == "id" and composition["mode"] == "save"
 
 
+def released():
+    event("word_dispatch", status="passed")
+    event("word_owned", owned_pid=123)
+    event("quit", status="passed")
+
+
 class Probes:
+    def confirm_exit(self, pids):
+        return pids == [123]
+
     def __init__(self):
         self.inputs = []
         self.scope = {}
@@ -35,10 +44,12 @@ class Probes:
             raise ValueError("private text")
 
     def form(self, data, *, date_only, header):
+        released()
         self.scope[policy("case_id")] = (data, date_only, header, policy("work_root"),
                                          policy("open_password_mode"), policy("word_lifecycle_policy"))
 
     def pdf(self, data):
+        released()
         self.inputs.append(data)
         if policy("case_id") == "P3":
             with phase("export"):
@@ -67,8 +78,9 @@ def test_office_route_requires_explicit_request_and_explains_skips(monkeypatch):
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[preview_service] = Preview
-    monkeypatch.setattr(WordProbes, "blank", staticmethod(lambda data: None))
-    monkeypatch.setattr(WordProbes, "pdf", staticmethod(lambda data: 1))
+    monkeypatch.setattr(WordProbes, "blank", staticmethod(lambda data: released()))
+    monkeypatch.setattr(WordProbes, "pdf", staticmethod(lambda data: released() or 1))
+    monkeypatch.setattr(WordProbes, "confirm_exit", staticmethod(lambda pids: True))
     with TestClient(app) as client:
         url = "/api/support/diagnostics/office"
         assert client.post(url).status_code == 422
@@ -107,3 +119,31 @@ def test_cancel_stops_remaining_cases_without_reinterpreting_them_as_completed()
     assert rows[-1]["cancelled"]
     assert all(r["status"] == "cancelled" for r in rows[:-1])
     assert not probes.inputs and not probes.scope
+
+
+def test_exit_not_confirmed_is_not_a_pass():
+    probes = Probes()
+    probes.confirm_exit = lambda pids: False
+    rows = list(OfficeDiagnostics(probes, Preview()).run())
+    result = next(r for r in rows if r.get("case_id") == "P1" and r["status"] != "running")
+    assert result["status"] == "inconclusive" and result["verification"] == "passed"
+    assert result["process_cleanup"] == "unconfirmed"
+
+
+def test_timeout_blocks_later_probes_until_owner_releases(monkeypatch):
+    from backend.application import office_diagnostics as module
+    from threading import Event
+    gate = Event()
+    probes = Probes()
+    probes.blank = lambda data: gate.wait(3)
+    monkeypatch.setattr(module.Queue, "get", lambda *a, **kw: (_ for _ in ()).throw(module.Empty()))
+    try:
+        rows = list(OfficeDiagnostics(probes, Preview()).run())
+        assert rows[2]["status"] == "failed" and rows[2]["first_failure"] == "worker_timeout"
+        assert rows[-1]["cancelled"] and not probes.inputs
+        blocked = list(OfficeDiagnostics(probes, Preview()).run())
+        assert blocked[2]["reason"] == "word_still_busy" and not probes.inputs
+    finally:
+        gate.set()
+        with module._form_worker:
+            pass

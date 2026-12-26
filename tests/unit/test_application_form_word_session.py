@@ -194,11 +194,19 @@ def test_open_cannot_return_an_unverified_working_document(tmp_path, condition):
         del doc.FullName
     else:
         doc.ReadOnly = None
-    word.Documents.Open = lambda *args, **options: doc
+    unidentified = condition in {"wrong_file", "unknown"}
+
+    def open_document(*args):
+        if unidentified:
+            word.Documents.Count = 1
+        return doc
+
+    word.Documents.Open = open_document
     with pytest.raises(ValueError, match="read-only|different|confirm"):
         with ApplicationFormWordSession(dispatch_factory=lambda: word) as session:
             session.open_document(path)
-    assert doc.closed and word.quit_called
+    assert doc.closed == (not unidentified)
+    assert word.quit_called == (not unidentified)
 
 
 def test_session_preserves_open_exception_on_com_cleanup_failure():
@@ -306,3 +314,31 @@ def test_cleanup_error_preserves_and_disqualifies_a_field_replay():
             session.open_document(Path("request.docx"))
             raise first
     assert failure.value is first and failure.value.cleanup_failed
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_session_rejects_missing_file_identity_before_tracking_document(tmp_path, monkeypatch, when):
+    import os
+    path = tmp_path / "request.docx"
+    real_stat = Path.stat
+
+    def unidentified(candidate, *args, **kwargs):
+        info = real_stat(candidate, *args, **kwargs)
+        if candidate == path and (when == "before" or word.Documents.Count):
+            return os.stat_result((info.st_mode, 0, *info[2:]))
+        return info
+
+    word = _FakeWordApplication()
+    doc = _FakeDocument(str(path))
+
+    def open_document(*args):
+        word.Documents.Count = 1
+        return doc
+
+    monkeypatch.setattr(Path, "stat", unidentified)
+    word.Documents.Open = open_document
+    with pytest.raises(ValueError, match="identity"):
+        with ApplicationFormWordSession(dispatch_factory=lambda: word) as session:
+            session.open_document(path)
+    assert not doc.closed
+    assert word.quit_called == (when == "before")

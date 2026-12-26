@@ -40,19 +40,28 @@ def _open_mode(path: Path) -> str:
     return "simple"
 
 
-def _confirm_document(document, requested, expected_stat, read_only):
+def _confirm_identity(document, requested, expected_stat):
     try:
         full_name = document.FullName
         opened = Path(full_name)
+        same_path = opened.is_absolute() and opened.resolve() == requested
+        opened_stat = opened.stat() if same_path else None
+        if not expected_stat.st_ino or (opened_stat is not None and not opened_stat.st_ino):
+            raise ValueError("The filesystem did not report a stable file identity.")
+        same_file = opened_stat is not None and os.path.samestat(expected_stat, opened_stat)
+    except Exception as exc:
+        raise ValueError("Could not confirm the Word document path or file identity.") from exc
+    if not same_file:
+        event("opened_document", opened=opened, same_path=same_path, same_file=False)
+        raise ValueError("Word opened a different document. No changes were made.")
+
+
+def _confirm_access(document, requested, read_only):
+    try:
         actual_mode = document.ReadOnly
     except Exception as exc:
-        raise ValueError("Could not confirm the Word document path or access mode.") from exc
-    same_path = opened.is_absolute() and opened.resolve() == requested
-    same_file = same_path and os.path.samestat(expected_stat, opened.stat())
-    event("opened_document", opened=snapshot(opened) if same_path else opened,
-          same_path=same_path, same_file=same_file, read_only=actual_mode)
-    if not same_file:
-        raise ValueError("Word opened a different document. No changes were made.")
+        raise ValueError("Could not confirm the Word document access mode.") from exc
+    event("opened_document", opened=snapshot(requested), same_path=True, same_file=True, read_only=actual_mode)
     if not isinstance(actual_mode, bool):
         raise ValueError("Could not confirm the Word document access mode.")
     if actual_mode != read_only:
@@ -241,6 +250,8 @@ class ApplicationFormWordSession:
         self.watch_file(requested)
         with phase("document_open", call="Documents.Open", requested_read_only=read_only):
             before = requested.stat()
+            if not before.st_ino:
+                raise ValueError("Could not confirm the Word document file identity before opening.")
             mode = policy("open_password_mode") if policy("diagnostic_run_id") and not read_only else None
             if mode not in ("legacy", "explicit_password"):
                 mode = _open_mode(requested)
@@ -263,9 +274,12 @@ class ApplicationFormWordSession:
                     f"Word could not open Application Form (path length: {len(str(requested))}). "
                     "Check the document and use a shorter working path before retrying."
                 )
+            # An unrelated document must remain untracked so neither Close nor
+            # the Documents.Count guard can treat it as ours during unwinding.
+            _confirm_identity(document, requested, before)
             self._opened_documents.append(document)
             self._observe_process(document)
-            _confirm_document(document, requested, before, read_only)
+            _confirm_access(document, requested, read_only)
         return document
 
     def close_document(self, document: object, *, save: bool = False) -> None:

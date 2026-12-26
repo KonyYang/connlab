@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import logging
 import os
 import re
@@ -60,6 +61,24 @@ from backend.shared.office_trace import event, phase, snapshot, word_info
 
 
 SECTION2_FIELDS = {"lab", "assigned_personnel", "received_date", "estimated_completion_date", "sample_condition"}
+
+
+@contextmanager
+def _dispose_form_scratch(resource, dispose):
+    """Retain an edit failure while recording independent cleanup failures."""
+    failed = False
+    try:
+        yield
+    except BaseException:
+        failed = True
+        raise
+    finally:
+        try:
+            with phase("cleanup", resource=resource):
+                dispose()
+        except Exception:
+            if not failed:
+                raise
 
 
 class WordDocumentGateway:
@@ -175,7 +194,7 @@ class WordDocumentGateway:
             raise ValueError(f"Unsupported Section 2 field(s): {', '.join(unknown)}")
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
-        try:
+        with _dispose_form_scratch("form_edit", lambda: temporary.unlink(missing_ok=True)):
             protection_state = self._protected_package_gateway.stage_editable_copy(
                 path,
                 temporary,
@@ -190,8 +209,6 @@ class WordDocumentGateway:
                 protection_state,
             )
             os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
         return result
 
     def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
@@ -274,7 +291,7 @@ class WordDocumentGateway:
             return write_application_form_fields_with_com(path, normalized_fields, **options)
 
         temporary = path.with_name(f".connlab-word-edit-{uuid4().hex}.docx")
-        try:
+        with _dispose_form_scratch("form_edit", lambda: temporary.unlink(missing_ok=True)):
             protection_state = self._protected_package_gateway.stage_editable_copy(
                 path,
                 temporary,
@@ -284,16 +301,14 @@ class WordDocumentGateway:
                 test_requirement_rows=test_requirement_rows,
             )
             self._install_form(temporary, protection_state, path)
-        finally:
-            temporary.unlink(missing_ok=True)
         return result
-
 
     def _save_protected_generated_form(
         self, path: Path, fields: dict[str, str], options: dict,
     ) -> WordSection2WriteResult:
-        with TemporaryDirectory(prefix="word-", dir=path.parent) as folder:
-            editable = Path(folder) / "form.docx"
+        folder = TemporaryDirectory(prefix="word-", dir=path.parent)
+        with _dispose_form_scratch("protected_form_directory", folder.cleanup):
+            editable = Path(folder.name) / "form.docx"
             protection = self._protected_package_gateway.stage_editable_copy(path, editable)
             result = _save_generated_form(editable, fields, options)
             self._install_form(editable, protection, path)
@@ -685,15 +700,6 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
                 pid = _identify_automation_server(win32com.client, prior_processes)
                 if word.Documents.Count != 0:
                     raise OfficeAutomationUnavailable('Unexpected documents in the automation instance; no report was opened.')
-        with phase('word_options'):
-            word.Visible = False
-            word.DisplayAlerts = 0
-            word.AutomationSecurity = 3
-            for option in ('UpdateLinksAtOpen', 'UpdateLinksAtPrint', 'UpdateFieldsAtPrint'):
-                event('setting_option', option=option)
-                old_options[option] = getattr(word.Options, option)
-                setattr(word.Options, option, False)
-
         if on_owned_word:
             # Do not arm Close, Quit or timeout termination until the COM window
             # and the newly created automation server agree.
@@ -708,6 +714,14 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             with phase('close_probe', call='Document.Close'):
                 document.Close(SaveChanges=False)
                 document = None
+        with phase('word_options'):
+            word.Visible = False
+            word.DisplayAlerts = 0
+            word.AutomationSecurity = 3
+            for option in ('UpdateLinksAtOpen', 'UpdateLinksAtPrint', 'UpdateFieldsAtPrint'):
+                event('setting_option', option=option)
+                old_options[option] = getattr(word.Options, option)
+                setattr(word.Options, option, False)
         event('open_options', read_only=True, open_password_mode='document', add_to_recent_files=False)
         with phase('document_open', call='Documents.Open'):
             document = word.Documents.Open(str(source), False, True, False, OFFICE_DOCUMENT_PASSWORD)
@@ -715,6 +729,11 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             try:
                 with phase('word_window_verification', call='Window.Hwnd', probe=False):
                     _verify_word_window(document, pid)
+                with phase('document_identity', call='Document.FullName'):
+                    same_file = source.samefile(document.FullName)
+                    event('opened_input', matches=same_file)
+                    if not same_file:
+                        raise OfficeAutomationUnavailable('Word opened a different document.')
             except Exception:
                 # Losing proof also revokes timeout termination, even if releasing the handle fails.
                 owned_word = False
@@ -722,9 +741,8 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
                 raise
             with phase('document_identity', call='Document.ReadOnly'):
                 read_only = bool(document.ReadOnly)
-                same_file = source.samefile(document.FullName)
-                event('opened_input', read_only=read_only, matches=same_file)
-                if not read_only or not same_file:
+                event('open_readback', read_only=read_only)
+                if not read_only:
                     raise OfficeAutomationUnavailable('Word did not open the expected read-only report copy.')
         with phase('repaginate', call='Document.Repaginate'):
             document.Repaginate()
@@ -745,6 +763,16 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             cleanup('close', lambda: document.Close(SaveChanges=False), call='Document.Close')
             if on_owned_word:
                 event('after_close', file=snapshot(output, kind='pdf'))
+        if word is not None and owned_word and on_owned_word:
+            try:
+                with phase('quit_ownership', call='Documents.Count'):
+                    if word.Documents.Count != 0:
+                        raise OfficeAutomationUnavailable('Unexpected Word documents remain. Quit was skipped.')
+            except Exception as exc:
+                owned_word = False
+                if cleanup_error is None:
+                    cleanup_error = exc
+                cleanup('release_handle', lambda: on_owned_word(None))
         for option, value in old_options.items():
             cleanup('restore_options', lambda: setattr(word.Options, option, value), option=option)
         if word is not None and owned_word:

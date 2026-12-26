@@ -50,7 +50,7 @@ _PUBLIC = frozenset("""
     status status_code target temp timestamp_utc timing timing_count timing_ms tracked unchanged
     validate verified_paths verified_sha256 wait_policy windows winerror word_bits word_build
     word_changed word_environment word_lifecycle_policy word_match word_pid word_session_id
-    word_version word_window_pid working working_dir_policy
+    process_cleanup verification log_directory word_version word_window_pid working working_dir_policy
 """.split())
 
 
@@ -192,13 +192,19 @@ def error_info(exc):
     return result
 
 
-def public_fields(value):
+_BUSINESS_FIELDS = {"lab", "received_date", "estimated_completion_date", "project_leader",
+                    "assigned_personnel", "sample_condition"}
+
+
+def public_fields(value, key=""):
     if isinstance(value, dict):
-        return {k: public_fields(v) for k, v in value.items()
-                if k in _PUBLIC}
+        return {k: public_fields(v, k) for k, v in value.items() if k in _PUBLIC
+                and (k not in _BUSINESS_FIELDS or
+                     (key == "controls" and isinstance(v, dict)) or
+                     (key == "lab_fields" and v in ("matched", "mismatch", "missing")))}
     if isinstance(value, (tuple, list)):
         items = value if len(value) <= 64 else [*value[:32], *value[-32:]]
-        return [public_fields(v) for v in items]
+        return [public_fields(v, key) for v in items]
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, Path):
@@ -206,8 +212,15 @@ def public_fields(value):
     if isinstance(value, BaseException):
         return error_info(value)
     # Only machine identifiers and enumerated state belong here. Never stringify COM objects.
-    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:+<> -]{1,160}", value):
-        return value
+    if isinstance(value, str):
+        if key in ("source", "target", "working", "temp", "cwd", "executable", "file") and value not in (
+                "current", "verified_artifact"):
+            return "<REDACTED>"
+        if key in ("field", "field_key", "changed", "unchanged", "requested_fields", "skipped"):
+            return value if re.fullmatch(r"[a-z][a-z0-9_]{0,63}", value) else "<REDACTED>"
+        if (re.fullmatch(r"[A-Za-z0-9_.:+<>-]{1,160}", value)
+                and not re.search(r"(?i)\.(?:docx?|pdf|xls[xmb]?|zip|txt|csv)\b", value)):
+            return value
     return "<REDACTED>"
 
 

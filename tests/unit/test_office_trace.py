@@ -84,7 +84,9 @@ def test_technical_fields_survive_but_unapproved_office_payload_does_not(tmp_pat
     row = {"channel": "application_form", "schema": "connlab.office.1", "phase": "after_save", "status": "failed",
            "artifact": {"body_sha256": "a" * 64, "customer": "restricted", "workspace_token": "restricted"},
            "customer": "restricted", "secret": "restricted", "confirmed": "restricted",
-           "filename": "restricted", "hresult": -1, "winerror": 5}
+           "filename": "restricted", "hresult": -1, "winerror": 5, "source": "restricted.docx",
+           "lab": "restricted", "received_date": "restricted", "field": "restricted.docx",
+           "controls": {"lab": {"binding": False}}, "lab_fields": {"received_date": "matched"}}
     line = "2026-12-26 01:02:03,456 INFO [connlab.office] " + json.dumps(row)
     (tmp_path / "connlab.log").write_text(line, encoding="utf-8")
     bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
@@ -92,3 +94,12 @@ def test_technical_fields_survive_but_unapproved_office_payload_does_not(tmp_pat
         assert all(b"restricted" not in archive.read(name) for name in archive.namelist())
         item = json.loads(archive.read("application-form-trace.jsonl"))
         assert item["artifact"]["body_sha256"] == "a" * 64 and item["winerror"] == 5
+        assert item["lab_fields"]["received_date"] == "matched" and not item["controls"]["lab"]["binding"]
+
+
+def test_partial_run_is_flagged_even_with_complete_marker(tmp_path):
+    (tmp_path / "connlab.log").write_text("\n".join(
+        "2026-12-26 01:02:03,456 INFO [connlab.office] " + json.dumps({
+            "channel": "runtime", "schema": "connlab.office.1", "phase": phase, "diagnostic_run_id": "run"})
+        for phase in ("diagnostics_start", "diagnostics_complete")), encoding="utf-8")
+    assert SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle().incomplete

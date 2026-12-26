@@ -8,7 +8,10 @@ import shutil
 import stat
 from uuid import uuid4
 
-from backend.infrastructure.files.recoverable_output_publisher import file_hash, file_identity
+from backend.infrastructure.files.recoverable_output_publisher import (
+    file_hash, file_identity, require_safe_output_path,
+)
+from backend.shared.office_trace import event, phase, snapshot
 from backend.infrastructure.files.generation_journal import json_value
 
 from backend.application.project_folder_required_forms_service import (
@@ -46,6 +49,58 @@ class ProjectFolderRequiredFormsFileGateway:
             os.replace(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)
+
+    def archive_application_form(self, target, workspace, *, prior, identity):
+        # Never put a recoverable original under the short-lived Word working directory.
+        backup = workspace / "History" / "Files" / uuid4().hex / target.name
+        require_safe_output_path(backup)
+        require_safe_output_path(target)
+        if not target.is_relative_to(workspace) or file_identity(target) != identity or file_hash(target) != prior:
+            raise ValueError("Application Form target changed before backup.")
+        backup.parent.mkdir(parents=True, exist_ok=False)
+        require_safe_output_path(backup)
+        self.create_new(target, backup, key="application_form")
+        with backup.open("r+b") as handle:
+            os.fsync(handle.fileno())
+        if file_hash(backup) != prior:
+            raise ValueError("The Application Form backup does not match the previous file.")
+        event("backup", backup=snapshot(backup))
+        return backup
+
+    @staticmethod
+    def install_application_form(source, target, *, prior, identity, verified_sha256):
+        """Install or restore only verified bytes over the same, still unmodified file."""
+        require_safe_output_path(source)
+        require_safe_output_path(target)
+        stage = target.with_name(f".cl-{uuid4().hex}.tmp")
+        stage_identity = None
+        try:
+            with phase("stage_copy"):
+                with source.open("rb") as input_file, stage.open("xb") as output:
+                    info = os.fstat(output.fileno())
+                    stage_identity = [info.st_dev, info.st_ino]
+                    shutil.copyfileobj(input_file, output)
+                    output.flush()
+                    os.fsync(output.fileno())
+                event("stage_copy", artifact=snapshot(stage))
+                require_safe_output_path(stage)
+                if file_hash(stage) != verified_sha256 or file_identity(stage) != stage_identity:
+                    raise ValueError("The staged Application Form differs from the verified copy.")
+            require_safe_output_path(target)
+            if file_hash(target) != prior or file_identity(target) != identity:
+                raise ValueError("Application Form target changed before replacement.")
+            os.replace(stage, target)
+            return stage_identity
+        except BaseException:
+            try:
+                if stage_identity and stage.exists():
+                    with phase("cleanup", resource="stage"):
+                        require_safe_output_path(stage)
+                        if file_identity(stage) == stage_identity:
+                            stage.unlink()
+            except Exception as exc:
+                event("cleanup", status="failed", failure=exc)
+            raise
 
 
 class RecoverableContactRecordPublisher:

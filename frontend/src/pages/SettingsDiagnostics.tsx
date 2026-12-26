@@ -1,3 +1,4 @@
+import "./SettingsDiagnostics.css";
 import {useState} from "react";
 import {downloadSupportDiagnosticBundle, listProjects, type Project} from "../api/client";
 import {cancelOfficeDiagnostics, runOfficeDiagnostics, type OfficeProgress} from "../api/officeDiagnostics";
@@ -17,6 +18,8 @@ const reasons: Record<string, string> = {
   select_form_copy: "No form selected", select_report_project: "No report project selected",
   current_report_required: "No current internal report",
   candidate_unavailable: "No candidate document", already_equal: "Values already match",
+  exit_unconfirmed: "Content verified, Word exit unconfirmed",
+  worker_timeout: "Timed out waiting for Word",
   word_still_busy: "Previous Word session still busy"
 };
 
@@ -80,7 +83,9 @@ export function SettingsDiagnostics() {
         return count ? count + " " + status : "";
       });
       setMessage([passed + " passed", failed + " failed", ...other].filter(Boolean).join(" · "));
-      if (failed) setAlert("Review failed checks below and export diagnostics.");
+      if (failed || completed.some(item => item.status === "inconclusive")) {
+        setAlert("Review checks that need attention below and export diagnostics.");
+      }
     } catch (error) {
       setMessage("");
       setAlert((error as Error).message);
@@ -111,7 +116,7 @@ export function SettingsDiagnostics() {
   }
 
   return (
-    <form className="setting-row" onSubmit={e => {e.preventDefault(); void run(e.currentTarget);}}>
+    <form className="setting-row office-diagnostics" onSubmit={e => {e.preventDefault(); void run(e.currentTarget);}}>
       <span className="setting-symbol"><UiIcon name="diagnostics" /></span>
       <strong className="setting-title">Diagnostics</strong>
       <div className="setting-value">
@@ -152,11 +157,15 @@ export function SettingsDiagnostics() {
         </details>
         {identity && <span className="setting-status">Backend PID {identity.pid} · {identity.git_commit?.slice(0,12) || (identity.frozen ? "Unknown build" : "Development")}
           {identity.frozen && (identity.manifest_match ? " · EXE verified" : " · EXE identity unverified")}</span>}
-        {results.length > 0 && <details>
+        {results.length > 0 && <details className="office-results">
           <summary>Check results ({results.length})</summary>
+          <div className="office-result-list">
           {results.map(r => <div key={r.case_id} className={r.status === "failed" ? "setting-warning" : "setting-value"}>
-            {r.case_id} · {labels[r.case_id!]} · {r.status} {r.first_failure} {r.reason && (reasons[r.reason] || r.reason)}
+            <span>{r.case_id} · {labels[r.case_id!]}</span><strong>{r.status}</strong><span>{r.first_failure && (reasons[r.first_failure] || r.first_failure)} {r.reason && (reasons[r.reason] || r.reason)}
+            {r.process_cleanup === "unconfirmed" && r.reason !== "exit_unconfirmed" && " · Word exit unconfirmed"}
+            </span>
           </div>)}
+          </div>
         </details>}
       </div>
     </form>

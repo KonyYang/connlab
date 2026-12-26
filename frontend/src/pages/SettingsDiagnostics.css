@@ -1,0 +1,19 @@
+.office-diagnostics summary { cursor: pointer; color: var(--color-primary); line-height: 1.6; }
+.office-diagnostics .setting-form { min-width: 0; }
+.office-diagnostics details { min-width: 0; overflow-wrap: anywhere; }
+.office-diagnostics details p { margin: 4px 0 0; color: var(--color-ink-muted); }
+.office-result-list { display: grid; gap: 4px; margin-top: 6px; }
+.office-result-list > div {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) 7rem minmax(0, 1.5fr);
+  align-items: baseline;
+  gap: 8px;
+}
+.office-result-list strong { text-transform: capitalize; }
+@container (min-width: 1051px) {
+  .setting-row.office-diagnostics { grid-template-columns: 40px 244px minmax(0, 1fr) fit-content(420px); }
+}
+@container (max-width: 860px) {
+  .office-result-list > div { grid-template-columns: 1fr auto; gap: 0 6px; }
+  .office-result-list > div > span:last-child { grid-column: 1 / -1; }
+}

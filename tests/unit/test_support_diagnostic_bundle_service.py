@@ -112,3 +112,52 @@ def test_office_text_and_json_evidence_survives_export_without_private_values(tm
         assert f"{key}={value}" in rows[-1]
         assert structured[key] == value
     assert structured["diagnostic"]["exceptions"][-1]["winerror"] == 32
+
+
+def test_frontend_error_text_cannot_supply_evidence_even_as_json(tmp_path):
+    prefix = "2026-12-26 01:02:03,456 ERROR [connlab.frontend] "
+    (tmp_path / "connlab.log").write_text(
+        prefix + "frontend_error kind=window_error page=/test message=Unable to load project "
+        "field=AcmeConfidential error=SecretA stack=\n"
+        'frontend_error kind=unhandled_rejection message=foo stack={"error":"CustomerA"}\n'
+        + prefix + '{"error":"CustomerA","schema":"connlab.office.1","phase":"save"}\n',
+        encoding="utf-8",
+    )
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        payload = b"".join(archive.read(name) for name in archive.namelist())
+        assert all(value not in payload for value in (b"AcmeConfidential", b"SecretA", b"CustomerA"))
+        assert b"kind=window_error" in payload and b"kind=unhandled_rejection" in payload
+
+
+def test_legacy_saved_lab_reasons_are_mapped_without_arbitrary_text(tmp_path):
+    reasons = ["The saved Word value does not match the confirmed value.",
+               "Word did not display the confirmed value on reopening.",
+               "Could not identify a unique field in the saved Word file.",
+               "Untrusted text about the confirmed value."]
+    (tmp_path / "connlab.log").write_text("".join(
+        f"Application Form Section 2 field=received_date read_back='Private' result={reason}\n"
+        for reason in reasons), encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        log = archive.read("logs/connlab.log").decode()
+        assert log.count("result=mismatch") == 2 and log.count("result=missing") == 1
+        assert "Private" not in log and "Untrusted" not in log
+
+
+def test_malformed_office_events_are_partial_without_losing_valid_evidence(tmp_path):
+    prefix = "2026-12-26 01:02:03,456 INFO [connlab.office] "
+    good = dict(channel="application_form", schema="connlab.office.1", phase="after_save", status="failed")
+    malformed = [dict(good, phase="case_result"), dict(good, channel=["application_form"]),
+                 dict(good, phase=[]), dict(good, status={}), dict(good, diagnostic_run_id={}),
+                 dict(good, operation_id=[]), dict(good, word_version=[]),
+                 dict(good, artifact={"readable": True, "lab_fields": {"lab": []}}),
+                 dict(good, phase="case_result", case_id="P99", diagnostic_run_id="fake"),
+                 dict(good, schema=[]), {"phase": "save", "schema": "connlab.office.1"}, []]
+    (tmp_path / "connlab.log").write_text("".join(prefix + json.dumps(row) + "\n"
+        for row in [*malformed, good]), encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        assert bundle.incomplete and json.loads(archive.read("manifest.json"))["warnings"]
+        assert json.loads(archive.read("application-form-trace.jsonl")) == good
+        assert json.loads(archive.read("compatibility-results.json")) == []

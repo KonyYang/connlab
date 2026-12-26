@@ -39,6 +39,7 @@ def configure_packaged_logging(
     """Configure process-wide console and rotating-file logging for packaged runs."""
     root_logger = logging.getLogger()
     root_logger.setLevel(_resolve_level(level))
+    logging.getLogger("connlab.office").setLevel(logging.INFO)
 
     for handler in list(root_logger.handlers):
         if getattr(handler, _MANAGED_HANDLER_ATTRIBUTE, False):
@@ -60,7 +61,7 @@ def configure_packaged_logging(
             encoding="utf-8",
         )
     except OSError as exc:
-        root_logger.warning("Persistent runtime logging is unavailable: %s", exc)
+        root_logger.warning("Persistent runtime logging is unavailable (%s)", type(exc).__name__)
         return root_logger
 
     # Keep the failure visible to Support without changing the business operation.

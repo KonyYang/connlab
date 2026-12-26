@@ -25,7 +25,7 @@ TestFlowManager 使用 DispatchEx 复用实例，直接对项目副本 Open(path
 
 ### 申请单
 
-[Create Files 发布流程](project_file_generation.md) 按 operation_id 关联。工作副本重放产生独立 attempt_id。检查 FullName、文件身份、ReadOnly、唯一控件、内存回读和磁盘字段。页眉 XML 处理不得改变正文。正常外层会话在页眉后处理后退出，内层会话在处理前退出。按实际持有者采样 Quit，区分传入值已相同、占位、已修改、跳过和不匹配。加密转换用可读内容验证，完成转换后再对暂存、发布文件逐字节核对。正式件重开核对失败走原恢复机制。遇到无法证明归属的外部改动要保留证据，禁止强制替换。旧直接写回接口仍有明确的 current 和 reused 结果，不能将其计作新生成。
+[Create Files 发布流程](project_file_generation.md) 按 operation_id 关联。工作副本重放产生独立 attempt_id。检查 FullName、文件身份、ReadOnly、唯一控件、内存回读和磁盘字段。页眉 XML 处理不得改变正文。正常外层会话在页眉后处理后退出，内层会话在处理前退出。按实际持有者采样 Quit，区分传入值已相同、占位、已修改、跳过和不匹配。加密转换用可读内容验证，完成转换后再对暂存、发布文件逐字节核对。正式件重开核对失败走原恢复机制。遇到无法证明归属的外部改动要保留证据，禁止强制替换。旧直接写回接口区分 current 和 reused，并对原有文件与缓存重新核实实际字段，不能将其计作新生成。替换前在 History/Files 保留旧件，恢复日志的 verification_pending 表示安装核验尚未完成，禁止自动登记。
 
 | 用例 | 比较条件 |
 | --- | --- |
@@ -47,4 +47,4 @@ P1 空白 DOCX，P2 直接读取已确认内部报告，P3 用当前持久化输
 
 日常采集与主动对照共用 connlab.log，单文件 5 MiB，最多五份轮转。只读取当前实际日志目录，导出最近 14 天内更新的文件，单个文件读取上限 6 MiB，超过上限保留尾部并提示。沿用现有轮转保留历史原件，导出窗口不负责删除用户已有日志。按 backend_id、diagnostic_run_id 和 UTC 时间区分历史与当次。目录由路径标识、长度和位置类型描述。ZIP 无原始正文、路径、密码、令牌和业务文件。应用重启后仍可导出同目录、保留窗口内的记录。
 
-先读 summary.txt 和 compatibility-results.json，再看 application-form-trace.jsonl、report-preview-trace.jsonl、artifact-fingerprints.json 与 environment.json。先找首个失败阶段和首次字段不符。清理失败、无法观测及 pending 分别表示收尾异常、证据不足及采样时尚未退出。对照首个失败前的真实步骤，不能将未执行的步骤判通过。主流程不自动切换策略重试。开发机故障注入、安装版 Word、打包版本和公司环境应分别记录结果。
+先读 summary.txt 和 compatibility-results.json，再看 application-form-trace.jsonl、report-preview-trace.jsonl、artifact-fingerprints.json 与 environment.json。先找首个失败阶段和首次字段不符。清理失败、无法观测及 pending 分别表示收尾异常、证据不足及采样时尚未退出。对照首个失败前的真实步骤，不能将未执行的步骤判通过。主动诊断另用 process_check 在每个用例结束时核对本次确认的 PID 是否退出，无法确认时标记为证据不足。若表单 COM 超时则停止后续诊断，由所属线程等待返回和清理，不强制结束 Word。主流程不自动切换策略重试。开发机故障注入、安装版 Word、打包版本和公司环境应分别记录结果。

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from backend.infrastructure.files.generation_journal import json_value
 from backend.infrastructure.official_workspace_manifest import OfficialWorkspaceManifestGateway
+from backend.shared.office_trace import event
 
 
 def require_safe_output_path(path: Path) -> None:
@@ -49,7 +50,8 @@ class RecoverableOutputPublisher:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def publish_file(self, key, source: Path, target: Path, prior: str | None, record=None):
+    def publish_file(self, key, source: Path, target: Path, prior: str | None, record=None, *,
+                     expected_sha256=None, expected_identity=None, verify_installed=None):
         self.verify_context()
         require_safe_output_path(target)
         effect_key = f"{self.step}:{key}"
@@ -61,6 +63,8 @@ class RecoverableOutputPublisher:
             if file_hash(target) != prior:
                 raise ValueError("Generation target changed before publication.")
             prior_identity = file_identity(target) if prior is not None else None
+            if expected_identity is not None and prior_identity != expected_identity:
+                raise ValueError("Generation target identity changed before publication.")
             target.parent.mkdir(parents=True, exist_ok=True)
             stage_root = self.publication_root or target.parent
             require_safe_output_path(stage_root)
@@ -95,12 +99,27 @@ class RecoverableOutputPublisher:
                         raise ValueError("Staged output was replaced during source copy.")
                 except OSError as exc:
                     raise ValueError("Staged output metadata cannot be verified after source copy.") from exc
+                if expected_sha256 is not None and digest != expected_sha256:
+                    raise ValueError("Staged output differs from the verified candidate.")
+                if verify_installed is not None:
+                    effect["verification_pending"] = True
                 effect.update(sha=digest, preparing=False)
                 self.journal.save(self.state)
             except BaseException:
-                self._discard_preparing(effect_key, effect)
+                try:
+                    self._discard_preparing(effect_key, effect)
+                except Exception as cleanup_error:
+                    if verify_installed is None:
+                        raise
+                    event("cleanup", resource="stage", status="failed", failure=cleanup_error)
                 raise
+        if expected_sha256 is not None and expected_sha256 != effect["sha"]:
+            raise ValueError("Existing stage differs from the verified candidate.")
         self._publish(effect)
+        if verify_installed is not None:
+            verify_installed(effect["identity"])
+            effect.pop("verification_pending", None)
+            self.journal.save(self.state)
 
     def _discard_preparing(self, effect_key, effect):
         self.verify_context()
@@ -151,6 +170,8 @@ class RecoverableOutputPublisher:
                 if effect.get("preparing"):
                     self._discard_preparing(effect_key, effect)
                     continue
+                if effect.get("verification_pending"):
+                    raise ValueError("Application Form verification was interrupted. Review the file and its History backup.")
                 self._publish(effect)
                 if effect["record"] is not None:
                     register(effect["record"])

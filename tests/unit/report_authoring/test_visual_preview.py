@@ -199,7 +199,7 @@ def word_server(monkeypatch):
     monkeypatch.setattr(office_output_artifact, '_OUTPUT_WAIT_SECONDS', 0)
     calls = []
     state = SimpleNamespace(output=None, failure=None, cleanup_error=False, calls=calls,
-                            available_at='export', pid=901, output_kind='valid')
+                            available_at='export', pid=901, output_kind='valid', foreign=False)
 
     def call(name):
         calls.append(name)
@@ -218,6 +218,8 @@ def word_server(monkeypatch):
     def export(path, *_):
         state.output = Path(path)
         call('export')
+        if state.foreign:
+            word.Documents.Count = 1
 
     def opened(source, *_):
         call('open')
@@ -334,3 +336,12 @@ def test_close_first_diagnostic_still_rejects_missing_output(word_server):
             WordReportPreview().render(b'no-pdf', review={})
     assert not word_server.output.parent.exists()
     assert any(r['phase'] == 'verify_output' and r.get('status') == 'failed' for r in records)
+
+
+def test_preview_revokes_process_when_an_unexpected_document_remains(word_server):
+    word_server.foreign = True
+    with pytest.raises(ValueError):
+        WordReportPreview().render(b'isolated', review={})
+    assert 'close' in word_server.calls and 'quit' not in word_server.calls
+    assert word_server.calls.count('handle_close') == 1
+    assert not word_server.output.parent.exists()

@@ -22,7 +22,7 @@ def create_app():
     root = Path(__file__).resolve().parents[2]
     apply_development_environment_defaults(root)
     default_logs = root / "logs"
-    logs_dir = Path(os.environ.get("CONNLAB_LOGS_DIR") or default_logs).resolve()
+    logs_dir = Path(os.environ.get("CONNLAB_LOGS_DIR") or default_logs).absolute()
     # The export endpoint must read the very directory the file handler writes.
     os.environ["CONNLAB_LOGS_DIR"] = str(logs_dir)
     logger = configure_packaged_logging(
@@ -33,6 +33,8 @@ def create_app():
     from backend.shared.config import Settings
     from backend.shared.runtime_environment import configure_process_temporary_storage
     configure_process_temporary_storage(Settings.load(base_dir=root))
+    from backend.shared.office_trace import environment, event
+    event("backend_started", channel="runtime", **environment())
     from backend.api.main import app
     from backend.api.runtime_binding import initialize_runtime_binding
     initialize_runtime_binding(app)

@@ -6,6 +6,7 @@ import os
 import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
+from time import monotonic, sleep
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
@@ -90,6 +91,21 @@ def _check_sample(data):
 
 
 class WordProbes:
+    @staticmethod
+    def confirm_exit(pids):
+        # Quit can return before WINWORD disappears. Only observe, never signal a PID.
+        try:
+            from win32process import EnumProcesses
+            deadline = monotonic() + 2
+            while set(pids).intersection(EnumProcesses()):
+                if monotonic() >= deadline:
+                    return False
+                sleep(0.05)
+            return True
+        except Exception as exc:
+            event("process_check", status="unavailable", error=type(exc).__name__)
+            return None
+
     @staticmethod
     def sample():
         data = BytesIO()

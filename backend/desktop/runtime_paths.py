@@ -33,10 +33,15 @@ class PackagedRuntimePaths:
             self.user_root,
             self.data_dir,
             *((self.templates_dir,) if legacy_template_directory else ()),
-            self.logs_dir,
             self.config_dir,
         ):
             path.mkdir(parents=True, exist_ok=True)
+        try:
+            self.logs_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            # The effective handler may use a different root. Its state is reported on export.
+            import logging
+            logging.getLogger(__name__).warning("Default log directory unavailable.")
         if not self.local_config_path.exists():
             self.local_config_path.write_text(
                 "# ConnLab local operator settings.\n"

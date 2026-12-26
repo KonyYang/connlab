@@ -7,7 +7,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from backend.application.report_authoring.isolated_preview import DiagnosticReportUnavailable
-from backend.shared.office_trace import environment, error_info, event, phase, trace_scope
+from backend.shared.office_trace import environment, error_info, event, phase, policy, trace_scope
 
 _form_worker = Lock()
 CASES = ("A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "P1", "P2", "P3", "P4", "P5", "P6")
@@ -37,6 +37,7 @@ def _bounded_form(check):
     try:
         value = result.get(timeout=120)
     except Empty:
+        policy("cancel").set()
         event("worker_timeout", status="failed", cleanup="unconfirmed")
         raise TimeoutError("Word save timeout") from None
     if isinstance(value, Exception):
@@ -101,18 +102,34 @@ class OfficeDiagnostics:
                 result.update(status="skipped", reason="current_report_required")
             except Exception as exc:
                 first = next((r["phase"] for r in observed if r.get("status") == "failed"), "case")
-                if self.cancel.is_set() and first not in ("cleanup", "close", "quit", "com_cleanup"):
+                if self.cancel.is_set() and first not in ("worker_timeout", "cleanup", "close", "quit", "com_cleanup"):
                     result.update(status="cancelled", first_failure=first)
                 else:
                     result.update(status="failed", first_failure=first, reason=type(exc).__name__)
                 event("case_error", **error_info(exc))
+            self._check_release(observed, result)
             actual = next((r["open_password_mode"] for r in observed if r["phase"] == "open_options"), None)
             if actual:
                 result["open_password_mode"] = actual
             event("case_result", elapsed_ms=round(1000 * (perf_counter() - start), 2), **result)
         return result
 
+    def _check_release(self, observed, result):
+        dispatches = sum(r["phase"] == "word_dispatch" and r.get("status") == "passed" for r in observed)
+        if not dispatches and result["status"] != "passed" and result.get("first_failure") != "worker_timeout":
+            return
+        pids = [r.get("owned_pid") for r in observed if r["phase"] == "word_owned"]
+        quits = sum(r["phase"] == "quit" and r.get("status") == "passed" for r in observed)
+        confirmed = bool(dispatches and len(pids) == dispatches == quits and all(pids)
+                         and self.probes.confirm_exit(pids))
+        event("process_check", status="passed" if confirmed else "unavailable", count=len(pids))
+        result["process_cleanup"] = "passed" if confirmed else "unconfirmed"
+        if not confirmed and result["status"] == "passed":
+            result.update(status="inconclusive", verification="passed", reason="exit_unconfirmed")
+
     def _execute(self, case):
+        if _form_worker.locked():
+            return "word_still_busy"
         if case in ("A7", "P5") and not self.alternate:
             return "alternate_not_selected_or_unavailable"
         if case.startswith("A") and case != "A1" and not self.form:
