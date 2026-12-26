@@ -105,7 +105,8 @@ class ProjectApplicationFormFieldsError(ProjectApplicationFormWriteBackError):
 
 class ApplicationFormFileGateway(RequiredFormsFileGateway, Protocol):
     def archive_application_form(self, target, workspace, *, prior, identity) -> Path: ...
-    def install_application_form(self, source, target, *, prior, identity, verified_sha256) -> list[int]: ...
+    def install_application_form(self, source, target, *, prior, identity, verified_sha256,
+                                 before_replace=None) -> list[int]: ...
 
 
 class ProjectStore(Protocol):
@@ -768,6 +769,7 @@ class ProjectApplicationFormWriteBackService:
                     with phase("rollback", restore_previous=True):
                         restored = self._files.install_application_form(
                             backup, target, prior=digest, identity=installed_identity, verified_sha256=prior,
+                            before_replace=recovery.record_application_restore if recovery is not None else None,
                         )
                         if file_identity(target) != restored or sha256_file(target) != prior:
                             raise ValueError("Application Form restoration could not be verified.")

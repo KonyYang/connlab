@@ -68,7 +68,7 @@ class ProjectFolderRequiredFormsFileGateway:
         return backup
 
     @staticmethod
-    def install_application_form(source, target, *, prior, identity, verified_sha256):
+    def install_application_form(source, target, *, prior, identity, verified_sha256, before_replace=None):
         """Install or restore only verified bytes over the same, still unmodified file."""
         require_safe_output_path(source)
         require_safe_output_path(target)
@@ -86,6 +86,11 @@ class ProjectFolderRequiredFormsFileGateway:
                 require_safe_output_path(stage)
                 if file_hash(stage) != verified_sha256 or file_identity(stage) != stage_identity:
                     raise ValueError("The staged Application Form differs from the verified copy.")
+            if before_replace is not None:
+                before_replace(stage_identity)
+                require_safe_output_path(stage)
+                if file_hash(stage) != verified_sha256 or file_identity(stage) != stage_identity:
+                    raise ValueError("The verified Application Form changed before replacement.")
             require_safe_output_path(target)
             if file_hash(target) != prior or file_identity(target) != identity:
                 raise ValueError("Application Form target changed before replacement.")
