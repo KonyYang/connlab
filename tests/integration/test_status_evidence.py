@@ -295,6 +295,35 @@ def test_llcr_body_receipt_remains_visible_without_a_draft_projection(lab):
         assert not row['has_entry'] and not row['saved_result']
 
 
+def test_new_matrix_body_can_repeat_old_text_without_reviving_the_old_signature(lab, monkeypatch):
+    from backend.application.report_authoring.status_evidence import step_evidence
+    from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+
+    _manual_llcr_drafts(lab)
+    client = lab['client']
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    plan = ok(client.get(PLAN))
+    with lab['factory']() as db:
+        service = get_report_authoring_service(db, lab['settings'])
+        state = service.repository.get('P1')
+        # Simulate the same group label and tokens across versions in a read-only
+        # snapshot. Only Step 2 has independently authored text on the new Matrix.
+        previous, current = state.outputs[-2:]
+        assert current['parent_output_id'] == previous['output_id']
+        texts = current['evidence']['worksheet_body']
+        previous.setdefault('evidence', {})['worksheet_rows'] = [
+            dict(matrix_id='old', group_id='old-group', row_id='old-row', signature='old',
+                 label=r['label'], step_token=r['step_token'], result=r['result'], comment=r['comment'])
+            for r in texts]
+        current['evidence']['worksheet_body'] = [r for r in texts if r['step_token'] == '2']
+        monkeypatch.setattr(service.repository, 'get', lambda project: state)
+        rows, _ = step_evidence(service.worksheet(), service.measurement_store, plan, drafts=[])
+    assert rows[key('2')]['written'] and rows[key('2')]['reported_fail']
+    assert not rows[key('2')]['previous_fail']
+    assert not rows[key('6')]['reported_fail']
+    assert all(r['review_required'] and not r['verified_fail'] for r in (rows[key('2')], rows[key('6')]))
+
+
 def test_llcr_body_receipt_only_attributes_the_edited_column_and_original_context(lab):
     from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
 

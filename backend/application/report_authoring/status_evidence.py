@@ -95,6 +95,10 @@ def _word_cells(result, comparison, group, step, key, former):
             return ()
         result['body_basis_review'] = True
     result['written'] = any(value.strip() for value in entry[2])
+    if body:
+        # Current, independently authored fields take precedence over an older
+        # Matrix that used the same group label, step token and wording.
+        return _authored_values(body, body['fields'])
     receipt = comparison.records.get(key) or former.get(location)
     if receipt and _cells(receipt) == entry[2]:
         # A superseded signed Word row is not newly authored manual text.
@@ -103,7 +107,7 @@ def _word_cells(result, comparison, group, step, key, former):
         if any(_verdict(v) == 'fail' for v in entry[2]):
             result['previous_fail'] = True
         return ()
-    return _authored_values(body, body['fields']) if body else entry[2]
+    return entry[2]
 
 
 def _authored_values(row, fields):
