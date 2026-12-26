@@ -1969,14 +1969,14 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T14:49:13.547460Z",
+        "updated_at": "2026-12-26T15:13:02.119124Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
           "stage": "qa",
           "status": "running",
-          "summary": "Independent review of 277c0a7c passed following five fixes. QA full Python, frontend, build, Office, isolated browser in progress. Controlled b03 and f03 real Word and receipt change trials complete. No close or push.",
+          "summary": "Candidate ff28738a. A01 preview edit 409 fixed and independently reviewed, short window retested. QA running full Python, Office, targeted and integration checks. No public release or closure. Evidence tmp/ux01_batch1.",
           "requires_user": false
         },
         "report": null
