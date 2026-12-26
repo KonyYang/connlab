@@ -614,3 +614,62 @@ def test_combined_ir_and_dwv_count_one_failed_step_even_with_review_pending(lab,
     assert [k for k in rows if rows[k]['verified_fail']] == [key()]
     assert rows[key()]['review_required'] is (other == 'pending')
     assert not rows[key()]['verified_pass']
+
+
+def test_report_word_readback_stays_independent_of_draft_presence(lab, monkeypatch):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    check = PLAN + '/check?matrix_id=cmv-1'
+    assert not ok(client.get(check))['word'].get('body_receipts')
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    original_rows = WorksheetRepository.rows
+    initial = path.read_bytes()
+    for limit in (2, 1, 0):
+        # The same published report may be opened with a partial or absent draft read.
+        monkeypatch.setattr(WorksheetRepository, 'rows',
+                            lambda store, project, matrix: original_rows(store, project, matrix)[:limit])
+        result = ok(client.get(check))
+        assert len(result['drafts']['rows']) == limit
+        assert not any(row.get('decision') for row in result['drafts']['rows'])
+        facts = {step_key(row): row for row in result['word']['body_receipts']}
+        assert facts.keys() == {key('2'), key('6')}
+        current = evidence(lab)
+        for token in ('2', '6'):
+            assert result_cells(path, token) == ['Review sample', 'Fail']
+            for field in ('written', 'body_basis_review', 'reported_fail'):
+                assert facts[key(token)][field] is current[key(token)][field] is True
+            assert 'decision' not in facts[key(token)]
+        assert path.read_bytes() == initial
+
+    document = Document(path)
+    table = next(table for table in document.tables if len(table.columns) == 6)
+    table.cell(1, 5).text = 'Human correction'
+    document.save(path)
+    assert not ok(client.get(check))['word'].get('body_receipts')
+    sync(client)
+    assert key('2') not in {step_key(row) for row in ok(client.get(check))['word'].get('body_receipts', [])}
+
+
+def test_worksheet_new_text_must_not_inherit_older_receipt(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+
+    path = original(lab)
+    client = lab['client']
+    check = PLAN + '/check?matrix_id=cmv-1'
+    ok(client.post(DRAFTS, json=edit(result='Damage', comment='Fail', observation='',
+                                     basis=ok(client.get(WORD))['basis'])))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    current = ok(client.get(check))
+    assert current['word']['body_receipts'][0]['draft_version'] == 1
+    ok(client.post(DRAFTS, json=edit(1, result='Damage. See Figure 2.', comment='Fail', observation='',
+                                     base_result='Damage', base_comment='Fail', basis=current['word']['basis'])))
+    changed = ok(client.get(check))
+    assert changed['drafts']['rows'][0]['word_state'] == 'outdated'
+    assert result_cells(path) == ['Damage', 'Fail']
+    assert 'body_receipts' not in changed['word']
+    # Workspace still has a reportable original Fail in Word.
+    row = evidence(lab)[key()]
+    assert row['written'] and row['reported_fail'] and not row['verified_fail']

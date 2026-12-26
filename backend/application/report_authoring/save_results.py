@@ -86,7 +86,7 @@ def select_rows(service, inputs, data, info):
     changes = inputs.editor.get('worksheet', [])
     if not matrix:
         info['excluded'].extend(_notice(c, 'stale', 'No confirmed Matrix.') for c in changes)
-        return []
+        return [], None
     ws = service.worksheet()
     basis = sha256(data).hexdigest()
     result = deepcopy(inputs.drafts)
@@ -174,7 +174,36 @@ def select_rows(service, inputs, data, info):
                 notice = _notice(item, status, 'No recorded decision.')
             info['retained'].append(notice)
     _review_measurements(measurements.values(), {k for k, item in ready.items() if item.get('body_only')})
-    return list(ready.values())
+    return list(ready.values()), comparison
+
+
+def include_receipt_values(inputs, comparison, info):
+    """Describe omissions from the checked source. Never substitute a stale draft base for Word."""
+    if not comparison or inputs.snapshot[1]['status'] != 'current':
+        return
+    matrix = comparison.plan
+    drafts = {step_key(row): row for row in inputs.drafts['rows']}
+    index = comparison.cache[comparison.basis]
+    for row in [*info['excluded'], *info['body_review'], *info['targets']]:
+        if row.get('kind', 'worksheet') != 'worksheet':
+            continue
+        key = step_key(row)
+        draft = drafts.get(key)
+        if not draft:
+            continue
+        group, step = _target(matrix, draft)
+        physical = _key(group, step)
+        original = index.get(physical)
+        if comparison.labels[physical[0]] != 1 or not matches_table(step, original):
+            continue
+        prior = comparison.records.get(key)
+        if (prior and prior.get('signature') and prior['matrix_id'] == matrix['matrix_id']
+                and _cells(prior) == original[2] and prior['context'] == _digest(original[:2])):
+            row['previous_confirmation'] = True
+        if row.get('status') in {'conflict', 'figure_pending', 'basis_changed', 'editing', 'stale'}:
+            row['word_value'] = dict(zip(('result', 'comment'), original[2], strict=True))
+            # Only already-recorded worksheet text. Unsynchronized data stays in the editor.
+            row['draft_value'] = {name: draft[name] for name in ('result', 'comment')}
 
 
 def check_targets(service, matrix, data, targets, records=None):

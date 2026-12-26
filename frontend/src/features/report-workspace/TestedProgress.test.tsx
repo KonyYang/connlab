@@ -137,6 +137,23 @@ const both=rows.concat(rows.map(row=>({...row,group_id:'h'})));
 const tested=both.map(row=>({...row,state:'tested' as const}));
 const next=()=>screen.getByRole('button',{name:'Next untested'}) as HTMLButtonElement;
 
+it('labels group Test Status once when a reported failure also needs review',async()=>{
+  vi.mocked(getGroupCompletion).mockResolvedValue({project_id:'T',confirmed_matrix_id:'matrix',groups:[{
+    group_id:'g',steps:rows.map((step,i)=>({...step,reported_fail:!i,review_required:!i,evidence_review_required:!i})),
+    summary:{total:3,applicable:3,reported_fail:1,review_required:1},
+  }]} as GroupCompletion);
+  const counts={total:3,applicable:3,eligible:3,tested:0,not_applicable:0,conflict:0,incomplete:0,unknown:3,not_tested:0};
+  vi.mocked(getWorksheet).mockResolvedValue({...scope,revision:1,groups:[
+    {id:'g',label:'9',rows:steps},{id:'h',label:'10',rows:steps},
+  ]});
+  vi.mocked(getTested).mockResolvedValue({...base,rows:both,group_counts:{g:counts,h:counts}});
+  show();
+  await screen.findByText('1 reported');
+  expect(screen.getAllByText('Test Status ·')).toHaveLength(1);
+  expect(screen.getByText('1 to review').parentElement).toBe(screen.getByText('1 reported').parentElement);
+  expect(screen.getByRole('option',{name:'9 · 0/3 tested · Test Status · 1 reported · 1 to review'})).toBeTruthy();
+});
+
 it.each([false,true])('reconciles a cleared conflict without re-reading evidence · independent review %s',async(otherReview)=>{
   const current={...tested[0],restriction:'conflict' as const,effective_tested:false,eligible:false,blocked:'Exclusion changed'};
   const active=[current,...tested.slice(1)];
@@ -153,11 +170,13 @@ it.each([false,true])('reconciles a cleared conflict without re-reading evidence
     group_counts:{g:{...counts,conflict:0,eligible:3,not_tested:1}}});
   show();
   await screen.findByText('1 to review');
-  expect(screen.getByRole('option',{name:'9 · 2/3 tested · Check execution · 1 to review'})).toBeTruthy();
+  expect(screen.getAllByText('Test Status ·')).toHaveLength(1);
+  expect(screen.getByRole('option',{name:'9 · 2/3 tested · Check execution · Test Status · 1 to review'})).toBeTruthy();
   fireEvent.click(tick('Tested · Step 1'));
   await screen.findByText('Progress saved');
   expect(!!screen.queryByText('1 to review')).toBe(otherReview);
-  expect(screen.getByRole('option',{name:'9 · 2/3 tested'+(otherReview?' · 1 to review':'')})).toBeTruthy();
+  expect(!!screen.queryByText('Test Status ·')).toBe(otherReview);
+  expect(screen.getByRole('option',{name:'9 · 2/3 tested'+(otherReview?' · Test Status · 1 to review':'')})).toBeTruthy();
   expect(getGroupCompletion).toHaveBeenCalledOnce();
   expect(getTested).toHaveBeenCalledOnce();
   expect(recordTested).toHaveBeenCalledOnce();

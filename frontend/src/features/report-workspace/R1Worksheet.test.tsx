@@ -496,3 +496,49 @@ it('keeps two deferred steps out of one normal batch and clearing Pending leaves
   expect(screen.getByLabelText('Step 6 Comment')).toHaveProperty('value','Pending');
   expect(submitWorksheetBatch).toHaveBeenCalledTimes(1);
 },12000);
+
+it('keeps the previous step confirmation in review and source without applying it to saved edits',async()=>{
+  const prior={...restored()[1],base_result:'No damage',base_comment:'Pass',decision,version:17,
+    word_state:'written' as const};
+  const original=word.groups[0];
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...original,rows:original.rows.map((r,i)=>
+    i===1?[...r.slice(0,4),prior.result,prior.comment]:r)}]});
+  drafts={...drafts,rows:[prior],adoption:{...drafts.adoption!,written:1}};
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,request)=>{
+    const saved={...request,version:request.expected_version+1,decision:null};
+    drafts={...drafts,rows:[{...saved,word_state:'outdated'}],
+      adoption:{...drafts.adoption!,outdated:1,written:0}};
+    return saved;
+  });
+  const view=render(<ResultsWorksheet {...props}/>);
+  await screen.findByText('1/3 confirmed');
+  const field=screen.getByRole('textbox',{name:'Step 2 Result'});
+  for(const [index,result] of ['New finding','No damage'].entries()){
+    act(()=>field.focus());
+    fireEvent.change(field,{target:{value:result}});
+    fireEvent.blur(field);
+    await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(index+1));
+    await screen.findByText('0/3 confirmed');
+    const indicator=await screen.findByRole('button',{name:'Step 2 · Previous result in Word'});
+    fireEvent.click(indicator);
+    const source=screen.getByRole('region',{name:'Compare Word'});
+    expect(source.textContent).toContain('Previous confirmation · v17 · Pass · Original');
+    expect(source.textContent).toContain('Result · No damage');
+    expect(source.textContent).toContain('Worksheet v'+(18+index));
+    fireEvent.click(indicator);
+    fireEvent.click(screen.getByRole('button',{name:'Review step'}));
+    expect(screen.getByRole('region',{name:'Compare Word'}).textContent).toContain('Previous confirmation · v17');
+    expect(screen.queryByRole('button',{name:'Withdraw confirmation for step 2'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Close review'}));
+  }
+  expect(saveWorksheetDraft).toHaveBeenLastCalledWith('R1',expect.objectContaining({expected_version:18}));
+  for (const [,request] of vi.mocked(saveWorksheetDraft).mock.calls) {
+    expect(request).not.toHaveProperty('decision');
+    expect(request).not.toHaveProperty('confirmed_by');
+  }
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  view.unmount();
+  render(<ResultsWorksheet {...props}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Step 2 · Previous result in Word'}));
+  expect(screen.getByRole('region',{name:'Compare Word'}).textContent).not.toContain('Previous confirmation');
+});

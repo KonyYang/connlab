@@ -22,6 +22,7 @@ type Props = {
   onChanged: (state: ReportAuthoringState) => void;
   beginOperation: () => (() => void) | null;
   onDirtyChange: (dirty: boolean, retained?: boolean, rawDraft?: string | null) => void;
+  onLocalRows?: (rows?:Row[])=>void;
 };
 
 const columns = ['Item', 'Manufacturer', 'ID Number', 'Last Cal.', 'Cal. Due'] as const;
@@ -196,7 +197,7 @@ function CellIssue({ message, children }: { message: string; children: ReactNode
 
 export function ReportEquipmentEditor({
   unified,
-  projectId, state, chapter, datesTested, readOnly = false, disabled, onChanged, beginOperation, onDirtyChange,
+  projectId, state, chapter, datesTested, readOnly = false, disabled, onChanged, beginOperation, onDirtyChange, onLocalRows,
 }: Props) {
   const output = state.outputs.at(-1);
   const sha256 = output?.artifact?.sha256;
@@ -365,6 +366,9 @@ export function ReportEquipmentEditor({
     return ()=>query.current?.abort();
   },[reviewing,reviewKey,retry]);
 
+  useLayoutEffect(() => {
+    onLocalRows?.(dirty ? draft?.rows : undefined);
+  }, [dirty,draft,onLocalRows]);
   useLayoutEffect(() => { dirtyCallback.current(dirty, retained, lastWritten.current); }, [dirty, retained, draft]);
   useLayoutEffect(() => {
     active.current = true;

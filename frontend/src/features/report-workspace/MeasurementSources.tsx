@@ -2,6 +2,7 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ActionBar,ActionButton,IconButton} from '../../components/common/Actions';
 import {getMeasurementInventory, type MeasurementReview, type ImportSelection} from '../../api/measurementImport';
 import type {ReportInventory} from '../../api/reportAuthoringBatch';
+import {inventoryStatus} from './inventoryStatus';
 
 function toggle(values:string[],key:string) {
   return values.includes(key)?values.filter(v=>v!==key):[...values,key];
@@ -21,7 +22,9 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
   const [error,setError]=useState('');
   const [busy,scan]=useState(false);
   const current=data.sources.filter(s=>s.current);
-  const candidates=inventory?.items.filter(i=>!!i.file_token && i.status==='candidate' && supported(i.name)) ?? [];
+  const scanStatus=inventory && inventoryStatus(inventory);
+  const candidates=inventory && scanStatus!=='failed' ?
+    inventory.items.filter(i=>!!i.file_token && i.status==='candidate' && supported(i.name)) : [];
   const available=data.available.filter(source=>supported(source.file_name));
   const count=files.length+paths.length+ids.length;
   useLayoutEffect(()=>{onPending(count>0);},[count,onPending]);
@@ -30,6 +33,7 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
     if (busy || locked) return;
     const next=new AbortController();
     scanRequest.current=next;
+    setInventory(undefined);
     scan(true);
     setError('');
     try {
@@ -74,8 +78,15 @@ export function MeasurementSources({data,locked,retain,onPending}:Props) {
         onClick={()=>setFiles(files.filter((_,n)=>i!==n))}/></div>)}</div>}
     {error && <div className="c6-warning" role="alert">{error}</div>}
     {inventory && <details open>
-      <summary>Project folder · {candidates.length} supported files</summary>
-      {[inventory.reason,...inventory.warnings].filter(Boolean).map((w,i)=><div key={i} className="c6-warning">{w}</div>)}
+      <summary>Project folder · {scanStatus==='complete' ? candidates.length+' supported files' :
+        scanStatus==='failed' ? 'Scan failed. File count unknown.' : 'Scan incomplete. Total file count unknown.'}</summary>
+      {scanStatus!=='complete' && <div role="alert" className="c6-warning">
+        {inventory.reason && <div>{inventory.reason}</div>}
+        {inventory.warnings.map((warning,i)=><div key={i}>{warning}</div>)}
+        {inventory.items.filter(i=>i.status==='blocked' || i.status==='candidate' && !i.file_token).map(item=>
+          <div key={item.relative_path}>{item.relative_path} · <span>{item.reason || 'Cannot verify this file.'}</span></div>)}
+        <div>Check the project folder and scan again, or use Choose files.</div>
+      </div>}
       <div className="c6m-list">{candidates.map(i=><label key={i.relative_path}>
         <input type="checkbox" disabled={locked || busy || !inventory.root_token}
           checked={paths.includes(i.relative_path)} onChange={()=>setPaths(toggle(paths,i.relative_path))}/>{i.relative_path}

@@ -26,12 +26,15 @@ export function WorksheetConfirm({group,items,disabled,signer,accept}:Props) {
   </ActionButton>;
 }
 
-export function ReportCounts({counts}: {counts:Counts}) {
-  return <span className="c6-countline" aria-label="Report progress">
+export function ReportCounts({counts,full,reported=0,basis=0}: {counts:Counts;full?:boolean;reported?:number;basis?:number}) {
+  const line=<span className="c6-countline" aria-label="Report progress">
     Report {counts.signed}/{counts.total} confirmed · {counts.written} written
     {counts.specialist>0 && ' · '+counts.specialist+' specialist not adopted'}
     {counts.pending>0 && ' · '+counts.pending+' unconfirmed'}
+    {reported>0 && ' · '+reported+' reported failures in Word'}
+    {basis>0 && ' · '+basis+' to review against Chapter 5'}
   </span>;
+  return full ? <details className="c6-report-counts"><summary>Report progress</summary>{line}</details> : line;
 }
 
 type Navigation={

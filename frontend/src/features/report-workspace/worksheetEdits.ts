@@ -42,6 +42,8 @@ export type Entry = {
   retry?: Submission;
   saveBatch?: WorksheetBatch;
   latest?: WorksheetDraft;
+  compareDraft?: boolean;
+  checkingDraft?: boolean;
   needsRefresh?: boolean;
   recheckInput?: boolean;
   uncertainWrite?: boolean;
@@ -80,6 +82,22 @@ export class WorksheetEdits {
   private stopped=false;
   private writes: Array<()=>Promise<void>>=[];
   private entries = new Map<string,Entry>();
+  // Display only. Keep the last verified manual decision seen in this mounted
+  // worksheet apart from the autosave queue, recovery copy and signing inputs.
+  private readonly confirmations = new Map<string,{
+    version:number; result:string; comment:string; observation:string;
+    decision:NonNullable<WorksheetDraft['decision']>; condition?:string; requirement:string;
+  }>();
+  rememberConfirmation(row:WorksheetDraft,requirement:string,condition?:string) {
+    const {decision,version,result,comment,observation}=row;
+    if (!decision || decision.outcome==='pending' || this.stopped) return;
+    this.confirmations.set(rowKey(row),{version,result,comment,observation,decision,condition,requirement});
+  }
+  previousConfirmation(key:string,entry?:Entry) {
+    const prior=this.confirmations.get(key);
+    if (prior && entry && (entry.status || !entry.saved?.decision || entry.saved.word_state==='outdated' ||
+        entry.saved.word_state==='conflict')) return prior;
+  }
   private idle?: number;
   private deadline?: number;
   private due=false;
@@ -123,6 +141,7 @@ export class WorksheetEdits {
     this.stopped=true;
     this.clearTimers();
     this.listeners.clear();
+    this.confirmations.clear();
     this.writes=[];
   }
   private recover() {
@@ -238,6 +257,30 @@ export class WorksheetEdits {
       this.queue(batch);
     } else this.queue(entry.retry ?? this.request(entry));
   }
+  async compareLatest(key:string) {
+    const entry=this.entries.get(key);
+    if (this.locked || !entry?.compareDraft || entry.checkingDraft) return;
+    // Two drafts may contend for the project lock before the winner commits.
+    // This check is read-only. Do not apply an answer to a later edit.
+    const checking={...entry,checkingDraft:true};
+    this.update(key,checking);
+    const {project_id,matrix_id}=this.data;
+    let latest:WorksheetDraft|undefined;
+    let message='Could not verify the latest draft. Your input is retained.';
+    try {
+      const result=await getWorksheetDrafts(project_id,matrix_id);
+      if (result.project_id===project_id && result.matrix_id===matrix_id) {
+        const rows=result.rows.filter(row=>rowKey(row)===key);
+        if (rows.length===1 && rows[0].version>(entry.saved?.version ?? 0)) latest=rows[0];
+        else if (!rows.length || (rows.length===1 && rows[0].version===entry.saved?.version))
+          message='No newer draft was found. Your input is retained.';
+      }
+    } catch { /* Keep the original input and retry action available. */ }
+    if (this.stopped || this.entries.get(key)!==checking) return;
+    this.update(key,latest ? {value:entry.value,saved:entry.saved,status:'conflict',latest,
+      message:'Another edit was saved first. Compare the saved version before retrying.'}
+      : {...entry,message,checkingDraft:false});
+  }
   discard(key:string) {
     if (this.locked) return;
     const entry=this.entries.get(key);
@@ -334,14 +377,16 @@ export class WorksheetEdits {
         for (const row of 'rows' in request ? request.rows : [request]) {
           const key=rowKey(row);
           const {value,saved,uncertainWrite}=next.get(key)!;
+          const compareDraft=status===409 && !('rows' in request) && !('outcome' in request);
           if (conflict && !rejected) {
             const latest=remote?.get(key);
-            next.set(key,{value,saved,status:'conflict',message,
+            next.set(key,{value,saved,status:'conflict',message,compareDraft,
               recheckInput:'rows' in request && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {
             const retry=sameText(value,row) && !rejected;
-            next.set(key,{value,saved,status:rejected?'rejected':'failed',message,
+            next.set(key,{value,saved,status:rejected?'rejected':'failed',compareDraft,
+              message:compareDraft && !conflict ? 'The project is busy. Your input is retained.' : message,
               uncertainWrite:!rejected || uncertainWrite,retry:retry?row:undefined,
               saveBatch:retry && 'rows' in request?request:undefined});
           }

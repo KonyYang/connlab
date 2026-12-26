@@ -204,6 +204,37 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
     return results
 
 
+def worksheet_body_receipts(comparison, snapshot, projected):
+    """Read the current text receipts without manufacturing worksheet drafts or signatures."""
+    if not comparison.text:
+        return []
+    plan = comparison.plan
+    linked = {step_key(item) for item in snapshot['blocked']}
+    drafts = {step_key(d): d for d in projected}
+    facts = _worksheet(plan, snapshot['rows'], linked, comparison=comparison, has_word=True)
+    rows = []
+    for group in plan['groups']:
+        for step in group['rows']:
+            key = group['id'], step['row_id'], step['token']
+            # A verified previous Word row is still an original in Workspace.
+            # Never credit it to a newer draft that the save plan excluded.
+            draft = drafts.get(key)
+            if draft and not draft.get('body_written'):
+                continue
+            row = facts[key]
+            receipt = comparison.text.get(key)
+            location = _key(group, step)
+            entry = comparison.cache[comparison.basis].get(location)
+            if (not row['written'] or not receipt or row['linked'] or row['word_state'] == 'conflict'
+                    or not entry or not comparison.owns_text(receipt, location, entry)):
+                continue
+            rows.append(dict(group_id=key[0], row_id=key[1], step_token=key[2],
+                             draft_version=draft['version'] if draft else None, written=True,
+                             reported_fail=row['reported_fail'] and not row['verified_fail'],
+                             body_basis_review=row['body_basis_review']))
+    return rows
+
+
 def _measurements(rows, ws, store, plan, drafts, linked, comparison):
     items, history = measurement_rows(ws, store, plan, drafts, linked)
     verified = {step_key(item) for item in items if item['status'] == 'confirmed'}

@@ -60,7 +60,7 @@ export function ReportCandidates({projectId,scope,disabled,select,currentPath}: 
     {busy && <p role="status">Checking Word files…</p>}
     {error && <p role="alert">{error}</p>}
     {result?.warnings.map(warning => <p key={warning}>{warning}</p>)}
-    {result && !busy && !result.items.length && <p>{result.next_offset != null
+    {result && !busy && !result.items.length && !(project && result.warnings.length) && <p>{result.next_offset != null
       ? 'No matches in this batch. Continue searching the remaining files.'
       : project ? 'No matching Word reports found in this project.' : 'No matching reports. Try fewer filters or choose a local file.'}</p>}
     {result?.items.filter(item => !project || !sameProjectPath(currentPath,item.relative_path)).map(item => <div key={item.candidate_id} className="report-candidate">

@@ -306,17 +306,28 @@ def worksheet_check(service, store, project, matrix):
     from .measurement_summary import recover_plan
 
     plan = service._plan(project, matrix)
-    result = recover_plan(service, store, plan)
+    snapshot = result = recover_plan(service, store, plan)
     word, state, source = read_word_source(service.authoring, service.reader, project, matrix,
                                            include_context=True)
     contexts = word.pop('contexts', None)
+    comparison = None
+    if source and word['status'] == 'current' and not preparing(state):
+        # Reuse the checked bytes and row contexts even when no draft has survived.
+        index = _index(word['groups'], contexts) if contexts is not None else None
+        comparison = Comparison(service, state, plan, source[2], word['basis'], current_index=index)
     if _needs_projection(service, result):
         # Never retry unreadable rows with a weaker parser. An adapter without
         # context on a readable file still requires the normal adoption reader.
         index = {} if not word['groups'] else None
-        if contexts is not None:
+        if not comparison and contexts is not None:
             index = _index(word['groups'], contexts)
-        result = _project(service, result, state, source, plan=plan, current_index=index)
+        result = _project(service, result, state, source, plan=plan, current_index=index, comparison=comparison)
+    if comparison:
+        from .status_evidence import worksheet_body_receipts
+
+        receipts = worksheet_body_receipts(comparison, snapshot, result['rows'])
+        if receipts:
+            word['body_receipts'] = receipts
     if source:
         _, path, data, _ = source
         if path is not None and service.authoring.live.files.read(path) != data:
@@ -341,7 +352,7 @@ def project_drafts(service, result, *, overview=False, state=None):
     return _project(service, result, state, source, overview=overview)
 
 
-def _project(service, result, state, source, *, overview=False, plan=None, current_index=None):
+def _project(service, result, state, source, *, overview=False, plan=None, current_index=None, comparison=None):
     rows = result['rows']
     status, path, data, message = source or ('unavailable', None, None, _UNAVAILABLE)
     if status == 'none' and all(d['basis'] == 'none' for d in rows):
@@ -350,7 +361,7 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
     if data or basis != 'none':
         if plan is None:
             plan = service._plan(result['project_id'], result['matrix_id'])
-        diff = Comparison(service, state, plan, data, basis, current_index=current_index)
+        diff = comparison or Comparison(service, state, plan, data, basis, current_index=current_index)
         rows = diff.rows(rows)
         _professional(result, diff)
     result = dict(result, rows=rows)

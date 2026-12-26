@@ -1,6 +1,10 @@
 /* This route shares Word fields and dialogs with Tools. Keep overrides inside Report. */
 .report-workspace-commandbar.cl-bar { flex-wrap: nowrap; }
 .report-workspace-commandbar .report-workspace-identity {
+  overflow:visible;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.35;
   font-size: var(--cl-body);
   font-weight: var(--cl-emphasis);
   color: var(--cl-ink);

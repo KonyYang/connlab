@@ -14,6 +14,10 @@ type GroupProgress={comparison:Comparison; targets:ConfirmTarget[]|undefined; co
 // snapshot, so an edit can invalidate a measurement without rematching a table.
 export function worksheetComparisons(plan:WorksheetPlan,word?:WorksheetWord) {
   const byGroup=new Map<string,Comparison>();
+  const bodies=new Map<string,NonNullable<WorksheetWord['body_receipts']>[number]>();
+  if (word?.status==='current' && word.project_id===plan.project_id && word.matrix_id===plan.matrix_id && word.basis) {
+    for (const receipt of word.body_receipts ?? []) bodies.set(rowKey(receipt),receipt);
+  }
   const matches=new Map<string,Comparison['rows'][number]>();
   for (const group of plan.groups) {
     const comparison=compareGroup(plan,group,word);
@@ -30,7 +34,7 @@ export function worksheetComparisons(plan:WorksheetPlan,word?:WorksheetWord) {
       matches.set(rowKey({group_id:group.id,row_id,step_token:token}),match);
     }
   }
-  return {byGroup,matches};
+  return {byGroup,matches,bodies};
 }
 
 function measurementsFor(data:WorksheetDrafts|undefined, word:WorksheetWord|undefined,
@@ -76,6 +80,17 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
   // A stale or incomplete specialist result cannot revert to a normal suggestion.
   const reserved=measurements.size ? new Set([...blocked,...measurements.keys()]) : blocked;
   const groups=new Map<string,GroupProgress>();
+  // Readbacks describe this Word version. They never supply editable entries,
+  // suggestions or signing authority, even if the draft store has no rows.
+  const readbacks=new Map<string,NonNullable<WorksheetWord['body_receipts']>[number]>();
+  for (const [key,receipt] of comparisons.bodies) {
+    const entry=projection.get(key);
+    const match=comparisons.matches.get(key);
+    if (!match || match.unmatched || !receipt.written || entry?.status || entry?.needsRefresh ||
+        receipt.draft_version!==(entry?.saved?.version ?? null) ||
+        entry?.saved && (!entry.saved.body_written || entry.saved.word_state==='conflict')) continue;
+    readbacks.set(key,receipt);
+  }
   const counts:Counts={total:0,signed:0,written:0,specialist:0,pending:0};
   for (const group of plan.groups) {
     const comparison=comparisons.byGroup.get(group.id)!;
@@ -83,7 +98,8 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
     const total=group.rows.length;
     let signed=0, written=0, specialist=0, hasFailure=false;
     for (const item of targets ?? []) {
-      if (item.bodyWritten) written++;
+      const inWord=item.bodyWritten || readbacks.has(item.key);
+      if (inWord) written++;
       if (!item.signed) continue;
       signed++;
       if (professional(item.key)) {
@@ -91,7 +107,7 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
         if (measurementFor(item.key)?.outcome==='fail') hasFailure=true;
       } else {
         const state=resultState(projection.get(item.key)?.saved);
-        if (state.written && !item.bodyWritten) written++;
+        if (state.written && !inWord) written++;
         if (state.outcome==='fail') hasFailure=true;
       }
     }
@@ -103,5 +119,5 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
     counts.specialist+=specialist;
     counts.pending+=pending;
   }
-  return {groups,counts,measurementFor,reserved};
+  return {groups,counts,measurementFor,reserved,readbacks};
 }

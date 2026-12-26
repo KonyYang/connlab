@@ -4,6 +4,8 @@ import {getTested} from '../../api/tested';
 import {ApiRequestError} from '../../api/client';
 import {getWorksheetDrafts, saveWorksheetDraft, confirmWorksheetResult, type WorksheetDraft, getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
+import {loadVerifiedWorksheet} from './useWorksheet';
+import type {ReportAuthoringState} from '../../api/reportAuthoring';
 
 vi.mock('../../api/resultsWorksheet', () => ({
   checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
@@ -254,6 +256,28 @@ it('keeps local text after an error, retries the identical request, and blocks l
   expect(textBox().value).toBe('Retain this');
   expect(vi.mocked(saveWorksheetDraft).mock.calls[0]).toEqual(vi.mocked(saveWorksheetDraft).mock.calls[1]);
 });
+it('can compare a later committed row after both editors hit the write lock together',async()=>{
+  qualitative();
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(
+    new ApiRequestError('Project folder generation is already running.',409,{code:'project_registry_busy'}));
+  vi.mocked(getWorksheetDrafts).mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
+    .mockResolvedValue({...empty,rows:[{group_id:'idB',row_id:'contact',step_token:'10(b)',result:'Their note',
+      comment:'',observation:'',version:1,basis:'none',base_result:'',base_comment:'',decision:null}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  enter('My note');
+  fireEvent.blur(textBox());
+  fireEvent.click(await screen.findByRole('button',{name:'Compare latest draft'}));
+  await screen.findByText(/No newer draft/);
+  expect(textBox().value).toBe('My note');
+  fireEvent.click(screen.getByRole('button',{name:'Compare latest draft'}));
+  await screen.findByText(/Their note/);
+  expect(textBox().value).toBe('My note');
+  fireEvent.click(screen.getByRole('button',{name:'Use latest'}));
+  expect(textBox().value).toBe('Their note');
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+});
+
 it('shows both versions after a simultaneous save without an automatic overwrite',async()=>{
   qualitative();
   vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new ApiRequestError('Draft changed',409,null));
@@ -619,4 +643,52 @@ it('unmounts the old editor immediately when only the Matrix changes', async () 
   await screen.findByText(/no longer unique/);
   expect(getWorksheetWord).toHaveBeenCalledOnce();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('restores the requested comment only when ready and reports real input, not focus changes',async()=>{
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  const onCellEdit=vi.fn();
+  const reportSave={slot:null,onCellEdit,resumeCell:{step,field:'comment' as const}};
+  const view=render(<ResultsWorksheet {...props} disabled reportSave={reportSave}/>);
+  await screen.findByText('Read only');
+  expect(screen.queryByLabelText('Step 10(b) Comment')).toBeNull();
+  view.rerender(<ResultsWorksheet {...props} reportSave={reportSave}/>);
+  const input=await screen.findByLabelText('Step 10(b) Comment');
+  await waitFor(()=>expect(document.activeElement).toBe(input));
+  expect(onCellEdit).not.toHaveBeenCalled();
+  fireEvent.change(input,{target:{value:'X'}});
+  expect(onCellEdit).toHaveBeenCalledWith(step,'comment');
+  await screen.findByText('Draft saved');
+  expect(textBox('Step 10(b) Comment').value).toBe('X');
+});
+
+it('shows written text separately from a pending basis check even without a saved draft',async()=>{
+  const receipt={group_id:step.group,row_id:step.row,step_token:step.token,draft_version:null,written:true,reported_fail:true,body_basis_review:true};
+  const current={...word,status:'current' as const,body_receipts:[receipt],groups:[{
+    ...word.groups[0],rows:[[manual[0],manual[1],rows[1].requirement,rows[1].description,'Review sample','Fail']],
+  }]};
+  vi.mocked(getWorksheetWord).mockResolvedValue(current);
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,review_token:'empty'});
+  const onReviewBasis=vi.fn();
+  render(<ResultsWorksheet {...props} reportSave={{slot:null,onReviewBasis}}/>);
+  await screen.findByText('Written to Word');
+  expect(screen.getByLabelText('Report progress').textContent).toContain('0/4 confirmed · 1 written');
+  expect(screen.queryByText(/Worksheet only/)).toBeNull();
+  expect(screen.queryByText('Result confirmed')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Go to Chapter 5'}));
+  expect(onReviewBasis).toHaveBeenCalledOnce();
+});
+
+it('requires the edited step to be readable in the requested Word version before a discard',async()=>{
+  const state={project_id:plan.project_id,context:{matrix_id:plan.matrix_id},
+    live:{status:'current',file_name:word.file_name},outputs:[{artifact:{sha256:word.basis}}]} as ReportAuthoringState;
+  const current={...word,status:'current' as const};
+  vi.mocked(getWorksheetWord).mockResolvedValue(current);
+  await expect(loadVerifiedWorksheet(state,undefined,step)).resolves.toMatchObject({word:current});
+  const incomplete={...current,groups:[{...current.groups[0],rows:current.groups[0].rows.slice(1)}]};
+  vi.mocked(getWorksheetWord).mockResolvedValue(incomplete);
+  await expect(loadVerifiedWorksheet(state,undefined,step)).rejects.toThrow(/edited step/);
+  await expect(loadVerifiedWorksheet(state,undefined,[step,{...step,token:'10(a)'}])).rejects.toThrow(/edited step/);
+  vi.mocked(getWorksheetWord).mockResolvedValue({...current,basis:'other'});
+  await expect(loadVerifiedWorksheet(state,undefined,step)).rejects.toThrow(/Word changed/);
 });

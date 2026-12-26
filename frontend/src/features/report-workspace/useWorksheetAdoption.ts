@@ -1,3 +1,4 @@
+import type {StepLink} from './stepLink';
 import {matchesPublication} from './worksheetState';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ApiRequestError} from '../../api/client';
@@ -44,9 +45,18 @@ function project(view:View,remote:Approved):Check {
   return {view,approval:remote.adoption,projection};
 }
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
+export type WorksheetCell={step:StepLink;field:'result'|'comment'};
 export type ReportSave={
+  onCellFocus?:(cell:WorksheetCell)=>void;
+  recordInput?:(cell:WorksheetCell,value:string)=>void;
+  onCellEdit?:(step:StepLink,field:WorksheetCell['field'])=>void;
+  resumeCell?:WorksheetCell;
+  uncertain?:boolean;
+  onReviewBasis?:()=>void;
+  expectedWord?:{basis:string;file:string};
+  onReadError?:(failed:boolean)=>void;
   onBusy?:(busy:boolean)=>void;
-  onEdit?:()=>void;
+  onEdit?:(phase:'queued'|'changed'|'restored')=>void;
   onAuthored?:WorksheetEdits['onAuthored'];
   progressSlot?:HTMLElement|null;
   reloadReport?:()=>void;

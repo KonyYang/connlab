@@ -1,5 +1,7 @@
 import {TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
 import {worksheetAction} from './worksheetState';
+import {useReportVisit} from './ReportVisit';
+import {useWorksheetResume} from './useWorksheetResume';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
@@ -66,8 +68,9 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
   openEvidence,restoredImport}: Props & {retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
+  const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
-  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId);
+  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
   const [chosen,choose]=useState<StepLink | undefined>(()=>restoredImport.current?.step);
   const [restorePhotos]=useState(photoEditor?.photos.draft?.id);
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
@@ -121,15 +124,31 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     return ()=>{edits.onAuthored=undefined;};
   },[edits,onAuthored]);
   const onEdit=reportSave?.onEdit;
-  const editing=Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving' || e.status==='confirming');
+  const queued=useRef<{owner:typeof edits;entries:typeof entries} | undefined>(undefined);
   useLayoutEffect(()=>{
-    if (editing || edits?.lastBatch?.rows.length) onEdit?.();
-  },[editing,edits?.lastBatch,onEdit]);
+    if (!edits || !onEdit) return;
+    const before=queued.current;
+    const items=Array.from(entries.values());
+    if (edits.lastBatch?.rows.length || items.some(e=>e.status==='saving' || e.status==='confirming')) {
+      queued.current=undefined;
+      onEdit('changed');
+    } else if (items.some(e=>e.status==='pending')) {
+      if (before?.owner!==edits) queued.current={owner:edits,entries};
+      onEdit('queued');
+    } else if (before?.owner===edits) {
+      queued.current=undefined;
+      // An immediate undo may remove a queued edit before any request left the
+      // worksheet. Never carry a receipt across a new row version or remount.
+      const same=!items.some(e=>e.status || e.needsRefresh) && entries.size===before.entries.size &&
+        [...before.entries].every(([key,e])=>e.saved && entries.get(key)?.saved===e.saved);
+      onEdit(same?'restored':'changed');
+    }
+  },[entries,edits,edits?.lastBatch,onEdit]);
   const onBusy=reportSave?.onBusy;
   useLayoutEffect(()=>{
-    onBusy?.(writing);
+    onBusy?.(writing || !!(reportSave?.expectedWord && !word && !error));
     return ()=>onBusy?.(false);
-  },[onBusy,writing]);
+  },[onBusy,writing,reportSave?.expectedWord?.basis,word,error]);
   const [batch,setBatch]=useState<'fill'|'review'>();
   const [receipt,showReceipt]=useState('');
   useLayoutEffect(()=>{ if (unsaved) showReceipt(''); },[unsaved]);
@@ -144,15 +163,21 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const lastWorksheetInput=useRef<HTMLTextAreaElement | null>(null);
   const importPosition=useRef<ImportPosition | undefined>(undefined);
   const state=error?'unavailable':word?.status ?? 'loading';
+  const onReadError=reportSave?.onReadError;
+  const unreadable=!!error || state==='unavailable' || state==='changed' || state==='unbound';
+  useLayoutEffect(()=>{
+    onReadError?.(unreadable);
+    return ()=>onReadError?.(false);
+  },[unreadable,onReadError]);
   const callbacks=useRef({onPendingChange,onStepChange});
   callbacks.current={onPendingChange,onStepChange};
   useLayoutEffect(()=>{callbacks.current.onPendingChange?.(pending);},[pending]);
   useLayoutEffect(()=>()=>callbacks.current.onPendingChange?.(false),[]);
   useLayoutEffect(()=>{
-    if (!plan || !selected || !group) return;
+    if (!visible || !plan || !selected || !group) return;
     rememberStep(plan,origin,selected);
     callbacks.current.onStepChange?.(selected,group);
-  },[plan,selected,origin,group]);
+  },[plan,selected,origin,group,visible]);
   const selectStep=useCallback((next:WorksheetGroup,row:Step)=>{
     setDetail(undefined);
     if (plan) choose({projectId,matrix:plan.matrix_id,group:next.id,row:row.row_id,token:row.token});
@@ -161,7 +186,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     if (group && location?.row!==step) selectStep(group,step);
   },[group,location,selectStep]);
   useLayoutEffect(()=>{
-    if (!group) return;
+    if (!group || !visible || reportSave?.uncertain || document.querySelector('[aria-modal="true"],dialog[open]')) return;
     if (restoredImport.current) return;
     const previous=positions.current.get(group.id);
     if (previous && table.current && !focusNext.current) {
@@ -186,11 +211,15 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   useLayoutEffect(()=>{
     // A late read can enable the requested field but must never reclaim focus.
     const cell=table.current?.querySelector<HTMLElement>('tr.is-target td[data-result]');
-    if (word && cell && document.activeElement===cell) {
+    if (visible && !reportSave?.uncertain && word && cell && document.activeElement===cell &&
+        !document.querySelector('[aria-modal="true"],dialog[open]')) {
       cell.querySelector<HTMLTextAreaElement>('textarea:enabled')?.focus({preventScroll:true});
       cell.scrollIntoView?.({block:'nearest',inline:'nearest'});
     }
-  },[word]);
+  },[word,disabled]);
+  useWorksheetResume({grid:table,plan,group,activeKey,selectStep,requested:reportSave?.resumeCell,
+    canResume:!!(visible && edits && !disabled && !writeLocked && !unreadable &&
+      !reportSave?.uncertain && !adoption.applied && !batch && !photoEditor?.photos.dirty)});
   function navigate(next:WorksheetGroup,index?:number) {
     if (!group || !location || !table.current || (next!==group && photoEditor?.photos.dirty)) return;
     positions.current.set(group.id,{row:location.row,top:worksheetScrollRegion(table.current).scrollTop,left:table.current.scrollLeft});
@@ -279,11 +308,22 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   // Announce the same validity that the active row and report totals show.
   const checkingDecision=confirmed && !unsaved && current.saved?.decision?.outcome!=='pending' &&
     (adoption.refresh || adoption.stale || (targetRow && !targetRow.signed));
+  const readback=activeKey && progress ? progress.readbacks.get(activeKey) : undefined;
+  const savedRow=activeKey ? projection.get(activeKey) : undefined;
+  const written=!!(targetRow?.bodyWritten || readback?.written || targetRow?.signed && savedRow?.saved?.word_state==='written');
+  const basisReview=readback?.body_basis_review || savedRow?.saved?.body_basis_review || active?.differences.includes(2);
+  const workingDraft=!disabled && !reportSave?.uncertain && !unreadable && !written &&
+    (needsWord || (savedRow?.saved && savedRow.saved.word_state!=='conflict' && !adoption.stale &&
+      (savedRow.value.result!==savedRow.value.base_result || savedRow.value.comment!==savedRow.value.base_comment)));
+  const visibleStatus=label==='Draft saved' && !workingDraft ? '' : label;
   const overview=word && progress && <div className="c6-summary">
-    {targets && <ReportCounts counts={progress.counts}/>}
+    {targets && <ReportCounts counts={progress.counts} full={!!reportSave?.onBusy}
+      reported={Array.from(progress.readbacks.values()).filter(item=>item.reported_fail).length}
+      basis={Array.from(progress.readbacks.values()).filter(item=>item.body_basis_review).length}/>}
+    {written && !reportSave?.uncertain && <span className="c6-written">Written to Word</span>}
     {!readOnly && edits?.data.adoption && !reportSave?.onBusy && <span>{feedback}</span>}
     {checkingDecision ? <span className="c6-assist" role="status">{adoption.refresh?'Checking results…':'Review again'}</span> :
-      label && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>
+      visibleStatus && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>
         {label==='Draft saved'?<><span>Draft saved</span> · Worksheet only</>:label}</span>}
   </div>;
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
@@ -379,9 +419,28 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           snapshot={failed=>edits.importSnapshot(failed)} disabled={!!disabled || edits.snapshotBusy}/>}
         <div hidden={importing} className="c6-editor">
         <div className="c6-scroll c6-grid" ref={table} key={group.id} data-full={wide}
-          role="region" aria-label="Group test results" tabIndex={0} onFocusCapture={event=>{
+          role="region" aria-label="Group test results" tabIndex={0}
+          onChangeCapture={event=>{
             const input=event.target;
-            if (input instanceof HTMLTextAreaElement && input.dataset.field) lastWorksheetInput.current=input;
+            if (!(input instanceof HTMLTextAreaElement) || !reportSave?.onCellEdit) return;
+            const field=input.dataset.field;
+            const index=input.closest<HTMLElement>('tr[data-step-index]')?.dataset.stepIndex;
+            const row=index===undefined?undefined:group.rows[Number(index)];
+            if (row && (field==='result' || field==='comment')) {
+              const step={projectId,matrix:plan.matrix_id,group:group.id,row:row.row_id,token:row.token};
+              reportSave.recordInput?.({step,field},input.value);
+              reportSave.onCellEdit(step,field);
+            }
+          }}
+          onFocusCapture={event=>{
+            const input=event.target;
+            if (!(input instanceof HTMLTextAreaElement) || !input.dataset.field) return;
+            lastWorksheetInput.current=input;
+            const field=input.dataset.field;
+            const row=group.rows[Number(input.closest<HTMLElement>('tr[data-step-index]')?.dataset.stepIndex)];
+            if (row && (field==='result' || field==='comment')) reportSave?.onCellFocus?.({
+              step:{projectId,matrix:plan.matrix_id,group:group.id,row:row.row_id,token:row.token},field,
+            });
           }}>
           <table aria-label={'Test results for '+group.label}>
             <thead><tr>{comparison.headers.map((label,i)=><th key={i} scope="col">{label}</th>)}
@@ -390,6 +449,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
             <tbody>{comparison.rows.map((match,index)=>{
               const key=rowKey(identify(group.id,match));
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
+                headers={comparison.headers} readback={progress.readbacks.get(key)}
                 entry={projection.get(key)} inspect={inspect} measurements={progress.measurementFor(key)} blocked={progress.reserved.has(key)} selected={match===active}
                 index={index} signed={targets?.[index]?.signed}
                 closeInline={closeInline}
@@ -407,8 +467,14 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
             signed:targetRow.signed, disabled:!canSign, act:()=>sign(comparison.rows.indexOf(active)),
           } : undefined}
           measurements={progress.measurementFor(activeKey)} openImport={pending?undefined:()=>startImport('step')} writeLocked={writeLocked || adoption.applied}
-          match={active} group={group.id} word={word} edits={edits}
+          match={active} group={group.id} word={word} edits={edits} readback={readback}
           disabled={disabled || edits?.undoConflict} blocked={progress.reserved.has(activeKey)} entry={projection.get(activeKey)}/>
+        {basisReview && reportSave?.onReviewBasis && !batch && !importing &&
+          <div className="c6-basis-link">
+            <span>Check Chapter 5 against the Matrix · {groupTitle} · Step {active.step.token}</span>
+            <ActionButton icon="arrow-right" variant="quiet" size="compact" disabled={pending || !!disabled}
+              onClick={reportSave.onReviewBasis}>Go to Chapter 5</ActionButton>
+          </div>}
         <ManualWorksheetReview adoption={adoption} entry={projection.get(activeKey)}
           disabled={!!(readOnly || pending || batch || importing || adoption.stale || reportSave?.blocked)}/>
         {reportSave?.progressSlot ? createPortal(overview,reportSave.progressSlot) : overview}

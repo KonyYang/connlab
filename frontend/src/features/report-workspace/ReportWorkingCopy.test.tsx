@@ -1067,7 +1067,24 @@ it('keeps unsaved edits through Word locks, conflicts, cancellation and failed r
     fireEvent.click(reload);
     await screen.findByText('Folder unavailable');
     expect(screen.getByDisplayValue('My edits')).toBeTruthy();
-    purposeChapter('Saved in Word');
+    vi.mocked(getReportChapters).mockRejectedValueOnce(new Error('Chapter read interrupted'));
+    fireEvent.click(reload);
+    await screen.findByText(/Chapter read interrupted/);
+    expect(screen.getByDisplayValue('My edits')).toBeTruthy();
+    const nextPurpose={id:'new-purpose',number:1,title:'1. Purpose',blocks:[
+      {id:'p',kind:'paragraph' as const,editable:true,text:'Saved in Word'}]};
+    for (const chapters of [[{...nextPurpose,number:2}],[nextPurpose,{...nextPurpose,id:'other'}]]) {
+      vi.mocked(getReportChapters).mockResolvedValueOnce({output_id:'W1',revision:4,chapters});
+      fireEvent.click(reload);
+      await screen.findByText(/Cannot uniquely verify 1. Purpose/i);
+      expect(screen.getByDisplayValue('My edits')).toBeTruthy();
+    }
+    vi.mocked(getReportChapters).mockResolvedValue({output_id:'W1',revision:4,chapters:[nextPurpose]});
+    vi.mocked(authoring.getLiveStatus).mockResolvedValueOnce({revision:5,status:'current',message:''});
+    fireEvent.click(reload);
+    await screen.findByText(/changed during reload/i);
+    expect(screen.getByDisplayValue('My edits')).toBeTruthy();
+    vi.mocked(authoring.getLiveStatus).mockResolvedValue({revision:4,status:'current',message:'',file_name:live.file_name});
     fireEvent.click(reload);
     expect(await screen.findByDisplayValue('Saved in Word')).toBeTruthy();
   } finally { confirm.mockRestore(); }
@@ -1263,6 +1280,8 @@ it('labels the report as not created and enables the Word icon only after creati
   closePreview();
   const create = screen.getByRole('button',{name:'Create report'});
   await waitFor(()=>expect(create).toHaveProperty('disabled',false));
+  vi.mocked(getReportChapters).mockImplementation(async(_,output_id,revision)=>({output_id,revision,chapters:[{
+    id:'purpose',number:1,title:'1. Purpose',blocks:[{id:'p',kind:'paragraph' as const,editable:true,text:'Original'}]}]}));
   fireEvent.click(create);
   await waitFor(()=>expect(screen.getByRole('button',{name:'Open report in Word'})).toHaveProperty('disabled',false));
   expect(vi.mocked(saveReport).mock.calls[0][1]).toMatchObject({expected_revision:initial.revision,plan_id:'previewed'});

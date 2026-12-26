@@ -1,3 +1,7 @@
+import {useContext} from 'react';
+import {VerifiedReadContext} from './verifiedRead';
+import {useReportVisit,type ReportActivity} from './ReportVisit';
+import {useEditorHandoff} from './useEditorHandoff';
 import {reportAccess} from './reportAccess';
 import { useReportChapterViewport } from './useReportChapterViewport';
 import './reportChapterViewport.css';
@@ -25,6 +29,8 @@ import { effectiveTestDates } from './wordHeaderValues';
 import { hasImportedEquipmentToUpdate, readEquipmentDraftForTemplate, ReportEquipmentEditor } from "./ReportEquipmentEditor";
 import {useReportDrafts} from './reportDrafts';
 import {useReportSave} from './useReportSave';
+import {hasStepIdentity} from './stepLink';
+import {useReceiptNavigation} from './useReceiptNavigation';
 import type {PreviewRequest} from '../../api/reportPreview';
 import { currentCustomerCopy } from "./reportWorkspaceModel";
 import { CustomerReportDownload } from "./CustomerReportDownload";
@@ -105,6 +111,8 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 }
 
 type Props = {
+  onActivity?:(activity:ReportActivity)=>void;
+  externalNotice?:string;
   onCreationConflict?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>Promise<boolean>;
   discardInputs?:RefObject<(()=>void)|undefined>;
   beginSave?:(receiptOnly?:boolean)=>null|(()=>void);
@@ -138,7 +146,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ onCreationConflict, discardInputs, beginSave, resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ onActivity, externalNotice, onCreationConflict, discardInputs, beginSave, resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const access = reportAccess(state.live);
   const reportFileName = state.live?.file_name || output.file_name;
@@ -146,6 +154,11 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const replacing = preparing && !!state.live?.replacement_pending;
   const replacement=replacing || !!state.live?.creation_replace_sha256 || (preparing && !!state.live?.selected_legacy);
   const creating = preparing && !replacing;
+  const visit=useReportVisit();
+  const viewActive=visit?.active ?? true;
+  const verified=useContext(VerifiedReadContext);
+  const [worksheetRetry,setWorksheetRetry]=useState(0);
+  const [worksheetReadFailed,setWorksheetReadFailed]=useState(false);
   const drafts=useReportDrafts(state);
   const shared=replacement?undefined:drafts;
   useLayoutEffect(()=>{
@@ -180,22 +193,34 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const [attempt, setAttempt] = useState(0);
   const [conclusionRefreshAttempt, setConclusionRefreshAttempt] = useState<number>();
   const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
-  const [outline, setOutline] = useState<{ output: string; photoRevision?:number; preferredTitle: string; chapters: ReportChapter[]; attempt: number; error?: string }>();
+  const written=useRef<{revision:number;output:string;chapter?:number} | undefined>(undefined);
+  const afterWrite=written.current?.revision===state.revision && written.current.output===output.output_id;
+  const initialOutline=verified?.state===state && !attempt ? verified.outline : undefined;
+  const [outline, setOutline] = useState<{ output: string; photoRevision?:number; preferredTitle: string; chapters: ReportChapter[]; attempt: number; error?: string }|undefined>(()=>initialOutline && {
+    output:output.output_id,preferredTitle,attempt,chapters:initialOutline.chapters,photoRevision:initialOutline.revision,
+  });
   useEffect(() => {
     let active = true;
-    readOutline(projectId, output.output_id, state.revision).then(
-      result => { if (active) setOutline({ output: output.output_id, preferredTitle, attempt, chapters: result.chapters,
-        photoRevision:result.output_id===output.output_id ? result.revision : undefined }); },
-      error => {
+    if (initialOutline) return;
+    readOutline(projectId, output.output_id, state.revision).then(result=>{
+      if (!active) return;
+      const expected=written.current;
+      if (afterWrite && (result.output_id!==output.output_id || result.revision!==state.revision ||
+          !result.chapters.length || (expected?.chapter!==undefined &&
+            result.chapters.filter(item=>item.number===expected.chapter).length!==1))) {
+        throw new Error('The Word outline does not match the saved report. Check the current version and reload.');
+      }
+      setOutline({output:output.output_id,preferredTitle,attempt,chapters:result.chapters,
+        photoRevision:result.output_id===output.output_id ? result.revision : undefined});
+    }).catch(error=>{
         if (active) setOutline(current => ({
           output: output.output_id, preferredTitle, attempt,
           chapters: current?.output === output.output_id ? current.chapters : [],
           error: error instanceof Error ? error.message : "Unable to read the Word outline.",
         }));
-      }
-    );
+    });
     return () => { active = false; };
-  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline, resultEpoch]);
+  }, [projectId, output.output_id, state.revision, preferredTitle, attempt, readOutline, resultEpoch,afterWrite]);
   const currentChapters = outline?.output === output.output_id ? outline.chapters : undefined;
   const { chapters, options, numberCounts } = useMemo(() => {
     const chapters = currentChapters ?? [];
@@ -278,6 +303,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   const tables = useReportTables({drafts:shared,projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
   const photos = useResultPhotos({drafts:shared,state,pending:stale ? undefined : pending,saveRef,onDirtyChange,
     onChanged,beginOperation,clear:()=>setPending(undefined)});
+  const [equipmentRows,setEquipmentRows]=useState<import('./equipmentRows').EquipmentRow[]>();
   const rawEquipment=useMemo(()=>({current:readEquipmentDraftForTemplate(projectId,state)?.raw ?? null}),[shared,projectId]);
   const equipmentDraft=useMemo(()=>shared && readEquipmentDraftForTemplate(projectId,state),[shared,state,chapterDirty,chapter?.id]);
   const dirty = chapterDirty || tables.dirty || photos.dirty || !!shared?.dirty || !!equipmentDraft;
@@ -389,6 +415,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
   }
   async function choose(value: string, target?: StepLink) {
     if (!canNavigate || !leaveTool()) return;
+    handoff.setResumeCell(undefined);
     if (value==="wordingImport") setImportChapter(chapter?.number===2 ? 2 : 1);
     if (!shared && editingPurpose && !tables.dirty) {
       const saved = readPending(projectId,output.output_id,state.revision);
@@ -486,8 +513,8 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     const all = allWorkbooks || toolEdited;
     const electrical = ['llcr','cr','ir','dwv'].some(metric=>metrics.has(metric));
     return <div ref={evidenceTools} className="report-step-tools">
-      <ReportResultsChapter key={JSON.stringify([linkKey,resultEpoch,issueTarget])} projectId={projectId} state={state} step={fromStep ? step : issueTarget ?? lastStep.current}
-        startAtTarget={!fromStep && !!issueTarget}
+      <ReportResultsChapter key={JSON.stringify([linkKey,resultEpoch,worksheetRetry,issueTarget])} projectId={projectId} state={state} step={fromStep ? step : handoff.resumeCell?.step ?? issueTarget ?? lastStep.current}
+        startAtTarget={!fromStep && !!(issueTarget || handoff.resumeCell)}
         onStepChange={(selected,next)=>{ lastStep.current=selected; setGroup(next); }}
         disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
         photoEditor={chapter?.number===6 && (chapter.result_photos || chapter.result_photos_warning) ? {
@@ -496,6 +523,11 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
+          onCellFocus:handoff.onCellFocus,recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
+          expectedWord:afterWrite && state.live?.status==='current' && output.artifact ?
+            {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
+          onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
+          onReviewBasis:chapters.filter(c=>c.number===5).length===1 ? ()=>void choose(chapters.find(c=>c.number===5)!.id) : undefined,
           onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,onAuthored:saving.recordAuthored,
           blocked:dirty || held?'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
             interruptedSave?'Recover the interrupted save first':!chapterReady?'Check the current Word headings first':undefined}}
@@ -538,7 +570,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     }
     if (item.number === 7) return <><ReportEquipmentEditor key={item.id+':'+output.output_id+':'+state.revision} {...props} chapter={item} unified={!!shared}
       datesTested={shared && header ? effectiveTestDates(header,shared.chapter(header.id)?.edits) : undefined}
-      readOnly={numberCounts.get(7) !== 1}
+      readOnly={numberCounts.get(7) !== 1} onLocalRows={setEquipmentRows}
       disabled={disabled || tableLocked || interruptedSave || !!stale} onDirtyChange={updateDirty} />
       <ReportNotes chapter={item} drafts={shared} disabled={disabled || tableLocked || interruptedSave || !!stale || numberCounts.get(7)!==1}/></>;
     const editor = <WordChapterEditor key={item.id} {...props} drafts={shared} disabled={disabled || tableLocked || !!stale || photos.dirty} saveRef={tables.dirty || photos.dirty ? inactiveEditor : saveRef} chapter={item} onDirtyChange={updateDirty}
@@ -604,14 +636,51 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     worksheetVersions:()=>worksheetReview.current?.revision===state.revision && worksheetReview.current.epoch===resultEpoch
       ? worksheetReview.current.versions : undefined,
   });
-  const saving=useReportSave({state,scope:previewScope,chapters,drafts,begin:beginSave ?? beginOperation,navigate:choose,
+  const navigateReceipt=useReceiptNavigation(activeId,chapterViewportRef,choose,cell=>handoff.setResumeCell(cell));
+  const saving=useReportSave({viewActive,expired:!!externalNotice,chaptersReady:chapterReady && outline?.photoRevision===state.revision,
+    state,scope:previewScope,chapters,drafts,begin:beginSave ?? beginOperation,navigate:navigateReceipt,reloadReport,navigationBusy,
     onCreationConflict,refreshHeader:header?()=>refreshHeaderSources(header):undefined,
     onChanged:(next,changedHeader)=>{
+      const saved=next.outputs.at(-1);
+      if (saved) written.current={revision:next.revision,output:saved.output_id,
+        chapter:chapter?.number!=null && numberCounts.get(chapter.number)===1 ? chapter.number : undefined};
+      // Photo insertions can change Word block IDs. Resolve the same unique
+      // chapter in the new outline, without relying on the old block ID.
+      if (chapter?.number!==undefined && chapter.number!==null && numberCounts.get(chapter.number)===1) {
+        setRequested(chapter.number);
+      }
+      setEquipmentRows(undefined);
       if (changedHeader) setSavedHeaderOutput(next.outputs.at(-1)?.output_id);
       onChanged(next);
     }});
   const sourceOnly=access.locked || !!state.live?.busy;
-  const saveBlocked=saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
+  const readFailed=saving.rereadRequired || (!!saving.lastReceipt && (!!outline?.error || worksheetReadFailed));
+  const handoff=useEditorHandoff({onActivity,revision:state.revision,matrix:state.context.matrix_id,
+    entries:drafts.entries,chapters,equipment:equipmentRows ?? equipmentDraft?.rows,steps:state.context.steps,inResults:currentChapters && !outline?.error ? chapter?.number===6 || !!resultsFallback : undefined,
+    dirty:dirty || saving.worksheetEdited,
+    pending:saving.pendingRequestId,saving:saving.busy,readFailed,
+    problem:externalNotice || (readFailed?'Report saved. Reload report to check the current content.':undefined),
+    lastReceipt:saving.lastReceipt});
+  // An explicit Matrix jump has priority even when its URL is identical
+  // to the first visit. Resume editing is a separate user action.
+  const wasActive=useRef(viewActive);
+  useLayoutEffect(()=>{
+    const returning=viewActive && !wasActive.current;
+    wasActive.current=viewActive;
+    if (!returning || !visit) return;
+    const resume=visit.resume.current;
+    visit.resume.current=false;
+    if (visit.activity.holdTarget || !canNavigate || externalNotice || saving.pendingRequestId || readFailed || saving.busy ||
+        numberCounts.get(6)!==1) return;
+    const explicit=hasStepIdentity(window.location.search) && step;
+    const cell=explicit ? {step:explicit,field:'result' as const} : resume && handoff.editing;
+    if (!cell || cell.step.matrix!==state.context.matrix_id) return;
+    if (chapter?.number!==6) {
+      void choose(chapters.find(item=>item.number===6)!.id,cell.step);
+    }
+    handoff.setResumeCell({...cell});
+  });
+  const saveBlocked=readFailed || saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
     interruptedSave || composing || !chapterReady || worksheetBusy || (preparing && !canWriteDraft);
   usePreviewInvalidation([activeId,held,photos.draft,tables.draft,drafts.entries,drafts.problem,chapterDirty,chapterBlocked,photoBlocked,
     resultEpoch,header,revisionEditing,toolEdited]);
@@ -621,7 +690,7 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor"
-    data-report-viewport={!customer || undefined}
+    data-report-viewport={viewActive && !customer || undefined}
     data-chapter-viewport={customer ? undefined : chapter?.number ?? (section==='results' ? 6 : undefined)}
     onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
     <header className="report-editor-file">
@@ -646,15 +715,16 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
             </div>
             <ActionBar label="Internal Word actions">
             {!customer && (replacement ? retainedPreview :
-              <ReportPreview state={state} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
+              <ReportPreview state={state} navigate={navigateReceipt} viewActive={viewActive}
+              onSave={shared && !saveBlocked ? saving.save : undefined} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
               disabled={interruptedSave || composing || revisionEditing ||
                 (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || !!toolEdited || worksheetDisabled || worksheetBusy))}/>)}
             {creating && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
               disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady}
               beginOperation={beginOperation} onChanged={onChanged} />}
-            <IconButton icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
-              label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
-              onClick={() => onOpenReportInWord(output.output_id)} />
+            <ActionButton type="button" icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
+              aria-label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+              onClick={() => onOpenReportInWord(output.output_id)}>Open report in Word</ActionButton>
             </ActionBar>
           </div>
           {savedCustomer && <section className="report-editor-document" aria-label="Saved customer report">
@@ -746,7 +816,12 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
       {photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
       {shared && !saving.busy && !saving.checkReceipt && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
         <span role="status">Unsaved changes</span>}
-      {!customer && !saving.busy && (saving.needsReview || !dirty) && saving.feedback}
+      {!customer && !saving.busy && saving.feedback}
+      {readFailed && !saving.rereadRequired && <span role="alert">Report saved. Check the current content.
+        {outline?.error && <span> {outline.error}</span>}
+        <button type="button" className="report-editor-link" disabled={navigationBusy}
+          onClick={()=>{if (outline?.error) setAttempt(value=>value+1); else setWorksheetRetry(value=>value+1);}}>Reload report</button>
+      </span>}
       {!customer && !saving.busy && !saving.checkReceipt && saving.conflictNotice}
       {shared?.localFiles && <span role="status">Reselect local photos after reopening.</span>}
       {!shared && dirty && !photos.dirty && <span role="status">{tables.dirty ? 'Unsaved report tables' : equipmentChapter ? 'Update equipment info before continuing.' :
@@ -771,11 +846,11 @@ export function ReportContentEditor({ onCreationConflict, discardInputs, beginSa
         <ActionButton icon="save" variant="primary" disabled={photoBlocked} busy={photos.busy}
           onClick={()=>void photos.save()}>{photos.busy?'Saving photos…':'Save photos'}</ActionButton>
       </ActionBar> : <ActionBar label="Report changes" className="report-save-controls">
-        {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep<span className="report-wide-only"> changes</span></ActionButton>}
+        {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep changes</ActionButton>}
         <ActionButton icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
           disabled={chapterBlocked}
           aria-label={creating ? 'Create report' : 'Save report'}
-          onClick={event=>void (preparing ? prepare(event.currentTarget) : flush())}>{creating ? <>Create<span className={dirty?'report-wide-only':undefined}> report</span></> : 'Save report'}</ActionButton>
+          onClick={event=>void (preparing ? prepare(event.currentTarget) : flush())}>{creating ? 'Create report' : 'Save report'}</ActionButton>
       </ActionBar>}
     </footer>
   </section>;
