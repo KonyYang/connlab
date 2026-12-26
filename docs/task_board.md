@@ -1969,14 +1969,14 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T23:15:30.586728Z",
+        "updated_at": "2026-12-26T23:29:02.381355Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
-          "stage": "review",
+          "stage": "qa",
           "status": "running",
-          "summary": "Revise FR-022/023 candidate 41328f8d. Red on original including Word loss. Focused 117 tests and build pass. Independent review and isolated browser persistence matrix ongoing. See tmp/ux01_batch1/revise/PLAN.md.",
+          "summary": "Revise 5aff90c6. Reviewer reproduced a focus vs selection gap. Fixed and independently re-reviewed. 118 focused tests and narrow Word persistence pass. QA and browser matrix running under tmp/ux01_batch1/revise.",
           "requires_user": false
         },
         "report": null
