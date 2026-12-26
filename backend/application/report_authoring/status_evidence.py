@@ -112,15 +112,14 @@ def _observation(result, step, draft, linked, comparison, has_word):
     result.update(word_state=checked.get('word_state'), body_basis_review=bool(checked.get('body_basis_review')))
     if draft.get('measurement_id'):
         return ()
-    conflict = (result['word_state'] == 'conflict' or result['body_basis_review']
-                or checked.get('body_incomplete')
+    conflict = (result['word_state'] == 'conflict' or checked.get('body_incomplete')
                 or (not has_word and draft['basis'] != 'none'))
     # An incomplete pair of output fields need not withdraw the exclusion itself.
     result['not_applicable'] = bool(decision == 'not_applicable' and checked.get('decision')
                                     and (not conflict or checked.get('body_incomplete')))
-    if conflict:
+    if conflict or result['body_basis_review']:
         _review(result, _COMPARE)
-    if draft.get('decision') and (not decision or conflict):
+    if draft.get('decision') and (not checked.get('decision') or conflict):
         result['previous_fail'] |= draft['decision']['outcome'] == 'fail'
         _review(result, _SIGNATURE)
         return ()
@@ -136,7 +135,16 @@ def _observation(result, step, draft, linked, comparison, has_word):
                            (fields or draft.get('observation') or draft.get('suggestion_id')))
     if revoked and revoked['version'] == draft['version'] - 1:
         return ()  # Withdrawal itself is not a new manual declaration.
-    return tuple(draft[name] for name, action in fields.items() if action == 'set')
+    authored = tuple(draft[name] for name, action in fields.items() if action == 'set')
+    if result['body_basis_review']:
+        # Comparison verified this exact Chapter 6 receipt or unchanged original,
+        # even though the engineering criteria differ. A pending Result edit can
+        # leave a previously written Fail in Comment.
+        original = checked['base_result'], checked['base_comment']
+        result['written'] = any(value.strip() for value in original)
+        if not revoked:
+            return authored + original
+    return authored
 
 
 def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):

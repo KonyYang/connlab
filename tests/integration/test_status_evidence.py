@@ -187,9 +187,9 @@ def test_pending_and_never_entered_remain_separate_from_unconfirmed_text(lab):
     assert untouched['decision'] is None
 
 
-def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
-    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
-    from tests.integration.test_worksheet_adoption import RECOVER, begin, empty
+def _manual_llcr_drafts(lab):
+    from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+    from tests.integration.test_worksheet_adoption import begin, empty
 
     _plan(lab, delta=True)
     # The generic fixture has a second LLCR alias. Keep Chapter 5 unambiguous.
@@ -205,6 +205,17 @@ def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
     for token in ('2', '6'):
         ok(client.post(DRAFTS, json=edit(step_token=token, basis=basis, observation='',
                                          result='Review sample', comment='Fail')))
+    return path
+
+
+def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+    from tests.integration.test_worksheet_adoption import RECOVER
+    from tests.integration.test_worksheet_tested import TESTED, group_command
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    ok(client.post(TESTED, json=group_command(client, 0)))
     pending = evidence(lab)
     ok(client.post(SAVE, json=submit(snapshot(lab))))
     saved = evidence(lab)
@@ -218,7 +229,39 @@ def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
             assert (row['reported_fail'], row['written']) == (True, written)
             assert row['draft'] is not written and row['saved_result'] == 'Review sample'
             assert row['review_required'] and row['body_basis_review']
+            assert row['effective_tested'] and not row['not_applicable']
             assert not (row['verified_fail'] or row['verified_pass'] or row['decision'])
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]
+    assert group['completed'] and not group['passed']
+    assert not _stored(lab).outputs[-1]['evidence'].get('worksheet_rows')
+
+    # A further Result-only edit leaves the previously written Comment in Word.
+    ok(client.post(DRAFTS, json=edit(1, step_token='2', basis=ok(client.get(WORD))['basis'],
+                                     base_result='Review sample', base_comment='Fail',
+                                     result='Recheck', comment='Fail', observation='')))
+    row = evidence(lab)[key('2')]
+    assert row['draft'] and row['written'] and row['reported_fail'] and not row['verified_fail']
+
+
+def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
+    from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    doc = Document(path)
+    table = next(t for t in doc.tables if len(t.columns) == 6)
+    table.cell(1, 4).text = 'Outside edit'
+    for old, new in zip(table.rows[2].cells, table.add_row().cells, strict=True):
+        new.text = old.text
+    doc.save(path)
+    before = path.read_bytes()
+    rows = evidence(lab)
+    for token in ('2', '6'):
+        row = rows[key(token)]
+        assert row['review_required'] and row['word_state'] == 'conflict'
+        assert not (row['written'] or row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
+    assert path.read_bytes() == before
 
 
 def test_only_current_authored_draft_fields_are_reported(lab):

@@ -8,6 +8,7 @@ W1-A/B 更新了[原组别完成设计](architecture/group_completion.md)中的�
 - [进度规则](../backend/domain/group_progress.py)分别统计 Matrix 总步骤、适用步骤与允许批量操作的步骤。只有当版仍有效的 N/A 签认或覆盖整步的有效专业 N/A 可减少适用数。正文双栏尚未写全可以单独待核，原文被改写而失效的排除须回到分母。样品覆盖或循环等实际执行限制继续计入分母。整组只变化可操作的行，范围改变则拒绝旧命令。迟到的 N/A 保留既有执行历史，撤销或依据过期后要求重新核实旧勾选。Undo 恢复实际变更前的事实和时间。
 - [组别汇总](../backend/application/group_completion_service.py)要求身份可核实、适用数大于零、全部适用步骤有效已测。全 N/A 单列。历史人工完成只能在 lineage、签名和连续版本均匹配且没有反证时补充组完成，永不补造逐步记录。备注追加沿用原签认版次，并校验最近事件 ID。旧版本明确取消的事实可否定更早的人工完成，不向新版继承 Tested。
 - [工程核验](../backend/application/report_authoring/status_evidence.py)按步骤分别识别有效工程判定、明确的人工失败、既往失效依据、专业来源和 Word 写入。复用原观察签认、测量复核、有效 LLCR 数据集和已保留结果的校验。多项失败按步骤去重，部分待核可与失败并存。只有动态完成、全部适用步骤均核实通过且无遗留问题时才显示 Pass。Accept. 单独待核。
+- 第 5 章合并列出初测与 ΔR 判据、第 6 章按阶段列出时，沿用 [Report 的正文核对](../backend/application/report_authoring/worksheet_adoption.py)。目标唯一且原文或回执核对通过后，人工 Fail 在草稿阶段就显示 Fail reported。写入数只看当前 Word 非空正文。判据仍须复核，正文不会产生工程签认或改变 Tested。目标歧义或原文冲突时，不能用旧回执恢复人工失败。
 - [项目列表](../backend/infrastructure/storage/repositories/progress_reads.py)批量读必要 Matrix、草稿和历史。仅有当前 N/A 候选时按需复核原文和相应专业来源，不逐项目构建 Word 或运行完整 Coverage。有外部依据或专业资料尚未核实时显示待核，具体失败和定位以当前 Workspace 为准。受保护的历史文档若无法安全读取表格，Workspace 统一提示到 Report 查看原件。列表仅用执行计数表示测试进度，原项目生命周期不变。
 - 页面只读派生汇总。通过变更通知、焦点恢复和重新打开更新，按项目、Matrix 和请求代次隔离响应。没有新增数据库、定时轮询、自动关闭或发行。输入、勾选和浏览不请求 Office 渲染。项目入库时的自动可移植快照仍属于原写入流程。
 
@@ -20,6 +21,7 @@ W1-A/B 更新了[原组别完成设计](architecture/group_completion.md)中的�
 3. 对照七步中有效 N/A、部分执行和未知三种情形，分别应为 6/6、6/7、6/7。核验执行矛盾、过期排除、整组操作和撤销范围。仅当简单连续序列可确认下一待测步骤时给出 Next。
 4. 历史组补录后取消，编辑或清空备注、刷新、换版和项目库恢复均不得复活旧完成。两窗口同时改备注时，落后窗口保留输入供比较。关闭、提交和发行保护继续生效。
 5. 修改 Tested 后复核预览仍有效，保存 Word 后核对 Tested 未变，管理备注未出现在文档中。更换专业来源、初测基准或手改 Word 时，检查受影响的结果进入复核且文件未被改写。
+6. 在 004 隔离副本中为全部 84 步录入 Review sample 和 Fail。保存前后 Reported failures 均应列出 84 步，Word 写入数从 0 变为 84，30 步保留判据复核，工程签认为 0。分别用空结论和成功结论复验，再从筛选结果定位第 1 组第 2 步。
 
 回归入口包括 [汇总](../tests/integration/test_workspace_progress.py)、[专业证据](../tests/integration/test_status_evidence.py)、[历史连续性](../tests/integration/test_group_completion_api.py)、[项目库恢复](../tests/integration/test_project_library_step_execution.py)和 [Report 执行](../tests/integration/test_worksheet_tested.py)。完整测试入口见 [README](../README.md#verify)。
 
