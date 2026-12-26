@@ -324,7 +324,8 @@ def _applied_cr(lab, outcome, *, alternative=False):
     source = ok(retain(lab, revision=revision, role='cr', name='CR.csv', content=b'SN,V,I\nSN1,50,100\n'))
     state = confirm_cr(lab, source, outcome=outcome)
     row = evidence(lab)[key()]
-    assert row[f'verified_{outcome}'] and row['linked'] and not row['written']
+    fact = 'not_applicable' if outcome == 'not_applicable' else f'verified_{outcome}'
+    assert row[fact] and row['linked'] and not row['written']
     if alternative:
         state = confirm_cr(lab, state, outcome='pass')
     output = state['outputs'][-1]
@@ -333,6 +334,15 @@ def _applied_cr(lab, outcome, *, alternative=False):
         output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
         result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')))
     return path, receipt
+
+
+def test_applied_professional_exclusion_is_not_an_unsigned_na(lab):
+    from tests.integration.test_workspace_progress import check
+    _applied_cr(lab, 'not_applicable')
+    group = check(lab['client'])
+    assert group['status'] == 'not_applicable'
+    assert group['summary']['applicable'] == 0 and group['steps'][0]['written']
+    assert not group['steps'][0]['review_required'] and not group['steps'][0]['reasons']
 
 
 @pytest.mark.parametrize('outcome,alternative', [('pass', False), ('fail', False), ('fail', True)])

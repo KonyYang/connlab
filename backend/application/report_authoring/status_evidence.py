@@ -160,8 +160,7 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             verdicts = {_verdict(value) for value in (*changed, *original)}
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')
-            if 'not_applicable' in verdicts and not row['not_applicable']:
-                _review(row, 'Confirm the N/A decision in Report. This step still counts as applicable.')
+            row['na_text'] = 'not_applicable' in verdicts
             row['reported_fail'] = 'fail' in verdicts
     return results
 
@@ -295,6 +294,9 @@ def checked_exclusions(worksheet, plan, drafts, linked, professional):
 
 def _finish(rows):
     for row in rows.values():
+        # The same text may be backed by a retained whole-step result.
+        if row.pop('na_text', False) and not row['not_applicable']:
+            _review(row, 'Confirm the N/A decision in Report. This step still counts as applicable.')
         if row['verified_fail']:
             row.update(previous_fail=False, reported_fail=False)
         elif row['previous_fail']:
