@@ -1925,7 +1925,7 @@
   "tasks": {
     "TASK_UX01_REPORT_WORKSPACE_BATCH1": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux1",
       "branch": "codex/ux01-batch1",
       "resources": [
@@ -1934,7 +1934,7 @@
         "ux01-isolated-data",
         "workspace-test-status"
       ],
-      "integrated_head": null,
+      "integrated_head": "7c4d38ca4ec9dc5468883724313d23bf0604b6cf",
       "task": {
         "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
         "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
@@ -1969,7 +1969,7 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T15:59:38.538320Z",
+        "updated_at": "2026-12-26T16:21:00.906244Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1979,7 +1979,142 @@
           "summary": "Reviewed 4272ea79. QA found missing backward compatibility on empty word body receipts. Fixed; 9 targeted tests and isolated Rev_A three-state 84-step and Rev_B seven-file replays pass. QA continues. Evidence tmp/ux01_batch1. Local only. No close or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
+          "subject": "4272ea79f84bcfbd19d9c4bc7bb98e3c654ad7c5",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/save_plan.py",
+            "backend/application/report_authoring/save_results.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "docs/operational/ux01_batch1.md",
+            "frontend/src/App.test.tsx",
+            "frontend/src/App.tsx",
+            "frontend/src/api/reportPreview.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/overviewReads.ts",
+            "frontend/src/features/project-workbench/worksheetNavigation.ts",
+            "frontend/src/features/report-workspace/LocalEdits.tsx",
+            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
+            "frontend/src/features/report-workspace/MeasurementSources.tsx",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportBatchPreparationInventory.tsx",
+            "frontend/src/features/report-workspace/ReportCandidates.test.tsx",
+            "frontend/src/features/report-workspace/ReportCandidates.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportEquipmentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportPreview.tsx",
+            "frontend/src/features/report-workspace/ReportReceipt.test.tsx",
+            "frontend/src/features/report-workspace/ReportReceiptDetails.tsx",
+            "frontend/src/features/report-workspace/ReportReceiptFeedback.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportVisit.test.tsx",
+            "frontend/src/features/report-workspace/ReportVisit.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/inventoryStatus.ts",
+            "frontend/src/features/report-workspace/receiptContents.ts",
+            "frontend/src/features/report-workspace/receiptModel.ts",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/reportContentEditor.css",
+            "frontend/src/features/report-workspace/reportDrafts.ts",
+            "frontend/src/features/report-workspace/reportPreview.css",
+            "frontend/src/features/report-workspace/reportReceipt.css",
+            "frontend/src/features/report-workspace/reportVisit.css",
+            "frontend/src/features/report-workspace/reportWorkspaceControls.css",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/useEditorHandoff.ts",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useReceiptNavigation.ts",
+            "frontend/src/features/report-workspace/useReportLeaveGuard.ts",
+            "frontend/src/features/report-workspace/useReportSave.tsx",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/useWorksheetResume.ts",
+            "frontend/src/features/report-workspace/verifiedRead.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.ts",
+            "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+            "tests/integration/test_incremental_report_save.py",
+            "tests/integration/test_status_evidence.py"
+          ],
+          "summary": "UX-01 第一批统一回执、排除定位、原请求核对、跨页续写与 Word 正文判据分离。原始非 Office 全量 8812 过、17 跳、2 失败。工作表兼容已修复复验，另一项 UNC 路径在基线与候选 3.11.9 均失败。未宣称全量通过。系统输入法、A29 实际用户试用和最终人工验收待办。仅本地，未关闭或推送。",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "前端 198 文件 2252 项、tsc 及构建",
+              "evidence": "tmp/ux01_batch1/qa/frontend-final.log"
+            },
+            {
+              "status": "passed",
+              "summary": "终版 Python 受影响的 10 文件 222 项",
+              "evidence": "tmp/ux01_batch1/qa/python-delta.log"
+            },
+            {
+              "status": "passed",
+              "summary": "隔离 Office 31 项",
+              "evidence": "tmp/ux01_batch1/qa/office.log"
+            },
+            {
+              "status": "passed",
+              "summary": "独立 QA 范围内实操与核对，含 40 条保存、三态及 Word 重开 14 稿 2392 格。人工试用另计。",
+              "evidence": "tmp/ux01_batch1/qa/QA.md"
+            },
+            {
+              "status": "passed",
+              "summary": "主仓仅看板变动、候选清洁、64 路径全部在范围内、7 次提交均有复审，三份批准件一致",
+              "evidence": "tmp/ux01_batch1/integration/preflight.json"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "context": "uxplanner",
+              "evidence": "docs/operational/ux01_batch1.md"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "main",
+              "evidence": "tmp/ux01_batch1/PROGRESS.md"
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "uxreview",
+              "evidence": "tmp/ux01_batch1/review/review-4272ea79.md"
+            },
+            "qa": {
+              "status": "passed",
+              "context": "uxqa",
+              "evidence": "tmp/ux01_batch1/qa/QA.md"
+            },
+            "integrator": {
+              "status": "passed",
+              "context": "uxintegrator",
+              "evidence": "tmp/ux01_batch1/integration/preflight.json"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4272ea79f84bcfbd19d9c4bc7bb98e3c654ad7c5",
+            "primary_before": "33f5bbcb961240859a48ab6902217ffdb4110d70",
+            "integrated_head": "7c4d38ca4ec9dc5468883724313d23bf0604b6cf",
+            "recovered": false
+          }
+        }
       }
     }
   }
