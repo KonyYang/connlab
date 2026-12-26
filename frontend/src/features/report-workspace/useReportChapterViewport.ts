@@ -16,7 +16,9 @@ export function useReportChapterViewport(chapterId: string | undefined) {
     function alignTableHeadings() {
       const top = viewport.getBoundingClientRect().top + viewport.clientTop;
       // Horizontal table wrappers also contain sticky headings. Align them to the chapter viewport.
-      const groupTools = viewport.querySelector<HTMLElement>('.c6-label')?.getBoundingClientRect();
+      const controls = viewport.querySelector<HTMLElement>('.c6-label');
+      const groupTools = controls && getComputedStyle(controls).position === 'sticky'
+        ? controls.getBoundingClientRect() : undefined;
       viewport.style.setProperty('--report-results-controls-height', (groupTools?.height ?? 0) + 'px');
       for (const table of viewport.querySelectorAll<HTMLElement>(
         `.sg-scroll, ${scrollableTables}, .c6-scroll, .c6m-scroll, .c6m-stats, .c6m-readings`

@@ -645,6 +645,35 @@ it('unmounts the old editor immediately when only the Matrix changes', async () 
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
 
+it('reveals the active editor after resize without refocusing it or moving a selection',async()=>{
+  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
+  render(<ResultsWorksheet {...props}/>);
+  const input=await screen.findByLabelText('Step 10(b) Comment') as HTMLTextAreaElement;
+  act(()=>input.focus());
+  fireEvent.change(input,{target:{value:'12.34'}});
+  input.setSelectionRange(1,4,'backward');
+  const focus=vi.spyOn(input,'focus');
+  input.scrollIntoView=vi.fn();
+  vi.spyOn(input,'getBoundingClientRect').mockReturnValue(new DOMRect(10,1100,100,32));
+  fireEvent(window,new Event('resize'));
+  await waitFor(()=>expect(input.scrollIntoView).toHaveBeenCalled());
+  expect(focus).not.toHaveBeenCalled();
+  expect([input.selectionStart,input.selectionEnd,input.selectionDirection]).toEqual([1,4,'backward']);
+  vi.mocked(input.scrollIntoView).mockClear();
+  const dialog=document.createElement('dialog');
+  dialog.open=true;
+  document.body.append(dialog);
+  try {
+    fireEvent(window,new Event('resize'));
+    await act(async()=>new Promise(requestAnimationFrame));
+    expect(input.scrollIntoView).not.toHaveBeenCalled();
+  } finally {dialog.remove();}
+  fireEvent(window,new Event('resize'));
+  act(()=>input.blur());
+  await act(async()=>new Promise(requestAnimationFrame));
+  expect(input.scrollIntoView).not.toHaveBeenCalled();
+});
+
 it('restores the requested comment only when ready and reports real input, not focus changes',async()=>{
   vi.mocked(getWorksheetWord).mockResolvedValue(blank);
   const onCellEdit=vi.fn();

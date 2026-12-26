@@ -204,6 +204,13 @@
     margin-block-end: 4px;
   }
 
+  /* Leave room for both the step number and its editor in a stacked row. */
+  @container worksheet (max-width: 690px) {
+    .report-editor[data-chapter-viewport="6"] .c6-label {
+      position: static;
+    }
+  }
+
   .report-editor[data-report-viewport] > .report-editor-file {
     padding: 4px 10px;
   }
