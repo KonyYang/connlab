@@ -1969,14 +1969,14 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T22:56:26.066024Z",
+        "updated_at": "2026-12-26T23:15:30.586728Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
-          "stage": "revision",
+          "stage": "review",
           "status": "running",
-          "summary": "User via independent acceptance requests in-scope FR-022 continuous typing at first visible save feedback and FR-023 focused cell after resize. Local integration only. No Close or push.",
+          "summary": "Revise FR-022/023 candidate 41328f8d. Red on original including Word loss. Focused 117 tests and build pass. Independent review and isolated browser persistence matrix ongoing. See tmp/ux01_batch1/revise/PLAN.md.",
           "requires_user": false
         },
         "report": null
