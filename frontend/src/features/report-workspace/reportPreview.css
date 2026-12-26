@@ -29,7 +29,9 @@
   .report-preview-document:not([hidden]) { height: 60vh; }
 }
 @media (max-width: 1280px) {
-  .report-workspace-page .report-editor-document:has(.cl-action[aria-keyshortcuts="Alt+P"]) {
+  /* The retained-draft preview has no keyboard shortcut and needs the same
+     space for the filename as the normal preview. */
+  .report-workspace-page .report-editor-document:has(> .cl-bar) {
     grid-template-columns: minmax(0,1fr);
     gap: 4px;
   }
