@@ -187,6 +187,40 @@ def test_pending_and_never_entered_remain_separate_from_unconfirmed_text(lab):
     assert untouched['decision'] is None
 
 
+def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+    from tests.integration.test_worksheet_adoption import RECOVER, begin, empty
+
+    _plan(lab, delta=True)
+    # The generic fixture has a second LLCR alias. Keep Chapter 5 unambiguous.
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixRowModel, key('2', 2)[1]).test_item = 'Visual'
+        db.commit()
+    folder, _ = empty(lab)
+    client = lab['client']
+    begin(client)
+    created = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    path = folder / created['state']['live']['file_name']
+    basis = ok(client.get(WORD))['basis']
+    for token in ('2', '6'):
+        ok(client.post(DRAFTS, json=edit(step_token=token, basis=basis, observation='',
+                                         result='Review sample', comment='Fail')))
+    pending = evidence(lab)
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    saved = evidence(lab)
+    recovered = {row['step_token']: row for row in ok(client.get(RECOVER))['rows']}
+    for token in ('2', '6'):
+        assert result_cells(path, token) == ['Review sample', 'Fail']
+        receipt = recovered[token]
+        assert receipt['body_written'] and receipt['body_basis_review'] and not receipt['decision']
+        for steps, written in ((saved, True), (pending, False)):
+            row = steps[key(token)]
+            assert (row['reported_fail'], row['written']) == (True, written)
+            assert row['draft'] is not written and row['saved_result'] == 'Review sample'
+            assert row['review_required'] and row['body_basis_review']
+            assert not (row['verified_fail'] or row['verified_pass'] or row['decision'])
+
+
 def test_only_current_authored_draft_fields_are_reported(lab):
     client = lab['client']
     path = original(lab)
