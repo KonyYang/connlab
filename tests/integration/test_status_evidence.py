@@ -125,17 +125,36 @@ def test_ordinary_historical_text_and_blank_drafts_do_not_become_conflicts(lab, 
     assert not (row['review_required'] or row['reported_fail'] or row['verified_pass'] or row['verified_fail'])
 
 
-def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab):
+def _change_word_criteria(client, path):
+    doc = Document(path)
+    heading = next(p for p in doc.paragraphs if p.text.startswith('6. TEST'))
+    heading.insert_paragraph_before('5. TEST METHODS/REQUIREMENTS')
+    table = doc.add_table(rows=2, cols=4)
+    step = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    facts = [step['test'], step['method'], step['condition'], 'Changed criteria']
+    for row, values in zip(table.rows, (['Item', 'Test Method', 'Condition', 'Requirement'], facts), strict=True):
+        for cell, value in zip(row.cells, values, strict=True):
+            cell.text = value
+    heading._p.addprevious(table._tbl)
+    doc.save(path)
+    sync(client)
+
+
+@pytest.mark.parametrize('changed_criteria', [False, True])
+def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab, changed_criteria):
     client = lab['client']
-    original(lab)
+    path = original(lab)
     ok(client.post(CONFIRM, json=confirm(
         result='Broken lock', observation='Broken lock', outcome='fail',
         comment='Fail', basis=ok(client.get(WORD))['basis'])))
     assert ok(adopt(client, adoption(client)))['saved'] == 1
+    if changed_criteria:
+        _change_word_criteria(client, path)
     ok(client.post(DRAFTS, json=edit(
         1, basis=ok(client.get(WORD))['basis'], base_result='Broken lock', base_comment='Fail',
         result='Rechecking', comment='Pending', observation='')))
     row = evidence(lab)[key()]
+    assert row['body_basis_review'] is changed_criteria
     assert row['review_required'] and row['previous_fail'] and row['written']
     assert not (row['reported_fail'] or row['verified_fail'])
 
@@ -241,6 +260,11 @@ def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
                                      result='Recheck', comment='Fail', observation='')))
     row = evidence(lab)[key('2')]
     assert row['draft'] and row['written'] and row['reported_fail'] and not row['verified_fail']
+    ok(client.post(DRAFTS, json=edit(2, step_token='2', basis=ok(client.get(WORD))['basis'],
+                                     base_result='Review sample', base_comment='Fail',
+                                     result='Review sample', comment='Fail', observation='Review again')))
+    row = evidence(lab)[key('2')]
+    assert row['written'] and row['reported_fail'] and not row['verified_fail']
 
 
 def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
@@ -411,6 +435,23 @@ def _applied_cr(lab, outcome, *, alternative=False):
         output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
         result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')))
     return path, receipt
+
+
+def test_stale_professional_fail_is_not_the_new_drafts_verdict(lab):
+    client = lab['client']
+    path, receipt = _applied_cr(lab, 'fail')
+    ok(retain(lab, revision=receipt['revision'], role='cr', name='CR.csv', content=b'SN,V,I\nSN1,49,100\n'))
+    _change_word_criteria(client, path)
+    word = ok(client.get(WORD))
+    result, comment = word['groups'][0]['rows'][0][-2:]
+    assert comment == 'Fail'
+    for version, text in enumerate(('Pending', 'Fail.')):
+        ok(client.post(DRAFTS, json=edit(version, result='Rechecking', comment=text, observation='',
+                                         basis=word['basis'], base_result=result, base_comment=comment)))
+        row = evidence(lab)[key()]
+        assert row['draft'] and row['body_basis_review'] and row['review_required']
+        assert row['reported_fail'] is (text == 'Fail.')
+        assert not (row['verified_fail'] or row['verified_pass'])
 
 
 def test_applied_professional_exclusion_is_not_an_unsigned_na(lab):

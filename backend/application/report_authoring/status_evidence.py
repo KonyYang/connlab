@@ -94,7 +94,27 @@ def _word_cells(result, comparison, group, step, key, former):
     return entry[2]
 
 
-def _observation(result, step, draft, linked, comparison, has_word):
+def _authored_values(row, fields):
+    return tuple(row[name] for name, action in fields.items() if action == 'set')
+
+
+def _reviewed_body(result, checked, comparison, location, draft):
+    # Comparison verified the exact receipt or unchanged Chapter 6 original.
+    # A pending Result edit can leave a previously written Fail in Comment.
+    original = checked['base_result'], checked['base_comment']
+    result['written'] = any(value.strip() for value in original)
+    if not result['written'] or draft.get('revocation'):
+        return ()
+    # An original may also contain an old signature or a retired measurement.
+    # Only a current body receipt can attribute unchanged fields to the author.
+    receipt = comparison.text.get(step_key(draft))
+    entry = comparison.cache[comparison.basis][location]
+    if comparison.owns_text(receipt, location, entry):
+        return _authored_values(receipt, receipt['fields'])
+    return ()
+
+
+def _observation(result, group, step, draft, linked, comparison, has_word):
     if not draft:
         return ()
     if has_word and comparison is None:
@@ -104,7 +124,8 @@ def _observation(result, step, draft, linked, comparison, has_word):
     current = current_decision(draft, step, linked)
     decision = (current.get('decision') or {}).get('outcome')
     fields = authored_fields(draft)
-    if not draft.get('decision') and not fields and not draft.get('revocation') and not draft.get('measurement_id'):
+    if not (draft.get('decision') or fields or draft.get('revocation') or draft.get('measurement_id')
+            or (comparison and step_key(draft) in comparison.text)):
         result['draft'] = bool(draft.get('observation') or draft.get('suggestion_id'))
         result['suggestion'] = bool(draft.get('suggestion_id'))
         return ()
@@ -135,15 +156,9 @@ def _observation(result, step, draft, linked, comparison, has_word):
                            (fields or draft.get('observation') or draft.get('suggestion_id')))
     if revoked and revoked['version'] == draft['version'] - 1:
         return ()  # Withdrawal itself is not a new manual declaration.
-    authored = tuple(draft[name] for name, action in fields.items() if action == 'set')
+    authored = _authored_values(draft, fields)
     if result['body_basis_review']:
-        # Comparison verified this exact Chapter 6 receipt or unchanged original,
-        # even though the engineering criteria differ. A pending Result edit can
-        # leave a previously written Fail in Comment.
-        original = checked['base_result'], checked['base_comment']
-        result['written'] = any(value.strip() for value in original)
-        if not revoked:
-            return authored + original
+        return authored + _reviewed_body(result, checked, comparison, _key(group, step), draft)
     return authored
 
 
@@ -164,7 +179,7 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
                 _review(row, 'Check the Matrix group and step identity.')
                 continue
             original = _word_cells(row, comparison, group, step, key, former)
-            changed = _observation(row, step, draft, linked, comparison, has_word)
+            changed = _observation(row, group, step, draft, linked, comparison, has_word)
             verdicts = {_verdict(value) for value in (*changed, *original)}
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')

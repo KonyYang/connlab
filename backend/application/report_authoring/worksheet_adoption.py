@@ -150,6 +150,12 @@ class Comparison:
             return False
         return not any(current[2]) if basis == 'none' else current == self._previous(basis, key)
 
+    def owns_text(self, body, key, entry):
+        """Check the Word receipt independently of any newer, unsaved draft."""
+        return (body and body['matrix_id'] == self.plan['matrix_id']
+                and body['label'] == key[0] and body['context'] == _digest(entry[:2])
+                and _cells(body) == entry[2])
+
     def check(self, draft):
         group, row = _target(self.plan, draft)
         key = _key(group, row)
@@ -162,9 +168,7 @@ class Comparison:
         values = entry[2]
         owned = (receipt and receipt['matrix_id'] == self.plan['matrix_id']
                  and values == _cells(receipt) and receipt['context'] == _digest(entry[:2]))
-        text_owned = (body and body['matrix_id'] == self.plan['matrix_id']
-                      and body['label'] == key[0] and body['context'] == _digest(entry[:2])
-                      and _cells(body) == values)
+        text_owned = self.owns_text(body, key, entry)
         compatible = _compatible(row, entry)
         if text_owned and matches_table(row, entry) and (
                 (draft['version'] == body['version'] and body['draft_hash'] == _digest(_cells(draft)))
