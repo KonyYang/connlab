@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
-    "tier": "standard",
-    "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
-    "summary": "Persist and verify the exact generated Application Form package before publication",
+    "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
+    "tier": "micro",
+    "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
+    "summary": "Add one project guideline for useful exported diagnostics",
     "disposition": "completed",
-    "decision_ref": "User requested closing the Application Form task and pushing for expert diagnosis.",
-    "closed_at": "2026-12-25T03:18:12.735879Z"
+    "decision_ref": "User accepted TASK_MICRO_DIAGNOSTICS_GUIDELINE and explicitly requested local-only closure to release the micro slot. Preserve the Word task. No push.",
+    "closed_at": "2026-12-26T07:31:11.462767Z"
   },
   "retained_history": [
     {
@@ -1884,6 +1884,15 @@
       "disposition": "completed",
       "decision_ref": "用户确认费率确认任务可以关闭",
       "closed_at": "2026-12-24T11:17:45.030932Z"
+    },
+    {
+      "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
+      "tier": "standard",
+      "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
+      "summary": "Persist and verify the exact generated Application Form package before publication",
+      "disposition": "completed",
+      "decision_ref": "User requested closing the Application Form task and pushing for expert diagnosis.",
+      "closed_at": "2026-12-25T03:18:12.735879Z"
     }
   ],
   "tasks": {
@@ -1942,61 +1951,6 @@
           "requires_user": false
         },
         "report": null
-      }
-    },
-    "TASK_MICRO_DIAGNOSTICS_GUIDELINE": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\21\\01a29b05-0749-7832-a157-05deb53b0887\\diagnostics-guideline",
-      "branch": "codex/micro-diagnostics-guideline",
-      "resources": [],
-      "integrated_head": "d926026919cae16795b8167e16470886330d45ab",
-      "task": {
-        "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
-        "summary": "Add one project guideline for useful exported diagnostics",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Only AGENTS.md under Verify the result. No code, new docs or changes to Word work.",
-        "scope_paths": [
-          "AGENTS.md"
-        ],
-        "risk_reasons": [],
-        "activation_head": "66aad189aa953260a9d792a5b04faa1245271ffd",
-        "started_at": "2026-12-26T07:24:48.227034Z",
-        "updated_at": "2026-12-26T07:26:22.617128Z",
-        "checkpoint": null,
-        "report": {
-          "validation": [
-            {
-              "name": "Exact diff and markdown",
-              "summary": "Checked git diff --check, exact four-line addition, 10 relative links including fragment, three script paths, and unchanged inline commands.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the 48-word rule for scope, privacy, performance, behavior and exported evidence. No runtime or Word changes."
-            }
-          },
-          "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
-          "scope_ok": true,
-          "summary": "One concise diagnostics guideline under Verify the result in project AGENTS.md.",
-          "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
-          "version": 1,
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
-            "primary_before": "19f3efe42756d22de97b37fa5b77f3fd008b456a",
-            "integrated_head": "d926026919cae16795b8167e16470886330d45ab",
-            "recovered": false
-          },
-          "changed_paths": [
-            "AGENTS.md"
-          ],
-          "schema": "connlab.sol-task-report"
-        }
       }
     }
   }
