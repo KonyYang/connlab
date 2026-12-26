@@ -162,6 +162,12 @@ def _allowed_scalar(key, value):
         return key in _MEASUREMENTS | _HASHES | _FLAGS | _IDENTIFIERS
     text = str(value)
     if key in _IDENTIFIERS:
+        if re.search(r"(?i)\.(?:doc[xm]?|pdf|xls[xmb]?|zip|txt|csv|sqlite3?|toml)\b", text):
+            return False
+        if key in ("field", "field_key", "skipped_field"):
+            return re.fullmatch(r"[a-z][a-z0-9_]{0,63}", text)
+        if key in ("error", "error_type"):
+            return re.fullmatch(r"(?:\w+\.)*\w*(?:Error|Exception|Unavailable|_error)", text)
         return _ID.fullmatch(text)
     if key in _MEASUREMENTS:
         return len(text) <= 32 and _NUMBER.fullmatch(text)
@@ -272,7 +278,8 @@ def _valid_office_event(record):
     for artifact in record.values():
         if not isinstance(artifact, dict):
             continue
-        if artifact.get("body_sha256") is not None and not _allowed_scalar("body_sha256", artifact["body_sha256"]):
+        digest = artifact.get("body_sha256")
+        if digest is not None and (not isinstance(digest, str) or not _allowed_scalar("body_sha256", digest)):
             return False
         lab = artifact.get("lab_fields", {})
         if not isinstance(lab, dict) or not all(isinstance(state, str) for state in lab.values()):

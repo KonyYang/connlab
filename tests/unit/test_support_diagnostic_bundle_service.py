@@ -145,6 +145,17 @@ def test_legacy_saved_lab_reasons_are_mapped_without_arbitrary_text(tmp_path):
         assert "Private" not in log and "Untrusted" not in log
 
 
+def test_assignments_in_unquoted_legacy_paths_never_export_filenames(tmp_path):
+    (tmp_path / "connlab.log").write_text(
+        r"Application Form Section 2 location=working path=C:\Customers\Site field=PrivateClient.docx field=received_date" "\n"
+        r"Word output after close method=ExportAsFixedFormat path=\\pub\Cases\Project Name error=PrivateProject.pdf output=readable",
+        encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        data = archive.read("logs/connlab.log")
+    assert b"Private" not in data and b"field=received_date" in data and b"output=readable" in data
+
+
 def test_malformed_office_events_are_partial_without_losing_valid_evidence(tmp_path):
     prefix = "2026-12-26 01:02:03,456 INFO [connlab.office] "
     good = dict(channel="application_form", schema="connlab.office.1", phase="after_save", status="failed")

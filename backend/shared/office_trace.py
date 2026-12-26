@@ -213,6 +213,9 @@ def public_fields(value, key=""):
         return error_info(value)
     # Only machine identifiers and enumerated state belong here. Never stringify COM objects.
     if isinstance(value, str):
+        if key == "output_state":
+            return value if value in ("missing", "readable", "not readable", "empty or incomplete",
+                                     "unexpected file format") else "<REDACTED>"
         if key in ("source", "target", "working", "temp", "cwd", "executable", "file") and value not in (
                 "current", "verified_artifact"):
             return "<REDACTED>"

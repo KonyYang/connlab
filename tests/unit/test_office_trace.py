@@ -97,6 +97,28 @@ def test_technical_fields_survive_but_unapproved_office_payload_does_not(tmp_pat
         assert item["lab_fields"]["received_date"] == "matched" and not item["controls"]["lab"]["binding"]
 
 
+def test_pdf_states_keep_fixed_phrases_but_reject_free_text(tmp_path, caplog):
+    from backend.shared.office_trace import event
+    caplog.set_level(logging.INFO)
+    states = ["missing", "not readable", "empty or incomplete", "unexpected file format", "readable"]
+    for state in [*states, "secret name"]:
+        event("after_wait", channel="report_preview", output_state=state)
+    (tmp_path / "connlab.log").write_text(caplog.text, encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with ZipFile(io.BytesIO(bundle.content)) as archive:
+        rows = archive.read("report-preview-trace.jsonl").splitlines()
+        assert [json.loads(row)["output_state"] for row in rows] == [*states, "<REDACTED>"]
+
+
+def test_non_string_hash_does_not_break_support_export(tmp_path):
+    row = dict(channel="application_form", schema="connlab.office.1", phase="after_save",
+               artifact=dict(readable=True, body_sha256=int("1" * 64)))
+    line = "2026-12-26 01:02:03,456 INFO [connlab.office] " + json.dumps(row)
+    (tmp_path / "connlab.log").write_text(line, encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    assert bundle.incomplete
+
+
 def test_partial_run_is_flagged_even_with_complete_marker(tmp_path):
     (tmp_path / "connlab.log").write_text("\n".join(
         "2026-12-26 01:02:03,456 INFO [connlab.office] " + json.dumps({
