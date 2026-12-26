@@ -116,11 +116,12 @@ class OfficeDiagnostics:
 
     def _check_release(self, observed, result):
         dispatches = sum(r["phase"] == "word_dispatch" and r.get("status") == "passed" for r in observed)
-        if not dispatches and result["status"] != "passed" and result.get("first_failure") != "worker_timeout":
+        draining = any(r["phase"] == "renderer_drain" and r.get("status") == "unavailable" for r in observed)
+        if not dispatches and not draining and result["status"] != "passed" and result.get("first_failure") != "worker_timeout":
             return
         pids = [r.get("owned_pid") for r in observed if r["phase"] == "word_owned"]
         quits = sum(r["phase"] == "quit" and r.get("status") == "passed" for r in observed)
-        confirmed = bool(dispatches and len(pids) == dispatches == quits and all(pids)
+        confirmed = bool(not draining and dispatches and len(pids) == dispatches == quits and all(pids)
                          and self.probes.confirm_exit(pids))
         event("process_check", status="passed" if confirmed else "unavailable", count=len(pids))
         result["process_cleanup"] = "passed" if confirmed else "unconfirmed"

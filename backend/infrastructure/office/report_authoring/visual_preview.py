@@ -97,6 +97,14 @@ def _render_copy(content, review, exporter, capture_owned, check_cancelled):
 
 
 class WordReportPreview:
+    @staticmethod
+    def available():
+        """A late COM return still owns the single rendering slot after a timeout."""
+        if not _workers.acquire(blocking=False):
+            return False
+        _workers.release()
+        return True
+
     def __init__(self, exporter=None, timeout_seconds=120):
         self.exporter = exporter or WordDocumentGateway().export_preview_pdf
         self.timeout_seconds = timeout_seconds
@@ -190,7 +198,8 @@ class WordReportPreview:
             result.put(response)
 
         try:
-            Thread(target=copy_context().run, args=(work,), name='connlab-word-preview', daemon=True).start()
+            worker = Thread(target=copy_context().run, args=(work,), name='connlab-word-preview', daemon=True)
+            worker.start()
         except Exception:
             _workers.release()
             raise
@@ -202,10 +211,18 @@ class WordReportPreview:
             with lock:
                 owned['expired'] = True
             event('cancelled' if isinstance(exc, CancelledError) else 'timeout', status='failed')
+            diagnostic = policy('diagnostic_run_id')
+            if diagnostic and isinstance(exc, CancelledError):
+                # Let a late Dispatch return, verify ownership and complete normal
+                # teardown before reporting a cancelled diagnostic to the browser.
+                worker.join(timeout=8)
             try:
                 close_owned(terminate=True)
             except Exception:
                 pass  # The cleanup phases retain their own failures, preserving timeout/cancellation.
+            if diagnostic:
+                worker.join(timeout=2)
+                event('renderer_drain', status='unavailable' if worker.is_alive() else 'passed')
             if isinstance(exc, CancelledError):
                 raise ValueError('Word preview cancelled. Wait for cleanup before retrying.') from exc
             raise ValueError('Word preview timed out. Cleanup targets only a proven owned Word instance; existing documents are never terminated. Check Word installation/dialogs and retry.') from exc

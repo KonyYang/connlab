@@ -345,3 +345,24 @@ def test_preview_revokes_process_when_an_unexpected_document_remains(word_server
     assert 'close' in word_server.calls and 'quit' not in word_server.calls
     assert word_server.calls.count('handle_close') == 1
     assert not word_server.output.parent.exists()
+
+def test_diagnostic_cancel_waits_for_late_word_cleanup():
+    from backend.shared.office_trace import trace_scope
+    records, cancel, finished = [], Event(), Event()
+
+    def export(source, target, **kwargs):
+        cancel.set()
+        finished.wait(.25)
+        finished.set()
+
+    try:
+        with trace_scope(diagnostic_run_id="probe", observer=records.append):
+            with pytest.raises(ValueError, match="cancelled"):
+                WordReportPreview(export).render(b"isolated", review={}, cancel=cancel)
+        assert finished.is_set()
+        assert any(r["phase"] == "cleanup" and r["status"] == "passed" for r in records)
+    finally:
+        finished.set()
+        for worker in threads():
+            if worker.name == "connlab-word-preview":
+                worker.join(2)

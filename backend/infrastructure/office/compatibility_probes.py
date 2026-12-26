@@ -114,6 +114,8 @@ class WordProbes:
 
     @staticmethod
     def blank(data):
+        if not WordReportPreview.available():
+            return "word_still_busy"
         value = "ConnLab Word persistence check"
         with _copy(data) as path:
             with ApplicationFormWordSession() as session:
@@ -139,6 +141,8 @@ class WordProbes:
 
     @staticmethod
     def form(data, *, date_only, header):
+        if not WordReportPreview.available():
+            return "word_still_busy"
         fields = {"received_date": "12/18/2026"}
         if not date_only:
             fields.update(lab="ConnLab QA", assigned_personnel="Office Probe",

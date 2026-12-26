@@ -17,3 +17,36 @@
   .office-result-list > div { grid-template-columns: 1fr auto; gap: 0 6px; }
   .office-result-list > div > span:last-child { grid-column: 1 / -1; }
 }
+.office-diagnostics .setting-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, .8fr);
+  gap: 6px 10px;
+}
+.office-diagnostics .setting-field input[type="file"],
+.office-diagnostics .setting-field select {
+  min-width: 0;
+  min-height: 32px;
+  width: 100%;
+  border: 1px solid #aebfd9;
+  border-radius: 7px;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+.office-diagnostics .setting-form > label { display: flex; align-items: center; gap: 8px; }
+.office-diagnostics .setting-form input[type="checkbox"] {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+@container (max-width: 1050px) {
+  .office-diagnostics .setting-field { grid-template-columns: auto minmax(0, 1fr); }
+}
+@container (max-width: 480px) {
+  .office-diagnostics .setting-field { grid-template-columns: minmax(0, 1fr); }
+}
