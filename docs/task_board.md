@@ -1969,8 +1969,16 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T13:41:40.267558Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-26T13:54:55.377143Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
+          "stage": "development",
+          "status": "running",
+          "summary": "Planner verified approved originals, 8408a2ac and B3-B.5/.6 mapping. FR-019..021 in docs/operational/ux01_batch1.md. Implementing session, receipts and worksheet. Evidence in tmp/ux01_batch1. No publication.",
+          "requires_user": false
+        },
         "report": null
       }
     }
