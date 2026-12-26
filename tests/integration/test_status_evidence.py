@@ -267,6 +267,90 @@ def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
     assert row['written'] and row['reported_fail'] and not row['verified_fail']
 
 
+def _word_evidence_without_drafts(lab):
+    from backend.application.report_authoring.status_evidence import step_evidence
+
+    plan = ok(lab['client'].get(PLAN))
+    with lab['factory']() as db:
+        service = get_report_authoring_service(db, lab['settings'])
+        rows, unverified = step_evidence(service.worksheet(), service.measurement_store, plan, drafts=[])
+        assert not unverified
+        return rows
+
+
+def test_llcr_body_receipt_remains_visible_without_a_draft_projection(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+
+    path = _manual_llcr_drafts(lab)
+    before = _word_evidence_without_drafts(lab)
+    ok(lab['client'].post(SAVE, json=submit(snapshot(lab))))
+    after = _word_evidence_without_drafts(lab)
+    for token in ('2', '6'):
+        assert result_cells(path, token) == ['Review sample', 'Fail']
+        assert not (before[key(token)]['reported_fail'] or before[key(token)]['written'])
+        row = after[key(token)]
+        assert (row['reported_fail'], row['written']) == (True, True)
+        assert row['body_basis_review'] and row['review_required']
+        assert not (row['decision'] or row['verified_fail'] or row['verified_pass'] or row['draft'])
+        assert not row['has_entry'] and not row['saved_result']
+
+
+def test_new_matrix_body_can_repeat_old_text_without_reviving_the_old_signature(lab, monkeypatch):
+    from backend.application.report_authoring.status_evidence import step_evidence
+    from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+
+    _manual_llcr_drafts(lab)
+    client = lab['client']
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    plan = ok(client.get(PLAN))
+    with lab['factory']() as db:
+        service = get_report_authoring_service(db, lab['settings'])
+        state = service.repository.get('P1')
+        # Simulate the same group label and tokens across versions in a read-only
+        # snapshot. Only Step 2 has independently authored text on the new Matrix.
+        previous, current = state.outputs[-2:]
+        assert current['parent_output_id'] == previous['output_id']
+        texts = current['evidence']['worksheet_body']
+        previous.setdefault('evidence', {})['worksheet_rows'] = [
+            dict(matrix_id='old', group_id='old-group', row_id='old-row', signature='old',
+                 label=r['label'], step_token=r['step_token'], result=r['result'], comment=r['comment'])
+            for r in texts]
+        current['evidence']['worksheet_body'] = [r for r in texts if r['step_token'] == '2']
+        monkeypatch.setattr(service.repository, 'get', lambda project: state)
+        rows, _ = step_evidence(service.worksheet(), service.measurement_store, plan, drafts=[])
+    assert rows[key('2')]['written'] and rows[key('2')]['reported_fail']
+    assert not rows[key('2')]['previous_fail']
+    assert not rows[key('6')]['reported_fail']
+    assert all(r['review_required'] and not r['verified_fail'] for r in (rows[key('2')], rows[key('6')]))
+
+
+def test_llcr_body_receipt_only_attributes_the_edited_column_and_original_context(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    doc = Document(path)
+    table = next(t for t in doc.tables if len(t.columns) == 6)
+    table.cell(1, 5).text = 'Fail'
+    doc.save(path)
+    sync(client)
+    # The author accepts the existing Comment as the original and writes only Result.
+    ok(client.post(DRAFTS, json=edit(1, step_token='2', basis=ok(client.get(WORD))['basis'],
+                                     base_comment='Fail', result='Recheck', comment='Fail', observation='')))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert result_cells(path, '2') == ['Recheck', 'Fail']
+    rows = _word_evidence_without_drafts(lab)
+    assert rows[key('2')]['written'] and not rows[key('2')]['reported_fail']
+    assert rows[key('6')]['reported_fail']
+
+    doc = Document(path)
+    methods = next(t for t in doc.tables if len(t.columns) == 4 and t.cell(0, 3).text == 'Requirement')
+    methods.cell(1, 3).text = 'Changed after publication'
+    doc.save(path)
+    row = _word_evidence_without_drafts(lab)[key('6')]
+    assert row['review_required'] and not row['written'] and not row['reported_fail']
+
+
 def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
     from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
 
@@ -281,10 +365,13 @@ def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
     doc.save(path)
     before = path.read_bytes()
     rows = evidence(lab)
+    without_drafts = _word_evidence_without_drafts(lab)
     for token in ('2', '6'):
         row = rows[key(token)]
         assert row['review_required'] and row['word_state'] == 'conflict'
         assert not (row['written'] or row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
+        original = without_drafts[key(token)]
+        assert original['review_required'] and not (original['written'] or original['reported_fail'])
     assert path.read_bytes() == before
 
 

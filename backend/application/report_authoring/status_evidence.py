@@ -13,7 +13,9 @@ from .first_report import preparing
 from .llcr_projection import applied_dataset_evidence
 from .measurement_summary import measurement_rows
 from .results_worksheet import _source
-from .worksheet_adoption import Comparison, _ERRORS, _cells, _compatible, _key, _professional
+from .worksheet_adoption import (
+    Comparison, _ERRORS, _cells, _compatible, _key, _professional, _same_facts, matches_table,
+)
 from .worksheet_drafts import authored_fields, current_decision
 
 _COMPARE = 'Check the current Word row and its Matrix conditions in Report.'
@@ -75,14 +77,28 @@ def _word_cells(result, comparison, group, step, key, former):
         return ()
     location = _key(group, step)
     entry = comparison.cache[comparison.basis].get(location)
-    if comparison.labels[location[0]] != 1 or not _compatible(step, entry):
+    unique = comparison.labels[location[0]] == 1
+    body = None
+    if not unique or not _compatible(step, entry):
         # A historical table can differ from the Matrix wording even before any
         # engineering work. Ordinary blanks and unsigned Pass are still pending.
         if (key in comparison.records or key in comparison.text or location in former
                 or (entry and any(_verdict(v) in ('fail', 'accept', 'not_applicable') for v in entry[2]))):
             _review(result, _COMPARE)
-        return ()
+        # A Word-only read can omit the worksheet draft. Only its current text
+        # receipt can establish authorship across a Chapter 5 criteria difference.
+        # A present draft must go through Comparison.check, including withdrawals.
+        body = comparison.text.get(key)
+        if (not unique or result['has_entry'] or not body or not matches_table(step, entry)
+                or not _same_facts(step, {**entry[1], 'requirement': None})
+                or not comparison.owns_text(body, location, entry)):
+            return ()
+        result['body_basis_review'] = True
     result['written'] = any(value.strip() for value in entry[2])
+    if body:
+        # Current, independently authored fields take precedence over an older
+        # Matrix that used the same group label, step token and wording.
+        return _authored_values(body, body['fields'])
     receipt = comparison.records.get(key) or former.get(location)
     if receipt and _cells(receipt) == entry[2]:
         # A superseded signed Word row is not newly authored manual text.
