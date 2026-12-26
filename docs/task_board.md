@@ -1916,7 +1916,7 @@
   "tasks": {
     "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\w1",
       "branch": "codex/workspace-group-progress-w1",
       "resources": [
@@ -1954,129 +1954,17 @@
         ],
         "activation_head": "8d7f8eee048d22a998ca1a4354ec5b1010fd7dba",
         "started_at": "2026-12-26T10:12:52.440300Z",
-        "updated_at": "2026-12-26T11:43:05.458196Z",
+        "updated_at": "2026-12-26T12:19:58.194988Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
-          "stage": "independent_qa",
+          "stage": "revision",
           "status": "running",
-          "summary": "最终候选 fc1e3aae 已通过独立增量复审。隔离 45 项功能场景、五视口对照、首次体验与性能记录位于工作树父目录 index.html。已完成恢复测试环境对照，等待扩展回归及最终集成核查。",
+          "summary": "用户定点补修：004 的 30 步 LLCR 第 6 章正文可定位而第 5 章组合依据待核，需独立识别人工 Fail 与已写入 Word，不改变工程判定、Tested 或交付保护。隔离 DOCX、浏览器对照后重新待验收，不关闭。",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
-          "subject": "fc1e3aae0d9ecd23e6be32b1cc67c58c0324acc6",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_project.py",
-            "backend/application/group_completion_service.py",
-            "backend/application/project_registry_summary_service.py",
-            "backend/application/report_authoring/conclusion_body.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/domain/group_progress.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/group_completion.py",
-            "backend/infrastructure/storage/repositories/progress_reads.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/workspace_test_status.md",
-            "frontend/src/App.tsx",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/reportEvidenceChanges.test.ts",
-            "frontend/src/api/reportEvidenceChanges.ts",
-            "frontend/src/api/reportSave.ts",
-            "frontend/src/api/tested.ts",
-            "frontend/src/features/project-workbench/GroupStatus.tsx",
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.test.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/project-workbench/overviewReads.ts",
-            "frontend/src/features/project-workbench/useBasicProjectWorkspace.ts",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-            "frontend/src/features/project-workbench/workbenchMatrix.css",
-            "frontend/src/features/projects-registry/RegistryProgress.tsx",
-            "frontend/src/features/projects-registry/registryProgress.css",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-            "frontend/src/features/report-workspace/resultsWorksheet.css",
-            "frontend/src/pages/ProjectListPage.test.tsx",
-            "frontend/src/pages/ProjectListPage.tsx",
-            "frontend/src/pages/ProjectWorkbenchPage.tsx",
-            "tests/integration/test_group_completion_api.py",
-            "tests/integration/test_project_library_step_execution.py",
-            "tests/integration/test_project_registry_summary_api.py",
-            "tests/integration/test_status_evidence.py",
-            "tests/integration/test_worksheet_tested.py",
-            "tests/integration/test_workspace_progress.py"
-          ],
-          "summary": "W1-A/B 已实现共享执行、组别完成和独立工程证据汇总，联动 Report、Workspace 与 Projects，保留历史记录与备注。验收入口为登记工作树上一级 index.html，规则与冒烟见 docs/workspace_test_status.md。仅在本地集成，等待人工验收。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "保留执行分母与历史回归改前 7 项失败，修复后对应 40 项通过。独立复审发现的 N/A 过期、来源替换、历史冲突与回写边界已补修，含针对性失败与通过记录。"
-            },
-            {
-              "status": "passed",
-              "summary": "最终后端定向 105 项通过，独立复验 49 项通过。扩展 Python 初次 2317 通过、5 跳过、14 个 os.link 沙箱权限失败。未变更断言，独立临时库复验 2 项项目库、1 项报告归档及含 11 个失败项的 12 项工作区测试均通过。符号链接 2 项、依赖外部真实资料 3 项仍跳过。"
-            },
-            {
-              "status": "passed",
-              "summary": "前端定向 109 项通过。默认并发增量全量曾在 Intake 输入和费用测试 act 断言失败。保留断言、限制 Vitest 为 3 个工作进程后全量 2222 项通过、跳过 1 项自选 Matrix 性能测试，tsc -b 与 Vite 成功。"
-            },
-            {
-              "status": "passed",
-              "summary": "45 项功能场景分项核对，Chrome 003、004、EK500、15 组、244 步和隔离混合场景，9 种状态 × 5 视口 × 2 版本。非指导式独立 QA 完成 10 项体验。未量测真人理解时间。EK500 受保护修订提示查原件。"
-            },
-            {
-              "status": "passed",
-              "summary": "执行与报告文件、有效预览、管理备注、受保护项目和项目库快照隔离核查通过，未触碰真实 Dev 数据及正式文件。003、004 单行和 244 步最大组成功 P95 分别 53.2/101.5/149.7 ms。244 步 Projects 首开低负载增加 26.8%、并发回归下增加 34.6%，超过建议 15%。返回最终 169 ms，另测并发 490.9 ms。已入库 243 步变更的完整快照中位数 1.42 s。 未运行原生 Office、无关 Python 套件和打包。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立核查批准资料及调用链，按执行、适用性、历史连续性、证据和跨页展示制定隔离验证边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "同一主任务连续完成 W1-A/B、失败回归及补修。未新增持久化计数、轮询或发行操作。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立技术复审及补修增量复审至 fc1e3aae，未决阻断为零。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立技术 QA 和非指导式浏览器 QA 已复验。已记录初次失败及对照证据，性能与环境限制见验收报告。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立核对 8d7f8eee 共同基线、主仓 8d71d208 的三次看板提交、fc1e3aae 候选与 51 个范围内路径、工作树整洁性、复核和实测结果，同意由主仓工具本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fc1e3aae0d9ecd23e6be32b1cc67c58c0324acc6",
-            "primary_before": "8d71d208ddfe63cf778b027425cbc56ab635ce68",
-            "integrated_head": "0d24c6c9f08f9d0e1314991b590bde5cdc631cca",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
