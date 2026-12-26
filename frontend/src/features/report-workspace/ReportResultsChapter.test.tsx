@@ -1012,12 +1012,14 @@ it('uses the project details checked with this outline, without a second informa
 });
 
 it('refreshes an open worksheet without re-preparing a missing template after another tab signs',async()=>{
-  let notify=()=>{};
-  vi.stubGlobal('BroadcastChannel',class {
-    onmessage?:(event:{data:{tab:string}})=>void;
-    constructor(name:string){if(name.includes('connlab-results')) notify=()=>this.onmessage?.({data:{tab:'other'}});}
-    close(){this.onmessage=undefined;}
-  });
+  // Report, Tested and the evidence summary all receive the same broadcast.
+  const listeners=new Set<Channel>();
+  class Channel {
+    onmessage?:(event:{data:{tab:string;project:string}})=>void;
+    constructor(name:string){if(name.includes('connlab-results')) listeners.add(this);}
+    close(){listeners.delete(this);}
+  }
+  vi.stubGlobal('BroadcastChannel',Channel);
   try {
     history.replaceState({},'', '/projects/P/report-workspace?chapter=6');
     vi.mocked(syncLiveReport).mockResolvedValue({...report,outputs:[],live:{...report.live!,status:'new'}});
@@ -1025,7 +1027,9 @@ it('refreshes an open worksheet without re-preparing a missing template after an
     render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
     await screen.findByRole('textbox',{name:'Step 1 Result'});
     const before=vi.mocked(worksheet.getWorksheetDrafts).mock.calls.length;
-    act(()=>notify());
+    act(()=>{
+      for(const listener of [...listeners]) listener.onmessage?.({data:{tab:'other',project:'P'}});
+    });
     await waitFor(()=>expect(worksheet.getWorksheetDrafts).toHaveBeenCalledTimes(before+1));
     expect(liveReportAction).toHaveBeenCalledOnce();
   } finally {vi.unstubAllGlobals();}
