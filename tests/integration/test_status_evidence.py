@@ -270,11 +270,10 @@ def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
 def _word_evidence_without_drafts(lab):
     from backend.application.report_authoring.status_evidence import step_evidence
 
+    plan = ok(lab['client'].get(PLAN))
     with lab['factory']() as db:
         service = get_report_authoring_service(db, lab['settings'])
-        ws = service.worksheet()
-        plan = ws._plan('P1', 'cmv-1')
-        rows, unverified = step_evidence(ws, service.measurement_store, plan, drafts=[])
+        rows, unverified = step_evidence(service.worksheet(), service.measurement_store, plan, drafts=[])
         assert not unverified
         return rows
 
@@ -293,6 +292,34 @@ def test_llcr_body_receipt_remains_visible_without_a_draft_projection(lab):
         assert (row['reported_fail'], row['written']) == (True, True)
         assert row['body_basis_review'] and row['review_required']
         assert not (row['decision'] or row['verified_fail'] or row['verified_pass'] or row['draft'])
+        assert not row['has_entry'] and not row['saved_result']
+
+
+def test_llcr_body_receipt_only_attributes_the_edited_column_and_original_context(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    doc = Document(path)
+    table = next(t for t in doc.tables if len(t.columns) == 6)
+    table.cell(1, 5).text = 'Fail'
+    doc.save(path)
+    sync(client)
+    # The author accepts the existing Comment as the original and writes only Result.
+    ok(client.post(DRAFTS, json=edit(1, step_token='2', basis=ok(client.get(WORD))['basis'],
+                                     base_comment='Fail', result='Recheck', comment='Fail', observation='')))
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert result_cells(path, '2') == ['Recheck', 'Fail']
+    rows = _word_evidence_without_drafts(lab)
+    assert rows[key('2')]['written'] and not rows[key('2')]['reported_fail']
+    assert rows[key('6')]['reported_fail']
+
+    doc = Document(path)
+    methods = next(t for t in doc.tables if len(t.columns) == 4 and t.cell(0, 3).text == 'Requirement')
+    methods.cell(1, 3).text = 'Changed after publication'
+    doc.save(path)
+    row = _word_evidence_without_drafts(lab)[key('6')]
+    assert row['review_required'] and not row['written'] and not row['reported_fail']
 
 
 def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
