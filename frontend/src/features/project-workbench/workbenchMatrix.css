@@ -139,6 +139,7 @@
   accent-color: var(--cl-accent);
 }
 .wb-progress .runtime-console-group-completion textarea {
+  font-family: inherit;
   min-height: 44px; font-size: var(--cl-label); padding: 4px;
   border: 1px solid var(--cl-control-border); border-radius: 5px;
 }
