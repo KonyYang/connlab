@@ -356,6 +356,7 @@
 @media (forced-colors: none) {
   .c6-confirm[data-state=available] { color: var(--cl-accent); cursor: pointer; }
   .c6-confirm[data-state=complete] { color: #18774f; }
+  .c6-confirm.c6-tested[data-state=complete] { color: var(--cl-accent-hover); }
   .c6-confirm[data-state=review] { color: var(--cl-warning); }
   .c6-grid .c6-confirm:not([data-state=locked]) input[type=checkbox] {
     appearance: none; display: grid; place-content: center; padding: 0; opacity: 1;
@@ -372,6 +373,7 @@
   outline: 2px solid var(--cl-accent); outline-offset: 2px;
 }
 .report-workspace-page .c6-grid .c6-row-check input[type=checkbox]:checked { accent-color: #18774f; }
+.report-workspace-page .c6-grid .c6-row-check[data-execution] input[type=checkbox]:checked { accent-color: var(--cl-accent); }
 
 .c6-sign > div, .c6-row-check, .c6-document { justify-content: center; gap: 0; }
 .c6-row-check, .c6-document, .c6-sign .cl-icon-action {
@@ -408,6 +410,8 @@
 .c6-label .c6-group-actions { flex-wrap:wrap; align-items:center; }
 .c6-label small { font-size:var(--cl-label); color:var(--cl-muted); }
 .c6-progress-problem { color:var(--cl-danger); }
+.c6-progress-reported { color:var(--cl-warning); }
+.c6-progress-review { color:var(--cl-muted); }
 .c6-testing, .c6-progress-notice { font-size:var(--cl-label); color:var(--cl-muted); }
 .c6-progress-notice:empty { display:none; }
 .c6-row-check[aria-busy=true] { background:var(--cl-tint); border-radius:var(--cl-radius); }

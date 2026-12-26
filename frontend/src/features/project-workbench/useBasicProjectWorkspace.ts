@@ -3,7 +3,8 @@ import { createBasicProjectWorkspace, previewBasicProjectWorkspace, resumeBasicP
   type BasicProjectWorkspacePreview, type BasicProjectWorkspaceResult } from "../../api/client";
 
 // The basic directory has its own journal and availability, independent of derived Office outputs.
-export function useBasicProjectWorkspace(projectId: string, onChanged: () => Promise<void> | void) {
+export function useBasicProjectWorkspace(projectId: string, onChanged: () => Promise<void> | void,
+  initialRead?: () => Promise<unknown> | undefined) {
   const [state, setState] = useState<{projectId: string; preview: BasicProjectWorkspacePreview | null; result: BasicProjectWorkspaceResult | null; error: string | null; loading: boolean; busy: boolean}>({projectId, preview: null, result: null, error: null, loading: true, busy: false});
   const currentProject = useRef(projectId);
   const epoch = useRef(0);
@@ -35,7 +36,13 @@ export function useBasicProjectWorkspace(projectId: string, onChanged: () => Pro
     changing.current = null;
     requestId.current = null;
     setState({projectId, preview: null, result: null, error: null, loading: true, busy: false});
-    void refresh();
+    const start = initialRead?.();
+    const token = epoch.current;
+    const sequence = previewSequence.current;
+    if (start) void start.then(() => {
+      if (active(token) && sequence === previewSequence.current) void refresh();
+    });
+    else void refresh();
     return () => { alive.current = false; epoch.current += 1; };
   }, [projectId]);
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import asdict
 
 from sqlalchemy import select, update
@@ -125,64 +126,56 @@ class ConfirmedMatrixAuthorityRepository:
             .where(ConfirmedMatrixVersionModel.project_id == project_id)
             .order_by(ConfirmedMatrixVersionModel.confirmed_revision.asc())
         ).all()
-        return tuple(self._build_snapshot(version_row) for version_row in version_rows)
+        return tuple(self._build_snapshots(version_rows))
+
+    def progress_snapshots(self, project_ids, with_history):
+        """Load the registry's active scope and only the history required for attestations."""
+        version = ConfirmedMatrixVersionModel
+        versions = self._session.scalars(select(version).where(
+            version.project_id.in_(project_ids),
+            version.is_active_authority.is_(True) | version.project_id.in_(with_history),
+        ).order_by(version.confirmed_revision)).all()
+        return self._build_snapshots(versions)
 
     def _build_snapshot(self, version_row: ConfirmedMatrixVersionModel) -> ConfirmedMatrixSnapshot:
-        group_rows = self._session.scalars(
-            select(ConfirmedMatrixGroupModel)
-            .where(ConfirmedMatrixGroupModel.confirmed_matrix_id == version_row.confirmed_matrix_id)
-            .order_by(ConfirmedMatrixGroupModel.group_order.asc())
-        ).all()
-        row_rows = self._session.scalars(
-            select(ConfirmedMatrixRowModel)
-            .where(ConfirmedMatrixRowModel.confirmed_matrix_id == version_row.confirmed_matrix_id)
-            .order_by(ConfirmedMatrixRowModel.row_order.asc())
-        ).all()
-        cell_rows = self._session.scalars(
-            select(ConfirmedMatrixCellModel)
-            .where(ConfirmedMatrixCellModel.confirmed_matrix_id == version_row.confirmed_matrix_id)
-            .order_by(ConfirmedMatrixCellModel.confirmed_cell_id.asc())
-        ).all()
-        quantity_rows = self._session.scalars(
-            select(ConfirmedMatrixStepQuantityModel)
-            .where(
-                ConfirmedMatrixStepQuantityModel.confirmed_matrix_id
-                == version_row.confirmed_matrix_id
-            )
-            .order_by(
-                ConfirmedMatrixStepQuantityModel.confirmed_group_id.asc(),
-                ConfirmedMatrixStepQuantityModel.step_sequence.asc(),
-            )
-        ).all()
-        duration_rows = self._session.scalars(
-            select(ConfirmedMatrixDurationAuthorityModel)
-            .where(
-                ConfirmedMatrixDurationAuthorityModel.confirmed_matrix_id
-                == version_row.confirmed_matrix_id
-            )
-            .order_by(
-                ConfirmedMatrixDurationAuthorityModel.confirmed_group_id.asc(),
-                ConfirmedMatrixDurationAuthorityModel.confirmed_row_id.asc(),
-                ConfirmedMatrixDurationAuthorityModel.step_sequence.asc(),
-                ConfirmedMatrixDurationAuthorityModel.step_suffix_note.asc(),
-            )
-        ).all()
-        return ConfirmedMatrixSnapshot(
-            version=_to_version_domain(version_row),
-            groups=tuple(_to_group_domain(row) for row in group_rows),
-            rows=tuple(_to_row_domain(row) for row in row_rows),
-            cells=tuple(_to_cell_domain(row) for row in cell_rows),
-            step_quantities=tuple(_to_step_quantity_domain(row) for row in quantity_rows),
-            duration_authorities=tuple(
-                _to_duration_authority_domain(row) for row in duration_rows
-            ),
-            step_text_overrides=tuple(ConfirmedMatrixStepTextOverride(
-                **{name: getattr(item, name) for name in ConfirmedMatrixStepTextOverride.__dataclass_fields__}
-            ) for item in self._session.scalars(select(ConfirmedMatrixStepTextOverrideModel).where(
-                ConfirmedMatrixStepTextOverrideModel.confirmed_matrix_id == version_row.confirmed_matrix_id
-            ).order_by(ConfirmedMatrixStepTextOverrideModel.confirmed_group_id,
-                       ConfirmedMatrixStepTextOverrideModel.step_sequence))),
-        )
+        return self._build_snapshots([version_row])[0]
+
+    def _build_snapshots(self, versions):
+        ids = [version.confirmed_matrix_id for version in versions]
+        if not ids:
+            return []
+
+        def children(model, convert, *order):
+            rows = defaultdict(list)
+            selected = select(model).where(model.confirmed_matrix_id.in_(ids)).order_by(*order)
+            for item in self._session.scalars(selected):
+                rows[item.confirmed_matrix_id].append(convert(item))
+            return rows
+
+        def override(item):
+            return ConfirmedMatrixStepTextOverride(**{
+                name: getattr(item, name) for name in ConfirmedMatrixStepTextOverride.__dataclass_fields__
+            })
+
+        groups = children(ConfirmedMatrixGroupModel, _to_group_domain, ConfirmedMatrixGroupModel.group_order)
+        rows = children(ConfirmedMatrixRowModel, _to_row_domain, ConfirmedMatrixRowModel.row_order)
+        cells = children(ConfirmedMatrixCellModel, _to_cell_domain, ConfirmedMatrixCellModel.confirmed_cell_id)
+        quantity = ConfirmedMatrixStepQuantityModel
+        quantities = children(quantity, _to_step_quantity_domain, quantity.confirmed_group_id, quantity.step_sequence)
+        duration = ConfirmedMatrixDurationAuthorityModel
+        durations = children(duration, _to_duration_authority_domain, duration.confirmed_group_id,
+                             duration.confirmed_row_id, duration.step_sequence, duration.step_suffix_note)
+        text = ConfirmedMatrixStepTextOverrideModel
+        overrides = children(text, override, text.confirmed_group_id, text.step_sequence)
+        snapshots = []
+        for version in versions:
+            key = version.confirmed_matrix_id
+            snapshots.append(ConfirmedMatrixSnapshot(
+                version=_to_version_domain(version), groups=tuple(groups[key]), rows=tuple(rows[key]),
+                cells=tuple(cells[key]), step_quantities=tuple(quantities[key]),
+                duration_authorities=tuple(durations[key]), step_text_overrides=tuple(overrides[key]),
+            ))
+        return snapshots
 
 
 def _to_version_model(version: ConfirmedMatrixVersion) -> ConfirmedMatrixVersionModel:

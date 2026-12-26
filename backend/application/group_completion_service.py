@@ -1,8 +1,20 @@
-"""Manual test-group completion against confirmed Matrix content."""
+"""Project the current confirmed scope without rewriting historical attestations."""
 
+from collections import defaultdict
 from dataclasses import asdict
 from hashlib import sha256
 import json
+import logging
+
+from backend.application.matrix_step_cell_projection import confirmed_cell_values
+from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
+from backend.application.report_authoring.results_worksheet import plan_for_snapshot
+from backend.application.report_authoring.step_execution import execution_snapshot
+from backend.application.report_authoring.delivery_scope import step_key
+from backend.domain.group_progress import group_progress, project_progress
+from backend.domain.step_execution import validate_history
+
+logger = logging.getLogger(__name__)
 
 
 _UNSET = object()
@@ -72,38 +84,176 @@ def group_signature(snapshot, group):
     return sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def _historical_basis(snapshot, group, record, history, prior_conflicts):
+    """Notes retain the original attestation's revision. Verify every link from that point."""
+    if not record or not record.completed:
+        return False, False
+    lineage = group_lineage(snapshot, group)
+    if record.group_lineage != lineage or not record.completed_at:
+        return False, False
+    revision = record.matrix_revision
+    contrary = False
+    for old in history:
+        if old.version.confirmed_revision < record.matrix_revision:
+            continue
+        matches = [item for item in old.groups if group_lineage(old, item) == lineage]
+        if (old.version.confirmed_revision != revision or len(matches) != 1
+                or group_signature(old, matches[0]) != record.signature):
+            return False, False
+        revision += 1
+        # A superseded Matrix cannot donate Tested facts. A later explicit cancellation
+        # still contradicts the older manual completion unless it was actually undone.
+        contrary |= matches[0].confirmed_group_id in prior_conflicts
+    return revision == snapshot.version.confirmed_revision + 1, contrary
+
+
+def _group(snapshot, group, records, history, prior_conflicts, steps, reliable):
+    record = _latest_record(records, snapshot, group)
+    attested, contrary = _historical_basis(snapshot, group, record, history, prior_conflicts) if reliable else (False, False)
+    stale = bool(record and record.completed and not attested)
+    progress = group_progress(steps, attested=attested, prior_conflict=contrary, stale=stale, reliable=reliable)
+    return dict(group_id=group.confirmed_group_id, group_key=group.group_key, group_label=group.group_label,
+                completed_at=record.completed_at if record and record.completed else None,
+                description=record.description if record else None, event_id=record.event_id if record else None,
+                steps=steps, **progress)
+
+
+def _uncertain_groups(snapshot):
+    """The report projection omits unparseable tokens. Do not attest the remaining subset."""
+    matrix = snapshot.version.confirmed_matrix_id
+    rows = {r.confirmed_row_id for r in snapshot.rows}
+    groups = {g.confirmed_group_id for g in snapshot.groups}
+    if (len(rows) != len(snapshot.rows) or len(groups) != len(snapshot.groups)
+            or any(x.confirmed_matrix_id != matrix for x in (*snapshot.rows, *snapshot.groups))):
+        return groups
+    uncertain, seen = set(), set()
+    for cell in snapshot.cells:
+        key = cell.confirmed_group_id, cell.confirmed_row_id
+        if cell.confirmed_matrix_id != matrix or key[0] not in groups:
+            return groups
+        if key[1] not in rows or key in seen:
+            uncertain.add(key[0])
+        seen.add(key)
+    for (group, _), value in confirmed_cell_values(snapshot).items():
+        if value and value.strip() and parse_step_tokens(value)[1]:
+            uncertain.add(group)
+    return uncertain
+
+
+def _project(snapshot, history, records, facts, detailed, *, registry=False, worksheet=None):
+    version = snapshot.version
+    matrix = version.confirmed_matrix_id
+    histories = facts['histories']
+    events = histories.get(matrix, [])
+    grouped = defaultdict(list)
+    uncertain = _uncertain_groups(snapshot)
+    reliable = True
+    word_unverified = False
+    try:
+        if facts.get('inconsistent'):
+            raise ValueError('The saved progress identity is inconsistent.')
+        from backend.application.report_authoring.status_evidence import checked_exclusions, has_exclusion_candidates
+        # The registry defers Word verification, except when the denominator
+        # could change. Unpublished draft signatures also need the complete plan.
+        execution_only = (registry and (not facts['drafts'] or facts['has_word'])
+                          and not has_exclusion_candidates(facts['drafts'], facts['professional']))
+        plan = plan_for_snapshot(snapshot, execution_only=execution_only)
+        prior_conflicts = {
+            key[0] for mid, entries in histories.items() if mid != matrix
+            for key, state in validate_history(entries).items() if state == 'not_tested'
+        }
+        evidence, word_unverified = _evidence(plan, facts, detailed)
+        if not detailed and worksheet:
+            active = checked_exclusions(worksheet, plan, facts['drafts'], facts['linked'], facts['professional'])
+        else:
+            active = {key for key, row in evidence.items() if row['not_applicable']}
+        notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
+        execution = execution_snapshot(plan, events, notes, active, facts['exclusions'], facts['professional'])
+    except ValueError:
+        logger.warning('Cannot match execution history to the confirmed Matrix for %s', version.project_id,
+                       exc_info=True)
+        reliable = False
+    if reliable:
+        for row in execution['rows']:
+            result = evidence[step_key(row)]
+            item = dict(row, evidence_review_required=result['review_required'], **result)
+            if row['restriction'] in ('incomplete', 'conflict'):
+                item.update(review_required=True, verified_pass=False, reasons=[row['blocked'], *item['reasons']])
+            grouped[row['group_id']].append(item)
+    groups = []
+    for group in snapshot.groups:
+        unique = group.group_key and sum(g.group_key == group.group_key for g in snapshot.groups) == 1
+        valid = reliable and bool(unique) and group.confirmed_group_id not in uncertain
+        steps = grouped[group.confirmed_group_id]
+        groups.append(_group(snapshot, group, records, history, prior_conflicts if valid else set(), steps, valid))
+    result = project_progress(groups)
+    if registry:
+        # Only current N/A candidates warrant source checks in the registry.
+        result['summary']['evidence_pending'] = bool(facts['has_sources'] or facts['linked'] or
+                                                     facts['has_word'] or uncertain or not reliable)
+        groups = [{k: g[k] for k in ('group_label', 'completed', 'needs_review', 'status', 'historical')}
+                  for g in groups]
+    return dict(project_id=version.project_id, confirmed_matrix_id=matrix, revision=len(events),
+                word_unverified=word_unverified,
+                estimated_completion_date=version.estimated_completion_date, groups=groups, **result)
+
+
+def _evidence(plan, facts, detailed):
+    from backend.application.report_authoring.status_evidence import draft_evidence, step_evidence
+
+    previous = facts.get('previous_failures', ())
+    if detailed:
+        worksheet, measurements = detailed
+        return step_evidence(worksheet, measurements, plan, drafts=facts['drafts'], linked=facts['linked'],
+                             previous_failures=previous)
+    return draft_evidence(plan, facts['drafts'], facts['linked'], has_word=facts['has_word'],
+                          previous_failures=previous), False
+
+
 class GroupCompletionService:
-    def __init__(self, matrices, records, guard, clock):
+    def __init__(self, matrices, records, guard, clock, *, detailed=None, worksheet=None):
         self.matrices, self.records, self.guard, self.clock = matrices, records, guard, clock
+        self.detailed = detailed
+        self.worksheet = worksheet
 
     def read(self, project_id):
         snapshot = self.matrices.get_active_by_project(project_id)
         if snapshot is None:
             return None
         records = self.records.list_by_project(project_id)
-        history = self.matrices.list_by_project(project_id) if records else ()
-        groups = []
-        for group in snapshot.groups:
-            signature = group_signature(snapshot, group)
-            record = next((r for r in records if r.group_lineage == group_lineage(snapshot, group)), None)
-            uncertain_record = next((r for r in records if r.group_key == group.group_key), None) if record is None else None
-            is_current = record is not None and record.signature == signature and all(
-                len(matches := [old_group for old_group in old.groups if group_lineage(old, old_group) == group_lineage(snapshot, group)]) == 1
-                and group_signature(old, matches[0]) == record.signature
-                for old in history if old.version.confirmed_revision >= record.matrix_revision
-            ) and any(old.version.confirmed_revision == record.matrix_revision for old in history)
-            groups.append({"group_key": group.group_key, "group_label": group.group_label,
-                           "completed": bool(is_current and record.completed),
-                           "needs_review": bool((record and record.completed and not is_current) or (uncertain_record and uncertain_record.completed)),
-                           "completed_at": record.completed_at if is_current and record.completed else None,
-                           "description": (record or uncertain_record).description if record or uncertain_record else None})
-        return {"confirmed_matrix_id": snapshot.version.confirmed_matrix_id,
-                "estimated_completion_date": snapshot.version.estimated_completion_date,
-                "groups": groups, "completed_count": sum(g["completed"] for g in groups),
-                "total_count": len(groups)}
+        history = self.matrices.list_by_project(project_id) if any(r.completed for r in records) else [snapshot]
+        matrix = snapshot.version.confirmed_matrix_id
+        facts = self.records.progress_inputs({project_id: matrix}, [s.version.confirmed_matrix_id for s in history],
+                                            detailed=bool(self.detailed))
+        result = _project(snapshot, history, records, facts[project_id], self.detailed)
+        if self.detailed:
+            result['read_only'] = self.detailed[0]._protection(project_id) or None
+        return result
 
-    def update(self, project_id, matrix_id, group_key, completed=None, *, description=_UNSET):
+    def read_many(self, project_ids):
+        if not project_ids:
+            return {}
+        records = self.records.list_many(project_ids)
+        attested = [key for key, events in records.items() if any(event.completed for event in events)]
+        snapshots = self.matrices.progress_snapshots(project_ids, attested)
+        active = {}
+        history = defaultdict(list)
+        for snapshot in snapshots:
+            project = snapshot.version.project_id
+            history[project].append(snapshot)
+            if snapshot.version.is_active_authority:
+                active[project] = snapshot
+        facts = self.records.progress_inputs(
+            {key: value.version.confirmed_matrix_id for key, value in active.items()},
+            [s.version.confirmed_matrix_id for s in snapshots], detailed=False)
+        return {key: _project(value, history[key], records.get(key, []), facts[key], None, registry=True,
+                              worksheet=self.worksheet)
+                for key, value in active.items()}
+
+    def update(self, project_id, matrix_id, group_key, completed=None, *, description=_UNSET, expected_event_id=_UNSET):
         self.guard(project_id)
+        if self.detailed and (reason := self.detailed[0]._protection(project_id)):
+            raise ValueError(reason)
         if completed is None and description is _UNSET:
             raise ValueError("Provide completion or a description to save.")
         if description is not _UNSET and description is not None and (not isinstance(description, str) or len(description) > 2000):
@@ -116,6 +266,8 @@ class GroupCompletionService:
             raise LookupError("Confirmed Matrix group was not found.")
         group = matches[0]
         record = _latest_record(self.records.list_by_project(project_id), snapshot, group)
+        if expected_event_id is not _UNSET and expected_event_id != (record.event_id if record else None):
+            raise ValueError('Group note changed in another window. Reload and compare your changes.')
         saved_description = (record.description if record else None) if description is _UNSET else description
         if completed is None and record is not None:
             # A note must never re-attest changed/uncertain Matrix content or reset

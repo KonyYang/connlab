@@ -99,27 +99,44 @@ class ReportAuthoringService:
 
     def working_coverage(self, state, context):
         """Compute against the supplied retained branch, including an unpublished draft."""
+        from .worksheet_coverage import include
+        from .llcr_projection import describe_dataset
+        dataset, reason = self.sections.current_llcr_dataset(state.project_id, context['matrix_id']) if self.sections else (
+            None, 'No confirmed LLCR dataset is available.')
+        result, issues, _ = self.retained_coverage(state, context, dataset)
+        include(self, state, context, result, issues)
+        return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
+                'llcr_unavailable_reason': reason}
+
+    def retained_coverage(self, state, context, dataset, *, only_keys=None, exclude_retired=False):
+        """File-backed decisions before worksheet and publication checks are overlaid."""
         from .coverage import report_coverage
-        from .llcr_projection import coverage_results, describe_dataset, word_coverage
-        project_id = state.project_id
+        from .delivery_scope import step_key
+        from .llcr_projection import coverage_results, previously_applied_entries, word_coverage
         errors = {}
         verified_source_ids = set()
         for result in state.results:
+            if only_keys is not None and step_key(result['target']) not in only_keys:
+                continue
             try:
                 self._confirmed_result(state, context, result['result_id'], verified_source_ids)
             except (ValueError, LookupError, OSError) as exc:
                 errors[result['result_id']] = str(exc) if isinstance(exc, ValueError) else 'Retained result source is unavailable. Review its source copy.'
-        dataset, reason = self.sections.current_llcr_dataset(project_id, context['matrix_id']) if self.sections else (
-            None, 'No confirmed LLCR dataset is available.')
         projected = coverage_results(dataset) if dataset else ()
+        active, history = self._result_adoptions(state, track_history=exclude_retired)
         applied, issues, stale = word_coverage(state, dataset, projected,
-            getattr(self.sections, 'dataset_store', None), self.active_result_ids(state))
+            getattr(self.sections, 'dataset_store', None), active)
+        if exclude_retired:
+            # An old selection may still be available for reassembly. It cannot
+            # silently become a fresh engineering decision after Word was edited.
+            history.update(previously_applied_entries(state.outputs, dataset))
+            for key in history.difference(applied):
+                errors.setdefault(key, 'Review the former result after its Word row was replaced.')
+        if only_keys is not None:
+            context = dict(context, steps=[step for step in context['steps'] if step_key(step) in only_keys])
         result = report_coverage(state, context, applied_result_ids=applied,
             result_errors=errors, projected_results=projected, stale_projected=stale, dataset_issues=issues)
-        from .worksheet_coverage import include
-        include(self, state, context, result, issues)
-        return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
-                'llcr_unavailable_reason': reason}
+        return result, issues, set(applied) | {item['result_id'] for item in stale}
 
     def add_source(self, project_id, *, role, file_name, content, expected_revision, source_locator="", original_path=""):
         state, context = self._editable(project_id, expected_revision)
@@ -935,13 +952,26 @@ class ReportAuthoringService:
         self.assets.read(project_id, artifact)
         return self.customer.part(self.assets.path(project_id, artifact), part_name)
 
+    @classmethod
+    def active_result_ids(cls, state, *, include_retained_regions=False):
+        active, _ = cls._result_adoptions(state, include_retained_regions=include_retained_regions)
+        return active
+
     @staticmethod
-    def active_result_ids(state, *, include_retained_regions=False):
+    def _result_adoptions(state, *, include_retained_regions=False, track_history=False):
         """Cell replacement retires grade authority but leaves separate disclosure regions in Word."""
+        from backend.application.report_authoring.delivery_scope import step_key
         from backend.application.report_authoring.matrix_evidence import invalidated_results
+        from backend.domain.electrical_workbook_blocks import component_key
+
+        def assignment(result):
+            component = result.get('data', {}).get('force_component') or component_key(result)
+            return (*step_key(result['target']), component)
 
         results = {item['result_id']: item for item in state.results}
         active = {}
+        history = set()
+        withdrawn = {}
         for output in state.outputs:
             operation = output['operation']
             evidence = output.get('evidence', {})
@@ -957,6 +987,9 @@ class ReportAuthoringService:
                        if row['matches'] or row.get('resolution') == 'keep_word']
             elif operation == 'project_information' or 'matrix_invalidated_steps' in evidence:
                 retired = invalidated_results(state.results, evidence)
+                if track_history and operation == 'external_edit':
+                    withdrawn.update({key: output['artifact']['created_at']
+                                      for key, value in active.items() if value in retired})
                 active = {key: value for key, value in active.items() if value not in retired}
                 continue
             elif operation in {'batch_assembly', 'force_update'}:
@@ -969,15 +1002,22 @@ class ReportAuthoringService:
                 result = results.get(result_id)
                 if result is None:
                     continue
-                step = tuple(result['target'][field] for field in ('group_id', 'row_id', 'step_token'))
-                from backend.domain.electrical_workbook_blocks import component_key
-                component = result.get('data', {}).get('force_component') or component_key(result)
+                key = assignment(result)
+                step, component = key[:3], key[3]
                 if not component:
                     active = {key:value for key,value in active.items() if key[:3] != step}
                 else:
                     active.pop((*step, ''), None)
-                active[(*step, component)] = result_id
-        return list(active.values())
+                active[key] = result_id
+                if track_history:
+                    history.add(result_id)
+        # A competing candidate that predates the external edit is not a new
+        # confirmation. Keep unrelated components independent.
+        if withdrawn:
+            for result in results.values():
+                if (at := withdrawn.get(assignment(result))) and result.get('confirmed_at', '') <= at:
+                    history.add(result['result_id'])
+        return list(active.values()), history
 
     @classmethod
     def _review_context_sha256(cls, state, context, llcr_context=None, worksheet_stamp=''):

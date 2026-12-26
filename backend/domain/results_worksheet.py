@@ -346,11 +346,11 @@ _ANALYSIS_PENDING = re.compile(
     r'incomplete|in progress)\b')
 
 
-def incomplete_execution(step, sample_note):
+def execution_restriction(step, sample_note):
     """Only Matrix statements of non-execution, never a verdict or missing evidence."""
     note = sample_execution_text(sample_note)
     if note and conflicting_sample_exposure(_current_text(step.get('condition') or ''), _current_text(note)):
-        return 'Actual cycles or dwell time differ from the Matrix. Check the sample note.'
+        return 'conflict', 'Actual cycles or dwell time differ from the Matrix. Check the sample note.'
     for label, raw in (('Sample note', note), ('Condition', step.get('condition')),
                        ('Step Description', step['description']), ('Method', step.get('method'))):
         text = _ANALYSIS_PENDING.sub(' ', _DENIED_RUN_CHANGE.sub(' ', _current_text(raw or '')))
@@ -359,8 +359,12 @@ def incomplete_execution(step, sample_note):
         interrupted = any(not match[0].startswith(('re', '复测', '重测')) for match in _REVIEW_RUN.finditer(text))
         if (_partial_count(text) or partial_cycles(text) or _INCOMPLETE_RUN.search(text)
                 or _RUN_INCOMPLETE.search(text) or interrupted):
-            return f'{label} indicates incomplete execution. Check the Matrix.'
-    return None
+            return 'incomplete', f'{label} indicates incomplete execution. Check the Matrix.'
+    return None, None
+
+
+def incomplete_execution(step, sample_note):
+    return execution_restriction(step, sample_note)[1]
 
 
 def _execution_issue(*, condition, description, method, sample_note, qualitative=False):

@@ -21,6 +21,14 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
     snapshot = matrices.get_active_by_project(project_id)
     if snapshot is None:
         raise LookupError('No confirmed Matrix.')
+    return plan_for_snapshot(snapshot, read_transfer=read_transfer)
+
+
+def plan_for_snapshot(snapshot, *, read_transfer=None, execution_only=False):
+    if execution_only:
+        # A registry row without verifiable decisions needs Matrix wording, not
+        # inspection suggestions or measurement targets. Never cache a partial plan.
+        return _project_plan(snapshot, execution_only=True)[0]
     # Only the pure planning projection is reusable. The complete immutable
     # snapshot (including notes and overrides) must compare equal, never just
     # the project/version id. Read external prompts and decisions independently.
@@ -41,12 +49,12 @@ def _last_projection(snapshot):
     return _project_plan(snapshot)
 
 
-def _project_plan(snapshot):
+def _project_plan(snapshot, *, execution_only=False):
     preview = project_confirmed_matrix(snapshot)
     allocations = {g.confirmed_group_id: g.sample_note for g in snapshot.groups if g.sample_note}
     groups = []
     shocks = []
-    metrics_for = step_metrics(snapshot)
+    metrics_for = None if execution_only else step_metrics(snapshot)
     for group in preview.groups:
         rows = []
         # Canonical identity uses the sequence, even if a source displays a leading zero.
@@ -54,6 +62,10 @@ def _project_plan(snapshot):
         group_note = allocations.get(group.steps[0].confirmed_group_id, '')
         notes = step_sample_notes(group_note, tokens)
         for step, fields, token, note in zip(group.steps, report_results(group), tokens, notes, strict=True):
+            if metrics_for is None:
+                rows.append(dict(row_id=step.confirmed_row_id, token=token, description=fields[3],
+                                 method=step.method, condition=step.condition))
+                continue
             intent = inspection_intent(step)
             criterion = intent.criterion if intent else ''
             row = dict(row_id=step.confirmed_row_id, token=token,

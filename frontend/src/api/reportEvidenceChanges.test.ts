@@ -31,6 +31,15 @@ it('only invalidates other windows on the same project and releases its channel'
     const other=new Channel([...open][0].name);
     other.postMessage({tab:'another window'});
     expect(refresh).toHaveBeenCalledOnce();
+    other.postMessage({tab:'another window',project:'different'});
+    other.postMessage({tab:'another window',project:'p',note:true});
+    expect(refresh).toHaveBeenCalledOnce();
+    const registry=vi.fn();
+    const stop=watchResultChanges(null,registry);
+    other.postMessage({tab:'another window',project:'different'});
+    expect(registry).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledOnce();
+    stop?.();
     close?.();
     other.close();
     expect(open.size).toBe(0);

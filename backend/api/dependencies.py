@@ -530,23 +530,33 @@ def get_project_service(session: Session = Depends(get_session)) -> ProjectServi
     )
 
 
+def get_settings() -> Settings:
+    """Return application settings."""
+    return Settings.load()
+
+
 def get_project_registry_summary_service(
-    session: Session = Depends(get_session),
+    session: Session = Depends(get_session), settings: Settings = Depends(get_settings),
 ) -> ProjectRegistrySummaryService:
     """Build a read-only Project registry summary service."""
     from backend.infrastructure.storage.repositories.project_library import ProjectLibraryRepository
+
+    @lru_cache(maxsize=1)
+    def worksheet():
+        return get_report_authoring_service(session, settings).worksheet()
+
     return ProjectRegistrySummaryService(
         project_store=ProjectRepository(session),
         ltr_store=LtrRecordRepository(session),
         temporary_context_store=ProjectTemporaryContextRepository(session),
         basic_information_store=ProjectBasicInformationRepository(session),
         matrix_store=ConfirmedMatrixAuthorityRepository(session),
-        group_completion_service=get_group_completion_service(session),
+        group_completion_service=_group_completion(session, worksheet=worksheet if isinstance(settings, Settings) else None),
         project_library_store=ProjectLibraryRepository(session),
     )
 
 
-def get_group_completion_service(session: Session = Depends(get_session)):
+def _group_completion(session, detailed=None, *, worksheet=None):
     from backend.application.group_completion_service import GroupCompletionService
     from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
     from backend.infrastructure.storage.repositories.group_completion import GroupCompletionRepository
@@ -554,7 +564,7 @@ def get_group_completion_service(session: Session = Depends(get_session)):
     return GroupCompletionService(ConfirmedMatrixAuthorityRepository(session),
         GroupCompletionRepository(session),
         lambda project_id: guard.require_write_allowed(project_id, LifecycleWriteOperation.MATRIX_EDITOR_CONFIRM),
-        lambda: datetime.now(timezone.utc).isoformat())
+        lambda: datetime.now(timezone.utc).isoformat(), detailed=detailed, worksheet=worksheet)
 
 
 def get_project_basic_information_service(
@@ -1413,11 +1423,6 @@ def get_no_ltr_project_cleanup_service(
     )
 
 
-def get_settings() -> Settings:
-    """Return application settings."""
-    return Settings.load()
-
-
 def get_internal_report_generation_service(
     session: Session = Depends(get_session), settings: Settings = Depends(get_settings),
 ):
@@ -1703,6 +1708,11 @@ def get_worksheet_drafts(session: Session = Depends(get_session), matrices=Depen
 
     return WorksheetDrafts(WorksheetRepository(session), matrices, authoring, reader, read_profile, read_points,
                            measurement_tables=measurement_tables)
+
+
+def get_group_completion_service(session: Session = Depends(get_session),
+                                 worksheet=Depends(get_worksheet_drafts), measurements=Depends(get_measurement_store)):
+    return _group_completion(session, (worksheet, measurements))
 
 
 def get_report_section_update_service(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):

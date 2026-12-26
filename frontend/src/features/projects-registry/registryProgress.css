@@ -1,0 +1,10 @@
+.registry-progress {
+  display: grid;
+  font-size: var(--cl-data);
+  line-height: 1.35;
+  color: var(--cl-muted);
+  font-variant-numeric: tabular-nums;
+}
+.registry-progress strong { font-weight: var(--cl-emphasis); color: var(--cl-accent-hover); }
+.registry-progress .registry-fail { color: var(--cl-danger); font-weight: var(--cl-emphasis); }
+.registry-progress .registry-reported { color: var(--cl-warning); font-weight: var(--cl-emphasis); }

@@ -1,11 +1,13 @@
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {getTested,recordTested,type TestedSnapshot} from '../../api/tested';
+import {getGroupCompletion,type GroupCompletion} from '../../api/client';
 import {getWorksheet,checkWorksheet,submitWorksheetBatch,saveWorksheetDraft} from '../../api/resultsWorksheet';
 import {bindRuntime,clearRuntimeBinding} from '../../runtimeEnvironment';
 import ResultsWorksheet from './ResultsWorksheet';
 
 vi.mock('../../api/tested',()=>({getTested:vi.fn(),recordTested:vi.fn(),listenTested:()=>()=>{},publishTested:vi.fn()}));
+vi.mock('../../api/client',async importOriginal=>({...await importOriginal<typeof import('../../api/client')>(),getGroupCompletion:vi.fn()}));
 vi.mock('../../api/resultsWorksheet',()=>({
   getWorksheet:vi.fn(), checkWorksheet:vi.fn(), submitWorksheetBatch:vi.fn(),saveWorksheetDraft:vi.fn(),
 }));
@@ -22,6 +24,7 @@ const tick=(name:string)=>screen.getByRole('checkbox',{name}) as HTMLInputElemen
 const group='Tested · Group 9';
 
 beforeEach(()=>{
+  vi.mocked(getGroupCompletion).mockResolvedValue({project_id:'T',confirmed_matrix_id:'matrix',groups:[]} as GroupCompletion);
   vi.mocked(getTested).mockResolvedValue(base);
   vi.mocked(getWorksheet).mockResolvedValue({...scope,revision:1,groups:[{id:'g',label:'9',rows:steps}]});
   vi.mocked(checkWorksheet).mockResolvedValue({
@@ -134,6 +137,53 @@ const both=rows.concat(rows.map(row=>({...row,group_id:'h'})));
 const tested=both.map(row=>({...row,state:'tested' as const}));
 const next=()=>screen.getByRole('button',{name:'Next untested'}) as HTMLButtonElement;
 
+it.each([false,true])('reconciles a cleared conflict without re-reading evidence · independent review %s',async(otherReview)=>{
+  const current={...tested[0],restriction:'conflict' as const,effective_tested:false,eligible:false,blocked:'Exclusion changed'};
+  const active=[current,...tested.slice(1)];
+  const counts={total:3,applicable:3,eligible:2,tested:2,not_applicable:0,conflict:1,incomplete:0,unknown:0,not_tested:0};
+  vi.mocked(getWorksheet).mockResolvedValue({...scope,revision:1,groups:[
+    {id:'g',label:'9',rows:steps},{id:'h',label:'10',rows:steps},
+  ]});
+  vi.mocked(getTested).mockResolvedValue({...base,rows:active,group_counts:{g:counts}});
+  vi.mocked(getGroupCompletion).mockResolvedValue({project_id:'T',confirmed_matrix_id:'matrix',groups:[{
+    group_id:'g',steps:active.slice(0,3).map((step,index)=>({...step,review_required:index===0,evidence_review_required:index===0 && otherReview})),
+    summary:{...counts,review_required:1},
+  }]} as GroupCompletion);
+  vi.mocked(recordTested).mockResolvedValue({...base,revision:1,changed:1,rows:[{...rows[0],state:'not_tested'},...tested.slice(1)],
+    group_counts:{g:{...counts,conflict:0,eligible:3,not_tested:1}}});
+  show();
+  await screen.findByText('1 to review');
+  expect(screen.getByRole('option',{name:'9 · 2/3 tested · Check execution · 1 to review'})).toBeTruthy();
+  fireEvent.click(tick('Tested · Step 1'));
+  await screen.findByText('Progress saved');
+  expect(!!screen.queryByText('1 to review')).toBe(otherReview);
+  expect(screen.getByRole('option',{name:'9 · 2/3 tested'+(otherReview?' · 1 to review':'')})).toBeTruthy();
+  expect(getGroupCompletion).toHaveBeenCalledOnce();
+  expect(getTested).toHaveBeenCalledOnce();
+  expect(recordTested).toHaveBeenCalledOnce();
+});
+
+it('keeps incomplete rows in the denominator, excludes effective N/A and clears only eligible rows in bulk',async()=>{
+  const incomplete={...tested[1],eligible:false,effective_tested:false,restriction:'incomplete' as const,blocked:'Partial sample coverage'};
+  const na={...rows[2],eligible:false,effective_tested:false,restriction:'not_applicable' as const,blocked:'Reviewed'};
+  const snapshot={...base,rows:[tested[0],incomplete,na],
+    group_counts:{g:{total:3,applicable:2,tested:1,unknown:0,not_tested:0,eligible:1,not_applicable:1,incomplete:1,conflict:0}}};
+  vi.mocked(getTested).mockResolvedValue(snapshot);
+  vi.mocked(recordTested).mockResolvedValue({...base,rows:[rows[0],incomplete,na],revision:1,changed:1});
+  show();
+  await screen.findByText('1/2 tested');
+  expect(tick(group).checked).toBe(true);
+  expect(tick('Tested · Step 2a').disabled).toBe(false);
+  expect(tick('Tested · Step 3').disabled).toBe(true);
+  fireEvent.click(tick(group));
+  await screen.findByText('0/2 tested');
+  expect(vi.mocked(recordTested).mock.calls[0][1]).toMatchObject({action:'clear',scope:'approved'});
+  expect(tick('Tested · Step 2a').checked).toBe(true);
+  fireEvent.click(tick('Tested · Step 2a'));
+  expect(vi.mocked(recordTested).mock.calls[1][1]).toMatchObject({action:'clear',row_id:'force',step_token:'2a'});
+  await waitFor(()=>expect(tick(group).disabled).toBe(false));
+});
+
 it('stops progress navigation when every step is tested even with zero engineering decisions',async()=>{
   twoGroups(tested);
   await screen.findByRole('option',{name:'9 · 3/3 tested'});
@@ -147,7 +197,7 @@ it('skips exclusions, locates their reasons and cycles through Unknown and Not t
   twoGroups([rows[0],excluded,tested[2],tested[3],tested[4],{...both[5],state:'not_tested'}].reverse());
   await screen.findByText('1/3 tested');
   expect(tick(group).indeterminate).toBe(true);
-  fireEvent.click(screen.getByText('1 excluded'));
+  fireEvent.click(screen.getByText('1 excluded from batch'));
   fireEvent.click(screen.getByRole('button',{name:/Step 2a.*Partial sample coverage/}));
   expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 2a Result'}));
   fireEvent.click(next());
@@ -161,14 +211,15 @@ it('skips exclusions, locates their reasons and cycles through Unknown and Not t
 });
 
 it('checks the header for all applicable steps and disables all-excluded groups',async()=>{
-  const excluded=both.map(row=>({...row,blocked:'Not applicable'}));
+  const excluded=both.map(row=>({...row,blocked:'Not applicable',restriction:'not_applicable' as const}));
   twoGroups([tested[0],excluded[1],tested[2],...excluded.slice(3)]);
-  await screen.findByText('2/3 tested');
-  expect(screen.getByRole('option',{name:'9 · 2/3 tested · 1 excluded'})).toBeTruthy();
+  await screen.findByText('2/2 tested');
+  expect(screen.getByRole('option',{name:'9 · 2/2 tested · 1 N/A'})).toBeTruthy();
   expect(tick(group).checked).toBe(true);
   expect(next().disabled).toBe(true);
   fireEvent.click(screen.getByRole('button',{name:'Next group'}));
-  expect(screen.getByText('3 excluded')).toBeTruthy();
+  expect(screen.getByText('3 excluded from batch')).toBeTruthy();
+  expect(screen.getByText('Not applicable')).toBeTruthy();
   expect(tick('Tested · Group 10').disabled).toBe(true);
   expect(tick('Tested · Group 10').checked).toBe(false);
   expect(tick('Tested · Group 10').closest('label')?.dataset.state).toBe('locked');

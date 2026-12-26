@@ -6,12 +6,20 @@ import type {WorksheetIdentity} from './resultsWorksheet';
 export type TestedRow = WorksheetIdentity & {
   state:'unknown'|'tested'|'not_tested';
   blocked?:string|null;
+  restriction?:'not_applicable'|'incomplete'|'conflict'|null;
+  effective_tested?:boolean;
+  eligible?:boolean;
+};
+export type ExecutionCounts = {
+  total:number; applicable:number; tested:number; eligible:number; unknown:number;
+  not_tested:number; not_applicable:number; incomplete:number; conflict:number;
 };
 export type TestedSnapshot = {
   project_id:string;
   matrix_id:string;
   revision:number;
   rows:TestedRow[];
+  group_counts?:Record<string,ExecutionCounts>;
   scopes?:Record<string,string>;
   read_only?:string|null;
 };

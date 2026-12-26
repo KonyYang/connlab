@@ -15,11 +15,25 @@ def recover(ws, store, project, matrix, overview=False):
 
 
 def recover_plan(ws, store, plan, overview=False):
-    project, matrix = plan['project_id'], plan['matrix_id']
     result = ws.recover_plan(plan)
+    drafts = {step_key(d): d for d in result['rows']}
+    blocked = {step_key(d) for d in result['blocked']}
+    rows, _ = measurement_rows(ws, store, plan, drafts, blocked, overview=overview)
+    # Keep the existing worksheet contract of one projected row per step.
+    measurements = {step_key(item): item for item in rows}
+    if overview:
+        result['blocked'].extend(_ident(m) for k, m in measurements.items() if k not in blocked)
+    elif measurements:
+        result['measurements'] = list(measurements.values())
+    return result
+
+
+def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False):
+    """Recheck each claim before collapsing steps. Keep the signed history separate."""
+    project, matrix = plan['project_id'], plan['matrix_id']
     sources = store.sources(project, details=False)
     if not sources:
-        return result
+        return [], {}
     identity_ok = not overview
     number = None
     if identity_ok:
@@ -40,10 +54,8 @@ def recover_plan(ws, store, plan, overview=False):
             or snapshot.version.confirmed_matrix_id != matrix):
         raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
     targets = electrical_targets(snapshot, plan, ws.read_points)
-    drafts = {step_key(d): d for d in result['rows']}
-    blocked = {step_key(d) for d in result['blocked']}
     if identity_ok and any(b['metric'] == 'llcr' for s in sources for b in s['blocks']):
-        blocked.update(dataset_steps(ws, project, matrix, targets))
+        blocked = blocked | dataset_steps(ws, project, matrix, targets)
     join_force(canonical, targets)
     mapped = []
     for source in canonical.values():
@@ -57,7 +69,7 @@ def recover_plan(ws, store, plan, overview=False):
             row = bind(source, block, targets, old, {})
             mapped.append((source, row, old, block))
     claims = claim_counts(r for _, r, _, _ in mapped)
-    measurements, verified = {}, {}
+    measurements, verified = [], {}
     # Independent of worksheet order, verify initial applicability before a delta.
     mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
     for source, row, previous, block in mapped:
@@ -78,23 +90,21 @@ def recover_plan(ws, store, plan, overview=False):
             valid = False
         if valid:
             verified[row['id']] = previous
-        measurements[key] = dict(_ident(target), status='confirmed' if valid else 'review',
-                                 outcome=previous['suggested'] if valid else 'pending',
-                                 summary=previous['summary'] if previous else '',
-                                 source_name=source['name'], basis=previous['word_basis'] if valid else '',
-                                 confirmed_by=previous['confirmed_by'] if valid else '',
-                                 confirmed_at=previous['confirmed_at'] if valid else '')
+        measurement = dict(_ident(target), status='confirmed' if valid else 'review',
+                           outcome=previous['suggested'] if valid else 'pending',
+                           summary=previous['summary'] if previous else '',
+                           source_name=source['name'], basis=previous['word_basis'] if valid else '',
+                           confirmed_by=previous['confirmed_by'] if valid else '',
+                           confirmed_at=previous['confirmed_at'] if valid else '')
         if valid and initial:
-            measurements[key]['baseline'] = dict(_ident(initial), draft_version=initial['draft_version'])
+            measurement['baseline'] = dict(_ident(initial), draft_version=initial['draft_version'])
+        measurements.append(measurement)
     # A removed block must not leave its old draft looking like a naked Pass.
+    mapped_keys = {step_key(item) for item in measurements}
     for key, draft in drafts.items():
-        if draft.get('measurement_id') and key not in measurements:
+        if draft.get('measurement_id') and key not in mapped_keys:
             source = canonical.get(draft['measurement_id'].split(':', 1)[0], {})
-            measurements[key] = dict(_ident(draft), status='review', outcome='pending', summary='Check previous source',
+            measurements.append(dict(_ident(draft), status='review', outcome='pending', summary='Check previous source',
                                      source_name=source.get('name', 'Previous version'), basis='',
-                                     confirmed_by='', confirmed_at='')
-    if overview:
-        result['blocked'].extend(_ident(m) for k,m in measurements.items() if k not in blocked)
-    elif measurements:
-        result['measurements'] = list(measurements.values())
-    return result
+                                     confirmed_by='', confirmed_at=''))
+    return measurements, latest

@@ -9,9 +9,19 @@ class GroupCompletionRepository:
         self.session = session
 
     def list_by_project(self, project_id):
-        return list(self.session.scalars(select(GroupCompletionEventModel).where(
-            GroupCompletionEventModel.project_id == project_id
-        ).order_by(GroupCompletionEventModel.recorded_at.desc(), GroupCompletionEventModel.event_id.desc())))
+        return self.list_many([project_id]).get(project_id, [])
+
+    def list_many(self, projects):
+        result = {}
+        for event in self.session.scalars(select(GroupCompletionEventModel).where(
+                GroupCompletionEventModel.project_id.in_(projects)
+        ).order_by(GroupCompletionEventModel.recorded_at.desc(), GroupCompletionEventModel.event_id.desc())):
+            result.setdefault(event.project_id, []).append(event)
+        return result
+
+    def progress_inputs(self, active, matrices, *, detailed):
+        from .progress_reads import progress_inputs
+        return progress_inputs(self.session, active, matrices, detailed=detailed)
 
     def save(self, project_id, group_lineage, group_key, matrix_revision, signature, completed, completed_at, description=None):
         self.session.add(GroupCompletionEventModel(event_id=uuid4().hex, project_id=project_id,

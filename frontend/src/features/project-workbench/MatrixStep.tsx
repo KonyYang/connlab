@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabels, executionMarks, reportLabel, reports, type StepProgress} from "./matrixProgress";
+import {executionLabels, executionMarks, groupLabels, reportLabel, reports, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
 };
 
 function StepFacts({step}: {step:StepProgress}) {
-  const {cell,group,record} = step;
+  const {cell,group,facts} = step;
   return <>
     <strong>{cell.groupLabel} · Step {cell.rawToken} · {cell.testItem}</strong>
     <dl>
@@ -23,11 +23,12 @@ function StepFacts({step}: {step:StepProgress}) {
       <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
       <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
       <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
-      <dt>Group</dt><dd>{!group ? "Unknown" : group.needs_review ? "Review needed" : group.completed ? "Completed" : "Open"}</dd>
+      <dt>Group</dt><dd>{group ? groupLabels[group.status] : "Unknown"}{group?.historical && " · Historical"}</dd>
       <dt>Execution</dt><dd>{executionLabels[step.execution]}
         {step.executionConflict && <div className="wb-execution-conflict">Tested conflict · {step.executionConflict}</div>}</dd>
-      <dt>Chapter 6</dt><dd>{reportLabel(step)}</dd>
-      {record?.result && <><dt>Saved result</dt><dd>{record.result}</dd></>}
+      <dt>Chapter 6</dt><dd>{reportLabel(step)}
+        {step.facts?.reasons.map(reason => <div key={reason}>{reason}</div>)}</dd>
+      {facts?.saved_result && <><dt>Saved result</dt><dd>{facts.saved_result}</dd></>}
     </dl>
   </>;
 }
@@ -93,16 +94,20 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const hide = () => { clearTimeout(timer.current); setShow(false); };
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
-  const {cell,report,unique,execution} = step;
+  const {cell,report,unique,execution,facts} = step;
   const label = reportLabel(step);
   const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
     execution === "unknown" ? "Execution unknown" : executionLabels[execution];
-  const mark = report === "word" && step.record?.decision?.outcome === "fail" ? "×!" : reports[report][1];
+  const verdict = facts?.verified_fail ? "fail" : facts?.reported_fail ? "reported" :
+    facts?.review_required ? "review" : facts?.verified_pass ? "pass" : undefined;
+  const mark = verdict === "fail" ? "×" : execution==="conflict" || execution==="not_applicable" ? "" :
+    verdict === "reported" || verdict === "review" ? "!" :
+    verdict === "pass" || report === "pass" || report === "fail" ? "" : reports[report][1];
   return <span className="wb-step"
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
-      ref={button} type="button" data-report={report}
+      ref={button} type="button" data-report={verdict ?? (report==="pass" || report==="fail" ? "none" : report)}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-description={`${cell.groupLabel} · ${cell.testItem} · ${progress} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
@@ -117,7 +122,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
       }}
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
       <span aria-hidden="true" className={step.executionConflict ? "wb-execution-conflict" : "wb-execution"}
-        data-execution={execution}>{step.executionConflict ? "●!" : executionMarks[execution]}</span>
+        data-execution={execution}>{executionMarks[execution]}</span>
       {cell.rawToken}{mark && <span aria-hidden="true">{mark}</span>}
     </button>
     {show && !details && button.current && createPortal(

@@ -32,7 +32,7 @@ export function ProjectWorkbenchPage({
   onOpenSettings
 }: ProjectWorkbenchPageProps): ReactElement {
   const visit = useOverviewReturn(projectId);
-  const model = useProjectWorkbenchModel(projectId, entryProject);
+  const model = useProjectWorkbenchModel(projectId, entryProject, () => visit.current?.completion);
   const runtimeModel = selectProjectRuntimeConsoleModel(model);
 
   if (!model.project && !model.error) {

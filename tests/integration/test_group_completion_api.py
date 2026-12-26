@@ -1,6 +1,8 @@
 from pathlib import Path
 from dataclasses import replace
 
+import pytest
+
 from backend.api.main import app
 from tests.integration.test_confirmed_matrix_authority_api import _fill_matrix_dates
 from tests.integration.test_confirmed_matrix_runtime_projection_api import _client, _seed_project, _seed_source_import
@@ -152,7 +154,10 @@ def test_changed_group_does_not_regain_completion_if_later_reverted(tmp_path: Pa
         engine.dispose()
 
 
-def test_completion_survives_date_only_matrix_revision(tmp_path: Path):
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_date_only_revision_preserves_attestation_unless_explicitly_contradicted(tmp_path: Path, cancelled):
+    from tests.integration.test_worksheet_tested import TESTED, command
+
     client, engine, _ = _client(tmp_path)
     try:
         _seed_project("P1", tmp_path)
@@ -162,6 +167,17 @@ def test_completion_survives_date_only_matrix_revision(tmp_path: Path):
         first = client.post(f"/api/projects/P1/matrix-drafts/{draft}/confirm", json={"confirmed_by": "operator"}).json()
         matrix_id = first["version"]["confirmed_matrix_id"]
         assert client.put("/api/projects/P1/group-completion/g1", json={"confirmed_matrix_id": matrix_id, "completed": True}).status_code == 200
+        if cancelled:
+            progress = client.get(TESTED, params={"matrix_id": matrix_id}).json()
+            row = progress["rows"][0]
+            identity = dict(matrix_id=matrix_id, group_id=row["group_id"])
+            batch = command(0, **identity, scope=progress["scopes"][row["group_id"]])
+            assert client.post(TESTED, json=batch).status_code == 200
+            clear = command(1, "clear", row["step_token"], row_id=row["row_id"], **identity)
+            assert client.post(TESTED, json=clear).status_code == 200
+            note = client.put("/api/projects/P1/group-completion/g1",
+                              json={"confirmed_matrix_id": matrix_id, "description": "Check the cancellation"})
+            assert note.json()["groups"][0]["status"] == "check_completion"
         revision = client.post("/api/projects/P1/matrix-revisions").json()
         revision_id = revision["record"]["project_matrix_draft_id"]
         saved = client.put(f"/api/projects/P1/matrix-drafts/{revision_id}", json={
@@ -172,7 +188,11 @@ def test_completion_survives_date_only_matrix_revision(tmp_path: Path):
         assert saved.status_code == 200, saved.text
         revised = client.post(f"/api/projects/P1/matrix-drafts/{revision_id}/confirm-revision", json={"confirmed_by": "operator", "superseded_reason": "Dates"})
         assert revised.status_code == 201, revised.text
-        assert client.get("/api/projects/P1/group-completion").json()["completed_count"] == 1
+        status = client.get("/api/projects/P1/group-completion").json()
+        assert status["summary"]["tested"] == 0
+        assert status["completed_count"] == int(not cancelled)
+        assert status["groups"][0]["status"] == ("check_completion" if cancelled else "completed")
+        assert client.get("/api/projects/registry").json()[0]["completed_group_count"] == int(not cancelled)
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

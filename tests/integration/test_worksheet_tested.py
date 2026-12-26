@@ -149,12 +149,17 @@ def test_malformed_or_stale_identity_cannot_become_a_group_action(lab):
 
 
 def test_progress_does_not_expire_preview_or_create_engineering_evidence(lab, render):
+    from zipfile import ZipFile
     from tests.integration.test_worksheet_adoption import coverage
 
     path = original(lab)
     client = lab['client']
     basis = ok(client.get(WORD))['basis']
     ok(client.post(DRAFTS, json=edit(result='20N~30N', comment='Pass', observation='', basis=basis)))
+    status = '/api/projects/P1/group-completion'
+    key = ok(client.get(status))['groups'][0]['group_key']
+    note = dict(confirmed_matrix_id='cmv-1', description='Private management handover')
+    ok(client.put(status + '/' + key, json=note))
     body = snapshot(lab)
     view = ok(client.post(PREVIEW, json=body))
     before = path.read_bytes(), _stored(lab), len(render.docs)
@@ -165,6 +170,9 @@ def test_progress_does_not_expire_preview_or_create_engineering_evidence(lab, re
     assert ok(client.post(PREVIEW + '/validate', json=dict(body, input_id=view['input_id'])))['valid']
     saved = ok(client.post(SAVE, json=submit(body, plan_id=view['plan_id'])))
     assert saved['plan']['body_review'] and result_cells(path) == ['20N~30N', 'Pass']
+    with ZipFile(path) as doc:
+        assert all(note['description'].encode() not in doc.read(name) for name in doc.namelist())
+    assert ok(client.get(status))['groups'][0]['description'] == note['description']
     assert not coverage(client)['applied_result_ids']
     assert states(ok(client.get(PROGRESS))) == {'1': 'unknown'}
 
@@ -223,6 +231,12 @@ def test_readonly_projects_keep_progress_but_block_even_undo(lab, reason):
             session.commit()
     progress = ok(client.get(PROGRESS))
     assert progress['read_only'] and states(progress) == {'1': 'tested'}
+    status = '/api/projects/P1/group-completion'
+    view = ok(client.get(status))
+    assert view['read_only']
+    url = status + '/' + view['groups'][0]['group_key']
+    assert client.put(url, json=dict(confirmed_matrix_id='cmv-1', description='blocked')).status_code == 409
+    assert ok(client.get(status))['groups'][0]['description'] == view['groups'][0]['description']
     for operation in [group_command(client, 1, 'clear'), command(1, 'undo', undo_request_id=request['request_id'])]:
         assert client.post(TESTED, json=operation).status_code == 423
     assert ok(client.get(PROGRESS)) == progress

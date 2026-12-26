@@ -54,6 +54,7 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 class GroupCompletionUpdateRequest(BaseModel):
     confirmed_matrix_id: str
+    expected_event_id: str | None = None
     completed: bool | None = None
     description: str | None = Field(default=None, max_length=2000)
 
@@ -79,6 +80,8 @@ def update_group_completion(project_id: str, group_key: str, request: GroupCompl
                             service=Depends(get_group_completion_service)):
     try:
         changes = {"description": request.description} if "description" in request.model_fields_set else {}
+        if "expected_event_id" in request.model_fields_set:
+            changes["expected_event_id"] = request.expected_event_id
         return service.update(project_id, request.confirmed_matrix_id, group_key, request.completed, **changes)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -252,6 +255,7 @@ class ProjectRegistryRowResponse(BaseModel):
     total_group_count: int | None = None
     estimated_completion_date: str | None = None
     group_completion_details: list[dict] = Field(default_factory=list)
+    test_progress: dict | None = None
     has_confirmed_matrix: bool = False
     ltr_number: str | None = None
     sample_description: str | None = None
@@ -286,7 +290,7 @@ def create_project(
             business_unit=request.business_unit,
         )
     )
-    return _to_response(project, registry_service.get_row(project.project_id))
+    return _to_response(project, registry_service.get_row(project.project_id, include_progress=False))
 
 
 @router.post(
@@ -316,7 +320,7 @@ def create_temporary_project(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
-    registry_row = registry_service.get_row(project.project_id)
+    registry_row = registry_service.get_row(project.project_id, include_progress=False)
     if registry_row is None:
         raise HTTPException(
             status_code=500,
@@ -341,7 +345,7 @@ def list_projects(
 ) -> list[ProjectResponse]:
     """List projects."""
     return [
-        _to_response(project, registry_service.get_row(project.project_id))
+        _to_response(project, registry_service.get_row(project.project_id, include_progress=False))
         for project in service.list_projects()
     ]
 
@@ -621,7 +625,7 @@ def get_project(
         project = service.get_project(project_id)
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _to_response(project, registry_service.get_row(project_id))
+    return _to_response(project, registry_service.get_row(project_id, include_progress=False))
 
 
 def _to_response(
@@ -663,6 +667,7 @@ def _to_registry_response(row: ProjectRegistryRow) -> ProjectRegistryRowResponse
         total_group_count=row.total_group_count,
         estimated_completion_date=row.estimated_completion_date,
         group_completion_details=list(row.group_completion_details),
+        test_progress=row.test_progress,
         project_id=row.project_id,
         registry_state=row.registry_state,
         registry_revision=row.registry_revision,

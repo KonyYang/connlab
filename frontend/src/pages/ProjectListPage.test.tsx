@@ -462,6 +462,26 @@ describe("ProjectListPage lifecycle registry views", () => {
     expect(screen.getByText("2026-11-05")).toBeTruthy();
   });
 
+  it("keeps historical completion, applicable steps and unverified sources separate on focus refresh",async()=>{
+    const counts={tested:6,applicable:7,total:8,not_applicable:1,eligible:6,unknown:0,not_tested:0,
+      conflict:0,incomplete:1,historical:1,na_groups:1,pending_review:3,verified_fail:1,verified_pass:2,
+      reported_fail:1,review_required:1,evidence_pending:true};
+    const row=registryRow({project_id:"P-COUNT",display_project_id:"DL-2026-06-099",progress:100,
+      completed_group_count:2,total_group_count:3,test_progress:counts});
+    mockRows([row]);
+    mockLifecycle({"P-COUNT":lifecycle({project_id:"P-COUNT"})});
+    render(<ProjectListPage onOpenProject={vi.fn()}/>);
+    await screen.findByText("2/3 groups · 1 historical");
+    for(const label of ["6/7 tested","1 N/A group","1 failed","1 reported","Review required"]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.queryByText("100%")).toBeNull();
+    mockRows([{...row,test_progress:{...counts,tested:5,verified_fail:0}}]);
+    window.dispatchEvent(new Event("focus"));
+    await screen.findByText("5/7 tested");
+    expect(screen.queryByText("1 failed")).toBeNull();
+  });
+
   it("shows an elapsed planned-date hint and sorts scheduled projects first", async () => {
     mockRows([
       registryRow({project_id: "P-EARLY", display_project_id: "DL-2026-06-001", estimated_completion_date: "2000-01-01"}),
