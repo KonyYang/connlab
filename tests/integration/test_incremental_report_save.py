@@ -116,6 +116,39 @@ def test_combined_save_preserves_missing_photo_and_adopts_only_confirmed_rows(la
     assert not _stored(lab).customer_outputs and not _stored(lab).delivery
 
 
+def test_preview_keeps_previously_confirmed_targets_when_editing_another_step(lab, render):
+    from tests.integration.test_report_incremental_save import acknowledged, after_preview
+    from tests.integration.test_worksheet_batch import scope
+    folder, _ = empty(lab)
+    client = lab['client']
+    scope(lab)
+    begin(client)
+    for step in ('1', '10(a)', '10(b)'):
+        ok(client.post(CONFIRM, json=confirm(step_token=step, result='No damage')))
+    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
+    path = folder / state['live']['file_name']
+    basis = ok(client.get(WORD))['basis']
+
+    def revise(step, version, text):
+        req = edit(version, step_token=step, result=text, comment='Fail', observation=text,
+                   observation_mode='result', basis=basis, base_result='No damage', base_comment='Pass')
+        return acknowledged(ok(client.post(DRAFTS, json=req)), req)
+
+    revise('1', 1, 'Surface scratch')
+    revise('10(b)', 1, 'First version')
+    view = ok(client.post(PREVIEW, json=snapshot(lab)))
+    assert len(view['targets']) == 2 and all(t['previous_confirmation'] for t in view['targets'])
+    latest = 'Revised!\nFinal line'
+    proof = revise('10(b)', 2, latest)
+    op = submit(snapshot(lab), replan=after_preview(view, proof))
+    plan = ok(client.post(SAVE, json=op))['plan']
+    assert plan['replaces_plan_id'] == view['plan_id']
+    assert all(t['previous_confirmation'] and t['body_only'] for t in plan['targets'])
+    assert result_cells(path, '1') == ['Surface scratch', 'Fail']
+    assert result_cells(path, '10(a)') == ['No damage', 'Pass']
+    assert result_cells(path, '10(b)') == [latest, 'Fail']
+
+
 def test_verified_human_result_no_word_version_or_new_signature(lab):
     path, base = manual(lab)
     client = lab['client']

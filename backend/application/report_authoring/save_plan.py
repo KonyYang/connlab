@@ -148,9 +148,7 @@ def _construct(preparation, inputs):
                               info['targets'], info['applied'], info['excluded']])
     info['document_sha256'] = sha256(candidate).hexdigest()
     save_replan.bind(inputs, info)
-    # Read-only receipt data never participates in writing or granting authority.
-    include_receipt_values(inputs, comparison, info)
-    return candidate, info, publication
+    return candidate, info, publication, comparison
 
 
 def _blocked(status, reason):
@@ -166,7 +164,7 @@ def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publi
     frozen = deepcopy(editor)
     try:
         inputs = capture(preparation, project_id, frozen)
-        content, info, proposed = _construct(preparation, inputs)
+        content, info, proposed, comparison = _construct(preparation, inputs)
         result = content, info
         if capture(preparation, project_id, frozen).input_id != inputs.input_id:
             raise Unavailable('blocked', 'Inputs changed during projection. Review the current scope.')
@@ -178,6 +176,10 @@ def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publi
         raise Conflict('The proposed save changed. Recheck the current input and report before proceeding.')
     if result[0] is not None and replan:
         save_replan.validate_replan(preparation.authoring, inputs, result[1], replan)
+    if result[0] is not None:
+        # Compare the same write targets that were bound in the preview. Historical
+        # confirmation labels belong only to the receipt, never to write authority.
+        include_receipt_values(inputs, comparison, result[1])
     if publication is not None and result[0] is not None:
         result[1].pop('save_guard', None)
         publication.take(proposed)
