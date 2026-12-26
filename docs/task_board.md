@@ -1915,6 +1915,7 @@
           "backend/desktop/packaged_server.py",
           "backend/desktop/runtime_paths.py",
           "backend/infrastructure/files/project_folder_required_forms_gateway.py",
+          "backend/infrastructure/files/recoverable_output_publisher.py",
           "backend/infrastructure/office",
           "backend/shared/logging.py",
           "backend/shared/office_trace.py",
@@ -1930,7 +1931,7 @@
         "risk_reasons": [],
         "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
         "started_at": "2026-12-25T05:16:25.845982Z",
-        "updated_at": "2026-12-26T07:27:02.609878Z",
+        "updated_at": "2026-12-26T07:30:38.574957Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
