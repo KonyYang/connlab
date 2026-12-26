@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
-    "tier": "standard",
-    "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
-    "summary": "Persist and verify the exact generated Application Form package before publication",
+    "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
+    "tier": "micro",
+    "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
+    "summary": "Add one project guideline for useful exported diagnostics",
     "disposition": "completed",
-    "decision_ref": "User requested closing the Application Form task and pushing for expert diagnosis.",
-    "closed_at": "2026-12-25T03:18:12.735879Z"
+    "decision_ref": "User accepted TASK_MICRO_DIAGNOSTICS_GUIDELINE and explicitly requested local-only closure to release the micro slot. Preserve the Word task. No push.",
+    "closed_at": "2026-12-26T07:31:11.462767Z"
   },
   "retained_history": [
     {
@@ -1884,9 +1884,76 @@
       "disposition": "completed",
       "decision_ref": "用户确认费率确认任务可以关闭",
       "closed_at": "2026-12-24T11:17:45.030932Z"
+    },
+    {
+      "task_id": "TASK_APPLICATION_FORM_DISK_HANDOFF",
+      "tier": "standard",
+      "subject": "d7dc2ed19c1b5171becfce1ef02ca051629d5b6c",
+      "summary": "Persist and verify the exact generated Application Form package before publication",
+      "disposition": "completed",
+      "decision_ref": "User requested closing the Application Form task and pushing for expert diagnosis.",
+      "closed_at": "2026-12-25T03:18:12.735879Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORD_OUTPUT_COMPLETION": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\22\\01a29dd4-6cb0-74a3-9ccc-ad7494c18b2e\\word-output",
+      "branch": "codex/word-output-completion",
+      "resources": [],
+      "integrated_head": "9019c2866d91e5f81e3bba5726439c06d92b9fc0",
+      "task": {
+        "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+        "summary": "Verify Word save and export artifacts while the owning document is still open",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Use company evidence to isolate missing Word outputs. Confirm exact paths and wait for readable Word/PDF artifacts before closing, with phase logs and regression coverage. Preserve existing publication, backup, and enterprise policy handling.",
+        "scope_paths": [
+          "backend/api/development.py",
+          "backend/api/diagnostic_route.py",
+          "backend/api/routes_diagnostics.py",
+          "backend/api/routes_report_preview.py",
+          "backend/application/office_diagnostic_summary.py",
+          "backend/application/office_diagnostics.py",
+          "backend/application/project_application_form_write_back_service.py",
+          "backend/application/project_application_form_write_back_support.py",
+          "backend/application/project_file_generation_service.py",
+          "backend/application/report_authoring/isolated_preview.py",
+          "backend/application/support_diagnostic_bundle_service.py",
+          "backend/desktop/packaged_server.py",
+          "backend/desktop/runtime_paths.py",
+          "backend/infrastructure/files/project_folder_required_forms_gateway.py",
+          "backend/infrastructure/files/recoverable_output_publisher.py",
+          "backend/infrastructure/office",
+          "backend/shared/logging.py",
+          "backend/shared/office_trace.py",
+          "backend/shared/operation_diagnostics.py",
+          "docs/architecture/office_diagnostics.md",
+          "docs/architecture/project_file_generation.md",
+          "frontend/src/api",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages",
+          "tests/integration",
+          "tests/unit"
+        ],
+        "risk_reasons": [],
+        "activation_head": "8772b963a29e6d239099507595a8201e52a29a57",
+        "started_at": "2026-12-25T05:16:25.845982Z",
+        "updated_at": "2026-12-26T07:30:38.574957Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+          "stage": "revision",
+          "status": "running",
+          "summary": "Company Save and PDF failure persists. User authorized same-ID high-risk investigation, Office comparisons, Settings diagnostics, protected disk checks, local integration and tested Web package. No Close or push.",
+          "requires_user": false
+        },
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
