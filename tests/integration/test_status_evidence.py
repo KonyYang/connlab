@@ -125,17 +125,36 @@ def test_ordinary_historical_text_and_blank_drafts_do_not_become_conflicts(lab, 
     assert not (row['review_required'] or row['reported_fail'] or row['verified_pass'] or row['verified_fail'])
 
 
-def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab):
+def _change_word_criteria(client, path):
+    doc = Document(path)
+    heading = next(p for p in doc.paragraphs if p.text.startswith('6. TEST'))
+    heading.insert_paragraph_before('5. TEST METHODS/REQUIREMENTS')
+    table = doc.add_table(rows=2, cols=4)
+    step = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    facts = [step['test'], step['method'], step['condition'], 'Changed criteria']
+    for row, values in zip(table.rows, (['Item', 'Test Method', 'Condition', 'Requirement'], facts), strict=True):
+        for cell, value in zip(row.cells, values, strict=True):
+            cell.text = value
+    heading._p.addprevious(table._tbl)
+    doc.save(path)
+    sync(client)
+
+
+@pytest.mark.parametrize('changed_criteria', [False, True])
+def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab, changed_criteria):
     client = lab['client']
-    original(lab)
+    path = original(lab)
     ok(client.post(CONFIRM, json=confirm(
         result='Broken lock', observation='Broken lock', outcome='fail',
         comment='Fail', basis=ok(client.get(WORD))['basis'])))
     assert ok(adopt(client, adoption(client)))['saved'] == 1
+    if changed_criteria:
+        _change_word_criteria(client, path)
     ok(client.post(DRAFTS, json=edit(
         1, basis=ok(client.get(WORD))['basis'], base_result='Broken lock', base_comment='Fail',
         result='Rechecking', comment='Pending', observation='')))
     row = evidence(lab)[key()]
+    assert row['body_basis_review'] is changed_criteria
     assert row['review_required'] and row['previous_fail'] and row['written']
     assert not (row['reported_fail'] or row['verified_fail'])
 
@@ -185,6 +204,88 @@ def test_pending_and_never_entered_remain_separate_from_unconfirmed_text(lab):
     untouched = rows[key('2', 2)]
     assert not (untouched['pending'] or untouched['has_entry'] or untouched['saved_result'])
     assert untouched['decision'] is None
+
+
+def _manual_llcr_drafts(lab):
+    from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+    from tests.integration.test_worksheet_adoption import begin, empty
+
+    _plan(lab, delta=True)
+    # The generic fixture has a second LLCR alias. Keep Chapter 5 unambiguous.
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixRowModel, key('2', 2)[1]).test_item = 'Visual'
+        db.commit()
+    folder, _ = empty(lab)
+    client = lab['client']
+    begin(client)
+    created = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    path = folder / created['state']['live']['file_name']
+    basis = ok(client.get(WORD))['basis']
+    for token in ('2', '6'):
+        ok(client.post(DRAFTS, json=edit(step_token=token, basis=basis, observation='',
+                                         result='Review sample', comment='Fail')))
+    return path
+
+
+def test_manual_llcr_fail_survives_combined_limits_before_and_after_save(lab):
+    from tests.integration.test_incremental_report_save import SAVE, result_cells, snapshot, submit
+    from tests.integration.test_worksheet_adoption import RECOVER
+    from tests.integration.test_worksheet_tested import TESTED, group_command
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    pending = evidence(lab)
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    saved = evidence(lab)
+    recovered = {row['step_token']: row for row in ok(client.get(RECOVER))['rows']}
+    for token in ('2', '6'):
+        assert result_cells(path, token) == ['Review sample', 'Fail']
+        receipt = recovered[token]
+        assert receipt['body_written'] and receipt['body_basis_review'] and not receipt['decision']
+        for steps, written in ((saved, True), (pending, False)):
+            row = steps[key(token)]
+            assert (row['reported_fail'], row['written']) == (True, written)
+            assert row['draft'] is not written and row['saved_result'] == 'Review sample'
+            assert row['review_required'] and row['body_basis_review']
+            assert row['effective_tested'] and not row['not_applicable']
+            assert not (row['verified_fail'] or row['verified_pass'] or row['decision'])
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]
+    assert group['completed'] and not group['passed']
+    assert not _stored(lab).outputs[-1]['evidence'].get('worksheet_rows')
+
+    # A further Result-only edit leaves the previously written Comment in Word.
+    ok(client.post(DRAFTS, json=edit(1, step_token='2', basis=ok(client.get(WORD))['basis'],
+                                     base_result='Review sample', base_comment='Fail',
+                                     result='Recheck', comment='Fail', observation='')))
+    row = evidence(lab)[key('2')]
+    assert row['draft'] and row['written'] and row['reported_fail'] and not row['verified_fail']
+    ok(client.post(DRAFTS, json=edit(2, step_token='2', basis=ok(client.get(WORD))['basis'],
+                                     base_result='Review sample', base_comment='Fail',
+                                     result='Review sample', comment='Fail', observation='Review again')))
+    row = evidence(lab)[key('2')]
+    assert row['written'] and row['reported_fail'] and not row['verified_fail']
+
+
+def test_llcr_review_cannot_reuse_a_conflicting_or_ambiguous_word_row(lab):
+    from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+
+    path = _manual_llcr_drafts(lab)
+    client = lab['client']
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    doc = Document(path)
+    table = next(t for t in doc.tables if len(t.columns) == 6)
+    table.cell(1, 4).text = 'Outside edit'
+    for old, new in zip(table.rows[2].cells, table.add_row().cells, strict=True):
+        new.text = old.text
+    doc.save(path)
+    before = path.read_bytes()
+    rows = evidence(lab)
+    for token in ('2', '6'):
+        row = rows[key(token)]
+        assert row['review_required'] and row['word_state'] == 'conflict'
+        assert not (row['written'] or row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
+    assert path.read_bytes() == before
 
 
 def test_only_current_authored_draft_fields_are_reported(lab):
@@ -334,6 +435,23 @@ def _applied_cr(lab, outcome, *, alternative=False):
         output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
         result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')))
     return path, receipt
+
+
+def test_stale_professional_fail_is_not_the_new_drafts_verdict(lab):
+    client = lab['client']
+    path, receipt = _applied_cr(lab, 'fail')
+    ok(retain(lab, revision=receipt['revision'], role='cr', name='CR.csv', content=b'SN,V,I\nSN1,49,100\n'))
+    _change_word_criteria(client, path)
+    word = ok(client.get(WORD))
+    result, comment = word['groups'][0]['rows'][0][-2:]
+    assert comment == 'Fail'
+    for version, text in enumerate(('Pending', 'Fail.')):
+        ok(client.post(DRAFTS, json=edit(version, result='Rechecking', comment=text, observation='',
+                                         basis=word['basis'], base_result=result, base_comment=comment)))
+        row = evidence(lab)[key()]
+        assert row['draft'] and row['body_basis_review'] and row['review_required']
+        assert row['reported_fail'] is (text == 'Fail.')
+        assert not (row['verified_fail'] or row['verified_pass'])
 
 
 def test_applied_professional_exclusion_is_not_an_unsigned_na(lab):
