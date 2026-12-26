@@ -208,3 +208,34 @@ def test_export_shows_latest_probe_sessions_and_keeps_older_operations_in_the_ap
         assert "INCONCLUSIVE" in summary and "protected_or_unknown" in summary
         assert "attempt_id=test-try" in summary and "word_session_id=write-id,check-id" in summary
         assert "requested_read_only=False" in detail and "requested_read_only=True" in detail
+
+
+def test_same_operation_started_again_does_not_borrow_an_earlier_success(tmp_path, caplog):
+    from backend.shared.office_trace import event, trace_scope
+
+    caplog.set_level(logging.INFO)
+    with trace_scope(channel="application_form", operation_id="resume"):
+        with trace_scope(attempt_id="first"):
+            event("write_back", status="started")
+            event("published_verify", status="passed")
+            event("write_back", status="passed")
+        for i in range(15):
+            event("generation", operation_id=f"other-{i}", status="skipped")
+        with trace_scope(attempt_id="later"):
+            event("write_back", status="started")
+            event("field_write", status="failed")
+    with trace_scope(channel="application_form", operation_id="single"):
+        event("write_back")
+        event("write_back", status="started")
+        event("write_back", status="passed")
+    (tmp_path / "connlab.log").write_text(caplog.text, encoding="utf-8")
+    bundle = SupportDiagnosticBundleService(logs_dir=tmp_path).build_bundle()
+    with ZipFile(io.BytesIO(bundle.content)) as archive:
+        summary = archive.read("summary.txt").decode("utf-8-sig")
+        detail = archive.read("office-details.txt").decode("utf-8-sig")
+        assert "operation_id=resume" in summary and "UNAVAILABLE" in summary and "field_write" in summary
+        resumed = next(line for line in summary.splitlines() if "operation_id=resume" in line)
+        single = next(line for line in summary.splitlines() if "operation_id=single" in line)
+        assert "PASSED" not in resumed and "正式件回读通过" not in resumed and "续做" in resumed
+        assert "PASSED" in single and "续做" not in single
+        assert detail.index("attempt_id=first") < detail.index("published_verify") < detail.index("attempt_id=later")

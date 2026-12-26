@@ -1,5 +1,5 @@
 """Derive support views from the existing rotating log, never from business files."""
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 import json
 
 from backend.shared.office_trace import environment
@@ -26,12 +26,22 @@ _PHASES = {"generation", "write_back", "api_response"}
 _DISK_CHECKS = {"after_save", "after_close", "after_quit", "header_post_normalize"}
 
 
+def _latest_call(rows):
+    # A resumed operation can reuse its ID. A new working_copy alone is a retry
+    # within the same call, so keep earlier attempts and their errors together.
+    for i in range(len(rows) - 1, 0, -1):
+        row = rows[i]
+        if row["phase"] in ("request_received", "case_start") or (
+                row["phase"] in ("generation", "write_back") and row.get("status") == "started"):
+            return rows[i:]
+    return rows
+
+
 def _outcome(rows):
     # A failed attempt can precede a successful retry. Conversely, a successful
     # Save or cleanup cannot stand in for a missing terminal event.
     terminal = {"case_result"} if rows[0].get("diagnostic_run_id") else _PHASES
-    status = next((r.get("status") for r in reversed(rows)
-                   if r["phase"] in terminal and r.get("status") not in (None, "started")), None)
+    status = next((r.get("status") for r in reversed(_latest_call(rows)) if r["phase"] in terminal), None)
     if status not in _OUTCOMES:
         status = "unavailable"
     return f"{_OUTCOMES[status]} {status.upper()}"
@@ -96,7 +106,8 @@ def _attempts(rows):
     return lines
 
 
-def _business_summary(rows):
+def _business_summary(history):
+    rows = _latest_call(history)
     head = rows[0]
     if head["channel"] == "application_form":
         title = "申请单"
@@ -115,6 +126,8 @@ def _business_summary(rows):
             result.append(f"PDF {row['page_count']} 页")
     if title == "报告预览" and not any(r["phase"] == "export" for r in rows):
         result.append("未记录 PDF 导出")
+    if rows is not history and any(r["phase"] in _PHASES and r.get("status") for r in history[:-len(rows)]):
+        result.append("同一编号已续做，前次见附录")
     return [" · ".join(result), *_attempts(rows)]
 
 
@@ -133,7 +146,7 @@ def _summary(groups, latest_run, runtime, warnings, words):
              f"最近业务操作（显示 {min(len(daily), _DAILY_LIMIT)}/{len(daily)}）"]
     for rows in reversed(recent):
         block = _business_summary(rows)
-        block[0] = _origin(rows[0], runtime) + " · " + block[0]
+        block[0] = _origin(_latest_call(rows)[0], runtime) + " · " + block[0]
         lines.extend(block)
     if not latest_run:
         return lines
@@ -142,7 +155,8 @@ def _summary(groups, latest_run, runtime, warnings, words):
     lines.extend(["", f"最近独立对照 · {origin} · diagnostic_run_id={run}（下列标识显示前 8 位）"])
     if not checks:
         lines.append("暂无用例记录。")
-    for rows in checks:
+    for history in checks:
+        rows = _latest_call(history)
         terminal = next((r for r in reversed(rows) if r["phase"] == "case_result"), {})
         case = rows[0].get("case_id")
         parts = [f"{case} {_CASE_LABELS.get(case, '未知')}", _outcome(rows)]
@@ -209,7 +223,7 @@ def _details(records):
 
 def write_office_views(archive, records, warnings):
     runtime = environment()
-    cases, fingerprints, groups = [], [], defaultdict(list)
+    cases, fingerprints, groups = [], [], OrderedDict()
     words = {}
     latest_run = None
     channels = {"application_form": [], "report_preview": []}
@@ -223,7 +237,10 @@ def write_office_views(archive, records, warnings):
             latest_run = backend, run
         if channel in channels:
             channels[channel].append(row)
-            groups[(backend, channel, run, _chain(row))].append(row)
+            identity = backend, channel, run, _chain(row)
+            groups.setdefault(identity, []).append(row)
+            if not run:
+                groups.move_to_end(identity)
         if row.get("phase") == "case_result":
             cases.append(row)
         if any(isinstance(obj, dict) and "path_id" in obj for obj in row.values()):
