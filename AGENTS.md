@@ -82,6 +82,10 @@ commits if publication blocks. Never force a retry.
 - Check the exact diff against the request, caller behavior, safety and scope. For substantive behavior
   changes, cover regressions at a practical public boundary and keep meaningful failing/passing evidence.
   Group related cases. For documentation check links and commands. Avoid tests tied to private details.
+- For substantive business changes and bug fixes, assess whether exported diagnostics can identify
+  the failed operation, stage and cause. Reuse existing diagnostics to fill gaps within scope.
+  Preserve privacy, performance and business behavior. Verify the exported evidence when changing
+  logging or diagnostic exports. Keep broader active diagnostics separate.
 - Run affected checks on the final edits. Use `.\scripts\run_tests.ps1` for the full non-Office gate,
   `-Suite Python` or `-Suite Frontend` for one side, and `-Suite Office` for installed Office.
   On this Windows host request narrow Vitest/esbuild permission up front and run tests and build
