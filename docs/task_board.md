@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORD_OUTPUT_COMPLETION",
-    "tier": "standard",
-    "subject": "8bce9313fb6d32e09995c39498481549f8e0c8da",
-    "summary": "Verify Word save and export artifacts while the owning document is still open",
+    "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
+    "tier": "high_risk",
+    "subject": "1bc1d9a021bdaa7bfe7094f454540fe1bdb2667f",
+    "summary": "Workspace 组别执行进度及 Test Status 自动汇总",
     "disposition": "completed",
-    "decision_ref": "用户明确要求关闭任务，按本任务不推送远端的要求仅本地关闭，公司电脑实测待后续反馈",
-    "closed_at": "2026-12-26T09:56:28.017146Z"
+    "decision_ref": "用户确认 W1-A、W1-B 及两轮补修独立验收通过，004 全部 84 步人工 Fail、Word 正文回执、30 步 LLCR 判据差异与历史保护复验通过。批准仅本地正式关闭，不推送。保留验收资料及 c60fa284 中的验收记录。后续优化项为大型项目 Projects 首次加载性能（低负载耗时增加 26.8%，当前绝对耗时已接受）和状态文字精简（Historical 展示、重复 Review pending）。",
+    "closed_at": "2026-12-26T13:25:05.418664Z"
   },
   "retained_history": [
     {
@@ -1911,119 +1911,18 @@
       "disposition": "completed",
       "decision_ref": "User accepted Workspace notes font and requested local-only close of TASK_WORKSPACE_GROUP_NOTES_FONT without push.",
       "closed_at": "2026-12-26T07:50:23.083104Z"
+    },
+    {
+      "task_id": "TASK_WORD_OUTPUT_COMPLETION",
+      "tier": "standard",
+      "subject": "8bce9313fb6d32e09995c39498481549f8e0c8da",
+      "summary": "Verify Word save and export artifacts while the owning document is still open",
+      "disposition": "completed",
+      "decision_ref": "用户明确要求关闭任务，按本任务不推送远端的要求仅本地关闭，公司电脑实测待后续反馈",
+      "closed_at": "2026-12-26T09:56:28.017146Z"
     }
   ],
-  "tasks": {
-    "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\w1",
-      "branch": "codex/workspace-group-progress-w1",
-      "resources": [
-        "w1-isolated-46100-46149",
-        "workspace-test-progress"
-      ],
-      "integrated_head": "2e2c81b89f8222992afb5c28cd7396d152bb121a",
-      "task": {
-        "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
-        "summary": "Workspace 组别执行进度及 Test Status 自动汇总",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "W1-A/B only. Derive applicable execution, historical completion and independent result summaries from confirmed evidence. Integrate Report, Workspace, Projects, notes and refresh. Isolated tests, visual acceptance and performance. No release, real data changes, publication or closure.",
-        "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/domain",
-          "backend/infrastructure/storage",
-          "backend/shared",
-          "frontend/src/api",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/projects-registry",
-          "frontend/src/pages",
-          "frontend/src/components",
-          "frontend/src/App.tsx",
-          "frontend/src/styles.css",
-          "tests/integration",
-          "tests/unit",
-          "tests/fixtures",
-          "docs/workspace_test_status.md"
-        ],
-        "risk_reasons": [
-          "Shared execution semantics, evidence validity, version continuity, legacy progress and library recovery across three surfaces."
-        ],
-        "activation_head": "8d7f8eee048d22a998ca1a4354ec5b1010fd7dba",
-        "started_at": "2026-12-26T10:12:52.440300Z",
-        "updated_at": "2026-12-26T13:07:21.362914Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户再次要求在原任务 Revise 复查 004 的 54/84 漏报。按当前 master 及内存 select_rows、compose、Comparison.check 和 step_evidence 对照，保留工程和交付保护，实际 Chrome 与 DOCX 验证后回到待验收。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
-          "subject": "1bc1d9a021bdaa7bfe7094f454540fe1bdb2667f",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/status_evidence.py",
-            "docs/workspace_test_status.md",
-            "tests/integration/test_status_evidence.py"
-          ],
-          "summary": "W1-A/B 原任务再次 Revise。恢复当前人工正文回执在只读汇总无对应草稿时的独立识别。004 第 5 章组合判据差异仍须核实，8 初测与 22 ΔR 不再漏报。上一轮已通过的完整草稿、执行、历史和交付边界保留。Projects 首开低负载增加 26.8%、Historical 和重复 Review pending 仍为后续优化。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "先提交失败回归，再补回执读取。复审新增同位置旧签认遮挡新版人工重写的失败用例。8 项定点回归与独立评审 14 项边界检查通过。保留真实歧义、外部修改、未改列、旧签认、测量和撤销保护。"
-            },
-            {
-              "status": "passed",
-              "summary": "实际 004 隔离 DOCX 与内存 select_rows、compose、Comparison.check、step_evidence 逐行对照，84 目标/回读/正文回执，0 工程签认。完整草稿仍 84，部分及空草稿人工失败数、写入数由 54 恢复至 84。30 步判据待核，Tested 0/84，完成 0/12。单独 G1S2、两类第 2 章结论与人工原文冲突复验通过。"
-            },
-            {
-              "status": "passed",
-              "summary": "最终提交 47 项接口回归通过。Chrome 常规草稿及已保存两轮均通过，另在隔离进程只省略传给汇总的草稿，用相同 DOCX 对照修前 54、修后 84。筛选、G1S1/S2/S4 跳转和返回焦点通过。receipt-review.html 验收页 24 个链接、5 幅截图和 84 行已核对。复用 W1 前端，未启原生 Office 或打包。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立核对上次集成的全草稿路径与仅有正文回执时的差异，明确只在没有对应草稿时核实回执，禁止放松签认和历史保护。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "在同一任务树先建立失败回归。仅修订 status_evidence 的 Word 读取、相关集成测试和说明。无 UI、写入或新存储调整。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审发现旧版同文签认遮挡新版明确写入的边界。补修后复审 1bc1d9a0，换版与 14 项风险探针通过，无未决阻断。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 核对最终提交及 47 项接口回归，独立解包 DOCX 核实 12 组 84 行、168 个正文单元格及正文回执，其他表格未变。全量、部分、空草稿输入及两轮正常 Chrome 检查通过。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立核实主仓 6d38e7ae 和候选 1bc1d9a0 均干净。共同基点 80ff635a 后主仓仅看板变化，任务 3 个提交、3 个文件在原预留范围。已对照代码、DOCX、回归与 Chrome 证据，准许本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "1bc1d9a021bdaa7bfe7094f454540fe1bdb2667f",
-            "primary_before": "6d38e7ae96a5abcac5d35c3f06c381d07071b7cc",
-            "integrated_head": "2e2c81b89f8222992afb5c28cd7396d152bb121a",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
