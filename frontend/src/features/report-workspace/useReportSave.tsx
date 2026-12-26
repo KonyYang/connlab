@@ -64,11 +64,12 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
   const [autoOpen,setAutoOpen]=useState<string>();
   const [readback,waitForRead]=useState<Readback>();
   const rereadRequired=!!readback;
-  const [worksheetEdited,setWorksheetEdited]=useState(false);
+  const [worksheetChange,setWorksheetChange]=useState<'queued'|'changed'>();
+  const worksheetEdited=!!worksheetChange;
   const newWorksheetInput=useRef(false);
-  const markWorksheetEdit=useCallback(()=>{
+  const markWorksheetEdit=useCallback((phase:'queued'|'changed'|'restored')=>{
     newWorksheetInput.current=true;
-    setWorksheetEdited(true);
+    setWorksheetChange(previous=>previous==='changed'?previous:phase==='restored'?undefined:phase);
   },[]);
   const [superseded,setSuperseded]=useState<string>();
   const [error,setError]=useState('');
@@ -131,7 +132,7 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
     retriedEntries.current=undefined;
     setError('');
     setDetail('');
-    setWorksheetEdited(false);
+    setWorksheetChange(undefined);
     bind({identity:draftIdentity(next),entries:(drafts.next ?? drafts).entries,
       equipmentRaw:readEquipmentDraftForTemplate(project,next)?.raw});
     if (changed)onChanged(next,verified.applied.some(item=>item.chapter===0 ||

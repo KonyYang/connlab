@@ -56,7 +56,7 @@ export type ReportSave={
   expectedWord?:{basis:string;file:string};
   onReadError?:(failed:boolean)=>void;
   onBusy?:(busy:boolean)=>void;
-  onEdit?:()=>void;
+  onEdit?:(phase:'queued'|'changed'|'restored')=>void;
   onAuthored?:WorksheetEdits['onAuthored'];
   progressSlot?:HTMLElement|null;
   reloadReport?:()=>void;

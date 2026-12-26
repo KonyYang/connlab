@@ -389,6 +389,8 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       </>}
       {status==='failed' && allowed && !stale && <ActionButton icon="refresh" size="compact"
         onClick={()=>edits.retry(key)}>{entry.retry && 'outcome' in entry.retry?'Retry confirmation':'Retry save'}</ActionButton>}
+      {!latest && entry.compareDraft && <ActionButton size="compact" icon="refresh"
+        disabled={props.writeLocked || entry.checkingDraft} onClick={()=>void edits.compareLatest(key)}>Compare latest draft</ActionButton>}
       {!latest && <ActionButton size="compact" icon="undo" onClick={()=>edits.discard(key)}>Discard local changes</ActionButton>}
     </div>}
   </>;

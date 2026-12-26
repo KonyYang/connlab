@@ -124,10 +124,26 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     return ()=>{edits.onAuthored=undefined;};
   },[edits,onAuthored]);
   const onEdit=reportSave?.onEdit;
-  const editing=Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving' || e.status==='confirming');
+  const queued=useRef<{owner:typeof edits;entries:typeof entries} | undefined>(undefined);
   useLayoutEffect(()=>{
-    if (editing || edits?.lastBatch?.rows.length) onEdit?.();
-  },[editing,edits?.lastBatch,onEdit]);
+    if (!edits || !onEdit) return;
+    const before=queued.current;
+    const items=Array.from(entries.values());
+    if (edits.lastBatch?.rows.length || items.some(e=>e.status==='saving' || e.status==='confirming')) {
+      queued.current=undefined;
+      onEdit('changed');
+    } else if (items.some(e=>e.status==='pending')) {
+      if (before?.owner!==edits) queued.current={owner:edits,entries};
+      onEdit('queued');
+    } else if (before?.owner===edits) {
+      queued.current=undefined;
+      // An immediate undo may remove a queued edit before any request left the
+      // worksheet. Never carry a receipt across a new row version or remount.
+      const same=!items.some(e=>e.status || e.needsRefresh) && entries.size===before.entries.size &&
+        [...before.entries].every(([key,e])=>e.saved && entries.get(key)?.saved===e.saved);
+      onEdit(same?'restored':'changed');
+    }
+  },[entries,edits,edits?.lastBatch,onEdit]);
   const onBusy=reportSave?.onBusy;
   useLayoutEffect(()=>{
     onBusy?.(writing || !!(reportSave?.expectedWord && !word && !error));

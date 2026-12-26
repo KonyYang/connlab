@@ -256,6 +256,28 @@ it('keeps local text after an error, retries the identical request, and blocks l
   expect(textBox().value).toBe('Retain this');
   expect(vi.mocked(saveWorksheetDraft).mock.calls[0]).toEqual(vi.mocked(saveWorksheetDraft).mock.calls[1]);
 });
+it('can compare a later committed row after both editors hit the write lock together',async()=>{
+  qualitative();
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(
+    new ApiRequestError('Project folder generation is already running.',409,{code:'project_registry_busy'}));
+  vi.mocked(getWorksheetDrafts).mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
+    .mockResolvedValue({...empty,rows:[{group_id:'idB',row_id:'contact',step_token:'10(b)',result:'Their note',
+      comment:'',observation:'',version:1,basis:'none',base_result:'',base_comment:'',decision:null}]});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
+  enter('My note');
+  fireEvent.blur(textBox());
+  fireEvent.click(await screen.findByRole('button',{name:'Compare latest draft'}));
+  await screen.findByText(/No newer draft/);
+  expect(textBox().value).toBe('My note');
+  fireEvent.click(screen.getByRole('button',{name:'Compare latest draft'}));
+  await screen.findByText(/Their note/);
+  expect(textBox().value).toBe('My note');
+  fireEvent.click(screen.getByRole('button',{name:'Use latest'}));
+  expect(textBox().value).toBe('Their note');
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+});
+
 it('shows both versions after a simultaneous save without an automatic overwrite',async()=>{
   qualitative();
   vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new ApiRequestError('Draft changed',409,null));

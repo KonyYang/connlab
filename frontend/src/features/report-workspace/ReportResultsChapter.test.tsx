@@ -722,6 +722,28 @@ const liveDraft:worksheet.WorksheetDraft={
 };
 const adoption={basis:liveDraft.basis,token:'first',ready:1,written:0,conflicts:0,outdated:0,can_save:true,message:''};
 
+it('withdraws an unsent worksheet warning only for an exact pre-flush undo',async()=>{
+  const row={...liveDraft,decision:null};
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue(publishedWorksheet(row.basis));
+  vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({
+    project_id:'P',matrix_id:'M',editable:true,reason:'',rows:[row],review_token:'plan',adoption,
+  });
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  await result();
+  edit('Step 3(a) Comment','PassX');
+  expect(screen.getByText('Unsaved changes')).toBeTruthy();
+  edit('Step 3(a) Comment','Pass');
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+  edit('Step 3(a) Comment','Fail');
+  fireEvent.blur(screen.getByLabelText('Step 3(a) Comment'));
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
+  edit('Step 3(a) Comment','FailX');
+  edit('Step 3(a) Comment','Fail');
+  expect(screen.getByText('Unsaved changes')).toBeTruthy();
+  expect(saveReport).not.toHaveBeenCalled();
+});
+
 it('edits a written signed row directly and waits for the revised review ticket before saving its new text',async()=>{
   const original={...liveDraft,base_result:liveDraft.result,base_comment:liveDraft.comment,word_state:'written' as const};
   const id={project_id:'P',matrix_id:'M'};
