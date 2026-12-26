@@ -1938,6 +1938,30 @@
         },
         "report": null
       }
+    },
+    "TASK_MICRO_DIAGNOSTICS_GUIDELINE": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\21\\01a29b05-0749-7832-a157-05deb53b0887\\diagnostics-guideline",
+      "branch": "codex/micro-diagnostics-guideline",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
+        "summary": "Add one project guideline for useful exported diagnostics",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Only AGENTS.md under Verify the result. No code, new docs or changes to Word work.",
+        "scope_paths": [
+          "AGENTS.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "66aad189aa953260a9d792a5b04faa1245271ffd",
+        "started_at": "2026-12-26T07:24:48.227034Z",
+        "updated_at": "2026-12-26T07:24:48.227034Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
