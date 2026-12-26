@@ -1969,14 +1969,14 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T14:27:34.074426Z",
+        "updated_at": "2026-12-26T14:49:13.547460Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
-          "stage": "review",
+          "stage": "qa",
           "status": "running",
-          "summary": "Candidate ebc5639f committed. Independent review in progress. Evidence tmp/ux01_batch1 includes 305 targeted frontend passes, 003 39 through 125, 004 Rev_B L46 through D and 38 Tabs, Rev_A 84 facts x3, cross-window and interrupted reads. Full QA and integration pending. No close or push.",
+          "summary": "Independent review of 277c0a7c passed following five fixes. QA full Python, frontend, build, Office, isolated browser in progress. Controlled b03 and f03 real Word and receipt change trials complete. No close or push.",
           "requires_user": false
         },
         "report": null
