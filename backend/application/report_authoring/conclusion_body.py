@@ -24,6 +24,10 @@ def _grids(chapter):
         heading = ''
 
 
+def explicit_fail(text):
+    return text.strip().casefold().rstrip('.。') in ('fail', 'failed', 'failure')
+
+
 def _failed_rows(chapter, rows):
     index = _index(list(_grids(chapter)), {})
     # Reused row IDs, similar labels and suffixes must not link to a different step.
@@ -41,7 +45,7 @@ def _failed_rows(chapter, rows):
             continue
         if entry[0][0].casefold() != ' '.join(row['test_item'].split()).casefold():
             continue
-        if any(cell.strip().casefold().rstrip('.。') in ('fail', 'failed', 'failure') for cell in entry[2]):
+        if any(explicit_fail(cell) for cell in entry[2]):
             yield row
 
 

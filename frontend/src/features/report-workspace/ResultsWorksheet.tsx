@@ -94,6 +94,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const exclusions=useMemo(()=>JSON.stringify(Array.from(entries)
     .filter(([,entry])=>entry.saved?.decision?.outcome==='not_applicable')
     .map(([key,entry])=>[key,entry.saved?.version])),[entries]);
+  const evidence=useMemo(()=>!word?undefined:JSON.stringify([word.basis,edits?.data.review_token,
+    Array.from(entries).flatMap(([key,entry])=>entry.saved?[[key,entry.saved.version]]:[])]),
+    [word?.basis,edits?.data.review_token,entries]);
   const [importMode,openImport]=useState<'step'|'all'>();
   const importing=!!importMode;
   const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
@@ -310,7 +313,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {error && <div role="alert" className="c6-warning">{error}
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
-      {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions}>
+      {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
+        project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions} evidence={evidence}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}

@@ -1,6 +1,7 @@
 import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {retryWorksheetSnapshot} from '../../api/resultsWorksheet';
-import {ApiRequestError} from '../../api/client';
+import {ApiRequestError,getGroupCompletion,type TestGroup} from '../../api/client';
+import {watchResultChanges} from '../../api/reportEvidenceChanges';
 import {getRuntimeEnvironment,runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {getTested, recordTested, listenTested, publishTested, type TestedCommand, type TestedSnapshot, type TestedRow} from '../../api/tested';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
@@ -10,7 +11,7 @@ import {rowKey} from './worksheetReplies';
 
 type Undo={group:string;revision:number;request:string;count:number};
 type Problem={message:string;retry?:TestedCommand;backup?:boolean};
-type Props={project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;children:ReactNode};
+type Props={project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
 
 // The server owns the history. This tab remembers only its own latest command
 // so a chapter change cannot turn Undo into a reversal of another user's work.
@@ -22,8 +23,35 @@ function savedProblem(scope:string):Problem|undefined {
   } catch { return undefined; }
 }
 
+const eligibleRow=(row:TestedRow)=>row.eligible ?? (!row.restriction && !row.blocked);
+
+// Evidence and execution change independently. A Tested receipt alone must
+// never trigger another project read or validate a previous decision.
+function useGroupResults(project:string,matrix:string,enabled:boolean,source?:string) {
+  const [groups,setGroups]=useState<Map<string,TestGroup>|null>();
+  useEffect(()=>{
+    if(!enabled || !source) return;
+    let current:AbortController|undefined;
+    const refresh=()=>{
+      current?.abort();
+      const {signal}=current=new AbortController();
+      setGroups(undefined);
+      void getGroupCompletion(project,signal).then(data=>{
+        if(signal.aborted) return;
+        setGroups(data?.project_id===project && data.confirmed_matrix_id===matrix
+          ? new Map(data.groups.map(item=>[item.group_id,item])) : null);
+      }).catch(()=>{if(!signal.aborted) setGroups(null);});
+    };
+    refresh();
+    const stop=watchResultChanges(project,refresh);
+    window.addEventListener('focus',refresh);
+    return ()=>{current?.abort(); stop?.(); window.removeEventListener('focus',refresh);};
+  },[project,matrix,enabled,source]);
+  return enabled && source?groups:undefined;
+}
+
 // One snapshot, ordered by the Matrix rather than by response or signing order.
-function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot) {
+function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Map<string,TestGroup>|null) {
   if(!data) return;
   const items=new Map(data.rows.map(row=>[rowKey(row),row]));
   const byGroup=groups.map(group=>group.rows.map((step,index)=>({
@@ -34,17 +62,30 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot) {
     ordered.some(({key})=>!items.has(key)) || new Set(ordered.map(item=>item.key)).size!==ordered.length) return;
   const summaries=new Map(groups.map((group,i)=>{
     const rows=byGroup[i].map(({key})=>items.get(key)!);
-    // Already tested rows with a subsequent conflict can still be cleared.
-    const excluded=rows.flatMap((row,index)=>row.blocked && row.state!=='tested'?[{row,index}]:[]);
-    const conflicts=rows.filter(row=>row.blocked && row.state==='tested').map(row=>row.step_token);
-    const tested=rows.filter(row=>row.state==='tested').length;
-    const unknown=rows.filter(row=>!row.blocked && row.state==='unknown').length;
-    return [group.id,{tested,total:rows.length,unknown,excluded,conflicts}];
+    const counts=data.group_counts?.[group.id];
+    const excluded=rows.flatMap((row,index)=>eligibleRow(row)?[]:[{row,index}]);
+    const conflicts=rows.filter(row=>row.restriction==='conflict').map(row=>row.step_token);
+    const eligible=rows.filter(eligibleRow);
+    const checked=eligible.filter(row=>row.state==='tested').length;
+    // Older receipts lack counts. A block without a structured N/A stays applicable.
+    const na=counts?.not_applicable ?? rows.filter(row=>row.restriction==='not_applicable').length;
+    const tested=counts?.tested ?? rows.filter(row=>row.effective_tested ?? (eligibleRow(row) && row.state==='tested')).length;
+    const unknown=counts?.unknown ?? eligible.filter(row=>row.state==='unknown').length;
+    const total=counts?.applicable ?? rows.length-na;
+    const incomplete=counts?.incomplete ?? rows.filter(row=>row.restriction==='incomplete').length;
+    const evidence=results?.get(group.id)?.summary;
+    const issues={
+      failed:evidence?.verified_fail?evidence.verified_fail+' failed':'',
+      reported:evidence?.reported_fail?evidence.reported_fail+' reported':'',
+      review:evidence?.review_required?evidence.review_required+' to review':
+        results!==undefined && !evidence?'Review unavailable':'',
+    };
+    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,issues,checked,eligible:eligible.length,legacy:!counts}];
   }));
   return {items,ordered,summaries};
 }
 
-function useProgress({project,matrix,group,groups,exclusions}:Props) {
+function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
@@ -66,13 +107,14 @@ function useProgress({project,matrix,group,groups,exclusions}:Props) {
   const [attempt,reload]=useState(0);
   const generation=useRef(0);
   const busy=useRef(false);
+  const missedRefresh=useRef(false);
   const refresh=()=>reload(n=>n+1);
   useEffect(()=>{
     let read:AbortController|undefined;
     const matches=(value:TestedSnapshot)=>value?.project_id===project && value.matrix_id===matrix &&
       Number.isSafeInteger(value.revision) && Array.isArray(value.rows);
     const update=async()=>{
-      if(busy.current) return;
+      if(busy.current) {missedRefresh.current=true;return;}
       read?.abort();
       read=new AbortController();
       const {signal}=read;
@@ -97,6 +139,7 @@ function useProgress({project,matrix,group,groups,exclusions}:Props) {
       setProblem(savedProblem(scope));
       notify('');
     });
+    const stopResults=watchResultChanges(project,update);
     window.addEventListener('focus',update);
     void update();
     return ()=>{
@@ -104,6 +147,7 @@ function useProgress({project,matrix,group,groups,exclusions}:Props) {
       read?.abort();
       window.removeEventListener('focus',update);
       stop();
+      stopResults?.();
     };
   },[project,matrix,attempt,exclusions]);
 
@@ -139,6 +183,7 @@ function useProgress({project,matrix,group,groups,exclusions}:Props) {
     } finally {
       busy.current=false;
       submit(undefined);
+      if(missedRefresh.current) {missedRefresh.current=false;refresh();}
     }
   }
 
@@ -152,11 +197,12 @@ function useProgress({project,matrix,group,groups,exclusions}:Props) {
     } finally { busy.current=false; }
   }
 
-  const progress=useMemo(()=>testedProgress(groups,data),[groups,data]);
+  const results=useGroupResults(project,matrix,!!data?.group_counts,evidence);
+  const progress=useMemo(()=>testedProgress(groups,data,results),[groups,data,results]);
   const current=progress?.summaries.get(group.id);
-  const eligible=current ? current.total-current.excluded.length : 0;
-  const all=eligible>0 && current?.tested===eligible;
-  const partial=!!current?.tested && !all;
+  const eligible=current?.eligible ?? 0;
+  const all=eligible>0 && current?.checked===eligible;
+  const partial=!!current?.checked && !all;
   const disabled=!!(!progress || pending || problem || data?.read_only);
   const last=lastChange.get(scope);
   const undo=last?.group===group.id && last.revision===data?.revision?last:undefined;
@@ -169,7 +215,7 @@ function useProgress({project,matrix,group,groups,exclusions}:Props) {
       return;
     }
     const clear=row?row.state==='tested':all;
-    if(row?.blocked && !clear) return;
+    if(row && !eligibleRow(row) && !clear) return;
     const action=clear?'clear':'test';
     if(row) void send({...base,action,row_id:row.row_id,step_token:row.step_token});
     else if(data.scopes?.[group.id]) void send({...base,action,scope:data.scopes[group.id]});
@@ -193,13 +239,19 @@ export function useTestedGroups() {
 export function TestedCount({locate}:{locate:(index:number)=>void}) {
   const {current}=useContext(Progress)!;
   if(!current) return null;
-  const {tested,total,unknown,conflicts,excluded}=current;
+  const {tested,total,unknown,conflicts,excluded,na,incomplete,issues}=current;
   return <>
-    <span title="Execution progress only">{tested}/{total} tested{unknown>0 && <small> · {unknown} unknown</small>}
-      {conflicts.length>0 && <small className="c6-progress-problem">Review Tested · {conflicts.join(', ')}</small>}
+    <span title="Execution progress only">{total?tested+'/'+total+' tested':'Not applicable'}
+      {unknown>0 && <small> · {unknown} unknown</small>}
+      {na>0 && <small> · {na} N/A</small>}
+      {incomplete>0 && <small> · {incomplete} incomplete</small>}
+      {conflicts.length>0 && <small className="c6-progress-problem"> · Check execution · {conflicts.join(', ')}</small>}
     </span>
+    {issues.failed && <span className="c6-progress-problem">{issues.failed}</span>}
+    {issues.reported && <span className="c6-progress-reported">{issues.reported}</span>}
+    {issues.review && <span className="c6-progress-review">{issues.review}</span>}
     {excluded.length>0 && <details className="c6-excluded">
-      <summary>{excluded.length} excluded</summary>
+      <summary>{excluded.length} excluded from batch</summary>
       {excluded.map(({row,index})=><ActionButton key={rowKey(row)} icon="arrow-right" size="compact" variant="quiet"
         onClick={()=>locate(index)}>Step {row.step_token} · {row.blocked}</ActionButton>)}
     </details>}
@@ -216,7 +268,7 @@ export function NextUntested({activeKey,locked,go}:{
   for(let offset=1;start>=0 && offset<rows.length;offset++) {
     const target=rows[(start+offset)%rows.length];
     const row=progress?.items.get(target.key);
-    if(row && !row.blocked && (row.state==='unknown' || row.state==='not_tested')) {
+    if(row && eligibleRow(row) && (row.state==='unknown' || row.state==='not_tested')) {
       next=target;
       break;
     }
@@ -242,11 +294,11 @@ export function TestedFeedback() {
 export function TestedHeader({title}:{title:string}) {
   const {all,partial,disabled,groupReady,change,current}=useContext(Progress)!;
   const locked=disabled || !groupReady;
-  const hint=current && current.excluded.length===current.total?'No applicable steps':
-    all?'All applicable steps tested · Clear Tested for this group':'Mark all applicable steps in this group as tested';
+  const hint=!current?.eligible?'No steps available for batch changes':
+    (all?'Clear Tested':'Mark Tested')+' for '+current.eligible+' eligible steps in this group';
   const ref=useRef<HTMLInputElement>(null);
   useLayoutEffect(()=>{if(ref.current) ref.current.indeterminate=partial;});
-  return <label className="c6-confirm" data-state={locked?'locked':all?'complete':'available'} title={hint}>
+  return <label className="c6-confirm c6-tested" data-state={locked?'locked':all?'complete':'available'} title={hint}>
     Tested
     <input ref={ref} type="checkbox" aria-label={'Tested · '+title} disabled={locked}
       checked={all} onChange={()=>change()}/>
@@ -257,13 +309,15 @@ export function TestedCell({identity,token}:{identity:string;token:string}) {
   const {progress,disabled,change,pending}=useContext(Progress)!;
   const row=progress?.items.get(identity);
   const checked=row?.state==='tested';
-  const blocked=!checked && row?.blocked;
-  const label=row?.blocked || (checked?'Tested':row?.state==='unknown'?'No execution record':'Not tested');
+  const blocked=!checked && row && !eligibleRow(row);
+  const label=row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
+    : checked?'Tested':row?.state==='unknown'?'No execution record':'Not tested';
   const waiting=pending && pending.group_id===row?.group_id &&
-    (pending.action==='undo' || !pending.row_id || (pending.row_id===row?.row_id && pending.step_token===token));
+    (pending.action==='undo' || (!pending.row_id ? row && eligibleRow(row) : pending.row_id===row?.row_id && pending.step_token===token));
   return <label className="c6-row-check" data-execution={row?.state} title={label} aria-busy={!!waiting}>
     <input type="checkbox" checked={checked} aria-label={'Tested · Step '+token} aria-description={label}
       disabled={!row || disabled || !!blocked} onChange={()=>change(row)}/>
-    {row?.blocked && <span className="c6-progress-problem" aria-hidden="true">!</span>}
+    {row?.blocked && <span className={row.restriction==='not_applicable'?'c6-progress-review':'c6-progress-reported'}
+      aria-hidden="true">{row.restriction==='not_applicable'?'–':'!'}</span>}
   </label>;
 }

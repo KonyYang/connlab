@@ -71,6 +71,9 @@ class WorksheetRepository:
     def rows(self, project_id, matrix_id):
         return [row for _, _, row in self.latest(project_id, matrix_id).values()]
 
+    def last_exclusions(self, project_id, matrix_id):
+        return exclusion_history(self.session, [matrix_id]).get((project_id, matrix_id), {})
+
     def batch_records(self, project_id, batch_id):
         # Query the immutable ledger, including rows later superseded by hand edits.
         return dict(self.session.execute(select(Revision.request_id, Revision.request_sha256).where(
@@ -92,15 +95,7 @@ class WorksheetRepository:
     def progress_history(self, project_id, matrix_id):
         records = self.session.execute(select(Execution.revision, Execution.request_id, Execution.payload_json).where(
             Execution.project_id == project_id, Execution.matrix_id == matrix_id).order_by(Execution.revision))
-        history = []
-        for revision, request_id, payload in records:
-            event = json.loads(payload)
-            command = event.get('command') if isinstance(event, dict) else None
-            if (revision != len(history) + 1 or not isinstance(command, dict)
-                    or command.get('request_id') != request_id or command.get('matrix_id') != matrix_id):
-                raise ReportAuthoringConflict('Tested history is inconsistent. Review the saved project.')
-            history.append(event)
-        return history
+        return decode_progress(matrix_id, records)
 
     def progress_request_exists(self, project_id, request_id):
         return self.session.scalar(select(Execution.revision).where(
@@ -146,3 +141,28 @@ class WorksheetRepository:
         except Exception:
             self.session.rollback()
             raise
+
+
+def decode_progress(matrix_id, records):
+    history = []
+    for revision, request_id, payload in records:
+        event = json.loads(payload)
+        command = event.get('command') if isinstance(event, dict) else None
+        if (revision != len(history) + 1 or not isinstance(command, dict)
+                or command.get('request_id') != request_id or command.get('matrix_id') != matrix_id):
+            raise ReportAuthoringConflict('Tested history is inconsistent. Review the saved project.')
+        history.append(event)
+    return history
+
+
+def exclusion_history(session, matrices):
+    """Keep the last exclusion boundary even after a later edit withdrew it."""
+    result = {}
+    rows = select(Revision.project_id, Revision.matrix_id, Revision.group_id, Revision.row_id,
+                  Revision.step_token, Revision.saved_at).where(
+        Revision.matrix_id.in_(matrices),
+        func.json_extract(Revision.payload_json, '$.decision.outcome') == 'not_applicable',
+    ).order_by(Revision.version)
+    for project, matrix, group, row, token, at in session.execute(rows):
+        result.setdefault((project, matrix), {})[group, row, token] = at
+    return result

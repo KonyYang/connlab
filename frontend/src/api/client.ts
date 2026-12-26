@@ -69,10 +69,11 @@ export type Project = {
 
 export type ProjectRegistryRow = {
   project_id: string;
+  test_progress?: (TestSummary & {evidence_pending:boolean}) | null;
   completed_group_count?: number | null;
   total_group_count?: number | null;
   estimated_completion_date?: string | null;
-  group_completion_details?: {group_label: string; completed: boolean; needs_review: boolean}[];
+  group_completion_details?: {group_label: string; completed: boolean; needs_review: boolean; historical?:boolean; status?:TestGroup["status"]}[];
   registry_state?: "active" | "trash" | "history";
   registry_revision?: number;
   created_on?: string | null;
@@ -93,19 +94,41 @@ export type ProjectRegistryRow = {
   temporary_source_asset_ids?: string[];
 };
 
+export type TestSummary = import("./tested").ExecutionCounts & {
+  verified_pass:number; verified_fail:number; reported_fail:number; review_required:number;
+  historical:number; na_groups:number; pending_review:number;
+};
+export type StepStatus = import("./tested").TestedRow & {
+  verified_pass:boolean; verified_fail:boolean; reported_fail:boolean; review_required:boolean;
+  previous_fail:boolean; linked:boolean; written:boolean; reasons:string[];
+  pending:boolean; suggestion:boolean; draft:boolean; has_entry:boolean; saved_result:string;
+  decision:import("./resultsWorksheet").Outcome|null;
+  word_state:import("./resultsWorksheet").WorksheetDraft["word_state"]|null; body_basis_review:boolean;
+};
+export type TestGroup = {
+  group_id:string; group_key:string; group_label:string; completed:boolean; needs_review:boolean;
+  completed_at:string | null; description:string | null; event_id:string | null; historical:boolean;
+  status:"completed" | "in_progress" | "not_tested" | "unknown" | "not_applicable" |
+    "check_execution" | "check_completion" | "check_matrix" | "review_required";
+  passed:boolean; next_step:string | null; summary:TestSummary; steps:StepStatus[];
+};
 export type GroupCompletion = {
+  project_id: string;
+  read_only?:string|null;
+  revision: number;
+  summary: TestSummary;
   confirmed_matrix_id: string;
   estimated_completion_date: string | null;
   completed_count: number;
   total_count: number;
-  groups: {group_key: string; group_label: string; completed: boolean; needs_review: boolean; completed_at: string | null; description: string | null}[];
+  groups: TestGroup[];
 };
 
-export function getGroupCompletion(projectId: string): Promise<GroupCompletion> {
-  return requestJson(`/api/projects/${encodeURIComponent(projectId)}/group-completion`);
+export function getGroupCompletion(projectId: string, signal?:AbortSignal): Promise<GroupCompletion> {
+  return requestJson(`/api/projects/${encodeURIComponent(projectId)}/group-completion`,{signal});
 }
 
-export type GroupCompletionUpdate = {completed?: boolean; description?: string};
+export type GroupCompletionUpdate = {completed?: boolean; description?: string; expected_event_id?:string|null};
 
 export function updateGroupCompletion(projectId: string, groupKey: string, matrixId: string, update: boolean | GroupCompletionUpdate): Promise<GroupCompletion> {
   const changes = typeof update === "boolean" ? {completed: update} : update;

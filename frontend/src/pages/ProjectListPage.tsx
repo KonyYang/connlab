@@ -13,6 +13,9 @@ import { listLibraryMembers, type LibraryMember } from "../api/projectLibrary";
 import { listLegacyProjects, type LegacyProjectRecord } from "../api/legacyProjects";
 import { buildProjectCatalog, selectProjectCatalog, catalogIdentifier, type CatalogView, type ProjectCatalogRow } from "../features/projects-registry/projectCatalog";
 import { ProjectFolderRow } from "../features/projects-registry/ProjectFolderRow";
+import {RegistryProgress} from "../features/projects-registry/RegistryProgress";
+import {listenTested} from "../api/tested";
+import {watchResultChanges} from "../api/reportEvidenceChanges";
 import { ProjectRegistryManagementPanel } from "../features/projects-registry/ProjectRegistryManagementPanel";
 import { ProjectRegistryManagementDialog } from "../features/projects-registry/ProjectRegistryManagementDialog";
 import { useProjectRegistryManagement } from "../features/projects-registry/useProjectRegistryManagement";
@@ -99,6 +102,7 @@ function BusinessProjectListPage({
   const [managedRevision, setManagedRevision] = useState(0);
   const topBarActionsRoot = useTopBarActionsRoot();
   const refreshEpoch = useRef(0);
+  const progressEpoch = useRef(0);
   const catalogRequest = useRef<AbortController | null>(null);
   const tableScroll = useRef<HTMLDivElement>(null);
   const management = useProjectRegistryManagement(area, () => {
@@ -185,8 +189,34 @@ function BusinessProjectListPage({
     return sortedRows.slice(start, start + pageSize);
   }, [sortedRows, page, pageSize]);
 
+  useEffect(()=>{
+    let timer:number|undefined;
+    const refresh=()=>{
+      window.clearTimeout(timer);
+      const id=++progressEpoch.current;
+      timer=window.setTimeout(()=>{
+        void listProjectRegistryRows().then(next=>{
+          if(id===progressEpoch.current) setRows(next);
+        }).catch(()=>{
+          if(id===progressEpoch.current) setError("Test progress may be out of date. Retry to refresh projects.");
+        });
+      },60);
+    };
+    const stopTested=listenTested(refresh);
+    const stopResults=watchResultChanges(null,refresh);
+    window.addEventListener("focus",refresh);
+    return ()=>{
+      window.clearTimeout(timer);
+      progressEpoch.current++;
+      stopTested();
+      stopResults?.();
+      window.removeEventListener("focus",refresh);
+    };
+  },[]);
+
   async function refreshProjects(): Promise<void> {
     const request = ++refreshEpoch.current;
+    const progressRequest=++progressEpoch.current;
     catalogRequest.current?.abort();
     const controller = new AbortController(); catalogRequest.current = controller;
     setLoading(true);
@@ -194,7 +224,8 @@ function BusinessProjectListPage({
     if (request !== refreshEpoch.current) return;
     const [registry, managed, folders, trash, history] = results;
     const nextRows = registry.status === "fulfilled" ? registry.value : [];
-    setRows(nextRows); setMembers(managed.status === "fulfilled" ? managed.value.items : []); setLinked(folders.status === "fulfilled" ? folders.value : []);
+    if(progressRequest===progressEpoch.current) setRows(nextRows);
+    setMembers(managed.status === "fulfilled" ? managed.value.items : []); setLinked(folders.status === "fulfilled" ? folders.value : []);
     setRetainedProjectIds([...(trash.status === "fulfilled" ? trash.value : []), ...(history.status === "fulfilled" ? history.value : [])].map(entry => entry.project_id));
     setRegistryComplete(registry.status === "fulfilled" && trash.status === "fulfilled" && history.status === "fulfilled");
     setLifecycleByProjectId({});
@@ -387,9 +418,7 @@ function BusinessProjectListPage({
                     <td className="registry-test-item-column registry-test-item-cell" data-label="Test Item">
                       {displayText(row.test_item, "Not recorded")}
                     </td>
-                    <td className="registry-status-text registry-status-cell" data-label="Group completion" title={row.group_completion_details?.map((group) => `${group.group_label}: ${group.completed ? "Completed" : group.needs_review ? "Review needed" : "Not completed"}`).join("\n")}>
-                      {row.total_group_count == null ? (row.display_project_id_kind === "imported" ? "Matrix needed" : "—") : `${row.completed_group_count ?? 0} / ${row.total_group_count}`}
-                    </td>
+                    <RegistryProgress row={row}/>
                     <td className="registry-next-step registry-next-step-cell" data-label="Estimated completion">
                       <span>{row.estimated_completion_date || "Not scheduled"}</span>
                       {(lifecycle ? lifecycle.lifecycle_state === "active" : row.status !== "closed" && row.status !== "cancelled") && row.estimated_completion_date && scheduleHint(row.estimated_completion_date) ? <small> {scheduleHint(row.estimated_completion_date)}</small> : null}

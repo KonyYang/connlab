@@ -99,9 +99,19 @@ class ReportAuthoringService:
 
     def working_coverage(self, state, context):
         """Compute against the supplied retained branch, including an unpublished draft."""
+        from .worksheet_coverage import include
+        from .llcr_projection import describe_dataset
+        dataset, reason = self.sections.current_llcr_dataset(state.project_id, context['matrix_id']) if self.sections else (
+            None, 'No confirmed LLCR dataset is available.')
+        result, issues, _ = self.retained_coverage(state, context, dataset)
+        include(self, state, context, result, issues)
+        return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
+                'llcr_unavailable_reason': reason}
+
+    def retained_coverage(self, state, context, dataset):
+        """File-backed decisions before worksheet and publication checks are overlaid."""
         from .coverage import report_coverage
-        from .llcr_projection import coverage_results, describe_dataset, word_coverage
-        project_id = state.project_id
+        from .llcr_projection import coverage_results, word_coverage
         errors = {}
         verified_source_ids = set()
         for result in state.results:
@@ -109,17 +119,12 @@ class ReportAuthoringService:
                 self._confirmed_result(state, context, result['result_id'], verified_source_ids)
             except (ValueError, LookupError, OSError) as exc:
                 errors[result['result_id']] = str(exc) if isinstance(exc, ValueError) else 'Retained result source is unavailable. Review its source copy.'
-        dataset, reason = self.sections.current_llcr_dataset(project_id, context['matrix_id']) if self.sections else (
-            None, 'No confirmed LLCR dataset is available.')
         projected = coverage_results(dataset) if dataset else ()
         applied, issues, stale = word_coverage(state, dataset, projected,
             getattr(self.sections, 'dataset_store', None), self.active_result_ids(state))
         result = report_coverage(state, context, applied_result_ids=applied,
             result_errors=errors, projected_results=projected, stale_projected=stale, dataset_issues=issues)
-        from .worksheet_coverage import include
-        include(self, state, context, result, issues)
-        return {**result, 'llcr_dataset': describe_dataset(dataset) if dataset else None,
-                'llcr_unavailable_reason': reason}
+        return result, issues, set(applied) | {item['result_id'] for item in stale}
 
     def add_source(self, project_id, *, role, file_name, content, expected_revision, source_locator="", original_path=""):
         state, context = self._editable(project_id, expected_revision)

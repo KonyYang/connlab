@@ -1,0 +1,322 @@
+"""Exercise read-only Test Status against actual Chapter 6, workbook and Word revisions."""
+from io import BytesIO
+
+from docx import Document
+from openpyxl import load_workbook
+import pytest
+
+from backend.api.dependencies import get_report_authoring_service
+from backend.application.report_authoring.delivery_scope import step_key
+from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+from tests.integration.test_measurement_api import (
+    BASE as IMPORT, book, choice, command, electrical, upload,
+)
+from tests.integration.test_measurement_force import force_plan, summary
+from tests.integration.test_measurement_resistance import (
+    _bytes, _cr_book, _plan, prepare, readings,
+)
+from tests.integration.test_report_authoring_api import upload as retain
+from tests.integration.test_report_batch_llcr_api import seed_llcr
+from tests.integration.test_report_preparation_coverage import confirm_cr
+from tests.integration.test_worksheet_adoption import (
+    BASE, CONFIRM, DRAFTS, PLAN, WORD, _stored, adopt, command as adoption, configured_profile,
+    confirm, edit, lab, ok, original, sync,
+)
+
+
+def evidence(lab):
+    project = ok(lab['client'].get('/api/projects/P1/group-completion'))
+    steps = {step_key(item): item for group in project['groups'] for item in group['steps']}
+    for field in ('verified_pass', 'verified_fail', 'reported_fail', 'review_required'):
+        assert project['summary'][field] == sum(item[field] for item in steps.values())
+    return steps
+
+
+def key(step='1', group=1):
+    return f'cmg-cmv-1-{group}', f'cmr-cmv-1-{group}', step
+
+
+def test_explicit_draft_fail_is_not_a_signature_or_a_word_receipt(lab):
+    client = lab['client']
+    ok(client.post(DRAFTS, json=edit(result='Broken lock', comment='Fail.')))
+    row = evidence(lab)[key()]
+    assert row['draft'] and row['reported_fail'] and row['review_required']
+    assert row['has_entry'] and row['saved_result'] == 'Broken lock' and row['decision'] is None
+    assert not (row['suggestion'] or row['pending'] or row['word_state'])
+    assert not (row['written'] or row['verified_fail'] or row['verified_pass'])
+    ok(client.post(CONFIRM, json=confirm(1, result='Broken lock', comment='Fail.',
+                                         outcome='fail', observation='Broken lock')))
+    row = evidence(lab)[key()]
+    assert row['verified_fail'] and row['decision'] == 'fail' and not (row['reported_fail'] or row['written'])
+    path = original(lab)
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
+    row = evidence(lab)[key()]
+    assert row['verified_fail'] and row['written'] and not row['reported_fail']
+    assert row['word_state'] == 'written' and not row['body_basis_review']
+    doc = Document(path)
+    cells = next(table for table in doc.tables if len(table.columns) == 6).rows[1].cells
+    cells[4].text, cells[5].text = 'Hand edited by engineer', 'Pass'
+    doc.save(path)
+    before = _stored(lab), path.read_bytes()
+    row = evidence(lab)[key()]
+    assert row['previous_fail'] and row['review_required']
+    assert row['decision'] is None and row['word_state'] == 'conflict' and not row['saved_result']
+    assert not (row['verified_fail'] or row['reported_fail'] or row['verified_pass'])
+    assert (_stored(lab), path.read_bytes()) == before
+    registry = next(project for project in ok(client.get('/api/projects/registry'))
+                    if project['project_id'] == 'P1')['test_progress']
+    assert registry['evidence_pending'] and not registry['verified_fail']
+
+
+@pytest.mark.parametrize('comment', ['', 'Pass'])
+def test_ordinary_historical_text_and_blank_drafts_do_not_become_conflicts(lab, comment):
+    path = original(lab)
+    client = lab['client']
+    ok(client.post(DRAFTS, json=edit(result='', comment='', observation='', basis=ok(client.get(WORD))['basis'])))
+    doc = Document(path)
+    cells = next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells
+    cells[3].text, cells[5].text = 'Legacy wording', comment
+    doc.save(path)
+    row = evidence(lab)[key()]
+    assert not (row['review_required'] or row['reported_fail'] or row['verified_pass'] or row['verified_fail'])
+
+
+def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab):
+    client = lab['client']
+    original(lab)
+    ok(client.post(CONFIRM, json=confirm(
+        result='Broken lock', observation='Broken lock', outcome='fail',
+        comment='Fail', basis=ok(client.get(WORD))['basis'])))
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
+    ok(client.post(DRAFTS, json=edit(
+        1, basis=ok(client.get(WORD))['basis'], base_result='Broken lock', base_comment='Fail',
+        result='Rechecking', comment='Pending', observation='')))
+    row = evidence(lab)[key()]
+    assert row['review_required'] and row['previous_fail'] and row['written']
+    assert not (row['reported_fail'] or row['verified_fail'])
+
+
+def test_current_word_without_chapter_two_and_past_or_negative_phrases(lab):
+    path = original(lab)
+    doc = Document(path)
+    table = next(t for t in doc.tables if len(t.columns) == 6)
+    cells = table.rows[1].cells
+    for text, failed in [('Failure.', True), ('Fail, leakage above limit', True), ('No failure', False),
+                         ('Previous test failed.', False), ('Pass/fail criteria', False), ('Accept.', False)]:
+        cells[4].text, cells[5].text = 'Observation', text
+        doc.save(path)
+        before = path.read_bytes()
+        row = evidence(lab)[key()]
+        assert row['written'] and row['reported_fail'] is failed, text
+        assert not (row['verified_pass'] or row['verified_fail'])
+        assert path.read_bytes() == before
+    assert row['review_required']  # Accept. is a separate engineering case.
+    cells[5].text = 'Fail'
+    for source, destination in zip(cells, table.add_row().cells, strict=True):
+        destination.text = source.text
+    doc.save(path)
+    assert not evidence(lab)[key()]['reported_fail']
+
+
+def test_accept_and_historical_wording_are_not_confirmations_or_explicit_failures(lab):
+    from tests.integration.test_worksheet_batch import BATCH, prepare as suggest, scope
+    client = lab['client']
+    token = scope(lab)
+    ok(client.post(BATCH, json=suggest(token, steps=('1',))))
+    ok(client.post(DRAFTS, json=edit(step_token='10(a)', result='EK500 observation', comment='Accept.')))
+    ok(client.post(DRAFTS, json=edit(step_token='10(b)', result='No failures', comment='Prior report: "Fail"')))
+    rows = evidence(lab)
+    assert not any(item['reported_fail'] or item['verified_fail'] or item['verified_pass'] for item in rows.values())
+    assert rows[key('10(a)')]['review_required']
+    assert rows[key('1')]['suggestion'] and not rows[key('1')]['review_required']
+
+
+def test_pending_and_never_entered_remain_separate_from_unconfirmed_text(lab):
+    client = lab['client']
+    ok(client.post(CONFIRM, json=confirm(
+        result='Under review', comment='', observation='Check the specimen', outcome='pending')))
+    rows = evidence(lab)
+    assert rows[key()]['decision'] == 'pending' and rows[key()]['pending']
+    assert rows[key()]['saved_result'] == 'Under review'
+    untouched = rows[key('2', 2)]
+    assert not (untouched['pending'] or untouched['has_entry'] or untouched['saved_result'])
+    assert untouched['decision'] is None
+
+
+def test_only_current_authored_draft_fields_are_reported(lab):
+    client = lab['client']
+    path = original(lab)
+    ok(client.post(DRAFTS, json=edit(result='Fail', comment='', basis=ok(client.get(WORD))['basis'])))
+    assert evidence(lab)[key()]['reported_fail']
+    doc = Document(path)
+    cells = next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells
+    cells[5].text = 'Pass'
+    doc.save(path)
+    row = evidence(lab)[key()]
+    assert not row['reported_fail'] and row['review_required']
+
+
+def _sign_failed(client, raw, index, **fields):
+    view = upload(client, ('measurements.xlsx', raw))
+    row = view['rows'][index]
+    edits = [choice(row, verify_scope=True, reason='Verified against the recorded limit', **fields)]
+    preview = ok(client.post(IMPORT + '/preview', json=command(view, edits)))
+    assert preview['rows'][index]['status'] == 'fail', preview
+    sign = command(preview, edits, [row['id']])
+    assert ok(client.post(IMPORT + '/confirm', json=sign))['saved'] == 1
+
+
+def test_dwv_and_force_failure_before_word_and_after_source_change(electrical, lab):
+    force_plan(lab)
+    _sign_failed(electrical, summary(final=140), 1)
+    row = evidence(lab)[key('6')]
+    assert row['linked'] and row['verified_fail']
+    assert not (row['reported_fail'] or row['written'] or row['verified_pass'])
+    _sign_failed(electrical, book(leakage=2000), 1, observation='no_breakdown')
+    rows = evidence(lab)
+    dwv = rows[key('2', 2)]
+    assert dwv['verified_fail'] and dwv['linked'] and not dwv['reported_fail']
+    old = rows[key('6')]
+    assert old['previous_fail'] and old['review_required']
+    assert not (old['verified_fail'] or old['verified_pass'] or old['reported_fail'])
+    ok(electrical.post(DRAFTS, json=edit(1, step_token='6', result='New inspection', comment='Fail')))
+    manual = evidence(lab)[key('6')]
+    assert manual['reported_fail'] and manual['previous_fail'] and not manual['verified_fail']
+
+
+@pytest.mark.parametrize('delta', [True, False])
+def test_changed_initial_invalidates_only_its_dependents(electrical, lab, delta):
+    _plan(lab, delta=delta)
+    _, sign = prepare(electrical, readings(delta=delta))
+    assert ok(electrical.post(IMPORT + '/confirm', json=sign))['saved'] == 2
+    before = evidence(lab)
+    assert before[key('2')]['verified_pass'] and before[key('6')]['verified_pass']
+    upload(electrical, ('readings.xlsx', readings(delta=delta, initial=.081)))
+    after = evidence(lab)
+    assert not after[key('2')]['verified_pass'] and after[key('2')]['review_required']
+    assert after[key('6')]['verified_pass'] is not delta
+    assert after[key('6')]['review_required'] is delta
+
+
+def test_cr_signature_cannot_outlive_its_evidence(electrical, lab):
+    _, sign = prepare(electrical, _cr_book(lab))
+    assert ok(electrical.post(IMPORT + '/confirm', json=sign))['saved'] == 1
+    assert evidence(lab)[key('2')]['verified_pass']
+    with lab['factory']() as db:
+        from backend.application.report_authoring.measurement_sources import stored_file
+        service = get_report_authoring_service(db, lab['settings'])
+        source, = service.measurement_store.sources('P1')
+        path = service.assets.path('P1', stored_file(source))
+    assert path.is_relative_to(lab['root'])
+    path.write_bytes(b'changed fixture')
+    row = evidence(lab)[key('2')]
+    assert row['review_required'] and not row['verified_pass']
+
+
+def test_older_llcr_dataset_fail_and_unknown_replacement(lab):
+    seed_llcr(lab, outcome='fail')
+    before = evidence(lab)[key()]
+    assert before['linked'] and before['verified_fail'] and not before['written']
+    seed_llcr(lab, revision=2, outcome='not_determined')
+    after = evidence(lab)[key()]
+    assert after['review_required'] and not (after['verified_fail'] or after['verified_pass'])
+
+
+def test_obsolete_llcr_authority_needs_review_even_before_word(lab):
+    from dataclasses import replace
+    from decimal import Decimal
+    from backend.infrastructure.storage.repositories.result_dataset import ResultDatasetRepository
+    from tests.unit.test_result_dataset_repository import _dataset
+
+    first = seed_llcr(lab, outcome='fail')
+    summary_row = replace(_dataset('invalid', 2).payload.summary_rows[0],
+                          group_label=first.payload.entries[0].group_label, summary_stdev=Decimal('0.099'))
+    invalid = replace(first, dataset_id='invalid', revision=2, parser_profile_version='connlab-llcr-macro-v2',
+                      payload=replace(first.payload, summary_rows=(summary_row,)))
+    with lab['factory']() as db:
+        ResultDatasetRepository(db).create_dataset(invalid)
+        db.commit()
+    assert not ok(lab['client'].get(BASE + '/coverage'))['llcr_dataset']
+    row = evidence(lab)[key()]
+    assert row['review_required'] and row['previous_fail'] and row['linked']
+    assert not (row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
+
+
+@pytest.mark.parametrize('samples', [[], ['SN1']])
+def test_temperature_needs_sample_identity_even_when_an_outcome_was_saved(lab, samples):
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixRowModel, key()[1]).test_item = 'Temperature rise'
+        db.commit()
+    client = lab['client']
+    state = ok(retain(lab, role='temperature', name='temperature.csv', content=(
+        b'Ambient,I,T1\n20,100,26\n20,100,26\n20,200,45\n20,200,45\n')))
+    request = dict(expected_revision=state['revision'], source_id=state['sources'][0]['source_id'],
+                   kind='temperature', group_id=key()[0], row_id=key()[1], step_token='1',
+                   sample_ids=samples, outcome='fail', acceptance_reason='Exceeded temperature limit',
+                   temperature_selection=dict(header_row=1, start_row=2, end_row=5, ambient_column=1,
+                                              current_column=2, temperature_columns=[3],
+                                              thermocouples_per_sample=1, sample_count=1))
+    preview = ok(client.post(BASE + '/results/preview', json=request))
+    ok(client.post(BASE + '/results/confirm', json=dict(request, preview_sha256=preview['preview_sha256'])))
+    row = evidence(lab)[key()]
+    assert row['linked'] and row['verified_fail'] is bool(samples)
+    assert row['review_required'] is not bool(samples)
+
+
+def test_written_retained_result_and_invalidated_source_do_not_rewrite_the_original(lab):
+    client = lab['client']
+    with lab['factory']() as db:
+        test = db.get(ConfirmedMatrixRowModel, key()[1])
+        test.test_item, test.condition, test.requirement = 'Contact Resistance (CR)', '100 A', '≤0.25mΩ'
+        db.commit()
+    path = original(lab)
+    doc = Document(path)
+    row = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    cells = next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells
+    cells[1].text, cells[2].text, cells[3].text = row['test'], row['requirement'], row['description']
+    doc.save(path)
+    sync(client)
+    revision = _stored(lab).revision
+    source = ok(retain(lab, revision=revision, role='cr', name='CR.csv', content=b'SN,V,I\nSN1,50,100\n'))
+    state = confirm_cr(lab, source, outcome='fail')
+    row = evidence(lab)[key()]
+    assert row['verified_fail'] and row['linked'] and not row['written']
+    output = state['outputs'][-1]
+    receipt = ok(client.post(BASE + '/results/apply', json=dict(
+        expected_revision=state['revision'], output_id=output['output_id'],
+        output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
+        result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')))
+    before = path.read_bytes()
+    assert ok(client.get(WORD))['groups'][0]['rows'][0][-1] == 'Fail'
+    row = evidence(lab)[key()]
+    assert row['verified_fail'] and row['linked'] and row['written'] and not row['reported_fail']
+    ok(retain(lab, revision=receipt['revision'], role='cr', name='CR.csv', content=b'SN,V,I\nSN1,49,100\n'))
+    row = evidence(lab)[key()]
+    assert row['previous_fail'] and row['review_required']
+    assert not (row['verified_fail'] or row['reported_fail'] or row['verified_pass'])
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize('other', ['fail', 'pending'])
+def test_combined_ir_and_dwv_count_one_failed_step_even_with_review_pending(lab, other):
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixRowModel, key()[1]).test_item = 'IR & DWV'
+        db.commit()
+    workbook = load_workbook(BytesIO(book(value=.2, leakage=2000)))
+    workbook['Group G2']['A2'] = 'Observation: breakdown'
+    state = ok(retain(lab, role='evidence', name='IR-DWV.xlsx', content=_bytes(workbook)))
+    route = BASE + '/electrical-workbook'
+    params = dict(expected_revision=state['revision'], source_id=state['sources'][0]['source_id'])
+    preview = ok(lab['client'].post(route + '/preview', json=params))
+    choices = [dict(block_id=item['block_id'], group_id=key()[0], row_id=key()[1], step_token='1',
+                    mapping_reason='Same set in Group G1', acceptance_reason='Reviewed source values',
+                    outcome='fail' if item['metric'] == 'ir' else other,
+                    breakdown_cell=next(iter(item['breakdown_sources']), ''))
+               for item in preview['blocks']]
+    confirmed = ok(lab['client'].post(route + '/confirm', json=dict(
+        **params, preview_sha256=preview['preview_sha256'], blocks=choices, confirmed_by='Engineer')))
+    assert len(confirmed['results']) == 2
+    rows = evidence(lab)
+    assert [k for k in rows if rows[k]['verified_fail']] == [key()]
+    assert rows[key()]['review_required'] is (other == 'pending')
+    assert not rows[key()]['verified_pass']

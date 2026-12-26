@@ -56,6 +56,12 @@ def source(tmp_path_factory):
             session.add(_historical_revision())
             session.commit()
         client = lab["client"]
+        endpoint = f"/api/projects/{PROJECT_ID}/group-completion"
+        key = client.get(endpoint).json()["groups"][0]["group_key"]
+        note = {"confirmed_matrix_id": MATRIX_ID, "completed": True, "description": "Keep this handover"}
+        marked = client.put(endpoint + "/" + key, json=note)
+        assert marked.status_code == 200, marked.text
+        assert marked.json()["groups"][0]["historical"]
         for request in (group_command(client, 0), command(1, "clear", "10(a)")):
             result = client.post(TESTED, json=request)
             assert result.status_code == 200, result.text
@@ -89,6 +95,19 @@ def test_restore_and_reexport_preserve_step_history_and_detect_legacy_conflict(s
         assert exported["rows"][FAMILY] == original["rows"][FAMILY]
         group = next(r for r in exported["rows"][FAMILY] if r["matrix_id"] == MATRIX_ID and r["revision"] == 1)
         assert len(json.loads(group["payload_json"])["command"]["scope"]) == 64
+
+        from sqlalchemy.orm import Session
+        from backend.api.dependencies import _group_completion
+
+        with Session(engine) as session:
+            service = _group_completion(session)
+            progress = service.read(PROJECT_ID)
+            group = progress["groups"][0]
+            assert group["description"] == "Keep this handover" and group["completed_at"]
+            assert group["status"] == "check_completion" and not group["completed"]
+            assert group["summary"]["tested"] == 2 and group["summary"]["not_tested"] == 1
+            registry = service.read_many([PROJECT_ID])[PROJECT_ID]
+            assert registry["completed_count"] == progress["completed_count"] == 0
 
         # An old packet remains readable but cannot silently erase newer progress.
         exported["rows"].pop(FAMILY)

@@ -57,11 +57,14 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
         <select className="cl-select" aria-label="Current group" value={group.id} disabled={locked}
           onChange={e=>{const to=groups.find(g=>g.id===e.currentTarget.value);if(to)go(to);}}>
           {groups.map(g=>{
-            const {hasFailure}=progress.groups.get(g.id)!;
             const summary=testedGroups?.get(g.id);
             return <option key={g.id} value={g.id} disabled={!g.rows.length}>
-              {g.label}{summary?' · '+summary.tested+'/'+summary.total+' tested':''}
-              {summary?.excluded.length?' · '+summary.excluded.length+' excluded':''}{hasFailure?' · Fail':''}
+              {g.label}{summary && (summary.total?' · '+summary.tested+'/'+summary.total+' tested':' · Not applicable')}
+              {summary?.na?' · '+summary.na+' N/A':''}
+              {summary?.incomplete?' · '+summary.incomplete+' incomplete':''}
+              {summary?.conflicts.length?' · Check execution':''}
+              {summary?.legacy && progress.groups.get(g.id)?.hasFailure?' · Fail':''}
+              {summary && Object.values(summary.issues).filter(Boolean).map(text=>' · '+text).join('')}
             </option>;
           })}
         </select>

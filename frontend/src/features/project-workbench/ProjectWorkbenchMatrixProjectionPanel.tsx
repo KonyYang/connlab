@@ -1,10 +1,11 @@
-import {memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement} from "react";
-import {updateGroupCompletion, type GroupCompletion, type GroupCompletionUpdate} from "../../api/client";
-import {ActionBar, ActionButton, IconButton, SearchField} from "../../components/common/Actions";
+import {memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import type {TestGroup} from "../../api/client";
+import {ActionBar, ActionButton, SearchField} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
 import {LaunchWorksheet, rememberPosition, restorePosition, returnPosition} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, executionLabels, executionMarks, filters, matchesProgress, reports, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, executionLabels, executionMarks, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
 import {useGroupEditGuard} from "./groupEditGuard";
@@ -49,26 +50,20 @@ type OverviewProps = Props & {
 };
 
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
-  const {completion,setCompletion,completionError,setCompletionError,loadingGroups,canEdit,drafts,unavailable} = reads;
-  const {tested} = reads;
-  const progress = useMemo(() => plan && buildProgress(plan,completion,drafts,tested),[plan,completion,drafts,tested]);
+  const {completion,completionError,loadingGroups} = reads;
+  const progress = useMemo(() => plan && buildProgress(plan,completion),[plan,completion]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
   const [view,setView] = useState<MatrixView>(() => target && origin?.view && Object.hasOwn(filters,origin.view.filter)
     && typeof origin.view.search === "string" ? origin.view : defaultView);
   const [pinned,setPinned] = useState(!!target);
   const [blocked,setBlocked] = useState("");
-  const [busy,setBusy] = useState(false);
-  const dirtyGroups = useRef(new Set<string>());
+  const [detail,setDetail]=useState<{item:TestGroup; button:HTMLButtonElement}>();
+  const dirty=useRef(false);
   const saving = useRef(false);
   const restoring = useRef(!!target);
   const table = useRef<HTMLTableElement>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    onTokenSelect?.(null);
-    return () => { alive.current = false; };
-  },[onTokenSelect]);
+  useEffect(() => {onTokenSelect?.(null);},[onTokenSelect]);
   useEffect(() => { if (selected) onTokenSelect?.(selected); },[selected,onTokenSelect]);
 
   // A new Chapter 6 record may no longer match the originating filter. Keep
@@ -79,18 +74,16 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     return matches;
   },[progress,view]);
   const outside = pinned && target && !visible.has(target);
-  const byExecution = ["tested","not_tested","execution_unknown"].includes(view.filter);
-  const waiting = byExecution ? tested === undefined : view.filter === "open" ? loadingGroups :
-    view.filter !== "all" && ((!drafts && !unavailable) || (view.filter === "attention" && (loadingGroups || tested === undefined)));
+  const waiting = view.filter!=="all" && loadingGroups;
   useLayoutEffect(() => {
     if (!restoring.current || !origin || waiting) return;
     const button = table.current?.querySelector<HTMLButtonElement>("button.is-selected");
     if (button) return restorePosition(origin,button);
-  },[origin,waiting,loadingGroups,drafts,unavailable]);
+  },[origin,waiting,loadingGroups]);
 
   const stopRestore = () => { restoring.current = false; };
   const guard = useCallback(() => {
-    if (!saving.current && !dirtyGroups.current.size) return false;
+    if (!saving.current && !dirty.current) return false;
     setBlocked(saving.current ? "Wait for the group update before leaving the Workbench."
       : "Save or revert the edited group description before leaving the Workbench.");
     return true;
@@ -111,26 +104,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     launch(step);
   },[guard,launch,progress,projectId,view]);
 
-  function renderCompletion(item:GroupCompletion["groups"][number]) {
-    return <GroupCompletionControl key={item.group_key} dirtyGroups={dirtyGroups.current} item={item}
-      busy={busy} disabled={!canEdit || busy} onSave={changes => {
-        if (!completion || !canEdit || saving.current) return;
-        saving.current = true;
-        setBlocked(""); setBusy(true); setCompletionError(null);
-        void updateGroupCompletion(projectId,item.group_key,completion.confirmed_matrix_id,changes).then(value => {
-          if (!alive.current) return;
-          if (value.confirmed_matrix_id !== completion.confirmed_matrix_id) {
-            setCompletionError("Matrix changed. Refresh the project before saving again.");
-            return;
-          }
-          setCompletion(value);
-        }).catch(() => {
-          if (alive.current) setCompletionError("Unable to update group completion. Refresh the project and try again.");
-        }).finally(() => {
-          saving.current = false;
-          if (alive.current) { setBusy(false); setBlocked(""); }
-        });
-      }}/>;
+  function renderCompletion(item:TestGroup) {
+    return <GroupStatus item={item} open={button=>setDetail({item,button})}/>;
   }
 
   const other = completion?.groups.filter(item => !plan?.groupColumns.some(group => item.group_key === group.groupKey));
@@ -150,23 +125,29 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (wrap) wrap.scrollTop = wrap.scrollLeft = 0;
   };
   const steps = Array.from(progress?.steps.values() ?? []);
-  const statuses = new Set(steps.map(step => step.report));
   const executions = new Set(steps.map(step => step.execution));
-  const testedCount = steps.filter(step => step.execution === "tested").length;
-  const conflicts = steps.filter(step => step.executionConflict).length;
-  const unknown = steps.filter(step => step.execution === "unknown").length;
+  const summary=completion?.summary;
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
-  const completed = completion?.groups.filter(group => group.completed && !group.needs_review).length;
+  const detailGroup=detail && (progress?.groups.get(detail.item.group_key) ?? detail.item);
+  const jump=()=>{
+    const row=table.current?.querySelector<HTMLElement>(".wb-group-status");
+    row?.focus({preventScroll:true});
+    row?.scrollIntoView({block:"nearest",inline:"nearest"});
+  };
   const active = view.search.trim() || view.filter !== "all";
   const columnCount = plan?.groupColumns.length ?? 0;
   return <section className="runtime-console-matrix-projection wb-progress" aria-label="Matrix Projection"
     onPointerDownCapture={stopRestore} onWheelCapture={stopRestore} onKeyDownCapture={stopRestore}
     onBlurCapture={stopRestore} onChangeCapture={() => setBlocked("")}>
+    {detail && detailGroup && <GroupDetails item={detailGroup} project={projectId} reads={reads}
+      dirty={dirty} saving={saving} close={()=>setDetail(undefined)}
+      steps={steps.filter(step=>step.cell.groupKey===detailGroup.group_key).sort((a,b)=>a.cell.sequence-b.cell.sequence)}
+      open={step=>{setDetail(undefined);activate(step.cell,detail.button);}}/>}
     {blocked && <p role="alert" className="error">{blocked}</p>}
-    {completionError && <p role="alert" className="error">{completionError}</p>}
+    {!detail && completionError && <p role="alert" className="error">{completionError}</p>}
     {origin && !target && <p role="status">The previous step is no longer unique in this Matrix. Choose a current step.</p>}
     {other?.length ? <div aria-label="Other groups" className="wb-other-groups">
       {other.map(item => <div key={item.group_key}>{item.group_label}: {renderCompletion(item)}</div>)}
@@ -174,20 +155,31 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     {!plan || !progress ? <p>Active confirmed matrix found, but no previewable Matrix tokens are available.</p> : <>
       <ActionBar className="wb-progress-bar" label="Matrix progress">
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
-        <span aria-live="polite" className={conflicts ? "wb-execution-conflict" : undefined}>
-          {tested ? `${testedCount}/${steps.length} tested${unknown ? " · "+unknown+" unknown" : ""}${conflicts ? " · "+countLabel(conflicts,"conflict") : ""}`
-          : tested === null ? "Tested unavailable" : "Tested · …"}</span>
-        {completion ? <button type="button" className="wb-jump-groups" title="Go to group completion and descriptions"
-          onClick={() => table.current?.querySelector(".wb-group-status")?.scrollIntoView({block:"nearest"})}>
-          <span>{completed}/{countLabel(completion.groups.length,"group")} completed</span><UiIcon name="arrow-down"/>
-        </button> : <span>{countLabel(columnCount,'group')} · {loadingGroups ? "…" : "Unknown"}</span>}
-        <span className="wb-chapter-progress" title="Engineering decisions and drafts. Check linked measurements in Report.">
-          <UiIcon name="reports"/>Ch. 6{drafts ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : unavailable ? " · Unknown" : " · …"}
-        </span>
-        {drafts && <span>{written} written to Word</span>}
-        {attention > 0 && <ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
-          onClick={() => setFilter({search:"",filter:view.filter === "attention" ? "all" : "attention"})}
-          aria-pressed={view.filter === "attention"}>{attention} to review</ActionButton>}
+        {summary && completion ? <>
+          <span className="wb-tested" aria-live="polite">{summary.applicable?`${summary.tested}/${summary.applicable} tested`:"Not applicable"}</span>
+          <button type="button" className="wb-jump-groups" title="Go to Test Status" onClick={jump}>
+            <span>{completion.total_count?`${completion.completed_count}/${countLabel(completion.total_count,"group")} completed`:"No applicable groups"}
+              {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
+          </button>
+          {!!summary.na_groups && <span>{summary.na_groups} N/A {summary.na_groups===1?"group":"groups"}</span>}
+          {!!summary.verified_fail && <button type="button" className="wb-issue wb-failed"
+            onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
+          {!!summary.reported_fail && <button type="button" className="wb-issue wb-reported"
+            onClick={()=>setFilter({search:"",filter:"reported"})}>{summary.reported_fail} reported</button>}
+          {attention>0 && <ActionButton icon="bell" size="compact" variant="quiet" className="wb-review"
+            onClick={()=>setFilter({search:"",filter:view.filter==="attention"?"all":"attention"})}
+            aria-pressed={view.filter==="attention"}>{attention} to review</ActionButton>}
+          {completion.estimated_completion_date && <span>Est. {completion.estimated_completion_date}</span>}
+        </>:<span>{loadingGroups?"Tested · …":"Tested unavailable"}</span>}
+        <details className="wb-chapter-progress">
+          <summary>Details</summary>
+          <span>Ch. 6{completion ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : loadingGroups?" · …":" · Unknown"}</span>
+          {completion && <span>{written} written to Word</span>}
+          {summary && <span>{[summary.unknown && summary.unknown+" unknown",summary.not_applicable && summary.not_applicable+" N/A",
+            summary.incomplete && summary.incomplete+" incomplete",summary.conflict && countLabel(summary.conflict,"conflict"),
+            summary.verified_pass && summary.verified_pass+" passed",summary.pending_review && summary.pending_review+" pending review"
+          ].filter(Boolean).join(" · ")}</span>}
+        </details>
         <div className="wb-step-filters">
           <SearchField label="Search Matrix" placeholder="Test, group, step…" value={view.search}
             onChange={event => setFilter({...view,search:event.target.value})}/>
@@ -198,8 +190,6 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         </div>
       </ActionBar>
       {outside && !waiting && <span role="status">Returned step is outside the filter. Change the filter to hide it.</span>}
-      {unavailable && <span role="status">Chapter 6 status unavailable. Reopen the project to check it.</span>}
-      {tested === null && <span role="status">Refresh the project to check step execution.</span>}
       <div className="runtime-console-matrix-projection-table-wrap" role="region" aria-label="Matrix steps" tabIndex={0}>
         <table className="runtime-console-matrix-projection-table" ref={table}
           style={{minWidth:`calc(var(--wb-test) + ${columnCount} * var(--wb-group))`}}>
@@ -226,8 +216,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
                     {cells.map((cell,index) => {
                       const step = progress.steps.get(cell)!;
                       const key = cell.tokenReference + ":" + index;
-                      const outcome = step.report === "word" ? step.record?.decision?.outcome : null;
-                      return <span key={key} data-worksheet-outcome={outcome ?? ""}>
+                      return <span key={key} data-worksheet-outcome="">
                         <MatrixStep step={step} selected={selected === cell} activate={activate} restoring={restoring}/>
                       </span>;
                     })}
@@ -243,12 +232,12 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
               <th scope="row">Sample sizes</th>
               {plan.groupColumns.map(group => <td key={group.groupKey}>{group.sampleQuantityExpression || "—"}</td>)}
             </tr>
-            <tr className="runtime-console-matrix-meta-row wb-group-status">
-              <th scope="row"><span>Status</span><br/>Group completed &amp; notes</th>
+            <tr className="runtime-console-matrix-meta-row wb-group-status" tabIndex={-1}>
+              <th scope="row">Test Status</th>
               {plan.groupColumns.map(({groupKey}) => {
                 const item = progress.groups.get(groupKey);
                 return <td key={groupKey}>{item ? renderCompletion(item) : loadingGroups
-                  ? <div className="runtime-console-group-completion" style={{minHeight:78}} aria-busy="true">…</div>
+                  ? <div className="wb-status" aria-busy="true">…</div>
                   : "Unavailable"}</td>;
               })}
             </tr>
@@ -258,53 +247,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <div className="wb-key">
         <span>{(Object.keys(executionLabels) as (keyof typeof executionLabels)[]).filter(state => executions.has(state))
           .map(state => executionMarks[state]+" "+executionLabels[state]).join(" · ")}</span>
-        {Array.from(statuses).map(status => {
-          const [label,mark] = reports[status];
-          return mark ? <span key={status}>{mark} {label}</span> : null;
-        })}
-        {completion?.estimated_completion_date && <span>Estimated completion {completion.estimated_completion_date}</span>}
+        {!!summary?.verified_fail && <span className="wb-failed">× Verified Fail</span>}
+        {!!summary?.reported_fail && <span className="wb-reported">! Fail reported</span>}
         <span>F2 / right-click for details</span>
       </div>
     </>}
   </section>;
-}
-
-function GroupCompletionControl({item, busy, disabled, onSave, dirtyGroups}: {
-  busy: boolean;
-  dirtyGroups: Set<string>;
-  item: GroupCompletion["groups"][number];
-  disabled: boolean;
-  onSave: (changes: GroupCompletionUpdate) => void;
-}): ReactElement {
-  const savedDescription = item.description ?? "";
-  // Every successful update returns all groups. A newer remote note for a
-  // different group must never replace the operator's unsaved local text.
-  const [edit, setEdit] = useState<{base:string; value:string} | null>(null);
-  const description = edit?.value ?? savedDescription;
-  const dirty = description !== savedDescription;
-  const conflict = dirty && edit?.base !== savedDescription;
-  useLayoutEffect(() => { if (edit && !dirty) setEdit(null); },[dirty,edit]);
-  useLayoutEffect(() => {
-    if (dirty) dirtyGroups.add(item.group_key);
-    return () => { dirtyGroups.delete(item.group_key); };
-  }, [dirty, dirtyGroups, item.group_key]);
-  return <div className="runtime-console-group-completion">
-    <label className="runtime-console-group-completion-check">
-      <input type="checkbox" aria-label={`${item.group_label} completed`} checked={item.completed}
-        disabled={disabled || conflict} onChange={(event) => onSave({completed: event.target.checked, ...(dirty ? {description} : {})})} />
-      {item.needs_review ? "Review needed" : "Completed"}
-    </label>
-    <textarea aria-label={`${item.group_label} description`} placeholder="Notes" rows={2} maxLength={2000}
-      value={description} disabled={disabled} onChange={event => setEdit({
-        base:edit?.base ?? savedDescription,value:event.target.value,
-      })} />
-    {conflict && <div role="alert">Saved elsewhere · {savedDescription || "(empty)"}</div>}
-    {dirty && <div className="wb-note-actions">
-      {conflict ? <ActionButton size="compact" disabled={disabled}
-        onClick={() => setEdit({base:savedDescription,value:description})}>Keep mine</ActionButton> :
-        <IconButton icon="save" label={`Save ${item.group_label} description`} disabled={disabled}
-          onClick={() => onSave({description})}/>}
-      <IconButton icon="undo" label={`Revert ${item.group_label} description`} disabled={busy} onClick={() => setEdit(null)}/>
-    </div>}
-  </div>;
 }

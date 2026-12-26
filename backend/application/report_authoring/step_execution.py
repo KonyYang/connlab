@@ -2,7 +2,8 @@
 import logging
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
-from backend.domain.results_worksheet import checked_leader, incomplete_execution
+from backend.domain.group_progress import execution_counts, restrictions, test_times
+from backend.domain.results_worksheet import checked_leader, execution_restriction
 from backend.domain.step_execution import inverse_changes, validate_history
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .delivery_scope import step_key
@@ -19,35 +20,55 @@ def _actor(service):
         return None
 
 
-def _read(service, project_id, matrix_id):
-    plan = service._plan(project_id, matrix_id)
-    history = service.store.progress_history(project_id, matrix_id)
+def execution_snapshot(plan, history, notes, drafts, linked, exclusions):
+    """Compute eligibility and denominators once for Report, Workspace and Projects."""
     states = validate_history(history)
-    notes = service.store.group_sample_notes(matrix_id)
-    excluded = {step_key(d): d for d in service.store.rows(project_id, matrix_id)
-                if (d.get('decision') or {}).get('outcome') == 'not_applicable'}
-    linked = service.store.associated_steps(project_id, matrix_id) if excluded else set()
-    rows, scopes = [], {}
+    times = test_times(history) if exclusions else {}
+    signed = {step_key(d): d for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable'}
+    rows, scopes, counts = [], {}, {}
     for group in plan['groups']:
         members = []
+        start = len(rows)
         tokens = [step['token'] for step in group['rows']]
-        if len(set(tokens)) != len(tokens):
+        if not group['id'] or group['id'] in scopes or not all(tokens) or len(set(tokens)) != len(tokens):
             raise Conflict('Ambiguous Matrix step. Check the group in Workbench.')
         scoped_notes = step_sample_notes(notes.get(group['id']), tokens)
         for step, note in zip(group['rows'], scoped_notes, strict=True):
             key = (group['id'], step['row_id'], step['token'])
-            blocked = incomplete_execution(step, note)
-            if key in excluded and current_decision(excluded[key], step, linked)['decision']:
-                blocked = 'Marked not applicable. Review this step before marking it Tested.'
-            members.append([*key, blocked])
-            rows.append(dict(group_id=key[0], row_id=key[1], step_token=key[2],
-                             state=states.get(key, 'unknown'), blocked=blocked))
+            if not key[1]:
+                raise Conflict('Missing Matrix row identity. Check the step in Workbench.')
+            state = states.get(key, 'unknown')
+            issue = execution_restriction(step, note)
+            excluded = key in signed and bool(current_decision(signed[key], step, linked)['decision'])
+            restriction, blocked = restrictions(issue, excluded, state, times.get(key), exclusions.get(key))
+            # Applicability changes invalidate an outstanding batch, ordinary text edits do not.
+            members.append([*key, restriction, blocked, exclusions.get(key)])
+            rows.append(dict(group_id=key[0], row_id=key[1], step_token=key[2], state=state,
+                             restriction=restriction, blocked=blocked, eligible=not restriction,
+                             effective_tested=state == 'tested' and not restriction))
         scopes[group['id']] = _digest(members)
+        counts[group['id']] = execution_counts(rows[start:])
     if not states.keys() <= {step_key(row) for row in rows}:
         raise Conflict('Tested history no longer matches the Matrix. Review the saved project.')
-    current = dict(project_id=project_id, matrix_id=matrix_id, revision=len(history), rows=rows, scopes=scopes,
-                   read_only=service._protection(project_id) or None)
-    return current, history[-1] if history else None
+    return dict(project_id=plan['project_id'], matrix_id=plan['matrix_id'], revision=len(history),
+                rows=rows, scopes=scopes, group_counts=counts)
+
+
+def _read(service, project_id, matrix_id):
+    plan = service._plan(project_id, matrix_id)
+    store = service.store
+    history = store.progress_history(project_id, matrix_id)
+    drafts = store.rows(project_id, matrix_id)
+    exclusions = store.last_exclusions(project_id, matrix_id) if drafts else {}
+    linked = store.associated_steps(project_id, matrix_id) if exclusions else set()
+
+    def project(events):
+        return execution_snapshot(plan, events, notes, drafts, linked, exclusions)
+
+    notes = store.group_sample_notes(matrix_id)
+    current = project(history)
+    current['read_only'] = service._protection(project_id) or None
+    return current, history, project
 
 
 def progress(service, project_id, matrix_id):
@@ -70,7 +91,7 @@ def _changes(command, rows, previous):
     if not targets:
         raise Conflict('Reopen the exact step from Workbench.')
     mark = command['action'] == 'test'
-    if mark and 'row_id' not in command:
+    if 'row_id' not in command:
         targets = [r for r in targets if not r['blocked']]
     return [dict(group_id=group, row_id=r['row_id'], step_token=r['step_token'],
                  before=r['state'], after='tested' if mark else 'not_tested')
@@ -78,7 +99,8 @@ def _changes(command, rows, previous):
 
 
 def change_progress(service, project_id, command):
-    current, previous = _read(service, project_id, command['matrix_id'])
+    current, history, project = _read(service, project_id, command['matrix_id'])
+    previous = history[-1] if history else None
     if current['read_only']:
         raise WorksheetLocked(current['read_only'])
     batch = command['action'] != 'undo' and 'row_id' not in command and 'step_token' not in command
@@ -98,15 +120,23 @@ def change_progress(service, project_id, command):
         raise Conflict('This Tested request ID has already been used.')
     rows = {step_key(row): row for row in current['rows']}
     changes = _changes(command, rows, previous)
+    if command['action'] == 'undo':
+        prior_scope = previous['command'].get('scope')
+        if prior_scope and prior_scope != current['scopes'].get(command['group_id']):
+            raise Conflict('The applicable steps changed. Refresh and check this group before undoing.')
     if not changes:
         return dict(current, changed=0)
     for change in changes:
         row = rows.get(step_key(change))
         if not row or row['state'] != change['before']:
             raise Conflict('Step identity changed. Refresh to review progress.')
-        if change['after'] == 'tested' and row['blocked']:
+        if (change['after'] == 'tested' or command['action'] == 'undo') and row['blocked']:
             raise Conflict(row['blocked'])
-        row['state'] = change['after']
-    service.store.append_progress(project_id, dict(command=command, changes=changes,
-                                                  actor=_actor(service), saved_at=service.authoring._now()))
-    return dict(current, revision=current['revision'] + 1, changed=len(changes))
+    event = dict(command=command, changes=changes, actor=_actor(service), saved_at=service.authoring._now())
+    updated = project([*history, event])
+    if command['action'] == 'undo':
+        affected = {step_key(change) for change in changes}
+        if any(row['blocked'] and step_key(row) in affected for row in updated['rows']):
+            raise Conflict('Check the changed execution scope before restoring progress.')
+    service.store.append_progress(project_id, event)
+    return dict(updated, read_only=None, changed=len(changes))

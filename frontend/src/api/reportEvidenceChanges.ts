@@ -29,19 +29,30 @@ function channel(key:string) {
 export function resultChanged(project:string) {
   const key=scope(project);
   pending.delete(key);
-  const sender=channel(key);
+  notify(project,false);
+}
+
+export function noteChanged(project:string) {
+  notify(project,true);
+}
+
+// One runtime channel also serves a project list without one listener per project.
+function notify(project:string,note:boolean) {
+  const sender=channel(scope(''));
   if (!sender) return;
-  try { sender.postMessage({tab}); }
+  try { sender.postMessage({tab,project,note}); }
   catch { /* Isolated browser. A subsequent entry reads fresh evidence. */ }
   finally { sender.close(); }
 }
-export function watchResultChanges(project:string,refresh:()=>void) {
-  const key=scope(project);
+export function watchResultChanges(project:string|null,refresh:()=>void,includeNotes=false) {
+  const key=scope('');
   const listener=channel(key);
   if (!listener) return;
   listener.onmessage=event=>{
-    if (typeof event.data?.tab!=='string' || event.data.tab===tab || scope(project)!==key) return;
-    pending.delete(key);
+    if (typeof event.data?.tab!=='string' || event.data.tab===tab || scope('')!==key) return;
+    if (event.data.project && project && event.data.project!==project) return;
+    if (event.data.note && !includeNotes) return;
+    if (!event.data.note && project) pending.delete(scope(project));
     refresh();
   };
   return ()=>listener.close();

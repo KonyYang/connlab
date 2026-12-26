@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_session
+from backend.api.dependencies import get_session, get_settings
 from backend.api.main import app
 from backend.application.project_basic_information_service import (
     ProjectBasicInformationRecord,
@@ -58,6 +58,7 @@ def test_project_registry_api_returns_summary_rows_and_project_identity_fields(
                 "total_group_count": None,
                 "estimated_completion_date": None,
                 "group_completion_details": [],
+                "test_progress": None,
                 "ltr_number": "DL-2026-05-001",
                 "sample_description": "CoolPower connector samples",
                 "test_item": "Qualification bend testing",
@@ -347,14 +348,13 @@ def test_stop_project_api_marks_project_stopped_and_records_reason(tmp_path: Pat
 
 def _client(tmp_path: Path):
     """Create an isolated API client."""
-    engine = create_database_engine(
-        Settings(
-            data_dir=tmp_path / "data",
-            projects_dir=tmp_path / "projects",
-            templates_dir=tmp_path / "templates",
-            database_path=tmp_path / "connlab.sqlite3",
-        )
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        projects_dir=tmp_path / "projects",
+        templates_dir=tmp_path / "templates",
+        database_path=tmp_path / "connlab.sqlite3",
     )
+    engine = create_database_engine(settings)
     init_db(engine)
     session_factory = create_session_factory(engine)
 
@@ -369,6 +369,7 @@ def _client(tmp_path: Path):
                 raise
 
     app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_settings] = lambda: settings
     return TestClient(app), engine, session_factory
 
 

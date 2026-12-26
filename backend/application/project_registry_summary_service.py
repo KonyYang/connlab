@@ -75,6 +75,7 @@ class ProjectRegistryRow:
     total_group_count: int | None = None
     estimated_completion_date: str | None = None
     group_completion_details: tuple[dict, ...] = ()
+    test_progress: dict | None = None
     library_member_id: str | None = None
     former_ltr_numbers: tuple[str, ...] = ()
 
@@ -118,12 +119,14 @@ class ProjectRegistrySummaryService:
         """Return registry summary rows for normal projects."""
         return self._rows_for(self._projects.list())
 
-    def _rows_for(self, projects: list[Project]) -> list[ProjectRegistryRow]:
+    def _rows_for(self, projects: list[Project], *, include_progress=True) -> list[ProjectRegistryRow]:
         rows: list[ProjectRegistryRow] = []
         confirmed_project_ids = self._matrices.list_active_project_ids() if self._matrices else set()
         imported = self._library.imported_identities() if self._library else {}
+        scoped = confirmed_project_ids.intersection(p.project_id for p in projects)
+        summaries = self._group_completion.read_many(scoped) if include_progress and self._group_completion and scoped else {}
         for project in projects:
-            completion = self._group_completion.read(project.project_id) if self._group_completion and project.project_id in confirmed_project_ids else None
+            completion = summaries.get(project.project_id)
             basic_information = (
                 self._basic_information.get_latest_confirmed(project.project_id)
                 if self._basic_information is not None
@@ -169,6 +172,7 @@ class ProjectRegistrySummaryService:
                     total_group_count=completion["total_count"] if completion else None,
                     estimated_completion_date=completion["estimated_completion_date"] if completion else None,
                     group_completion_details=tuple(completion["groups"]) if completion else (),
+                    test_progress=completion["summary"] if completion else None,
                     project_id=project.project_id,
                     registry_state=project.registry_state,
                     registry_revision=project.registry_revision,
@@ -205,10 +209,10 @@ class ProjectRegistrySummaryService:
             )
         return rows
 
-    def get_row(self, project_id: str) -> ProjectRegistryRow | None:
+    def get_row(self, project_id: str, *, include_progress=True) -> ProjectRegistryRow | None:
         """Return one registry summary row by project id."""
         project = self._projects.get(project_id)
-        return self._rows_for([project])[0] if project is not None else None
+        return self._rows_for([project], include_progress=include_progress)[0] if project is not None else None
 
 
 def _status_progress(status: str) -> int:

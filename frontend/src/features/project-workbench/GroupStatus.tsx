@@ -1,0 +1,187 @@
+import {useLayoutEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
+import {noteChanged} from "../../api/reportEvidenceChanges";
+import {ApiRequestError,updateGroupCompletion,type TestGroup} from "../../api/client";
+import {ActionButton,IconButton} from "../../components/common/Actions";
+import {UiIcon} from "../../components/common/UiIcon";
+import {executionLabels,groupLabels,type StepProgress} from "./matrixProgress";
+import type {useOverviewReads} from "./overviewReads";
+
+const groupName=(item:TestGroup)=>/^group\b/i.test(item.group_label)?item.group_label:"Group "+item.group_label;
+
+function statusDetail(group:TestGroup) {
+  const {summary:s}=group;
+  if (s.verified_fail || s.reported_fail) return <>
+    {!!s.verified_fail && <span className="wb-failed">× {s.verified_fail} failed</span>}
+    {!!s.reported_fail && <span className="wb-reported">{s.reported_fail===1?"Fail reported":s.reported_fail+" reported"}</span>}
+  </>;
+  if (group.historical) return "Historical";
+  if (s.conflict) return "Check step";
+  if (s.incomplete) return "Incomplete";
+  if (s.review_required) return "Review required";
+  if (group.passed) return <span className="wb-passed">Pass</span>;
+  if (s.not_applicable) return s.not_applicable+" N/A";
+  if (group.completed) return "Review pending";
+  if (group.next_step) return "Next · "+group.next_step;
+  if (s.unknown && s.unknown<s.applicable) return s.unknown+" unknown";
+  if (group.status==="unknown") return "Check records";
+  if (s.applicable) return "View remaining";
+}
+
+export function GroupStatus({item,open}:{item:TestGroup;open:(button:HTMLButtonElement)=>void}) {
+  const {summary:s}=item;
+  return <button type="button" className="wb-status" data-state={item.status} aria-haspopup="dialog"
+    aria-label={[groupName(item),groupLabels[item.status],s.applicable && s.tested+"/"+s.applicable+" tested",
+      item.historical && "Historical",s.verified_fail && s.verified_fail+" failed",s.reported_fail && s.reported_fail+" reported",
+      item.description && "Note"].filter(Boolean).join(" · ")}
+    onClick={event=>open(event.currentTarget)}>
+    <strong>{groupLabels[item.status]}</strong>
+    <span className="wb-status-count">{s.applicable?s.tested+"/"+s.applicable:"—"}
+      {item.description && <UiIcon name="edit"/>}</span>
+    <span className="wb-status-outcome">{statusDetail(item)}</span>
+  </button>;
+}
+
+type DetailsProps={
+  project:string;
+  item:TestGroup;
+  reads:ReturnType<typeof useOverviewReads>;
+  steps:StepProgress[];
+  close:()=>void;
+  open:(step:StepProgress)=>void;
+  dirty:{current:boolean};
+  saving:{current:boolean};
+};
+
+function actionReason(step:StepProgress) {
+  const facts=step.facts;
+  return [...new Set([
+    facts?.verified_fail && "Verified Fail",
+    facts?.reported_fail && "Fail reported",
+    facts?.previous_fail && "Previous Fail",
+    facts?.review_required && "Review required",
+    step.execution!=="tested" && executionLabels[step.execution],
+    facts?.blocked,
+    ...facts?.reasons ?? [],
+  ].filter(Boolean))].join(" · ");
+}
+
+function GroupSteps({item,steps,open,disabled}:Pick<DetailsProps,"item"|"steps"|"open">&{disabled:boolean}) {
+  const next=steps.find(step=>step.cell.rawToken===item.next_step);
+  const exceptional=(step:StepProgress)=>step.facts?.verified_fail || step.facts?.reported_fail ||
+    step.facts?.review_required || step.execution==="incomplete" || step.execution==="conflict";
+  const priority=steps.filter(exceptional);
+  const remaining=steps.filter(step=>step!==next && !exceptional(step) && step.execution!=="tested" && step.execution!=="not_applicable");
+  const pending=steps.filter(step=>!exceptional(step) && step.execution==="tested" && !step.facts?.verified_pass);
+  function row(step:StepProgress,index:number) {
+    const reason=actionReason(step);
+    return <div className="wb-group-step" key={step.cell.tokenReference+index}>
+      <ActionButton size="compact" variant="quiet" icon="arrow-right" onClick={()=>open(step)}
+        disabled={!step.unique || disabled}>Step {step.cell.rawToken} · {step.cell.testItem}</ActionButton>
+      {reason && <span className={step.facts?.verified_fail?"wb-failed":step.facts?.reported_fail?"wb-reported":undefined}>{reason}</span>}
+    </div>;
+  }
+  return <>
+    {priority.length>0 && <section><strong>Check steps</strong>{priority.map(row)}</section>}
+    {next && !exceptional(next) && <section><strong>Next step</strong>{row(next,0)}</section>}
+    {remaining.length>0 && <details open={!priority.length && !next && !item.historical}>
+      <summary>{item.historical?"Check records":"View remaining"} · {remaining.length}</summary>{remaining.map(row)}
+    </details>}
+    {pending.length>0 && <details><summary>Pending review · {pending.length}</summary>{pending.map(row)}</details>}
+  </>;
+}
+
+export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:DetailsProps) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const input=useRef<HTMLTextAreaElement>(null);
+  const [edit,setEdit]=useState<{base:string;event:string|null;value:string}>();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const saved=item.description ?? "";
+  const changed=!!edit && edit.value!==saved;
+  const conflict=changed && (edit.event!==item.event_id || edit.base!==saved);
+  const writable=reads.canEdit && !!reads.completion && item.status!=="check_matrix";
+  useLayoutEffect(()=>{
+    const el=dialog.current!;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  useLayoutEffect(()=>{dirty.current=changed;return ()=>{dirty.current=false;};},[changed,dirty]);
+  useLayoutEffect(()=>{if(edit) input.current?.focus();},[!!edit]);
+
+  const leave=(action:()=>void)=>{
+    if (busy || changed) setError(busy?"Wait for the note to save.":"Save or discard the note before leaving.");
+    else action();
+  };
+  async function save() {
+    if (!edit || !writable || !changed || conflict || saving.current || !reads.completion) return;
+    const matrix=reads.completion.confirmed_matrix_id;
+    const started=reads.generation.current;
+    saving.current=true;
+    setBusy(true);
+    setError("");
+    try {
+      const response=await updateGroupCompletion(project,item.group_key,matrix,{
+        description:edit.value,expected_event_id:edit.event,
+      });
+      const ack=response.groups.find(group=>group.group_id===item.group_id && group.group_key===item.group_key);
+      if(response.project_id!==project || response.confirmed_matrix_id!==matrix || !ack) {
+        setError("Matrix changed. Refresh the project before saving again.");
+        return;
+      }
+      reads.acceptSave(response,started);
+      noteChanged(project);
+      if((ack.description ?? "")!==edit.value) {
+        setError("Note changed during the save. Compare both versions.");
+        return;
+      }
+      setEdit(undefined);
+    } catch (reason) {
+      if(reason instanceof ApiRequestError && reason.status===409) {
+        reads.refreshGroups.current();
+        setError("Group changed. Check the latest saved note before retrying.");
+      } else setError("Unable to save this note. Check project access and try again.");
+    } finally {
+      saving.current=false;
+      setBusy(false);
+    }
+  }
+  const {summary:s}=item;
+  return createPortal(<dialog ref={dialog} className="wb-group-dialog" aria-label={groupName(item)+" · Test Status"}
+    onCancel={event=>{event.preventDefault();leave(close);}}>
+    <header>
+      <strong>{groupName(item)}</strong>
+      <IconButton label="Close group details" icon="close" variant="quiet" onClick={()=>leave(close)}/>
+    </header>
+    {reads.completion && <><div className="wb-group-heading"><strong>{groupLabels[item.status]}{item.historical && " · Historical"}</strong>
+      {!!s.applicable && <span>{s.tested}/{s.applicable} tested</span>}</div>
+    {item.historical && <p>Earlier completion{item.completed_at && " · "+item.completed_at.slice(0,10)} counts. Missing step records do not need to be re-entered.</p>}
+    {item.status==="check_completion" && <p>Earlier completion conflicts with current records. Check the steps below.</p>}
+    <p>{[s.verified_pass && s.verified_pass+" passed",s.pending_review && s.pending_review+" pending review",
+      s.not_applicable && s.not_applicable+" N/A",s.unknown && s.unknown+" unknown"].filter(Boolean).join(" · ")}</p>
+    <GroupSteps item={item} steps={steps} disabled={!reads.completion || busy} open={step=>leave(()=>open(step))}/>
+    </>}
+    {!reads.completion && <p role="alert">{reads.completionError || "Test Status unavailable. Refresh the project."}</p>}
+    {reads.completion?.read_only && <p>{reads.completion.read_only}</p>}
+    {edit?<section className="wb-edit-note">
+      <label>Management note<textarea aria-label={groupName(item)+" description"} ref={input} maxLength={2000} rows={4}
+        readOnly={busy || !writable} value={edit.value} onChange={event=>{setEdit({...edit,value:event.target.value});setError("");}}/></label>
+      {conflict && <p role="alert">Saved elsewhere · {saved || "(empty)"}</p>}
+      <div>
+        {conflict?<ActionButton size="compact" icon="edit" disabled={!writable}
+          onClick={()=>{setEdit({...edit,base:saved,event:item.event_id});setError("");}}>Keep mine</ActionButton>:
+          <ActionButton size="compact" variant="primary" icon="save" busy={busy} disabled={!changed || !writable}
+            onClick={()=>void save()}>{busy?"Saving…":"Save note"}</ActionButton>}
+        <ActionButton size="compact" icon="undo" disabled={busy}
+          onClick={()=>{setEdit(undefined);setError("");}}>Discard</ActionButton>
+        <ActionButton size="compact" variant="quiet" icon="trash" disabled={busy || !writable || !edit.value}
+          onClick={()=>{setEdit({...edit,value:""});setError("");}}>Clear note</ActionButton>
+      </div>
+    </section>:<>
+      {saved && <section className="wb-management-note"><strong>Management note</strong><p>{saved}</p></section>}
+      {writable && <ActionButton size="compact" icon="edit"
+        onClick={()=>setEdit({base:saved,event:item.event_id,value:saved})}>Edit note</ActionButton>}
+    </>}
+    {error && !conflict && <p role="alert">{error}</p>}
+  </dialog>,document.body);
+}

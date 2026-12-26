@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import type {ConfirmedMatrixTestRecordPreview} from '../../api/client';
-import type {WorksheetDraft} from '../../api/resultsWorksheet';
+import type {GroupCompletion,StepStatus} from '../../api/client';
 import {buildMatrixProjectionViewModel} from './projectWorkbenchMatrixProjectionSelectors';
 import {buildProgress, matchesProgress, reportLabel, reports} from './matrixProgress';
 
@@ -11,56 +11,45 @@ const plan=buildMatrixProjectionViewModel({
     test_item:'Thermal Shock',method:'Test',condition:'',section:'6',requirement:'No damage',
   }]}],
 } as ConfirmedMatrixTestRecordPreview);
-const row:WorksheetDraft={
-  group_id:'g',row_id:'r',step_token:'2(a)',basis:'a'.repeat(64),base_result:'',base_comment:'',
-  result:'No damage',comment:'Pass',observation:'No damage',version:3,
-  decision:{outcome:'pass',confirmed_by:'QA',confirmed_at:'2026-12-17'},
-};
+const match={group_id:'g',row_id:'r',step_token:'2(a)',state:'tested',verified_pass:true,decision:'pass',written:true} as StepStatus;
+function stepFor(rows:StepStatus[],scope={}) {
+  const snapshot={project_id:'p',confirmed_matrix_id:'m',groups:[{group_key:'g',group_id:'g',steps:rows}],...scope} as GroupCompletion;
+  return Array.from(buildProgress(plan,snapshot).steps.values())[0];
+}
 
-it('uses only one matching Tested record, independently of a Pass and a Word receipt', () => {
-  const drafts = {project_id:'p',matrix_id:'m',editable:true,reason:'',rows:[{...row,word_state:'written' as const}]};
-  const match = {group_id:'g',row_id:'r',step_token:'2(a)',state:'tested' as const};
-  const snapshot = {project_id:'p',matrix_id:'m',revision:1,rows:[match]};
-  const stepFor = (tested:typeof snapshot) =>
-    Array.from(buildProgress(plan,null,drafts,tested).steps.values())[0];
-  const step = stepFor(snapshot);
-  expect(step.execution).toBe('tested');
+it('requires one complete matching identity for both execution and evidence',()=>{
+  const step=stepFor([match]);
   expect(matchesProgress(step,{search:'',filter:'tested'})).toBe(true);
-  for (const invalid of [{project_id:'other'}, {matrix_id:'other'}, {rows:[match,match]},
-    {rows:[{...match,step_token:'2'}]}, {rows:[{...match,row_id:'other'}]}, {rows:[{...match,group_id:'other'}]}]) {
-    const unknown = stepFor({...snapshot,...invalid});
-    expect(unknown.execution).toBe('unknown');
-    expect(matchesProgress(unknown,{search:'',filter:'not_tested'})).toBe(false);
-    expect(reportLabel(unknown)).toBe('Recorded Pass · Written to Word');
+  expect(reportLabel(step)).toBe('Verified Pass · Written to Word');
+  for (const invalid of [stepFor([match],{project_id:'other'}),stepFor([match],{confirmed_matrix_id:'other'}),
+    stepFor([match,match]),stepFor([{...match,step_token:'2'}]),stepFor([{...match,row_id:'other'}]),
+    stepFor([{...match,group_id:'other'}])]) {
+    expect(invalid.execution).toBe('unknown');
+    expect(matchesProgress(invalid,{search:'',filter:'not_tested'})).toBe(false);
+    expect(reportLabel(invalid)).not.toContain('Pass');
+    expect(invalid.written).toBe(false);
   }
 });
 
 it.each([
-  ['ready','Recorded Pass · Not yet written',true],
-  ['written','Recorded Pass · Written to Word',true],
+  ['ready','Verified Pass · Not yet written',true],
+  ['written','Verified Pass · Written to Word',true],
   ['outdated','Review again · Previous result in Word',false],
   ['conflict','Check Word · Conflicting result',false],
 ] as const)('distinguishes %s from execution and completion', (word_state,label,valid)=>{
-  const progress=buildProgress(plan,null,{
-    project_id:'p',matrix_id:'m',editable:true,reason:'',rows:[{...row,word_state,decision:valid?row.decision:null}],
-  });
-  const [step]=Array.from(progress.steps.values());
-  expect(reportLabel(step)).toBe(label);
+  const step=stepFor([{...match,word_state,verified_pass:valid,decision:valid?'pass':null,written:word_state==='written',review_required:!valid}]);
+  expect(reportLabel(step)).toContain(label);
   if (word_state==='written') expect(reports[step.report]).toEqual(['Written to Word','W']);
   if (!valid) expect(reports[step.report][1]).toBe('!');
   expect(matchesProgress(step,{search:'',filter:'signed'})).toBe(valid);
   expect(matchesProgress(step,{search:'',filter:'attention'})).toBe(!valid);
-  expect(step.group).toBeUndefined();
+  expect(step.execution).toBe("tested");
 });
 
 
 
 it('keeps a stale Word warning visible when another source becomes linked',()=>{
-  const progress=buildProgress(plan,null,{
-    project_id:'p',matrix_id:'m',editable:true,reason:'',blocked:[row],
-    rows:[{...row, decision:null,word_state:'outdated'}],
-  });
-  const [step]=Array.from(progress.steps.values());
+  const step=stepFor([{...match,linked:true,decision:null,verified_pass:false,written:false,word_state:'outdated'}]);
   expect(reportLabel(step)).toContain('Previous result in Word');
   expect(matchesProgress(step,{search:'',filter:'linked'})).toBe(true);
   expect(matchesProgress(step,{search:'',filter:'signed'})).toBe(false);

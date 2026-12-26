@@ -1,0 +1,307 @@
+"""Read Chapter 6 engineering facts independently of execution, publication and release."""
+from collections import Counter, defaultdict
+from hashlib import sha256
+import logging
+from unicodedata import normalize
+
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.results_worksheet import _ACCEPT, _CURRENT_VERDICT
+from .conclusion_body import explicit_fail
+from .coverage_evidence import measurement
+from .delivery_scope import step_key
+from .first_report import preparing
+from .llcr_projection import applied_dataset_evidence
+from .measurement_summary import measurement_rows
+from .results_worksheet import _source
+from .worksheet_adoption import Comparison, _ERRORS, _cells, _compatible, _key, _professional
+from .worksheet_drafts import authored_fields, current_decision
+
+_COMPARE = 'Check the current Word row and its Matrix conditions in Report.'
+_SOURCE = 'Check the measurement source and step mapping.'
+_INITIAL = 'Check the initial LLCR reading and specimen assignment for this ΔR.'
+_SIGNATURE = 'The previous engineering decision needs review against the current step.'
+
+
+def _review(row, reason):
+    row['review_required'] = True
+    if reason not in row['reasons']:
+        row['reasons'].append(reason)
+
+
+def _empty(draft, linked):
+    return dict(verified_pass=False, verified_fail=False, reported_fail=False, review_required=False,
+                previous_fail=False, reasons=[], not_applicable=False, written=False,
+                linked=linked or bool(draft and draft.get('measurement_id')),
+                has_entry=bool(draft), draft=False, pending=False, suggestion=False,
+                saved_result='', decision=None, word_state=None, body_basis_review=False)
+
+
+def _verdict(text):
+    value = normalize('NFKC', text).strip().casefold()
+    if explicit_fail(value):
+        return 'fail'
+    if _ACCEPT.match(value):
+        return 'accept'
+    if match := _CURRENT_VERDICT.match(value):
+        if any(term in match[0] for term in ('fail', '未通过', '不通过', '不合格')):
+            return 'fail'
+        return 'pass'
+    return ''
+
+
+def _word(ws, state, plan):
+    """Read the actual project document once. An unpublished template has no written rows."""
+    try:
+        status, path, data, _ = _source(ws.authoring, state)
+        if preparing(state):
+            state = ws.authoring.live.published_state(state)
+        if status in ('none', 'preparing'):
+            return state, None
+        if data:
+            comparison = Comparison(ws, state, plan, data, sha256(data).hexdigest())
+            if not path or ws.authoring.live.files.read(path) == data:
+                return state, comparison
+    except _ERRORS as exc:
+        logging.getLogger(__name__).warning('Cannot verify Word for project %s Test Status (%s).',
+                                            plan['project_id'], type(exc).__name__)
+    # A missing or ambiguous report is not equivalent to a project without a Word.
+    return state, Comparison(ws, state, plan, None, '')
+
+
+def _word_cells(result, comparison, group, step, key, former):
+    if comparison is None:
+        return ()
+    location = _key(group, step)
+    entry = comparison.cache[comparison.basis].get(location)
+    if comparison.labels[location[0]] != 1 or not _compatible(step, entry):
+        # A historical table can differ from the Matrix wording even before any
+        # engineering work. Ordinary blanks and unsigned Pass are still pending.
+        if (key in comparison.records or key in comparison.text or location in former
+                or (entry and any(_verdict(v) in ('fail', 'accept') for v in entry[2]))):
+            _review(result, _COMPARE)
+        return ()
+    result['written'] = any(value.strip() for value in entry[2])
+    receipt = comparison.records.get(key) or former.get(location)
+    if receipt and _cells(receipt) == entry[2]:
+        # A superseded signed Word row is not newly authored manual text.
+        if receipt['matrix_id'] != comparison.plan['matrix_id']:
+            _review(result, _COMPARE)
+        if any(_verdict(v) == 'fail' for v in entry[2]):
+            result['previous_fail'] = True
+        return ()
+    return entry[2]
+
+
+def _observation(result, step, draft, linked, comparison, has_word):
+    if not draft:
+        return ()
+    current = current_decision(draft, step, linked)
+    decision = (current.get('decision') or {}).get('outcome')
+    result['not_applicable'] = decision == 'not_applicable'
+    if has_word and comparison is None:
+        # Projects advertises evidence_pending once. The batch read cannot
+        # tell an unchanged Word from a hand edit or a revoked receipt.
+        return ()
+    fields = authored_fields(draft)
+    if not draft.get('decision') and not fields and not draft.get('revocation') and not draft.get('measurement_id'):
+        result['draft'] = bool(draft.get('observation') or draft.get('suggestion_id'))
+        result['suggestion'] = bool(draft.get('suggestion_id'))
+        return ()
+    checked = comparison.check(current) if comparison else current
+    result.update(word_state=checked.get('word_state'), body_basis_review=bool(checked.get('body_basis_review')))
+    if draft.get('measurement_id'):
+        return ()
+    conflict = (result['word_state'] == 'conflict' or result['body_basis_review']
+                or checked.get('body_incomplete')
+                or (not has_word and draft['basis'] != 'none'))
+    if conflict:
+        _review(result, _COMPARE)
+    if draft.get('decision') and (not decision or conflict):
+        result['previous_fail'] |= draft['decision']['outcome'] == 'fail'
+        _review(result, _SIGNATURE)
+        return ()
+    revoked = draft.get('revocation')
+    if decision == 'pending' or revoked:
+        _review(result, 'Review the pending or withdrawn engineering decision.')
+    if conflict:
+        return ()
+    result.update(decision=decision, pending=decision == 'pending', saved_result=checked['result'],
+                  suggestion=bool(draft.get('suggestion_id') and not decision),
+                  verified_pass=decision == 'pass', verified_fail=decision == 'fail')
+    result['draft'] = bool(not decision and not checked.get('body_written') and
+                           (fields or draft.get('observation') or draft.get('suggestion_id')))
+    if revoked and revoked['version'] == draft['version'] - 1:
+        return ()  # Withdrawal itself is not a new manual declaration.
+    return tuple(draft[name] for name, action in fields.items() if action == 'set')
+
+
+def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
+    by_key = {step_key(d): d for d in drafts}
+    groups = Counter(group['id'] for group in plan['groups'])
+    former = {(r['label'], r['step_token']): r for r in (
+        *comparison.records.values(), *comparison.text.values()
+    ) if r['matrix_id'] != plan['matrix_id']} if comparison else {}
+    results = {}
+    for group in plan['groups']:
+        tokens = Counter(step['token'] for step in group['rows'])
+        for step in group['rows']:
+            key = group['id'], step['row_id'], step['token']
+            draft = by_key.get(key)
+            row = results[key] = _empty(draft, key in linked)
+            if groups[key[0]] != 1 or tokens[key[2]] != 1:
+                _review(row, 'Check the Matrix group and step identity.')
+                continue
+            original = _word_cells(row, comparison, group, step, key, former)
+            changed = _observation(row, step, draft, linked, comparison, has_word)
+            verdicts = {_verdict(value) for value in (*changed, *original)}
+            if 'accept' in verdicts:
+                _review(row, 'Review Accept. separately with the engineer.')
+            row['reported_fail'] = 'fail' in verdicts
+    return results
+
+
+def _measurements(rows, ws, store, plan, drafts, linked, comparison):
+    items, history = measurement_rows(ws, store, plan, drafts, linked)
+    verified = {step_key(item) for item in items if item['status'] == 'confirmed'}
+    if comparison:
+        _professional({'measurements': items}, comparison)
+    confirmed = set()
+    for item in items:
+        key = step_key(item)
+        row = rows[key]
+        row['linked'] = True
+        if item['status'] != 'confirmed' or (not comparison and item['basis'] != 'none'):
+            _review(row, _COMPARE if key in verified else _SOURCE)
+        else:
+            confirmed.add(key)
+            row['verified_fail'] |= item['outcome'] == 'fail'
+            row['verified_pass'] |= item['outcome'] == 'pass'
+    for previous in history.values():
+        if previous['status'] != 'confirmed':
+            continue
+        key = step_key(previous)
+        if key in rows and key not in confirmed:
+            row = rows[key]
+            row['linked'] = True
+            row['previous_fail'] |= previous['suggested'] == 'fail'
+            if previous.get('initial_revision'):
+                _review(row, _INITIAL)
+            elif not row['review_required']:
+                _review(row, _SOURCE)
+
+
+def _retained_row(row, coverage, comparison, basis, scoped, adopted):
+    """Select each independent component once, never promote competing alternatives."""
+    row['linked'] = True
+    active = coverage['applied_result_ids']
+    if coverage['status'] == 'needs_review':
+        _review(row, 'Review the required measurements and their sources in Report.')
+    if active and comparison and comparison.basis != basis and not comparison.unchanged(coverage, basis):
+        _review(row, _COMPARE)
+        row['previous_fail'] |= any(item['outcome'] == 'fail' and item['result_id'] in active
+                                    for item in coverage['evidence'])
+        return
+    if active and comparison and comparison.basis:
+        row['written'] = True
+    components = defaultdict(list)
+    whole_step = any(result_id not in scoped for result_id in active)
+    for item in coverage['evidence']:
+        if item['status'] == 'stale':
+            if item['outcome'] == 'fail' and coverage['status'] == 'needs_review':
+                row['previous_fail'] = True
+                if (item['result_id'] in adopted and comparison and comparison.basis == basis
+                        and not row['draft']):
+                    # The generated verdict is still visible. Its retired source
+                    # cannot supply a fresh manual report on the same Word.
+                    row['reported_fail'] = False
+            continue
+        # A whole-step selection supersedes the alternatives. Directional
+        # results own just their component, leaving other components visible.
+        if active and item['status'] != 'applied' and (whole_step or item['result_id'] not in scoped):
+            continue
+        component = item['component'] if item['result_id'] in scoped else ''
+        components[component].append(item)
+    if '' in components and len(components) > 1:
+        _review(row, 'Resolve competing whole-step and component results in Report.')
+        return
+    outcomes = set()
+    for alternatives in components.values():
+        selected = [item for item in alternatives if item['status'] == 'applied'] or alternatives
+        if len(selected) != 1 or selected[0]['reason']:
+            _review(row, _SOURCE)
+            row['previous_fail'] |= any(item['outcome'] == 'fail' for item in selected)
+        else:
+            outcomes.add(selected[0]['outcome'])
+    row['verified_fail'] |= 'fail' in outcomes
+    row['verified_pass'] |= outcomes == {'pass'} and coverage['status'] == 'ready'
+
+
+def _dataset(rows, service, plan):
+    sections = service.sections
+    if not sections or not sections.dataset_store:
+        return None
+    latest = sections.dataset_store.latest_dataset(plan['project_id'])
+    if not latest or latest.confirmed_matrix_id != plan['matrix_id']:
+        return None
+    dataset, _ = sections.current_llcr_dataset(plan['project_id'], plan['matrix_id'])
+    if not dataset:
+        # A retained revision can fail today's checks even before any Word adoption.
+        for entry in latest.payload.entries:
+            key = entry.confirmed_group_id, entry.confirmed_row_id, entry.matrix_step_token
+            if key in rows:
+                rows[key]['linked'] = True
+                rows[key]['previous_fail'] |= entry.confirmed_outcome == 'fail'
+                _review(rows[key], 'Recheck the retained LLCR dataset and its Matrix revision.')
+    return dataset
+
+
+def _retained(rows, service, state, plan, comparison):
+    dataset = _dataset(rows, service, plan)
+    if not state.results and not dataset and not applied_dataset_evidence(state.outputs):
+        return
+    context = service.project_context(state.project_id)
+    if context['matrix_id'] != plan['matrix_id']:
+        raise ReportAuthoringConflict('The Matrix changed. Refresh the project.')
+    coverage, _, adopted = service.retained_coverage(state, context, dataset)
+    basis = state.outputs[-1]['artifact']['sha256'] if state.outputs else ''
+    scoped = {item['result_id'] for item in state.results if measurement(item)}
+    for item in coverage['rows']:
+        key = step_key(item)
+        if key in rows and item['evidence']:
+            _retained_row(rows[key], item, comparison, basis, scoped, adopted)
+
+
+def _finish(rows):
+    for row in rows.values():
+        if row['verified_fail']:
+            row.update(previous_fail=False, reported_fail=False)
+        elif row['previous_fail']:
+            _review(row, _SIGNATURE)
+        elif row['reported_fail']:
+            _review(row, 'Confirm the reported failure in Report.')
+        elif row['linked'] and not row['verified_pass'] and not row['review_required']:
+            _review(row, _SOURCE)
+        if row['review_required'] or row['verified_fail']:
+            row['verified_pass'] = False
+            if row['decision'] == 'pass':
+                row['decision'] = None
+    return rows
+
+
+def draft_evidence(plan, drafts, linked, *, has_word=False):
+    """Projects can show signed observations and authored text without parsing Word."""
+    return _finish(_worksheet(plan, drafts, linked, has_word=has_word))
+
+
+def step_evidence(ws, store, plan, *, drafts=None, linked=None):
+    """Workspace reads one project, one confirmed Matrix and the exact current Word."""
+    project, matrix = plan['project_id'], plan['matrix_id']
+    if drafts is None:
+        drafts = ws.store.rows(project, matrix)
+    if linked is None:
+        linked = ws.store.associated_steps(project, matrix)
+    state, comparison = _word(ws, ws.authoring.repository.get(project), plan)
+    rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)
+    _measurements(rows, ws, store, plan, {step_key(d): d for d in drafts}, linked, comparison)
+    _retained(rows, ws.authoring, state, plan, comparison)
+    return _finish(rows)

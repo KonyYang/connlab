@@ -21,6 +21,10 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None):
     snapshot = matrices.get_active_by_project(project_id)
     if snapshot is None:
         raise LookupError('No confirmed Matrix.')
+    return plan_for_snapshot(snapshot, read_transfer=read_transfer)
+
+
+def plan_for_snapshot(snapshot, *, read_transfer=None):
     # Only the pure planning projection is reusable. The complete immutable
     # snapshot (including notes and overrides) must compare equal, never just
     # the project/version id. Read external prompts and decisions independently.
