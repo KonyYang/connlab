@@ -1922,7 +1922,59 @@
       "closed_at": "2026-12-26T09:56:28.017146Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UX01_REPORT_WORKSPACE_BATCH1": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux1",
+      "branch": "codex/ux01-batch1",
+      "resources": [
+        "office-automation",
+        "report-workspace-save",
+        "ux01-isolated-data",
+        "workspace-test-status"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
+        "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Approved UX-01 batch 1 only. Report save, recovery, English worksheet and object status handoff, partial writes, focused scan feedback, FR-017..021 and isolated verification. No later stages, automatic merge, release changes or publication.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/matrix-editor",
+          "frontend/src/features/project-library",
+          "frontend/src/api",
+          "frontend/src/pages",
+          "frontend/src/components",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
+          "frontend/src/workbench.css",
+          "backend/api",
+          "backend/application/report_authoring",
+          "backend/application/project_library",
+          "backend/domain",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/files",
+          "backend/infrastructure/storage/repositories",
+          "tests/integration",
+          "tests/unit",
+          "docs/operational/ux01_batch1.md"
+        ],
+        "risk_reasons": [
+          "Word output, evidence binding and version-sensitive retry",
+          "Cross-page editing, concurrent manual input and independent execution facts"
+        ],
+        "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
+        "started_at": "2026-12-26T13:41:40.267558Z",
+        "updated_at": "2026-12-26T13:41:40.267558Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
