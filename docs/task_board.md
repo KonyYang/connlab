@@ -1925,7 +1925,7 @@
   "tasks": {
     "TASK_UX01_REPORT_WORKSPACE_BATCH1": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux1",
       "branch": "codex/ux01-batch1",
       "resources": [
@@ -1934,7 +1934,7 @@
         "ux01-isolated-data",
         "workspace-test-status"
       ],
-      "integrated_head": "7c4d38ca4ec9dc5468883724313d23bf0604b6cf",
+      "integrated_head": "622ae4be80df1da6b8ee0817be12e6aa641f0b74",
       "task": {
         "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
         "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
@@ -1969,7 +1969,7 @@
         ],
         "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
         "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T23:29:02.381355Z",
+        "updated_at": "2026-12-26T23:41:04.206452Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1979,7 +1979,79 @@
           "summary": "Revise 5aff90c6. Reviewer reproduced a focus vs selection gap. Fixed and independently re-reviewed. 118 focused tests and narrow Word persistence pass. QA and browser matrix running under tmp/ux01_batch1/revise.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
+          "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
+          "summary": "FR-022 and FR-023 local revision. Distinguish confirmed Word write from worksheet readiness and keep the focused cell visible on reflow. Preserve deliberate focus changes. User acceptance and native Windows IME remain open.",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/operational/ux01_batch1.md",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/useEditorHandoff.ts",
+            "frontend/src/features/report-workspace/useReportChapterViewport.ts",
+            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/useWorksheetResume.ts"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Final focused suite 118 passed. Independent frontend gate 2257 tests in 198 files, tsc and Vite build passed. No Python or Office suite rerun for this UI revision."
+            },
+            {
+              "status": "passed",
+              "summary": "FR-022 sampled first success frame, no readiness wait. 61 isolated saves, 42 bursts, 270 keys across both columns. Follow-up explicit saves, Word 16 read-only evidence and QA digests agree."
+            },
+            {
+              "status": "passed",
+              "summary": "FR-023 focused resize, selection and noninterference regressions. Narrow save checks on final candidate. 18 resize samples from earlier frf2, final integrated browser replay separate."
+            },
+            {
+              "status": "passed",
+              "summary": "40 keyboard cells with 17 + 21 Tab, intentional row switch, unknown receipt checks, reread and partial-save protections. See tmp/ux01_batch1/revise/QA.md and ../lab003/frsafe.log."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "context": "revplanner",
+              "evidence": "PLAN.md"
+            },
+            "developer": {
+              "status": "passed",
+              "context": "main",
+              "evidence": "PROGRESS.md and candidate.json"
+            },
+            "reviewer": {
+              "status": "passed",
+              "context": "revreview",
+              "evidence": "REVIEW.md and REVIEW-5aff90c6.md"
+            },
+            "qa": {
+              "status": "passed",
+              "context": "revqa",
+              "evidence": "QA.md and qa-summary.json"
+            },
+            "integrator": {
+              "status": "passed",
+              "context": "revintegrator",
+              "evidence": "tmp/ux01_batch1/revise/integration/preflight.json"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
+            "primary_before": "4ced68ff943be8350635a1c0d0cd230ad68646bc",
+            "integrated_head": "622ae4be80df1da6b8ee0817be12e6aa641f0b74",
+            "recovered": false
+          }
+        }
       }
     }
   }
