@@ -1941,11 +1941,11 @@
     },
     "TASK_MICRO_DIAGNOSTICS_GUIDELINE": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\21\\01a29b05-0749-7832-a157-05deb53b0887\\diagnostics-guideline",
       "branch": "codex/micro-diagnostics-guideline",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "d926026919cae16795b8167e16470886330d45ab",
       "task": {
         "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
         "summary": "Add one project guideline for useful exported diagnostics",
@@ -1958,9 +1958,40 @@
         "risk_reasons": [],
         "activation_head": "66aad189aa953260a9d792a5b04faa1245271ffd",
         "started_at": "2026-12-26T07:24:48.227034Z",
-        "updated_at": "2026-12-26T07:24:48.227034Z",
+        "updated_at": "2026-12-26T07:26:22.617128Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "validation": [
+            {
+              "name": "Exact diff and markdown",
+              "summary": "Checked git diff --check, exact four-line addition, 10 relative links including fragment, three script paths, and unchanged inline commands.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the 48-word rule for scope, privacy, performance, behavior and exported evidence. No runtime or Word changes."
+            }
+          },
+          "task_id": "TASK_MICRO_DIAGNOSTICS_GUIDELINE",
+          "scope_ok": true,
+          "summary": "One concise diagnostics guideline under Verify the result in project AGENTS.md.",
+          "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
+          "version": 1,
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d41c87fcce6250c5c41c8f4c667d30b16f8af536",
+            "primary_before": "19f3efe42756d22de97b37fa5b77f3fd008b456a",
+            "integrated_head": "d926026919cae16795b8167e16470886330d45ab",
+            "recovered": false
+          },
+          "changed_paths": [
+            "AGENTS.md"
+          ],
+          "schema": "connlab.sol-task-report"
+        }
       }
     }
   }
