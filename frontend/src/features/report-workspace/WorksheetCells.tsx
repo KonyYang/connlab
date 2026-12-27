@@ -71,7 +71,7 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked,read
   const candidate=entry && !entry.status && !stale && !entry.needsRefresh && candidateOnly(entry.saved) ? entry.saved : undefined;
   const shown=written || candidate ? {...value,result:base.result,comment:base.comment,
     observation:value.observation_mode==='result' ? base.result : value.observation} : value;
-  return {base,value:shown,candidate,stale,allowed,locked,review,key:rowKey(base)};
+  return {base,value:shown,candidate,stale,allowed,locked,review,written,key:rowKey(base)};
 }
 export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   headers:string[]; selected:boolean; select:(match:Match)=>void; quick?:boolean;
@@ -81,7 +81,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
 }) {
   const {match,selected,edits,entry}=props;
   const {step,values,baseline,differences,unmatched}=match;
-  const {base,value,candidate,allowed,locked,review,stale}=context(props);
+  const {base,value,candidate,allowed,locked,review,stale,written:inWord}=context(props);
   const actions=useRef<HTMLTableRowElement>(null);
   const measurement=props.measurements;
   const {signed,suggest}=props;
@@ -91,7 +91,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
     }
   },[signed,entry,review,measurement,edits,step]);
   const prior=edits?.previousConfirmation(rowKey(base),entry);
-  const bodyWritten=(!!entry?.saved?.body_written || !!props.readback) && !stale && !entry?.status && !entry?.needsRefresh && props.word?.status==='current';
+  const bodyWritten=(!!entry?.saved?.body_written || !!props.readback || !!(inWord && entry?.saved?.quick_issue)) && !stale && !entry?.status && !entry?.needsRefresh && props.word?.status==='current';
   const previous=entry?.saved?.word_state==='outdated' ||
     (entry?.status && (entry.saved?.word_state==='written' || entry.saved?.body_written));
   const fresh=measurement?.status==='confirmed' && measurement.basis===props.word?.basis && !entry?.status &&

@@ -24,7 +24,10 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     const entry=entries.get(key);
     const current=entry?.value ?? base;
     const draft=entry?.saved;
-    const bodyWritten=!!draft?.body_written && !entry?.status && !entry?.needsRefresh &&
+    // A retest can put an engineering decision on hold without changing
+    // the text already written. Never use this receipt as a new approval.
+    const retainedWrite=word.basis && draft?.quick_issue && resultState(draft).written && !match.differences.includes(2);
+    const bodyWritten=!!(draft?.body_written || retainedWrite) && !entry?.status && !entry?.needsRefresh &&
       word.status==='current' && !match.unmatched && current.basis===base.basis &&
       current.base_result===base.result && current.base_comment===base.comment;
     const item={key,token:step.token,current,signed:false,bodyWritten};
