@@ -46,7 +46,8 @@ export function WorksheetBasis(props:Props) {
     open(true);
   };
   useEffect(()=>{
-    if (!props.autoOpen || visited.current || document.querySelector('dialog[open]')) return;
+    if (!props.autoOpen) {visited.current=false;return;}
+    if (visited.current || document.querySelector('dialog[open]')) return;
     visited.current=true;
     props.onVisit?.();
     launch();

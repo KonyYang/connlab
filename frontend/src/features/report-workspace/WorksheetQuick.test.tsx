@@ -4,6 +4,9 @@ import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
   type WorksheetDraft,type WorksheetWrite} from '../../api/resultsWorksheet';
 import {confirmExecution,type TestedSnapshot} from '../../api/tested';
 import ResultsWorksheet from './ResultsWorksheet';
+import {getWorksheetBasis} from '../../api/worksheetBasis';
+
+vi.mock('../../api/worksheetBasis',()=>({getWorksheetBasis:vi.fn()}));
 import {ReportVisit} from './ReportVisit';
 
 vi.mock('../../api/resultsWorksheet',() => ({checkWorksheet:vi.fn(),getWorksheetDrafts:async()=>(await checkWorksheet('quick','m1',new AbortController().signal)).drafts,getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn()}));
@@ -92,6 +95,34 @@ it.each([props.target,{projectId:'quick',matrix:'m1',group:'g',row:'A',token:'3(
   root.rerender(view('fresh',2));
   expect((await mode()).getAttribute('aria-pressed')).toBe('false');
   expect(joint().checked).toBe(true);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('opens the same exception again only for a fresh, explicit Matrix request',async()=>{
+  HTMLDialogElement.prototype.showModal ??= function(){this.setAttribute('open','');};
+  HTMLDialogElement.prototype.close ??= function(){this.removeAttribute('open');};
+  const read=vi.mocked(getWorksheetBasis).mockRejectedValue(new Error('Check this source'));
+  const step={projectId:'quick',matrix:'m1',group:'g',row:'A',token:'3(a)',basis:true};
+  const jump={step,field:'result' as const};
+  const view=(active:boolean,resumeCell?:typeof jump,uncertain=false)=><ReportVisit active={active}
+    report={<ResultsWorksheet projectId="quick" matrixId="m1" target={step}
+      reportSave={{slot:null,resumeCell,uncertain}}/>}>{null}</ReportVisit>;
+  const root=render(view(true));
+  const close=async()=>{
+    await screen.findByText(/Unable to verify the engineering basis/);
+    fireEvent.click(screen.getByRole('button',{name:'Back to step'}));
+  };
+  await close();
+  root.rerender(view(false));
+  root.rerender(view(true,jump));
+  await close();
+  root.rerender(view(false,jump));
+  root.rerender(view(true,jump));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  root.rerender(view(true,{...jump,step:{...step,basis:false}}));
+  root.rerender(view(true,{...jump},true));
+  expect(read).toHaveBeenCalledTimes(2);
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   expect(confirmExecution).not.toHaveBeenCalled();
 });

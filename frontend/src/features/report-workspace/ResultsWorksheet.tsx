@@ -33,13 +33,14 @@ type Props = {
   photoEditor?:ResultPhotoEditor;
   openEvidence?:()=>void;
 };
+type BasisVisit={initial?:string;returned?:ReportSave['resumeCell']};
 type ScrollPosition = {top:number;left:number};
 type WorksheetField = 'result' | 'comment';
 type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:WorksheetField};
 
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
-  const basisVisit=useRef<string | undefined>(undefined);
+  const basisVisit=useRef<BasisVisit>({});
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
     basisVisit={basisVisit}
@@ -70,7 +71,7 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
 }
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
-  openEvidence,restoredImport,basisVisit}: Props & {basisVisit:RefObject<string|undefined>;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
+  openEvidence,restoredImport,basisVisit}: Props & {basisVisit:RefObject<BasisVisit>;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
@@ -91,7 +92,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
   const initial=useMemo(()=>{
     if (!plan) return;
-    if (origin?.basis && basisVisit.current!==JSON.stringify(origin)) return origin;
+    if (origin?.basis && basisVisit.current.initial!==JSON.stringify(origin)) return origin;
     const previous=startAtTarget && origin ? origin : initialStep(plan,origin);
     const restored=restorePhotos && restorePhotos!==previous?.group && plan.groups.find(item=>item.id===restorePhotos);
     if (!restored || !restored.rows.length) return previous;
@@ -106,8 +107,14 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const active=comparison?.rows.find(row=>row.step===location?.row);
   const activeKey=group && active && rowKey(identify(group.id,active));
   const current=activeKey?entries.get(activeKey):undefined;
-  const requestedBasis=origin?.basis && origin.matrix===plan?.matrix_id && origin.group===group?.id &&
-    origin.row===active?.step.row_id && origin.token===active.step.token ? origin : undefined;
+  // A fresh explicit Matrix jump has a new cell request even when the URL
+  // is identical. An ordinary save or Resume editing has no basis intent.
+  const resume=reportSave?.resumeCell;
+  const returning=resume?.step.basis && !reportSave?.onResume ? resume : undefined;
+  const destination=returning?.step ?? origin;
+  const requestedBasis=destination?.basis && destination.projectId===projectId && destination.matrix===plan?.matrix_id &&
+    destination.group===group?.id && destination.row===active?.step.row_id && destination.token===active.step.token
+    ? destination : undefined;
   const confirmed=current?.saved?.word_state!=='conflict' && !!current?.saved?.decision && !!word?.basis && current.value.basis===word.basis &&
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
@@ -490,9 +497,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={closeInline}
           basis={word && <WorksheetBasis
             step={requestedBasis ?? {projectId,matrix:plan.matrix_id,group:group.id,row:active.step.row_id,token:active.step.token}}
-            autoOpen={!!(requestedBasis && visible && !reportSave?.resumeCell && !reportSave?.uncertain &&
-              basisVisit.current!==JSON.stringify(requestedBasis))}
-            onVisit={()=>{basisVisit.current=JSON.stringify(requestedBasis);}}
+            autoOpen={!!(requestedBasis && visible && !reportSave?.uncertain && (returning
+              ? basisVisit.current.returned!==returning
+              : !resume && basisVisit.current.initial!==JSON.stringify(requestedBasis)))}
+            onVisit={()=>{
+              if (returning) basisVisit.current.returned=returning;
+              else basisVisit.current.initial=JSON.stringify(requestedBasis);
+            }}
             basis={word.basis} result={current?.value.result ?? active.values[4]}
             comment={current?.value.comment ?? active.values[5]} version={current?.saved?.version}
             measurement={progress.measurementFor(activeKey)} review={edits?.data.review_token} input={lastWorksheetInput}/>}
