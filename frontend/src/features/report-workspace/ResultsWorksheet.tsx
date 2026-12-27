@@ -40,10 +40,9 @@ type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:Workshe
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
   const basisVisit=useRef<string | undefined>(undefined);
-  const [quick,setQuick]=useWorksheetChoice(JSON.stringify([props.projectId,props.matrixId]),'quick');
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
-    basisVisit={basisVisit} quick={quick} toggleQuick={()=>setQuick(!quick)}
+    basisVisit={basisVisit}
     {...props} retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
 }
 const decisionStatus: Record<Outcome,string> = {
@@ -71,10 +70,11 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
 }
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
-  openEvidence,restoredImport,quick,toggleQuick,basisVisit}: Props & {basisVisit:RefObject<string|undefined>;quick:boolean;toggleQuick:()=>void;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
+  openEvidence,restoredImport,basisVisit}: Props & {basisVisit:RefObject<string|undefined>;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
+  const [quick,setQuick]=useWorksheetChoice(JSON.stringify([projectId,plan?.matrix_id]),'quick');
   // Accepted suggestions, list selections and undo don't emit a native change.
   // Track them for the same save, resume and recovery route as typed text.
   useLayoutEffect(()=>{
@@ -425,7 +425,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                     void edits.batch('accept',rows,leader.signer,true);}}/>}
                 {normal && <ActionButton size="compact" aria-pressed={quick} variant={quick?'primary':'quiet'}
                   title="Accept one available suggestion with Tab. Press Esc before Tab to skip."
-                  onClick={toggleQuick}>Quick fill</ActionButton>}
+                  onClick={()=>setQuick(!quick)}>Quick fill</ActionButton>}
                 {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
                   title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
                   <span>Fill normal results</span></ActionButton>}

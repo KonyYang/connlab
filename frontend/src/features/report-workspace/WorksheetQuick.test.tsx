@@ -73,14 +73,18 @@ async function open(active=true) {
   return page;
 }
 
-it('keeps both explicit worksheet choices through a save reload in this visit only',async()=>{
+it.each([props.target,{projectId:'quick',matrix:'m1',group:'g',row:'A',token:'3(a)'}])(
+  'keeps both explicit worksheet choices through a save reload in this visit only, target %j',async target=>{
   const view=(visit:string,revision:number)=><ReportVisit key={visit} active
-    report={<ResultsWorksheet key={revision} {...props} matrixId="m1" reportRevision={revision}/>}>{null}</ReportVisit>;
+    report={<ResultsWorksheet key={revision} projectId="quick" target={target} matrixId={target?undefined:'m1'}
+      reportRevision={revision}/>}>{null}</ReportVisit>;
   const root=render(view('current',1));
   const mode=()=>screen.findByRole('button',{name:'Quick fill'});
   const joint=()=>screen.getByLabelText('Confirm current results with Tested') as HTMLInputElement;
-  fireEvent.click(await mode());
+  const toggle=await mode();
   fireEvent.click(joint());
+  fireEvent.click(toggle);
+  expect(joint().checked).toBe(false);
   root.rerender(view('current',2));
   expect((await mode()).getAttribute('aria-pressed')).toBe('true');
   expect(joint().checked).toBe(false);
