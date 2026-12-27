@@ -26,4 +26,4 @@ W1-A/B 更新了[原组别完成设计](architecture/group_completion.md)中的�
 
 回归入口包括 [汇总](../tests/integration/test_workspace_progress.py)、[专业证据](../tests/integration/test_status_evidence.py)、[历史连续性](../tests/integration/test_group_completion_api.py)、[项目库恢复](../tests/integration/test_project_library_step_execution.py)和 [Report 执行](../tests/integration/test_worksheet_tested.py)。完整测试入口见 [README](../README.md#verify)。
 
-W1-C 另行处理暂停、恢复和补测闭环。W2 处理计划、运行时间与 Clarizen ECD。W3 处理 Excel Test Status。当前 Est. 仍是项目预计日期。
+暂停、中止、恢复与补测详见[组别管理与恢复](operational/workspace_group_exceptions.md)。W2 处理计划、运行时间与 Clarizen ECD。W3 处理 Excel Test Status。当前 Est. 仍是项目预计日期。

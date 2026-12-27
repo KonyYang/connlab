@@ -1,0 +1,127 @@
+"""Version boundaries for engineering evidence after a completed retest.
+
+Only immutable identities are captured. The live validity checks still own the
+decision, the source, and whether the exact Word row was adopted.
+"""
+from collections import defaultdict
+
+from .delivery_scope import step_key
+from .llcr_projection import entry_id
+
+REVIEW = 'Retest completed. Verify the new observation or confirm the applicable measurements in Report.'
+SOURCE = 'Retest completed. Import and confirm the retest measurements, then check their Word adoption.'
+INITIAL = 'The initial LLCR was retested. Recheck its confirmation and the dependent ΔR.'
+OLD_SOURCE = 'These readings predate the retest. Import the retest measurements before confirming.'
+
+
+def _dataset(ws, plan):
+    sections = ws.authoring.sections
+    store = sections and sections.dataset_store
+    dataset = store and store.latest_dataset(plan['project_id'])
+    if dataset and dataset.confirmed_matrix_id == plan['matrix_id']:
+        return dataset
+
+
+def _entry_key(entry):
+    return entry.confirmed_group_id, entry.confirmed_row_id, entry.matrix_step_token
+
+
+def _delta(result):
+    data = result['data']
+    return result['kind'] in ('cr', 'resistance_stages') and any(
+        item.get('quantity', data.get('quantity')) == 'delta' for item in data.get('rows', ()))
+
+
+def capture(ws, measurement_store, plan, event):
+    project, matrix, group = plan['project_id'], plan['matrix_id'], event['group_id']
+    selected = {(group, step['row_id'], step['step_token']) for step in event['steps']}
+    drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
+    affected = set(selected)
+    ids, sources, fingerprints = defaultdict(list), defaultdict(set), defaultdict(set)
+    if measurement_store:
+        from .measurement_summary import measurement_rows
+
+        linked = ws.store.associated_steps(project, matrix)
+        measurements, history = measurement_rows(ws, measurement_store, plan, drafts, linked)
+        affected.update(step_key(item) for item in measurements
+                        if item.get('baseline') and step_key(item['baseline']) in selected)
+        for item in history.values():
+            if item['status'] == 'confirmed':
+                if digest := item.get('source_sha256'):
+                    sources[step_key(item)].add(digest)
+                if fingerprint := item.get('source_fingerprint'):
+                    fingerprints[step_key(item)].add(fingerprint)
+
+    # Follow the LLCR order used by the importer. A later absolute reading
+    # is independent, even when the legacy dataset calls it "initial".
+    stages = [(group, s['row_id'], s['token']) for g in plan['groups'] if g['id'] == group
+              for s in g['rows'] if 'llcr' in s.get('metrics', ())]
+    initial_retested = bool(stages and stages[0] in selected)
+    for result in ws.authoring.repository.get(project).results:
+        if result['matrix_id'] != matrix:
+            continue
+        key = step_key(result['target'])
+        ids[key].append(result['result_id'])
+        if digest := result.get('source_sha256'):
+            sources[key].add(digest)
+        if initial_retested and key in stages[1:] and _delta(result):
+            affected.add(key)
+    if dataset := _dataset(ws, plan):
+        for entry in dataset.payload.entries:
+            key = _entry_key(entry)
+            ids[key].append(entry_id(dataset, entry))
+            sources[key].add(dataset.source.sha256)
+            if initial_retested and key in stages[1:] and entry.stage == 'delta':
+                affected.add(key)
+    return dict(rows=[dict(row_id=key[1], step_token=key[2], dependent=key not in selected,
+                           version=drafts.get(key, {}).get('version', 0), result_ids=ids[key],
+                           sources=sorted(sources[key]), fingerprints=sorted(fingerprints[key]))
+                      for key in sorted(affected)])
+
+
+def completed_steps(events, matrix):
+    """Last completion per exact step. Cancellation of a later round cannot erase it."""
+    result = {}
+    for event in events:
+        if event['matrix_id'] != matrix or event['action'] != 'complete':
+            continue
+        for row in event['basis']['rows']:
+            key = event['group_id'], row['row_id'], row['step_token']
+            prior = result.get(key, {})
+            result[key] = dict(row, completion=event['request_id'],
+                               sources=set(row['sources']).union(prior.get('sources', ())),
+                               fingerprints=set(row['fingerprints']).union(prior.get('fingerprints', ())))
+    return result
+
+
+def boundaries(store, project, matrix):
+    return completed_steps(store.management_events(project), matrix)
+
+
+def observation(draft, limits):
+    limit = draft and limits.get(step_key(draft))
+    if limit and draft.get('decision') and draft['version'] <= limit['version']:
+        return dict(draft, decision=None, retest_review=True)
+    return draft
+
+
+def outdated(limit, measurement):
+    return limit and (not measurement or measurement.get('retest_completion') != limit['completion'])
+
+
+def old_readings(limit, digest, fingerprint=None):
+    return digest in limit['sources'] or fingerprint in limit['fingerprints']
+
+
+def retained_errors(service, state, context, dataset):
+    if not getattr(service, 'worksheet', None) or not context.get('matrix_id'):
+        return {}
+    limits = boundaries(service.worksheet().store, state.project_id, context['matrix_id'])
+    errors = {ident: INITIAL if limit['dependent'] else SOURCE
+              for limit in limits.values() for ident in limit['result_ids']}
+    if dataset and limits:
+        for entry in dataset.payload.entries:
+            limit = limits.get(_entry_key(entry))
+            if limit and old_readings(limit, dataset.source.sha256):
+                errors[entry_id(dataset, entry)] = OLD_SOURCE
+    return errors

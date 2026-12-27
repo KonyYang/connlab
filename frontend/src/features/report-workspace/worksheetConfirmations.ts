@@ -14,7 +14,7 @@ const normalize=(s:string)=>s.trim().toLowerCase().replace(/[.。]+$/,'').trim()
 // Only consider the wording explicitly offered for this step. The server
 // rechecks the exact observation, the plan and the actual Word row on commit.
 export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:WorksheetWord,
-  entries:Map<string,Entry>,blocked:Set<string>,measured:(key:string)=>boolean) {
+  entries:Map<string,Entry>,blocked:Set<string>,measured:(key:string)=>boolean,retests?:Set<string>) {
   const counts=new Map<string,number>();
   const targets:ConfirmTarget[]=comparison.rows.map(match=>{
     const {step}=match;
@@ -48,6 +48,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
         approved(current.result) && normalize(current.comment)==='pass';
       return {...item,signed:true,direct,reason:''};
     }
+    if (draft?.retest_review || retests?.has(key)) return {...item,reason:'Review after retest'};
     if (!step.qualitative || step.metrics?.length) return {...item,reason:step.metrics?.length?'Import or review data':'Check test criteria'};
     if (!step.normal_result) return {...item,reason:'Individual review'};
     if (step.execution_issue) return {...item,reason:'Incomplete testing'};

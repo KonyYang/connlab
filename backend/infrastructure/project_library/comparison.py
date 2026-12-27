@@ -33,6 +33,7 @@ def business_differences(before, after):
         "confirmed_matrix_rows": "Matrix test items", "confirmed_matrix_cells": "Matrix steps",
         "project_matrix_draft_records": "Matrix drafts", "result_dataset_revisions": "Test result revisions",
         "measurement_plan_revisions": "Measurement plan revisions", "project_schedule_revisions": "Schedule revisions",
+        "group_management_events": "Group management and retests",
         "group_completion_events": "Group completion records",
         "step_execution_revisions": "Step execution progress",
         "report_purpose_revisions": "Report Purpose drafts",

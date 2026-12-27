@@ -36,6 +36,7 @@ export type WorksheetText = {
 export type WorksheetIdentity = {group_id: string; row_id: string; step_token: string};
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
+  retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
   revocation?: {confirmed_by: string; confirmed_at: string; version: number};
   undo_of?: string; undone_by?: string; undone_at?: string;
@@ -53,6 +54,7 @@ export type WorksheetAdoption = {
   can_save: boolean; message: string;
 };
 export type WorksheetDrafts = {
+  retest_reviews?:WorksheetIdentity[];
   adoption?: WorksheetAdoption;
   measurements?:WorksheetMeasurement[];
   review_token?: string;
@@ -61,7 +63,7 @@ export type WorksheetDrafts = {
 export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase & {
   matrix_id: string; expected_version: number; request_id: string;
 };
-export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string};
+export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string; review_token?:string};
 
 export const checkWorksheet = (id:string, matrix:string, signal:AbortSignal) =>
   requestJson<{word:WorksheetWord; drafts:WorksheetDrafts}>(url(id) + '/check?matrix_id=' + encodeURIComponent(matrix), {signal});

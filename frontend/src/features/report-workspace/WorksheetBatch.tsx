@@ -1,7 +1,7 @@
 import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {WorksheetGroup, WorksheetPlan, WorksheetReviewAction, WorksheetWord} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton, IconButton} from '../../components/common/Actions';
-import type {WorksheetEdits} from './worksheetEdits';
+import {rowKey,type WorksheetEdits} from './worksheetEdits';
 import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
 import {
   previousSuggestions, previewRows, worksheetCandidates,
@@ -120,7 +120,9 @@ function ConfirmScope({included,locked,busy,confirm,issue,fresh}:{
 
 export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,close}:Props) {
   const entries=edits.snapshot;
-  const candidates=useMemo(()=>worksheetCandidates(plan,word,blocked),[plan,word,blocked]);
+  const retests=edits.data.retest_reviews;
+  const candidates=useMemo(()=>worksheetCandidates(plan,word,blocked,new Set(retests?.map(rowKey))),
+    [plan,word,blocked,retests]);
   const [previous]=useState(()=>previousSuggestions(entries));
   const [review,setReview]=useState<Review|undefined>(()=>{
     if (initial==='fill') return;

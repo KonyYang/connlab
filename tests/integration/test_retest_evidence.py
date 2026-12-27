@@ -1,0 +1,246 @@
+"""A retest completion retires only the evidence that predates that execution."""
+import pytest
+
+from backend.application.report_authoring.delivery_scope import STEP_KEYS
+from tests.integration.test_group_management import manage
+from tests.integration.test_measurement_api import BASE as IMPORT, choice, command, electrical, review, upload as readings_upload
+from tests.integration.test_measurement_resistance import _plan, prepare, readings
+from tests.integration.test_report_authoring_api import upload
+from tests.integration.test_report_delivery_api import ready_interim_pair, ready_pair, save_request
+from tests.integration.test_status_evidence import _applied_cr, evidence, key
+from tests.integration.test_worksheet_adoption import (
+    BASE, CONFIRM, DRAFTS, RECOVER, WORD, _stored, adopt, command as adoption, configured_profile,
+    confirm, edit, lab, ok, original,
+)
+from tests.integration.test_worksheet_batch import BATCH, prepare as batch, scope
+from tests.integration.test_worksheet_tested import TESTED, command as mark_step, group_command
+
+
+def finish(client, token='1'):
+    manage(client, 'request', [token], reason='Verify replacement sample')
+    manage(client, 'complete', [token])
+
+
+def test_retest_reviews_only_the_affected_signature_and_rejects_stale_confirmation(lab):
+    client = lab['client']
+    previous = scope(lab)
+    for token in ('1', '10(a)', '10(b)'):
+        ok(client.post(CONFIRM, json=confirm(step_token=token)))
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    manage(client, 'request', ['10(a)', '10(b)'], reason='Verify replacement samples')
+    manage(client, 'cancel', ['10(b)'], reason='Sample retained')
+    assert all(evidence(lab)[key(token)]['verified_pass'] for token in ('10(a)', '10(b)'))
+    manage(client, 'complete', ['10(a)'])
+    rows = evidence(lab)
+    assert rows[key()]['verified_pass'] and rows[key('10(b)')]['verified_pass']
+    stale = rows[key('10(a)')]
+    assert stale['retest_review'] and stale['review_required'] and not stale['verified_pass']
+    assert stale['effective_tested'] and not stale['decision']
+    current = ok(client.get(RECOVER))
+    assert current['review_token'] != previous
+    draft = next(d for d in current['rows'] if d['step_token'] == '10(a)')
+    assert not draft['decision'] and draft['version'] == 1 and draft['comment'] == 'Pass'
+    for old in ({}, {'review_token': previous}):
+        assert client.post(CONFIRM, json=confirm(1, step_token='10(a)', **old)).status_code == 409
+    fresh = confirm(1, step_token='10(a)', review_token=current['review_token'])
+    signed = ok(client.post(CONFIRM, json=fresh))
+    assert signed['version'] == 2 and signed['decision']['outcome'] == 'pass'
+    assert ok(client.post(CONFIRM, json=fresh)) == signed
+    assert evidence(lab)[key('10(a)')]['verified_pass']
+    finish(client, '10(a)')
+    assert client.post(CONFIRM, json=fresh).status_code == 409
+    assert evidence(lab)[key('10(a)')]['retest_review']
+
+
+def test_retested_step_without_an_observation_requires_individual_review(lab):
+    client = lab['client']
+    old = scope(lab)
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    assert client.post(BATCH, json=batch(old)).status_code == 409
+    current = ok(client.get(RECOVER))
+    assert current['retest_reviews'] == [dict(zip(STEP_KEYS, key()))]
+    for action in ('suggest', 'confirm', 'accept'):
+        request = batch(current['review_token'], action, steps=('1',))
+        if action != 'suggest':
+            request['confirmed_by'] = 'Engineer'
+        result = ok(client.post(BATCH, json=request))
+        assert not result['rows'] and 'retest' in result['skipped'][0]['reason']
+    ok(client.post(CONFIRM, json=confirm(review_token=current['review_token'])))
+    assert not ok(client.get(RECOVER))['retest_reviews']
+    assert evidence(lab)[key()]['verified_pass']
+
+
+def test_retest_preserves_word_failure_and_requires_new_adoption_for_delivery(lab):
+    client = lab['client']
+    path = original(lab)
+    failed = dict(result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail')
+    ok(client.post(CONFIRM, json=confirm(**failed, basis=ok(client.get(WORD))['basis'])))
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    before = _stored(lab), path.read_bytes()
+    finish(client)
+    row = evidence(lab)[key()]
+    assert row['written'] and row['previous_fail'] and row['retest_review']
+    assert not (row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
+    assert (_stored(lab), path.read_bytes()) == before
+    assert not ok(client.get(BASE + '/coverage'))['rows'][0]['applied_result_ids']
+    current = ok(client.get(RECOVER))
+    ok(client.post(CONFIRM, json=confirm(1, **failed, basis=ok(client.get(WORD))['basis'],
+                                         base_result='Broken lock', base_comment='Fail',
+                                         review_token=current['review_token'])))
+    assert evidence(lab)[key()]['verified_fail']
+    assert not ok(client.get(BASE + '/coverage'))['rows'][0]['applied_result_ids']
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
+    assert ok(client.get(BASE + '/coverage'))['rows'][0]['applied_result_ids']
+
+
+def test_manual_failure_and_completed_retest_survive_another_cancel(lab):
+    client = lab['client']
+    ok(client.post(DRAFTS, json=edit(comment='Fail')))
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    manage(client, 'request', ['1'], reason='Check again')
+    manage(client, 'cancel', ['1'], reason='Cancelled')
+    row = evidence(lab)[key()]
+    assert row['retest_review'] and row['reported_fail'] and not row['verified_fail']
+
+
+@pytest.mark.parametrize('delta', [True, False])
+def test_initial_retest_invalidates_the_actual_delta_only(electrical, lab, delta):
+    _plan(lab, delta=delta)
+    _, sign = prepare(electrical, readings(delta=delta))
+    assert ok(electrical.post(IMPORT + '/confirm', json=sign))['saved'] == 2
+    ok(electrical.post(TESTED, json=group_command(electrical, 0)))
+    previous = review(electrical)
+    finish(electrical, '2')
+    rows = evidence(lab)
+    assert rows[key('2')]['retest_review'] and not rows[key('2')]['verified_pass']
+    assert rows[key('6')]['verified_pass'] is not delta
+    assert bool(rows[key('6')].get('retest_review')) is delta
+    old = command(previous, [], [r['id'] for r in previous['rows']])
+    assert electrical.post(IMPORT + '/confirm', json=old).status_code == 409
+    stale = review(electrical)['rows'][0]
+    assert stale['status'] == 'review' and any('retest' in issue.lower() for issue in stale['issues'])
+    current = readings_upload(electrical, ('readings.xlsx', readings(delta=delta, initial=.081)))
+    selected = [r['id'] for r in current['rows'] if r['status'] != 'confirmed']
+    assert len(selected) == (2 if delta else 1)
+    for ident in selected:
+        current = review(electrical)
+        row = next(r for r in current['rows'] if r['id'] == ident)
+        assert row['retest']
+        edit = choice(row, verify_scope=True, reason='Checked these readings against the retest sample')
+        preview = ok(electrical.post(IMPORT + '/preview', json=command(current, [edit])))
+        fresh = command(preview, [edit], [ident])
+        assert ok(electrical.post(IMPORT + '/confirm', json=fresh))['saved'] == 1
+    resolved = evidence(lab)
+    assert all(resolved[key(token)]['verified_pass'] for token in ('2', '6'))
+
+
+def test_retained_professional_evidence_cannot_supply_old_coverage(lab):
+    client = lab['client']
+    path, _ = _applied_cr(lab, 'pass')
+    before = path.read_bytes()
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    row = evidence(lab)[key()]
+    assert row['written'] and row['retest_review'] and not row['verified_pass']
+    coverage = ok(client.get(BASE + '/coverage'))
+    stale = coverage['rows'][0]
+    assert stale['status'] == 'needs_review' and not stale['applied_result_ids']
+    assert not stale['usable_result_ids'] and 'retest' in ' '.join(stale['reasons']).lower()
+    assert path.read_bytes() == before
+
+
+def test_retained_delta_rechecks_its_initial_and_rejects_old_result_previews(lab):
+    _plan(lab, delta=True, samples='1')
+    client = lab['client']
+    state = ok(upload(lab, role='cr', name='Readings.csv', content=b'SN,V,I,Initial\nSN1,20,100,0.1\n'))
+    requests = []
+    for token in ('2', '6'):
+        request = dict(expected_revision=state['revision'], source_id=state['sources'][0]['source_id'],
+                       kind='cr', group_id=key()[0], row_id=key()[1], step_token=token,
+                       columns=dict(sample=1, voltage=2, current=3, initial_mohm=4),
+                       quantity='absolute' if token == '2' else 'delta', outcome='pass',
+                       acceptance_reason='Reviewed against the recorded requirement')
+        preview = ok(client.post(BASE + '/results/preview', json=request))
+        state = ok(client.post(BASE + '/results/confirm', json=dict(request, preview_sha256=preview['preview_sha256'])))
+        requests.append(request)
+    before = evidence(lab)
+    assert all(before[key(token)]['verified_pass'] for token in ('2', '6'))
+    again = dict(requests[0], expected_revision=state['revision'])
+    old = ok(client.post(BASE + '/results/preview', json=again))
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client, '2')
+    after = evidence(lab)
+    assert all(after[key(token)].get('retest_review') and not after[key(token)]['verified_pass']
+               for token in ('2', '6'))
+    assert client.post(BASE + '/results/confirm', json=dict(again, preview_sha256=old['preview_sha256'])).status_code == 409
+    assert client.post(BASE + '/results/preview', json=again).status_code == 409
+    new = ok(upload(lab, role='cr', revision=state['revision'], name='Retest.csv',
+                    content=b'SN,V,I,Initial\nSN1,21,100,0.11\n'))
+    again.update(expected_revision=new['revision'], source_id=new['sources'][-1]['source_id'])
+    fresh = ok(client.post(BASE + '/results/preview', json=again))
+    ok(client.post(BASE + '/results/confirm', json=dict(again, preview_sha256=fresh['preview_sha256'])))
+    signed = evidence(lab)
+    assert signed[key('2')]['verified_pass'] and signed[key('6')]['retest_review']
+
+
+def test_republishing_the_same_llcr_dataset_cannot_reinstate_a_retired_signature(lab):
+    from tests.integration.test_report_batch_llcr_api import seed_llcr
+
+    client = lab['client']
+    first = seed_llcr(lab)
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    assert evidence(lab)[key()]['verified_pass']
+    finish(client)
+    assert evidence(lab)[key()]['retest_review']
+    duplicate = seed_llcr(lab, revision=2)
+    assert duplicate.source.sha256 == first.source.sha256
+    stale = evidence(lab)[key()]
+    assert stale['retest_review'] and not stale['verified_pass']
+    assert not ok(client.get(BASE + '/coverage'))['rows'][0]['usable_result_ids']
+
+
+def test_final_rechecks_retest_after_preview_and_preserves_the_pair(lab, monkeypatch):
+    state, official, _ = ready_pair(lab, monkeypatch)
+    before = official.read_bytes()
+    client = lab['client']
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    preview = ok(client.get(BASE + '/delivery'))
+    assert preview['can_save'], preview['issues']
+    finish(client)
+    blocked = ok(client.get(BASE + '/delivery'))
+    assert not blocked['can_save']
+    assert any(issue['code'] == 'coverage_incomplete' and 'retest' in issue['message'].lower()
+               for issue in blocked['issues'])
+    assert client.post(BASE + '/delivery/save', json=save_request(state, preview)).status_code == 409
+    assert official.read_bytes() == before and not ok(client.get(BASE + '/delivery/history'))
+
+
+def test_interim_can_still_deliver_the_unaffected_scope(lab, monkeypatch):
+    client = lab['client']
+    state, official, _ = ready_interim_pair(lab, monkeypatch, draft=True)
+    before = official.read_bytes()
+    first, second = [{k: step[k] for k in STEP_KEYS} for step in state['context']['steps']]
+    ok(client.post(TESTED, json=mark_step(0, **second)))
+    manage(client, 'request', ['2'], group_id=second['group_id'], reason='Check replacement')
+    manage(client, 'complete', ['2'], group_id=second['group_id'])
+    manage(client, 'hold', reason='Awaiting equipment')
+    output = state['outputs'][-1]
+    url = BASE + '/outputs/' + output['output_id'] + '/chapters'
+    chapters = ok(client.get(url, params={'expected_revision': state['revision']}))['chapters']
+    conclusion = next(c for c in chapters if c['number'] == 2)
+    state = ok(client.post(url, json=dict(expected_revision=state['revision'], chapter_id=conclusion['id'],
+        review=dict(scope=[first], source_ids=[state['results'][0]['source_id']], note='Checked selected measurements.'))))
+    scope = dict(matrix_id='cmv-1', steps=[first], conclusions_checked=True)
+    request = dict(expected_revision=state['revision'], output_id=output['output_id'],
+                   output_sha256=output['artifact']['sha256'], delivery_scope=scope,
+                   customer_output_id=state['customer_outputs'][-1]['output_id'])
+    preview = ok(client.post(BASE + '/delivery/preview', json=request))
+    assert preview['can_save'], preview['issues']
+    ok(client.post(BASE + '/delivery/save', json=dict(request, preview_sha256=preview['preview_sha256'],
+                                                        confirmed_by='QA')))
+    entry, = ok(client.get(BASE + '/delivery/history'))
+    assert entry['scope']['kind'] == 'interim' and len(entry['scope']['steps']) == 1
+    assert official.read_bytes() == before

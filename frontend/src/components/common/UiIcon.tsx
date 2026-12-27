@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 export type UiIconName =
+  | "pause" | "stop"
   | "undo" | "eye" | "eye-off" | "column-width" | "insert"
   | "image" | "calendar" | "grip" | "more" | "layout" | "close" | "plus"
   | "arrow-up" | "arrow-down" | "arrow-right" | "chart-rise" | "chart-fall" | "chart-stages"
@@ -55,6 +56,8 @@ type UiIconProps = {
 const TRAY = <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />;
 
 const PATHS: Record<UiIconName, ReactElement> = {
+  pause: <path d="M8 5v14M16 5v14" strokeWidth="3.5"/>,
+  stop: <rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/>,
   undo: <path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2" />,
   eye: <><path d="M2 12c2.7-4 6-6 10-6s7.3 2 10 6c-2.7 4-6 6-10 6s-7.3-2-10-6Z" /><circle cx="12" cy="12" r="2.5" /></>,
   "eye-off": <path d="M3 3l18 18M9 5.5A12 12 0 0 1 22 12a16 16 0 0 1-3 4M6 6.5A14 14 0 0 0 2 12c4 7 10 8.5 15 5.5M10 10a3 3 0 0 0 4 4" />,

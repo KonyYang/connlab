@@ -1,5 +1,6 @@
 """Load the small block index. Only legacy signatures need their workbook rechecked."""
 from backend.domain.report_authoring import ReportAuthoringConflict
+from . import retest_evidence
 from .delivery_scope import step_key
 from .force_evidence import check_components, join_force
 from .resistance_review import baseline_applies
@@ -28,12 +29,14 @@ def recover_plan(ws, store, plan, overview=False):
     return result
 
 
-def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False):
+def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None):
     """Recheck each claim before collapsing steps. Keep the signed history separate."""
     project, matrix = plan['project_id'], plan['matrix_id']
     sources = store.sources(project, details=False)
     if not sources:
         return [], {}
+    if limits is None:
+        limits = retest_evidence.boundaries(ws.store, project, matrix)
     identity_ok = not overview
     number = None
     if identity_ok:
@@ -83,6 +86,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False):
                  and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
                  and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
                  and claims[target['id'],row['metric']] == 1)
+        if retest_evidence.outdated(limits.get(key), previous):
+            valid = False
         initial = verified.get(row.get('baseline_id'))
         if row.get('baseline_id') and not baseline_applies(initial, previous):
             valid = False

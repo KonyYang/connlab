@@ -338,6 +338,7 @@ it('retains a newly typed observation if the setting changes just before confirm
     }}));
   edits.change(value);
   edits.confirm(value,'pass','Previous');
+  expect(confirmWorksheetResult).toHaveBeenCalledWith('A',expect.objectContaining({review_token:empty.review_token}));
   await next();
   expect(edits.snapshot.get(rowKey(value))).toMatchObject({status:'rejected',value});
   expect(confirmWorksheetResult).toHaveBeenCalledOnce();

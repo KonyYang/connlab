@@ -113,7 +113,8 @@ class ReportAuthoringService:
         from .coverage import report_coverage
         from .delivery_scope import step_key
         from .llcr_projection import coverage_results, previously_applied_entries, word_coverage
-        errors = {}
+        from .retest_evidence import retained_errors
+        errors = retained_errors(self, state, context, dataset) if state.results or dataset else {}
         verified_source_ids = set()
         for result in state.results:
             if only_keys is not None and step_key(result['target']) not in only_keys:
@@ -558,6 +559,14 @@ class ReportAuthoringService:
         if direction := force_direction(result):
             # Scope the ordinary appendix and summary paragraph to this direction, preserving Word notes.
             result['data'] = {**data, 'workbook_component': direction}
+        if getattr(self, 'worksheet', None):
+            from .delivery_scope import step_key
+            from .retest_evidence import OLD_SOURCE, boundaries, old_readings
+            limits = boundaries(self.worksheet().store, project_id, context['matrix_id'])
+            if limit := limits.get(step_key(target)):
+                if old_readings(limit, source.sha256):
+                    raise ReportAuthoringConflict(OLD_SOURCE)
+                result['retest_completion'] = limit['completion']
         result["preview_sha256"] = sha256(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
         return result
 

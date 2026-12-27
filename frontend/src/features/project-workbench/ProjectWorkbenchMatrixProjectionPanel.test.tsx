@@ -81,6 +81,30 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(progress.queryByText("0/0 tested")).toBeNull();
   });
 
+  it("opens the same group details from a keyboard-accessible heading without intercepting steps",async()=>{
+    progressPreview("cm-1",["3"]);
+    const user=userEvent.setup();
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const header=await screen.findByRole("columnheader",{name:"Group 1"});
+    const trigger=await within(header).findByRole("button",{name:"Open Test Status for Group 1"});
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const dialog=screen.getByRole("dialog",{name:"Group 1 · Test Status"});
+    expect(within(dialog).getByRole("button",{name:"Edit note"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"3"})).toBeTruthy();
+    expect(screen.getAllByRole("button",{name:/^Group 1 ·/})).toHaveLength(1);
+    expect(apiMocks.updateGroupCompletion).not.toHaveBeenCalled();
+  });
+
+  it("leaves headings static for groups without a reliable Matrix identity",async()=>{
+    descriptionPreview();
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({groups:[{...initial,status:"check_matrix"}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByRole("button",{name:/Group 1 · Check Matrix/});
+    const header=screen.getByRole("columnheader",{name:"Group 1"});
+    expect(within(header).queryByRole("button")).toBeNull();
+  });
+
   it("saves description explicitly without changing completion and retains failed drafts", async () => {
     descriptionPreview();
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1" />);

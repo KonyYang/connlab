@@ -54,3 +54,13 @@ it('keeps a stale Word warning visible when another source becomes linked',()=>{
   expect(matchesProgress(step,{search:'',filter:'linked'})).toBe(true);
   expect(matchesProgress(step,{search:'',filter:'signed'})).toBe(false);
 });
+
+it.each(['on_hold','stopped'] as const)('locates pending retests separately from original execution while %s',status=>{
+  const step=stepFor([],{groups:[{group_key:'g',group_id:'g',status,completed:false,
+    steps:[{...match,retest_id:'round-2'}]}]});
+  for (const filter of ['tested',status,'retest_required','open'] as const)
+    expect(matchesProgress(step,{filter,search:'2(a)'})).toBe(true);
+  expect(matchesProgress(step,{filter:'remaining',search:''})).toBe(false);
+  expect(matchesProgress(step,{filter:'retest_required',search:'2(b)'})).toBe(false);
+  expect(matchesProgress(stepFor([match]),{filter:'retest_required',search:''})).toBe(false);
+});

@@ -90,7 +90,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const guard = useCallback(() => {
     if (!saving.current && !dirty.current) return false;
     setBlocked(saving.current ? "Wait for the group update before leaving the Workbench."
-      : "Save or revert the edited group description before leaving the Workbench.");
+      : "Save or discard the group changes before leaving the Workbench.");
     return true;
   },[]);
   useGroupEditGuard(guard);
@@ -164,6 +164,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
               {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
           </button>
           {!!summary.na_groups && <span>{summary.na_groups} N/A {summary.na_groups===1?"group":"groups"}</span>}
+          {completion.management_review && <button type="button" className="wb-issue wb-reported" onClick={jump}>
+            Review earlier scope in Test Status</button>}
           {completion.word_unverified && <span className="wb-reported">Check original Word in Report</span>}
           {!!summary.verified_fail && <button type="button" className="wb-issue wb-failed"
             onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
@@ -201,9 +203,15 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             <th>Test item</th>
             {plan.groupColumns.map(({groupKey,groupLabel}) => {
               const group = progress.groups.get(groupKey);
-              return <th key={groupKey} scope="col">{groupLabel}
+              const heading=<>{groupLabel}
                 {group?.needs_review ? <span className="wb-needs-review" title="Review needed"> !</span>
                   : group?.completed ? <span className="wb-complete" title="Group completed"> ✓</span> : null}
+              </>;
+              const title="Open Test Status for "+(/^group\b/i.test(groupLabel)?groupLabel:"Group "+groupLabel);
+              return <th key={groupKey} scope="col" aria-label={groupLabel}>
+                {group?.group_id && group.status!=="check_matrix" ?
+                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={title} aria-label={title}
+                    onClick={event=>setDetail({item:group,button:event.currentTarget})}>{heading}</button>:heading}
               </th>;
             })}
           </tr></thead>

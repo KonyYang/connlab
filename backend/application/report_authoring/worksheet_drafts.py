@@ -10,6 +10,7 @@ import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader, validate_observation
+from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import worksheet_plan, worksheet_word
 
@@ -195,10 +196,15 @@ class WorksheetDrafts:
             raise Conflict('Project Leader changed. Review the current name before confirming.')
         return name
 
-    def _review_token(self, plan):
+    def _review_token(self, plan, limits=None):
         # Independent worksheet writes also increment registry_revision, so it
         # cannot be used as the common baseline for a partially valid scope.
-        return _digest([self.store.project_identity(plan['project_id']), plan])
+        if limits is None:
+            limits = retest_evidence.boundaries(self.store, plan['project_id'], plan['matrix_id'])
+        facts = [self.store.project_identity(plan['project_id']), plan]
+        if limits:
+            facts.append(sorted((key, limit['completion']) for key, limit in limits.items()))
+        return _digest(facts)
 
     def _plan(self, project_id, matrix_id):
         try:
@@ -225,13 +231,18 @@ class WorksheetDrafts:
         project_id, matrix_id = plan['project_id'], plan['matrix_id']
         reason = self._protection(project_id)
         linked = self.store.associated_steps(project_id, matrix_id)
+        limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
         rows = []
         for draft in self.store.rows(project_id, matrix_id):
             _, row = _target(plan, draft)
-            rows.append(_current_decision(draft, row, linked))
-        return dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
-                    review_token=self._review_token(plan),
-                    blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
+            rows.append(retest_evidence.observation(_current_decision(draft, row, linked), limits))
+        result = dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
+                      review_token=self._review_token(plan, limits),
+                      blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
+        if limits:
+            signed = {step_key(row) for row in rows if row.get('decision')}
+            result['retest_reviews'] = [dict(zip(STEP_KEYS, key)) for key in sorted(limits.keys() - signed - linked)]
+        return result
 
     def save(self, project_id, request, *, confirm=False):
         matrix_id = request['matrix_id']
@@ -250,7 +261,10 @@ class WorksheetDrafts:
         if not retry and request['expected_version'] != version:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
 
+        limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
         if confirm:
+            if key in limits and request.get('review_token') != self._review_token(plan, limits):
+                raise Conflict('A retest was completed. Reload the step and verify the current observation.')
             _validate(request, row)
             word = worksheet_word(self.authoring, self.reader, project_id, matrix_id, confirming=True)
             _check_original(plan, group, row, word, request)
@@ -259,6 +273,7 @@ class WorksheetDrafts:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
         previous = draft_baseline(self, plan)(previous, request)
+        previous = retest_evidence.observation(previous, limits)
         unchanged = same_body_edit(previous, values)
         if retry or unchanged:
             if not confirm:

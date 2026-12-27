@@ -66,6 +66,9 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
               {summary?.na?' · '+summary.na+' N/A':''}
               {summary?.incomplete?' · '+summary.incomplete+' incomplete':''}
               {summary?.conflicts.length?' · Check execution':''}
+              {summary?.managed && ' · '+summary.managed}
+              {summary?.retests.some(({step})=>step.retest_id) && ' · Retest required'}
+              {summary?.retests.some(({step})=>step.retest_review) && ' · Review after retest'}
               {summary?.legacy && progress.groups.get(g.id)?.hasFailure?' · Fail':''}
               {summary && Object.values(summary.issues).filter(Boolean).map(text=>' · '+text).join('')}
             </option>;

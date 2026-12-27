@@ -22,19 +22,23 @@ export const executionLabels = {
 };
 export const executionMarks = {tested:"✓", not_tested:"○", unknown:"?", incomplete:"◐", conflict:"!", not_applicable:"–"};
 export function executionSummary(summary:TestSummary,applicableGroups?:number|null) {
-  if (summary.applicable) return `${summary.tested}/${summary.applicable} tested`;
   // An unresolved Matrix can also yield zero applicable steps, with no exclusions.
-  return applicableGroups===0 && summary.na_groups>0 && summary.total>0 && summary.not_applicable===summary.total
-    ? "Not applicable" : "Check Matrix";
+  const excluded=applicableGroups===0 && summary.na_groups>0 && summary.total>0 && summary.not_applicable===summary.total;
+  const progress=summary.applicable ? `${summary.tested}/${summary.applicable} tested` : excluded?"Not applicable":"Check Matrix";
+  return [progress,summary.on_hold && summary.on_hold+" on hold",summary.stopped && summary.stopped+" stopped",
+    summary.retest_required && summary.retest_required+" needing retest",summary.management_review && "Check earlier scope"
+  ].filter(Boolean).join(" · ");
 }
 export const groupLabels:Record<TestGroup["status"],string> = {
   completed:"Completed", in_progress:"In progress", not_tested:"Not tested", unknown:"Unknown",
   not_applicable:"Not applicable", check_execution:"Check execution", check_completion:"Check completion",
   check_matrix:"Check Matrix", review_required:"Review required",
+  on_hold:"On hold",stopped:"Stopped",retest_required:"Retest required",
 };
 export const filters = {
   all:"All steps", remaining:"Remaining", tested:"Tested", not_tested:"Not tested", execution_unknown:"Unknown",
   fail:"Failed", reported:"Reported failures", attention:"Needs review", open:"Open groups",
+  on_hold:"On hold", stopped:"Stopped", retest_required:"Retest required",
   pending:"Pending", draft:"Drafts & suggestions", signed:"Decisions", linked:"Specialist link",
   written:"Written to Word", none:"No worksheet entry",
 };
@@ -100,12 +104,16 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
   const {report,group,facts} = step;
   switch (view.filter) {
     case "all": return true;
+    case "on_hold":
+    case "stopped": return group?.status===view.filter;
+    case "retest_required": return !!facts?.retest_id;
     case "remaining": return step.execution !== "tested" && step.execution !== "not_applicable";
     case "tested":
     case "not_tested": return step.execution === view.filter;
     case "execution_unknown": return step.execution === "unknown";
     case "attention": return step.facts
-      ? !!(step.facts.review_required || step.facts.reported_fail || step.executionConflict || step.execution==="incomplete" ||
+      ? !!(step.facts.review_required || step.facts.reported_fail || step.facts.retest_review || group?.management?.review ||
+           step.executionConflict || step.execution==="incomplete" ||
            group?.status==="check_completion" || group?.status==="review_required" || group?.status==="check_matrix")
       : !!step.executionConflict || !!group?.needs_review || ["pending","review","word_review"].includes(report);
     case "fail": return !!step.facts?.verified_fail;
@@ -131,5 +139,6 @@ export function reportLabel({report, written, facts}:StepProgress) {
     written ? "Written to Word" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);
-  return [label,word,facts.review_required && "Review required"].filter(Boolean).join(" · ") || reports[report][0];
+  return [label,word,facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :
+    facts.review_required && "Review required"].filter(Boolean).join(" · ") || reports[report][0];
 }

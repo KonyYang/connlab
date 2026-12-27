@@ -44,6 +44,7 @@ class DraftEdit(BaseModel):
 
 
 class ConfirmObservation(DraftEdit):
+    review_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     outcome: Literal['pass', 'fail', 'not_applicable', 'pending']
     confirmed_by: str = Field(min_length=1, max_length=120)
 

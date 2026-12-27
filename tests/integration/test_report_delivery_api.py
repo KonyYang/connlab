@@ -413,12 +413,9 @@ def test_delivery_reports_missing_copy_and_cannot_accept_a_client_pass(lab):
     assert lab['client'].get(BASE).json() == before
 
 
-@pytest.mark.parametrize('draft', [True, False])
-def test_interim_preview_save_and_pair_download_through_project_routes(lab, monkeypatch, draft):
+def ready_interim_pair(lab, monkeypatch, draft):
     from docx import Document
     from io import BytesIO
-    from hashlib import sha256
-    from zipfile import ZipFile
     from tests.integration import test_report_batch_assembly_api as batches
     original_upload = batches.upload
 
@@ -448,7 +445,17 @@ def test_interim_preview_save_and_pair_download_through_project_routes(lab, monk
         setup_resistance_steps(session)
         session.commit()
     monkeypatch.setattr(batches, 'upload', with_conclusion)
-    state, official, local = ready_pair(lab, monkeypatch, first_step_only=True)
+    return ready_pair(lab, monkeypatch, first_step_only=True)
+
+
+@pytest.mark.parametrize('draft', [True, False])
+def test_interim_preview_save_and_pair_download_through_project_routes(lab, monkeypatch, draft):
+    from docx import Document
+    from io import BytesIO
+    from hashlib import sha256
+    from zipfile import ZipFile
+
+    state, official, local = ready_interim_pair(lab, monkeypatch, draft)
     previous = official.read_bytes()
     rows = state['context']['steps']
     steps = [{key: row[key] for key in ('group_id', 'row_id', 'step_token')} for row in rows]
