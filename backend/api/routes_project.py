@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from uuid import UUID
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from backend.domain.group_management import InconsistentManagementHistory
+from backend.api.routes_local_identity import COOKIE_PATH, _cookie_name, _local_request, get_identity_service
 from backend.api.dependencies import (
+    get_settings,
     get_project_lifecycle_management_service,
     get_project_lifecycle_state_service,
     get_project_registry_summary_service,
@@ -52,6 +56,64 @@ from backend.domain import Project
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
+class RetestStep(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    row_id: str = Field(min_length=1, max_length=256)
+    step_token: str = Field(min_length=1, max_length=256)
+    retest_id: UUID | None = None
+
+
+class ManagementCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["hold", "resume", "stop", "reopen", "request", "complete", "cancel", "resolve"]
+    request_id: UUID
+    matrix_id: str = Field(min_length=1, max_length=256)
+    group_id: str = Field(min_length=1, max_length=256)
+    scope: str = Field(pattern=r"^[0-9a-f]{64}$")
+    revision: int = Field(ge=0, strict=True)
+    reason: str = Field(default="", max_length=1000)
+    detail: str = Field(default="", max_length=1000)
+    confirmed: bool = Field(default=False, strict=True)
+    occurred_at: AwareDatetime | None = None
+    steps: list[RetestStep] = Field(default_factory=list)
+
+
+# Keep the identity cookie scoped to its existing path. Include this router
+# through the same project mutation guard as all other project commands.
+management_router = APIRouter(prefix=COOKIE_PATH + "/projects", tags=["projects"])
+
+
+@management_router.post("/{project_id}/group-management", response_model=dict[str, Any])
+def manage_group(request: Request, project_id: str, command: ManagementCommand,
+                 service=Depends(get_group_completion_service), settings=Depends(get_settings)):
+    from backend.application.group_management import change
+    from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
+    from backend.domain.report_authoring import ReportAuthoringConflict
+    from backend.shared.operation_diagnostics import operation, stage, diagnostic_message
+
+    try:
+        with operation("group_management_" + command.action, project_id=project_id):
+            token = request.cookies.get(_cookie_name(request))
+            if token:
+                _local_request(request)
+                if (request.headers.get("origin") != f"{request.url.scheme}://{request.url.netloc}"
+                        or request.headers.get("x-connlab-identity") != "1"):
+                    raise HTTPException(403, "A same-origin local request is required.")
+            user = get_identity_service(settings).session(token) if token else None
+            view = change(service, project_id, command.model_dump(mode="json", exclude_none=True), user)
+            with stage("commit_and_snapshot"):
+                snapshots = request.state.finish_project_write(verify_replay=True)
+                return dict(view, snapshot_failed=snapshots.get(project_id, False))
+    except WorksheetLocked as exc:
+        raise HTTPException(423, str(exc)) from exc
+    except ReportAuthoringConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (LookupError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, diagnostic_message(exc, "Check the saved group history before retrying.")) from exc
+
+
 class GroupCompletionUpdateRequest(BaseModel):
     confirmed_matrix_id: str
     expected_event_id: str | None = None
@@ -69,7 +131,10 @@ class GroupCompletionUpdateRequest(BaseModel):
 
 @router.get("/{project_id}/group-completion")
 def get_group_completion(project_id: str, service=Depends(get_group_completion_service)):
-    result = service.read(project_id)
+    try:
+        result = service.read(project_id)
+    except InconsistentManagementHistory as exc:
+        raise HTTPException(409, str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="No confirmed Matrix.")
     return result

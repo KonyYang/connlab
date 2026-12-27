@@ -9,12 +9,14 @@ export type TestedRow = WorksheetIdentity & {
   restriction?:'not_applicable'|'incomplete'|'conflict'|null;
   effective_tested?:boolean;
   eligible?:boolean;
+  skip_next?:boolean;
 };
 export type ExecutionCounts = {
   total:number; applicable:number; tested:number; eligible:number; unknown:number;
   not_tested:number; not_applicable:number; incomplete:number; conflict:number;
 };
 export type TestedSnapshot = {
+  management_revision?:number;
   project_id:string;
   matrix_id:string;
   revision:number;

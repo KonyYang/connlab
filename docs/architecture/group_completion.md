@@ -1,8 +1,9 @@
-# Manual group completion and descriptions
+# Historical group completion and descriptions
 
-Matrix projection's Status row owns a manual completion checkbox and a free-text description for
-each confirmed group. This is an operator note, separate from Matrix step descriptions and test
-execution results. It does not change Matrix authority, registry ownership or project lifecycle.
+Test Status derives completion from execution or a valid historical attestation.
+The current UI edits a management note separately. The original boolean write remains a compatibility
+contract. See [execution](../workspace_test_status.md) and [exceptions and retest history](../operational/workspace_group_exceptions.md).
+Neither notes nor exceptions change Matrix authority, registry ownership or project lifecycle.
 
 ## Write contract
 
@@ -12,7 +13,7 @@ execution results. It does not change Matrix authority, registry ownership or pr
 - Existing boolean-only callers remain valid. Omitting `description` preserves the last text;
   an empty string clears it. A nullable description supports migrated records. The limit is 2000
   characters. Missing changes, explicit null completion and longer descriptions are rejected.
-- A checkbox change can save the group's dirty description atomically. It attests the current
+- A legacy completion change can save the group's dirty description atomically. It attests the current
   group's Matrix content and follows the existing completion timestamp behavior.
 - A description-only save appends an event carrying the original applicable event's completion,
   completion timestamp, lineage, revision and content signature. If only a same-key uncertain event
@@ -48,8 +49,7 @@ Regression seams are the completion API/service, database startup, portable rest
 the Matrix projection component. Acceptance includes independent description saves and clearing,
 unchanged completion timestamps, changed/reverted/uncertain Matrix review protection, additive repeat
 migration, old/current portable round trips, explicit UI Save, failed-save retry and stale responses.
-Browser QA must measure the checkbox at 16px and check the dense table at narrow workstation widths.
+Browser QA covers status details, note editing, focus restoration and the dense table at narrow widths.
 
-This task authorizes no real business database migration or source-file changes. A production startup
-will add the nullable column when explicitly run later. Existing append-only completion history keeps
-its current last-write behavior; this change introduces no multi-user conflict protocol.
+Current note edits supply the expected event ID. Concurrent changes require comparison and refresh.
+Group exception commands have their own scope and revision. Neither stream rewrites an earlier record.

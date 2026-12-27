@@ -8,13 +8,14 @@ export type Filter = {
   groups:'current'|'all'|'pick'; picked:string[]; category:string; phase:string;
 };
 
-export function worksheetCandidates(plan:WorksheetPlan,word:WorksheetWord,blocked:Set<string>) {
+export function worksheetCandidates(plan:WorksheetPlan,word:WorksheetWord,blocked:Set<string>,retests?:Set<string>) {
   const rows=plan.groups.flatMap(group=>compareGroup(plan,group,word).rows.map(match=>{
     const base=original(group.id,match,word);
     const key=rowKey(base);
     const step=match.step;
     const reason=match.unmatched || match.differences.includes(2) || match.differences.includes(3) ? 'Check Word' :
       blocked.has(key) ? 'Linked data' :
+      retests?.has(key) ? 'Review after retest' :
       step.execution_issue ? 'Incomplete testing' : !step.qualitative || step.metrics?.length ? 'Specialist review' :
       !step.normal_result?.trim() ? 'Individual review' : '';
     return {group,step,base,key,reason};
@@ -41,6 +42,7 @@ function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review
   if ((base.result || base.comment) && (!review || !entry?.saved?.body_written || entry.saved.body_manual ||
       value?.result!==base.result || value.comment!==base.comment)) return 'Word content';
   if (entry?.saved?.decision) return 'Decision recorded';
+  if (entry?.saved?.retest_review) return 'Review after retest';
   if (entry?.saved?.revocation || value?.observation_mode==='separate') return 'Individual review';
   if (review) {
     if (except.has(key)) return 'Excluded by you';

@@ -1,0 +1,99 @@
+import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
+import {ProjectWorkbenchMatrixProjectionPanel} from "./ProjectWorkbenchMatrixProjectionPanel";
+import {LaunchWorksheet} from "./worksheetNavigation";
+import {ApiRequestError} from "../../api/client";
+import "../../api/runtime.testHelpers";
+
+const api=vi.hoisted(()=>({getGroupCompletion:vi.fn(),manageGroup:vi.fn()}));
+vi.mock("../../api/client",async original=>({...await original<typeof import("../../api/client")>(),...api}));
+const counts={total:2,applicable:2,tested:1,unknown:1};
+const identity={project_id:"p",confirmed_matrix_id:"m"};
+const tokens=["4","4(a)"];
+const preview={...identity,preview_status:"ready",groups:[{group_key:"key",group_label:"6a",step_count:2,
+  sample_quantity_expression:"3",steps:tokens.map(raw_token=>({raw_token,confirmed_group_id:"g",confirmed_row_id:"r",
+    report_step_token:raw_token,sequence:4,test_item:"Force",method:"Pull",section:"6",condition:"",requirement:""}))}]};
+const steps=tokens.map((step_token,i)=>({group_id:"g",row_id:"r",step_token,state:i?"tested":"unknown",can_retest:!!i,reasons:[]}));
+const management={revision:1,scope:"accepted",actions:["hold","stop","request"],history:[],pending:[]};
+const group={group_key:"key",group_id:"g",group_label:"6a",status:"in_progress",summary:counts,steps,management,
+  description:"Store separately"};
+function snapshot(item={},summary={}) {
+  return {...identity,revision:3,management_revision:1,completed_count:0,total_count:1,
+    groups:[{...group,...item}],summary:{...counts,...summary}};
+}
+
+const proto=HTMLDialogElement.prototype;
+const original={showModal:proto.showModal,close:proto.close};
+beforeEach(()=>{
+  Object.assign(proto,{showModal(this:HTMLDialogElement){this.open=true;},close(this:HTMLDialogElement){this.open=false;}});
+  api.getGroupCompletion.mockResolvedValue(snapshot());
+});
+afterEach(()=>{cleanup();history.replaceState({},"");Object.assign(proto,original);vi.resetAllMocks();});
+const open=vi.fn();
+async function details(readonly=false) {
+  render(<LaunchWorksheet.Provider value={open}>
+    <ProjectWorkbenchMatrixProjectionPanel projectId="p" preview={preview as never} lifecycle={{readonly} as never}/>
+  </LaunchWorksheet.Provider>);
+  fireEvent.click(await screen.findByRole("button",{name:/Group 6a ·/}));
+  return within(screen.getByRole("dialog"));
+}
+
+it("saves a hold with an idempotent retry, shows history and resumes without touching the note",async()=>{
+  const panel=await details();
+  const button=(name:string)=>panel.getByRole("button",{name}) as HTMLButtonElement;
+  fireEvent.click(button("Put on hold"));
+  const reason=panel.getByLabelText("Reason");
+  fireEvent.change(reason,{target:{value:"Other"}});
+  expect(button("Put on hold").disabled).toBe(true);
+  fireEvent.change(reason,{target:{value:"Awaiting samples"}});
+  api.manageGroup.mockRejectedValueOnce(new Error("receipt lost")).mockImplementationOnce(async(_,command)=>{
+    const event={...command,actor:"Sam",recorded_at:"2026-12-26T12:30:00Z",steps:[]};
+    return {...snapshot({status:"on_hold",management:{...management,actions:["resume","stop"],
+      revision:2,history:[event],reason:command.reason,since:event.recorded_at}},{on_hold:1}),management_revision:2};
+  });
+  fireEvent.click(button("Put on hold"));
+  fireEvent.click(await panel.findByRole("button",{name:"Retry"}));
+  await panel.findByRole("button",{name:"Resume testing"});
+  expect(panel.getByText("Saved").closest("header")).toBeTruthy();
+  expect(api.manageGroup.mock.calls[0]).toEqual(api.manageGroup.mock.calls[1]);
+  expect(api.manageGroup.mock.calls[0]).toMatchObject(["p",{action:"hold",group_id:"g",matrix_id:"m",
+    scope:"accepted",revision:1,reason:"Awaiting samples",request_id:expect.any(String)}]);
+  expect(panel.getByText("Store separately")).toBeTruthy();
+  expect(screen.getByText(/1 on hold/)).toBeTruthy();
+  fireEvent.click(button("View history"));
+  expect(panel.getByText(/Sam/)).toBeTruthy();
+  fireEvent.click(button("Back"));
+  api.getGroupCompletion.mockResolvedValue({...snapshot(),management_revision:3});
+  api.manageGroup.mockRejectedValueOnce(new ApiRequestError("Conflict",409,null));
+  fireEvent.click(button("Resume testing"));
+  expect(api.manageGroup.mock.calls[2][1]).toMatchObject({action:"resume",revision:2});
+  await panel.findByRole("alert");
+  expect(api.getGroupCompletion).toHaveBeenCalledTimes(2);
+});
+
+it("selects only eligible full identities and does not resubmit a stale selection",async()=>{
+  const panel=await details();
+  fireEvent.click(panel.getByRole("button",{name:"Request retest"}));
+  const option=panel.getByRole("checkbox",{name:/Step 4\(a\)/});
+  expect(panel.getAllByRole("checkbox")).toHaveLength(1);
+  fireEvent.click(option);
+  fireEvent.change(panel.getByLabelText("Reason"),{target:{value:"Customer request"}});
+  api.getGroupCompletion.mockResolvedValue(snapshot({management:{...management,scope:"changed"}}));
+  fireEvent.focus(window);
+  await panel.findByRole("alert");
+  fireEvent.click(panel.getByRole("button",{name:"Request retest"}));
+  expect(api.manageGroup).not.toHaveBeenCalled();
+});
+
+it("locates a pending retest in Chapter 6 and preserves concurrent failures and execution",async()=>{
+  const target={row_id:"r",step_token:"4(a)",retest_id:"round-2",reason:"Fixture replaced"};
+  api.getGroupCompletion.mockResolvedValue(snapshot({status:"on_hold",summary:{...counts,verified_fail:1},
+    steps:[steps[0],{...steps[1],...target,verified_fail:true}],management:{...management,pending:[target],
+      actions:["resume","complete","cancel","stop"],reason:"Equipment issue"}},{on_hold:1,retest_required:1}));
+  const panel=await details(true);
+  expect(panel.queryByRole("button",{name:"Resume testing"})).toBeNull();
+  expect(panel.getByText(/Fixture replaced/)).toBeTruthy();
+  expect(panel.getByText(/Verified Fail/)).toBeTruthy();
+  fireEvent.click(panel.getByRole("button",{name:/Step 4\(a\)/}));
+  expect(open).toHaveBeenCalledWith({projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)"});
+});

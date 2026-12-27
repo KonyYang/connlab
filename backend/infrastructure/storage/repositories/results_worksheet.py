@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.storage.models import ProjectModel
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
-    ConfirmedMatrixGroupModel, ConfirmedMatrixVersionModel,
+    ConfirmedMatrixVersionModel,
 )
 from backend.infrastructure.storage.models_report_authoring import (
     ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel as Revision, StepExecutionRevisionModel as Execution,
@@ -97,34 +97,49 @@ class WorksheetRepository:
     def append(self, project_id, matrix_id, row, request_id, digest, saved_at):
         self.append_many(project_id, matrix_id, [(row, request_id, digest)], saved_at)
 
+    def group_records(self, project_id):
+        from .group_completion import GroupCompletionRepository
+        return GroupCompletionRepository(self.session).list_by_project(project_id)
+
+    def management_events(self, project_id):
+        from .group_completion import management_history
+        return management_history(self.session, [project_id]).get(project_id, [])
+
     def progress_history(self, project_id, matrix_id):
         records = self.session.execute(select(Execution.revision, Execution.request_id, Execution.payload_json).where(
             Execution.project_id == project_id, Execution.matrix_id == matrix_id).order_by(Execution.revision))
         return decode_progress(matrix_id, records)
 
+    def prior_progress(self, project_id, matrices):
+        from collections import defaultdict
+        grouped = defaultdict(list)
+        if matrices:
+            records = self.session.execute(select(
+                Execution.matrix_id, Execution.revision, Execution.request_id, Execution.payload_json
+            ).where(Execution.project_id == project_id, Execution.matrix_id.in_(matrices))
+                .order_by(Execution.revision))
+            for matrix, *entry in records:
+                grouped[matrix].append(entry)
+        return [decode_progress(matrix, rows) for matrix, rows in grouped.items()]
+
     def progress_request_exists(self, project_id, request_id):
         return self.session.scalar(select(Execution.revision).where(
             Execution.project_id == project_id, Execution.request_id == request_id)) is not None
 
-    def group_sample_notes(self, matrix_id):
-        group = ConfirmedMatrixGroupModel
-        return dict(self.session.execute(select(group.confirmed_group_id, group.sample_note).where(
-            group.confirmed_matrix_id == matrix_id, group.sample_note.is_not(None))).all())
-
     def append_progress(self, project_id, payload):
         command = payload['command']
-        self._reserve(project_id, command['matrix_id'], [Execution(
+        self.reserve(project_id, command['matrix_id'], [Execution(
             project_id=project_id, matrix_id=command['matrix_id'], revision=command['revision'] + 1,
             request_id=command['request_id'], payload_json=json.dumps(payload, ensure_ascii=False))])
 
     def append_many(self, project_id, matrix_id, changes, saved_at):
-        self._reserve(project_id, matrix_id, [Revision(
+        self.reserve(project_id, matrix_id, [Revision(
             project_id=project_id, matrix_id=matrix_id, group_id=row['group_id'], row_id=row['row_id'],
             step_token=row['step_token'], version=row['version'], request_id=request_id,
             request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False))
             for row, request_id, digest in changes])
 
-    def _reserve(self, project_id, matrix_id, records):
+    def reserve(self, project_id, matrix_id, records):
         """Reserve all accepted row versions. The registry guard owns the single commit."""
         version = ConfirmedMatrixVersionModel
         try:
@@ -141,7 +156,8 @@ class WorksheetRepository:
             raise ReportAuthoringConflict('This request or version was already saved. Reload this step.') from exc
         except SQLAlchemyError as exc:
             self.session.rollback()
-            logging.getLogger(__name__).exception('Saving worksheet failed for project %s', project_id)
+            logging.getLogger(__name__).error('Saving worksheet failed for project %s (%s)',
+                                              project_id, type(exc).__name__)
             raise OSError('Worksheet storage failed.') from exc
         except Exception:
             self.session.rollback()

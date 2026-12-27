@@ -57,7 +57,7 @@ def electrical_reconciliation(service, state, context, path):
 
 def write_selected(service, project_id, request):
     state, context, output = service._section_copy(project_id, request)
-    results = [service._confirmed_result(state, context, key) for key in dict.fromkeys(request['result_ids'])]
+    results = service._confirmed_results(state, context, dict.fromkeys(request['result_ids']))
     if not results or any(not r.get('data',{}).get('force_component') for r in results):
         raise ValueError('Select reviewed force components.')
     def key(result):
@@ -74,8 +74,7 @@ def write_selected(service, project_id, request):
                 'resolved': [{**differences[r['result_id']], 'resolution':'restore_source'} for r in results if r['result_id'] in differences]}
     def check():
         current, now = service._editable(project_id, state.revision)
-        for result in results:
-            service._confirmed_result(current, now, result['result_id'])
+        service._confirmed_results(current, now, evidence['result_ids'])
     return service._updated_copy(state, context, output, 'force_update', state.revision,
         lambda source, target: service.result_writer.write_force(source, target, results),
         check, evidence)

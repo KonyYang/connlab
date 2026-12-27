@@ -29,6 +29,13 @@ def row_condition(model, row):
     return condition
 
 
+def _keeps_management(current, incoming):
+    previous = current["rows"].get("group_management_events", ())
+    records = incoming["rows"].get("group_management_events", ())
+    by_sequence = {row["sequence"]: row for row in records}
+    return all(by_sequence.get(row["sequence"]) == row for row in previous)
+
+
 def validate_replace(connection, rows):
     """Reject inbound references from records outside the captured aggregate."""
     owned = {name: {tuple(record.get(column.name) for column in table(name).primary_key) for record in records}
@@ -248,6 +255,9 @@ class RestoreConflicts:
                 else:
                     extra["differences"] = snapshot_differences(current, body)
                     status, target, options = "conflict", existing["folder_path"], ["replace_working_copy", "keep_as_history"]
+                    if not _keeps_management(current, body):
+                        options.remove("replace_working_copy")
+                        warnings.append("The incoming project lacks current group management or retest history. Keep it as history only.")
                     warnings.append("This project has a different working revision. Select how to retain the two copies.")
             elif self.store.project_exists(body["project_id"]):
                 status = "conflict"
@@ -364,6 +374,8 @@ class RestoreConflicts:
     def _replace(self, payload, plan_id, body, journal_path, previous):
         member = self.store.member(payload["target_member_id"])
         current, _ = self.p._capture(member)
+        if not _keeps_management(current, body):
+            raise ProjectLibraryConflict("Replacement cannot remove or change group management history.")
         if member["revision"] != payload["target_revision"] or fingerprint(current) != payload["target_signature"]:
             raise ProjectLibraryConflict("The target working revision changed. Review replacement again.")
         old_rows = capture(self.store.session, member["project_id"])

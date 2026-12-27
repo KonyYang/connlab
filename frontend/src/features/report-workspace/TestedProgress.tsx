@@ -7,6 +7,7 @@ import {getTested, recordTested, listenTested, publishTested, type TestedCommand
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import {ActionButton} from '../../components/common/Actions';
 import {rowKey} from './worksheetReplies';
+import {groupLabels} from '../project-workbench/matrixProgress';
 
 
 type Undo={group:string;revision:number;request:string;count:number};
@@ -43,7 +44,7 @@ function useGroupResults(project:string,matrix:string,enabled:boolean,source?:st
       }).catch(()=>{if(!signal.aborted) setGroups(null);});
     };
     refresh();
-    const stop=watchResultChanges(project,refresh);
+    const stop=watchResultChanges(project,refresh,'progress');
     window.addEventListener('focus',refresh);
     return ()=>{current?.abort(); stop?.(); window.removeEventListener('focus',refresh);};
   },[project,matrix,enabled,source]);
@@ -75,6 +76,13 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
     const incomplete=counts?.incomplete ?? rows.filter(row=>row.restriction==='incomplete').length;
     const result=results?.get(group.id);
     const evidence=result?.summary;
+    const status=result?.status;
+    const managed=status==='on_hold' || status==='stopped' ? groupLabels[status] : '';
+    const retests=result?.steps.flatMap(step=>{
+      if (!step.retest_review && !step.retest_id) return [];
+      const index=byGroup[i].findIndex(item=>item.key===rowKey(step));
+      return index<0 ? [] : [{index,step}];
+    }) ?? [];
     // A Tested receipt can resolve an execution conflict without changing the
     // evidence. Count each step once even if both still need attention.
     const review=counts && result ? counts.conflict+counts.incomplete+result.steps.filter(step=>{
@@ -91,10 +99,18 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
     // Group Test Status combines execution and evidence issues. Engineering
     // review lists steps excluded from normal confirmation independently.
     const scope=Object.values(issues).some(Boolean)?'Test Status':'';
-    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,
+    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,managed,retests,
+      checkScope:result?.management?.review,
       issues:{scope,...issues},checked,eligible:eligible.length,legacy:!counts}];
   }));
   return {items,ordered,summaries};
+}
+
+// A delayed Tested receipt may predate a hold even when its execution revision
+// matches. Keep both sequence numbers monotonic.
+function newerProgress(old:TestedSnapshot|undefined,next:TestedSnapshot) {
+  return old && (old.revision>next.revision || (old.management_revision ?? 0)>(next.management_revision ?? 0))
+    ?old:next;
 }
 
 function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
@@ -135,7 +151,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
         const next=await getTested(project,matrix,signal);
         if(id!==generation.current || signal.aborted) return;
         if(!matches(next)) throw new Error();
-        setData(old=>old && old.revision>next.revision?old:next);
+        setData(old=>newerProgress(old,next));
         setProblem(old=>old?.retry || old?.backup?old:undefined);
       } catch {
         if(id===generation.current && !signal.aborted) {
@@ -146,12 +162,12 @@ function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
     };
     const stop=listenTested(next=>{
       if(!matches(next)) return;
-      setData(old=>!old || old.revision<next.revision?next:old);
+      setData(old=>newerProgress(old,next));
       if(busy.current) return;
       setProblem(savedProblem(scope));
       notify('');
     });
-    const stopResults=watchResultChanges(project,update);
+    const stopResults=watchResultChanges(project,update,'progress');
     window.addEventListener('focus',update);
     void update();
     return ()=>{
@@ -174,7 +190,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
       const next=await recordTested(project,command);
       if(next?.project_id!==project || next.matrix_id!==matrix || !Number.isInteger(next.changed) ||
         next.revision<command.revision || !Array.isArray(next.rows)) throw new Error();
-      setData(old=>old && old.revision>next.revision?old:next);
+      setData(old=>newerProgress(old,next));
       if(command.action==='undo') lastChange.delete(scope);
       else if(next.changed && next.revision===command.revision+1) {
         lastChange.set(scope,{group:command.group_id,revision:next.revision,request:command.request_id,count:next.changed});
@@ -265,6 +281,13 @@ export function TestedCount({locate}:{locate:(index:number)=>void}) {
       {issues.reported && <span className="c6-progress-reported">{issues.reported}</span>}
       {issues.review && <span className="c6-progress-review">{issues.review}</span>}
     </span>}
+    {current.managed && <span className="c6-progress-reported">{current.managed} · Backfill or correct only</span>}
+    {current.checkScope && <span className="c6-progress-reported">Check earlier scope in Workspace</span>}
+    {current.retests.length>0 && <details className="c6-excluded">
+      <summary>{current.retests.some(({step})=>step.retest_id)?'Retest required':'Review after retest'} · {current.retests.length}</summary>
+      {current.retests.map(({step,index})=><ActionButton key={rowKey(step)} icon="arrow-right" size="compact" variant="quiet"
+        onClick={()=>locate(index)}>Step {step.step_token} · {step.retest_id?'Manage in Workspace':'Recheck engineering evidence'}</ActionButton>)}
+    </details>}
     {excluded.length>0 && <details className="c6-excluded">
       <summary>{excluded.length} excluded from batch</summary>
       {excluded.map(({row,index})=><ActionButton key={rowKey(row)} icon="arrow-right" size="compact" variant="quiet"
@@ -283,7 +306,7 @@ export function NextUntested({activeKey,locked,go}:{
   for(let offset=1;start>=0 && offset<rows.length;offset++) {
     const target=rows[(start+offset)%rows.length];
     const row=progress?.items.get(target.key);
-    if(row && eligibleRow(row) && (row.state==='unknown' || row.state==='not_tested')) {
+    if(row && !row.skip_next && eligibleRow(row) && (row.state==='unknown' || row.state==='not_tested')) {
       next=target;
       break;
     }

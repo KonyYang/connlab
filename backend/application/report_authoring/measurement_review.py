@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
+from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
 from .measurement_recheck import SourceChecks
 from .force_evidence import check_components, join_force
@@ -130,7 +131,8 @@ class Review:
         self.linked = ws.store.associated_steps(project, matrix)
         if any(b['metric'] == 'llcr' for s in self.sources for b in s['blocks']):
             self.linked = self.linked | dataset_steps(ws, project, matrix, self.targets)
-        self.common = _digest([ws._review_token(self.plan), self.dl, self.targets, self.word['basis'], self.leader])
+        self.limits = retest_evidence.boundaries(ws.store, project, matrix)
+        self.common = _digest([ws._review_token(self.plan, self.limits), self.dl, self.targets, self.word['basis'], self.leader])
         self.checks = SourceChecks(ws, project, self.dl, self.canonical)
 
     def previous(self, key):
@@ -156,6 +158,9 @@ class Review:
                     if (old.get('project_dl') != self.dl or old['word_basis'] != self.word['basis'] or
                             old['draft_version'] != (current['version'] if current else 0)):
                         old = dict(old, **{k: v for k, v in BLANK.items() if k != 'target_id'})
+                if (old and old.get('target_id') and not old['excluded']
+                        and retest_evidence.outdated(self.limits.get(step_key(old)), old)):
+                    old = dict(old, reason='')
                 row = bind(source, block, self.targets, old, edits)
                 target = self.targets.get(row['target_id'])
                 if row['target_id'] and row['target_id'] not in row['choices']:
@@ -169,6 +174,14 @@ class Review:
                 if problem:
                     row['suggested'] = 'pending'
                 row.update(_ident(target))
+                limit = self.limits.get(step_key(target)) if target else None
+                if limit and (retest_evidence.outdated(limit, old) or old['status'] != 'confirmed'):
+                    row['retest'] = True
+                    if retest_evidence.old_readings(limit, source['sha256'], fingerprint):
+                        row['issues'].append(retest_evidence.OLD_SOURCE)
+                        row['suggested'] = 'pending'
+                    else:
+                        row['notes'].append('Retest completed. Check these readings and record why they apply.')
                 rows.append(row)
         settle(rows)
         for row in rows:
@@ -176,6 +189,8 @@ class Review:
             target = self.targets.get(row['target_id'])
             row['version'] = self.latest.get(row['id'], {}).get('version', 0)
             if row.get('baseline_id') and not baseline_applies(self.previous(row['baseline_id']), old):
+                continue
+            if target and retest_evidence.outdated(self.limits.get(step_key(target)), old):
                 continue
             if _applies(old, row, target, self.dl):
                 row.update(status='confirmed', confirmed_by=old['confirmed_by'], confirmed_at=old['confirmed_at'],
@@ -238,6 +253,8 @@ def _save_row(ctx, row, signing, now):
     target = ctx.targets.get(row['target_id'])
     record = dict(row, project_dl=ctx.dl, version=row['version'] + 1, target_hash=_digest(target),
                   source_sha256=ctx.canonical[row['source_id']]['sha256'])
+    if target and (limit := ctx.limits.get(step_key(target))):
+        record['retest_completion'] = limit['completion']
     draft_change = None
     if signing:
         record.update(status='confirmed', confirmed_at=now, confirmed_by=ctx.leader)

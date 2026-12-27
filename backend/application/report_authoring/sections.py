@@ -25,7 +25,8 @@ class WorkingReportSections:
             return None, 'No confirmed LLCR dataset is available. Import and confirm LLCR results first.'
         latest = datasets[-1]
         try:
-            dataset = self.datasets.require_current_llcr_dataset(project_id, latest.dataset_id)
+            # Read all rows so unaffected steps remain usable in coverage.
+            dataset = self.datasets.require_current_llcr_dataset(project_id, latest.dataset_id, for_adoption=False)
             if dataset.confirmed_matrix_id != matrix_id:
                 raise ValueError('The LLCR dataset belongs to another confirmed Matrix.')
         except ValueError as exc:
@@ -36,6 +37,8 @@ class WorkingReportSections:
         dataset, reason = self.current_llcr_dataset(project_id, matrix_id)
         if dataset is None:
             raise ReportAuthoringConflict(reason)
+        if issue := self.datasets.llcr_retest_issue(dataset):
+            raise ReportAuthoringConflict(issue)
         if dataset.dataset_id != dataset_id:
             raise ReportAuthoringConflict('A newer confirmed LLCR dataset is available. Review and select it explicitly.')
         return dataset
@@ -68,7 +71,9 @@ class WorkingReportSections:
         return source, content
 
     def llcr(self, project_id, dataset_id, matrix_id):
-        dataset = self.datasets.require_current_llcr_dataset(project_id, dataset_id)
+        dataset = self.datasets.require_current_llcr_dataset(project_id, dataset_id, for_adoption=False)
+        if issue := self.datasets.llcr_retest_issue(dataset):
+            raise ReportAuthoringConflict(issue)
         if dataset.confirmed_matrix_id != matrix_id:
             raise ReportAuthoringConflict('The LLCR dataset belongs to another confirmed Matrix.')
         def generate(source, output):

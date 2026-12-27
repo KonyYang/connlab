@@ -27,7 +27,7 @@ DIRECT_TABLES = (
     "project_schedule_revisions", "result_dataset_revisions", "report_draft_revisions",
     "report_authoring_revisions",
     "group_completion_events", "report_purpose_revisions", "results_worksheet_revisions",
-    "step_execution_revisions",
+    "step_execution_revisions", "group_management_events",
     *MEASUREMENT_TABLES,
 )
 PARENTS = {
@@ -290,6 +290,11 @@ def validate_explicit_references(rows):
             _validate_measurements(rows)
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
             issues.append("Invalid measurement source or review history: " + str(exc))
+    if rows.get("group_management_events"):
+        try:
+            _validate_management(rows)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            issues.append("Invalid group management history: " + str(exc))
     if rows.get("step_execution_revisions"):
         try:
             _validate_step_execution(rows)
@@ -454,3 +459,24 @@ def rebind_project_paths(session, project_id, source, target, extra_maps=()):
                     predicate = model.c[key] == original[key]
                     condition = predicate if condition is None else condition & predicate
             session.execute(model.update().where(condition).values(**values))
+
+
+def _validate_management(rows):
+    from backend.domain.group_management import decode_events
+    records = sorted(rows["group_management_events"], key=lambda r: r["sequence"])
+    events = decode_events(rows["projects"][0]["project_id"], records)
+    versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
+    groups = {(g["confirmed_matrix_id"], g["confirmed_group_id"]) for g in rows["confirmed_matrix_groups"]}
+    keys = {}
+    for event in events:
+        matrix = event["matrix_id"]
+        group = event["group_id"]
+        version = versions[matrix]
+        if ((matrix, group) not in groups or version["project_id"] != event["project_id"]
+                or event["matrix_revision"] != version["confirmed_revision"]):
+            raise ValueError("Group event does not belong to its recorded Matrix.")
+        if matrix not in keys:
+            keys[matrix] = _execution_step_keys(rows, version)
+        for target in [*event["steps"], *event["basis"].get("rows", [])]:
+            if (group, target["row_id"], target["step_token"]) not in keys[matrix]:
+                raise ValueError("Retest step is absent from its recorded scope.")

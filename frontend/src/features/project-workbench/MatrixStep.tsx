@@ -99,7 +99,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
     execution === "unknown" ? "Execution unknown" : executionLabels[execution];
   const verdict = facts?.verified_fail ? "fail" : facts?.reported_fail ? "reported" :
-    facts?.review_required ? "review" : facts?.verified_pass ? "pass" : undefined;
+    facts?.review_required || facts?.retest_review ? "review" : facts?.verified_pass ? "pass" : undefined;
   const mark = verdict === "fail" ? "×" : execution==="conflict" || execution==="not_applicable" ? "" :
     verdict === "reported" || verdict === "review" ? "!" :
     verdict === "pass" || report === "pass" || report === "fail" ? "" : reports[report][1];
@@ -124,6 +124,7 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
       <span aria-hidden="true" className={step.executionConflict ? "wb-execution-conflict" : "wb-execution"}
         data-execution={execution}>{executionMarks[execution]}</span>
       {cell.rawToken}{mark && <span aria-hidden="true">{mark}</span>}
+      {facts?.retest_id && <span className="wb-retest-mark" aria-hidden="true">↻</span>}
     </button>
     {show && !details && button.current && createPortal(
       <Hint step={step} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}

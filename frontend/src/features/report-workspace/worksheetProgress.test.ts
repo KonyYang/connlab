@@ -5,6 +5,7 @@ import type {
 import {columnNames} from './worksheetComparison';
 import {rowKey, rowValues, type Entry} from './worksheetEdits';
 import {worksheetComparisons, worksheetProgress} from './worksheetProgress';
+import {worksheetCandidates} from './worksheetScope';
 
 const id={project_id:'P',matrix_id:'M'};
 const engineer={confirmed_by:'Engineer',confirmed_at:'2026-12-16T10:00:00Z'};
@@ -50,6 +51,18 @@ it.each([[2,1],[61,61]])('counts all four groups of %i steps, including Fail and
   expect(groups.get('A')?.hasFailure).toBe(true);
   expect(groups.get('D')?.hasFailure).toBe(false);
   expect(groups.get('B')?.counts.signed).toBe(0);
+});
+
+it('reserves retested observations for individual review without suppressing another group or step',()=>{
+  const {data,progress,plan,word,blocked}=report(2,0);
+  const key={group_id:'B',row_id:'row0',step_token:'1'};
+  data.retest_reviews=[key];
+  const {groups}=progress();
+  expect(groups.get('B')?.targets?.[0]).toMatchObject({signed:false,reason:'Review after retest'});
+  expect(groups.get('B')?.targets?.[1].proposal).toBeTruthy();
+  expect(groups.get('C')?.targets?.[0].proposal).toBeTruthy();
+  const candidates=worksheetCandidates(plan,word,blocked,new Set([rowKey(key)]));
+  expect(candidates.filter(item=>item.reason==='Review after retest').map(item=>item.key)).toEqual([rowKey(key)]);
 });
 
 it('keeps N/A separate from Pending, unsigned Pass text, withdrawn and stale rows',()=>{

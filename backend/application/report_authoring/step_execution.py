@@ -57,7 +57,12 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
 
 
 def _read(service, project_id, matrix_id):
-    plan = service._plan(project_id, matrix_id)
+    from .results_worksheet import plan_for_snapshot
+    snapshot = service.matrices.get_active_by_project(project_id)
+    if (not snapshot or snapshot.version.confirmed_matrix_id != matrix_id
+            or snapshot.version.project_id != project_id):
+        raise Conflict('The confirmed Matrix changed. Reopen the step from Workbench.')
+    plan = plan_for_snapshot(snapshot)
     store = service.store
     history = store.progress_history(project_id, matrix_id)
     drafts = store.rows(project_id, matrix_id)
@@ -66,10 +71,22 @@ def _read(service, project_id, matrix_id):
     linked, professional = store.professional_exclusions(project_id, matrix_id)
     active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
 
-    def project(events):
-        return execution_snapshot(plan, events, notes, active, exclusions, professional)
+    management = store.management_events(project_id)
+    records = store.group_records(project_id)
+    history_needed = any(r.completed for r in records) or any(e['matrix_id'] != matrix_id for e in management)
+    versions = service.matrices.list_by_project(project_id) if history_needed else [snapshot]
+    previous = [v.version.confirmed_matrix_id for v in versions if v.version.confirmed_matrix_id != matrix_id]
+    prior = {key[0] for entries in store.prior_progress(project_id, previous)
+             for key, state in validate_history(entries).items() if state == 'not_tested'}
 
-    notes = store.group_sample_notes(matrix_id)
+    def project(events):
+        result = execution_snapshot(plan, events, notes, active, exclusions, professional)
+        result['management_revision'] = len(management)
+        from ..group_completion_service import navigation
+        navigation(result, versions, records, prior, management)
+        return result
+
+    notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
     current = project(history)
     current['read_only'] = service._protection(project_id) or None
     return current, history, project

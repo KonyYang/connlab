@@ -1,6 +1,7 @@
 """One authorized worksheet command, one shared review, one set of immutable versions."""
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import check_normal_observation
+from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import read_word_source
 from .worksheet_drafts import (
@@ -202,6 +203,7 @@ def save_batch(service, project_id, command):
     timestamp = service.authoring._now()
     changes, accepted, skipped = [], [], []
     baseline = draft_baseline(service, plan)
+    limits = retest_evidence.boundaries(store, project_id, matrix_id)
     for item in command['rows']:
         key, request_id = step_key(item), item['request_id']
         prior = current.get(key, (None, None, None))
@@ -209,6 +211,7 @@ def save_batch(service, project_id, command):
             group, row = _target(plan, item)
             if action in ('save', 'confirm'):
                 prior = prior[0], prior[1], baseline(prior[2], item)
+            prior = prior[0], prior[1], retest_evidence.observation(prior[2], limits)
             if history:
                 # An unchanged manual row contributes no INSERT to a mixed save.
                 unchanged = (action == 'save' and prior[2] and prior[2]['version'] == item['expected_version']
@@ -217,6 +220,8 @@ def save_batch(service, project_id, command):
                     raise Conflict('This step was skipped or has a newer version. Review it separately.')
                 saved, changed = current_decision(prior[2], row, linked), False
             else:
+                if action in ('accept', 'confirm', 'suggest') and key in limits:
+                    raise Conflict('Check and confirm this retested step individually.')
                 # An automatic group action must respect even a blank independent observation.
                 if command.get('group_accept') and prior[2] and prior[2].get('observation_mode') == 'separate':
                     raise Conflict('Review the independent observation separately.')

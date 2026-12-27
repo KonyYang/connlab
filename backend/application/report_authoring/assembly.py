@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from uuid import uuid4
 
+from .retest_evidence import retained_errors
 from .submission import save_metadata
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.application.report_authoring.llcr_projection import coverage_results, dataset_sha256
@@ -51,6 +52,11 @@ class ReportAssembly:
         mappings = {item.mapping_id: asdict(item) for item in state.mappings}
         if any(mappings.get(item['mapping_id']) != item for item in plan.get('mapping_snapshots', [])):
             return False
+        selected = plan.get('request', {}).get('results', [])
+        if selected:
+            retired = retained_errors(self.authoring, state, context)
+            if any(item['result_id'] in retired for item in selected):
+                return False
         if plan.get('llcr_snapshot'):
             try:
                 dataset = self.authoring.sections.selected_llcr_dataset(
@@ -80,12 +86,13 @@ class ReportAssembly:
             if not numbering['ready']:
                 raise ValueError('Figure numbering needs review: ' + '; '.join(item['message'] for item in numbering['issues']))
         results, seen = [], set()
+        retired = retained_errors(service, state, context) if request.get('results') else {}
         for selection in request.get('results', []):
             key = selection['result_id']
             if key in seen:
                 raise ValueError('Choose each result once in a batch.')
             seen.add(key)
-            result = service._confirmed_result(state, context, key)
+            result = service._confirmed_result(state, context, key, retired=retired)
             if any(selection.get(name) is not None for name in ('evidence_start', 'evidence_end')) and not selection.get('evidence_selection_confirmed'):
                 raise ValueError('Review and confirm the old evidence region before replacing it in a batch.')
             target = {name: value for name, value in selection.items()

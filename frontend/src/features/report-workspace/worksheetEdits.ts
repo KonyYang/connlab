@@ -304,7 +304,8 @@ export class WorksheetEdits {
     const entry=this.entries.get(key);
     if (this.locked || entry?.needsRefresh || this.composing.has(key) ||
       (entry?.status && entry.status!=='pending' && entry.status!=='rejected')) return;
-    this.queue({...this.request({value:observation(value),saved:entry?.saved}),outcome,confirmed_by});
+    this.queue({...this.request({value:observation(value),saved:entry?.saved}),outcome,confirmed_by,
+      review_token:this.data.review_token});
   }
   private request(entry:Entry):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
@@ -381,7 +382,7 @@ export class WorksheetEdits {
           if (conflict && !rejected) {
             const latest=remote?.get(key);
             next.set(key,{value,saved,status:'conflict',message,compareDraft,
-              recheckInput:'rows' in request && !!remote && (latest?.version ?? 0)===row.expected_version,
+              recheckInput:('rows' in request || 'outcome' in request) && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {
             const retry=sameText(value,row) && !rejected;

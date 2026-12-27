@@ -95,10 +95,12 @@ export type ProjectRegistryRow = {
 };
 
 export type TestSummary = import("./tested").ExecutionCounts & {
+  on_hold?:number; stopped?:number; retest_required?:number; management_review?:boolean;
   verified_pass:number; verified_fail:number; reported_fail:number; review_required:number;
   historical:number; na_groups:number; pending_review:number;
 };
 export type StepStatus = import("./tested").TestedRow & {
+  can_retest?:boolean; retest_id?:string|null; retest_review?:boolean;
   verified_pass:boolean; verified_fail:boolean; reported_fail:boolean; review_required:boolean;
   evidence_review_required:boolean;
   previous_fail:boolean; linked:boolean; written:boolean; reasons:string[];
@@ -106,14 +108,35 @@ export type StepStatus = import("./tested").TestedRow & {
   decision:import("./resultsWorksheet").Outcome|null;
   word_state:import("./resultsWorksheet").WorksheetDraft["word_state"]|null; body_basis_review:boolean;
 };
+export type ManagementAction="hold"|"resume"|"stop"|"reopen"|"request"|"complete"|"cancel"|"resolve";
+export type RetestTarget={row_id:string;step_token:string;retest_id:string;reason:string;detail:string};
+export type ManagementCommand={
+  matrix_id:string; group_id:string; action:ManagementAction; request_id:string; revision:number; scope:string;
+  reason?:string; detail?:string; confirmed?:boolean; occurred_at?:string;
+  steps?:{row_id:string;step_token:string;retest_id?:string}[];
+};
+export type ManagementEvent={
+  action:ManagementAction; request_id:string; group_id:string; group_label:string; matrix_id:string;
+  actor:string; occurred_at:string; recorded_at:string; reason:string; detail:string; steps:RetestTarget[];
+};
+export type GroupManagement={
+  mode?:"hold"|"stop"|null;
+  historical_basis?:boolean; resolve_ids?:string[];
+  revision:number; scope:string; actions:ManagementAction[]; review:boolean;
+  reason:string; detail:string; since:string; history:ManagementEvent[]; pending:RetestTarget[];
+};
 export type TestGroup = {
+  management?:GroupManagement;
   group_id:string; group_key:string; group_label:string; completed:boolean; needs_review:boolean;
   completed_at:string | null; description:string | null; event_id:string | null; historical:boolean;
   status:"completed" | "in_progress" | "not_tested" | "unknown" | "not_applicable" |
-    "check_execution" | "check_completion" | "check_matrix" | "review_required";
+    "check_execution" | "check_completion" | "check_matrix" | "review_required" | "on_hold" | "stopped" | "retest_required";
   passed:boolean; next_step:string | null; summary:TestSummary; steps:StepStatus[];
 };
 export type GroupCompletion = {
+  management_revision?:number;
+  management_review?:boolean;
+  unlinked_history?:ManagementEvent[];
   project_id: string;
   word_unverified?:boolean;
   read_only?:string|null;
@@ -128,6 +151,13 @@ export type GroupCompletion = {
 
 export function getGroupCompletion(projectId: string, signal?:AbortSignal): Promise<GroupCompletion> {
   return requestJson(`/api/projects/${encodeURIComponent(projectId)}/group-completion`,{signal});
+}
+
+export function manageGroup(projectId:string, command:ManagementCommand) {
+  return requestJson<GroupCompletion & {snapshot_failed?:boolean}>(
+    `/api/local-identity/projects/${encodeURIComponent(projectId)}/group-management`,
+    {method:"POST",credentials:"same-origin",headers:{"X-ConnLab-Identity":"1","Content-Type":"application/json"},
+      body:JSON.stringify(command)});
 }
 
 export type GroupCompletionUpdate = {completed?: boolean; description?: string; expected_event_id?:string|null};

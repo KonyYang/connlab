@@ -137,6 +137,17 @@ const both=rows.concat(rows.map(row=>({...row,group_id:'h'})));
 const tested=both.map(row=>({...row,state:'tested' as const}));
 const next=()=>screen.getByRole('button',{name:'Next untested'}) as HTMLButtonElement;
 
+it('skips managed and historical steps in Next untested while allowing real backfill',async()=>{
+  twoGroups(both.map((row,index)=>({...row,skip_next:index!==5})));
+  await screen.findByText('0/3 tested');
+  expect(tick('Tested · Step 2a').disabled).toBe(false);
+  fireEvent.click(next());
+  expect(screen.getByText('Group 10')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('textbox',{name:'Step 3 Result'}));
+  expect(next().disabled).toBe(true);
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
 it('labels group Test Status once when a reported failure also needs review',async()=>{
   vi.mocked(getGroupCompletion).mockResolvedValue({project_id:'T',confirmed_matrix_id:'matrix',groups:[{
     group_id:'g',steps:rows.map((step,i)=>({...step,reported_fail:!i,review_required:!i,evidence_review_required:!i})),

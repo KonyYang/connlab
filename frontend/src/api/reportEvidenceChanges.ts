@@ -26,10 +26,9 @@ function channel(key:string) {
   try { return new window.BroadcastChannel(key); }
   catch { return undefined; }
 }
-export function resultChanged(project:string) {
-  const key=scope(project);
-  pending.delete(key);
-  notify(project,false);
+export function resultChanged(project:string,kind:"evidence"|"management"="evidence") {
+  if (kind==="evidence") pending.delete(scope(project));
+  notify(project,false,kind==="management");
 }
 
 export function noteChanged(project:string) {
@@ -37,22 +36,24 @@ export function noteChanged(project:string) {
 }
 
 // One runtime channel also serves a project list without one listener per project.
-function notify(project:string,note:boolean) {
+function notify(project:string,note:boolean,management=false) {
   const sender=channel(scope(''));
   if (!sender) return;
-  try { sender.postMessage({tab,project,note}); }
+  try { sender.postMessage({tab,project,note,management}); }
   catch { /* Isolated browser. A subsequent entry reads fresh evidence. */ }
   finally { sender.close(); }
 }
-export function watchResultChanges(project:string|null,refresh:()=>void,includeNotes=false) {
+export function watchResultChanges(project:string|null,refresh:()=>void,include:boolean|"progress"=false) {
   const key=scope('');
   const listener=channel(key);
   if (!listener) return;
   listener.onmessage=event=>{
     if (typeof event.data?.tab!=='string' || event.data.tab===tab || scope('')!==key) return;
     if (event.data.project && project && event.data.project!==project) return;
-    if (event.data.note && !includeNotes) return;
-    if (!event.data.note && project) pending.delete(scope(project));
+    if (event.data.note && include!==true) return;
+    // A scheduling change affects progress but leaves Word and its preview current.
+    if (event.data.management && project && !include) return;
+    if (!event.data.note && !event.data.management && project) pending.delete(scope(project));
     refresh();
   };
   return ()=>listener.close();

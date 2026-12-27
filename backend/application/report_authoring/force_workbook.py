@@ -6,6 +6,7 @@ import json
 import re
 from uuid import uuid4
 
+from . import retest_evidence
 from .submission import save_metadata
 from backend.application.report_authoring.results import decimal
 from backend.domain.force_semantics import force_directions
@@ -130,6 +131,7 @@ class ForceWorkbook:
         if request['preview_sha256'] != preview['preview_sha256']:
             raise ReportAuthoringConflict('The workbook or Matrix changed after preview.')
         state, context = self.service._editable(project_id, request['expected_revision'])
+        limits = retest_evidence.report_limits(self.service, project_id, context['matrix_id'])
         existing = {r.get('import_key') for r in state.results}
         components = {item['key']: item for item in preview['components']}
         additions, seen = [], set()
@@ -140,6 +142,7 @@ class ForceWorkbook:
             target = next((step for step in context['steps'] if all(step[k] == selection[k] for k in ('group_id','row_id','step_token'))), None)
             if not target or target not in item['candidates']:
                 raise ValueError('Select the Group and Step from the confirmed Matrix.')
+            retest_evidence.check_source(limits, target, preview['source_sha256'])
             key = (target['group_id'], target['row_id'], target['step_token'], item['direction'])
             if key in seen:
                 raise ValueError('Two force columns compete for one direction in the selected step.')

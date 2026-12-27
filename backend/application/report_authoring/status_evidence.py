@@ -6,11 +6,13 @@ from unicodedata import normalize
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.results_worksheet import _ACCEPT, _CURRENT_VERDICT
+from . import retest_evidence
 from .conclusion_body import explicit_fail
 from .coverage_evidence import measurement
 from .delivery_scope import step_key
 from .first_report import preparing
 from .llcr_projection import applied_dataset_evidence
+from .live import latest
 from .measurement_summary import measurement_rows
 from .results_worksheet import _source
 from .worksheet_adoption import (
@@ -57,12 +59,16 @@ def _word(ws, state, plan):
     """Read the actual project document once. An unpublished template has no written rows."""
     try:
         status, path, data, _ = _source(ws.authoring, state)
-        if preparing(state):
+        pending = preparing(state)
+        if pending:
             state = ws.authoring.live.published_state(state)
         if status in ('none', 'preparing'):
             return state, None
         if data:
-            comparison = Comparison(ws, state, plan, data, sha256(data).hexdigest())
+            # _source has already hashed these exact bytes for a bound current
+            # file. Replacement drafts and unbound/changed files need their own basis.
+            basis = latest(state).sha256 if status == 'current' and not pending else sha256(data).hexdigest()
+            comparison = Comparison(ws, state, plan, data, basis)
             if not path or ws.authoring.live.files.read(path) == data:
                 return state, comparison
     except _ERRORS as exc:
@@ -200,7 +206,10 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')
             row['na_text'] = 'not_applicable' in verdicts
-            row['reported_fail'] = 'fail' in verdicts
+            # A signed failure is not its own manual observation. Preserve
+            # independent changes to Word even after retiring the signature.
+            row['reported_fail'] = (any(_verdict(v) == 'fail' for v in original)
+                                    if row['verified_fail'] else 'fail' in verdicts)
     return results
 
 
@@ -235,8 +244,8 @@ def worksheet_body_receipts(comparison, snapshot, projected):
     return rows
 
 
-def _measurements(rows, ws, store, plan, drafts, linked, comparison):
-    items, history = measurement_rows(ws, store, plan, drafts, linked)
+def _measurements(rows, ws, store, plan, drafts, linked, comparison, limits):
+    items, history = measurement_rows(ws, store, plan, drafts, linked, limits=limits)
     verified = {step_key(item) for item in items if item['status'] == 'confirmed'}
     if comparison:
         _professional({'measurements': items}, comparison)
@@ -393,12 +402,57 @@ def _with_history(rows, previous_failures):
     return _finish(rows)
 
 
-def draft_evidence(plan, drafts, linked, *, has_word=False, previous_failures=()):
+def draft_evidence(plan, drafts, linked, *, has_word=False, previous_failures=(), management_events=()):
     """Projects can show signed observations and authored text without parsing Word."""
-    return _with_history(_worksheet(plan, drafts, linked, has_word=has_word), previous_failures)
+    rows = _worksheet(plan, drafts, linked, has_word=has_word)
+    if management_events:
+        limits = retest_evidence.completed_steps(management_events, plan['matrix_id'])
+        _retire_decisions(rows, {step_key(d): d for d in drafts}, limits)
+        _retest_review(rows, limits)
+    return _with_history(rows, previous_failures)
 
 
-def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failures=()):
+def _retire_decisions(rows, drafts, limits):
+    for key, limit in limits.items():
+        if key not in rows:
+            continue
+        row = rows[key]
+        draft = drafts.get(key)
+        if draft and draft.get('decision') and draft['version'] <= limit['version']:
+            # This text was authored as part of the former decision, not a
+            # separate manual failure reported after the retest.
+            if draft['decision']['outcome'] == 'fail':
+                row['previous_fail'] = True
+            row.update(verified_fail=False, verified_pass=False, decision=None, not_applicable=False)
+
+
+def _prior_llcr_failures(rows, limits, service, plan):
+    # A later import can supersede the displayed LLCR dataset without
+    # resolving an old failure. Read the recorded version, never a stored count.
+    affected = {key: boundary['dataset_revision'] for key, boundary in limits.items()
+                if boundary.get('dataset_revision') and key in rows and rows[key].get('retest_review')}
+    if not affected or not service.sections or not service.sections.dataset_store:
+        return
+    for dataset in service.sections.dataset_store.list_datasets(plan['project_id']):
+        if dataset.confirmed_matrix_id != plan['matrix_id']:
+            continue
+        for entry in dataset.payload.entries:
+            key = entry.confirmed_group_id, entry.confirmed_row_id, entry.matrix_step_token
+            if affected.get(key) == dataset.revision and entry.confirmed_outcome == 'fail':
+                rows[key]['previous_fail'] = True
+
+
+def _retest_review(rows, limits):
+    for key, limit in limits.items():
+        row = rows.get(key)
+        if not row or row['verified_pass'] or row['verified_fail'] or row['not_applicable']:
+            continue
+        row['retest_review'] = True
+        reason = retest_evidence.SOURCE if row['linked'] else retest_evidence.REVIEW
+        _review(row, retest_evidence.INITIAL if limit['dependent'] else reason)
+
+
+def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failures=(), management_events=None):
     """Workspace reads one project, one confirmed Matrix and the exact current Word."""
     project, matrix = plan['project_id'], plan['matrix_id']
     if drafts is None:
@@ -407,8 +461,15 @@ def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failure
         linked = ws.store.associated_steps(project, matrix)
     state, comparison = _word(ws, ws.authoring.repository.get(project), plan)
     rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)
-    _measurements(rows, ws, store, plan, {step_key(d): d for d in drafts}, linked, comparison)
+    if management_events is None:
+        management_events = ws.store.management_events(project)
+    limits = retest_evidence.completed_steps(management_events, matrix)
+    by_key = {step_key(d): d for d in drafts}
+    _retire_decisions(rows, by_key, limits)
+    _measurements(rows, ws, store, plan, by_key, linked, comparison, limits)
     _retained(rows, ws.authoring, state, plan, comparison)
+    _retest_review(rows, limits)
+    _prior_llcr_failures(rows, limits, ws.authoring, plan)
     unverified = comparison is not None and not comparison.cache[comparison.basis]
     if unverified:
         # One project alert is sufficient for an unreadable legacy table. Do not

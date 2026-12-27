@@ -1,0 +1,63 @@
+.wb-progress thead th:has(> .wb-group-trigger) { padding-block: 0; }
+.wb-progress .wb-group-trigger {
+  display: block; width: 100%; min-height: var(--cl-compact); padding: 0;
+  border: 0; border-radius: 4px; font: inherit; color: inherit; background: transparent;
+  white-space: inherit; overflow-wrap: anywhere; cursor: pointer;
+}
+.wb-progress .wb-group-trigger:is(:hover,:focus-visible) {
+  color: var(--cl-accent-hover); text-decoration: underline; text-underline-offset: 3px;
+}
+.wb-progress .wb-group-trigger:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 0; }
+/* Keep all Test Status counts on the same baseline when a label wraps. */
+.wb-group-status:has(.wb-status[data-state="retest_required"]) .wb-status {
+  grid-template-rows: 2.7em auto auto;
+}
+.wb-status strong svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 2px; }
+.wb-status[data-state="on_hold"] strong, .wb-group-heading[data-state="on_hold"] strong {
+  color: var(--cl-warning);
+}
+.wb-status[data-state="stopped"] strong, .wb-group-heading[data-state="stopped"] strong { color: var(--cl-ink); }
+.wb-status[data-state="retest_required"] strong, .wb-retest-mark { color: var(--cl-accent-hover); }
+.wb-retest-mark { font-size: 15px; line-height: 1; }
+.runtime-console-matrix-token.is-selected[data-report="none"] .wb-retest-mark { color: inherit; }
+.wb-reason-brief {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow-wrap: anywhere; overflow: hidden;
+}
+.wb-status-outcome { max-width: 100%; overflow-wrap: anywhere; }
+.wb-status { align-content: start; }
+.wb-group-dialog header strong { margin-right: auto; }
+/* Feedback must never move a control while the user is about to click it. */
+.wb-group-feedback { flex: 0 0 4em; font-size: var(--cl-data); white-space: nowrap; }
+.wb-group-dialog small { display: block; font-size: var(--cl-data); color: var(--cl-muted); }
+.wb-group-dialog .wb-saved { color: #176341; font-weight: var(--cl-emphasis); }
+.wb-management-reason { font-weight: var(--cl-emphasis); white-space: pre-wrap; }
+.wb-management-reason small { font-weight: 400; }
+.wb-management-actions {
+  display: flex; flex-wrap: wrap; gap: var(--cl-gap); margin: 10px 0; align-items: center;
+}
+.wb-management-actions .cl-action { white-space: normal; max-width: 100%; }
+.wb-management-actions details[open] { flex-basis: 100%; }
+.wb-history {
+  list-style: none; padding: 0; margin: 0; max-height: 44dvh; overflow: auto;
+}
+.wb-history li { padding: var(--cl-gap) 0; white-space: pre-wrap; }
+.wb-history li + li { border-top: 1px solid var(--cl-line); }
+.wb-group-form fieldset {
+  min-inline-size: 0; padding: 0; margin: 0; border: none; display: grid; gap: var(--cl-gap);
+}
+.wb-group-form fieldset > label { font-size: var(--cl-data); font-weight: var(--cl-emphasis); }
+.wb-group-form :is(select,input:not([type="checkbox"]),textarea) {
+  display: block; box-sizing: border-box; line-height: 1.4;
+  font-family: inherit; font-size: var(--cl-body); font-weight: 400; background: var(--cl-paper); color: var(--cl-ink);
+  width: 100%; padding: 6px 8px; border: 1px solid var(--cl-control-border);
+  border-radius: var(--cl-radius); min-height: var(--cl-control); margin-top: 4px; resize: vertical;
+}
+.wb-group-form :is(input,textarea):focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 2px; }
+.wb-group-form .wb-management-actions { justify-content: space-between; margin-bottom: 0; }
+.wb-retest-options { max-height: min(28dvh,280px); overflow: auto; border-block: 1px solid var(--cl-line); }
+.wb-retest-options label,.wb-group-form .wb-affirm {
+  display: flex; gap: 6px; align-items: start; cursor: pointer; padding-block: 6px;
+}
+.wb-retest-options label:is(:hover,:focus-within,:has(:checked)) { background: var(--cl-tint); }
+.wb-group-form input[type="checkbox"] { width: 16px; height: 16px; flex: none; }

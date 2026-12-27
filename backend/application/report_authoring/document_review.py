@@ -98,9 +98,11 @@ class ReportDocumentReview:
         applied = set(service.active_result_ids(state))
         results = [item for item in state.results if item['result_id'] in applied]
         valid_results = {}
+        from .retest_evidence import retained_errors
+        retired = retained_errors(service, state, context) if results else {}
         for result in results:
             try:
-                valid_results[result['result_id']] = service._confirmed_result(state, context, result['result_id'])
+                valid_results[result['result_id']] = service._confirmed_result(state, context, result['result_id'], retired=retired)
             except (LookupError, ValueError, OSError):
                 continue
         source_cache = {}

@@ -100,7 +100,8 @@ def group_progress(steps, *, attested, stale, prior_conflict, reliable):
 
 def project_progress(groups):
     counts = dict(execution_counts([]), verified_pass=0, verified_fail=0, reported_fail=0,
-                  review_required=0, pending_review=0, historical=0, na_groups=0)
+                  review_required=0, pending_review=0, historical=0, na_groups=0,
+                  on_hold=0, stopped=0, retest_required=0)
     for group in groups:
         for key, value in group['summary'].items():
             counts[key] += value

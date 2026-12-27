@@ -186,8 +186,14 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
         valid = reliable and bool(unique) and group.confirmed_group_id not in uncertain
         steps = grouped[group.confirmed_group_id]
         groups.append(_group(snapshot, group, records, history, prior_conflicts if valid else set(), steps, valid))
+    from .group_management import project_management
+    management = project_management(snapshot, history, groups, facts.get('management', []))
+    if facts.get('management_error'):
+        management['management_review'] = True
     result = project_progress(groups)
+    result.update(management)
     if registry:
+        result['summary']['management_review'] = management['management_review']
         # Only current N/A candidates warrant source checks in the registry.
         result['summary']['evidence_pending'] = bool(facts['has_sources'] or facts['linked'] or
                                                      facts['has_word'] or uncertain or not reliable)
@@ -205,9 +211,9 @@ def _evidence(plan, facts, detailed):
     if detailed:
         worksheet, measurements = detailed
         return step_evidence(worksheet, measurements, plan, drafts=facts['drafts'], linked=facts['linked'],
-                             previous_failures=previous)
+                             previous_failures=previous, management_events=facts.get("management", []))
     return draft_evidence(plan, facts['drafts'], facts['linked'], has_word=facts['has_word'],
-                          previous_failures=previous), False
+                          previous_failures=previous, management_events=facts.get("management", [])), False
 
 
 class GroupCompletionService:
@@ -216,16 +222,24 @@ class GroupCompletionService:
         self.detailed = detailed
         self.worksheet = worksheet
 
+    def inputs(self, snapshot):
+        project_id = snapshot.version.project_id
+        records = self.records.list_by_project(project_id)
+        management = self.records.management([project_id]).get(project_id, [])
+        need_history = any(r.completed for r in records) or any(
+            e['matrix_id'] != snapshot.version.confirmed_matrix_id for e in management)
+        history = self.matrices.list_by_project(project_id) if need_history else [snapshot]
+        matrix = snapshot.version.confirmed_matrix_id
+        facts = self.records.progress_inputs({project_id: matrix}, [s.version.confirmed_matrix_id for s in history],
+                                            detailed=bool(self.detailed))
+        facts[project_id]['management'] = management
+        return history, records, facts[project_id]
+
     def read(self, project_id):
         snapshot = self.matrices.get_active_by_project(project_id)
         if snapshot is None:
             return None
-        records = self.records.list_by_project(project_id)
-        history = self.matrices.list_by_project(project_id) if any(r.completed for r in records) else [snapshot]
-        matrix = snapshot.version.confirmed_matrix_id
-        facts = self.records.progress_inputs({project_id: matrix}, [s.version.confirmed_matrix_id for s in history],
-                                            detailed=bool(self.detailed))
-        result = _project(snapshot, history, records, facts[project_id], self.detailed)
+        result = _project(snapshot, *self.inputs(snapshot), self.detailed)
         if self.detailed:
             result['read_only'] = self.detailed[0]._protection(project_id) or None
         return result
@@ -235,7 +249,8 @@ class GroupCompletionService:
             return {}
         records = self.records.list_many(project_ids)
         attested = [key for key, events in records.items() if any(event.completed for event in events)]
-        snapshots = self.matrices.progress_snapshots(project_ids, attested)
+        management = self.records.management(project_ids, registry=True)
+        snapshots = self.matrices.progress_snapshots(project_ids, [*attested, *management])
         active = {}
         history = defaultdict(list)
         for snapshot in snapshots:
@@ -246,6 +261,12 @@ class GroupCompletionService:
         facts = self.records.progress_inputs(
             {key: value.version.confirmed_matrix_id for key, value in active.items()},
             [s.version.confirmed_matrix_id for s in snapshots], detailed=False)
+        for key in active:
+            stream = management.get(key, [])
+            if stream is None:
+                facts[key]['inconsistent'] = facts[key]['management_error'] = True
+            else:
+                facts[key]['management'] = stream
         return {key: _project(value, history[key], records.get(key, []), facts[key], None, registry=True,
                               worksheet=self.worksheet)
                 for key, value in active.items()}
@@ -278,3 +299,44 @@ class GroupCompletionService:
             self.records.save(project_id, group_lineage(snapshot, group), group.group_key, snapshot.version.confirmed_revision, group_signature(snapshot, group),
                               bool(completed), self.clock() if completed else None, saved_description)
         return self.read(project_id)
+
+
+def navigation(result, versions, records, prior, events):
+    """Share the execution projection without loading engineering evidence on Tested writes."""
+    from .group_management import project_management
+    from .report_authoring.worksheet_drafts import _digest
+
+    snapshot = versions[-1]
+    if snapshot.version.confirmed_matrix_id != result['matrix_id']:
+        raise ValueError('Matrix changed. Refresh the worksheet.')
+    uncertain = _uncertain_groups(snapshot)
+    if not events and not any(record.completed for record in records):
+        # A clean project only needs the Matrix identity check. There is no
+        # historical or management state to project on each Tested click.
+        for group in snapshot.groups:
+            if not group.group_key or sum(g.group_key == group.group_key for g in snapshot.groups) != 1:
+                uncertain.add(group.confirmed_group_id)
+        for row in result['rows']:
+            row['skip_next'] = row['group_id'] in uncertain
+        return
+    grouped = defaultdict(list)
+    for row in result['rows']:
+        grouped[row['group_id']].append(dict(row, verified_pass=False, verified_fail=False,
+                                              reported_fail=False, review_required=False))
+    groups = [_group(snapshot, g, records, versions, prior, grouped[g.confirmed_group_id],
+                     g.confirmed_group_id not in uncertain and bool(g.group_key)
+                     and sum(item.group_key == g.group_key for item in snapshot.groups) == 1)
+              for g in snapshot.groups]
+    project_management(snapshot, versions, groups, events)
+    skip = set()
+    pending = set()
+    for group in groups:
+        mgmt = group['management']
+        key = group['group_id']
+        pending.update((key, t['row_id'], t['step_token']) for t in mgmt['pending'])
+        if mgmt['revision'] or mgmt['resolve_ids']:
+            result['scopes'][key] = _digest([result['scopes'][key], [e['request_id'] for e in mgmt['history']], mgmt['resolve_ids']])
+        if mgmt['mode'] or mgmt['historical_basis'] or mgmt['review'] or group['status'] == 'check_matrix':
+            skip.add(key)
+    for row in result['rows']:
+        row['skip_next'] = row['group_id'] in skip or step_key(row) in pending
