@@ -42,6 +42,22 @@
 .project-files-choice small { display: block; color: var(--color-ink-muted); overflow-wrap: anywhere; }
 .project-files-state { display: grid; min-width: 0; gap: 6px; font-size: 13px; }
 .project-files-state p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.application-original summary { cursor: pointer; }
+.application-original-body {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.application-original-body button, .application-original-body select {
+  max-width: 100%;
+  justify-self: start;
+  white-space: normal;
+  height: auto;
+  min-height: 30px;
+}
+.application-original-body [role="alert"] { color: var(--color-danger); }
 .application-form-result { display: grid; gap: 4px; margin-block: 4px; min-width: 0; }
 .application-form-result summary { cursor: pointer; }
 .application-form-result table { border-collapse: collapse; table-layout: fixed; width: 100%; margin-block: 4px; }
