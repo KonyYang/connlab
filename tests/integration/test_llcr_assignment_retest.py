@@ -61,6 +61,25 @@ def _assigned(lab, client, monkeypatch, **options):
     return other
 
 
+@pytest.mark.parametrize('signed,fresh', [(True, False), (False, False), (True, True)])
+def test_splicing_values_from_different_histories(lab, electrical, signed, fresh):
+    book = _points(lab)
+    _signed(electrical, book)
+    if signed:
+        finish(electrical, '2')
+    _upload(electrical, _edit(book, D10=.088, E10=.089, F10=.090, D11=.093, E11=.094, F11=.095))
+    if signed:
+        assert [_confirm(electrical, t) for t in ('2', '6')] == [1, 1]
+    else:
+        _save(electrical)
+    finish(electrical, '2')
+    manage(electrical, 'request', ['2'], reason='Additional test')
+    manage(electrical, 'cancel', ['2'], reason='No additional test required')
+    _upload(electrical, _edit(book, D10=.084, E10=.085, F10=.088, D11=.094, E11=.095,
+                              F11=.098 if fresh else .079))
+    assert [_confirm(electrical, t) for t in ('2', '6')] == ([1, 1] if fresh else [0, 0])
+
+
 @pytest.mark.parametrize('variant', ['same-source', 'new-file', 'old-event'])
 def test_assigned_before_request_is_retired_without_a_signature(lab, electrical, monkeypatch, variant):
     other = _assigned(lab, electrical, monkeypatch, verify=variant == 'new-file')
@@ -92,7 +111,7 @@ def _previous_capture(patch):
     def before(*args):
         basis = original(*args[:4])
         for row in basis['rows']:
-            row['fingerprints'] = [f for f in row['fingerprints'] if not f.startswith(('llcr:point', 'llcr:pool:'))]
+            row['fingerprints'] = [f for f in row['fingerprints'] if not f.startswith('llcr:point')]
         return basis
 
     patch.setattr(retest_evidence, 'capture', before)

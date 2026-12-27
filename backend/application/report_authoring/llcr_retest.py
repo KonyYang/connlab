@@ -20,19 +20,22 @@ def entry_key(entry):
 
 
 def _point_inputs(kind, readings):
-    # A single point can be rotated across every column. Preserve repeated
-    # values within a point and repeated points within the same category.
-    points = defaultdict(list)
-    for (sheet, _), rows in readings.items():
-        for point, value in rows:
-            points[sheet, point].append(value)
-    # Moving old values between points can change every row AND column.
-    pool = sorted((sheet, value) for (sheet, _), values in points.items() for value in values)
-    yield 'llcr:pool:' + digest([kind, pool])
-    counts = Counter((sheet, tuple(sorted(values))) for (sheet, _), values in points.items())
-    for vector, count in counts.items():
-        for occurrence in range(count):
-            yield _POINT + kind + ':' + digest([vector, occurrence])
+    # Permuting even one point can change every sample vector. Count all
+    # readings per category, including duplicates. An equivalent re-upload
+    # or later event must not add another copy of the same set of readings.
+    counts = Counter((sheet, value) for (sheet, _), rows in readings.items() for _, value in rows)
+    origin = digest(sorted(counts.items()))
+    for reading, count in counts.items():
+        yield f'{_POINT}{kind}:{origin}:{digest(reading)}:{count}'
+
+
+def _point_counts(inputs):
+    totals = defaultdict(Counter)
+    for item in inputs:
+        if item.startswith(_POINT):
+            kind, _, reading, count = item[len(_POINT):].split(':')
+            totals[kind][reading] += int(count)
+    return totals
 
 
 def _samples(rows):
@@ -210,25 +213,29 @@ def restore_history(limits, targets, project, matrix, datasets, results, measure
 def reuse_reason(prior, samples):
     if _UNAVAILABLE in samples or _UNAVAILABLE in prior:
         return 'prior'
-    # Require every point in one representation. Individual unchanged
-    # points are permitted when the specimen has other new measurements.
-    points = defaultdict(set)
     assigned = False
     for sample in samples:
         if sample.startswith(_POINT):
-            points[sample.rsplit(':', 1)[0]].add(sample)
-        elif sample.startswith(_SCOPE):
+            continue
+        if sample.startswith(_SCOPE):
             if sample not in prior and any(f.startswith(_SCOPE) for f in prior):
                 return 'prior'
         elif sample in prior:
             return 'prior'
         elif _ASSIGNED + sample in prior:
             assigned = True
-    for group in points.values():
-        if group <= prior:
+    # Cross-round splicing can change every point as well as every column.
+    # Require the complete candidate in a single representation, never a
+    # mixture of raw cell values and converted physical quantities.
+    current = _point_counts(samples)
+    if current:
+        signed = _point_counts(prior)
+        if any(values <= signed[kind] for kind, values in current.items()):
             return 'prior'
-        if all(f in prior or _ASSIGNED + f in prior for f in group):
-            assigned = True
+        extra = _point_counts(f[len(_ASSIGNED):] for f in prior
+                              if f.startswith(_ASSIGNED + _POINT) and f[len(_ASSIGNED):] not in prior)
+        if any(values <= signed[kind] + extra[kind] for kind, values in current.items()):
+            return 'assigned'
     return 'assigned' if assigned else None
 
 
