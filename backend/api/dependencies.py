@@ -1067,7 +1067,8 @@ def _llcr_retest_issue(session):
     from backend.application.report_authoring.retest_evidence import dataset_issue
     from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
     store = WorksheetRepository(session)
-    return lambda dataset: dataset_issue(store.management_events(dataset.project_id), dataset)
+    datasets = ResultDatasetRepository(session)
+    return lambda dataset: dataset_issue(store.management_events(dataset.project_id), dataset, datasets)
 
 
 def get_current_report_update_service(
