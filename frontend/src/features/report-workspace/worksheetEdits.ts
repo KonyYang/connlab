@@ -50,6 +50,20 @@ export type Entry = {
   recheckInput?: boolean;
   uncertainWrite?: boolean;
 };
+// A rejected suggestion is distinct from an unknown save or a draft conflict.
+// The first Result can still be in flight when the next Tab accepts its Comment.
+function afterRejection(entry:Entry,row:Submission|undefined,reason:string,latest?:WorksheetDraft) {
+  const {value,quick,saved,uncertainWrite}=entry;
+  if (reason!=='Testing or review changed. Refresh this step before using the suggestion.' ||
+      !row || 'outcome' in row || !row.quick_fill || row.quick_fill.field==='retained' ||
+      quick?.field!=='comment' || value.comment!=='Pass' || uncertainWrite || value.base_comment ||
+      saved?.comment || saved?.body_written || saved?.body_manual || saved?.decision ||
+      (latest?.version ?? 0)!==row.expected_version || latest?.comment || latest?.decision ||
+      !sameSource(quick,{...row.quick_fill,field:'comment'}) || !sameText(value,{...row,comment:'Pass'}))
+    return {value,quick};
+  return {value:{...value,comment:''},quick:{...quick,field:'result' as const}};
+}
+
 function loaded(saved:WorksheetDraft):Entry {
   return {value:rowValues(saved),saved,quick:saved.quick_fill};
 }
@@ -404,7 +418,7 @@ export class WorksheetEdits {
         this.recordSnapshot(result.snapshot_failed);
         checkBatch(result,request,key=>this.entries.get(key)?.saved);
         if (request.action==='save') this.recordAuthored(request.rows,result.rows);
-        await this.accept(result.rows,result.skipped);
+        await this.accept(result.rows,result.skipped,request.rows);
       } else {
         const saved='outcome' in request ? await confirmWorksheetResult(project,request) : await saveWorksheetDraft(project,request);
         this.recordSnapshot(saved.snapshot_failed);
@@ -425,7 +439,8 @@ export class WorksheetEdits {
           const compareDraft=status===409 && !('rows' in request) && !('outcome' in request);
           if (conflict && !rejected) {
             const latest=remote?.get(key);
-            next.set(key,{value,saved,quick,status:'conflict',message,compareDraft,
+            const local=remote ? afterRejection(next.get(key)!,row,message,latest):{value,quick};
+            next.set(key,{...local,saved,status:'conflict',message,compareDraft,
               recheckInput:('rows' in request || 'outcome' in request) && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {
@@ -439,7 +454,7 @@ export class WorksheetEdits {
       });
     }
   }
-  private async accept(rows:WorksheetDraft[],skipped:WorksheetSkip[]) {
+  private async accept(rows:WorksheetDraft[],skipped:WorksheetSkip[],submitted:WorksheetWrite[]=[]) {
     const remote=skipped.length?await this.latestRows():undefined;
     this.publish(next=>{
       for (const saved of rows) {
@@ -453,9 +468,10 @@ export class WorksheetEdits {
       }
       for (const skippedRow of skipped) {
         const key=rowKey(skippedRow), latest=remote?.get(key);
-        const {value,saved,quick}=next.get(key)!;
-        next.set(key,{value,saved,quick,status:'conflict',message:skippedRow.reason,
-          latest:latest && latest.version>(saved?.version ?? 0)?latest:undefined});
+        const entry=next.get(key)!;
+        const local=afterRejection(entry,remote && submitted.find(row=>rowKey(row)===key),skippedRow.reason,latest);
+        next.set(key,{...local,saved:entry.saved,status:'conflict',message:skippedRow.reason,
+          latest:latest && latest.version>(entry.saved?.version ?? 0)?latest:undefined});
       }
     });
   }

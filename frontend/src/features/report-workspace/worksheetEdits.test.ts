@@ -170,6 +170,21 @@ it('serializes slow writes, merges edits made while saving, and advances only ac
   expect(edits.snapshot.get(rowKey(row(1)))!.saved?.result).toBe('New value');
 });
 
+it('withdraws only a definitively rejected shortcut in a partial autosave',async()=>{
+  const edits=store();
+  const reason='Testing or review changed. Refresh this step before using the suggestion.';
+  vi.mocked(getWorksheetDrafts).mockResolvedValue(empty);
+  vi.mocked(submitWorksheetBatch).mockImplementationOnce(async(_,r)=>({
+    ...reply(r),rows:reply(r).rows.slice(1),skipped:[{...r.rows[0],reason}],
+  }));
+  edits.change(suggestion(1),'comment',{field:'comment',revision:5,management_revision:1,scope:'g',review_token:'baseline'});
+  edits.change(row(2));await next();
+  expect(edits.snapshot.get(rowKey(row(1)))).toMatchObject({
+    status:'conflict',value:{result:'No damage',comment:''},quick:{field:'result'},message:reason,
+  });
+  expect(edits.snapshot.get(rowKey(row(2)))!.saved?.version).toBe(1);
+});
+
 it('keeps the typed value alongside a newer version on a partial conflict while saving independent rows',async()=>{
   const edits=store();
   const latest={...row(1),version:2,result:'Later',observation:'Later',decision:null};

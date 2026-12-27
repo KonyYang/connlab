@@ -33,7 +33,7 @@ const eligibleRow=(row:TestedRow)=>row.eligible ?? (!row.restriction && !row.blo
 // Evidence and execution change independently. A Tested receipt alone must
 // never trigger another project read or validate a previous decision.
 function useGroupResults(project:string,matrix:string,enabled:boolean,source?:string) {
-  const [groups,setGroups]=useState<Map<string,TestGroup>|null>();
+  const [snapshot,setGroups]=useState<{groups:Map<string,TestGroup>;revision:number;management?:number}|null>();
   useEffect(()=>{
     if(!enabled || !source) return;
     let current:AbortController|undefined;
@@ -44,7 +44,8 @@ function useGroupResults(project:string,matrix:string,enabled:boolean,source?:st
       void getGroupCompletion(project,signal).then(data=>{
         if(signal.aborted) return;
         setGroups(data?.project_id===project && data.confirmed_matrix_id===matrix
-          ? new Map(data.groups.map(item=>[item.group_id,item])) : null);
+          ? {groups:new Map(data.groups.map(item=>[item.group_id,item])),revision:data.revision,
+            management:data.management_revision} : null);
       }).catch(()=>{if(!signal.aborted) setGroups(null);});
     };
     refresh(false);
@@ -53,7 +54,7 @@ function useGroupResults(project:string,matrix:string,enabled:boolean,source?:st
     window.addEventListener('focus',invalidate);
     return ()=>{current?.abort(); stop?.(); window.removeEventListener('focus',invalidate);};
   },[project,matrix,enabled,source]);
-  return enabled && source?groups:undefined;
+  return enabled && source?snapshot:undefined;
 }
 
 // One snapshot, ordered by the Matrix rather than by response or signing order.
@@ -122,6 +123,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
+  const [verifying,setVerifying]=useState(false);
   const [problem,setProblem]=useState<Problem|undefined>(()=>savedProblem(scope));
   function remember(issue?:Problem) {
     setProblem(issue);
@@ -152,6 +154,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
       read=new AbortController();
       const {signal}=read;
       const id=++generation.current;
+      setVerifying(true);
       try {
         const next=await getTested(project,matrix,signal);
         if(id!==generation.current || signal.aborted) return;
@@ -163,6 +166,8 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
           setData(undefined);
           setProblem(old=>old?.retry || old?.backup?old:{message:'Cannot load Tested progress. Check the current Matrix.'});
         }
+      } finally {
+        if(id===generation.current && !signal.aborted) setVerifying(false);
       }
     };
     const stop=listenTested(next=>{
@@ -188,6 +193,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     if(busy.current) return;
     busy.current=true;
     generation.current++;
+    if(verifying) missedRefresh.current=true;
     submit(command);
     remember({message:'Check pending Tested progress before another change.',retry:command});
     notify('');
@@ -230,7 +236,8 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     } finally { busy.current=false; }
   }
 
-  const results=useGroupResults(project,matrix,!!data?.group_counts,evidence);
+  const snapshot=useGroupResults(project,matrix,!!data?.group_counts,evidence);
+  const results=snapshot===null?null:snapshot?.groups;
   const progress=useMemo(()=>testedProgress(groups,data,results),[groups,data,results]);
   const current=progress?.summaries.get(group.id);
   const eligible=current?.eligible ?? 0;
@@ -242,7 +249,11 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     report('');
     return ()=>activity.current?.abort();
   },[project,matrix,group.id,confirmation?.edits]);
-  const status=statuses(confirmation,data,progress?.items,results);
+  // A focus refresh reads execution and evidence separately. Keep existing
+  // entries visible, but never combine a newer group with an old Tested row.
+  const ready=!!snapshot && !!data && !verifying && !pending && !problem?.retry && !checking &&
+    snapshot.revision<=data.revision && snapshot.management===data.management_revision;
+  const status=statuses(confirmation,data,progress?.items,results,ready);
   const held=new Set<string>();
   confirmation?.groups.forEach(({targets})=>targets?.forEach(({signed,key})=>{
     if(signed && status(key).reviewCurrent) held.add(key);

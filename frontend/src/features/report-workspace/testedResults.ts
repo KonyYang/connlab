@@ -19,7 +19,7 @@ export const unavailable:QuickStatus={preview:false,eligible:false,confirmed:fal
   revision:-1,managementRevision:-1,scope:''};
 
 export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefined,
-    items:Map<string,TestedRow>|undefined,results?:Map<string,TestGroup>|null) {
+    items:Map<string,TestedRow>|undefined,results?:Map<string,TestGroup>|null,ready=true) {
   const state=new Map<string,QuickStatus>();
   view?.groups.forEach(({targets,comparison},id)=>{
    const group=results?.get(id);
@@ -39,7 +39,7 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
       !entry?.needsRefresh && !entry?.uncertainWrite &&
       !saved?.quick_issue && !saved?.retest_review && !fact?.retest_id && !fact?.retest_review &&
       !group?.management?.review && !match.step.execution_issue);
-    const preview=!!(clean && view.exception!==key && !row?.skip_next && !row?.confirmation_issue && group && fact && group.status!=='on_hold' && group.status!=='stopped' &&
+    const preview=!!(ready && clean && view.exception!==key && !row?.skip_next && !row?.confirmation_issue && group && fact && group.status!=='on_hold' && group.status!=='stopped' &&
       !fact.reported_fail && !fact.verified_fail && !fact.pending && !fact.body_basis_review &&
       (temperature ? fact.linked && !fact.evidence_review_required : !fact.linked) && reason!=='Duplicate step');
     const roundPending=!!fact?.retest_id;

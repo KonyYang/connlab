@@ -2,6 +2,7 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
   type WorksheetDraft,type WorksheetWrite} from '../../api/resultsWorksheet';
+import {ApiRequestError} from '../../api/client';
 import {confirmExecution,type TestedSnapshot} from '../../api/tested';
 import ResultsWorksheet from './ResultsWorksheet';
 import {getWorksheetBasis} from '../../api/worksheetBasis';
@@ -10,11 +11,11 @@ vi.mock('../../api/worksheetBasis',()=>({getWorksheetBasis:vi.fn()}));
 import {ReportVisit} from './ReportVisit';
 
 vi.mock('../../api/resultsWorksheet',() => ({checkWorksheet:vi.fn(),getWorksheetDrafts:async()=>(await checkWorksheet('quick','m1',new AbortController().signal)).drafts,getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn()}));
-vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),getTested:async()=>testedSnapshot(),listenTested:()=>()=>{}}));
+vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),getTested:async()=>{const data=testedSnapshot();await reads.tested;return data;},listenTested:()=>()=>{}}));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
 vi.mock('../../api/client',async original=>({
   ...await original<typeof import('../../api/client')>(),
-  getGroupCompletion:async()=>groupSnapshot(),
+  getGroupCompletion:async()=>{const data=groupSnapshot();await reads.group;return data;},
 }));
 const identity={project_id:'quick',matrix_id:'m1'};
 const props={projectId:'quick',target:null};
@@ -23,6 +24,7 @@ const row={row_id:'A',token:'3(a)',qualitative:true,test:'Visual Examination',re
 const rows=[row,{...row,row_id:'B',token:'3-1',test:'Thermal Shock',requirement:'No damage',normal_result:'No damage'}];
 const defaults={eligible:true,managementRevision:2,retest:false,hold:false,readFailed:false,temperature:false};
 let quick=defaults;
+let reads:Partial<Record<'tested'|'group',Promise<void>>>={};
 function testedSnapshot() {
   if(quick.readFailed) throw new Error('Progress unavailable');
   const rowsForGroup=rows.map(({row_id,token},i)=>({
@@ -53,6 +55,7 @@ beforeEach(()=>{
   sessionStorage.clear();
   localStorage.clear();
   vi.resetAllMocks();
+  reads={};
   quick=defaults;
   saved=[];
   vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:1,groups:[{id:'g',label:'1',rows}]});
@@ -245,6 +248,24 @@ it('revokes only linked automatic Pass and undoes the pair without replaying a d
   expect([field().value,comment().value]).toEqual(['','']);
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
+const expired='Testing or review changed. Refresh this step before using the suggestion.';
+it.each(['automatic','retyped','in-flight','unavailable'] as const)('protects the local Result on a %s shortcut rejection',async scenario=>{
+  let reject!:()=>void;
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce(async()=>new Promise((_,fail)=>{
+    reject=()=>fail(scenario==='unavailable'?new Error('Offline'):new ApiRequestError(expired,409,expired));
+  }));
+  await open();
+  press(field(),'Tab');
+  if(scenario==='in-flight') await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  press(comment(),'Tab');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  if(scenario==='retyped') {fill(comment(),'');fill(comment(),'Pass');}
+  await act(async()=>reject());
+  expect(field().value).toBe('No detriment');
+  expect(comment().value).toBe(scenario==='retyped' || scenario==='unavailable'?'Pass':'');
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+});
+
 it('protects a hand-retyped Pass when a prior quick request is acknowledged late',async()=>{
   let release!:()=>void;
   vi.mocked(saveWorksheetDraft).mockImplementationOnce(async(_,r)=>new Promise(resolve=>{release=()=>resolve(receipt(r));}));
@@ -327,6 +348,23 @@ it('holds a current group result and its step mark throughout an open retest',as
   expect(screen.queryByText('Result confirmed')).toBeNull();
   expect(field().value).toBe('No detriment');
   expect(comment().value).toBe('Pass');
+});
+
+it.each(['tested','group'] as const)('suspends the second suggestion during a delayed %s refresh',async channel=>{
+  await open();
+  press(field(),'Tab');
+  expect(comment().placeholder).toBe('Pass');
+  let finish!:()=>void;
+  reads[channel]=new Promise<void>(resolve=>{finish=resolve;});
+  quick={...defaults,eligible:false};
+  await act(async()=>window.dispatchEvent(new Event('focus')));
+  try {
+    press(comment(),'Tab');
+    expect([field().value,comment().value]).toEqual(['No detriment','']);
+    expect(comment().placeholder).toBe('');
+  } finally {await act(async()=>finish());}
+  expect(comment().value).toBe('');
+  expect(vi.mocked(saveWorksheetDraft).mock.calls.some(([,row])=>row.comment==='Pass')).toBe(false);
 });
 
 it.each(['cancel Tested','retest','hold','read failure'])('rechecks after %s between two Tabs',async cause=>{
