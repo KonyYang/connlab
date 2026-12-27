@@ -1,7 +1,7 @@
 import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {retryWorksheetSnapshot} from '../../api/resultsWorksheet';
 import {ApiRequestError,getGroupCompletion,type TestGroup} from '../../api/client';
-import {watchResultChanges} from '../../api/reportEvidenceChanges';
+import {beginProgressChange,watchResultChanges} from '../../api/reportEvidenceChanges';
 import {getRuntimeEnvironment,runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {getTested, recordTested, listenTested, publishTested, type TestedCommand, type TestedSnapshot, type TestedRow} from '../../api/tested';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
@@ -124,6 +124,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
   const [verifying,setVerifying]=useState(false);
+  const [remoteWrite,setRemoteWrite]=useState(false);
   const [problem,setProblem]=useState<Problem|undefined>(()=>savedProblem(scope));
   function remember(issue?:Problem) {
     setProblem(issue);
@@ -177,7 +178,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
       setProblem(savedProblem(scope));
       notify('');
     });
-    const stopResults=watchResultChanges(project,update,'progress');
+    const stopResults=watchResultChanges(project,update,'progress',setRemoteWrite);
     window.addEventListener('focus',update);
     void update();
     return ()=>{
@@ -197,6 +198,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     submit(command);
     remember({message:'Check pending Tested progress before another change.',retry:command});
     notify('');
+    const finish=beginProgressChange(project,command.request_id);
     try {
       const next=await recordTested(project,command);
       if(next?.project_id!==project || next.matrix_id!==matrix || !Number.isInteger(next.changed) ||
@@ -220,6 +222,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
         remember({message:'Progress not verified. Retry this same request.',retry:command});
       }
     } finally {
+      finish();
       busy.current=false;
       submit(undefined);
       if(missedRefresh.current) {missedRefresh.current=false;refresh();}
@@ -251,7 +254,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   },[project,matrix,group.id,confirmation?.edits]);
   // A focus refresh reads execution and evidence separately. Keep existing
   // entries visible, but never combine a newer group with an old Tested row.
-  const ready=!!snapshot && !!data && !verifying && !pending && !problem?.retry && !checking &&
+  const ready=!!snapshot && !!data && !remoteWrite && !verifying && !pending && !problem?.retry && !checking &&
     snapshot.revision<=data.revision && snapshot.management===data.management_revision;
   const status=statuses(confirmation,data,progress?.items,results,ready);
   const held=new Set<string>();

@@ -1,5 +1,5 @@
 import {confirmExecution,type TestedSnapshot,type TestedRow} from '../../api/tested';
-import {resultChanged} from '../../api/reportEvidenceChanges';
+import {beginProgressChange,resultChanged} from '../../api/reportEvidenceChanges';
 import type {TestGroup} from '../../api/client';
 import type {WorksheetWord} from '../../api/resultsWorksheet';
 import type {compareGroup} from './worksheetComparison';
@@ -81,6 +81,7 @@ export async function checkResults(project:string,group:string,data:TestedSnapsh
   if(!rows.length || !edits.beginApply(snapshot)) throw new Error('Check your edits before confirming current results.');
   const request=crypto.randomUUID();
   let backup:boolean|undefined;
+  const finish=beginProgressChange(project,request);
   try {
     const receipt=await confirmExecution(project,{matrix_id:data.matrix_id,group_id:group,revision:data.revision,
       management_revision:data.management_revision,request_id:request,scope,review_token:review,confirmed_by:signer,
@@ -101,5 +102,5 @@ export async function checkResults(project:string,group:string,data:TestedSnapsh
       resultChanged(project);
     }
     return receipt;
-  } finally { edits.finishApply(backup); }
+  } finally { finish(); edits.finishApply(backup); }
 }

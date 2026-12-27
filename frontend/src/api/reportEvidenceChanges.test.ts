@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {resultChanged,shareCoverage,watchResultChanges} from './reportEvidenceChanges';
+import {beginProgressChange,resultChanged,shareCoverage,watchResultChanges} from './reportEvidenceChanges';
 import type {ReportCoverage} from './reportAuthoringBatch';
 import './runtime.testHelpers';
 
@@ -42,6 +42,36 @@ it('only invalidates other windows on the same project and releases its channel'
     expect(progress).toHaveBeenCalledOnce();
     expect(registry).toHaveBeenCalledOnce();
     expect(refresh).toHaveBeenCalledOnce();
+    const writing=vi.fn(), check=vi.fn();
+    const stopWriting=watchResultChanges('p',check,'progress',writing);
+    const local=beginProgressChange('p','local');
+    local();
+    const hint=(request:string,active:boolean,project='p')=>other.postMessage({
+      tab:'another window',project,progress:{request,writing:active},
+    });
+    hint('not our project',true,'other');
+    expect(writing).not.toHaveBeenCalled();
+    hint('first',true);
+    hint('second',true);
+    hint('first',false);
+    expect(writing).toHaveBeenLastCalledWith(true);
+    expect(check).not.toHaveBeenCalled();
+    hint('second',false);
+    expect(writing).toHaveBeenLastCalledWith(false);
+    expect(check).toHaveBeenCalledOnce();
+    expect(progress).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledOnce();
+    vi.useFakeTimers();
+    try {
+      hint('closed',true);
+      vi.advanceTimersByTime(30000);
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(writing).toHaveBeenLastCalledWith(false);
+      hint('closing',true);
+      stopWriting?.();
+      vi.runAllTimers();
+      expect(check).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
     closeProgress?.();
     other.postMessage({tab:'another window',project:'different'});
     expect(registry).toHaveBeenCalledTimes(2);

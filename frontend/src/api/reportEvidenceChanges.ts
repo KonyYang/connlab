@@ -36,25 +36,54 @@ export function noteChanged(project:string) {
 }
 
 // One runtime channel also serves a project list without one listener per project.
-function notify(project:string,note:boolean,management=false) {
+function notify(project:string,note:boolean,management=false,progress?:{request:string;writing:boolean}) {
   const sender=channel(scope(''));
   if (!sender) return;
-  try { sender.postMessage({tab,project,note,management}); }
+  try { sender.postMessage({tab,project,note,management,progress}); }
   catch { /* Isolated browser. A subsequent entry reads fresh evidence. */ }
   finally { sender.close(); }
 }
-export function watchResultChanges(project:string|null,refresh:()=>void,include:boolean|"progress"=false) {
+// Notify before the request leaves the editor. Only shortcut consumers
+// need this hint. It conveys neither an execution fact nor a successful save.
+export function beginProgressChange(project:string,request:string) {
+  const key=scope('');
+  notify(project,false,true,{request,writing:true});
+  return ()=>{if(scope('')===key) notify(project,false,true,{request,writing:false});};
+}
+export function watchResultChanges(project:string|null,refresh:()=>void,include:boolean|"progress"=false,
+    onWriting?:(busy:boolean)=>void) {
   const key=scope('');
   const listener=channel(key);
   if (!listener) return;
+  const writes=new Map<string,number>();
+  function settle(id:string) {
+    clearTimeout(writes.get(id));
+    if(writes.delete(id) && !writes.size) {
+      onWriting?.(false);
+      refresh();
+    }
+  }
   listener.onmessage=event=>{
     if (typeof event.data?.tab!=='string' || event.data.tab===tab || scope('')!==key) return;
     if (event.data.project && project && event.data.project!==project) return;
+    if (event.data.progress) {
+      const {request,writing}=event.data.progress;
+      if(!onWriting || !project || event.data.project!==project || typeof request!=='string') return;
+      const id=JSON.stringify([event.data.tab,request]);
+      if(writing) {
+        onWriting(true);
+        clearTimeout(writes.get(id));
+        // A closed writer cannot send its final hint. Recheck the server
+        // instead of keeping an orphaned tab's suggestions disabled.
+        writes.set(id,window.setTimeout(()=>settle(id),30000));
+      } else settle(id);
+      return;
+    }
     if (event.data.note && include!==true) return;
     // A scheduling change affects progress but leaves Word and its preview current.
     if (event.data.management && project && !include) return;
     if (!event.data.note && !event.data.management && project) pending.delete(scope(project));
     refresh();
   };
-  return ()=>listener.close();
+  return ()=>{listener.close();writes.forEach(timer=>clearTimeout(timer));onWriting?.(false);};
 }
