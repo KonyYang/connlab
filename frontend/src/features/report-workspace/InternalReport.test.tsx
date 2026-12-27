@@ -1,6 +1,6 @@
 import '../../api/runtime.testHelpers';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {ReportWorkspace} from './ReportWorkspace';
 import {savedReport} from './reportSave.testHelpers';
 import type {ReportChapter} from '../../api/reportChapters';
@@ -32,7 +32,7 @@ const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
 async function activate(name:string) {
   const button=await screen.findByRole('button',{name});
   await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false),{timeout:3500});
-  fireEvent.click(button);
+  await act(async()=>{fireEvent.click(button);});
 }
 const response={review:'verified',details:['All chapters and appendices'],warnings:['One protected drawing']};
 
@@ -163,14 +163,14 @@ describe('Internal report · one-way output',()=>{
     await activate('Import published report…');
     const file=new File(['example'],'issued.docx');
     fireEvent.change(screen.getByLabelText('Published report (.docx)'),{target:{files:[file]}});
-    click('Review import');
+    await activate('Review import');
     await screen.findByText('One protected drawing');
     expect(commands('import-report')).toHaveLength(0);
     fireEvent.click(screen.getByRole('radio',{name:'Replace Current Draft'}));
     expect(screen.queryByText('One protected drawing')).toBeNull();
     fireEvent.click(screen.getByRole('radio',{name:'Create New Draft'}));
-    click('Review import');
-    fireEvent.click(await screen.findByRole('button',{name:'Import report'}));
+    await activate('Review import');
+    await activate('Import report');
     await waitFor(()=>expect(commands('import-report')).toHaveLength(1));
     const data=commands('import-report')[0][1]?.body as FormData;
     expect([data.get('review'),data.get('replace'),data.get('file')]).toEqual(['verified','false',file]);
@@ -187,6 +187,7 @@ describe('Internal report · one-way output',()=>{
     const review=await screen.findByRole('button',{name:'Review previous report…'});
     expect(commands('inspect-output')).toHaveLength(0);
     expect(screen.queryByText('Use previous report')).toBeNull();
+    expect(screen.queryByRole('button',{name:'Import published report…'})).toBeNull();
     fireEvent.click(review);
     expect(screen.getByRole('radio',{name:'Saved internal copy'})).toBeTruthy();
     expect(screen.queryByRole('radio',{name:'Start from the approved template'})).toBeNull();
@@ -207,6 +208,36 @@ describe('Internal report · one-way output',()=>{
     expect(screen.queryByRole('radio',{name:'Saved internal copy'})).toBeNull();
     expect(screen.getByRole('radio',{name:'Start from the approved template'})).toBeTruthy();
     expect(commands('adopt-internal')).toHaveLength(0);
+  });
+
+  it('allows reviewed import without any output or usable template, and never offers to replace a nonexistent draft',async()=>{
+    const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:false,
+      template_unavailable:true,file_name:'',message:'The approved template is unavailable.'};
+    setup({...report,revision:0,base_source_id:null,outputs:[],live},route=>{
+      if(route==='import-preview')return response;
+      if(route==='import-report')return {...report,revision:1,live:{...report.live!,imported_revision:true}};
+      return {};
+    });
+    await screen.findByText(live.message);
+    await activate('Review previous report…');
+    expect(screen.queryByRole('radio',{name:'Start from the approved template'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Find project reports'})).toBeTruthy();
+    click('Cancel');
+    await activate('Import published report…');
+    expect(screen.queryByRole('radio',{name:'Replace Current Draft'})).toBeNull();
+    expect(commands('inspect-output')).toHaveLength(0);
+    const file=new File(['issued'],'issued.docx');
+    fireEvent.change(screen.getByLabelText('Published report (.docx)'),{target:{files:[file]}});
+    await activate('Review import');
+    await screen.findByText('One protected drawing');
+    expect(commands('import-report')).toHaveLength(0);
+    await activate('Import report');
+    await screen.findByRole('button',{name:'Re-import Report…'});
+    const data=commands('import-report')[0][1]?.body as FormData;
+    expect([data.get('expected_revision'),data.get('replace'),data.get('review'),data.get('file')])
+      .toEqual(['0','false','verified',file]);
+    expect(commands('adopt-internal')).toHaveLength(0);
+    expect(commands('generate')).toHaveLength(0);
   });
 
   it('downloads an older version by its own ID, without changing the active draft or the project output',async()=>{

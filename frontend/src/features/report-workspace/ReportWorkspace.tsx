@@ -511,9 +511,11 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
     {migrating && <section className="report-entry report-migration">
-      <h2>Previous report found</h2>
+      <h2>{live?.has_retained?'Previous report found':'Choose a report source'}</h2>
       <ActionButton icon="file" variant="primary" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
         onClick={e=>showInternal('migration',e.currentTarget)}>Review previous report…</ActionButton>
+      {!live?.has_retained && <ActionButton icon="upload" disabled={locked || unsaved || interruptedSave}
+        onClick={e=>showInternal('import',e.currentTarget)}>Import published report…</ActionButton>}
     </section>}
     {!internal && !migrating && live?.status==='blocked' && live.versions.length > 0 && <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>}
     {!migrating && live?.status==='legacy' && <section className="report-entry">

@@ -174,7 +174,7 @@ function Import({state,busy,locked,run,install}:Common) {
       <label>Published report (.docx)<input type="file" accept=".docx" onChange={e=>{
         setFile(e.currentTarget.files?.[0]);setReview(undefined);
       }}/></label>
-      {[false,true].map(value=><label key={String(value)}>
+      {(state.outputs.length?[false,true]:[false]).map(value=><label key={String(value)}>
         <input type="radio" name="report-import" checked={replace===value}
           onChange={()=>{setReplace(value);setReview(undefined);}}/>{value?'Replace Current Draft':'Create New Draft'}
       </label>)}
@@ -206,7 +206,8 @@ function Migration({state,busy,locked,run,install}:Common) {
         Saved internal copy
       </label>}
       {!state.live?.issued && <>
-      {!state.live?.has_retained && !state.live?.internal && <label><input type="radio" name="source" checked={choice?.choice==='template'} onChange={()=>choose({choice:'template'})}/>
+      {!state.live?.has_retained && !state.live?.internal && !state.live?.template_unavailable &&
+        <label><input type="radio" name="source" checked={choice?.choice==='template'} onChange={()=>choose({choice:'template'})}/>
         Start from the approved template</label>}
       <ActionButton size="compact" icon="folder" onClick={()=>{
         choose();setFiles(undefined);
