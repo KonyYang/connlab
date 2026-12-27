@@ -38,6 +38,13 @@ def _read(live, path):
         return None
 
 
+def _destination_review(project, revision, location, path, previous):
+    from .project_information import digest
+    # A folder may be rebound to a different directory with identical files
+    # between the operator's inspection and the actual replacement.
+    return digest([project, revision, str(path), location.binding(path), previous])
+
+
 def inspect(live, project, expected):
     state = require_revision(live, project, expected)
     candidates = []
@@ -58,8 +65,10 @@ def inspect(live, project, expected):
                 reason = 'The output is in use. Close it before replacing this file.'
         except ValueError:
             reason = 'Cannot identify this existing file as a report for this project. Keep it and review the destination.'
+    checksum = _hash(data) if data is not None else ''
     return dict(file_name=path.name, exists=data is not None, replace_allowed=not reason,
-                sha256=_hash(data) if data is not None else '', reason=reason, candidates=candidates)
+                target_review=_destination_review(project, expected, location, path, checksum),
+                sha256=checksum, reason=reason, candidates=candidates)
 
 
 def verify_output(live, state):
@@ -101,7 +110,7 @@ def _historical_receipt(live, state, journal, expected, request_id, replaced):
     return record
 
 
-def generate(live, project, expected, request_id, replace_sha256='', receipt_only=False):
+def generate(live, project, expected, request_id, replace_sha256='', receipt_only=False, target_review=''):
     state = live.repo.get(project)
     if not is_internal(state):
         raise Conflict('Save an internal report first.')
@@ -131,12 +140,14 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
     current = _read(live, path)
     if proof:
         if proof.get('output') != record or not journal.installed(path, proof) or current != content:
-            raise Conflict('Cannot verify the original generation. Keep both files and review the output.')
+            raise Conflict('Cannot verify the original generation. Keep the current file and download the internal version from History. Review both before any replacement.')
     else:
         if ('' if current is None else _hash(current)) != replace_sha256:
             if receipt_only:
                 raise GenerationReview('The destination changed. No installation was recorded. Check the existing file.')
             raise Conflict('The destination changed. Review the existing file before replacing it.')
+        if target_review != _destination_review(project, expected, location, path, replace_sha256):
+            raise GenerationReview('The output location changed. Review the destination again.')
         if receipt_only:
             raise GenerationMissing('No generation was recorded. The destination is unchanged.')
         if current is not None:
@@ -146,7 +157,8 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
     updated = replace(state, live=marker)
     def write():
         live.require_write(state)
-        if _target(live, state) != (location, path):
+        if (_target(live, state) != (location, path)
+                or (not proof and target_review != _destination_review(project, expected, location, path, replace_sha256))):
             raise Conflict('The output folder changed. Check the destination.')
         if not proof:
             intent = {k:v for k, v in record.items() if k != 'created_at'}

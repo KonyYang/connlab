@@ -148,7 +148,7 @@ function Generate({state,busy,locked,run,install}:Common) {
     {blocked && !target.reason && <p role="alert">This file cannot be replaced. Check the target and try again.</p>}
     <ActionBar label="Word output">
       <ActionButton icon="file-export" variant={replace?'risk':'primary'} disabled={busy || locked || blocked || !target.file_name}
-        onClick={()=>write({expected_revision:revision,request_id:crypto.randomUUID(),replace_sha256:replace?target.sha256:''})}>
+        onClick={()=>write({expected_revision:revision,request_id:crypto.randomUUID(),target_review:target.target_review,replace_sha256:replace?target.sha256:''})}>
         {replace?'Back up and replace':'Generate Word copy'}
       </ActionButton>
     </ActionBar>

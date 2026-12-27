@@ -24,6 +24,7 @@ class Generation(Version):
     request_id: UUID
     replace_sha256: str = Field('', pattern='^(?:[a-f0-9]{64})?$')
     receipt_only: bool = False
+    target_review: str = Field('', max_length=64)
 
 
 class Selection(Version):
@@ -61,7 +62,7 @@ def inspect_output(project_id: str, request: Version, service: Service):
 @router.post('/generate')
 def generate(project_id: str, request: Generation, service: Service):
     state = _run(service, project_id, lambda:internal_output.generate(service.live, project_id,
-        request.expected_revision, str(request.request_id), request.replace_sha256, request.receipt_only))
+        request.expected_revision, str(request.request_id), request.replace_sha256, request.receipt_only, request.target_review))
     state['live']['checked_generation_id'] = str(request.request_id)
     return state
 

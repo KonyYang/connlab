@@ -141,7 +141,7 @@ describe('Internal report · one-way output',()=>{
   it('requires reviewed replacement, then checks only the original request after a dropped reply',async()=>{
     const requests:any[]=[];
     setup(report,(route,body)=>{
-      if(route==='inspect-output')return {exists:true,replace_allowed:true,sha256:'observed',file_name:name,candidates:[]};
+      if(route==='inspect-output')return {exists:true,replace_allowed:true,target_review:'inspected-location',sha256:'observed',file_name:name,candidates:[]};
       if(route!=='generate')return {};
       requests.push(body);
       if(!body.receipt_only)throw new Error('Offline');
@@ -153,7 +153,7 @@ describe('Internal report · one-way output',()=>{
     fireEvent.click(replace);
     fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
     await waitFor(()=>expect(screen.getByRole('button',{name:'Open Report'}).hasAttribute('disabled')).toBe(false));
-    expect(requests).toEqual([{expected_revision:3,request_id:expect.any(String),replace_sha256:'observed'},
+    expect(requests).toEqual([{expected_revision:3,request_id:expect.any(String),target_review:'inspected-location',replace_sha256:'observed'},
       {...requests[0],receipt_only:true}]);
   });
 

@@ -9,10 +9,10 @@ const post=(data:object)=>({method:'POST',body:data instanceof FormData ? data :
 
 export type ReportCandidateFile={file_name:string;sha256:string};
 export type OutputInspection={
-  file_name:string;exists:boolean;sha256:string;replace_allowed:boolean;reason:string;
+  file_name:string;exists:boolean;sha256:string;replace_allowed:boolean;reason:string;target_review:string;
   candidates:ReportCandidateFile[];
 };
-export type GenerationRequest={expected_revision:number;request_id:string;replace_sha256:string;receipt_only?:boolean};
+export type GenerationRequest={expected_revision:number;request_id:string;replace_sha256:string;target_review?:string;receipt_only?:boolean};
 export type ReportReview={review:string;details:string[];warnings:string[]};
 export type ReportChoice={choice:'project'} & ReportCandidateFile | {choice:'template'|'retained'};
 

@@ -137,7 +137,9 @@ def test_retained_import_protects_target_and_does_not_create_new_release(lab, pr
 
 
 def _generate(lab, path, state):
+    review = ok(lab['client'].post(LIVE + '/inspect-output', json={'expected_revision': state['revision']}))
     return ok(lab['client'].post(LIVE + '/generate', json={
+        'target_review': review['target_review'],
         'expected_revision': state['revision'], 'request_id': str(uuid4()),
         'replace_sha256': sha256(path.read_bytes()).hexdigest(),
     }))
@@ -149,7 +151,9 @@ def test_withdrawal_restores_generation_identity_and_never_moves_generated_word(
     first = _generate(lab, original, internal_state(lab))
     second = _successor(client, first)
     assert not second['live']['generation_id']
+    review = ok(client.post(LIVE + '/inspect-output', json={'expected_revision': second['revision']}))
     generated = ok(client.post(LIVE + '/generate', json={
+        'target_review': review['target_review'],
         'expected_revision': second['revision'], 'request_id': str(uuid4()),
     }))
     path = original.with_name(second['live']['file_name'])

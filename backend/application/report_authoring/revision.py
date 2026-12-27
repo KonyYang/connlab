@@ -264,7 +264,7 @@ class _RetainedReport:
 
 
 def _plan(service, project_id, revision, output_id, *, revision_level=None):
-    from .internal_state import is_internal
+    from .internal_state import filename_review, is_internal
 
     state, context = service._editable(project_id, revision)
     output = service._current_output(state, output_id)
@@ -273,6 +273,8 @@ def _plan(service, project_id, revision, output_id, *, revision_level=None):
         raise ReportAuthoringConflict('Connect and save the current Internal Report before creating a revision.')
     live.require_write(state, new_revision=True)
     internal = is_internal(state)
+    if filename_review(state):
+        raise ReportAuthoringConflict('Edit the proposed filename before adding a revision.')
     if internal:
         location = _RetainedReport(context['dl_number'])
         current = Path(state.live['relative_path'])

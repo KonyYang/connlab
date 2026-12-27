@@ -76,7 +76,8 @@ def test_save_without_target_and_explicit_generation_receipt_and_conflict(lab):
     assert not list(folder.iterdir())
     assert client.post(stale_url, json=stale_body).status_code == 409
     assert b'Internal purpose' in _body(client, state)
-    command = dict(request_id=str(uuid4()))
+    inspected = ok(action(client, 'inspect-output', state))
+    command = dict(request_id=str(uuid4()), target_review=inspected['target_review'])
     missing = action(client, 'generate', state, **command, receipt_only=True)
     assert missing.status_code == 409 and missing.json()['detail']['code'] == 'report_generation_missing'
     assert not list(folder.iterdir())
@@ -105,7 +106,9 @@ def test_save_without_target_and_explicit_generation_receipt_and_conflict(lab):
     assert path.read_bytes() == latest
     unknown = action(client, 'generate', updated, request_id=str(uuid4()), replace_sha256=target['sha256'], receipt_only=True)
     assert unknown.status_code == 409 and unknown.json()['detail']['code'] == 'report_generation_review'
-    regenerated = ok(action(client, 'generate', updated, request_id=str(uuid4()), replace_sha256=sha256(latest).hexdigest()))
+    actual = ok(action(client, 'inspect-output', updated))
+    regenerated = ok(action(client, 'generate', updated, request_id=str(uuid4()), target_review=actual['target_review'],
+                            replace_sha256=sha256(latest).hexdigest()))
     assert path.read_bytes() == client.get(regenerated['outputs'][-1]['download_url']).content
     assert any(p.read_bytes() == latest for p in (folder.parent/'History').rglob('*') if p.is_file())
     assert ok(action(client, 'generate', state, **command, receipt_only=True))['live']['checked_generation_id'] == command['request_id']
@@ -241,7 +244,8 @@ def test_superseded_generation_recovers_original_identity_without_replay(lab, mo
     folder, _ = empty(lab)
     state = enter(client)
     path = folder / state['live']['file_name']
-    request = dict(request_id=str(uuid4()))
+    target = ok(action(client, 'inspect-output', state))
+    request = dict(request_id=str(uuid4()), target_review=target['target_review'])
     commit = Session.commit
 
     def interrupt(session):
@@ -376,6 +380,13 @@ def test_long_name_requires_explicit_choice_before_word_is_generated(lab, monkey
     assert state['live']['filename_review'] and 'Product'*35 in state['live']['file_name']
     assert action(client, 'generate', state, request_id=str(uuid4())).status_code == 409
     assert not list(folder.iterdir())
+    from tests.integration.test_report_save_dependencies import _text
+    request = snapshot(lab, _text(client, state, 1, 'New text before choosing the output title.'))
+    state = ok(client.post(SAVE, json=submit(request)))['state']
+    assert state['live']['filename_review'] and b'New text before' in _body(client, state)
+    assert not list(folder.iterdir())
+    rejected = action(client, 'revision/preview', state, output_id=state['outputs'][-1]['output_id'])
+    assert rejected.status_code == 409 and 'filename' in rejected.text
     named = ok(names.set_name(client, state, 'Agreed product Thermal Shock Testing'))
     assert not named['live']['filename_review']
     path = folder/named['live']['file_name']
@@ -398,3 +409,60 @@ def test_migration_never_commits_against_a_late_worksheet_edit(lab):
     assert adopt(client)['live']['internal']
     assert ok(client.get(RECOVER))['rows'][0]['result'] == 'Keep this observation'
     assert path.read_bytes() == word
+
+def test_rebound_directory_with_an_identical_target_requires_another_review(lab, monkeypatch):
+    from dataclasses import replace
+    from backend.application.report_authoring.live import LiveReports
+    client = lab['client']
+    path = original(lab)
+    content = path.read_bytes()
+    state = adopt(client)
+    checked = ok(action(client, 'inspect-output', state))
+    folder = lab['root'] / 'Second location'
+    folder.mkdir()
+    destination = folder / path.name
+    destination.write_bytes(content)
+    witness = destination.stat().st_mtime_ns
+    resolve = LiveReports._location
+
+    def relocated(self, current, **options):
+        return replace(resolve(self, current, **options), folder=folder, identity=[31, 32])
+
+    monkeypatch.setattr(LiveReports, '_location', relocated)
+    current = ok(action(client, 'inspect-output', state))
+    assert current['sha256'] == checked['sha256'] and current['target_review'] != checked['target_review']
+    blocked = action(client, 'generate', state, request_id=str(uuid4()), replace_sha256=current['sha256'],
+                     target_review=checked['target_review'])
+    assert blocked.status_code == 409 and blocked.json()['detail']['code'] == 'report_generation_review'
+    assert destination.stat().st_mtime_ns == witness and path.read_bytes() == destination.read_bytes() == content
+
+
+def test_unknown_installation_followed_by_external_edit_never_republishes(lab, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = enter(client)
+    checked = ok(action(client, 'inspect-output', state))
+    request = dict(request_id=str(uuid4()), target_review=checked['target_review'])
+    path = folder / checked['file_name']
+    commit = Session.commit
+
+    def interrupt(session):
+        if path.exists():
+            raise SQLAlchemyError('Interrupted after output installation')
+        return commit(session)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, 'commit', interrupt)
+        assert action(client, 'generate', state, **request).status_code == 503
+    original_version = path.read_bytes()
+    document = Document(path)
+    document.add_paragraph('Manual revision after installation')
+    document.save(path)
+    manual = path.read_bytes()
+    for _ in range(2):
+        pending = action(client, 'generate', state, **request, receipt_only=True)
+        assert pending.status_code == 409 and 'History' in pending.text
+        assert path.read_bytes() == manual and _stored(lab).revision == state['revision']
+    assert client.get(state['outputs'][-1]['download_url']).content == original_version
