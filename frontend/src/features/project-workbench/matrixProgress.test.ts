@@ -45,7 +45,7 @@ function stepFor(rows:StepStatus[],scope={}) {
 it('requires one complete matching identity for both execution and evidence',()=>{
   const step=stepFor([match]);
   expect(matchesProgress(step,{search:'',filter:'tested'})).toBe(true);
-  expect(reportLabel(step)).toBe('Verified Pass · Written to Word');
+  expect(reportLabel(step)).toBe('Verified Pass · Saved in report');
   for (const invalid of [stepFor([match],{project_id:'other'}),stepFor([match],{confirmed_matrix_id:'other'}),
     stepFor([match,match]),stepFor([{...match,step_token:'2'}]),stepFor([{...match,row_id:'other'}]),
     stepFor([{...match,group_id:'other'}])]) {
@@ -58,13 +58,13 @@ it('requires one complete matching identity for both execution and evidence',()=
 
 it.each([
   ['ready','Verified Pass · Not yet written',true],
-  ['written','Verified Pass · Written to Word',true],
-  ['outdated','Review again · Previous result in Word',false],
-  ['conflict','Check Word · Conflicting result',false],
+  ['written','Verified Pass · Saved in report',true],
+  ['outdated','Review again · Previous result in report',false],
+  ['conflict','Check report · Conflicting result',false],
 ] as const)('distinguishes %s from execution and completion', (word_state,label,valid)=>{
   const step=stepFor([{...match,word_state,verified_pass:valid,decision:valid?'pass':null,written:word_state==='written',review_required:!valid}]);
   expect(reportLabel(step)).toContain(label);
-  if (word_state==='written') expect(reports[step.report]).toEqual(['Written to Word','W']);
+  if (word_state==='written') expect(reports[step.report]).toEqual(['Saved in report','R']);
   if (!valid) expect(reports[step.report][1]).toBe('!');
   expect(matchesProgress(step,{search:'',filter:'signed'})).toBe(valid);
   expect(matchesProgress(step,{search:'',filter:'attention'})).toBe(!valid);
@@ -75,7 +75,7 @@ it.each([
 
 it('keeps a stale Word warning visible when another source becomes linked',()=>{
   const step=stepFor([{...match,linked:true,decision:null,verified_pass:false,written:false,word_state:'outdated'}]);
-  expect(reportLabel(step)).toContain('Previous result in Word');
+  expect(reportLabel(step)).toContain('Previous result in report');
   expect(matchesProgress(step,{search:'',filter:'linked'})).toBe(true);
   expect(matchesProgress(step,{search:'',filter:'signed'})).toBe(false);
 });

@@ -12,7 +12,7 @@ type Entry = ReportAuthoringState & {beginError?:string};
 const inFlight = new Map<string,Promise<Entry>>();
 async function discover(projectId:string):Promise<Entry> {
   const state = await syncLiveReport(projectId);
-  if (state.live?.status !== 'new' || reportAccess(state.live).locked || state.live.legacy_source) return state;
+  if (state.live?.internal!==undefined || state.live?.status !== 'new' || reportAccess(state.live).locked || state.live.legacy_source) return state;
   try {
     const prepared = await liveReportAction(projectId,'begin',state.revision);
     if (!prepared?.live) throw new Error('Unable to load the standard template.');
@@ -175,16 +175,25 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
   useEffect(() => {
     guard.active = true;
     void check('entry');
+    return () => {
+      guard.active = false; guard.epoch++; guard.pending = false;
+    };
+  },[check,guard]);
+
+  // Only an older service without internal-report support needs Word discovery.
+  // Internal changes are guarded by revision and by the project subscription.
+  const legacyWatcher=!!state?.live && state.live.internal===undefined && !state.live.migration_required;
+  useEffect(() => {
+    if (!legacyWatcher) return;
     const focus = () => { if (!document.hidden) void check('focus'); };
     const timer = window.setInterval(() => { if (!document.hidden && guard.revision >= 0) void check('poll'); },5000);
     window.addEventListener('focus',focus);
     document.addEventListener('visibilitychange',focus);
     return () => {
-      guard.active = false; guard.epoch++; guard.pending = false;
       window.clearInterval(timer);
       window.removeEventListener('focus',focus);
       document.removeEventListener('visibilitychange',focus);
     };
-  },[check,guard]);
+  },[legacyWatcher,check,guard]);
   return {state,verified,notice:notice?.syncFailed?notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,reload:() => void check('reload')};
 }

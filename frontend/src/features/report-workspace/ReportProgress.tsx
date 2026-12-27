@@ -27,7 +27,7 @@ function StepProgress({state}: {state:ReportAuthoringState}) {
   const written = rows.filter(row => row.status === 'ready' && (row.evidence
     ? row.evidence.length && row.evidence.every(item => item.status === 'applied')
     : row.usable_result_ids.length && row.usable_result_ids.every(id => row.applied_result_ids.includes(id))));
-  return <>{written.length} of {rows.length} applicable steps have all linked evidence in Word. Check each Group and Step.</>;
+  return <>{written.length} of {rows.length} applicable steps have all linked evidence in {state.live?.internal?'the report':'Word'}. Check each Group and Step.</>;
 }
 
 export function ReportProgress({state,info,chapters,disabled,choose}: {

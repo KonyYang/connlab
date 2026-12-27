@@ -7,16 +7,16 @@ import type { EvidenceActions } from './WordVerdictDifference';
 
 type Row = ReportCoverage['rows'][number];
 const rowKey = (row: Row) => JSON.stringify([row.group_id, row.row_id, row.step_token]);
-function statusText(row: Row) {
+function statusText(row: Row,internal?:boolean) {
   if (row.evidence?.length) {
     const count = (status:string) => row.evidence!.filter(item => item.status === status).length;
-    return [count('applied') + ' in Word',count('available') + ' pending',count('stale') + ' stale',
+    return [count('applied') + (internal?' in report':' in Word'),count('available') + ' pending',count('stale') + ' stale',
       ...(row.status === 'needs_review' ? ['Needs review'] : [])].join(' · ');
   }
   if (row.status === 'needs_review') return 'Needs review';
   if (row.status === 'not_applicable') return 'Not applicable';
   if (row.evidence || !row.result_ids.length) return 'Missing evidence';
-  return row.applied_result_ids.length + ' of ' + row.result_ids.length + ' used in Word';
+  return row.applied_result_ids.length + ' of ' + row.result_ids.length + (internal?' used in report':' used in Word');
 }
 
 export type EvidencePosition = RefObject<{scope:string; destination?:string; selection:string} | null>;
@@ -89,7 +89,7 @@ export function ReportGroupSteps({ projectId, state, step, coverageToken, positi
       <summary>{rows[0].group_label} · {rows.length} {rows.length === 1 ? 'step' : 'steps'}</summary>
       {rows.map(row => <div key={rowKey(row)}>
         <button type="button" aria-expanded={current === rowKey(row)} onClick={() => choose(current === rowKey(row) ? '-' : rowKey(row))}>
-          Step {row.step_token} · {row.test_item}<small>{statusText(row)}</small>
+          Step {row.step_token} · {row.test_item}<small>{statusText(row,state.live?.internal)}</small>
         </button>
         {current === rowKey(row) && <StepEvidenceDetail projectId={projectId} report={state} coverage={data} entry={row} {...actions} />}
       </div>)}

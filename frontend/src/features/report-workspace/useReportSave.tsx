@@ -35,7 +35,11 @@ function chapterIntent(request:PreviewRequest) {
   return JSON.stringify(request.chapters,(key,value)=>key==='content' && typeof value==='string'?value.length:value);
 }
 
-function summary(plan:ReportPlan) {
+function summary(plan:ReportPlan,internal=false) {
+  if (internal) {
+    if (plan.excluded.length) return plan.word_changed?'Partially saved.':'No changes saved.';
+    return plan.word_changed?'Report saved.':'No changes to save.';
+  }
   if (plan.excluded.length) return plan.word_changed?'Partially saved.':'No changes written.';
   if (plan.status==='unchanged') return 'No changes written.';
   if (!plan.word_changed) return plan.status==='verify_only'?'Verified against Word.':'Word unchanged.';
@@ -84,6 +88,7 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
   const active=useRef(true);
   useLayoutEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   const project=state.project_id;
+  const internal=!!state.live?.internal;
 
   function unchanged(origin:Origin){
     return origin.entries===drafts.entries && !newWorksheetInput.current &&
@@ -121,7 +126,7 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
         }
         if(!unchanged(origin) || !drafts.advance(next,moved))return hold(conflict);
       } catch {
-        return hold('Report saved. Check the earlier draft. Some edits could not be matched safely to the new Word version.');
+        return hold('Report saved. Check the earlier draft. Some edits could not be matched safely to the new report version.');
       }
       const index=request.chapters.findIndex(p=>p.kind==='equipment');
       finishEquipmentDraftImport(project,priorEquipment.current,next,index>=0 && !verified.excluded.some(i=>i.index===index) &&
@@ -194,7 +199,7 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
       const next=reply?.state;
       const verified=reply?.plan;
       if ((receiptOnly && !reply?.replayed) || reply?.request_id!==body.request_id || next?.project_id!==project || next.revision<state.revision ||
-          next.context.matrix_id!==state.context.matrix_id || !next.outputs.at(-1) || !next.live ||
+          next.context.matrix_id!==state.context.matrix_id || !next.outputs.at(-1) || !next.live || (internal && !next.live.internal) ||
           !verified?.plan_id || (body.plan_id && verified.plan_id!==body.plan_id) ||
           verified.replaces_plan_id!==body.replan?.plan_id ||
           (verified.project_id!==undefined && verified.project_id!==project) ||
@@ -203,12 +208,12 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
           (verified.matrix_id!==undefined && (verified.matrix_id || null)!==body.matrix_id) ||
           (verified.document_sha256 && verified.document_sha256!==next.outputs.at(-1)?.artifact?.sha256) ||
           !['ready','partial','pending_only','verify_only','unchanged'].includes(verified.status)) {
-        throw new Error('Could not verify the save receipt. Check Word and retry with the same inputs.');
+        throw new Error('Could not verify the save receipt. Check the original request before saving again.');
       }
       // Save scope, submitted text and source labels are immutable once verified.
       // The session history retains only display data, never uploads or PDF bytes.
       const data=receiptModel(verified,request,chapters,state);
-      const status=summary(verified),stats=receiptSummary(data);
+      const status=summary(verified,internal),stats=receiptSummary(data);
       const requestId=body.request_id;
       const receipt={plan:verified,data,status,stats,summary:[status,stats].filter(Boolean).join(' '),
         revision:next.revision,requestId};
@@ -227,7 +232,8 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
         if (code==='report_receipt_missing') {
           retry.current=undefined;
           retriedEntries.current=undefined;
-          setError('No save receipt was found. Word is unchanged. Review your edits and save again.');
+          setError(internal?'No save receipt was found. The internal report is unchanged. Review your edits and save again.':
+            'No save receipt was found. Word is unchanged. Review your edits and save again.');
         } else {
           setSuperseded(retry.current?.request_id);
           setError('Could not verify this save. Your edits are still here. Copy them before reloading. Reopen the report to compare versions.');
@@ -250,13 +256,14 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
         priorEquipment.current=null;
       }
       const action=refreshed ? 'Review the refreshed header and save again.' :
-        /occupied|in use|locked|close .*word|word is using/i.test(message) ? 'Close the open file and save again.' :
+        !internal && /occupied|in use|locked|close .*word|word is using/i.test(message) ? 'Close the open file and save again.' :
         rejected ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
       if (active.current) setError(receiptOnly && pending ?
         'The original request is still pending. Check the receipt again.' : receiptOnly && unknown ?
         'Connection lost again. The save has not been verified. Check the receipt before saving again.' : unknown ?
-        'Check save status. Word may have changed. Your inputs are retained. Check the receipt before saving again.' :
-        'Save failed. No Word update was confirmed. Your edits are still here. '+action);
+        (internal?'Check save status. Your inputs are retained. Check the receipt before saving again.':
+          'Check save status. Word may have changed. Your inputs are retained. Check the receipt before saving again.') :
+        (internal?'Save failed. Your edits are still here. ':'Save failed. No Word update was confirmed. Your edits are still here. ')+action);
       setDetail(message);
     } finally {
       resume?.();

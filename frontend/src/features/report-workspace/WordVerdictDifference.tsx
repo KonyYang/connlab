@@ -28,11 +28,11 @@ export function WordVerdictDifference({ report, id, actual, expected, disabled, 
       );
       onChanged(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to resolve this verdict. Reopen the latest Word.');
+      setError(cause instanceof Error ? cause.message : 'Unable to resolve this verdict. Reopen the latest report.');
     } finally { running.current = false; setBusy(false); release(); }
   }
   return <div className="report-workspace-action-row">
-    <button type="button" disabled={disabled || busy || !sha} onClick={() => void resolve('keep')}>Keep Word verdict ({actual || 'empty'})</button>
+    <button type="button" disabled={disabled || busy || !sha} onClick={() => void resolve('keep')}>Keep {report.live?.internal?'report':'Word'} verdict ({actual || 'empty'})</button>
     <button type="button" disabled={disabled || busy || !sha} onClick={() => void resolve('restore-verdict')}>Restore confirmed verdict ({expected})</button>
     {error && <p role="alert">{error}</p>}
   </div>;

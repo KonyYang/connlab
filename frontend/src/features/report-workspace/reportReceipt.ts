@@ -90,7 +90,9 @@ export function relocateDrafts(remaining:Drafts,next:ReportAuthoringState,
   const output=next.outputs.at(-1)!;
   for (const draft of Object.values(remaining)) {
     const old=before.find(c=>c.id===draft.chapter);
-    const found=old && after.filter(c=>c.number===old.number);
+    const found=old && after.filter(c=>c.number===old.number && (old.number!==null || c.title===old.title));
+    if(old?.number===null && before.filter(c=>c.number===null && c.title===old.title).length!==1)
+      throw new Error('Review the earlier appendix before applying edits.');
     if (!found || found.length!==1) throw new Error('Check the previous chapter heading.');
     const chapter=found[0];
     const remap=(id:string,children?:{id:string}[])=>{

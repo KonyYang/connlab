@@ -78,6 +78,7 @@ function ChapterContents({ drafts, projectId, state, chapter, disabled, onChange
     chapter.number === 5 && block.kind === 'table' && block.editable && isMethodTable(block))?.id || choices.find(b => b.editable)?.id || choices[0]?.id || '');
   const [automatic] = useState(()=>{
     if (restored) return restored.automaticPurpose ? restored.edits : undefined;
+    if (state.live?.imported_revision) return;
     if (chapter.number===1 && purposeNeedsAmbientConfirmation(chapter.wording)) return;
     if (!disabled && (chapter.number===1 || chapter.number===2)) return initialWording(chapter);
   });
@@ -353,11 +354,12 @@ function ChapterContents({ drafts, projectId, state, chapter, disabled, onChange
             disabled={disabled || busy} onUse={applyPattern} />}
           </>} /></PurposeSession.Provider>
       </> : <>
-      {choices.length > 1 && <label>Word paragraph or table<select value={targetId} onChange={e => setTargetId(e.target.value)}>
+      {choices.length > 1 && <label>{state.live?.internal?'Report paragraph or table':'Word paragraph or table'}<select value={targetId} onChange={e => setTargetId(e.target.value)}>
         {choices.map((b,i) => <option key={b.id} value={b.id}>{i+1}. {b.kind === 'paragraph' ? b.text.slice(0,90) || 'Empty paragraph' : 'Table · ' + b.rows.length + ' rows · ' + (b.rows[0] ?? []).slice(0,3).join(' / ')}</option>)}
       </select></label>}
       {choices.length === 0 && <p>No paragraphs or tables found in this chapter.</p>}
       {target && !target.editable && <div>
+        {state.live?.internal && <p role="status">Protected content · This object is retained and cannot be edited here.</p>}
         {target.kind === 'paragraph' ? <p>{target.text}</p> :
           <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) =>
             <tr key={i}>{row.map((cell,j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>}
@@ -374,7 +376,7 @@ function ChapterContents({ drafts, projectId, state, chapter, disabled, onChange
         : <CellEditor rows={draft?.rows ?? target.rows} flags={target.editable_cells}
         onChange={rows => edit(target.id,{rows})} />)}
       </>}
-      {target && draft && !wording && <details><summary>Original Word content at this location</summary>
+      {target && draft && !wording && <details><summary>Original {state.live?.internal?'report':'Word'} content at this location</summary>
         {target.kind === 'paragraph' ? <blockquote>{target.text}</blockquote> :
           <div style={{overflowX:'auto'}}><table><tbody>{target.rows.map((row,i) => <tr key={i}>
             {row.map((value,j) => <td key={j}>{value}</td>)}</tr>)}</tbody></table></div>}

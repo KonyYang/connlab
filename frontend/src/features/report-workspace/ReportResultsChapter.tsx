@@ -54,7 +54,7 @@ export function ReportResultsChapter({projectId, state, step, startAtTarget, onS
         matrixId={state?.context.matrix_id} reportRevision={state?.revision} reportSave={reportSave} photoEditor={photoEditor} disabled={disabled}
         onPendingChange={onPendingChange} onStepChange={(next,group)=>{ setCurrent(next); onStepChange?.(next,group); }} />
     </div>
-    {state && <ResultTool label="Step evidence and Word differences" element={evidencePanel}>
+    {state && <ResultTool label={state.live?.internal?'Step evidence and report differences':'Step evidence and Word differences'} element={evidencePanel}>
       <ReportGroupSteps coverageToken={coverageToken} projectId={projectId} state={state} step={current} {...evidence} />
     </ResultTool>}
   </>;

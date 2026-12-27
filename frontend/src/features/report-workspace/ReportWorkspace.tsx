@@ -1,6 +1,7 @@
 import {LocalEdits} from './LocalEdits';
 import {useReportVisit,type ReportActivity} from './ReportVisit';
 import {VerifiedReadContext} from './verifiedRead';
+import {InternalReportMode} from './reportContentMode';
 import {reportAccess} from './reportAccess';
 import {ReportHeader} from "./ReportLayout";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
@@ -37,6 +38,7 @@ import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateW
   downloadReportArtifact, downloadReportDraft, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
+import {InternalReportDialog,type InternalAction,type InternalDialog} from './InternalReportDialog';
 import {ReportTableFormat, type TableFormatReview} from "./ReportTableFormat";
 import {
   buildLlcrConfirmationDecisions, buildEquipmentSelectionInput, createLlcrDecisionDrafts,
@@ -95,6 +97,11 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     setImporting({trigger:button.closest('.report-file-options')?.querySelector('summary') ?? null});
   }
   const [history,setHistory] = useState(false);
+  const [internalDialog,setInternalDialog]=useState<InternalDialog>();
+  function showInternal(action:InternalAction,trigger:HTMLElement){
+    setError(null);setMessage(null);
+    setInternalDialog({action,trigger});
+  }
   const [formatting,setFormatting] = useState<TableFormatReview>();
   const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;outputId:string;name:string;hash:string;review?:string;externalChange?:boolean}>();
   const [historyError,setHistoryError] = useState('');
@@ -124,7 +131,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const equipmentSequence = useRef(0);
   const equipmentTrigger = useRef<HTMLButtonElement>(null);
 
-  const modal = !!(equipmentSourceOpen || equipmentResult || preview || history || formatting || importing || pollPaused || collision);
+  const modal = !!(internalDialog || equipmentSourceOpen || equipmentResult || preview || history || formatting || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
   const unsaved = dirty || toolEdited || revisionEditing || worksheetPending || !!activity.dirty || unresolved;
   const saveRef=useRef<ChapterHandle>(null);
@@ -143,6 +150,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending || previewing || unresolved,unsaved,discardPending,activity.review);
   const authoringState = session.state;
   const live = authoringState?.live;
+  const internal=!!live?.internal;
+  const migrating=!!live?.migration_required;
+  const retainIssued=migrating && !!live?.issued && !!live.has_retained;
   const access = reportAccess(live);
   const blocked = !!session.notice || !live || access.locked || ['blocked','changed','folder'].includes(live.status);
   const preparing = live?.status==='preparing';
@@ -446,7 +456,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const unavailableTarget = preparing && live?.replacement_pending && (!live.can_create || !live.creation_replace_sha256);
   const liveMessage = session.notice?.message || (session.advisory ?? live?.message) || access.reason ||
     (unavailableTarget ? 'Check the original Word file before saving this draft.' : '');
-  const canStart = live && ['new','choose','legacy'].includes(live.status) && !access.locked;
+  const canStart = live && !migrating && !internal && ['new','choose','legacy'].includes(live.status) && !access.locked;
   const canChange = !preparationLocked && !unsaved;
   const customerDraftSource = authoringState?.customer_outputs?.at(-1);
 
@@ -470,7 +480,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       try {
         const next = await applyTableFormat(projectId, {...formatting.request, preview_sha256:formatting.preview.preview_sha256});
         if (mounted.current) acceptAuthoringState(next);
-        return 'Table formatting updated in Word.';
+        return internal?'Table formatting updated in the report.':'Table formatting updated in Word.';
       } finally {
         if (mounted.current) setFormatting(undefined);
       }
@@ -500,26 +510,31 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     </div>}
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
-    {live?.status==='blocked' && live.versions.length > 0 && <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>}
-    {live?.status==='legacy' && <section className="report-entry">
+    {migrating && <section className="report-entry report-migration">
+      <h2>Previous report found</h2>
+      <ActionButton icon="file" variant="primary" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
+        onClick={e=>showInternal('migration',e.currentTarget)}>Review previous report…</ActionButton>
+    </section>}
+    {!internal && !migrating && live?.status==='blocked' && live.versions.length > 0 && <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>}
+    {!migrating && live?.status==='legacy' && <section className="report-entry">
       <h2>Previous report found</h2>
       <p>Continue an existing project file below, or place the previous report in the project folder if no report is there.</p>
       <ActionButton icon="file" variant="primary" disabled={locked} onClick={() => void fileAction('migrate')}>Use previous report</ActionButton>
       <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>
     </section>}
     {loadingError && <p role="alert">{loadingError} <ActionButton icon="refresh" onClick={() => void refresh()}>Retry measurement data</ActionButton></p>}
-    <input type="file" accept=".docx" ref={wordPicker} hidden aria-label="Choose internal Word report"
+    {!internal && !migrating && <input type="file" accept=".docx" ref={wordPicker} hidden aria-label="Choose internal Word report"
       onChange={event => {
         const file=event.currentTarget.files?.[0];event.currentTarget.value='';
         if(file) void runAction('authoring',async () => {await openWordFile(file);return null;});
-      }} />
+      }} />}
     {workingCopy && authoringState && <div className="report-live-editor" onChangeCapture={event => {
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea,.wm-fields select')
         && !field.closest('.report-results-worksheet,.rt-editor,.rt-notes,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog')
         && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
-      <VerifiedReadContext.Provider value={session.verified}>
+      <InternalReportMode.Provider value={internal}><VerifiedReadContext.Provider value={session.verified}>
       <ReportContentEditor onActivity={setActivity} externalNotice={session.notice?.message} readOutline={preparation.readOutline} initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
@@ -550,7 +565,10 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         reloadReport={session.reload} protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
-        importActions={hasStaleEdits=><ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
+        internalAction={internal?showInternal:undefined}
+        importActions={hasStaleEdits=>internal ? <ActionButton icon="upload" size="compact" disabled={!canChange || hasStaleEdits}
+          onClick={e=>showInternal('import',e.currentTarget)}>{live?.imported_revision?'Re-import Report…':'Import published report…'}</ActionButton> :
+          <ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
           onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import Word template…</ActionButton>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
         retainedPreview={<ActionButton icon="file" size="compact" disabled={navigationBusy || worksheetPending || access.locked}
@@ -575,10 +593,17 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         </>}
         onOpenReportInWord={outputId => void runAction('open-word',async () => {await openReportOutput(projectId,outputId);return null;})}
         fileActions={<>
+          {internal && live?.legacy_adoptable && <ActionButton icon="folder" variant="quiet" size="compact"
+            disabled={!canChange} onClick={e=>showInternal('migration',e.currentTarget.closest('details')?.querySelector('summary') ?? e.currentTarget)}>
+            Review legacy reports…</ActionButton>}
+          {internal ? <ActionButton icon="refresh" variant="quiet" size="compact" disabled={!!busyAction || unresolved || worksheetPending}
+            onClick={session.reload}>{unsaved?'Reload and discard edits…':'Reload report'}</ActionButton> : <>
           <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</ActionButton>
           <ActionButton icon="upload" variant="quiet" size="compact" type="button" disabled={!canChange} onClick={event=>openImport(event.currentTarget)}>Advanced import…</ActionButton>
+          </>}
           {!preparing && <ActionButton icon="layout" variant="quiet" size="compact" disabled={!canChange || !workingCopy.artifact}
             onClick={event=>reviewTableFormat(event.currentTarget)}>Repair table formatting…</ActionButton>}
+          {!internal && <>
           {!preparing && <ActionButton icon="folder" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => void fileAction('folder')}>Show in folder</ActionButton>}
           {!preparing && <ActionButton icon="archive" variant="quiet" size="compact" disabled={!canChange} onClick={() => void fileAction('backup')}>Back up report</ActionButton>}
           <ActionButton icon="download" variant="quiet" size="compact" type="button" disabled={!!busyAction || unsaved || !!collision || !workingCopy.artifact}
@@ -591,8 +616,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
             if(mounted.current) downloadBlob(response.blob,live?.file_name || workingCopy.file_name);
             return null;
           })}>Export a copy</ActionButton>}
+          </>}
         </>} />
-      </VerifiedReadContext.Provider>
+      </VerifiedReadContext.Provider></InternalReportMode.Provider>
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
       {live.status==='new' && <ReportPreview state={authoringState} disabled={navigationBusy || modal}/>}
@@ -607,7 +633,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         })}
         chooseExisting={() => wordPicker.current?.click()} begin={()=>void fileAction('begin')}/>
     </section>}
-    {!workingCopy && !session.loading && (evidenceStep || authoringState?.context.matrix_id) && (
+    {!migrating && !workingCopy && !session.loading && (evidenceStep || authoringState?.context.matrix_id) && (
       evidenceStep || showWorksheet
         ? <section className="report-entry" aria-label="Test results">
             <ReportResultsChapter key={JSON.stringify([evidenceStep,session.resultEpoch])} projectId={projectId}
@@ -618,13 +644,22 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
             6. Test results
           </ActionButton></ActionBar>
     )}
-    {!workingCopy && authoringState && authoringState.context.matrix_id && <details className="report-entry">
+    {!migrating && !workingCopy && authoringState && authoringState.context.matrix_id && <details className="report-entry">
       <summary>Import Group and Step results</summary>
       <StepForceImport projectId={projectId} state={authoringState} disabled={locked} beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState}/>
       <ElectricalWorkbookImport projectId={projectId} state={authoringState} disabled={locked} beginOperation={beginAuthoringOperation} onChanged={acceptAuthoringState}/>
       {llcrControls}
     </details>}
     {llcrPreview}
+    {internalDialog && authoringState && <InternalReportDialog dialog={internalDialog} state={authoringState}
+      locked={(blocked && !retainIssued) || interruptedSave || unsaved} begin={acquireOperation} close={()=>setInternalDialog(undefined)}
+      commit={next=>{
+        acceptAuthoringState(next);
+        setInternalDialog(undefined);
+        if(internalDialog.action==='generate' && next.live?.checked_generation_id &&
+          (!next.live.generated_current || next.live.checked_generation_id!==next.live.generation_id))
+          setMessage('The original report was generated. That receipt belongs to a previous version or output.');
+      }}/>}
     {collision && <ReplaceReportDialog trigger={collision.trigger} busy={!!busyAction} name={collision.name}
       previewWord={()=>liveReportAction(projectId,'preview',collision.revision,collision.outputId)}
       externalChange={collision.externalChange} drift={!!collision.review} cancel={()=>setCollision(undefined)} confirm={()=>void runAction('authoring',async()=>{
@@ -643,7 +678,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           throw cause;
         } finally {if (mounted.current) setCollision(undefined);}
       })}/>}
-    {formatting && <ReportTableFormat review={formatting} busy={!!busyAction} current={currentFormat && (canChange || !!busyAction)}
+    {formatting && <ReportTableFormat internal={internal} review={formatting} busy={!!busyAction} current={currentFormat && (canChange || !!busyAction)}
       close={() => setFormatting(undefined)} apply={repairTableFormat}/>}
     {history && live && <ReportHistory live={live} busy={!!busyAction} canRestore={canChange && !!workingCopy || Boolean(live.can_restore_missing && !access.locked && !session.notice && !unsaved)}
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
@@ -651,7 +686,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       trigger={importing.trigger} template={preparation.information?.template_name} sources={authoringState.sources}
       busy={!!busyAction} close={closeImport} error={error}
       proceed={(source,action)=>void preparation.preview({mode:'import',source,action})}/>}
-    {preparation.review && <ReportChangeDialog preparation={preparation} busy={!!busyAction} reload={()=>{closeImport();void session.reload();}}/>}
+    {preparation.review && <ReportChangeDialog internal={internal} preparation={preparation} busy={!!busyAction} reload={()=>{closeImport();void session.reload();}}/>}
       {equipmentSourceOpen ? (
         <ReportDialog title="Provide equipment IDs" busy={pageBusyAction === "equipment-update"}
           returnFocusTarget={equipmentTrigger.current} onClose={() => { setEquipmentSourceOpen(false); setEquipmentFile(null); setEquipmentIds(""); }}>

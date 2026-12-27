@@ -1,5 +1,6 @@
 import { UiIcon } from '../../components/common/UiIcon';
 import type { TableBlock } from './reportTables';
+import {useInternalReport} from './reportContentMode';
 
 const reasons:Record<string,string>={
   revision:'Tracked changes. Review the revisions in Word before editing.',
@@ -15,16 +16,19 @@ const reasons:Record<string,string>={
   structure:'Protected Word structure. Review the original in Word.',
 };
 
-export function protectionHint(code?:string|null) {
-  return (code && reasons[code]) || reasons.structure;
+export function protectionHint(code?:string|null,internal=false) {
+  const text=(code && reasons[code]) || reasons.structure;
+  if(!internal)return text;
+  return text.split('.')[0]+'. Retained as read-only content. Use Preview report to check the layout.';
 }
 
 export function ReadOnlyTable({block}:{block:TableBlock}) {
+  const internal=useInternalReport();
   if (block.editable) return null;
   const codes=new Set(block.protection?.flat().filter(Boolean));
   codes.delete('merge');
-  const reason=codes.size===1 ? protectionHint([...codes][0]) :
-    codes.has('revision') ? 'Tracked changes and protected content. Review the original table in Word.' :
-    protectionHint();
+  const reason=codes.size===1 ? protectionHint([...codes][0],internal) :
+    codes.has('revision') && !internal ? 'Tracked changes and protected content. Review the original table in Word.' :
+    protectionHint(undefined,internal);
   return <div className="rt-readonly"><UiIcon name="lock" /> Read-only table · {reason}</div>;
 }

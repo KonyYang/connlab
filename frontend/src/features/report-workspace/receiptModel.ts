@@ -7,6 +7,7 @@ import type {StepLink} from './stepLink';
 
 type Source={request:PreviewRequest; chapters:ReportChapter[]; state:ReportAuthoringState};
 export type ReceiptRow={
+  appendix?:string;
   title:string; description:string; chapter?:number; target?:StepLink; status?:string; step?:boolean;
   before?:PreviewItem['word_value']; input?:PreviewItem['draft_value']; previous?:boolean;
   content?:ReturnType<typeof excludedContent>; groupOnly?:boolean; tableHeld?:boolean;
@@ -43,8 +44,8 @@ function chapterNumbers(item:PreviewItem,src:Source):(number|undefined)[] {
   if(item.kind==='worksheet' || item.step_token || item.kind==='group')return [6];
   if(item.kind==='equipment')return [7];
   if(item.kind==='revision')return [8];
-  if(item.affected_chapters?.length)return [...new Set(item.affected_chapters)];
-  if(item.chapter!==undefined)return [item.chapter];
+  if(item.affected_chapters?.length)return [...new Set(item.affected_chapters.map(n=>n ?? undefined))];
+  if(item.chapter!=null)return [item.chapter];
   const id=itemChapter(item,src.request);
   if(id)return [src.chapters.find(ch=>ch.id===id)?.number ?? undefined];
   const input=item.index===undefined?undefined:src.request.chapters[item.index];
@@ -54,17 +55,23 @@ function chapterNumbers(item:PreviewItem,src:Source):(number|undefined)[] {
   return [undefined];
 }
 
+function appendixTitle(item:PreviewItem,src:Source) {
+  const id=itemChapter(item,src.request);
+  return src.chapters.find(ch=>ch.number===null && ch.id===id)?.title;
+}
+
 function describe(item:PreviewItem,src:Source,chapter?:number):ReceiptRow {
+  const appendix=chapter===undefined?appendixTitle(item,src):undefined;
   const group=groupId(item,src);
   const {label,target}=destination(chapter,group,item,src);
-  const location=chapter===undefined?'Chapter input':
+  const location=chapter===undefined?appendix || 'Chapter input':
     src.chapters.find(ch=>ch.number===chapter)?.title || chapter+'. '+labels[chapter];
   const title=item.step_token ? label+' · Step '+item.step_token
     :location+(group?' · '+label:'')+(item.part==='photos'?' · Photos'+(item.photo_group?' '+item.photo_group:''):'');
   const local=item.step_token && src.request.worksheet.find(row=>key(row)===key(item));
   const input=local ? {result:local.result,comment:local.comment}:item.draft_value;
   const status=item.part==='photos'?'photos':item.status;
-  return {chapter,title,target,status,step:!!item.step_token,description:item.reason || '',before:item.word_value,input,
+  return {chapter,appendix,title,target,status,step:!!item.step_token,description:item.reason || '',before:item.word_value,input,
     previous:item.previous_confirmation};
 }
 
@@ -84,7 +91,8 @@ function savedSections(plan:ReportPlan,src:Source) {
     const primary=items.find(i=>i.kind!=='notes');
     const note=items.some(i=>i.kind==='notes');
     const {label,target}=destination(n,group,primary ?? items[0],src);
-    const title=n===undefined?'Chapter input':src.chapters.find(c=>c.number===n)?.title ?? n+'. '+labels[n];
+    const appendix=n===undefined?appendixTitle(primary ?? items[0],src):undefined;
+    const title=n===undefined?appendix || 'Chapter input':src.chapters.find(c=>c.number===n)?.title ?? n+'. '+labels[n];
     let detail=n===undefined?'Report content':descriptions[n] ?? 'Report content';
     if(n===3 && primary?.photo_slot_remap)detail='Sample photos';
     if(n===6 && primary?.final_slot_ids?.length){
@@ -92,7 +100,7 @@ function savedSections(plan:ReportPlan,src:Source) {
       detail=size===2?'Two result photos':count(size,'result photo');
     }
     if(note)detail=!primary?'Notes':detail+(n===3?' and table notes':' and notes');
-    return {title,chapter:n,target,description:detail+(group?' · '+label:'')};
+    return {title,chapter:n,appendix,target,description:detail+(group?' · '+label:'')};
   });
 }
 
@@ -100,7 +108,7 @@ export function receiptModel(plan:ReportPlan,request:PreviewRequest,chapters:Rep
   const src={request,chapters,state};
   const applied=savedSections(plan,src);
   const excluded=plan.excluded.flatMap(item=>chapterNumbers(item,src).map(n=>{
-    const found=chapters.filter(c=>c.number===n);
+    const found=chapters.filter(c=>n===undefined?c.id===itemChapter(item,request):c.number===n);
     const part=item.index===undefined ? undefined:request.chapters[item.index];
     const content=excludedContent(item,found.length===1 ? found[0]:undefined,part);
     return {...describe(item,src,n),content,groupOnly:!!item.photo_group,tableHeld:item.kind==='tables' && !item.block_id};

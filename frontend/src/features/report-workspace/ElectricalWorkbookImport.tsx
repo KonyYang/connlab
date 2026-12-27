@@ -228,7 +228,8 @@ function ElectricalWordBatch({ projectId, state, source, onChanged, run }: Batch
     }
     setLocations(found);
   }
-  return <section aria-label="Electrical results for Word">
+  const internal=!!state.live?.internal;
+  return <section aria-label={internal?'Electrical results for report':'Electrical results for Word'}>
     <h4>Write reviewed measurements to Chapter 6</h4>
     {results.map(r => {
       const id = r.result_id!;
@@ -236,19 +237,19 @@ function ElectricalWordBatch({ projectId, state, source, onChanged, run }: Batch
         onChange={e => setSelection(p => ({ ...p, [id]: e.target.checked }))} />
         Group {r.target.group_label} · Step {r.target.step_token} · {r.target.test_item} · {r.data.sheet_name} · {r.outcome}</label>
         {differences[id] && <div>
-          <p>{differences[id].source_cell} · Reviewed value {differences[id].expected} · Word value {differences[id].actual}</p>
+          <p>{differences[id].source_cell} · Reviewed value {differences[id].expected} · {internal?'Report':'Word'} value {differences[id].actual}</p>
           <button type="button" onClick={() => void run(async () => {
             const next = await requestJson<ReportAuthoringState>('/api/projects/' + encodeURIComponent(projectId) +
               '/report-workspace/authoring/word-reconciliation/keep', { method:'POST', body:JSON.stringify({
                 expected_revision:state.revision, expected_sha256:output.artifact?.sha256, result_id:id, actual:differences[id].actual }) });
             onChanged(next);
-          })}>Keep Word wording</button>
+          })}>Keep {internal?'report':'Word'} wording</button>
         </div>}
         {alternatives(r).map(other => <p key={other.result_id}>Alternative evidence for this measurement · {
           state.sources.find(item => item.source_id === other.source_id)?.file_name
         } · {other.source_sha256?.slice(0,8)} · {other.data.sheet_name} · {other.outcome}
-          {state.applied_result_ids?.includes(other.result_id!) && ' · Adopted in Word'}</p>)}
-        {locations[id] && <label>Word row <select value={targets[id] ?? -1} onChange={e =>
+          {state.applied_result_ids?.includes(other.result_id!) && (internal?' · Adopted in report':' · Adopted in Word')}</p>)}
+        {locations[id] && <label>{internal?'Report':'Word'} row <select value={targets[id] ?? -1} onChange={e =>
           setTargets(p => ({ ...p, [id]: Number(e.target.value) }))}>
           <option value="-1">Select a row</option>
           {locations[id].result_rows.map((row,i) => <option key={i} value={i}>Table {row.table_index + 1},
@@ -264,7 +265,7 @@ function ElectricalWordBatch({ projectId, state, source, onChanged, run }: Batch
         const next = await applyReportAssembly(projectId, { expected_revision: state.revision,
           plan_id: plan.plan_id, preview_sha256: plan.preview_sha256 });
         onChanged(next);
-      })}>Write selected results to Word</button></>}
+      })}>{internal?'Save selected results in report':'Write selected results to Word'}</button></>}
   </section>;
 }
 

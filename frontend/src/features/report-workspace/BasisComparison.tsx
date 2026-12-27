@@ -57,7 +57,7 @@ function History({data,measurement}:{data:StepBasis;measurement?:WorksheetMeasur
   return <>
     {history && <p>Last recorded confirmation · v{history.version} · {history.decision.outcome} ·
       {' '}{history.decision.confirmed_by} · {history.decision.confirmed_at} · Matrix {history.matrix_id}
-      <br/>{continued?'The same observation and Word receipt can be traced across unchanged revisions. No new signature.':
+      <br/>{continued?'The same observation and report receipt can be traced across unchanged revisions. No new signature.':
         'History only. Check the current decision in the worksheet.'}</p>}
     {rounds.length>0 && <section>
       <h3>Retest history · Recorded sequence</h3>
@@ -87,24 +87,24 @@ export function BasisComparison({data,input,measurement}:{data:StepBasis;input:T
   const chapter5=word?.method_row && word.method_table
     ? 'Chapter 5 · Table '+word.method_table+' · Row '+word.method_row : 'Chapter 5';
   const sections:[string,ReactNode][]=[
-    ['Chapter 4',<Facts heading={['Field','Previous Word','Current Word','Matrix']} fields={[
+    ['Chapter 4',<Facts heading={['Field','Previous report','Current report','Matrix']} fields={[
       ['Samples',old?.samples,word?.samples,matrix.samples],
     ]}/>],
-    [chapter5,<><Facts heading={['Field','Previous Word','Current Word','Matrix']} fields={[
+    [chapter5,<><Facts heading={['Field','Previous report','Current report','Matrix']} fields={[
       ['Method',old?.method,word?.method,matrix.method],
       ['Condition',old?.condition,word?.condition,matrix.condition],
       ['Requirement',old?.method_requirement,word?.method_requirement,matrix.requirement],
     ]}/><Stages data={data}/></>],
     ['Chapter 6 · Step '+data.step_token,<>
-      <Facts heading={['Field','Previous Word','Current Word','Matrix']} fields={[
+      <Facts heading={['Field','Previous report','Current report','Matrix']} fields={[
         ['Test',old?.test,word?.test,matrix.test],
         ['Step Description',old?.description,word?.description,matrix.description],
         ['Requirement',old?.requirement,word?.requirement,matrix.requirement],
       ]}/>
-      <Facts heading={['Field','Previous Word','Current Word','Worksheet']} fields={[
+      <Facts heading={['Field','Previous report','Current report','Worksheet']} fields={[
         ['Result',old?.result,word?.result,input.result],['Comment',old?.comment,word?.comment,input.comment],
       ]}/>
-      {history && <Facts heading={['Field','Last signed','Worksheet','Current Word']} fields={[
+      {history && <Facts heading={['Field','Last signed','Worksheet','Current report']} fields={[
         ['Result',history.result,input.result,word?.result],['Comment',history.comment,input.comment,word?.comment],
       ]}/>}
     </>],
@@ -119,7 +119,7 @@ export function BasisComparison({data,input,measurement}:{data:StepBasis;input:T
     ['Evidence',<History data={data} measurement={measurement}/>],
   ];
   return <>
-    <p>{/^group\b/i.test(data.group_label)?data.group_label:'Group '+data.group_label} · Step {data.step_token} · {data.matrix.test} · {data.file_name || 'No current Word file'}</p>
+    <p>{/^group\b/i.test(data.group_label)?data.group_label:'Group '+data.group_label} · Step {data.step_token} · {data.matrix.test} · {data.file_name || 'No current report'}</p>
     {data.issue && <p role="alert" className="c6-basis-warning">{data.issue}</p>}
     {data.rounds.length>0 && <p>{states[data.rounds.at(-1)!.state]} · {data.rounds.at(-1)!.id}</p>}
     <nav aria-label="Go to source">{sections.map(([name],index)=>
@@ -130,10 +130,10 @@ export function BasisComparison({data,input,measurement}:{data:StepBasis;input:T
         if (body && heading) body.scrollTop+=heading.getBoundingClientRect().top-body.getBoundingClientRect().top-8;
       }}>{name}</ActionButton>)}</nav>
     <details>
-      <summary>Word versions · {data.status} · {data.basis.slice(0,12) || 'Unavailable'}</summary>
+      <summary>Report versions · {data.status} · {data.basis.slice(0,12) || 'Unavailable'}</summary>
       <p>Current · {read(data.basis || null)}<br/>Previous · {read(prior?.sha256)}</p>
     </details>
-    <p>{prior?.issue || old?.issue || (!prior && 'Previous Word file unavailable.')}</p>
+    <p>{prior?.issue || old?.issue || (!prior && 'Previous report file unavailable.')}</p>
     {data.metrics?.includes('llcr') && <p>LLCR · Verify Initial and ΔR separately for this measurement stage.
       A combined Chapter 5 requirement does not confirm a stage limit.</p>}
     {sections.map(([name,body])=><Fragment key={name}>

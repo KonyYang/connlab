@@ -38,6 +38,7 @@ export function StepReportEvidence({ projectId, step, report }: {
 export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocate, ...actions }: EvidenceActions & {
   onLocate?: LocateEvidence; coverage: ReportCoverage; entry: ReportCoverage['rows'][number]; projectId: string; report?: ReportAuthoringState;
 }) {
+  const internal=!!report?.live?.internal;
   const dataset = coverage.llcr_dataset;
   const step = { matrix: coverage.matrix_id, group: entry.group_id, row: entry.row_id, token: entry.step_token };
   const params = stepQuery({...step, projectId});
@@ -48,7 +49,7 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
     <p>{labels[entry.status]}</p>
     {entry.reasons.map(reason => <p key={reason}>{reason}</p>)}
     {entry.word_differences?.map(difference => <div key={difference.result_id}><p>
-      {difference.direction} · {difference.source_cell}: {difference.expected} in the confirmed record, {difference.actual || '(empty)'} in Word{difference.resolution && ` (${difference.resolution === 'keep_word' ? 'Word wording accepted' : 'source restored'})`}.
+      {difference.direction} · {difference.source_cell}: {difference.expected} in the confirmed record, {difference.actual || '(empty)'} in {internal?'the report':'Word'}{difference.resolution && ` (${difference.resolution === 'keep_word' ? internal?'report wording accepted':'Word wording accepted' : 'source restored'})`}.
     </p>{difference.direction === 'verdict' && report && actions.onChanged && !difference.resolution &&
       <WordVerdictDifference report={report} id={difference.result_id} actual={difference.actual} expected={difference.expected} {...actions} />}
     </div>)}
@@ -58,7 +59,7 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
         const result = report?.results?.find(value => value.result_id === item.result_id);
         const llcr = dataset?.entries.some(value => value.entry_id === item.result_id);
         return <li key={index}>
-          <strong>{item.component} · {{applied:'In Word',available:'Pending write',stale:'Stale'}[item.status]}</strong>
+          <strong>{item.component} · {{applied:internal?'In report':'In Word',available:'Pending write',stale:'Stale'}[item.status]}</strong>
           <span>{item.source || 'Source unavailable'}</span><span>{item.locator}</span>
           {item.outcome && <span>Outcome · {item.outcome}</span>}
           {item.reason && <span>{item.reason}</span>}
