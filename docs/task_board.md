@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
+    "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
     "tier": "high_risk",
-    "subject": "1bc1d9a021bdaa7bfe7094f454540fe1bdb2667f",
-    "summary": "Workspace 组别执行进度及 Test Status 自动汇总",
+    "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
+    "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
     "disposition": "completed",
-    "decision_ref": "用户确认 W1-A、W1-B 及两轮补修独立验收通过，004 全部 84 步人工 Fail、Word 正文回执、30 步 LLCR 判据差异与历史保护复验通过。批准仅本地正式关闭，不推送。保留验收资料及 c60fa284 中的验收记录。后续优化项为大型项目 Projects 首次加载性能（低负载耗时增加 26.8%，当前绝对耗时已接受）和状态文字精简（Historical 展示、重复 Review pending）。",
-    "closed_at": "2026-12-26T13:25:05.418664Z"
+    "decision_ref": "用户明确批准仅在本地正式关闭 TASK_UX01_REPORT_WORKSPACE_BATCH1。FR-022、FR-023 已通过侧边独立复验（45 键、16 份 Word 见证稿、18 次缩窗）。保留全部验收资料和工作树，继续跟踪 Windows 真实 IME、A29 真人试用、G2 末行轻微裁切及 Python 3.11 UNC 差异。释放主名额，不推送、不启动后续专项。",
+    "closed_at": "2026-12-27T00:08:54.536726Z"
   },
   "retained_history": [
     {
@@ -1920,141 +1920,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确要求关闭任务，按本任务不推送远端的要求仅本地关闭，公司电脑实测待后续反馈",
       "closed_at": "2026-12-26T09:56:28.017146Z"
+    },
+    {
+      "task_id": "TASK_WORKSPACE_GROUP_PROGRESS_AND_TEST_STATUS",
+      "tier": "high_risk",
+      "subject": "1bc1d9a021bdaa7bfe7094f454540fe1bdb2667f",
+      "summary": "Workspace 组别执行进度及 Test Status 自动汇总",
+      "disposition": "completed",
+      "decision_ref": "用户确认 W1-A、W1-B 及两轮补修独立验收通过，004 全部 84 步人工 Fail、Word 正文回执、30 步 LLCR 判据差异与历史保护复验通过。批准仅本地正式关闭，不推送。保留验收资料及 c60fa284 中的验收记录。后续优化项为大型项目 Projects 首次加载性能（低负载耗时增加 26.8%，当前绝对耗时已接受）和状态文字精简（Historical 展示、重复 Review pending）。",
+      "closed_at": "2026-12-26T13:25:05.418664Z"
     }
   ],
-  "tasks": {
-    "TASK_UX01_REPORT_WORKSPACE_BATCH1": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux1",
-      "branch": "codex/ux01-batch1",
-      "resources": [
-        "office-automation",
-        "report-workspace-save",
-        "ux01-isolated-data",
-        "workspace-test-status"
-      ],
-      "integrated_head": "622ae4be80df1da6b8ee0817be12e6aa641f0b74",
-      "task": {
-        "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
-        "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "Approved UX-01 batch 1 only. Report save, recovery, English worksheet and object status handoff, partial writes, focused scan feedback, FR-017..021 and isolated verification. No later stages, automatic merge, release changes or publication.",
-        "scope_paths": [
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/matrix-editor",
-          "frontend/src/features/project-library",
-          "frontend/src/api",
-          "frontend/src/pages",
-          "frontend/src/components",
-          "frontend/src/App.tsx",
-          "frontend/src/App.test.tsx",
-          "frontend/src/workbench.css",
-          "backend/api",
-          "backend/application/report_authoring",
-          "backend/application/project_library",
-          "backend/domain",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/files",
-          "backend/infrastructure/storage/repositories",
-          "tests/integration",
-          "tests/unit",
-          "docs/operational/ux01_batch1.md"
-        ],
-        "risk_reasons": [
-          "Word output, evidence binding and version-sensitive retry",
-          "Cross-page editing, concurrent manual input and independent execution facts"
-        ],
-        "activation_head": "8408a2ac821171497b9288c694c3c9426aacbcf8",
-        "started_at": "2026-12-26T13:41:40.267558Z",
-        "updated_at": "2026-12-26T23:41:04.206452Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
-          "stage": "qa",
-          "status": "running",
-          "summary": "Revise 5aff90c6. Reviewer reproduced a focus vs selection gap. Fixed and independently re-reviewed. 118 focused tests and narrow Word persistence pass. QA and browser matrix running under tmp/ux01_batch1/revise.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
-          "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
-          "summary": "FR-022 and FR-023 local revision. Distinguish confirmed Word write from worksheet readiness and keep the focused cell visible on reflow. Preserve deliberate focus changes. User acceptance and native Windows IME remain open.",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/operational/ux01_batch1.md",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/reportChapterViewport.css",
-            "frontend/src/features/report-workspace/useEditorHandoff.ts",
-            "frontend/src/features/report-workspace/useReportChapterViewport.ts",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/useWorksheetResume.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "Final focused suite 118 passed. Independent frontend gate 2257 tests in 198 files, tsc and Vite build passed. No Python or Office suite rerun for this UI revision."
-            },
-            {
-              "status": "passed",
-              "summary": "FR-022 sampled first success frame, no readiness wait. 61 isolated saves, 42 bursts, 270 keys across both columns. Follow-up explicit saves, Word 16 read-only evidence and QA digests agree."
-            },
-            {
-              "status": "passed",
-              "summary": "FR-023 focused resize, selection and noninterference regressions. Narrow save checks on final candidate. 18 resize samples from earlier frf2, final integrated browser replay separate."
-            },
-            {
-              "status": "passed",
-              "summary": "40 keyboard cells with 17 + 21 Tab, intentional row switch, unknown receipt checks, reread and partial-save protections. See tmp/ux01_batch1/revise/QA.md and ../lab003/frsafe.log."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "context": "revplanner",
-              "evidence": "PLAN.md"
-            },
-            "developer": {
-              "status": "passed",
-              "context": "main",
-              "evidence": "PROGRESS.md and candidate.json"
-            },
-            "reviewer": {
-              "status": "passed",
-              "context": "revreview",
-              "evidence": "REVIEW.md and REVIEW-5aff90c6.md"
-            },
-            "qa": {
-              "status": "passed",
-              "context": "revqa",
-              "evidence": "QA.md and qa-summary.json"
-            },
-            "integrator": {
-              "status": "passed",
-              "context": "revintegrator",
-              "evidence": "tmp/ux01_batch1/revise/integration/preflight.json"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
-            "primary_before": "4ced68ff943be8350635a1c0d0cd230ad68646bc",
-            "integrated_head": "622ae4be80df1da6b8ee0817be12e6aa641f0b74",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
