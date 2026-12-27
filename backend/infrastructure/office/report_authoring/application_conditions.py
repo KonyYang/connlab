@@ -8,8 +8,6 @@ from zlib import error as CompressionError
 
 from lxml import etree
 
-from backend.domain.enums import FileAssetType
-
 
 _W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 _LIMIT = 8 * 1024 * 1024
@@ -48,26 +46,11 @@ def _constraint(data):
     return next(iter(times)) if len(times) == 1 else ''
 
 
-def transfer_constraint(assets, roots):
-    """A missing, ambiguous, moved or unverifiable file leaves the general check in place."""
-    forms = [a for a in assets if a.asset_type == FileAssetType.APPLICATION_FORM]
-    selected = [a for a in forms if a.source_role == 'selected_application_form'] or forms
-    if len(selected) != 1:
-        return ''
-    form = selected[0]
-    path = form.path
-    if not form.sha256 or not path.is_absolute() or path.suffix.lower() != '.docx' or path.drive.startswith('\\\\'):
+def transfer_constraint(original):
+    """Only a verified retained original supplies hints. Legacy projects use the general check."""
+    if original is None or len(original.data) > _LIMIT or sha256(original.data).hexdigest() != original.sha256:
         return ''
     try:
-        local = path.resolve(strict=True)
-        if not any(local.is_relative_to(root.resolve()) for root in roots):
-            return ''
-        if not local.is_file() or local.stat().st_size > _LIMIT:
-            return ''
-        with local.open('rb') as stream:
-            data = stream.read(_LIMIT + 1)
-        if len(data) <= _LIMIT and sha256(data).hexdigest() == form.sha256.lower():
-            return _constraint(data)
+        return _constraint(original.data)
     except (OSError, ValueError, BadZipFile, CompressionError, RuntimeError, EOFError, etree.XMLSyntaxError):
         return ''
-    return ''

@@ -166,9 +166,9 @@ def test_legacy_scope_keeps_signed_original_and_rechecks_recorded_facts(lab, sho
 
 
 def test_transfer_warning_uses_verified_application_form_without_changing_matrix_or_draft(lab, shock):
-    from hashlib import sha256
     from docx import Document
-    from backend.infrastructure.storage.models import FileAssetModel
+    from backend.domain import ApplicationForm
+    from backend.infrastructure.storage.repositories.intake import ApplicationFormRepository
 
     path = lab['settings'].data_dir / 'application.docx'
     doc = Document()
@@ -178,16 +178,20 @@ def test_transfer_warning_uses_verified_application_form_without_changing_matrix
     paragraph.add_run('≤ 45 s')
     doc.save(path)
     with lab['factory']() as db:
-        db.add(FileAssetModel(asset_id='request', project_id='P1', asset_type='application_form', path=str(path),
-                              source_role='selected_application_form', sha256=sha256(path.read_bytes()).hexdigest()))
+        forms = ApplicationFormRepository(db)
+        form = forms.create(ApplicationForm("request", "P1", "E-3718", "H", "Test owner"))
+        forms.retain_original(form, data=path.read_bytes(), source_name=path.name, output_name=path.name,
+                              source_asset_id=None, values={}, expected_revision=0)
         db.commit()
     rows = ok(shock.get(PLAN))['groups'][0]['rows']
     assert '45 s' in rows[1]['condition_review'] and '≤' in rows[1]['condition_review']
     assert '45' not in rows[1]['condition'] and 'condition_review' not in rows[0]
-    # Unverified form data is never supplied as a fact.
+    # An edit or deletion outside ConnLab cannot change the hint from the imported version.
     doc.add_paragraph('Changed outside the app')
     doc.save(path)
-    assert '45 s' not in ok(shock.get(PLAN))['groups'][0]['rows'][1]['condition_review']
+    assert '45 s' in ok(shock.get(PLAN))['groups'][0]['rows'][1]['condition_review']
+    path.unlink()
+    assert '45 s' in ok(shock.get(PLAN))['groups'][0]['rows'][1]['condition_review']
     assert count(lab)[0] == 0
 
 

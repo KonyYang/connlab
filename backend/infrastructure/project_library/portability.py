@@ -322,7 +322,7 @@ class ProjectPortability:
             raise ProjectLibraryError("This portable snapshot version is not supported by this ConnLab.")
         required = {"member_id", "project_id", "ltr_number", "title", "rows", "files", "assets", "source_signature", "created_at", "operation_history"}
         # These families were added to the v1 envelope after its first release.
-        optional = {*MEASUREMENT_TABLES, "group_completion_events", "report_purpose_revisions",
+        optional = {*MEASUREMENT_TABLES, "application_form_originals", "group_completion_events", "report_purpose_revisions",
                     "results_worksheet_revisions", "step_execution_revisions", "group_management_events"}
         if (not required.issubset(body) or not isinstance(body["rows"], dict)
                 or not TABLES - optional <= set(body["rows"]) <= TABLES):
@@ -380,6 +380,8 @@ class ProjectPortability:
                 raise ProjectLibraryError("The measurement history is incomplete.")
             body = {**body, "rows": {**body["rows"], **{name: [] for name in MEASUREMENT_TABLES}},
                     "_legacy_measurements": True}
+        if "application_form_originals" not in body["rows"]:
+            body = {**body, "rows": {**body["rows"], "application_form_originals": []}, "_legacy_forms": True}
         if "results_worksheet_revisions" not in body["rows"]:
             body = {**body, "rows": {**body["rows"], "results_worksheet_revisions": []}, "_legacy_worksheet": True}
         if "group_management_events" not in body["rows"]:
@@ -415,6 +417,8 @@ class ProjectPortability:
         if body.get("_legacy_measurements"):
             if any(legacy_rows.pop(name, None) for name in MEASUREMENT_TABLES):
                 return False
+        if body.get("_legacy_forms") and legacy_rows.pop("application_form_originals", None):
+            return False
         if body.get("_legacy_worksheet"):
             if legacy_rows.get("results_worksheet_revisions"):
                 return False

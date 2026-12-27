@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from backend.api.dependencies import (
-    get_report_authoring_service, get_session, get_settings, get_worksheet_matrices, get_worksheet_reader,
+    get_report_authoring_service, get_session, get_worksheet_matrices, get_worksheet_reader,
 )
 from backend.infrastructure.office.report_authoring.application_conditions import transfer_constraint
-from backend.infrastructure.storage.repositories.records import FileAssetRepository
+from backend.infrastructure.storage.repositories.intake import ApplicationFormRepository
 from backend.application.report_authoring.results_worksheet import worksheet_plan, worksheet_word
 from backend.application.report_tools_package import MAX_MANIFEST, MAX_SOURCE, MAX_SUMMARY
 from backend.api.routes_report_candidates import router as candidates_router
@@ -246,12 +246,11 @@ def upload_temperature_results_folder(project_id: str, expected_revision: int = 
 
 @router.get('/worksheet')
 def get_worksheet(project_id: str, response: Response, matrices=Depends(get_worksheet_matrices),
-                  session=Depends(get_session), settings=Depends(get_settings)):
+                  session=Depends(get_session)):
     response.headers['Cache-Control'] = 'no-store'
 
     def read_transfer():
-        assets = FileAssetRepository(session).list_by_project(project_id)
-        return transfer_constraint(assets, (settings.data_dir, settings.projects_dir))
+        return transfer_constraint(ApplicationFormRepository(session).current_original(project_id))
 
     try:
         return worksheet_plan(matrices, project_id, read_transfer=read_transfer)

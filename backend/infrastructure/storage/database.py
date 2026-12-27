@@ -95,6 +95,7 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 def register_models() -> None:
     """Register the supported ORM definitions without opening or changing a database."""
     from backend.infrastructure.storage import models  # noqa: F401
+    from backend.infrastructure.storage import models_application_original  # noqa: F401
     from backend.infrastructure.storage import models_legacy_projects  # noqa: F401
     from backend.infrastructure.storage import models_project_library  # noqa: F401
     from backend.infrastructure.storage import models_group_completion  # noqa: F401

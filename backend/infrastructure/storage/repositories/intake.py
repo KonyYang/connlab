@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import fields, replace
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from backend.domain.application_original import ApplicationOriginal
+from backend.infrastructure.storage.models_application_original import ApplicationOriginalModel
 
 from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
@@ -17,6 +24,45 @@ class ApplicationFormRepository:
     def __init__(self, session: Session) -> None:
         """Create a repository bound to a SQLAlchemy session."""
         self._session = session
+
+    def current_original(self, project_id: str, revision: int | None = None) -> ApplicationOriginal | None:
+        """Project-scoped version lookup, never a lookup of the external pathname."""
+        model = ApplicationOriginalModel
+        query = select(model).where(model.project_id == project_id)
+        if revision is not None:
+            query = query.where(model.revision == revision)
+        row = self._session.scalar(query.order_by(model.revision.desc()).limit(1))
+        if row is None:
+            return None
+        return ApplicationOriginal(**{item.name: getattr(row, item.name) for item in fields(ApplicationOriginal)})
+
+    def original_history(self, project_id: str) -> list[dict]:
+        model = ApplicationOriginalModel
+        query = select(model.revision, model.source_name, model.output_name, model.sha256,
+                       model.imported_at, model.form_id).where(model.project_id == project_id)
+        return [dict(row) for row in self._session.execute(query.order_by(model.revision.desc())).mappings()]
+
+    def retain_original(self, form: ApplicationForm, *, data: bytes, source_name: str, output_name: str,
+                        source_asset_id: str | None, values: dict, expected_revision: int) -> ApplicationOriginal:
+        current = self.current_original(form.project_id)
+        if current and current.form_id == form.form_id and current.sha256 == sha256(data).hexdigest():
+            return current
+        if (current.revision if current else 0) != expected_revision:
+            raise ValueError("The Application Form changed. Review the import again.")
+        if not data or self.get(form.form_id) != form:
+            raise ValueError("Review the project and the selected Application Form before importing.")
+        if Path(output_name).name != output_name or Path(output_name).suffix.casefold() != ".docx":
+            raise ValueError("An Application Form output must be a DOCX file name.")
+        original = ApplicationOriginal(
+            project_id=form.project_id, revision=expected_revision + 1, form_id=form.form_id,
+            source_name=source_name, output_name=output_name, source_asset_id=source_asset_id,
+            data=data, sha256=sha256(data).hexdigest(),
+            fields_json=json.dumps(values, sort_keys=True, ensure_ascii=False, default=str),
+            imported_at=datetime.now(timezone.utc).isoformat(),
+        )
+        self._session.add(ApplicationOriginalModel(**{f.name: getattr(original, f.name) for f in fields(original)}))
+        self._session.flush()
+        return original
 
     def create(self, form: ApplicationForm) -> ApplicationForm:
         """Persist a new application form."""
