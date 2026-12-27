@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef,useState} from "react";
 import type {ManagementAction,ManagementEvent,TestGroup} from "../../api/client";
 import {ActionButton} from "../../components/common/Actions";
 import {executionLabels,type StepProgress} from "./matrixProgress";
-import {actionIcons,actionLabels,type useGroupCommands} from "./groupCommands";
+import {actionIcons,actionLabels,localEventTime,type useGroupCommands} from "./groupCommands";
 import "./groupManagement.css";
 
 const presets={
@@ -13,7 +13,6 @@ const past={
   hold:"Put on hold",resume:"Testing resumed",stop:"Testing stopped",reopen:"Testing reopened",
   request:"Retest requested",complete:"Retest completed",cancel:"Retest cancelled",resolve:"Earlier scope reviewed",
 };
-const date=(value:string)=>new Date(value).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"});
 const explain=({reason,detail}:{reason:string;detail:string})=>[reason==="Other"?"":reason,detail].filter(Boolean).join(" · ");
 
 type Commands=ReturnType<typeof useGroupCommands>;
@@ -28,8 +27,8 @@ function HistoryList({events,targets}:{events:ManagementEvent[];targets?:string[
       <strong>{past[event.action]} · {/^group\b/i.test(event.group_label)?"":"Group "}{event.group_label}</strong>
       {steps.length>0 && <div>Step {steps.map(step=>step.step_token).join(", ")}</div>}
       {explain(event) && <div>{explain(event)}</div>}
-      <small>{event.actor} · {date(when)}</small>
-      {when!==event.recorded_at && <small>Recorded {date(event.recorded_at)}</small>}
+      <small>{event.actor} · {when===event.recorded_at && event.action==="complete" && "Recorded "}{localEventTime(when)}</small>
+      {when!==event.recorded_at && <small>Recorded {localEventTime(event.recorded_at)}</small>}
     </li>;
   })}</ol>;
 }
@@ -57,7 +56,7 @@ export function ManagementActions({item,commands}:Pick<Props,"item"|"commands">)
     {actionLabels[action]}</ActionButton>;
   return <>
     {current.reason && <p className="wb-management-reason">{explain(current)}
-      {current.since && <small>Since {date(current.since)}</small>}</p>}
+      {current.since && <small>Since {localEventTime(current.since)}</small>}</p>}
     {current.historical_basis && !item.historical && <p>Historical completion retained. Original step records are unchanged.</p>}
     {!!current.resolve_ids?.length && <p className="wb-reported">Review earlier arrangements against the confirmed Matrix.</p>}
     {ordered.length>0 && <div className="wb-management-actions">

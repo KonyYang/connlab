@@ -14,6 +14,16 @@ export const actionIcons={
 
 type Base=Pick<ManagementCommand,"action"|"scope"|"group_id"|"matrix_id"|"revision">;
 type Reads=ReturnType<typeof useOverviewReads>;
+
+export const localEventTime=(value:string)=>new Date(value).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"});
+
+function completionError(message:string) {
+  if(message.includes("future")) return "Enter a completion time in the past.";
+  const conflict=message.match(/^(Step .+ (?:was completed in a previous retest|falls within a testing restriction starting) at )([\dT:.+\-Z]+)(\. Check the completion time.*)$/);
+  if(!conflict || !Number.isFinite(Date.parse(conflict[2]))) return "Check the completion time and selected retests.";
+  return conflict[1]+localEventTime(conflict[2])+conflict[3];
+}
+
 function sameScope(base:Base,group:TestGroup,matrix?:string) {
   return base.group_id===group.group_id && base.matrix_id===matrix && group.management?.scope===base.scope &&
     base.revision===group.management.revision && group.management.actions.includes(base.action);
@@ -84,7 +94,7 @@ export function useGroupCommands(project:string,item:TestGroup,reads:Reads,savin
           reads.refreshGroups.current();
           setError("Group change not saved. Check the latest Test Status and project access.");
         } else if(problem.message.includes("Project Leader")) setError("Set a valid Project Leader in the sidebar, then try again.");
-        else if(problem.message.includes("future")) setError("Enter a completion time in the past.");
+        else if(command.action==="complete" && problem.status===422) setError(completionError(problem.message));
         else setError("Change not saved. Check the selected steps, reason and Project Leader.");
       } else {
         setRetry(command);
