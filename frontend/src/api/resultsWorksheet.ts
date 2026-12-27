@@ -39,9 +39,10 @@ export type QuickFillSource = {
   revision:number; management_revision:number; scope:string; review_token:string; field:'result'|'comment'|'retained';
 };
 type QuickCheck = WorksheetIdentity & Omit<QuickFillSource,'field'> & {project_id:string;matrix_id:string};
-export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIdentity,signal:AbortSignal) {
+export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIdentity,signal:AbortSignal,restoreVersion?:number) {
   const {group_id,row_id,step_token}=step;
   const query=new URLSearchParams({matrix_id,group_id,row_id,step_token});
+  if (restoreVersion!==undefined) query.set('restore_version',String(restoreVersion));
   return requestJson<QuickCheck>(url(project)+'/quick-check?'+query,{signal,cache:'no-store'});
 }
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {

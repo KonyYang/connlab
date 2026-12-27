@@ -235,34 +235,40 @@ export class WorksheetEdits {
       this.publish();
     }
   }
-  async checkComment(before:Row,source:QuickFillSource) {
+  async checkComment(before:Row,source:QuickFillSource,restore?:{value:Row;field:Field;version:number}) {
     const key=rowKey(before);
     const prior=this.entries.get(key)?.quick;
-    if (this.locked || this.history.checking(key) || this.composing.has(key) || before.comment ||
-        source.field!=='comment' || !sameSource(prior,{...source,field:'result'})) return;
+    if (this.locked || this.history.checking(key) || this.composing.has(key) || source.field!=='comment') return;
+    if (!restore && (before.comment || !sameSource(prior,{...source,field:'result'}))) return;
     const check=new AbortController();
-    const after={...before,comment:'Pass'};
-    this.history.add({before,after,prior,field:'comment',source,initial:false,check},true);
+    const field=restore?.field ?? 'comment';
+    const after=restore?.value ?? {...before,comment:'Pass'};
+    this.history.add({before,after,prior,field,source,initial:false,restoring:!!restore,check},true);
     this.publish();
-    const valid=await verifyComment(this.data.project_id,this.data.matrix_id,before,source,check);
+    const valid=await verifyComment(this.data.project_id,this.data.matrix_id,before,source,check,restore?.version);
     const entry=this.entries.get(key);
     const status=this.testing?.(key);
     const accept=!!(valid && !this.locked && status && entry && !entry.needsRefresh &&
       !entry.uncertainWrite && !entry.saved?.quick_issue && !entry.saved?.decision &&
       (!entry.status || entry.status==='pending' || entry.status==='saving') &&
+      (!restore || restore.version===(entry.saved?.version ?? 0)) &&
       sameText(entry.value,before) && sameSource(entry.quick,prior) &&
       sameSource(quickSource(status,this.data.review_token,'comment'),source));
-    const reservation=this.history.finish(check,accept);
+    // Undo consumes its previous entry, not another undoable acceptance.
+    const reservation=this.history.finish(check,accept && !restore);
     if (!reservation) return;
     if (accept) {
-      this.change(after,'comment',source);
-      this.onCellAction?.(after,'comment',reservation.last);
+      this.change(after,field,source);
+      if (field==='result') this.onCellAction?.(after,'comment',false);
+      this.onCellAction?.(after,field,reservation.last);
     } else {
       this.progressEpoch++;
-      const warning='Pass was not added. Check Tested and the current test group.';
+      const warning=restore?'Pass was not restored. Check Tested and the current test group.':
+        'Pass was not added. Check Tested and the current test group.';
+      if (restore && entry?.status==='pending') this.schedule();
       if (!entry || entry.status && !['pending','saving'].includes(entry.status)) this.publish();
       else this.update(key,{...entry,quickWarning:warning,
-        ...(entry.status==='pending'?{status:'rejected',message:warning}:{})});
+        ...(!restore && entry.status==='pending'?{status:'rejected',message:warning}:{})});
     }
   }
   editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean}={}) {
@@ -281,6 +287,7 @@ export class WorksheetEdits {
     const edit=this.history.take(group,this.entries);
     if (!edit) return;
     if (edit.check) {
+      if (edit.restoring) return edit;
       edit.check.abort();
       this.schedule();
       this.publish();
@@ -292,6 +299,17 @@ export class WorksheetEdits {
     const status=this.testing?.(key);
     const valid=prior && prior.field!=='retained' && status && !entry.saved?.quick_issue &&
       sameSource(prior,quickSource(status,this.data.review_token,prior.field));
+    if (prior?.field==='comment' && before.comment==='Pass') {
+      // Even identical text may change authorship (explicit menu selection).
+      if (valid) {
+        void this.checkComment(entry.value,prior,{value:before,field:edit.field,version:entry.saved?.version ?? 0});
+        return edit;
+      }
+      if (edit.after.comment==='Pass') {
+        this.update(key,{...entry,quickWarning:'Pass was not restored. Check Tested and the current test group.'});
+        return edit;
+      }
+    }
     // Undo can restore a typed value, never an obsolete automatic Pass. If no
     // request has left the editor, return to an untouched row without a clear.
     const next=prior?.field==='comment' && !valid && before.comment!==edit.after.comment ? {...before,comment:''} : before;

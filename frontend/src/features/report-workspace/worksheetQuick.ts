@@ -68,14 +68,14 @@ export function canWithdraw(entry:Entry | undefined,status:QuickStatus,reviewTok
     sameSource(entry.quick,quickSource(status,reviewToken,'comment')));
 }
 
-type Edit={before:Row;after:Row;field:Field;prior?:QuickFillSource;source?:QuickFillSource;initial:boolean;check?:AbortController};
+type Edit={before:Row;after:Row;field:Field;prior?:QuickFillSource;source?:QuickFillSource;initial:boolean;restoring?:boolean;check?:AbortController};
 
 // Reserve the operator's undo order, never a draft value. Browser events alone
 // cannot detect an execution change in another browser profile.
-export async function verifyComment(project:string,matrix:string,before:Row,source:QuickFillSource,control:AbortController) {
+export async function verifyComment(project:string,matrix:string,before:Row,source:QuickFillSource,control:AbortController,restoreVersion?:number) {
   const timer=window.setTimeout(()=>control.abort(),8000);
   try {
-    const current=await checkQuickStep(project,matrix,before,control.signal);
+    const current=await checkQuickStep(project,matrix,before,control.signal,restoreVersion);
     return !control.signal.aborted && current.project_id===project && current.matrix_id===matrix &&
       rowKey(current)===rowKey(before) && sameSource({...current,field:'comment'},source);
   } catch {
@@ -118,8 +118,21 @@ export class QuickHistory {
   take(group:string,entries:Map<string,Entry>) {
     const latest=this.stack.at(-1);
     if(!latest || latest.after.group_id!==group) return;
-    if (latest.check) return this.stack.pop();
+    if (latest.check && !latest.restoring) return this.stack.pop();
+    // A second Undo can go straight past a pending restoration to the
+    // preceding edit of this cell. Never materialize the intermediate Pass.
     const entry=entries.get(rowKey(latest.after));
+    if (latest.check) {
+      const prior=this.stack.at(-2);
+      if (!prior || prior.check || rowKey(prior.after)!==rowKey(latest.after) ||
+          !sameText(prior.after,latest.after) || !sameSource(prior.source,latest.source) ||
+          !entry || entry.needsRefresh || entry.uncertainWrite || entry.saved?.decision ||
+          entry.status && !['pending','saving'].includes(entry.status) ||
+          !sameText(entry.value,latest.before) || !sameSource(entry.quick,latest.prior)) return latest;
+      latest.check.abort();
+      this.stack.pop();
+      return this.stack.pop();
+    }
     if (!entry || entry.needsRefresh || entry.uncertainWrite || entry.saved?.decision || entry.saved?.body_written ||
         entry.saved?.word_state==='written' || entry.status && !['pending','saving'].includes(entry.status) ||
         !sameText(entry.value,latest.after) || !sameSource(entry.quick,latest.source)) {

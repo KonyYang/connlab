@@ -245,7 +245,8 @@ it('revokes only linked automatic Pass and undoes the pair without replaying a d
   fill(field(),'Crack');
   expect(comment().value).toBe('');
   press(field(),'z',{ctrlKey:true});
-  expect([field().value,comment().value]).toEqual(['No detriment','Pass']);
+  await waitFor(()=>expect([field().value,comment().value]).toEqual(['No detriment','Pass']));
+  expect(vi.mocked(checkQuickStep).mock.calls.at(-1)?.[4]).toBe(0);
   press(field(),'z',{ctrlKey:true});
   expect([field().value,comment().value]).toEqual(['No detriment','']);
   press(field(),'z',{ctrlKey:true});
@@ -306,6 +307,65 @@ it.each(['manual','undo','off','compose','late clear','newer input'])('cannot re
     expect(next.value).toBe('');
     expect(comment().value).toBe('Pass');
   }
+});
+
+it.each(['offline','new round','new input','unchanged'])('checks the origin of a linked Pass on undo without a focus event (%s)',async kind=>{
+  await open();
+  press(field(),'Tab');
+  press(comment(),'Tab');
+  await waitFor(()=>expect(comment().value).toBe('Pass'));
+  fill(field(),'Crack');
+  let release!:()=>void;
+  vi.mocked(checkQuickStep).mockImplementationOnce((project,matrix,step)=>new Promise((resolve,reject)=>{
+    release=()=>kind==='offline'?reject(new Error('Unavailable')):resolve({
+      ...metadata,...step,project_id:project,matrix_id:matrix,management_revision:kind==='new round'?4:2,
+    });
+  }));
+  press(field(),'z',{ctrlKey:true});
+  expect(comment().value).toBe('');
+  if(kind==='new input') fill(comment(),'Pending');
+  await act(async()=>release());
+  expect([field().value,comment().value]).toEqual(kind==='unchanged'?['No detriment','Pass']:
+    ['Crack',kind==='new input'?'Pending':'']);
+  if(kind!=='unchanged') {
+    await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+    expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1].comment).not.toBe('Pass');
+  }
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('continues undoing the linked pair while its restoration check is in flight',async()=>{
+  await open();
+  press(field(),'Tab');
+  press(comment(),'Tab');
+  await waitFor(()=>expect(comment().value).toBe('Pass'));
+  fill(field(),'Crack');
+  let release!:()=>void;
+  vi.mocked(checkQuickStep).mockImplementationOnce((project,matrix,step)=>new Promise(resolve=>{
+    release=()=>resolve({...metadata,...step,project_id:project,matrix_id:matrix});
+  }));
+  press(field(),'z',{ctrlKey:true});
+  press(field(),'z',{ctrlKey:true});
+  expect([field().value,comment().value]).toEqual(['No detriment','']);
+  press(comment(),'z',{ctrlKey:true});
+  await act(async()=>release());
+  expect([field().value,comment().value]).toEqual(['','']);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('does not turn an explicit same-text Comment back into an automatic Pass on stale undo',async()=>{
+  saved=[{...original,quick_fill:metadata}];
+  await open();
+  press(comment(),'ArrowDown',{altKey:true});
+  press(comment(),'Enter');
+  vi.mocked(checkQuickStep).mockRejectedValueOnce(new Error('Retest requested'));
+  press(comment(),'z',{ctrlKey:true});
+  await screen.findByText(/Pass was not restored/);
+  expect(vi.mocked(checkQuickStep).mock.calls[0][4]).toBe(2);
+  expect(comment().value).toBe('Pass');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({comment:'Pass',comment_edited:true});
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).not.toHaveProperty('quick_fill');
 });
 
 it('keeps an unacknowledged first Tab local on a failed check, ready for manual input',async()=>{
