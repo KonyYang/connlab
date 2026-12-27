@@ -1518,7 +1518,11 @@ def _application_child(root, mode):
             staged.write_bytes(b"partial fake Office edit" if mode == "app_office" else b"complete fake Office result")
             if mode == "app_office":
                 os._exit(41)
-            return SimpleNamespace(changed_fields=(), unchanged_fields=(), warnings=())
+            issues = ()
+            if mode == "app_partial":
+                from backend.infrastructure.office.models import WordApplicationFormIssue
+                issues = (WordApplicationFormIssue("tests_and_specifications", "No matching row.", 2),)
+            return SimpleNamespace(changed_fields=(), unchanged_fields=(), warnings=(), issues=issues)
     deps.get_project_application_form_write_back_service = lambda session, settings: ProjectApplicationFormWriteBackService(
         project_store=fixtures["_ProjectStore"](), workspace_store=fixtures["_WorkspaceStore"](official),
         project_schedule_reader=fixtures["_ConfirmedSchedule"](),
@@ -1527,7 +1531,7 @@ def _application_child(root, mode):
         output_record_service=deps.get_project_output_record_service(session),
         file_gateway=ProjectFolderRequiredFormsFileGateway(), office=FakeOffice(),
     )
-    if mode == "app_before_db":
+    if mode in {"app_before_db", "app_partial"}:
         from backend.application.project_output_record_service import ProjectOutputRecordService
         ProjectOutputRecordService.register_output = lambda *args, **kwargs: os._exit(42)
     runner.run_step(state, "application_form")
@@ -1594,7 +1598,7 @@ def test_new_process_recovers_published_output_and_committed_record_without_rege
     engine.dispose()
 
 
-@pytest.mark.parametrize("window,exit_code", [("app_office", 41), ("app_before_db", 42), ("app_after_db", 43)])
+@pytest.mark.parametrize("window,exit_code", [("app_office", 41), ("app_before_db", 42), ("app_after_db", 43), ("app_partial", 42)])
 def test_application_form_process_crash_never_edits_final_in_place_or_repeats_committed_office(tmp_path, window, exit_code):
     settings = _settings(tmp_path)
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
@@ -1637,7 +1641,11 @@ def test_application_form_process_crash_never_edits_final_in_place_or_repeats_co
     assert target.stat().st_mtime_ns == before
     assert source.read_bytes() == b"original source bytes"
     with sessions() as session:
-        assert len(deps.get_project_output_record_service(session).list_records("P1")) == 1
+        records = deps.get_project_output_record_service(session).list_records("P1")
+        assert len(records) == 1
+        if window == "app_partial":
+            assert records[0].status.value == "stale" and "row 2" in records[0].note
+            assert any("row 2" in item["message"] for item in journal.read("P1")["issues"])
     engine.dispose()
 
 

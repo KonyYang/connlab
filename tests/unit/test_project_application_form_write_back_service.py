@@ -39,7 +39,7 @@ def test_application_form_write_back_updates_copied_submitted_material_docx(
     official = tmp_path / "DL-001" / "DL-001 Connector Qualification test"
     submitted = official / "Submitted Material"
     target = submitted / "application.docx"
-    _write_docx(target)
+    _write_docx(target, include_request=True)
     output_store = _OutputStore()
     service = ProjectApplicationFormWriteBackService(
         file_gateway=ProjectFolderRequiredFormsFileGateway(),
@@ -68,7 +68,7 @@ def test_application_form_write_back_updates_copied_submitted_material_docx(
     assert output_store.commands[-1].source_context_signature == (
         f"application-form:F1@source:{service._forms.original.sha256}|"
         "basic:2@394f0d9772b800b7086b0d43d7a5bb748f33efafc474c39e9e25d4dc481712fe"
-        "|retained-original:v2|verified-lab:v1|application-form-output:lab_section_v2|schedule:psr-1@fp"
+        "|retained-original:v3|verified-lab:v1|application-form-output:lab_section_v2|schedule:psr-1@fp"
     )
     assert output_store.commands[-1].status is ProjectOutputStatus.CURRENT
     assert output_store.commands[-1].source is ProjectOutputSource.SYSTEM_GENERATED
@@ -167,7 +167,8 @@ def test_application_form_write_back_rebuilds_managed_output_and_backs_up_interm
     )
 
     result = service.write_back("P1")
-    assert result.status == "updated"
+    assert result.status == "needs_review"
+    assert result.application_issues and output_store.commands[-1].status == ProjectOutputStatus.STALE
     assert _read_table_values(target)["LTR Number"] == "DL-001"
     assert [p.read_bytes() for p in (official.parent / "History").rglob("*.docx")] == [b"operator changed"]
 
@@ -312,9 +313,9 @@ def test_application_form_write_back_uses_basic_information_without_project_fall
     assert office.fields["test_item"] == "BI Test Item"
     assert office.fields["applicable_specifications"] == "BI Spec"
     assert office.fields["requested_by"] == "BI Requester"
-    assert office.fields["requester"] == "BI Requester"
+    assert "requester" not in office.fields
     assert office.fields["location"] == "BI Dongguan"
-    assert office.fields["manufacturing_site"] == "BI Dongguan"
+    assert "manufacturing_site" not in office.fields
     assert office.fields["project_leader"] == "BI Leader"
     assert "assigned_personnel" not in office.fields
     assert "Connector" not in office.fields.values()
@@ -489,7 +490,7 @@ def _write_verified_docx(path):
     document.save(path)
 
 
-def _write_docx(path: Path) -> None:
+def _write_docx(path: Path, *, include_request=False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     document = Document()
     table = document.add_table(rows=0, cols=2)
@@ -504,6 +505,10 @@ def _write_docx(path: Path) -> None:
         row = table.add_row()
         row.cells[0].text = label
         row.cells[1].text = ""
+    if include_request:
+        request = document.add_table(rows=0, cols=2)
+        for label in ("Project number", "Product name", "Requested testing", "Requested by", "Email"):
+            request.add_row().cells[0].text = label
     document.save(path)
 
 
@@ -789,7 +794,7 @@ def _context(source_sha: str = "unknown") -> str:
     return (
         f"application-form:F1@source:{source_sha}|"
         "basic:2@394f0d9772b800b7086b0d43d7a5bb748f33efafc474c39e9e25d4dc481712fe"
-        "|retained-original:v2|verified-lab:v1|application-form-output:lab_section_v2|schedule:confirmed"
+        "|retained-original:v3|verified-lab:v1|application-form-output:lab_section_v2|schedule:confirmed"
     )
 
 
@@ -895,7 +900,8 @@ def test_direct_write_requires_verified_lab_values_even_without_changes(tmp_path
     service = _direct_service(target, outputs, office=office, cache=cache)
     if scenario == "old_context":
         assert service.preview("P1")["action"] == "update"
-        assert service.write_back("P1").status == "updated"
+        assert service.write_back("P1").status == "needs_review"
+        assert outputs.commands[-1].status is ProjectOutputStatus.STALE
         assert _read_table_values(target)["Date Lab Received Samples"] == "20 Jun 2026"
         return
     with pytest.raises(ProjectApplicationFormWriteBackError, match="Section 2"):
@@ -1000,3 +1006,34 @@ def test_direct_and_batch_supply_identical_confirmed_rows_and_no_sample_replacem
     service.generate_staged(plan, stage_dir=stage, target_name=target.name, path_guard=require_safe_output_path)
     assert len(calls) == 2 and calls[0] == calls[1]
     assert calls[0][1] == {"sample_rows": (), "test_requirement_rows": rows}
+
+
+def test_partial_row_receipt_survives_repeated_generation_and_never_enters_current_cache(tmp_path):
+    from dataclasses import replace
+    from backend.domain.test_requirement import TestRequirementRow
+    target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
+    _write_docx(target)
+    request = Document(target)
+    table = request.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Tests to Be Performed"
+    table.cell(0, 1).text = "Applicable Specifications"
+    request.save(target)
+    cache, outputs = _ReusableStore(), _OutputStore()
+    service = _direct_service(target, outputs, cache=cache)
+    basic = _basic_information()
+    service._basic_information.snapshot = replace(basic, test_requirement_rows=(
+        TestRequirementRow("Visual inspection", "IEC 1"), TestRequirementRow("Electrical", "IEC 2")))
+    for attempt in (1, 2):
+        receipt = service.write_back("P1")
+        assert receipt.status == "needs_review"
+        assert receipt.updated_row_numbers == (1,)
+        assert receipt.unchanged_row_numbers == ()
+        assert any(item.get("row") == 2 and "no matching row" in item["reason"] for item in receipt.application_issues)
+        assert any("row 2" in warning for warning in receipt.warnings)
+        assert Document(target).tables[1].cell(1, 0).text == "Visual inspection"
+        assert len(outputs.commands) == attempt and not cache.save_calls
+        command = outputs.commands[-1]
+        assert command.status is ProjectOutputStatus.STALE
+        assert "row 2" in command.note
+        outputs.items = (command,)
+        assert service.preview("P1")["action"] == "update"

@@ -157,7 +157,9 @@ class _Application:
         backup.write_bytes(source_path.read_bytes())
         self.calls.append((source_path, fields))
         return SimpleNamespace(
-            backup_path=backup, warnings=(),
+            backup_path=backup, warnings=(), status="updated", application_issues=(),
+            application_backfill={"updated": 1, "unchanged": 0, "needs_review": 0},
+            updated_row_numbers=(), unchanged_row_numbers=(),
             changed_fields=(
                 WordSection2FieldChange(
                     field_key="lab",

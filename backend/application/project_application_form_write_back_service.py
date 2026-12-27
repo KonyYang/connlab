@@ -188,6 +188,15 @@ class ProjectApplicationFormWriteBackResult:
     timings: tuple[ApplicationFormWriteBackTiming, ...] = tuple()
     office_timings: tuple[ApplicationFormWriteBackTiming, ...] = tuple()
     backup_path: Path | None = None
+    application_issues: tuple[ApplicationFieldIssue, ...] = ()
+    updated_row_numbers: tuple[int, ...] = ()
+    unchanged_row_numbers: tuple[int, ...] = ()
+
+    @property
+    def application_backfill(self):
+        return {"updated": len(self.changed_fields) + len(self.updated_row_numbers),
+                "unchanged": len(self.unchanged_fields) + len(self.unchanged_row_numbers),
+                "needs_review": len(self.application_issues)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,6 +397,10 @@ class ProjectApplicationFormWriteBackService:
         if direct and not schedule:
             raise ProjectApplicationFormWriteBackError("Confirm Matrix plan dates before writing the Application Form.")
         authority = application_form_identity(basic).fields if basic else {}
+        # The Basic Information identity contains compatibility aliases. Passing
+        # both would target the same physical cell twice in the COM adapter.
+        authority.pop("requester", None)
+        authority.pop("manufacturing_site", None)
         lab_fields = {key: str(authority.get(key) or "").strip() for key in _APPLICATION_FORM_REQUIRED_LABELS}
         lab_fields["estimated_completion_date"] = schedule.estimated_completion_date if schedule else ""
         workspace = self._workspaces.get_by_project(project_id)
@@ -691,8 +704,14 @@ class ProjectApplicationFormWriteBackService:
                     if recovery is not None:
                         raise ProjectFolderOutputUnavailable("application_form", "Application Form", str(exc)) from exc
                     raise
+                issues = tuple(_application_backfill_issue(issue) for issue in getattr(write_result, "issues", ()))
+                issue_messages = tuple(_application_issue_message(issue) for issue in issues)
+                note = " ".join(issue_messages) or None
+                if issues:
+                    context_signature += "|needs-review"
                 target_sha, backup = self._publish_staged(
                     project_id, staged, target, summary, context_signature, recovery, **publication,
+                    review_note=note,
                 )
         except ProjectApplicationFormWriteBackError:
             raise
@@ -701,25 +720,28 @@ class ProjectApplicationFormWriteBackService:
         except ValueError as exc:
             raise ProjectApplicationFormWriteBackError(str(exc)) from exc
         append_timing(timings, "application_form.office_write", office_start)
-        try:
-            self._reusable_artifacts.save_current_artifact(
-                project_id=project_id,
-                source_context_signature=context_signature,
-                source_path=target,
-                source_sha256=target_sha,
-            )
-        except OSError as exc:
-            event("reuse", status="failed", failure=exc)
+        if not issues:
+            try:
+                self._reusable_artifacts.save_current_artifact(
+                    project_id=project_id,
+                    source_context_signature=context_signature,
+                    source_path=target,
+                    source_sha256=target_sha,
+                )
+            except OSError as exc:
+                event("reuse", status="failed", failure=exc)
         register_start = perf_counter()
         record = self._register_output(
             project_id=project_id,
             target=target,
             summary=summary,
             context_signature=context_signature,
-            target_sha256=target_sha,
+            target_sha256=target_sha, review_note=note,
         )
         append_timing(timings, "application_form.register_output", register_start)
         status = "updated" if write_result.changed_fields or prior != target_sha else "current"
+        if issues:
+            status = "needs_review"
         append_timing(timings, "application_form.total", total_start)
         return ProjectApplicationFormWriteBackResult(
             project_id=project_id,
@@ -727,7 +749,10 @@ class ProjectApplicationFormWriteBackService:
             status=status, backup_path=backup,
             changed_fields=write_result.changed_fields,
             unchanged_fields=write_result.unchanged_fields,
-            warnings=write_result.warnings,
+            warnings=tuple(write_result.warnings) + issue_messages,
+            application_issues=issues,
+            updated_row_numbers=getattr(write_result, "updated_row_numbers", ()),
+            unchanged_row_numbers=getattr(write_result, "unchanged_row_numbers", ()),
             output_record_id=str(getattr(record, "output_record_id", "")) or None,
             timings=tuple(timings),
             office_timings=office_timings(write_result),
@@ -744,7 +769,7 @@ class ProjectApplicationFormWriteBackService:
         check_artifact()
 
     def _publish_staged(self, project_id, staged, target, summary, context, recovery, *,
-                        workspace, prior, identity, expected_lab):
+                        workspace, prior, identity, expected_lab, review_note=None):
         with phase("working_verify"):
             digest = sha256_file(staged)
             self._verify_direct_form(staged, expected_lab, "working", digest, file_identity(staged))
@@ -786,7 +811,8 @@ class ProjectApplicationFormWriteBackService:
             else:
                 command = RegisterProjectOutputCommand(
                     project_id=project_id, output_kind=ProjectOutputKind.SECTION2_WRITE_BACK,
-                    status=ProjectOutputStatus.CURRENT, source=ProjectOutputSource.SYSTEM_GENERATED,
+                    status=ProjectOutputStatus.STALE if review_note else ProjectOutputStatus.CURRENT,
+                    note=review_note, source=ProjectOutputSource.SYSTEM_GENERATED,
                     output_path=str(target), draft_id=getattr(summary, "active_draft_id", None),
                     output_sha256=digest, output_size_bytes=staged.stat().st_size,
                     source_context_signature=context,
@@ -805,6 +831,7 @@ class ProjectApplicationFormWriteBackService:
         summary: object,
         context_signature: str,
         target_sha256: str | None = None,
+        review_note: str | None = None,
     ) -> object:
         active_draft_id = getattr(summary, "active_draft_id", None)
         sha = sha256_file(target)
@@ -814,8 +841,8 @@ class ProjectApplicationFormWriteBackService:
             RegisterProjectOutputCommand(
                 project_id=project_id,
                 output_kind=ProjectOutputKind.SECTION2_WRITE_BACK,
-                status=ProjectOutputStatus.CURRENT,
-                source=ProjectOutputSource.SYSTEM_GENERATED,
+                status=ProjectOutputStatus.STALE if review_note else ProjectOutputStatus.CURRENT,
+                note=review_note, source=ProjectOutputSource.SYSTEM_GENERATED,
                 output_path=str(target),
                 draft_id=active_draft_id,
                 output_sha256=sha,
@@ -917,6 +944,11 @@ def _backfill_entries(changes, rows: tuple[int, ...]) -> list[ApplicationResultE
 
 def _application_word_label(key: str) -> str:
     return _APPLICATION_FORM_REQUIRED_LABELS.get(key) or APPLICATION_FORM_FIELD_LABELS[key][0].capitalize()
+
+
+def _application_issue_message(issue: ApplicationFieldIssue) -> str:
+    row = f" row {issue['row']}" if "row" in issue else ""
+    return f"{issue['field']}{row} was not updated. {issue['reason']}"
 
 
 def _application_backfill_issue(issue: WordApplicationFormIssue) -> ApplicationFieldIssue:

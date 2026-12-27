@@ -213,7 +213,7 @@ def _table_values(path: Path) -> dict[str, str]:
     }
 
 
-def _bind_form(target):
+def _bind_form(target, *, include_requirements=False):
     """Provide the confirmed project data and retained input to the real publisher."""
     from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
     from backend.application.project_application_form_write_back_service import ProjectApplicationFormWriteBackService
@@ -232,6 +232,11 @@ def _bind_form(target):
         "date_lab_received_samples": "2026-05-12", "condition_of_samples_when_received": "Good condition",
     }, "basic", None, None)
 
+    if include_requirements:
+        from dataclasses import replace
+        from backend.domain.test_requirement import TestRequirementRow
+        basic = replace(basic, test_requirement_rows=(TestRequirementRow("Visual", "IEC 1"),))
+
     def service(session: Session = Depends(get_session)):
         application = ProjectApplicationFormWriteBackService(
             file_gateway=ProjectFolderRequiredFormsFileGateway(),
@@ -249,3 +254,27 @@ def _bind_form(target):
             draft_store=deps.ProjectTestPlanDraftRepository(session), application=application)
 
     app.dependency_overrides[deps.get_section2_write_back_service] = service
+
+
+def test_section2_legacy_receipt_retains_partial_requirement_warning_and_stale_reason(tmp_path):
+    client, engine = _client(tmp_path)
+    try:
+        _create_project("P1", tmp_path)
+        target = _section2_docx(tmp_path / "DL-001" / "official" / "Submitted Material" / "request.docx")
+        _bind_form(target, include_requirements=True)
+        draft_id = client.post("/api/projects/P1/test-plan/drafts", json=_create_draft_payload()).json()["draft_id"]
+        response = client.post(f"/api/projects/P1/test-plan/drafts/{draft_id}/section2-write-back", json={
+            "target_application_form_path": str(target), "received_date": "2026-05-12"})
+        assert response.status_code == 200, response.text
+        receipt = response.json()
+        assert receipt["status"] == "needs_review"
+        assert receipt["application_backfill"]["needs_review"] == 1
+        assert receipt["application_issues"][0]["section"] == "Section 1"
+        assert any("tests and specifications table" in warning for warning in receipt["warnings"])
+        assert _table_values(target)["Lab"] == "Connector Lab"
+        status = client.get("/api/projects/P1/output-records/status").json()
+        item = next(item for item in status["items"] if item["output_kind"] == "section2_write_back")
+        assert item["status"] == "stale" and "tests and specifications table" in item["reason"]
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

@@ -84,7 +84,7 @@ def source_context_signature(
         f"application-form:{form.form_id}@source:{source_token}"
         f"|{basic_information.context_signature}"
         # Keep the suffix consumed by the request-material archive validator.
-        f"{'|retained-original:v2|verified-lab:v1' if verified_lab else ''}"
+        f"{'|retained-original:v3|verified-lab:v1' if verified_lab else ''}"
         f"|{APPLICATION_FORM_OUTPUT_MODE}"
     )
 

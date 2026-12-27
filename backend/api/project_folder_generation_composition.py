@@ -476,12 +476,21 @@ class ProjectFolderGenerationRunner:
                     result = deps.get_official_project_folder_check_service(session).preview(project_id)
                     # Required-form files are expected to be absent at this stage; its own preview owns readiness.
                 elif name == "application_form":
-                    application = deps.get_project_application_form_write_back_service(session, self.settings)
-                    try:
-                        application.write_back(project_id, recovery=publisher)
-                    except ProjectFolderOutputUnavailable as exc:
-                        verify_context()
-                        record_output_issue(state, exc.key, exc.label, exc.reason)
+                    # recover_files already revalidated and registered this exact publication.
+                    # A partial result remains reviewable and must not be generated again on resume.
+                    effect = state["effects"].get("application_form:application_form", {})
+                    published = effect.get("record") or {}
+                    if published.get("status") == ProjectOutputStatus.STALE.value and published.get("note"):
+                        record_output_issue(state, name, "Application Form", published["note"])
+                    else:
+                        application = deps.get_project_application_form_write_back_service(session, self.settings)
+                        try:
+                            result = application.write_back(project_id, recovery=publisher)
+                            if result.status == "needs_review":
+                                record_output_issue(state, name, "Application Form", " ".join(result.warnings))
+                        except ProjectFolderOutputUnavailable as exc:
+                            verify_context()
+                            record_output_issue(state, exc.key, exc.label, exc.reason)
                 elif name == "llcr_cr_records":
                     self._generate_contact_records(
                         state, session, workspace_record, outputs, contact_publisher,

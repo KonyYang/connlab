@@ -74,7 +74,7 @@ def _standalone_form_source(record: ProjectOutputRecord, form_id: str, source_sh
     prefix = f"application-form:{form_id}@source:{source_sha}|"
     return (signature.startswith(prefix)
             and (signature.endswith(f"|{APPLICATION_FORM_OUTPUT_MODE}")
-                 or ("|retained-original:v2|verified-lab:v1|" in signature
+                 or ("|retained-original:v3|verified-lab:v1|" in signature
                      and f"|{APPLICATION_FORM_OUTPUT_MODE}|schedule:" in signature)))
 
 

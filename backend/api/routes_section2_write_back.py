@@ -61,7 +61,12 @@ class Section2WriteBackResponse(BaseModel):
     backup_path: str
     changed_fields: list[Section2ChangedFieldResponse]
     unchanged_fields: list[Section2ChangedFieldResponse]
+    status: str
     warnings: list[str]
+    application_issues: list[dict]
+    application_backfill: dict[str, int]
+    updated_row_numbers: list[int]
+    unchanged_row_numbers: list[int]
     written_at: str
     operator: str | None
 
@@ -112,7 +117,12 @@ def _to_response(result: Section2WriteBackResult) -> Section2WriteBackResponse:
         backup_path=str(result.backup_path),
         changed_fields=[_field_response(item) for item in result.changed_fields],
         unchanged_fields=[_field_response(item) for item in result.unchanged_fields],
+        status=result.status,
         warnings=list(result.warnings),
+        application_issues=list(result.application_issues),
+        application_backfill=result.application_backfill,
+        updated_row_numbers=list(result.updated_row_numbers),
+        unchanged_row_numbers=list(result.unchanged_row_numbers),
         written_at=result.written_at,
         operator=result.operator,
     )

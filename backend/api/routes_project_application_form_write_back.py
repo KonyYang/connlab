@@ -110,6 +110,10 @@ class ApplicationFormWriteBackResponse(BaseModel):
     changed_fields: list[ApplicationFormWriteBackFieldResponse]
     unchanged_fields: list[ApplicationFormWriteBackFieldResponse]
     warnings: list[str]
+    application_issues: list[dict]
+    application_backfill: dict[str, int]
+    updated_row_numbers: list[int]
+    unchanged_row_numbers: list[int]
     output_record_id: str | None
     timings: list[ApplicationFormWriteBackTimingResponse] = Field(default_factory=list)
     office_timings: list[ApplicationFormWriteBackTimingResponse] = Field(default_factory=list)
@@ -146,6 +150,10 @@ def _response(
         changed_fields=[_field(field) for field in result.changed_fields],
         unchanged_fields=[_field(field) for field in result.unchanged_fields],
         warnings=list(result.warnings),
+        application_issues=list(result.application_issues),
+        application_backfill=result.application_backfill,
+        updated_row_numbers=list(result.updated_row_numbers),
+        unchanged_row_numbers=list(result.unchanged_row_numbers),
         output_record_id=result.output_record_id,
         timings=[_timing(item) for item in result.timings],
         office_timings=[_timing(item) for item in result.office_timings],

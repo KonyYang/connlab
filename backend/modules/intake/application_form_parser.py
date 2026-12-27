@@ -81,6 +81,10 @@ class ParsedApplicationForm:
     requested_testing_rows: tuple[ParsedRequestedTestingRow, ...] = field(default_factory=tuple)
 
 
+class ConflictingRequestNumbers(ValueError):
+    """Different visible LTR slots cannot identify a single request."""
+
+
 class ApplicationFormParser:
     """Parse DOCX application forms into structured intake DTOs."""
 
@@ -99,6 +103,7 @@ class ApplicationFormParser:
         with self._protected_package_gateway.readable_copy(path) as readable_path:
             document = Document(readable_path)
             label_values = _extract_label_values(document)
+            number = _visible_request_number(document, _get(label_values, "lab_test_request_number"))
             _merge_footer_form_metadata(label_values, document)
             samples = _extract_sample_rows(document)
             requested_testing_rows = _extract_requested_testing_rows(document)
@@ -117,7 +122,7 @@ class ApplicationFormParser:
             form_no=_get(label_values, "form_no"),
             form_rev=_get(label_values, "form_rev"),
             reference_doc=_get(label_values, "reference_doc"),
-            lab_test_request_number=_get(label_values, "lab_test_request_number"),
+            lab_test_request_number=number,
             requested_by=_get(label_values, "requested_by"),
             phone=_get(label_values, "phone"),
             request_date=_get(label_values, "request_date"),
@@ -170,6 +175,55 @@ class ApplicationFormParser:
                 if first_text:
                     rows.append((f"Table {index}", first_text[:140]))
         return tuple(rows)
+
+
+_LTR_LABEL = re.compile(
+    r"^\s*(?:lab\s+test\s+(?:request|requirement)\s+number|ltr\s+(?:number|no\.?)|dl\s+number)"
+    r"(?=\s|[:：#]|$)\s*[:：#]?\s*", re.IGNORECASE,
+)
+_PAGE_BOUNDARY = re.compile(r"(?:^|\s+)Page\b", re.IGNORECASE)
+
+
+def _visible_request_number(document, fallback: str | None) -> str | None:
+    """Read each labelled LTR slot before the generic parser flattens rows.
+
+    The E-3718 header often uses paragraphs for label, value and Page fields
+    inside one cell. A value in the body must not hide a different header.
+    """
+    numbers: dict[str, str] = {}
+    found = False
+
+    def collect(cells):
+        nonlocal found
+        for index, text in enumerate(cells):
+            label = _LTR_LABEL.match(text)
+            if not label:
+                continue
+            found = True
+            slot = text[label.end():]
+            if not slot.strip() and index + 1 < len(cells):
+                slot = cells[index + 1]
+            value = _clean(_PAGE_BOUNDARY.split(slot, maxsplit=1)[0])
+            if value and not _is_placeholder_value(value) and not _is_known_label(value):
+                numbers.setdefault(value.upper(), value)
+
+    sections = [document]
+    for section in document.sections:
+        sections.extend((section.header, section.footer))
+        if section.different_first_page_header_footer:
+            sections.append(section.first_page_header)
+        if document.settings.odd_and_even_pages_header_footer:
+            sections.append(section.even_page_header)
+    for part in sections:
+        for paragraph in part.paragraphs:
+            collect([_word_field_text(paragraph._p)[0]])
+        for table in part.tables:
+            for row in table.rows:
+                cells = row._tr.xpath("./w:tc | ./w:sdt[w:sdtContent/w:tc]")
+                collect([_word_field_text(cell)[0] for cell in cells])
+    if len(numbers) > 1:
+        raise ConflictingRequestNumbers("The Application Form contains conflicting LTR numbers. Review the document.")
+    return next(iter(numbers.values()), None) if found else fallback
 
 
 def _extract_label_values(document) -> dict[str, str]:

@@ -162,3 +162,44 @@ def test_uploaded_original_is_collectable_without_any_legacy_file_asset(imports,
         snapshot = capture(session, "P1")
         assert len(snapshot["project_request_material_collection_items"]) == 1
         assert typed_record("application_form_originals", snapshot["application_form_originals"][0])["data"] == data
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("header_value, body_value, columns, accepted", [
+    ("DL-2026-05-001", None, 1, True), ("", None, 1, True),
+    ("DL-2026-05-002", None, 1, False), ("DL-2026-05-002", None, 3, False),
+    ("DL-2026-05-002", "DL-2026-05-001", 3, False),
+    ("DL-2026-05-001", "DL-2026-05-002", 3, False),
+    ("DL-2026-05-001", "DL-2026-05-001", 3, True),
+])
+def test_header_ltr_stops_at_page_and_cannot_be_masked_by_a_body_field(
+        imports, tmp_path, header_value, body_value, columns, accepted, legacy):
+    from docx import Document
+    client, factory = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    header = doc.sections[0].header
+    table = header.add_table(rows=1, cols=columns, width=0)
+    cell = table.cell(0, columns - 1)
+    cell.text = "Lab Test Request Number:"
+    cell.add_paragraph(header_value)
+    cell.add_paragraph("Page 1 / 2")
+    if body_value:
+        body = doc.add_table(rows=1, cols=2)
+        body.cell(0, 0).text = "Lab Test Request Number"
+        body.cell(0, 1).text = body_value
+    doc.save(path)
+    url = "/api/projects/P1/application-form" if legacy else BASE + "/preview"
+    files = {"file": (path.name, path.read_bytes())}
+    response = client.post(url, files=files)
+    if not accepted:
+        assert response.status_code == 409 and "LTR" in response.text
+        assert client.get(BASE).json()["versions"] == []
+        return
+    assert response.status_code in (200, 201), response.text
+    if not legacy:
+        assert response.json()["document_ltr"] == (header_value or body_value or "")
+        assert client.post(BASE, files=files, data={"review_token": response.json()["review_token"]}).status_code == 200
+    with factory() as session:
+        fields = deps.ApplicationFormRepository(session).current_original("P1").fields_json
+        assert "Page 1 / 2" not in fields

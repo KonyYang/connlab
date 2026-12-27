@@ -61,6 +61,11 @@ class Section2WriteBackResult:
     warnings: tuple[str, ...]
     written_at: str
     operator: str | None
+    status: str
+    application_issues: tuple[dict, ...]
+    application_backfill: dict[str, int]
+    updated_row_numbers: tuple[int, ...]
+    unchanged_row_numbers: tuple[int, ...]
 
 
 class Section2WriteBackService:
@@ -110,6 +115,11 @@ class Section2WriteBackService:
             draft_id=command.draft_id,
             target_application_form_path=target,
             backup_path=write_result.backup_path,
+            status=write_result.status,
+            application_issues=write_result.application_issues,
+            application_backfill=write_result.application_backfill,
+            updated_row_numbers=write_result.updated_row_numbers,
+            unchanged_row_numbers=write_result.unchanged_row_numbers,
             changed_fields=section_fields(write_result.changed_fields),
             unchanged_fields=section_fields(write_result.unchanged_fields),
             warnings=tuple(preview.warnings) + tuple(write_result.warnings),
