@@ -1943,7 +1943,7 @@
   "tasks": {
     "TASK_UX02_REPORT_WORKSPACE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux2",
       "branch": "codex/ux02-report-workspace",
       "resources": [
@@ -1952,7 +1952,7 @@
         "test-status",
         "ux02-sandbox"
       ],
-      "integrated_head": "62da188662cee00fa48af4418c781140ccd96073",
+      "integrated_head": "a8ba6aa99970003bede717bc817cd245b76066ed",
       "task": {
         "task_id": "TASK_UX02_REPORT_WORKSPACE",
         "summary": "UX-02 工程依据核对、快捷录入与步骤状态可视化，含报告快捷确认增补",
@@ -1975,7 +1975,7 @@
         ],
         "activation_head": "a6643a46d3525a9feb228c04d5e6b533332931fd",
         "started_at": "2026-12-27T07:10:57.497228Z",
-        "updated_at": "2026-12-27T14:49:44.154438Z",
+        "updated_at": "2026-12-27T15:35:19.621185Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1985,7 +1985,97 @@
           "summary": "用户授权 UX-02 原任务补修 Q11/J07，补验 D08/V11、J02/J06/V12 并修复发现，独立复审 QA 本地集成及隔离人工验收，禁止关闭与推送。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UX02_REPORT_WORKSPACE",
+          "subject": "b6848b629abfa044fae228be4d5f6b35da6dabfe",
+          "summary": "UX-02 原任务补修。Q11/J07 依当前资格和条件草稿回执采纳联动 Pass，撤销同样复核，保留人工来源。D08/V11 恢复原格和滚动并复核轮次，J02/J06/V12 保持窄窗提示与操作可达。仅本地交付，待用户验收。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/application/report_authoring/worksheet_eligibility.py",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetBasis.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetBasis.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetQuick.test.tsx",
+            "frontend/src/features/report-workspace/reportChapterViewport.css",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/useWorksheetResume.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "frontend/src/features/report-workspace/worksheetViewport.ts",
+            "tests/integration/test_worksheet_quick_check.py"
+          ],
+          "validation": [
+            {
+              "evidence": "tmp/ux02/qrv/QA.md",
+              "status": "passed",
+              "check": "独立双窗复验 18 例，受保护区间 11934 次采样未观察到过期实值。4 条逆序条件提交被 409 拒绝，无误存。"
+            },
+            {
+              "evidence": "tmp/ux02/revise1/qa-nav-final.md",
+              "status": "passed",
+              "check": "定位、未存输入、滚动与选区、两列 28 次重排。复合步号及双窗补测沿用 a623e35b 未受后续改动影响的证据。"
+            },
+            {
+              "evidence": "tmp/ux02/revise1/pyfinal/run.log",
+              "status": "passed",
+              "check": "相关 Python 测试 193 通过，1 警告。"
+            },
+            {
+              "evidence": "tmp/ux02/revise1/QA-front-final-retest.log",
+              "status": "passed",
+              "check": "前端复跑 2352 通过、1 跳过，类型和构建通过。首轮 ReceiveMaterials 一例失败，单例及整文件三次重测通过，原失败原因未确认。"
+            },
+            {
+              "evidence": "tmp/ux02/rvfinal/b-rev-summary.json",
+              "status": "passed",
+              "check": "隔离浏览器 40 格 17+21 次 Tab，16 次保存含 12 段续写共 60 键，18 次缩窗，Word 16.0 只读核对 21 份。真实 Windows IME、真实温升及 J09 真人效率未代验。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "context": "planrev1",
+              "evidence": "tmp/ux02/revise1/CHECKPOINT.md",
+              "status": "passed"
+            },
+            "developer": {
+              "context": "guardrev, navrev, primary",
+              "evidence": "1922c025..b6848b62",
+              "status": "passed"
+            },
+            "reviewer": {
+              "context": "reviewrev",
+              "evidence": "tmp/ux02/revise1/review.md, review-final.md",
+              "status": "passed"
+            },
+            "qa": {
+              "context": "qatabsrev, qanavrev, qafront",
+              "evidence": "双窗、定位、窄窗及前端整套复跑详见 validation",
+              "status": "passed"
+            },
+            "integrator": {
+              "context": "intrev2",
+              "evidence": "主仓及任务树干净，基线 1922c025，主仓仅看板变化，候选 7 次提交 19 条路径均在范围内，复审和 QA 证据已核对。",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b6848b629abfa044fae228be4d5f6b35da6dabfe",
+            "primary_before": "14364b595b1a9b1e75780315c24df788a76b9d59",
+            "integrated_head": "a8ba6aa99970003bede717bc817cd245b76066ed",
+            "recovered": false
+          }
+        }
       }
     }
   }
