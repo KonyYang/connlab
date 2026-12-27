@@ -1940,7 +1940,47 @@
       "closed_at": "2026-12-27T00:08:54.536726Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_UX02_REPORT_WORKSPACE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux2",
+      "branch": "codex/ux02-report-workspace",
+      "resources": [
+        "project-workbench",
+        "report-authoring",
+        "test-status",
+        "ux02-sandbox"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_UX02_REPORT_WORKSPACE",
+        "summary": "UX-02 工程依据核对、快捷录入与步骤状态可视化，含报告快捷确认增补",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "W1-C 关闭版 a6643a46，依 B→A→C 实施原48项及 FR-024–027、报告快捷确认增补。隔离 DL-2026-12-005 联合验收，保持全英文、按键、历史和原稿保护，仅一次本地集成。",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/interfaces",
+          "backend/infrastructure",
+          "frontend/src",
+          "tests",
+          "docs/operational",
+          "docs/workspace_test_status.md"
+        ],
+        "risk_reasons": [
+          "工程依据接续与组 Tested 联合确认改变权威报告写入的候选和校验边界，需跨层并发及原稿保护复核"
+        ],
+        "activation_head": "a6643a46d3525a9feb228c04d5e6b533332931fd",
+        "started_at": "2026-12-27T07:10:57.497228Z",
+        "updated_at": "2026-12-27T07:10:57.497228Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
