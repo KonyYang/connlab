@@ -7,6 +7,7 @@ from .delivery_scope import step_key
 
 _RAW = 'llcr:raw:'
 _SCOPE = 'llcr:scope:'
+_POSITION = 'llcr:column-values:'
 _UNAVAILABLE = _RAW + 'unavailable'
 
 
@@ -35,6 +36,22 @@ def _samples(rows):
     # A manual unit change can alter the converted result while leaving
     # every selected cell untouched. Check both forms independently.
     result = {_SCOPE + digest(sorted(scope))}
+    # Raw rows enumerate specimens in column order within each sheet.
+    # A changed label cannot renew an unchanged column. Compare the full
+    # point vector, not a single reading shared with some other specimen.
+    for kind, readings in (('physical', samples), ('cell', cells)):
+        positions = defaultdict(int)
+        series = []
+        for (sheet, sample), points in readings.items():
+            positions[sheet] += 1
+            # Keep multiplicities, but do not let renumbering points renew
+            # the same readings. The exact point mapping is checked below.
+            vector = sorted(value for _, value in points)
+            result.add('llcr:values:' + digest([kind, sheet, sample, vector]))
+            result.add(_POSITION + digest([kind, sheet, positions[sheet], vector]))
+            series.append((sheet, vector))
+        # Also reject a complete permutation of the old reading vectors.
+        result.add('llcr:series:' + digest([kind, sorted(series)]))
     for key, values in samples.items():
         result.add(_RAW + digest([key, sorted(values)]))
         result.add('llcr:cell:' + digest([key, sorted(cells[key])]))
@@ -75,7 +92,7 @@ def block_inputs(sheet, records, *, baseline=False):
     return _samples(rows())
 
 
-def reviewed_inputs(store, project, reviews, selected, *, legacy=False):
+def reviewed_inputs(store, project, reviews, selected, *, legacy=False, sources=None):
     # Only read the immutable block payloads if this completion actually
     # concerns signed LLCR blocks. No workbook reads or per-step queries.
     signed = {}
@@ -94,7 +111,9 @@ def reviewed_inputs(store, project, reviews, selected, *, legacy=False):
                     continue
             signed[row['id']] = key
     if signed:
-        for source in store.sources(project):
+        if sources is None:
+            sources = store.sources(project, source_ids={ident.split(':', 1)[0] for ident in signed})
+        for source in sources:
             for block in source['blocks']:
                 key = signed.get(source['id'] + ':' + block['block_id'])
                 if key:
@@ -106,7 +125,7 @@ def legacy_basis(row, prior):
     # a different set of result IDs and cannot replace this boundary.
     if row['dependent']:
         return prior.get('legacy_basis')
-    if not any(f.startswith(_RAW) for f in row['fingerprints']):
+    if not any(f.startswith(_POSITION) for f in row['fingerprints']):
         return row
 
 
@@ -128,7 +147,7 @@ def _restore_datasets(limits, legacy, project, matrix, store):
         limits[key]['fingerprints'].add(_UNAVAILABLE)
 
 
-def restore_history(limits, targets, project, matrix, datasets, results, measurements):
+def restore_history(limits, targets, project, matrix, datasets, results, measurements, *, reviews=None, sources=None):
     """Reconstruct only what the pre-fingerprint client linked to the direct retest."""
     legacy = {key: limit['legacy_basis'] for key, limit in limits.items()
               if limit['legacy_basis'] and (key in targets or any(
@@ -151,8 +170,9 @@ def restore_history(limits, targets, project, matrix, datasets, results, measure
     signed = {k: row for k, row in legacy.items() if row['fingerprints'] or (
         row['sources'] and not row['result_ids'])}
     if signed and measurements:
-        reviews = measurements.reviews(project, matrix)
-        for key, samples in reviewed_inputs(measurements, project, reviews, signed, legacy=True):
+        if reviews is None:
+            reviews = measurements.reviews(project, matrix)
+        for key, samples in reviewed_inputs(measurements, project, reviews, signed, legacy=True, sources=sources):
             limits[key]['fingerprints'].update(samples)
 
 
@@ -172,6 +192,14 @@ def indistinguishable(prior, samples):
 def prior_inputs(limits):
     return {key: limit['fingerprints'] for key, limit in limits.items()
             if any(f.startswith(_RAW) for f in limit['fingerprints'])}
+
+
+def unified_inputs(block):
+    # The dependency is checked separately against the exact initial block.
+    # A directly retested final still needs its own absolute readings.
+    if any(r.get('input_quantity') == 'delta' for r in block['records']):
+        return {_UNAVAILABLE}
+    return block_inputs(block['sheet_name'], block['records'])
 
 
 def _vi_inputs(data, baseline):

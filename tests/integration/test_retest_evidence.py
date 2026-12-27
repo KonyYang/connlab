@@ -122,7 +122,11 @@ def test_initial_retest_invalidates_the_actual_delta_only(electrical, lab, delta
     assert electrical.post(IMPORT + '/confirm', json=old).status_code == 409
     stale = review(electrical)['rows'][0]
     assert stale['status'] == 'review' and any('retest' in issue.lower() for issue in stale['issues'])
-    current = readings_upload(electrical, ('readings.xlsx', readings(delta=delta, initial=.081)))
+    from tests.integration.test_llcr_retest import _edit
+    # The original helper changes only E10. Update all three initial specimens
+    # without touching the absolute final or any of its raw measurements.
+    fresh_initial = _edit(readings(delta=delta, initial=.081), D10=.079, F10=.078)
+    current = readings_upload(electrical, ('readings.xlsx', fresh_initial))
     selected = [r['id'] for r in current['rows'] if r['status'] != 'confirmed']
     assert len(selected) == (2 if delta else 1)
     for ident in selected:

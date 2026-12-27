@@ -7,7 +7,8 @@ from uuid import uuid4
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
-from . import retest_evidence
+from . import llcr_retest, retest_evidence
+from .retest_diagnostics import rejected_llcr
 from .delivery_scope import STEP_KEYS, step_key
 from .measurement_recheck import SourceChecks
 from .force_evidence import check_components, join_force
@@ -132,6 +133,9 @@ class Review:
         if any(b['metric'] == 'llcr' for s in self.sources for b in s['blocks']):
             self.linked = self.linked | dataset_steps(ws, project, matrix, self.targets)
         self.limits = retest_evidence.boundaries(ws.store, project, matrix)
+        self.prior_inputs = retest_evidence.measurement_history(
+            ws, store, self.plan, self.limits, self.history, self.sources)
+        self.inputs = {}
         self.common = _digest([ws._review_token(self.plan, self.limits), self.dl, self.targets, self.word['basis'], self.leader])
         self.checks = SourceChecks(ws, project, self.dl, self.canonical)
 
@@ -141,6 +145,28 @@ class Review:
                 and all(k in old for k in STEP_KEYS) and self.word_diff.unchanged(old, old['word_basis'])):
             return dict(old, word_basis=self.word['basis'])
         return old
+
+    def _retest(self, row, block, source, previous):
+        step = step_key(row)
+        limit = self.limits.get(step)
+        if not limit:
+            return
+        if block['metric'] == 'llcr' and step in self.prior_inputs:
+            # Re-evaluate even a signed row with the current completion ID.
+            # Cache only the input, since edits can change the assigned step.
+            if row['id'] not in self.inputs:
+                self.inputs[row['id']] = llcr_retest.unified_inputs(block)
+            if llcr_retest.indistinguishable(self.prior_inputs[step], self.inputs[row['id']]):
+                row['issues'].append(retest_evidence.LLCR_REVIEW)
+                row.update(retest=True, suggested='pending')
+                return
+        if retest_evidence.outdated(limit, previous) or previous['status'] != 'confirmed':
+            row['retest'] = True
+            if retest_evidence.old_readings(limit, source['sha256'], row['source_fingerprint']):
+                row['issues'].append(retest_evidence.OLD_SOURCE)
+                row['suggested'] = 'pending'
+            else:
+                row['notes'].append('Retest completed. Check these readings and record why they apply.')
 
     def compute(self, edits):
         rows = []
@@ -174,14 +200,8 @@ class Review:
                 if problem:
                     row['suggested'] = 'pending'
                 row.update(_ident(target))
-                limit = self.limits.get(step_key(target)) if target else None
-                if limit and (retest_evidence.outdated(limit, old) or old['status'] != 'confirmed'):
-                    row['retest'] = True
-                    if retest_evidence.old_readings(limit, source['sha256'], fingerprint):
-                        row['issues'].append(retest_evidence.OLD_SOURCE)
-                        row['suggested'] = 'pending'
-                    else:
-                        row['notes'].append('Retest completed. Check these readings and record why they apply.')
+                if target:
+                    self._retest(row, block, source, old)
                 rows.append(row)
         settle(rows)
         for row in rows:
@@ -350,6 +370,8 @@ def submit(ws, store, project, action, command):
     rows = ctx.compute(edits)
     now = ws.authoring._now()
     skipped, records, changes = _decide(ctx, rows, edits, selected, stamps, now)
+    if any(retest_evidence.LLCR_REVIEW in rows[k]['issues'] for k in selected & rows.keys()):
+        rejected_llcr('llcr_measurement_confirmation')
     skipped.extend(key + ' · Source replaced. Review the new measurements.' for key in sorted(missing))
     # Never let an unsaved or stale exclusion release a competing claim.
     committed = ctx.compute({r['id']: _settings(r) for r in records})
