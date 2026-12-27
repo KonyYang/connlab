@@ -1,7 +1,7 @@
 import {CurrentResultLabel,TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
 import {WorksheetBasis} from './WorksheetBasis';
 import {worksheetAction} from './worksheetState';
-import {useReportVisit} from './ReportVisit';
+import {useReportVisit,useWorksheetChoice} from './ReportVisit';
 import {useWorksheetResume} from './useWorksheetResume';
 import {useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
@@ -40,11 +40,10 @@ type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:Workshe
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
   const basisVisit=useRef<string | undefined>(undefined);
-  const [quickFor,setQuickFor]=useState<string>();
-  const scope=JSON.stringify([props.projectId,props.matrixId]);
+  const [quick,setQuick]=useWorksheetChoice(JSON.stringify([props.projectId,props.matrixId]),'quick');
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
-    basisVisit={basisVisit} quick={quickFor===scope} toggleQuick={()=>setQuickFor(previous=>previous===scope?undefined:scope)}
+    basisVisit={basisVisit} quick={quick} toggleQuick={()=>setQuick(!quick)}
     {...props} retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
 }
 const decisionStatus: Record<Outcome,string> = {

@@ -7,6 +7,7 @@ import {getTested, recordTested, listenTested, publishTested, type TestedCommand
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import {ActionButton} from '../../components/common/Actions';
 import {rowKey} from './worksheetReplies';
+import {useWorksheetChoice} from './ReportVisit';
 import {groupLabels} from '../project-workbench/matrixProgress';
 
 
@@ -233,7 +234,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const progress=useMemo(()=>testedProgress(groups,data,results),[groups,data,results]);
   const current=progress?.summaries.get(group.id);
   const eligible=current?.eligible ?? 0;
-  const [joint,choose]=useState(true);
+  const [joint,choose]=useWorksheetChoice(JSON.stringify([project,matrix]),'joint');
   const [checking,setChecking]=useState(false);
   const [skipped,report]=useState('');
   const activity=useRef<AbortController|undefined>(undefined);

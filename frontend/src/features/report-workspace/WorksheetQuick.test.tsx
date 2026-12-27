@@ -4,6 +4,7 @@ import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
   type WorksheetDraft,type WorksheetWrite} from '../../api/resultsWorksheet';
 import {confirmExecution,type TestedSnapshot} from '../../api/tested';
 import ResultsWorksheet from './ResultsWorksheet';
+import {ReportVisit} from './ReportVisit';
 
 vi.mock('../../api/resultsWorksheet',() => ({checkWorksheet:vi.fn(),getWorksheetDrafts:async()=>(await checkWorksheet('quick','m1',new AbortController().signal)).drafts,getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn()}));
 vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),getTested:async()=>testedSnapshot(),listenTested:()=>()=>{}}));
@@ -71,6 +72,25 @@ async function open(active=true) {
   act(()=>field().focus());
   return page;
 }
+
+it('keeps both explicit worksheet choices through a save reload in this visit only',async()=>{
+  const view=(visit:string,revision:number)=><ReportVisit key={visit} active
+    report={<ResultsWorksheet key={revision} {...props} matrixId="m1" reportRevision={revision}/>}>{null}</ReportVisit>;
+  const root=render(view('current',1));
+  const mode=()=>screen.findByRole('button',{name:'Quick fill'});
+  const joint=()=>screen.getByLabelText('Confirm current results with Tested') as HTMLInputElement;
+  fireEvent.click(await mode());
+  fireEvent.click(joint());
+  root.rerender(view('current',2));
+  expect((await mode()).getAttribute('aria-pressed')).toBe('true');
+  expect(joint().checked).toBe(false);
+  await waitFor(()=>expect((screen.getByLabelText('Tested · Step 3(a)') as HTMLInputElement).checked).toBe(true));
+  root.rerender(view('fresh',2));
+  expect((await mode()).getAttribute('aria-pressed')).toBe('false');
+  expect(joint().checked).toBe(true);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
 
 it('confirms only the acknowledged subset with a single group gesture and preserves a rejected row',async()=>{
   const request=vi.mocked(confirmExecution);
