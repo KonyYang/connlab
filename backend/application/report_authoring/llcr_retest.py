@@ -174,10 +174,69 @@ def prior_inputs(limits):
             if any(f.startswith(_RAW) for f in limit['fingerprints'])}
 
 
+def _vi_inputs(data, baseline):
+    # The V/I mapper retains the input pairs. Equal calculated R alone
+    # does not imply equal measurements. Record labels aren't new samples.
+    raw, converted = defaultdict(list), defaultdict(list)
+    for row in data['rows']:
+        sample = row['sample_id']
+        if baseline:
+            value = numeric(row['initial_mohm']).as_integer_ratio()
+            raw[sample].append(value)
+            converted[sample].append(value)
+        else:
+            current = numeric(row['current_a']).as_integer_ratio()
+            voltage = numeric(row['voltage'])
+            raw[sample].append((current, voltage.as_integer_ratio()))
+            mv = voltage * 1000 if row['voltage_unit'] == 'V' else voltage
+            converted[sample].append((current, mv.as_integer_ratio()))
+    result = {_SCOPE + digest(sorted((k, len(values)) for k, values in raw.items()))}
+    for sample in raw:
+        result.add('cell:' + digest([sample, sorted(raw[sample])]))
+        result.add('mv:' + digest([sample, sorted(converted[sample])]))
+    return result
+
+
+def restore_vi_history(limits, events, matrix, intents, results):
+    """Use the immutable result IDs captured at completion, also for old events."""
+    initial = {}
+    for step in intents:
+        initial.setdefault(step['group_id'], step_key(step))
+    targets = limits.keys() & {step_key(step) for step in intents}
+    if not targets:
+        return
+    retained = {r['result_id']: r for r in results if r['matrix_id'] == matrix and r['kind'] == 'cr'
+                and r['data'].get('test_type') == 'contact_resistance'}
+    if not retained:
+        return
+    for event in events:
+        if event['matrix_id'] != matrix or event['action'] != 'complete':
+            continue
+        group = event['group_id']
+        affected = {(group, r['row_id'], r['step_token']): r for r in event['basis']['rows']}
+        for key in targets.intersection(affected):
+            row = affected[key]
+            for ident in row['result_ids']:
+                result = retained.get(ident)
+                if not result or step_key(result['target']) != key:
+                    continue
+                data = result['data']
+                if not row['dependent']:
+                    limits[key].setdefault('vi', set()).update(_vi_inputs(data, False))
+                if initial[group] in affected and data.get('quantity') == 'delta':
+                    limits[key].setdefault('vi_base', set()).update(_vi_inputs(data, True))
+
+
 def stale_result(limits, target, data, context):
+    key = step_key(target)
+    if data.get('test_type') == 'contact_resistance' and data.get('quantity') in ('absolute', 'delta'):
+        limit = limits.get(key, {})
+        if limit.get('vi') and indistinguishable(limit['vi'], _vi_inputs(data, False)):
+            return True
+        if limit.get('vi_base') and data['quantity'] == 'delta':
+            return indistinguishable(limit['vi_base'], _vi_inputs(data, True))
     if data.get('quantity') != 'resistance_stages':
         return False
-    key = step_key(target)
     direct = limits.get(key, {}).get('fingerprints', ())
     if any(f.startswith(_RAW) for f in direct):
         if any(row.get('input_quantity') == 'delta' for row in data['rows']):

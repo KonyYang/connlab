@@ -128,8 +128,11 @@ def old_readings(limit, digest, fingerprint=None):
 def report_limits(service, project, matrix, *, context=None, state=None):
     if not getattr(service, 'worksheet', None) or not matrix:
         return {}
-    limits = boundaries(service.worksheet().store, project, matrix)
+    events = service.worksheet().store.management_events(project)
+    limits = completed_steps(events, matrix)
     if limits and context:
+        if state:
+            llcr_retest.restore_vi_history(limits, events, matrix, context.get('llcr_intents', ()), state.results)
         targets = {step_key(step) for step in context.get('llcr_intents', ())}
         llcr_retest.restore_history(limits, targets, project, matrix, getattr(service.sections, 'dataset_store', None),
                                     lambda: (state or service.repository.get(project)).results,
