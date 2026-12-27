@@ -1934,7 +1934,7 @@
   "tasks": {
     "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\wc",
       "branch": "codex/workspace-group-w1c",
       "resources": [
@@ -1944,7 +1944,7 @@
         "w1c-isolated-data",
         "workspace-test-status"
       ],
-      "integrated_head": "68253fcfda640f825a923da8210f448548c86e85",
+      "integrated_head": "f6ec7932321fd43cc42652bc75a689857780f666",
       "task": {
         "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
         "summary": "Workspace组别暂停、中止、恢复及补测管理",
@@ -1978,7 +1978,7 @@
         ],
         "activation_head": "e61da93ff84245fcdd9088d5580286d5dbcfc40c",
         "started_at": "2026-12-27T00:17:41.658001Z",
-        "updated_at": "2026-12-27T02:10:23.453647Z",
+        "updated_at": "2026-12-27T02:39:45.065510Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -1988,7 +1988,76 @@
           "summary": "用户最终验收补修 39aa2c55 P0旧LLCR同源重包装与P1多轮补录时间倒置",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
+          "subject": "94a1d195c1abd6c565b560c4430c2ac8519d95a2",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/application/group_management.py",
+            "backend/application/report_authoring/electrical_workbooks.py",
+            "backend/application/report_authoring/llcr_retest.py",
+            "backend/application/report_authoring/retest_diagnostics.py",
+            "backend/application/report_authoring/retest_evidence.py",
+            "backend/application/report_authoring/service.py",
+            "backend/domain/group_management.py",
+            "docs/operational/workspace_group_exceptions.md",
+            "frontend/src/features/project-workbench/GroupManagement.test.tsx",
+            "frontend/src/features/project-workbench/GroupManagement.tsx",
+            "frontend/src/features/project-workbench/groupCommands.ts",
+            "tests/integration/test_llcr_retest.py",
+            "tests/integration/test_llcr_retest_diagnostics.py",
+            "tests/integration/test_retest_completion_time.py",
+            "tests/integration/test_retest_evidence.py"
+          ],
+          "summary": "W1-C 最终验收补修。旧 LLCR 重封装不再恢复补测前依据，按样品和真实基准核对。多轮补录按步骤拒绝倒序时间，冲突保留输入且整批不落库。保留原验收第 39、63 项，等候用户复验。",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "真实 XLSX inspect / confirm 验证 10 个版本。重封装内部 10 项相同，改属性和多轮拼接均保持 Step 2、6 待核，0 可用结果。新测量有效，独立末测及其他组保留。旧依据采用返回 409，模拟交付受阻。"
+            },
+            {
+              "status": "passed",
+              "summary": "004 第 6 组 Chrome 双窗口复测。倒置由 200 改为 422，事件和待办不变，修正后 200。新旧快照恢复、换版、历史、并发、披露、Final、Interim 和诊断导出通过。"
+            },
+            {
+              "status": "passed",
+              "summary": "003 同行不同步骤、004 三种草稿的 84 条人工失败和 Word 回执、30 条依据待核及 0 签认通过。244 步每版 57 次操作，最大组保存均 35 SQL、0 次 Word 读取。未执行原生 Office 或真实发行。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立规划核对原验收第 29、22 项和原有业务保护，限定在 LLCR 依据与多轮补录。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "先留真实失败证据，再修复 2 项及复审反例，沿用现有事件和结果结构，不迁移或改写历史。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立复审通过 46f9d9e7..94a1d195。跨入口及双类别 6 项、同刻时间 2 项独立探针通过。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 通过。相关后端 298 项、另加独立变体 5 项，前端 452 项、类型检查和构建通过。Chrome 双窗口、隔离 DOCX 及快照复验。证据 C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\vfix\\index.html。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立集成前检通过。9dbabfc3 与 94a1d195 两树干净，16 条路径与预留范围一致，预期合并树 808b78514efacc2112def5b408edcb1f211f4bd7，复审、QA、浏览器及验收资料齐全。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "94a1d195c1abd6c565b560c4430c2ac8519d95a2",
+            "primary_before": "9dbabfc3458238d41aa413df941ec0a817d34a62",
+            "integrated_head": "f6ec7932321fd43cc42652bc75a689857780f666",
+            "recovered": false
+          }
+        }
       }
     }
   }
