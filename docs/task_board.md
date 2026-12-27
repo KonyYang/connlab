@@ -1934,7 +1934,7 @@
   "tasks": {
     "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\wc",
       "branch": "codex/workspace-group-w1c",
       "resources": [
@@ -1978,146 +1978,17 @@
         ],
         "activation_head": "e61da93ff84245fcdd9088d5580286d5dbcfc40c",
         "started_at": "2026-12-27T00:17:41.658001Z",
-        "updated_at": "2026-12-27T01:04:13.109769Z",
+        "updated_at": "2026-12-27T02:10:23.453647Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
-          "stage": "review",
+          "stage": "revision",
           "status": "running",
-          "summary": "W1-C 已开发至 a362e706。独立 UI 复审已交接 QA，Chrome 首次体验已补修列头入口、保存位移。正在独立复核旧专业依据复用保护，隔离证据在登记工作树上一级 cqa。仅本地集成待验收。",
+          "summary": "用户最终验收补修 39aa2c55 P0旧LLCR同源重包装与P1多轮补录时间倒置",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
-          "subject": "46f9d9e7dbde241b166e1fa9727d7c4eb4d6f531",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/main.py",
-            "backend/api/routes_project.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/current_report_update_service.py",
-            "backend/application/group_completion_service.py",
-            "backend/application/group_management.py",
-            "backend/application/report_authoring/assembly.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/electrical_workbooks.py",
-            "backend/application/report_authoring/force_adoption.py",
-            "backend/application/report_authoring/force_workbook.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/retest_evidence.py",
-            "backend/application/report_authoring/sections.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/word_verdicts.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/application/report_workspace_service.py",
-            "backend/domain/group_management.py",
-            "backend/domain/group_progress.py",
-            "backend/infrastructure/project_library/comparison.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/project_library/portability.py",
-            "backend/infrastructure/project_library/restore_conflicts.py",
-            "backend/infrastructure/storage/models_group_completion.py",
-            "backend/infrastructure/storage/repositories/group_completion.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/architecture/group_completion.md",
-            "docs/operational/workspace_group_exceptions.md",
-            "docs/workspace_test_status.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/reportEvidenceChanges.test.ts",
-            "frontend/src/api/reportEvidenceChanges.ts",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/api/tested.ts",
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/features/project-workbench/GroupManagement.test.tsx",
-            "frontend/src/features/project-workbench/GroupManagement.tsx",
-            "frontend/src/features/project-workbench/GroupStatus.tsx",
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/project-workbench/groupCommands.ts",
-            "frontend/src/features/project-workbench/groupManagement.css",
-            "frontend/src/features/project-workbench/matrixProgress.test.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/project-workbench/overviewReads.ts",
-            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
-            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
-            "frontend/src/features/report-workspace/worksheetProgress.ts",
-            "frontend/src/features/report-workspace/worksheetScope.ts",
-            "tests/integration/test_group_management.py",
-            "tests/integration/test_group_management_portable.py",
-            "tests/integration/test_report_delivery_api.py",
-            "tests/integration/test_retest_evidence.py",
-            "tests/integration/test_status_evidence.py"
-          ],
-          "summary": "W1-C 暂停、中止、恢复、重开和按步骤多轮补测已在 Workspace 组详情接入，共享执行统计、历史追溯、核实与发行保护。验收资料在登记工作树上一级 cqa/index.html。仅本地集成，等待用户冒烟和独立验收。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "管理操作、换版与执行、旧库升级、并发回滚、诊断导出和项目库恢复通过。Chrome 双窗口验证旧表单失效。另用隔离副本验证暂停和中止时内部保存、预览及全 N/A 范围复核。"
-            },
-            {
-              "status": "passed",
-              "summary": "独立浏览器体验完成 12 项，首次发现列头和保存位移问题已补修。五样本五视口、59 对画面、004 人工 Fail 与 DOCX 回执 84/54/0 输入均为 84/84，30 步判据差异及 0 签认。64 项场景逐项列明，返回位置和性能附限制。"
-            },
-            {
-              "status": "passed",
-              "summary": "前端 2265 通过，1 项可选性能画像跳过，类型检查和构建通过。独立构建的 51 个文件与 dist84 一致。未执行原生 Office、打包或全仓无关 Python 测试。"
-            },
-            {
-              "status": "passed",
-              "summary": "性能已分开记录。244 步最大组成功帧复测 P95 126.4ms，并发 205.3ms，单行复测 170.9ms。混合 004 管理保存复测 P95 194.7ms，超过 150ms。已入库完整快照另测，不跳过历史核验。"
-            },
-            {
-              "status": "passed",
-              "summary": "后端定向非 Office 首轮 414 通过、2 失败。原断言不变，修复后 15 项通过，含两例原失败、未签认 Word、客户报告、Final 补测重验和 Interim。三项依赖可选本地资料的其他专项测试跳过。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立规划已核对批准设计、真实依赖、工作流和数据恢复边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "在 UX-01 本地关闭后的 e61da93f 上开发，建立失败回归，补修旧专业来源、会话、手改 Word、披露保护和易用性。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审通过至 46f9d9e7。6 个复现和 7 个范围检查通过，增量复审披露与补测旧依据 6 项通过。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 同意 46f9d9e7 本地集成。前端 2265 项通过，1 项跳过。实际 Chrome 独立体验覆盖 12 项。后端首轮发现的两项客户报告披露问题经修复后连同相关回归 15 项全部通过。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立集成前检通过。e61da93f 后主仓仅看板变更，46f9d9e7 的 68 条路径均在登记范围内，双树干净，diff --check、复审及 QA 证据核对通过。由主仓工具执行本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "46f9d9e7dbde241b166e1fa9727d7c4eb4d6f531",
-            "primary_before": "85cef9ba2fd78adfe0ba039d0badbcd9333a2dbd",
-            "integrated_head": "68253fcfda640f825a923da8210f448548c86e85",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
