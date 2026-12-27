@@ -12,7 +12,7 @@ export type Confirmation={
   edits:WorksheetEdits; word:WorksheetWord; projection:Map<string,Entry>;
   comparison:ReturnType<typeof compareGroup>; targets?:ConfirmTarget[];
   groups:Map<string,{targets?:ConfirmTarget[];comparison:ReturnType<typeof compareGroup>}>;
-  signer:string; locked:boolean; flush?:(signal:AbortSignal)=>Promise<void>; onEdit?:(state:'changed')=>void;
+  exception?:string; signer:string; locked:boolean; flush?:(signal:AbortSignal)=>Promise<void>; onEdit?:(state:'changed')=>void;
 };
 
 export const unavailable:QuickStatus={preview:false,eligible:false,confirmed:false,temperature:false,
@@ -31,7 +31,7 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
     const entry=view.projection.get(key);
     const saved=entry?.saved;
     const scope=row && data?.scopes?.[row.group_id];
-    const temperature=/^t(?:emp(?:erature)?)?[- ]?rise$/i.test(match.step.test.trim()) &&
+    const temperature=!match.step.sample_note && /^t(?:emp(?:erature)?)?[- ]?rise$/i.test(match.step.test.trim()) &&
       /^EIA-364-70D$/i.test(match.step.method?.trim() ?? '') && /^\d+(?:\.\d+)?\s*A$/i.test(match.step.condition?.trim() ?? '');
     // Original Word protection belongs to the existing cell/target logic.
     // Execution and engineering eligibility use current project and round facts.
@@ -39,11 +39,14 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
       !entry?.needsRefresh && !entry?.uncertainWrite &&
       !saved?.quick_issue && !saved?.retest_review && !fact?.retest_id && !fact?.retest_review &&
       !group?.management?.review && !match.step.execution_issue);
-    const preview=!!(clean && !row?.skip_next && !row?.confirmation_issue && group && fact && group.status!=='on_hold' && group.status!=='stopped' &&
+    const preview=!!(clean && view.exception!==key && !row?.skip_next && !row?.confirmation_issue && group && fact && group.status!=='on_hold' && group.status!=='stopped' &&
       !fact.reported_fail && !fact.verified_fail && !fact.pending && !fact.body_basis_review &&
       (temperature ? fact.linked && !fact.evidence_review_required : !fact.linked) && reason!=='Duplicate step');
-    const confirmed=!!(clean && !entry?.status && signed);
-    state.set(key,{preview,eligible:preview && !!row?.effective_tested && row.state==='tested',
+    const roundPending=!!fact?.retest_id;
+    const reviewCurrent=roundPending || !!fact?.retest_review ||
+      !!(saved?.tested_confirmation && row && (!row.effective_tested || row.confirmation_issue));
+    const confirmed=!!(clean && !entry?.status && signed && !reviewCurrent);
+    state.set(key,{preview,roundPending,reviewCurrent,eligible:preview && !!row?.effective_tested && row.state==='tested',
       confirmed,temperature,revision:data?.revision ?? -1,managementRevision:data?.management_revision ?? -1,scope:scope ?? ''});
    });
   });
@@ -64,7 +67,7 @@ export async function checkResults(project:string,group:string,data:TestedSnapsh
   signal.throwIfAborted();
   const snapshot=edits.snapshot;
   const rows=targets.flatMap(({key,current,proposal},index)=>{
-    if(selection && rowKey(selection)!==key) return [];
+    if(key===view.exception || selection && rowKey(selection)!==key) return [];
     const before=view.projection.get(key);
     const now=snapshot.get(key);
     if(!!before!==!!now || (now && !sameText(current,now.value)) ||

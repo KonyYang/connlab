@@ -147,9 +147,7 @@ def _row_change(item, current, *, action, batch_id, plan, group, row, word, link
     decision = None
     if action == 'save':
         values = _values(item)
-        if item.get('quick_fill'):
-            suggestions.check_edit(item, previous)
-            values.update(quick_fill=item['quick_fill'], quick_scope=suggestions.scope(item))
+        suggestions.record_edit(values, item, previous)
         if same_body_edit(previous, values):
             return current_decision(previous, row, linked), False
         preserve_withdrawal(values, previous)

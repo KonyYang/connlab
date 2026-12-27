@@ -92,6 +92,10 @@ def _project_plan(snapshot, *, execution_only=False):
                 step, intent, len(rows), len(group.steps), group.sample_quantity_expression,
                 sample_note=note,
             ))
+            # Measurement rows have no inspection intent. The same per-step
+            # allocation still constrains their evidence and subsequent reviews.
+            if note and not criterion:
+                row['sample_note'] = note
             if criterion and note != group_note:
                 row['group_sample_note'] = group_note
             rows.append(row)

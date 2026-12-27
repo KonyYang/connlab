@@ -242,6 +242,10 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     return ()=>activity.current?.abort();
   },[project,matrix,group.id,confirmation?.edits]);
   const status=statuses(confirmation,data,progress?.items,results);
+  const held=new Set<string>();
+  confirmation?.groups.forEach(({targets})=>targets?.forEach(({signed,key})=>{
+    if(signed && status(key).reviewCurrent) held.add(key);
+  }));
   const modern=!!(data?.result_confirmation || confirmation?.edits.data.result_confirmation);
   const supported=!!(modern && confirmation?.targets);
   const together=supported && joint;
@@ -252,6 +256,13 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const disabled=!!(!progress || pending || problem || data?.read_only || checking || together && confirmation?.locked);
   async function confirm(snapshot:TestedSnapshot,view:Confirmation,row?:TestedRow) {
     if(busy.current) return;
+    const excludedReview=view.targets?.find(target=>target.key===view.exception);
+    const reviewNote=excludedReview && (!row || rowKey(row)===view.exception)
+      ?'Step '+excludedReview.token+' · Finish or cancel the individual review.':'';
+    if(reviewNote && (row || view.targets?.length===1)) {
+      report(reviewNote);
+      return;
+    }
     const control=activity.current=new AbortController();
     busy.current=true;
     generation.current++;
@@ -265,7 +276,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
       publishTested(execution);
       if(control.signal.aborted) return;
       setData(old=>newerProgress(old,execution));
-      report(excluded.map(item=>'Step '+item.step_token+' · '+item.reason).join(' / '));
+      report([reviewNote,...excluded.map(item=>'Step '+item.step_token+' · '+item.reason)].filter(Boolean).join(' / '));
       notify(confirmed.length+' confirmed');
     } catch(error) {
       if(!control.signal.aborted) report(error instanceof Error?error.message:'Check current results and progress before retrying.');
@@ -298,7 +309,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     else if(data.scopes?.[group.id]) void send({...base,action,scope:data.scopes[group.id]});
   }
   const issue=problem ?? (data && !progress?{message:'Tested steps do not match this Matrix. Refresh progress.'}:undefined);
-  return {status,together,supported,modern,choose,checking,skipped,data,problem:issue,notice,pending,disabled,progress,current,all,partial,undo,change,
+  return {status,held,together,supported,modern,choose,checking,skipped,data,problem:issue,notice,pending,disabled,progress,current,all,partial,undo,change,
     groupReady:!!data?.scopes?.[group.id] && eligible>0,
     retry:()=>problem?.backup?void retryBackup():problem?.retry?void send(problem.retry):refresh()};
 }
@@ -318,6 +329,15 @@ export function useQuickLookup() {
 export function useQuickStatus(identity:string):QuickStatus {
   const lookup=useQuickLookup();
   return lookup?lookup(identity):{...unavailable,preview:true};
+}
+
+export function useHeldResults() {
+  return useContext(Progress)?.held;
+}
+
+export function CurrentResultLabel({identity,children}:{identity?:string;children:ReactNode}) {
+  const held=useHeldResults();
+  return identity && held?.has(identity)?<>Review again</>:children;
 }
 
 export function useTestedGroups() {

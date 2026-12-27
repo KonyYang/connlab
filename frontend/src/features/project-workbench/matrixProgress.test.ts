@@ -17,6 +17,8 @@ it.each([
   [{verified_fail:true,retest_id:'request'},['fail','retest']],
   [{verified_pass:true,retest_id:'request'},['tested','retest']],
   [{previous_fail:true,retest_review:true},['review','recheck']],
+  [{state:'not_tested',verified_pass:true},['not_tested','review']],
+  [{pending:true,review_required:true,pending_only:true},['pending']],
   [{pending:true,review_required:true},['pending','review']],
   [{saved_result:'Refer',reported_fail:true},['reported']],
   [{verified_pass:true,restriction:'conflict'},['conflict']],

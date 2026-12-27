@@ -38,7 +38,9 @@ export function stepMarkers({execution,facts,group}:StepProgress):StepMarker[] {
   else if(facts.reported_fail) markers.push("reported");
   if(facts.pending) markers.push("pending");
   if(execution==="conflict" || execution==="incomplete" || execution==="not_applicable") markers.push(execution);
-  if(facts.review_required || facts.retest_review || group?.management?.review) markers.push("review");
+  if(execution==="not_tested" && (facts.verified_pass || facts.review_required)) markers.push("not_tested");
+  if(facts.review_required && !facts.pending_only || facts.retest_review || group?.management?.review ||
+    execution==="not_tested" && facts.verified_pass) markers.push("review");
   if(!markers.length) markers.push(facts.verified_pass && !facts.retest_id ? "pass" : execution);
   if(facts.retest_id || facts.retest_review) markers.push(facts.retest_id?"retest":"recheck");
   return markers;
@@ -162,6 +164,6 @@ export function reportLabel(step:StepProgress) {
     written ? "Written to Word" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);
-  return [label,word,facts.retest_id && facts.verified_pass && "Previous Pass",facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :
-    facts.review_required && "Review required"].filter(Boolean).join(" · ") || (report==="pass"?"Review required":reports[report][0]);
+  return [label,word,facts.retest_id && (facts.previous_pass || facts.verified_pass) && "Previous Pass",facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :
+    facts.review_required && !facts.pending_only && "Review required"].filter(Boolean).join(" · ") || (report==="pass"?"Review required":reports[report][0]);
 }

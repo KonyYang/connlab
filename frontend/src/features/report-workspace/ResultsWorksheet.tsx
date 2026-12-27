@@ -1,4 +1,4 @@
-import {TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
+import {CurrentResultLabel,TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
 import {WorksheetBasis} from './WorksheetBasis';
 import {worksheetAction} from './worksheetState';
 import {useReportVisit} from './ReportVisit';
@@ -344,7 +344,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     {!readOnly && edits?.data.adoption && !reportSave?.onBusy && <span>{feedback}</span>}
     {checkingDecision ? <span className="c6-assist" role="status">{adoption.refresh?'Checking results…':'Review again'}</span> :
       visibleStatus && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>
-        {label==='Draft saved'?<><span>Draft saved</span> · Worksheet only</>:label}</span>}
+        {label==='Draft saved'?<><span>Draft saved</span> · Worksheet only</>:label==='Result confirmed'
+          ?<CurrentResultLabel identity={activeKey}>{label}</CurrentResultLabel>:label}</span>}
   </div>;
   return <section className="c6-page" aria-label="Chapter 6 · Test Results">
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>
@@ -375,7 +376,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {!plan && !error && <div role="status">Loading test results…</div>}
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
         project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions} evidence={evidence}
-        confirmation={edits && word ? {edits,word,projection,comparison,targets,groups:progress.groups,signer:leader.signer,flush,onEdit,
+        confirmation={edits && word ? {edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
           locked:!!(readOnly || writeLocked || batch || adoption.stale)} : undefined}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}

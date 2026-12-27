@@ -112,7 +112,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const withdraw=!protectedRow && canWithdraw(entry,status,token);
   const retainedPass=value.comment.trim().toLowerCase()==='pass' && !signed && !fresh && !!entry &&
     (status.temperature || (!!step.normal_result && value.result!==step.normal_result));
-  const warning=entry?.saved?.quick_issue ||
+  const warning=(entry?.quick?.field==='retained'?'Review the retained Pass. Edit Comment explicitly before using this result.':'') ||
+    entry?.saved?.quick_issue ||
     (entry?.quick?.field==='comment' && !withdraw && !bodyWritten && !signed ?
       'Check Tested and the current evidence before using this Pass.':'') ||
     (retainedPass?'Review the retained Pass against the changed result.':'');
@@ -126,7 +127,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
     target?.focus();
   };
   return <><tr ref={actions} data-step-row="" data-step-index={props.index} data-outcome={fresh?labels[measurement.outcome]:signed || signed===undefined?verdict:undefined}
-    data-suggested={!!(hints.result || hints.comment || candidate)} data-unconfirmed={!status.confirmed && !signed && !fresh}
+    data-suggested={!!(hints.result || hints.comment || candidate)} data-unconfirmed={status.reviewCurrent || !status.confirmed && !signed && !fresh}
     className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
     {values.map((text,i)=>{
       const field=i===4?'result':i===5?'comment':undefined;
@@ -143,6 +144,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {i===4 && props.word && (selected || conflict || previous || manual) &&
           <WordIndicator state={documentState} token={step.token} vacant={vacant}
             open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
+        {i===4 && status.roundPending && <span className="c6-difference">Retest required · Check current results</span>}
         {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
         {i===4 && prior && <span className="c6-note">Previous confirmation · v{prior.version}</span>}
         {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">

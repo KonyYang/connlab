@@ -289,11 +289,9 @@ class WorksheetDrafts:
         # Keep retries and unchanged writes idempotent, including on a legacy row.
         previous = draft_baseline(self, plan)(previous, request)
         previous = retest_evidence.observation(previous, limits)
-        if request.get('quick_fill') and not retry:
+        if not retry and not confirm and (request.get('quick_fill') or (previous or {}).get('quick_fill')):
             from .worksheet_eligibility import SuggestionCheck
-            suggestions = SuggestionCheck(self, plan, limits)
-            suggestions.check_edit(request, previous)
-            values.update(quick_fill=request['quick_fill'], quick_scope=suggestions.scope(request))
+            SuggestionCheck(self, plan, limits).record_edit(values, request, previous)
         unchanged = same_body_edit(previous, values)
         if retry or unchanged:
             if not confirm:

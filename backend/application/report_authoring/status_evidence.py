@@ -23,6 +23,7 @@ from .worksheet_drafts import authored_fields, current_decision
 _COMPARE = 'Check the current Word row and its Matrix conditions in Report.'
 _SOURCE = 'Check the measurement source and step mapping.'
 _INITIAL = 'Check the initial LLCR reading and specimen assignment for this ΔR.'
+_PENDING = 'Review the pending or withdrawn engineering decision.'
 _SIGNATURE = 'The previous engineering decision needs review against the current step.'
 
 
@@ -157,6 +158,10 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
     result.update(word_state=checked.get('word_state'), body_basis_review=bool(checked.get('body_basis_review')))
     if draft.get('measurement_id'):
         return ()
+    # Pending is an explicit observation. Preserve its identity when a
+    # separate document conflict makes the decision unusable as evidence.
+    if decision == 'pending':
+        result['pending'] = True
     conflict = (result['word_state'] == 'conflict' or checked.get('body_incomplete')
                 or (not has_word and draft['basis'] != 'none'))
     # An incomplete pair of output fields need not withdraw the exclusion itself.
@@ -170,7 +175,7 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
         return ()
     revoked = draft.get('revocation')
     if decision == 'pending' or revoked:
-        _review(result, 'Review the pending or withdrawn engineering decision.')
+        _review(result, _PENDING)
     if conflict:
         return ()
     result.update(decision=decision, pending=decision == 'pending', saved_result=checked['result'],
@@ -389,6 +394,8 @@ def _finish(rows):
             _review(row, 'Confirm the reported failure in Report.')
         elif row['linked'] and not row['not_applicable'] and not row['verified_pass'] and not row['review_required']:
             _review(row, _SOURCE)
+        if row['pending']:
+            row['pending_only'] = row['reasons'] == [_PENDING]
         if row['review_required'] or row['verified_fail']:
             row['verified_pass'] = False
             if row['decision'] == 'pass':

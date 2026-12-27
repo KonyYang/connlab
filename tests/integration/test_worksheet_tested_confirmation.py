@@ -60,6 +60,17 @@ def test_controlled_group_confirms_only_valid_rows_and_replays_without_new_edits
     assert client.post(CONFIRM, json=body).status_code == 409
 
 
+def test_clear_execution_retires_the_current_green_mark_without_deleting_the_decision(client):
+    receipt = ok(client.post(CONFIRM, json=_request(client, '1')))
+    ok(client.post(TESTED, json=command(receipt['revision'], 'clear', token='1')))
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]
+    row = group['steps'][0]
+    assert row['state'] == 'not_tested' and not row['verified_pass']
+    assert row['review_required'] and not group['summary']['verified_pass']
+    draft = ok(client.get(RECOVER))['rows'][0]
+    assert draft['decision']['outcome'] == 'pass' and draft['quick_issue']
+
+
 def test_combined_request_keeps_existing_tested_and_current_signature(lab, client):
     ok(client.post(TESTED, json=command(0, token='1')))
     first = ok(client.post(CONFIRM, json=_request(client, '1')))
@@ -142,6 +153,45 @@ def test_quick_pass_requires_tested_rechecks_on_read_and_protects_retyped_text(c
     draft = ok(client.get(RECOVER))['rows'][0]
     assert draft['version'] == 2 and 'quick_fill' not in draft and 'quick_issue' not in draft
 
+@pytest.mark.parametrize('batch', [False, True])
+def test_result_only_edit_protects_the_retained_pass_during_a_retest(lab, client, batch):
+    from tests.integration.test_incremental_report_save import SAVE, begin, empty, result_cells, snapshot, submit
+    folder, _ = empty(lab)
+    begin(client)
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    first = _quick(client)
+    ok(client.post(DRAFTS, json=first))
+    manage(client, 'request', ['1'], reason='Confirm the sample identity')
+    changed = dict(first, request_id=str(uuid4()), expected_version=1,
+                   result='Crack observed', observation='Crack observed')
+    if batch:
+        changed['quick_fill'] = dict(first['quick_fill'], field='retained')
+        response = ok(client.post(BATCH, json=dict(action='save', batch_id=str(uuid4()), rows=[changed],
+                                                      review_token=ok(client.get(RECOVER))['review_token'])))
+        assert not response['skipped']
+    else:
+        changed.pop('quick_fill')  # Missing provenance is not proof of authorship.
+        ok(client.post(DRAFTS, json=changed))
+    row = ok(client.get(RECOVER))['rows'][0]
+    assert row['quick_issue'] and row['comment'] == 'Pass' and row['quick_fill']['field'] == 'retained'
+    ok(client.post(DRAFTS, json=edit(step_token='10(a)', result='Separate result', comment='Fail')))
+    out = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    path = folder / out['state']['live']['file_name']
+    assert result_cells(path, '1') == ['', '']
+    assert result_cells(path, '10(a)') == ['Separate result', 'Fail']
+    assert any(e.get('step_token') == '1' for e in out['plan']['excluded'])
+
+
+def test_pending_retest_does_not_count_previous_pass_as_current(client):
+    ok(client.post(CONFIRM, json=_request(client, '1')))
+    pending = manage(client, 'request', ['1'], reason='Review the specimen')
+    row = pending['groups'][0]['steps'][0]
+    assert row['previous_pass'] and not row['verified_pass']
+    assert pending['summary']['verified_pass'] == pending['groups'][0]['summary']['verified_pass'] == 0
+    restored = manage(client, 'cancel', ['1'], reason='Scope confirmed')
+    assert restored['groups'][0]['steps'][0]['verified_pass']
+
+
 def test_explicit_save_checks_the_last_retest_boundary_and_preserves_independent_rows(lab, client):
     from tests.integration.test_incremental_report_save import SAVE, begin, empty, result_cells, snapshot, submit
     folder, _ = empty(lab)
@@ -177,7 +227,12 @@ def test_late_receipt_preserves_the_original_write_without_reapplying_after_a_re
     assert draft['body_written'] and draft.get('quick_issue')
 
 
-def test_temperature_adoption_has_one_authoritative_source_and_no_extra_delivery_credit(lab):
+@pytest.mark.parametrize('note,blocked', [
+    ('', False),
+    ('Step 1: Use specimens B1, B2 and B3 only', True),
+    ('Step 10(a): Use specimens B1, B2 and B3 only', False),
+])
+def test_temperature_adoption_has_one_authoritative_source_and_no_extra_delivery_credit(lab, note, blocked):
     from backend.infrastructure.storage.models_confirmed_matrix_authority import (
         ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel,
     )
@@ -188,6 +243,10 @@ def test_temperature_adoption_has_one_authoritative_source_and_no_extra_delivery
     client = lab['client']
     with lab['factory']() as db:
         db.get(ConfirmedMatrixGroupModel, GROUP).sample_quantity_expression = '3'
+        db.get(ConfirmedMatrixGroupModel, GROUP).sample_note = note or None
+        if note.startswith('Step 10(a)'):
+            from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixCellModel
+            db.get(ConfirmedMatrixCellModel, 'cmc-cmv-1-1').cell_value = '1,10(a)'
         target = db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1')
         target.test_item, target.method = 'T-rise', 'EIA-364-70D'
         target.condition, target.requirement = '450 A', '<30 °C'
@@ -217,6 +276,13 @@ def test_temperature_adoption_has_one_authoritative_source_and_no_extra_delivery
     assert len(sources) == 1 and sources[0]['result_id'] == result_id
     assert sources[0]['sample_ids'] == ['S1', 'S2', 'S3'] and sources[0]['summary'] == 'source.csv'
     saved = ok(client.post(CONFIRM, json=body))
+    if blocked:
+        assert not saved['confirmed'] and not saved['changed'] and len(saved['skipped']) == 1
+        assert 'sample allocation' in saved['skipped'][0]['reason']
+        assert ok(basis(client))['matrix']['sample_note'] == note
+        assert not ok(client.get(RECOVER))['rows']
+        return
+    assert not ok(basis(client))['matrix']['sample_note']
     assert not saved['skipped'], saved['skipped']
     assert saved['confirmed'][0]['temperature_basis']['result_id'] == result_id
     current = coverage(client)

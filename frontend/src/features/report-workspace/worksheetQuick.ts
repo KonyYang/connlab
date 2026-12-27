@@ -4,7 +4,7 @@ import {rowKey,sameText,sameSource,type Row} from './worksheetReplies';
 
 export type Field='result'|'comment';
 export type QuickStatus={
-  preview:boolean; eligible:boolean; confirmed:boolean; temperature:boolean;
+  roundPending?:boolean; reviewCurrent?:boolean; preview:boolean; eligible:boolean; confirmed:boolean; temperature:boolean;
   revision:number; managementRevision:number; scope:string;
 };
 export type QuickLookup=(identity:string)=>QuickStatus;

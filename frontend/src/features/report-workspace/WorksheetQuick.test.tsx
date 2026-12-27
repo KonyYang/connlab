@@ -213,6 +213,25 @@ it('allows the second deliberate Tab during autosave and after acknowledgement',
   press(field('3-1 Comment'),'Tab');
   expect(field('3-1 Comment').value).toBe('Pass');
 });
+it.each(['fail','pending','not_applicable','separate'])('excludes an open %s review from both Tested actions',async choice=>{
+  saved=[{...original,quick_fill:metadata}];
+  const request=vi.mocked(confirmExecution);
+  request.mockImplementation(async(_,command)=>({...testedSnapshot() as TestedSnapshot,
+    changed:0,request_id:command.request_id,confirmed:[],
+    skipped:command.rows.map(row=>({...row,reason:'Review separately.'}))}));
+  await open(false);
+  fireEvent.click(screen.getByText('Review step'));
+  if(choice==='separate') fireEvent.click(screen.getByText('Separate observation'));
+  else fireEvent.change(screen.getByLabelText('Decision'),{target:{value:choice}});
+  fireEvent.click(screen.getByLabelText('Tested · Step 3(a)'));
+  expect(request).not.toHaveBeenCalled();
+  expect(await screen.findByText(/Finish or cancel the individual review/)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Tested · Group 1'));
+  await waitFor(()=>expect(request).toHaveBeenCalledTimes(1));
+  expect(request.mock.calls[0][1].rows.map(r=>r.step_token)).toEqual(['3-1']);
+  expect(field().value).toBe('No detriment');
+});
+
 it.each(['manual','linked','written','stale','retyped'])('restores %s draft provenance before editing an exception',async kind=>{
   saved=[{...original,...(kind==='manual'?{}:{quick_fill:metadata}),...(kind==='written'?{word_state:'written' as const}:{})}];
   if(kind==='stale')quick={...defaults,managementRevision:3};
@@ -223,7 +242,29 @@ it.each(['manual','linked','written','stale','retyped'])('restores %s draft prov
   }
   fill(field(),'Crack');
   expect(comment().value).toBe(kind==='linked'?'':'Pass');
+  if(kind==='stale' || kind==='retyped') {
+    await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+    const edit=vi.mocked(saveWorksheetDraft).mock.calls[0][1];
+    if(kind==='stale') expect(edit.quick_fill?.field).toBe('retained');
+    else expect(edit.comment_edited).toBe(true);
+  }
 });
+it('holds a current group result and its step mark throughout an open retest',async()=>{
+  saved=[{...original,tested_confirmation:true,
+    decision:{outcome:'pass',confirmed_at:'2026-12-26',confirmed_by:'Engineer'}}];
+  await open(false);
+  const row=screen.getByLabelText('Tested · Step 3(a)') as HTMLInputElement;
+  await waitFor(()=>expect(row.checked).toBe(true));
+  quick={...defaults,retest:true,managementRevision:3};
+  await act(async()=>window.dispatchEvent(new Event('focus')));
+  await screen.findByText(/Retest required · Check current results/);
+  expect(row.checked).toBe(false);
+  expect(screen.getByText('0/2 confirmed')).toBeTruthy();
+  expect(screen.queryByText('Result confirmed')).toBeNull();
+  expect(field().value).toBe('No detriment');
+  expect(comment().value).toBe('Pass');
+});
+
 it.each(['cancel Tested','retest','hold','read failure'])('rechecks after %s between two Tabs',async cause=>{
   await open();
   press(field(),'Tab');

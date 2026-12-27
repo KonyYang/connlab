@@ -36,7 +36,7 @@ export type WorksheetText = {
 export type WorksheetIdentity = {group_id: string; row_id: string; step_token: string};
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
 export type QuickFillSource = {
-  revision:number; management_revision:number; scope:string; review_token:string; field:'result'|'comment';
+  revision:number; management_revision:number; scope:string; review_token:string; field:'result'|'comment'|'retained';
 };
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
   quick_fill?:QuickFillSource; quick_issue?:string;
@@ -69,6 +69,7 @@ export type WorksheetDrafts = {
 };
 export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase & {
   quick_fill?:QuickFillSource;
+  comment_edited?:true;
   matrix_id: string; expected_version: number; request_id: string;
 };
 export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string; review_token?:string};

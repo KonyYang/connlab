@@ -32,7 +32,7 @@ class QuickFill(BaseModel):
     management_revision: int = Field(ge=0, strict=True)
     scope: str = Field(pattern=r'^[0-9a-f]{64}$')
     review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
-    field: Literal['result', 'comment']
+    field: Literal['result', 'comment', 'retained']
 
 
 class DraftEdit(BaseModel):
@@ -52,6 +52,7 @@ class DraftEdit(BaseModel):
     base_result: Original
     base_comment: Original
     quick_fill: QuickFill | None = None
+    comment_edited: Literal[True] | None = None
 
 
 class ConfirmObservation(DraftEdit):

@@ -203,8 +203,10 @@ export class WorksheetEdits {
     const current=this.entries.get(rowKey(before));
     if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
     const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{})});
-    this.history.add({before,after,field,prior:current?.quick,source:options.source,initial:!current},!!options.menu || !!options.source);
-    this.change(after,field,options.source);
+    const keep=field==='result' && current?.quick && current.quick.field!=='result' && after.comment==='Pass';
+    const source=keep?{...current.quick!,field:'retained' as const}:options.source;
+    this.history.add({before,after,field,prior:current?.quick,source,initial:!current},!!options.menu || !!source);
+    this.change(after,field,source);
     if (options.withdraw) this.onCellAction?.(after,'comment');
     if (options.menu || options.source || options.withdraw) this.onCellAction?.(after,field);
   }
@@ -216,13 +218,14 @@ export class WorksheetEdits {
     const entry=this.entries.get(key)!;
     const {before,prior}=edit;
     const status=this.testing?.(key);
-    const valid=prior && status && !entry.saved?.quick_issue &&
+    const valid=prior && prior.field!=='retained' && status && !entry.saved?.quick_issue &&
       sameSource(prior,quickSource(status,this.data.review_token,prior.field));
     // Undo can restore a typed value, never an obsolete automatic Pass. If no
     // request has left the editor, return to an untouched row without a clear.
     const next=prior?.field==='comment' && !valid && before.comment!==edit.after.comment ? {...before,comment:''} : before;
     if (edit.initial && !entry.saved && entry.status==='pending') this.update(key,undefined);
-    else this.change(next,edit.field,valid?prior:undefined);
+    else this.change(next,edit.field,valid?prior:prior && prior.field!=='result' && next.comment==='Pass'
+      ?{...prior,field:'retained'}:undefined);
     if (next.comment!==edit.after.comment && edit.field==='result') this.onCellAction?.(next,'comment');
     this.onCellAction?.(next,edit.field);
     return edit;
@@ -233,6 +236,9 @@ export class WorksheetEdits {
     const current=this.entries.get(key);
     if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
     value=observation(value);
+    if(!field && current?.quick && current.quick.field!=='result' && value.comment==='Pass') {
+      quick={...current.quick,field:'retained'};
+    }
     // Only clear a system-supplied verdict on the first edit. A subsequently
     // typed Comment belongs to the engineer even if the same word was used.
     if (!field && current?.saved?.suggestion_id && candidateOnly(current.saved) && sameText(current.value,current.saved) &&
@@ -345,7 +351,8 @@ export class WorksheetEdits {
   }
   private request(entry:Entry):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
-      ...(entry.quick?{quick_fill:entry.quick}:{}),
+      ...(entry.quick?{quick_fill:entry.quick}:entry.saved?.quick_fill && entry.value.comment==='Pass'
+        ?{comment_edited:true as const}:{}),
       expected_version:entry.saved?.version ?? 0,request_id:crypto.randomUUID()};
   }
   private batchRequest(action:WorksheetBatch['action'], rows:WorksheetWrite[], confirmed_by?:string):WorksheetBatch {

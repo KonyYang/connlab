@@ -61,6 +61,28 @@ class SuggestionCheck:
         group, row = _target(self.plan, item)
         return _digest([self.project, self.ids, group['id'], row['row_id'], row['token'], reviewed_scope(row)])
 
+    def record_edit(self, values, item, previous):
+        stamp = item.get('quick_fill')
+        prior = (previous or {}).get('quick_fill')
+        if stamp and item.get('comment_edited'):
+            raise Conflict('Review the Comment source before saving.')
+        # A Result edit alone cannot claim authorship of an unchanged
+        # automatic Pass. Older clients may omit the provenance entirely.
+        if (not stamp and prior and prior['field'] in ('comment', 'retained')
+                and not item.get('comment_edited') and previous['comment'] == item['comment'] == 'Pass'
+                and (previous['result'] != item['result'] or prior['field'] == 'retained')):
+            stamp = dict(prior, field='retained')
+        if not stamp:
+            return
+        if stamp['field'] == 'retained':
+            if item['comment'] != 'Pass':
+                raise Conflict('Review the retained Comment before saving.')
+            # Draft preservation only. This origin can never authorize output.
+            values.update(quick_fill=stamp, quick_scope=(previous or {}).get('quick_scope'))
+            return
+        self.check_edit(item, previous)
+        values.update(quick_fill=stamp, quick_scope=self.scope(item))
+
     def check_edit(self, item, previous):
         """Only the explicit shortcut carries these fields. Manual typing never parses Word."""
         stamp = item['quick_fill']
@@ -102,6 +124,8 @@ class SuggestionCheck:
     def issue(self, draft):
         """Recheck the exact row, not unrelated changes to the project-wide revision counters."""
         key = step_key(draft)
+        if (draft.get('quick_fill') or {}).get('field') == 'retained':
+            return 'Review the retained Pass. Edit Comment explicitly before using this result.'
         current, rows, history = self.progress
         if issue := execution_issue(rows.get(key), require_tested=True):
             return issue

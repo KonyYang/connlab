@@ -179,6 +179,11 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
             item = dict(row, evidence_review_required=result['review_required'], **result)
             if row['restriction'] in ('incomplete', 'conflict'):
                 item.update(review_required=True, verified_pass=False, reasons=[row['blocked'], *item['reasons']])
+            if row['state'] == 'not_tested' and item['verified_pass']:
+                # The signature stays in history. A positive current mark
+                # would contradict an explicit execution correction.
+                item.update(verified_pass=False, review_required=True, evidence_review_required=True,
+                            reasons=['Check the previous Pass against the Not tested record.', *item['reasons']])
             grouped[row['group_id']].append(item)
     groups = []
     for group in snapshot.groups:
