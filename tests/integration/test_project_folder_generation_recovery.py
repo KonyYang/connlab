@@ -202,14 +202,19 @@ def _settings(root):
 
 @pytest.mark.parametrize("failure", ["locked", "reopen", "external"])
 @pytest.mark.parametrize("interrupted", [False, True])
-def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(tmp_path, monkeypatch, failure, interrupted):
+@pytest.mark.parametrize("include_request", [True, False], ids=["complete", "missing_request_fields"])
+def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(
+    tmp_path, monkeypatch, failure, interrupted, include_request,
+):
+    from docx import Document
+    from backend.domain import ProjectOutputStatus
     from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
     from backend.infrastructure.files.recoverable_output_publisher import file_hash, file_identity
     from backend.infrastructure.office import OfficeFacade
 
     fixtures = runpy.run_path(str(Path(__file__).parents[1] / "unit" / "test_project_application_form_write_back_service.py"))
     target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
-    fixtures["_write_docx"](target)
+    fixtures["_write_docx"](target, include_request=include_request)
     prior = target.read_bytes()
     journal = GenerationJournal(tmp_path / "journal")
     state = journal.create("P1", None, "inputs")
@@ -270,7 +275,27 @@ def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(tm
         assert ProjectFolderGenerationService._can_replace(journal.read("P1"))
         assert not list(target.parent.glob(".connlab-*"))
         assert resumed.state["effects"]["materials:request"]["identity"] == file_identity(target)
-        assert fixtures["_direct_service"](target, outputs).write_back("P1", recovery=resumed).status == "updated"
+        result = fixtures["_direct_service"](target, outputs).write_back("P1", recovery=resumed)
+        assert len(outputs.commands) == 1
+        assert fixtures["_read_table_values"](target)["LTR Number"] == "DL-001"
+        if include_request:
+            assert result.status == "updated" and not result.application_issues
+            assert outputs.commands[0].status is ProjectOutputStatus.CURRENT
+            rows = Document(target).tables[1].rows
+            assert {r.cells[0].text: r.cells[1].text for r in rows} == {
+                "Project number": "PN-1",
+                "Product name": "Connector from Basic Info",
+                "Requested testing": "BI Qualification Test",
+                "Requested by": "Requester BI",
+                "Email": "requester@example.test",
+            }
+        else:
+            assert result.status == "needs_review"
+            assert {item["field"] for item in result.application_issues} == {
+                "Project number", "Product description", "Requested testing", "Requester", "Email",
+            }
+            assert outputs.commands[0].status is ProjectOutputStatus.STALE
+            assert all(item["field"] in outputs.commands[0].note for item in result.application_issues)
     assert not records
 
 
