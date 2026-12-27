@@ -1361,9 +1361,11 @@ def get_section2_completion_preview_service(
 
 def get_section2_write_back_service(
     session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> Section2WriteBackService:
     """Build the controlled Section 2 write-back service."""
     return Section2WriteBackService(
+        application=get_project_application_form_write_back_service(session, settings),
         project_store=ProjectRepository(session),
         draft_store=ProjectTestPlanDraftRepository(session),
     )
@@ -2286,6 +2288,7 @@ def get_project_request_material_collection_service(
         file_asset_repository=FileAssetRepository(session),
         collection_repository=ProjectRequestMaterialCollectionRepository(session),
         copy_gateway=RequestMaterialCopyGateway(),
+        original_reader=ApplicationFormRepository(session),
     )
 
 
@@ -2294,8 +2297,19 @@ def get_project_application_form_write_back_service(
     settings: Settings = Depends(get_settings),
 ) -> ProjectApplicationFormWriteBackService:
     """Build the Project Folder Application Form write-back service."""
+    from backend.application.basic_project_workspace_service import BasicProjectWorkspaceService
+    from backend.application.project_identity import resolve_project_identity
+
+    def verify_workspace(workspace):
+        BasicProjectWorkspaceService._verify_record(workspace)
+        identity = resolve_project_identity(ProjectRepository(session).get(workspace.project_id),
+                                            LtrRecordRepository(session).list_by_project(workspace.project_id))
+        if identity.ltr_number != workspace.dl_number:
+            raise ValueError("The registered LTR does not match the Application Form project folder.")
+
     output_service = get_project_output_record_service(session)
     return ProjectApplicationFormWriteBackService(
+        verify_workspace=verify_workspace,
         file_gateway=ProjectFolderRequiredFormsFileGateway(),
         project_store=ProjectRepository(session),
         workspace_store=ProjectOfficialWorkspaceRepository(session),
@@ -2690,6 +2704,7 @@ def get_intake_precheck_service(
 ) -> IntakePrecheckService:
     """Build an intake/precheck service for API routes."""
     return IntakePrecheckService(
+        ltr_repository=LtrRecordRepository(session),
         project_repository=ProjectRepository(session),
         form_repository=ApplicationFormRepository(session),
         sample_repository=SampleInfoRepository(session),
