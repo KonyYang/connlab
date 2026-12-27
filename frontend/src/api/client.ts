@@ -155,7 +155,9 @@ export function getGroupCompletion(projectId: string, signal?:AbortSignal): Prom
 
 export function manageGroup(projectId:string, command:ManagementCommand) {
   return requestJson<GroupCompletion & {snapshot_failed?:boolean}>(
-    `/api/projects/${encodeURIComponent(projectId)}/group-management`,{method:"POST",body:JSON.stringify(command)});
+    `/api/local-identity/projects/${encodeURIComponent(projectId)}/group-management`,
+    {method:"POST",credentials:"same-origin",headers:{"X-ConnLab-Identity":"1","Content-Type":"application/json"},
+      body:JSON.stringify(command)});
 }
 
 export type GroupCompletionUpdate = {completed?: boolean; description?: string; expected_event_id?:string|null};

@@ -129,8 +129,12 @@ def _event(command, group, snapshot, events, actor, now, user):
     elif action == 'resolve':
         closes = management['resolve_ids']
     occurred = command.get('occurred_at', now)
+    if 'occurred_at' in command and not (action == 'complete' and management['mode']):
+        raise ValueError('An earlier time is only available when backfilling a retest.')
     if datetime.fromisoformat(occurred) > datetime.fromisoformat(now):
         raise ValueError('Use an actual event time, not a future date.')
+    if 'occurred_at' in command and datetime.fromisoformat(occurred) > datetime.fromisoformat(management['since']):
+        raise ValueError('Use the earlier completion time or resume testing before a new retest.')
     original = next(g for g in snapshot.groups if g.confirmed_group_id == group['group_id'])
     return dict(command, steps=targets, closes=closes, project_id=snapshot.version.project_id,
                 matrix_revision=snapshot.version.confirmed_revision, lineage=group_lineage(snapshot, original),

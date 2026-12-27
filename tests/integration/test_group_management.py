@@ -8,7 +8,7 @@ from tests.integration.test_live_report import ok
 from tests.integration.test_workspace_progress import STATUS, check, seven, exclude
 from tests.integration.test_worksheet_tested import GROUP, TESTED, PROGRESS, group_command, command
 
-MANAGE = '/api/projects/P1/group-management'
+MANAGE = '/api/local-identity/projects/P1/group-management'
 
 
 def proposal(client, action, tokens=(), **values):
@@ -115,7 +115,8 @@ def test_reasons_and_guarded_stop_with_backfill(lab):
 
 
 @pytest.mark.parametrize('family,field,value', [('rows', 'method', 'different method'),
-                                                ('groups', 'sample_quantity_expression', '13')])
+                                                ('groups', 'sample_quantity_expression', '13'),
+                                                ('rows', 'requirement', 'No damage')])
 def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_path, family, field, value):
     from backend.api.main import app
     from backend.api.dependencies import get_settings
@@ -127,7 +128,14 @@ def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_pat
         _confirm_group(client, tmp_path)
         get_profile_service(app.dependency_overrides[get_settings]()).save('Engineer')
         first = ok(client.get(STATUS))['groups'][0]
-        manage(client, 'hold', group_id=first['group_id'], reason='Customer request')
+        retest = field == 'requirement'
+        if retest:
+            row = first['steps'][0]
+            ok(client.post(TESTED, json=command(0, token=row['step_token'], row_id=row['row_id'],
+                           group_id=first['group_id'], matrix_id=ok(client.get(STATUS))['confirmed_matrix_id'])))
+            manage(client, 'request', [row['step_token']], group_id=first['group_id'], reason='Recheck')
+        else:
+            manage(client, 'hold', group_id=first['group_id'], reason='Customer request')
         for i in range(3):
             revision = ok(client.post('/api/projects/P1/matrix-revisions'))
             draft = revision['record']['project_matrix_draft_id']
@@ -142,7 +150,12 @@ def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_pat
                groups=revision['groups'], rows=revision['rows'], cells=revision['cells'])))
             ok(client.post(endpoint + '/confirm-revision', json=dict(confirmed_by='owner', superseded_reason='Review')))
             group = ok(client.get(STATUS))['groups'][0]
-            assert group['status'] == ('on_hold' if not i else 'review_required')
+            expected = 'retest_required' if retest else 'on_hold'
+            assert group['status'] == (expected if not i else 'review_required')
+            if not i and retest:
+                matrix = ok(client.get(STATUS))['confirmed_matrix_id']
+                current = ok(client.get(TESTED + '?matrix_id=' + matrix))['rows'][0]
+                assert current['state'] == 'unknown' and current['skip_next']
             assert len(group['management']['history']) == 1
         reviewed = manage(client, 'resolve', group_id=group['group_id'], reason='Scope ended', confirmed=True)
         assert not reviewed['management_review']
@@ -362,3 +375,48 @@ def test_simultaneous_windows_serialize_and_recheck_only_the_affected_group(lab,
     codes = [client.post(MANAGE, json=retry).status_code if retry else code for code, retry in responses]
     assert sorted(codes) == ([200, 409] if same_group else [200, 200])
     assert ok(client.get(STATUS))['management_revision'] == (1 if same_group else 2)
+
+
+def test_management_prefers_current_session_over_the_profile(lab):
+    from fastapi.testclient import TestClient
+    from backend.api.main import app
+    from tests.integration.test_local_identity_api import HEADERS, USER
+
+    seven(lab)
+    with TestClient(app, base_url=HEADERS['Origin'], client=('127.0.0.1', 4321)) as client:
+        signed_in = ok(client.post('/api/local-identity/register', headers=HEADERS, json=USER))
+        assert signed_in['user']['display_name'] == 'Alice'
+        change = proposal(client, 'hold', reason='Awaiting samples')
+        assert client.post(MANAGE, json=change).status_code == 403
+        view = ok(client.post(MANAGE, headers=HEADERS, json=change))
+        entry = view['groups'][0]['management']['history'][0]
+        assert entry['actor_source'] == 'session' and entry['actor'] == 'Alice'
+        ok(client.post('/api/local-identity/logout', headers=HEADERS, json={}))
+        restored = manage(client, 'resume')
+        history = restored['groups'][0]['management']['history']
+        assert history[0] == entry and history[1]['actor'] == 'Engineer'
+
+
+def test_new_manual_word_failure_survives_a_retested_previous_fail(lab):
+    from backend.api.routes_local_identity import get_profile_service
+    from tests.integration.test_status_evidence import Document, evidence, key, original, sync
+    from tests.integration.test_worksheet_adoption import CONFIRM, WORD, confirm, adopt, command as adoption
+
+    client = lab['client']
+    get_profile_service(lab['settings']).save('Engineer')
+    path = original(lab)
+    failed = dict(result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail')
+    ok(client.post(CONFIRM, json=confirm(**failed, basis=ok(client.get(WORD))['basis'])))
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    manage(client, 'request', ['1'], reason='Check fracture')
+    manage(client, 'complete', ['1'])
+    first = evidence(lab)[key()]
+    assert first['previous_fail'] and not first['reported_fail']
+    doc = Document(path)
+    cells = next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells
+    cells[4].text, cells[5].text = 'New retest result, latch fractured', 'Fail, fresh fracture'
+    doc.save(path)
+    sync(client)
+    updated = evidence(lab)[key()]
+    assert updated['reported_fail'] and updated['previous_fail'] and not updated['verified_fail']

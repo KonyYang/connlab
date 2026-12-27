@@ -304,6 +304,15 @@ def navigation(result, versions, records, prior, events):
     if snapshot.version.confirmed_matrix_id != result['matrix_id']:
         raise ValueError('Matrix changed. Refresh the worksheet.')
     uncertain = _uncertain_groups(snapshot)
+    if not events and not any(record.completed for record in records):
+        # A clean project only needs the Matrix identity check. There is no
+        # historical or management state to project on each Tested click.
+        for group in snapshot.groups:
+            if not group.group_key or sum(g.group_key == group.group_key for g in snapshot.groups) != 1:
+                uncertain.add(group.confirmed_group_id)
+        for row in result['rows']:
+            row['skip_next'] = row['group_id'] in uncertain
+        return
     grouped = defaultdict(list)
     for row in result['rows']:
         grouped[row['group_id']].append(dict(row, verified_pass=False, verified_fail=False,
@@ -314,12 +323,14 @@ def navigation(result, versions, records, prior, events):
               for g in snapshot.groups]
     project_management(snapshot, versions, groups, events)
     skip = set()
+    pending = set()
     for group in groups:
         mgmt = group['management']
         key = group['group_id']
+        pending.update((key, t['row_id'], t['step_token']) for t in mgmt['pending'])
         if mgmt['revision'] or mgmt['resolve_ids']:
             result['scopes'][key] = _digest([result['scopes'][key], [e['request_id'] for e in mgmt['history']], mgmt['resolve_ids']])
         if mgmt['mode'] or mgmt['historical_basis'] or mgmt['review'] or group['status'] == 'check_matrix':
             skip.add(key)
     for row in result['rows']:
-        row['skip_next'] = row['group_id'] in skip
+        row['skip_next'] = row['group_id'] in skip or step_key(row) in pending

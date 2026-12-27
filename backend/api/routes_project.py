@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import date
 from uuid import UUID
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from backend.api.routes_local_identity import COOKIE_PATH, _cookie_name, _local_request, get_identity_service
 from backend.api.dependencies import (
     get_settings,
     get_project_lifecycle_management_service,
@@ -76,10 +77,14 @@ class ManagementCommand(BaseModel):
     steps: list[RetestStep] = Field(default_factory=list)
 
 
-@router.post("/{project_id}/group-management")
+# Keep the identity cookie scoped to its existing path. Include this router
+# through the same project mutation guard as all other project commands.
+management_router = APIRouter(prefix=COOKIE_PATH + "/projects", tags=["projects"])
+
+
+@management_router.post("/{project_id}/group-management", response_model=dict[str, Any])
 def manage_group(request: Request, project_id: str, command: ManagementCommand,
                  service=Depends(get_group_completion_service), settings=Depends(get_settings)):
-    from backend.api.routes_local_identity import _cookie_name, get_identity_service
     from backend.application.group_management import change
     from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
     from backend.domain.report_authoring import ReportAuthoringConflict
@@ -88,6 +93,11 @@ def manage_group(request: Request, project_id: str, command: ManagementCommand,
     try:
         with operation("group_management_" + command.action, project_id=project_id):
             token = request.cookies.get(_cookie_name(request))
+            if token:
+                _local_request(request)
+                if (request.headers.get("origin") != f"{request.url.scheme}://{request.url.netloc}"
+                        or request.headers.get("x-connlab-identity") != "1"):
+                    raise HTTPException(403, "A same-origin local request is required.")
             user = get_identity_service(settings).session(token) if token else None
             view = change(service, project_id, command.model_dump(mode="json", exclude_none=True), user)
             with stage("commit_and_snapshot"):

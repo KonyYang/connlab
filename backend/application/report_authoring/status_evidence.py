@@ -12,6 +12,7 @@ from .coverage_evidence import measurement
 from .delivery_scope import step_key
 from .first_report import preparing
 from .llcr_projection import applied_dataset_evidence
+from .live import latest
 from .measurement_summary import measurement_rows
 from .results_worksheet import _source
 from .worksheet_adoption import (
@@ -58,12 +59,16 @@ def _word(ws, state, plan):
     """Read the actual project document once. An unpublished template has no written rows."""
     try:
         status, path, data, _ = _source(ws.authoring, state)
-        if preparing(state):
+        pending = preparing(state)
+        if pending:
             state = ws.authoring.live.published_state(state)
         if status in ('none', 'preparing'):
             return state, None
         if data:
-            comparison = Comparison(ws, state, plan, data, sha256(data).hexdigest())
+            # _source has already hashed these exact bytes for a bound current
+            # file. Replacement drafts and unbound/changed files need their own basis.
+            basis = latest(state).sha256 if status == 'current' and not pending else sha256(data).hexdigest()
+            comparison = Comparison(ws, state, plan, data, basis)
             if not path or ws.authoring.live.files.read(path) == data:
                 return state, comparison
     except _ERRORS as exc:
@@ -201,7 +206,10 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')
             row['na_text'] = 'not_applicable' in verdicts
-            row['reported_fail'] = 'fail' in verdicts
+            # A signed failure is not its own manual observation. Preserve
+            # independent changes to Word even after retiring the signature.
+            row['reported_fail'] = (any(_verdict(v) == 'fail' for v in original)
+                                    if row['verified_fail'] else 'fail' in verdicts)
     return results
 
 
@@ -414,7 +422,7 @@ def _retire_decisions(rows, drafts, limits):
             # This text was authored as part of the former decision, not a
             # separate manual failure reported after the retest.
             if draft['decision']['outcome'] == 'fail':
-                row.update(previous_fail=True, reported_fail=False)
+                row['previous_fail'] = True
             row.update(verified_fail=False, verified_pass=False, decision=None, not_applicable=False)
 
 

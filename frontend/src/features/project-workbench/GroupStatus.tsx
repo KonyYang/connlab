@@ -182,8 +182,8 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
       {hasHistory && !edit && !base && !history &&
         <ActionButton size="compact" variant="quiet" icon="clock" disabled={commands.busy}
           onClick={event=>commands.begin("history",event.currentTarget)}>View history</ActionButton>}
-      <IconButton label={base || history?"Back to group details":"Close group details"} icon="close" variant="quiet"
-        disabled={commands.busy} onClick={()=>leave(close)}/>
+      <IconButton label={base?"Back to group details":"Close group details"} icon={base?"arrow-left":"close"} variant="quiet"
+        disabled={commands.busy} onClick={()=>history?close():leave(close)}/>
     </header>
     {commands.changed?<p role="alert">Group changed. Check the latest steps before trying again.
       {!base && <ActionButton size="compact" onClick={commands.back}>Dismiss</ActionButton>}</p>:
