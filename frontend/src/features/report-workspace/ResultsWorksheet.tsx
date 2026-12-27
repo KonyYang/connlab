@@ -80,10 +80,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   // Track them for the same save, resume and recovery route as typed text.
   useLayoutEffect(()=>{
     if (!edits || !plan || !reportSave?.onCellEdit) return;
-    edits.onCellAction=(value,field)=>{
+    edits.onCellAction=(value,field,latest=true)=>{
       const step={projectId,matrix:plan.matrix_id,group:value.group_id,row:value.row_id,token:value.step_token};
       reportSave.recordInput?.({step,field},value[field]);
-      reportSave.onCellEdit?.(step,field);
+      if (latest) reportSave.onCellEdit?.(step,field);
     };
     return ()=>{edits.onCellAction=undefined;};
   },[edits,plan,projectId,reportSave]);
@@ -118,7 +118,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const confirmed=current?.saved?.word_state!=='conflict' && !!current?.saved?.decision && !!word?.basis && current.value.basis===word.basis &&
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
-  const {pending:unsaved,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
+  useLayoutEffect(()=>{
+    if (!visible || !quick) edits?.cancelChecks();
+  },[edits,visible,quick]);
+  const {pending:dirtyRows,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
+  const unsaved=dirtyRows || !!edits?.checking;
   const exclusions=useMemo(()=>JSON.stringify(Array.from(entries)
     .filter(([,entry])=>entry.saved?.decision?.outcome==='not_applicable')
     .map(([key,entry])=>[key,entry.saved?.version])),[entries]);
@@ -381,9 +385,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
-        project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions} evidence={evidence}
+        project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
-          locked:!!(readOnly || writeLocked || batch || adoption.stale)} : undefined}>
+          locked:!!(readOnly || writeLocked || edits.checking || batch || adoption.stale)} : undefined}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}

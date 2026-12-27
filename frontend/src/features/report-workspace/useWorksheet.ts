@@ -15,7 +15,7 @@ const idle=()=>()=>{};
 // decision, adoption may need a fresh ticket after the draft response.
 export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<string,Entry>, refreshing:boolean) {
   const waiting=useRef<((error?:Error)=>void)|undefined>(undefined);
-  const flushing=refreshing || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
+  const flushing=refreshing || edits?.checking || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
   useLayoutEffect(()=>{
     if (!waiting.current) return;
     if (!flushing) waiting.current();

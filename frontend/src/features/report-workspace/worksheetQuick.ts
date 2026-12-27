@@ -1,3 +1,4 @@
+import {checkQuickStep} from '../../api/resultsWorksheet';
 import type {QuickFillSource, WorksheetBatch, WorksheetRow} from '../../api/resultsWorksheet';
 import type {Entry} from './worksheetEdits';
 import {rowKey,sameText,sameSource,type Row} from './worksheetReplies';
@@ -40,7 +41,7 @@ export function quickHints(status:QuickStatus,step:WorksheetRow,entry:Entry|unde
   value:Row,suggest:boolean,reviewToken?:string):Partial<Record<Field,string>> {
   const saved=entry?.saved;
   if (!status.preview || status.confirmed || step.execution_issue || value.comment || value.base_comment ||
-      entry?.needsRefresh || entry?.status && !['pending','saving'].includes(entry.status) ||
+      entry?.quickWarning || entry?.needsRefresh || entry?.status && !['pending','saving'].includes(entry.status) ||
       saved?.retest_review || saved?.revocation || saved?.quick_issue || saved?.body_basis_review ||
       saved?.word_state==='conflict' || saved?.word_state==='outdated' || saved?.suggestion_id ||
       saved?.body_fields?.comment==='clear' || value.observation_mode==='separate') return {};
@@ -67,7 +68,22 @@ export function canWithdraw(entry:Entry | undefined,status:QuickStatus,reviewTok
     sameSource(entry.quick,quickSource(status,reviewToken,'comment')));
 }
 
-type Edit={before:Row;after:Row;field:Field;prior?:QuickFillSource;source?:QuickFillSource;initial:boolean};
+type Edit={before:Row;after:Row;field:Field;prior?:QuickFillSource;source?:QuickFillSource;initial:boolean;check?:AbortController};
+
+// Reserve the operator's undo order, never a draft value. Browser events alone
+// cannot detect an execution change in another browser profile.
+export async function verifyComment(project:string,matrix:string,before:Row,source:QuickFillSource,control:AbortController) {
+  const timer=window.setTimeout(()=>control.abort(),8000);
+  try {
+    const current=await checkQuickStep(project,matrix,before,control.signal);
+    return !control.signal.aborted && current.project_id===project && current.matrix_id===matrix &&
+      rowKey(current)===rowKey(before) && sameSource({...current,field:'comment'},source);
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 // Synthetic accepts do not enter the browser's native undo stack. Record edits
 // following them in the mounted worksheet only, never a Tested or review command.
@@ -76,12 +92,33 @@ export class QuickHistory {
   add(edit:Edit,synthetic:boolean) {
     if (!synthetic && !edit.prior && !this.stack.length) return;
     this.stack.push(edit);
-    if(this.stack.length>150)this.stack.shift();
+    if(this.stack.length>150)this.stack.shift()?.check?.abort();
   }
-  clear(){this.stack=[];}
+  checking(key?:string) {
+    return this.stack.some(item=>item.check && (!key || rowKey(item.before)===key));
+  }
+  cancel(key?:string) {
+    if (!this.checking(key)) return false;
+    this.stack=this.stack.filter(item=>{
+      if(!item.check || key && rowKey(item.before)!==key) return true;
+      item.check.abort();
+      return false;
+    });
+    return true;
+  }
+  finish(check:AbortController,accept:boolean) {
+    const index=this.stack.findIndex(item=>item.check===check);
+    if (index<0) return;
+    const last=index===this.stack.length-1;
+    if (accept) delete this.stack[index].check;
+    else this.stack.splice(index,1);
+    return {last};
+  }
+  clear(){this.cancel();this.stack=[];}
   take(group:string,entries:Map<string,Entry>) {
     const latest=this.stack.at(-1);
     if(!latest || latest.after.group_id!==group) return;
+    if (latest.check) return this.stack.pop();
     const entry=entries.get(rowKey(latest.after));
     if (!entry || entry.needsRefresh || entry.uncertainWrite || entry.saved?.decision || entry.saved?.body_written ||
         entry.saved?.word_state==='written' || entry.status && !['pending','saving'].includes(entry.status) ||

@@ -7,7 +7,7 @@ import {
 import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {checkBatch, checkWrite, rowKey, rowValues, sameText, sameSource, type Row} from './worksheetReplies';
 import {acceptedBatch, checkUndo, currentAcceptance, type Acceptance} from './worksheetUndo';
-import {QuickHistory,batchTesting,quickSource,type QuickLookup,type Field} from './worksheetQuick';
+import {QuickHistory,verifyComment,batchTesting,quickSource,type QuickLookup,type Field} from './worksheetQuick';
 
 export {rowKey,rowValues,type Row};
 const backupKey=(project:string,matrix:string)=>'worksheet-unsent:'+JSON.stringify([project,matrix]);
@@ -38,6 +38,7 @@ export function candidateOnly(draft?:ProjectedDraft) {
 export type Entry = {
   value: Row;
   quick?:QuickFillSource;
+  quickWarning?:string;
   saved?: ProjectedDraft;
   status?: 'pending' | 'saving' | 'confirming' | 'failed' | 'conflict' | 'rejected';
   message?: string;
@@ -48,13 +49,22 @@ export type Entry = {
   checkingDraft?: boolean;
   needsRefresh?: boolean;
   recheckInput?: boolean;
+  correctable?:boolean;
   uncertainWrite?: boolean;
 };
+export function conflictLocked(entry?:Entry) {
+  return entry?.status==='conflict' && (!entry.correctable || !!entry.latest || !!entry.uncertainWrite);
+}
 // A rejected suggestion is distinct from an unknown save or a draft conflict.
 // The first Result can still be in flight when the next Tab accepts its Comment.
+const expiredShortcut='Testing or review changed. Refresh this step before using the suggestion.';
+function rejectedShortcut(row:Submission|undefined,reason:string,latest?:WorksheetDraft) {
+  return !!(row?.quick_fill && reason===expiredShortcut && !('outcome' in row) &&
+    (latest?.version ?? 0)===row.expected_version);
+}
 function afterRejection(entry:Entry,row:Submission|undefined,reason:string,latest?:WorksheetDraft) {
   const {value,quick,saved,uncertainWrite}=entry;
-  if (reason!=='Testing or review changed. Refresh this step before using the suggestion.' ||
+  if (reason!==expiredShortcut ||
       !row || 'outcome' in row || !row.quick_fill || row.quick_fill.field==='retained' ||
       quick?.field!=='comment' || value.comment!=='Pass' || uncertainWrite || value.base_comment ||
       saved?.comment || saved?.body_written || saved?.body_manual || saved?.decision ||
@@ -83,7 +93,7 @@ function failure(cause:unknown) {
 export class WorksheetEdits {
   private readonly history=new QuickHistory();
   testing?:QuickLookup;
-  onCellAction?:(value:Row,field:Field)=>void;
+  onCellAction?:(value:Row,field:Field,latest?:boolean)=>void;
   // Per-mounted-editor acknowledgements only. Loading a remote row never emits one.
   onAuthored?:(receipt:import('../../api/reportPreview').DraftReceipt)=>void;
   private recordAuthored(sent:WorksheetWrite[], saved:WorksheetDraft[]) {
@@ -210,12 +220,54 @@ export class WorksheetEdits {
     for (const notify of this.listeners) notify();
   }
   compose(key:string,active:boolean) {
-    if (active) this.composing.add(key);
+    if (active) {
+      this.composing.add(key);
+      if (this.history.cancel(key)) this.publish();
+    }
     else if (this.composing.delete(key) && this.entries.get(key)?.status==='pending') this.schedule();
+  }
+  progressEpoch=0;
+  get checking(){return this.history.checking();}
+  checkingStep(key:string){return this.history.checking(key);}
+  cancelChecks() {
+    if (this.history.cancel()) {
+      this.schedule();
+      this.publish();
+    }
+  }
+  async checkComment(before:Row,source:QuickFillSource) {
+    const key=rowKey(before);
+    const prior=this.entries.get(key)?.quick;
+    if (this.locked || this.history.checking(key) || this.composing.has(key) || before.comment ||
+        source.field!=='comment' || !sameSource(prior,{...source,field:'result'})) return;
+    const check=new AbortController();
+    const after={...before,comment:'Pass'};
+    this.history.add({before,after,prior,field:'comment',source,initial:false,check},true);
+    this.publish();
+    const valid=await verifyComment(this.data.project_id,this.data.matrix_id,before,source,check);
+    const entry=this.entries.get(key);
+    const status=this.testing?.(key);
+    const accept=!!(valid && !this.locked && status && entry && !entry.needsRefresh &&
+      !entry.uncertainWrite && !entry.saved?.quick_issue && !entry.saved?.decision &&
+      (!entry.status || entry.status==='pending' || entry.status==='saving') &&
+      sameText(entry.value,before) && sameSource(entry.quick,prior) &&
+      sameSource(quickSource(status,this.data.review_token,'comment'),source));
+    const reservation=this.history.finish(check,accept);
+    if (!reservation) return;
+    if (accept) {
+      this.change(after,'comment',source);
+      this.onCellAction?.(after,'comment',reservation.last);
+    } else {
+      this.progressEpoch++;
+      const warning='Pass was not added. Check Tested and the current test group.';
+      if (!entry || entry.status && !['pending','saving'].includes(entry.status)) this.publish();
+      else this.update(key,{...entry,quickWarning:warning,
+        ...(entry.status==='pending'?{status:'rejected',message:warning}:{})});
+    }
   }
   editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean}={}) {
     const current=this.entries.get(rowKey(before));
-    if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
+    if (this.locked || current?.needsRefresh || current?.status==='confirming' || conflictLocked(current)) return;
     const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{})});
     const keep=field==='result' && current?.quick && current.quick.field!=='result' && after.comment==='Pass';
     const source=keep?{...current.quick!,field:'retained' as const}:options.source;
@@ -228,6 +280,12 @@ export class WorksheetEdits {
     if(this.locked || this.composing.size)return;
     const edit=this.history.take(group,this.entries);
     if (!edit) return;
+    if (edit.check) {
+      edit.check.abort();
+      this.schedule();
+      this.publish();
+      return edit;
+    }
     const key=rowKey(edit.before);
     const entry=this.entries.get(key)!;
     const {before,prior}=edit;
@@ -248,7 +306,8 @@ export class WorksheetEdits {
     if (!field) this.history.clear();
     const key=rowKey(value);
     const current=this.entries.get(key);
-    if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
+    if (this.locked || current?.needsRefresh || current?.status==='confirming' || conflictLocked(current)) return;
+    this.history.cancel(key);
     value=observation(value);
     if(!field && current?.quick && current.quick.field!=='result' && value.comment==='Pass') {
       quick={...current.quick,field:'retained'};
@@ -358,7 +417,7 @@ export class WorksheetEdits {
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
     const entry=this.entries.get(key);
-    if (this.locked || entry?.needsRefresh || this.composing.has(key) ||
+    if (this.locked || this.checking || entry?.needsRefresh || this.composing.has(key) ||
       (entry?.status && entry.status!=='pending' && entry.status!=='rejected')) return;
     this.queue({...this.request({value:observation(value),saved:entry?.saved}),outcome,confirmed_by,
       review_token:this.data.review_token});
@@ -394,7 +453,8 @@ export class WorksheetEdits {
           continue;
         }
         this.due=false;
-        const pending=Array.from(this.entries.values()).filter(e=>e.status==='pending' && !this.composing.has(rowKey(e.value)));
+        const pending=Array.from(this.entries.values()).filter(e=>e.status==='pending' &&
+          !this.history.checking(rowKey(e.value)) && !this.composing.has(rowKey(e.value)));
         const rows=pending.map(e=>this.request(e));
         if (rows.length) this.queue(rows.length===1 ? rows[0] : this.batchRequest('save',rows));
       }
@@ -440,6 +500,13 @@ export class WorksheetEdits {
           if (conflict && !rejected) {
             const latest=remote?.get(key);
             const local=remote ? afterRejection(next.get(key)!,row,message,latest):{value,quick};
+            // A rejected execution stamp is not a competing draft. Only a
+            // successful version comparison can leave this input editable.
+            if (remote && !uncertainWrite && rejectedShortcut(row,message,latest)) {
+              this.progressEpoch++;
+              next.set(key,{...local,saved,status:'conflict',message,correctable:true,recheckInput:true});
+              continue;
+            }
             next.set(key,{...local,saved,status:'conflict',message,compareDraft,
               recheckInput:('rows' in request || 'outcome' in request) && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
@@ -459,8 +526,8 @@ export class WorksheetEdits {
     this.publish(next=>{
       for (const saved of rows) {
         const key=rowKey(saved);
-        const {value,quick}=next.get(key)!;
-        if (sameText(value,saved) && sameSource(quick,saved.quick_fill)) next.set(key,loaded(saved));
+        const {value,quick,quickWarning}=next.get(key)!;
+        if (sameText(value,saved) && sameSource(quick,saved.quick_fill)) next.set(key,{...loaded(saved),quickWarning});
         else {
           next.set(key,{value,quick,saved,status:'pending'});
           if (!this.composing.has(key)) this.schedule();
@@ -469,14 +536,20 @@ export class WorksheetEdits {
       for (const skippedRow of skipped) {
         const key=rowKey(skippedRow), latest=remote?.get(key);
         const entry=next.get(key)!;
-        const local=afterRejection(entry,remote && submitted.find(row=>rowKey(row)===key),skippedRow.reason,latest);
+        const row=remote && submitted.find(row=>rowKey(row)===key);
+        const local=afterRejection(entry,row,skippedRow.reason,latest);
+        if (!entry.uncertainWrite && rejectedShortcut(row,skippedRow.reason,latest)) {
+          this.progressEpoch++;
+          next.set(key,{...local,saved:entry.saved,status:'conflict',message:skippedRow.reason,correctable:true,recheckInput:true});
+          continue;
+        }
         next.set(key,{...local,saved:entry.saved,status:'conflict',message:skippedRow.reason,
           latest:latest && latest.version>(entry.saved?.version ?? 0)?latest:undefined});
       }
     });
   }
 
-  private get pending() {return this.composing.size>0 || Array.from(this.entries.values()).some(e=>e.status);}
+  private get pending() {return this.checking || this.composing.size>0 || Array.from(this.entries.values()).some(e=>e.status);}
   // Share the queue lock with Word adoption. An outstanding composition or
   // a newer keystroke must block a save, even before React rerenders.
   beginApply(view:Map<string,Entry>) {

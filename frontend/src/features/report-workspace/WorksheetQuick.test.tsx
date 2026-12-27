@@ -1,6 +1,6 @@
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
+import {checkQuickStep,checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
   type WorksheetDraft,type WorksheetWrite} from '../../api/resultsWorksheet';
 import {ApiRequestError} from '../../api/client';
 import {confirmExecution,type TestedSnapshot} from '../../api/tested';
@@ -10,7 +10,7 @@ import {getWorksheetBasis} from '../../api/worksheetBasis';
 vi.mock('../../api/worksheetBasis',()=>({getWorksheetBasis:vi.fn()}));
 import {ReportVisit} from './ReportVisit';
 
-vi.mock('../../api/resultsWorksheet',() => ({checkWorksheet:vi.fn(),getWorksheetDrafts:async()=>(await checkWorksheet('quick','m1',new AbortController().signal)).drafts,getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn()}));
+vi.mock('../../api/resultsWorksheet',() => ({checkQuickStep:vi.fn(),checkWorksheet:vi.fn(),getWorksheetDrafts:async()=>(await checkWorksheet('quick','m1',new AbortController().signal)).drafts,getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn()}));
 vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),getTested:async()=>{const data=testedSnapshot();await reads.tested;return data;},listenTested:()=>()=>{}}));
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
 vi.mock('../../api/client',async original=>({
@@ -55,6 +55,9 @@ beforeEach(()=>{
   sessionStorage.clear();
   localStorage.clear();
   vi.resetAllMocks();
+  vi.mocked(checkQuickStep).mockImplementation(async(project,matrix,step)=>({
+    ...metadata,...step,project_id:project,matrix_id:matrix,
+  }));
   reads={};
   quick=defaults;
   saved=[];
@@ -202,7 +205,7 @@ it('keeps ordinary Tab and composition neutral, accepts a single cell per delibe
   expect(note.value).toBe('');
   fireEvent.keyUp(note,{key:'Tab'});
   press(note,'Tab');
-  expect(note.value).toBe('Pass');
+  await waitFor(()=>expect(note.value).toBe('Pass'));
   expect(document.activeElement).toBe(field('3-1 Result'));
   press(field('3-1 Result'),'Tab',{repeat:true});
   expect(field('3-1 Result').value).toBe('');
@@ -238,6 +241,7 @@ it('revokes only linked automatic Pass and undoes the pair without replaying a d
   await open();
   press(field(),'Tab');
   press(comment(),'Tab');
+  await waitFor(()=>expect(comment().value).toBe('Pass'));
   fill(field(),'Crack');
   expect(comment().value).toBe('');
   press(field(),'z',{ctrlKey:true});
@@ -248,6 +252,78 @@ it('revokes only linked automatic Pass and undoes the pair without replaying a d
   expect([field().value,comment().value]).toEqual(['','']);
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
+it.each(['clear','retest','wrong row','offline'])('never adopts Pass without a fresh second-Tab check (%s, independent sessions)',async cause=>{
+  const read=vi.mocked(checkQuickStep);
+  saved=[{...original,comment:'',quick_fill:{...metadata,field:'result'}}];
+  if(cause==='offline') read.mockRejectedValueOnce(new Error('Service unavailable'));
+  else read.mockImplementationOnce(async(project,matrix,step)=>({
+    ...metadata,...step,project_id:project,matrix_id:matrix,
+    ...(cause==='clear'?{revision:2}:cause==='retest'?{management_revision:3}:{row_id:'B'}),
+  }));
+  await open();
+  press(comment(),'Tab');
+  expect(comment().value).toBe('');
+  expect(document.activeElement).toBe(field('3-1 Result'));
+  await screen.findByText(/Pass was not added/);
+  expect(comment().placeholder).toBe('');
+  expect(field().value).toBe('No detriment');
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  fill(comment(),'Pending');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({comment:'Pending',expected_version:2});
+});
+
+it.each(['manual','undo','off','compose','late clear','newer input'])('cannot replay a pending Tab over %s',async scenario=>{
+  let release!:()=>void;
+  const read=vi.mocked(checkQuickStep).mockImplementationOnce((project,matrix,step)=>new Promise(resolve=>{
+    release=()=>resolve({...metadata,...step,project_id:project,matrix_id:matrix});
+  }));
+  await open();
+  press(field(),'Tab');
+  press(comment(),'Tab');
+  expect(document.activeElement).toBe(field('3-1 Result'));
+  expect(comment().value).toBe('');
+  expect(read).toHaveBeenCalledOnce();
+  expect(comment().placeholder).toBe('');
+  const next=field('3-1 Result');
+  if(scenario==='manual') {fill(comment(),'Pass'); fill(comment(),'');}
+  if(scenario==='undo') press(next,'z',{ctrlKey:true});
+  if(scenario==='off') fireEvent.click(screen.getByRole('button',{name:'Quick fill'}));
+  if(scenario==='compose') {fireEvent.compositionStart(comment());fireEvent.compositionEnd(comment());}
+  if(scenario==='newer input') fill(next,'Manual');
+  if(scenario==='late clear') {
+    quick={...defaults,eligible:false};
+    await act(async()=>window.dispatchEvent(new Event('focus')));
+  }
+  await act(async()=>release());
+  expect(field().value).toBe('No detriment');
+  expect(comment().value).toBe(scenario==='newer input'?'Pass':'');
+  if(scenario==='newer input') {
+    expect(document.activeElement).toBe(next);
+    press(next,'z',{ctrlKey:true});
+    expect(next.value).toBe('');
+    expect(comment().value).toBe('Pass');
+  }
+});
+
+it('keeps an unacknowledged first Tab local on a failed check, ready for manual input',async()=>{
+  vi.mocked(checkQuickStep).mockRejectedValueOnce(new Error('Offline'));
+  await open();
+  press(field(),'Tab');
+  press(comment(),'Tab');
+  await screen.findByText(/Pass was not added/);
+  expect(field().value).toBe('No detriment');
+  expect(comment().value).toBe('');
+  expect(comment().disabled).toBe(false);
+  await act(async()=>{await new Promise(done=>setTimeout(done,510));});
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  fill(comment(),'Pending');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).not.toHaveProperty('quick_fill');
+});
+
 const expired='Testing or review changed. Refresh this step before using the suggestion.';
 it.each(['automatic','retyped','in-flight','unavailable'] as const)('protects the local Result on a %s shortcut rejection',async scenario=>{
   let reject!:()=>void;
@@ -263,6 +339,7 @@ it.each(['automatic','retyped','in-flight','unavailable'] as const)('protects th
   await act(async()=>reject());
   expect(field().value).toBe('No detriment');
   expect(comment().value).toBe(scenario==='retyped' || scenario==='unavailable'?'Pass':'');
+  expect(comment().disabled).toBe(false);
   expect(saveWorksheetDraft).toHaveBeenCalledOnce();
 });
 
@@ -289,14 +366,14 @@ it('allows the second deliberate Tab during autosave and after acknowledgement',
   press(field(),'Tab');
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
   press(comment(),'Tab');
-  expect(comment().value).toBe('Pass');
+  await waitFor(()=>expect(comment().value).toBe('Pass'));
   await act(async()=>release());
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(2));
   expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({quick_fill:metadata,expected_version:1});
   press(field('3-1 Result'),'Tab');
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(3));
   press(field('3-1 Comment'),'Tab');
-  expect(field('3-1 Comment').value).toBe('Pass');
+  await waitFor(()=>expect(field('3-1 Comment').value).toBe('Pass'));
 });
 it.each(['fail','pending','not_applicable','separate'])('excludes an open %s review from both Tested actions',async choice=>{
   saved=[{...original,quick_fill:metadata}];
@@ -436,6 +513,7 @@ it('does not resurrect the automatic comment when undo follows a retest request'
   await open();
   press(field(),'Tab');
   press(comment(),'Tab');
+  await waitFor(()=>expect(comment().value).toBe('Pass'));
   fill(field(),'Cracked housing');
   expect(comment().value).toBe('');
   quick={...defaults,retest:true,managementRevision:3};
