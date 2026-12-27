@@ -8,6 +8,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.oxml.ns import qn
+from docx.text.paragraph import Paragraph
 from lxml import etree
 
 from backend.modules.intake.application_form_parser_patterns import (
@@ -185,45 +186,61 @@ _PAGE_BOUNDARY = re.compile(r"(?:^|\s+)Page\b", re.IGNORECASE)
 
 
 def _visible_request_number(document, fallback: str | None) -> str | None:
-    """Read each labelled LTR slot before the generic parser flattens rows.
-
-    The E-3718 header often uses paragraphs for label, value and Page fields
-    inside one cell. A value in the body must not hide a different header.
-    """
+    """Only explicitly labelled slots establish the identity of a request."""
     numbers: dict[str, str] = {}
     found = False
-
-    def collect(cells):
-        nonlocal found
-        for index, text in enumerate(cells):
-            label = _LTR_LABEL.match(text)
-            if not label:
-                continue
-            found = True
-            slot = text[label.end():]
-            if not slot.strip() and index + 1 < len(cells):
-                slot = cells[index + 1]
-            value = _clean(_PAGE_BOUNDARY.split(slot, maxsplit=1)[0])
-            if value and not _is_placeholder_value(value) and not _is_known_label(value):
-                numbers.setdefault(value.upper(), value)
-
-    sections = [document]
+    parts = [document]
     for section in document.sections:
-        sections.extend((section.header, section.footer))
+        parts.extend((section.header, section.footer))
         if section.different_first_page_header_footer:
-            sections.append(section.first_page_header)
+            parts.extend((section.first_page_header, section.first_page_footer))
         if document.settings.odd_and_even_pages_header_footer:
-            sections.append(section.even_page_header)
-    for part in sections:
-        for paragraph in part.paragraphs:
-            collect([_word_field_text(paragraph._p)[0]])
-        for table in part.tables:
-            for row in table.rows:
-                cells = row._tr.xpath("./w:tc | ./w:sdt[w:sdtContent/w:tc]")
-                collect([_word_field_text(cell)[0] for cell in cells])
+            parts.extend((section.even_page_header, section.even_page_footer))
+    for part in parts:
+        for cells in _request_number_blocks(part):
+            for value in _request_number_slots(cells):
+                found = True
+                if value and not _is_placeholder_value(value) and not _is_known_label(value):
+                    numbers.setdefault(value.upper(), value)
     if len(numbers) > 1:
         raise ConflictingRequestNumbers("The Application Form contains conflicting LTR numbers. Review the document.")
     return next(iter(numbers.values()), None) if found else fallback
+
+
+def _request_number_blocks(part):
+    """Keep neighbouring paragraphs together, without crossing a table or a row."""
+    paragraphs = []
+    for block in part.iter_inner_content():
+        if isinstance(block, Paragraph):
+            paragraphs.append(_word_field_text(block._p)[0])
+            continue
+        if paragraphs:
+            yield ["\n".join(paragraphs)]
+            paragraphs.clear()
+        for row in block.rows:
+            cells = row._tr.xpath("./w:tc | ./w:sdt[w:sdtContent/w:tc]")
+            yield [_word_field_text(cell)[0] for cell in cells]
+    if paragraphs:
+        yield ["\n".join(paragraphs)]
+
+
+def _request_number_slots(cells):
+    """An E-3718 cell can contain a title, label, blank line, number and Page."""
+    columns = [[line.strip() for line in cell.splitlines() if line.strip()] for cell in cells]
+    for index, lines in enumerate(columns):
+        for position, line in enumerate(lines):
+            label = _LTR_LABEL.match(line)
+            if not label:
+                continue
+            value = line[label.end():]
+            if not value:
+                if position + 1 < len(lines):
+                    value = lines[position + 1]
+                elif index + 1 < len(columns) and columns[index + 1]:
+                    value = columns[index + 1][0]
+            if _LTR_LABEL.match(value):
+                value = ""
+            yield _clean(_PAGE_BOUNDARY.split(value, maxsplit=1)[0])
 
 
 def _extract_label_values(document) -> dict[str, str]:

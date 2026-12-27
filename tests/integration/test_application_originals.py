@@ -203,3 +203,53 @@ def test_header_ltr_stops_at_page_and_cannot_be_masked_by_a_body_field(
     with factory() as session:
         fields = deps.ApplicationFormRepository(session).current_original("P1").fields_json
         assert "Page 1 / 2" not in fields
+
+
+@pytest.mark.parametrize("placement", ["paragraphs", "cell-prefix", "first-footer", "even-footer", "body-conflict"])
+def test_wrong_ltr_in_a_labelled_slot_blocks_preview_and_legacy_upload_without_version(
+        imports, tmp_path, placement):
+    from docx import Document
+    client, _ = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    section = doc.sections[0]
+    label = "Lab Test Request Number:"
+    wrong = "DL-2026-05-002"
+    if placement == "paragraphs":
+        slot = section.header
+    elif placement in {"cell-prefix", "body-conflict"}:
+        slot = section.header.tables[0].cell(0, 0)
+        if placement == "body-conflict":
+            row = doc.add_table(rows=1, cols=2).rows[0]
+            row.cells[0].text, row.cells[1].text = label, "DL-2026-05-001"
+    else:
+        if placement == "first-footer":
+            section.different_first_page_header_footer = True
+            footer = section.first_page_footer
+        else:
+            doc.settings.odd_and_even_pages_header_footer = True
+            footer = section.even_page_footer
+        slot = footer.add_table(rows=1, cols=1, width=0).cell(0, 0)
+    for text in (label, "", wrong, "Page 1 / 1"):
+        slot.add_paragraph(text)
+    doc.save(path)
+    for url in (BASE + "/preview", "/api/projects/P1/application-form"):
+        response = client.post(url, files={"file": (path.name, path.read_bytes())})
+        assert response.status_code == 409 and "LTR" in response.text
+        assert client.get(BASE).json()["versions"] == []
+
+
+@pytest.mark.parametrize("number", ["DL-2026-05-001", ""])
+def test_labelled_ltr_stops_at_page_and_ignores_unrelated_body_references(imports, tmp_path, number):
+    from docx import Document
+    client, _ = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    for text in ("Lab Test Request Number:", number, "Page 1 / 1", "DL-2026-05-007"):
+        doc.sections[0].header.add_paragraph(text)
+    doc.add_paragraph("Compare the previous report DL-2026-05-002.")
+    doc.add_paragraph("DL-2026-05-003")
+    doc.save(path)
+    review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
+    assert review.status_code == 200 and review.json()["document_ltr"] == number
+    assert client.get(BASE).json()["versions"] == []
