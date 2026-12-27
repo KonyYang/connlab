@@ -559,7 +559,7 @@ class ReportAuthoringService:
         if direction := force_direction(result):
             # Scope the ordinary appendix and summary paragraph to this direction, preserving Word notes.
             result['data'] = {**data, 'workbook_component': direction}
-        limits = retest_evidence.report_limits(self, project_id, context['matrix_id'])
+        limits = retest_evidence.report_limits(self, project_id, context['matrix_id'], context=context, state=state)
         if completion := retest_evidence.check_source(limits, target, source.sha256, data=data, context=context):
             result['retest_completion'] = completion
         result["preview_sha256"] = sha256(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()

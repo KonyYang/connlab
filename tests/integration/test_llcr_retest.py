@@ -171,18 +171,22 @@ def test_direct_delta_and_initial_retests_have_independent_history(electrical, l
     _deny_adoption(electrical, again)
 
 
-def test_old_event_rechecks_newer_imports_without_rewriting_history(electrical, lab, monkeypatch):
-    book = _book(lab, monkeypatch)
+def _legacy_capture(monkeypatch):
     capture = retest_evidence.capture
 
     def previous_capture(*args):
         basis = capture(*args)
         for row in basis['rows']:
-            row['fingerprints'] = []
+            row['fingerprints'] = [f for f in row['fingerprints'] if not f.startswith('llcr:')]
         return basis
 
+    monkeypatch.setattr(retest_evidence, 'capture', previous_capture)
+
+
+def test_old_event_rechecks_newer_imports_without_rewriting_history(electrical, lab, monkeypatch):
+    book = _book(lab, monkeypatch)
     with monkeypatch.context() as patch:
-        patch.setattr(retest_evidence, 'capture', previous_capture)
+        _legacy_capture(patch)
         _retest(electrical, book)
     with lab['factory']() as db:
         recorded = WorksheetRepository(db).management_events('P1')
@@ -225,15 +229,19 @@ def test_retest_cannot_be_bypassed_by_block_or_cell_selection(electrical, lab, m
                    kind='resistance_stages', sheet_name='P', **dict(zip(STEP_KEYS, key('2'))),
                    outcome='pass', acceptance_reason='Checked', semantic_selection=dict(
                        type='resistance_stages', selection_confirmed=True, records=records))
-    denied = electrical.post(BASE + '/results/preview', json=request)
-    assert denied.status_code == 409 and 'retest' in denied.text.lower(), denied.text
+    for unit in ('mΩ', 'Ω'):
+        for record in records:
+            record['unit'] = unit
+        denied = electrical.post(BASE + '/results/preview', json=request)
+        assert denied.status_code == 409 and 'retest' in denied.text.lower(), denied.text
     _check(lab, False, False)
     fresh = _edit(book, D10=.09, E10=.09, F10=.09)
     assert len(ok(_electrical(lab, fresh, revision=src['revision']))['results']) == 2
 
 
 @pytest.mark.parametrize('channel', ['electrical', 'unified'])
-def test_legacy_confirmation_cannot_reuse_other_channel_readings(electrical, lab, monkeypatch, channel):
+@pytest.mark.parametrize('legacy', [True, False])
+def test_legacy_confirmation_cannot_reuse_other_channel_readings(electrical, lab, monkeypatch, channel, legacy):
     book = _book(lab, monkeypatch)
     if channel == 'electrical':
         assert len(ok(_electrical(lab, book))['results']) == 2
@@ -242,10 +250,19 @@ def test_legacy_confirmation_cannot_reuse_other_channel_readings(electrical, lab
         result = ok(electrical.post(IMPORT + '/confirm', json=sign))
         assert result['saved'] == 2, view['rows']
     ok(electrical.post(TESTED, json=group_command(electrical, 0)))
-    finish(electrical, '2')
+    with monkeypatch.context() as patch:
+        if legacy:
+            _legacy_capture(patch)
+        finish(electrical, '2')
     again = _import(electrical, _pack(book))
     _check(lab, False, False)
     _deny_adoption(electrical, again)
+    fresh = _edit(book, D10=.09, E10=.09, F10=.09)
+    _import(electrical, fresh)
+    # The unified worksheet may itself still need reconciliation. The new
+    # dataset can be selected independently of its older signed inputs.
+    rows = ok(electrical.get(BASE + '/coverage'))['rows'][:2]
+    assert all(len(row['usable_result_ids']) == 1 for row in rows)
 
 
 def test_partial_sample_and_equivalent_text_are_not_new_evidence(electrical, lab, monkeypatch):

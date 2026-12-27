@@ -1065,10 +1065,14 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
 
 def _llcr_retest_issue(session):
     from backend.application.report_authoring.retest_evidence import dataset_issue
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
     from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
     store = WorksheetRepository(session)
     datasets = ResultDatasetRepository(session)
-    return lambda dataset: dataset_issue(store.management_events(dataset.project_id), dataset, datasets)
+    reports = ReportAuthoringRepository(session)
+    measurements = get_measurement_store(session)
+    return lambda dataset: dataset_issue(store.management_events(dataset.project_id), dataset, datasets,
+                                         reports, measurements)
 
 
 def get_current_report_update_service(

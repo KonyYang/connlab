@@ -100,7 +100,7 @@ def completed_steps(events, matrix):
             key = event['group_id'], row['row_id'], row['step_token']
             prior = result.get(key, {})
             result[key] = dict(row, completion=event['request_id'],
-                               legacy_revision=llcr_retest.legacy_revision(row, prior),
+                               legacy_basis=llcr_retest.legacy_basis(row, prior),
                                sources=set(row['sources']).union(prior.get('sources', ())),
                                fingerprints=set(row['fingerprints']).union(prior.get('fingerprints', ())))
     return result
@@ -125,12 +125,15 @@ def old_readings(limit, digest, fingerprint=None):
     return digest in limit['sources'] or fingerprint in limit['fingerprints']
 
 
-def report_limits(service, project, matrix):
+def report_limits(service, project, matrix, *, context=None, state=None):
     if not getattr(service, 'worksheet', None) or not matrix:
         return {}
     limits = boundaries(service.worksheet().store, project, matrix)
-    if limits:
-        llcr_retest.restore_history(limits, project, matrix, getattr(service.sections, 'dataset_store', None))
+    if limits and context:
+        targets = {step_key(step) for step in context.get('llcr_intents', ())}
+        llcr_retest.restore_history(limits, targets, project, matrix, getattr(service.sections, 'dataset_store', None),
+                                    lambda: (state or service.repository.get(project)).results,
+                                    getattr(service, 'measurement_store', None))
     return limits
 
 
@@ -162,9 +165,12 @@ def dataset_errors(limits, dataset):
             yield entry_id(dataset, entry), errors[key]
 
 
-def dataset_issue(events, dataset, store):
+def dataset_issue(events, dataset, store, reports, measurements):
     limits = completed_steps(events, dataset.confirmed_matrix_id)
-    llcr_retest.restore_history(limits, dataset.project_id, dataset.confirmed_matrix_id, store)
+    if limits:
+        targets = {llcr_retest.entry_key(entry) for entry in dataset.payload.entries}
+        llcr_retest.restore_history(limits, targets, dataset.project_id, dataset.confirmed_matrix_id, store,
+                                    lambda: reports.get(dataset.project_id).results, measurements)
     issue = next((reason for _, reason in dataset_errors(limits, dataset)), None)
     if issue:
         rejected_llcr('llcr_dataset_adoption')
@@ -172,7 +178,7 @@ def dataset_issue(events, dataset, store):
 
 
 def retained_errors(service, state, context, dataset=None):
-    limits = report_limits(service, state.project_id, context.get('matrix_id'))
+    limits = report_limits(service, state.project_id, context.get('matrix_id'), context=context, state=state)
     errors = {ident: INITIAL if limit['dependent'] else SOURCE
               for limit in limits.values() for ident in limit['result_ids']}
     if limits:

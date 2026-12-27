@@ -17,7 +17,7 @@ def entry_key(entry):
 def _samples(rows):
     # The legacy importer confirms a whole step. Changing a different specimen
     # or the shared bulk correction cannot verify an unchanged sample.
-    samples = defaultdict(list)
+    samples, cells = defaultdict(list), defaultdict(list)
     for sheet, sample, point, unit, value in rows:
         if not sheet or not sample or not point or unit not in ('mΩ', 'Ω'):
             return {_UNAVAILABLE}
@@ -26,12 +26,19 @@ def _samples(rows):
         except ValueError:
             return {_UNAVAILABLE}
         milliohms = raw * 1000 if unit == 'Ω' else raw
-        samples[sheet, str(sample).removesuffix('#')].append((point, milliohms.as_integer_ratio()))
+        key = sheet, str(sample).removesuffix('#')
+        samples[key].append((point, milliohms.as_integer_ratio()))
+        cells[key].append((point, raw.as_integer_ratio()))
     if not samples:
         return {_UNAVAILABLE}
     scope = [(key, sorted(point for point, _ in values)) for key, values in samples.items()]
-    return {_RAW + digest([key, sorted(values)]) for key, values in samples.items()} | {
-        _SCOPE + digest(sorted(scope))}
+    # A manual unit change can alter the converted result while leaving
+    # every selected cell untouched. Check both forms independently.
+    result = {_SCOPE + digest(sorted(scope))}
+    for key, values in samples.items():
+        result.add(_RAW + digest([key, sorted(values)]))
+        result.add('llcr:cell:' + digest([key, sorted(cells[key])]))
+    return result
 
 
 def _location(reading):
@@ -61,16 +68,31 @@ def block_inputs(sheet, records, *, baseline=False):
             if baseline:
                 value = row.get('baseline_raw_value')
                 if value is None and 'bulk_value' not in row:
-                    value, unit = row.get('baseline_mohm'), 'mΩ'
+                    value = row.get('baseline_mohm')
+                    if value is not None and unit == 'Ω':
+                        value = numeric(value) / 1000
             yield row.get('sheet_name') or sheet, row.get('sample_id'), row.get('pair'), unit, value
     return _samples(rows())
 
 
-def reviewed_inputs(store, project, reviews, selected):
+def reviewed_inputs(store, project, reviews, selected, *, legacy=False):
     # Only read the immutable block payloads if this completion actually
     # concerns signed LLCR blocks. No workbook reads or per-step queries.
-    signed = {row['id']: step_key(row) for review in reviews for row in review['rows']
-              if row['status'] == 'confirmed' and row.get('metric') == 'llcr' and step_key(row) in selected}
+    signed = {}
+    for review in reviews:
+        for row in review['rows']:
+            if row['status'] != 'confirmed' or row.get('metric') != 'llcr':
+                continue
+            key = step_key(row)
+            if key not in selected:
+                continue
+            if legacy:
+                basis = selected[key]
+                if row.get('source_sha256') not in basis['sources']:
+                    continue
+                if basis['fingerprints'] and row.get('source_fingerprint') not in basis['fingerprints']:
+                    continue
+            signed[row['id']] = key
     if signed:
         for source in store.sources(project):
             for block in source['blocks']:
@@ -79,18 +101,18 @@ def reviewed_inputs(store, project, reviews, selected):
                     yield key, block_inputs(block['sheet_name'], block['records'])
 
 
-def legacy_revision(row, prior):
-    # A later dependent-only retest must not erase the old direct boundary.
-    if row['dependent'] or not any(i.startswith('llcr:') for i in row['result_ids']):
-        return prior.get('legacy_revision', 0)
-    if any(f.startswith(_RAW) for f in row['fingerprints']):
-        return 0
-    return row.get('dataset_revision', 0)
+def legacy_basis(row, prior):
+    # Keep the last direct event. A subsequent dependent-only retest has
+    # a different set of result IDs and cannot replace this boundary.
+    if row['dependent']:
+        return prior.get('legacy_basis')
+    if not any(f.startswith(_RAW) for f in row['fingerprints']):
+        return row
 
 
-def restore_history(limits, project, matrix, store):
-    """Pre-fingerprint events froze the last dataset revision. Never edit their audit chain."""
-    missing = {k: row['legacy_revision'] for k, row in limits.items() if row['legacy_revision']}
+def _restore_datasets(limits, legacy, project, matrix, store):
+    missing = {k: row['dataset_revision'] for k, row in legacy.items()
+               if row.get('dataset_revision') and any(i.startswith('llcr:') for i in row['result_ids'])}
     if not missing:
         return
     found = set()
@@ -104,6 +126,34 @@ def restore_history(limits, project, matrix, store):
                 found.add(source)
     for key in missing.keys() - found:
         limits[key]['fingerprints'].add(_UNAVAILABLE)
+
+
+def restore_history(limits, targets, project, matrix, datasets, results, measurements):
+    """Reconstruct only what the pre-fingerprint client linked to the direct retest."""
+    legacy = {key: limit['legacy_basis'] for key, limit in limits.items()
+              if limit['legacy_basis'] and (key in targets or any(
+                  ident.startswith('llcr:') for ident in limit['legacy_basis']['result_ids']))}
+    if not legacy:
+        return
+    _restore_datasets(limits, legacy, project, matrix, datasets)
+    retained = {ident: key for key, row in legacy.items() for ident in row['result_ids']
+                if not ident.startswith('llcr:')}
+    if retained:
+        for result in results():
+            key = retained.get(result['result_id'])
+            if (key and result['matrix_id'] == matrix and key == step_key(result['target'])
+                    and result['kind'] == 'resistance_stages'):
+                data = result['data']
+                limits[key]['fingerprints'].update(block_inputs(data.get('sheet_name'), data['rows']))
+
+    # Older unified signatures have a source digest and a block fingerprint.
+    # Do not absorb later reviews of another source in the same Matrix.
+    signed = {k: row for k, row in legacy.items() if row['fingerprints'] or (
+        row['sources'] and not row['result_ids'])}
+    if signed and measurements:
+        reviews = measurements.reviews(project, matrix)
+        for key, samples in reviewed_inputs(measurements, project, reviews, signed, legacy=True):
+            limits[key]['fingerprints'].update(samples)
 
 
 def indistinguishable(prior, samples):

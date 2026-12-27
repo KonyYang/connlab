@@ -135,7 +135,7 @@ def confirm(service, project_id, request, read_workbook):
                'blocks':[_public(b) for b in blocks]}
     if fingerprint(payload)!=request['preview_sha256']:
         raise ReportAuthoringConflict('The source, Matrix, or block decisions changed. Preview again.')
-    limits = retest_evidence.report_limits(service, project_id, context['matrix_id'])
+    limits = retest_evidence.report_limits(service, project_id, context['matrix_id'], context=context, state=state)
     indexed = {b['block_id']: b for b in blocks}
     seen = set()
     additions = []
