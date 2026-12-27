@@ -253,3 +253,45 @@ def test_labelled_ltr_stops_at_page_and_ignores_unrelated_body_references(import
     review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
     assert review.status_code == 200 and review.json()["document_ltr"] == number
     assert client.get(BASE).json()["versions"] == []
+
+
+def test_block_control_in_header_is_checked_on_both_routes_but_placeholder_and_deletion_are_ignored(
+        imports, tmp_path):
+    from docx import Document
+    from docx.oxml import OxmlElement
+    client, _ = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    doc.add_paragraph("Lab Test Request Number: DL-2026-05-001")
+    header = doc.sections[0].header
+    table = header.add_table(rows=1, cols=1, width=0)
+    slot = table.cell(0, 0)
+    slot.text = "Lab Test Request Number:"
+    slot.add_paragraph("DL-2026-05-002")
+    slot.add_paragraph("Page 1 / 1")
+    control = OxmlElement("w:sdt")
+    properties = OxmlElement("w:sdtPr")
+    content = OxmlElement("w:sdtContent")
+    control.append(properties)
+    control.append(content)
+    content.append(table._tbl)
+    header._element.append(control)
+    doc.save(path)
+    for url in (BASE + "/preview", "/api/projects/P1/application-form"):
+        response = client.post(url, files={"file": (path.name, path.read_bytes())})
+        assert response.status_code == 409 and "conflicting LTR" in response.text
+        assert client.get(BASE).json()["versions"] == []
+
+    placeholder = OxmlElement("w:showingPlcHdr")
+    properties.append(placeholder)
+    doc.save(path)
+    review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
+    assert review.status_code == 200 and review.json()["document_ltr"] == "DL-2026-05-001"
+    properties.remove(placeholder)
+    deletion = OxmlElement("w:del")
+    deletion.append(control)
+    header._element.append(deletion)
+    doc.save(path)
+    review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
+    assert review.status_code == 200 and review.json()["document_ltr"] == "DL-2026-05-001"
+    assert client.get(BASE).json()["versions"] == []

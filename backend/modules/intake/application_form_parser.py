@@ -8,7 +8,6 @@ from pathlib import Path
 
 from docx import Document
 from docx.oxml.ns import qn
-from docx.text.paragraph import Paragraph
 from lxml import etree
 
 from backend.modules.intake.application_form_parser_patterns import (
@@ -189,13 +188,13 @@ def _visible_request_number(document, fallback: str | None) -> str | None:
     """Only explicitly labelled slots establish the identity of a request."""
     numbers: dict[str, str] = {}
     found = False
-    parts = [document]
+    parts = [document.element.body]
     for section in document.sections:
-        parts.extend((section.header, section.footer))
+        parts.extend((section.header._element, section.footer._element))
         if section.different_first_page_header_footer:
-            parts.extend((section.first_page_header, section.first_page_footer))
+            parts.extend((section.first_page_header._element, section.first_page_footer._element))
         if document.settings.odd_and_even_pages_header_footer:
-            parts.extend((section.even_page_header, section.even_page_footer))
+            parts.extend((section.even_page_header._element, section.even_page_footer._element))
     for part in parts:
         for cells in _request_number_blocks(part):
             for value in _request_number_slots(cells):
@@ -207,21 +206,50 @@ def _visible_request_number(document, fallback: str | None) -> str | None:
     return next(iter(numbers.values()), None) if found else fallback
 
 
+def _request_children(parent):
+    """Word's top-level paragraph/table collection omits block content controls."""
+    for child in parent:
+        if child.tag == qn("w:sdt"):
+            content = child.find(qn("w:sdtContent"))
+            if content is not None and not _shows_placeholder(child):
+                yield from _request_children(content)
+        elif child.tag in (qn("w:ins"), qn("w:moveTo"), qn("w:customXml")):
+            yield from _request_children(child)
+        elif child.tag in (qn("w:p"), qn("w:tbl"), qn("w:tr"), qn("w:tc")):
+            yield child
+
+
 def _request_number_blocks(part):
     """Keep neighbouring paragraphs together, without crossing a table or a row."""
     paragraphs = []
-    for block in part.iter_inner_content():
-        if isinstance(block, Paragraph):
-            paragraphs.append(_word_field_text(block._p)[0])
+    for block in _request_children(part):
+        if block.tag == qn("w:p"):
+            paragraphs.append(_word_field_text(block)[0])
             continue
         if paragraphs:
             yield ["\n".join(paragraphs)]
             paragraphs.clear()
-        for row in block.rows:
-            cells = row._tr.xpath("./w:tc | ./w:sdt[w:sdtContent/w:tc]")
-            yield [_word_field_text(cell)[0] for cell in cells]
+        for row in _request_children(block):
+            if row.tag == qn("w:tr"):
+                yield from _request_number_row(row)
     if paragraphs:
         yield ["\n".join(paragraphs)]
+
+
+def _request_number_row(row):
+    cells = []
+    for cell in _request_children(row):
+        if cell.tag != qn("w:tc"):
+            continue
+        if cell.find(".//" + qn("w:tbl")) is not None:
+            if cells:
+                yield cells
+                cells = []
+            yield from _request_number_blocks(cell)
+        else:
+            cells.append(_word_field_text(cell)[0])
+    if cells:
+        yield cells
 
 
 def _request_number_slots(cells):
@@ -287,7 +315,7 @@ def _word_field_text(element) -> tuple[str, bool]:
     had_placeholder = False
     walker = etree.iterwalk(element, events=("start",))
     for _, node in walker:
-        if node.tag in (qn("w:pPr"), qn("w:rPr"), qn("w:sdtPr"), qn("w:del")):
+        if node.tag in (qn("w:pPr"), qn("w:rPr"), qn("w:sdtPr"), qn("w:del"), qn("w:moveFrom")):
             walker.skip_subtree()
         elif node.tag == qn("w:sdt") and _shows_placeholder(node):
             had_placeholder = True
