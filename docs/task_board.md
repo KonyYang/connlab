@@ -1978,8 +1978,16 @@
         ],
         "activation_head": "e61da93ff84245fcdd9088d5580286d5dbcfc40c",
         "started_at": "2026-12-27T00:17:41.658001Z",
-        "updated_at": "2026-12-27T00:17:41.658001Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-27T00:46:18.410284Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
+          "stage": "review",
+          "status": "running",
+          "summary": "W1-C 已开发至 a362e706。独立 UI 复审已交接 QA，Chrome 首次体验已补修列头入口、保存位移。正在独立复核旧专业依据复用保护，隔离证据在登记工作树上一级 cqa。仅本地集成待验收。",
+          "requires_user": false
+        },
         "report": null
       }
     }
