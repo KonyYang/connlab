@@ -94,6 +94,7 @@ export class QuickHistory {
     this.stack.push(edit);
     if(this.stack.length>150)this.stack.shift()?.check?.abort();
   }
+  has(check:AbortController){return this.stack.some(item=>item.check===check);}
   checking(key?:string) {
     return this.stack.some(item=>item.check && (!key || rowKey(item.before)===key));
   }

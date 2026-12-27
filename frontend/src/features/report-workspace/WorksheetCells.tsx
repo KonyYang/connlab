@@ -108,7 +108,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const token=edits?.data.review_token;
   const protectedRow=conflict || differences.includes(3) || props.readback || candidate || measurement ||
     (review && !(status.temperature && props.blocked && !entry?.saved?.body_basis_review));
-  const hints=protectedRow || edits?.checkingStep(rowKey(base))?{}:quickHints(status,step,entry,value,suggest,token);
+  const checkingPass=edits?.checkingStep(rowKey(base));
+  const hints=protectedRow || checkingPass?{}:quickHints(status,step,entry,value,suggest,token);
   const withdraw=!protectedRow && canWithdraw(entry,status,token);
   const retainedPass=value.comment.trim().toLowerCase()==='pass' && !signed && !fresh && !!entry &&
     (status.temperature || (!!step.normal_result && value.result!==step.normal_result));
@@ -137,7 +138,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         aria-label={i===4?'Step '+step.token+' Result':undefined}
         onClick={event=>{if (event.target===event.currentTarget) props.select(match);}}>
         {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}
-          quick={!!props.quick} withdraw={withdraw} hint={candidate?.[field] ?? hints[field]}
+          quick={!!props.quick} withdraw={withdraw} hint={checkingPass && field==='comment'?'Checking…':candidate?.[field] ?? hints[field]}
           source={hints[field] && !status.temperature && (field==='result' || entry?.quick?.field==='result')?
             quickSource(status,token,field):undefined}/> :
           field && entry && !unmatched ? value[field] : text}

@@ -246,30 +246,54 @@ export class WorksheetEdits {
     this.history.add({before,after,prior,field,source,initial:false,restoring:!!restore,check},true);
     this.publish();
     const valid=await verifyComment(this.data.project_id,this.data.matrix_id,before,source,check,restore?.version);
-    const entry=this.entries.get(key);
-    const status=this.testing?.(key);
-    const accept=!!(valid && !this.locked && status && entry && !entry.needsRefresh &&
-      !entry.uncertainWrite && !entry.saved?.quick_issue && !entry.saved?.decision &&
-      (!entry.status || entry.status==='pending' || entry.status==='saving') &&
-      (!restore || restore.version===(entry.saved?.version ?? 0)) &&
-      sameText(entry.value,before) && sameSource(entry.quick,prior) &&
-      sameSource(quickSource(status,this.data.review_token,'comment'),source));
-    // Undo consumes its previous entry, not another undoable acceptance.
-    const reservation=this.history.finish(check,accept && !restore);
-    if (!reservation) return;
-    if (accept) {
-      this.change(after,field,source);
-      if (field==='result') this.onCellAction?.(after,'comment',false);
-      this.onCellAction?.(after,field,reservation.last);
-    } else {
-      this.progressEpoch++;
-      const warning=restore?'Pass was not restored. Check Tested and the current test group.':
-        'Pass was not added. Check Tested and the current test group.';
-      if (restore && entry?.status==='pending') this.schedule();
-      if (!entry || entry.status && !['pending','saving'].includes(entry.status)) this.publish();
-      else this.update(key,{...entry,quickWarning:warning,
-        ...(!restore && entry.status==='pending'?{status:'rejected',message:warning}:{})});
+    if (!this.history.has(check)) {
+      // A manual edit cancelled the check. Refresh the facts, not the text.
+      if (!valid && !this.stopped) {
+        this.progressEpoch++;
+        this.publish();
+      }
+      return;
     }
+    // A second window can change execution even while a successful GET is
+    // in transit. Only a matching conditional draft receipt publishes Pass.
+    this.writes.push(async()=>{
+      if (!this.history.has(check)) return;
+      const entry=this.entries.get(key);
+      const status=this.testing?.(key);
+      const accept=!!(valid && !this.locked && status && entry && !entry.needsRefresh &&
+        !entry.uncertainWrite && !entry.saved?.quick_issue && !entry.saved?.decision &&
+        (!entry.status || entry.status==='pending') &&
+        (!restore || restore.version===(entry.saved?.version ?? 0)) &&
+        sameText(entry.value,before) && sameSource(entry.quick,prior) &&
+        sameSource(quickSource(status,this.data.review_token,'comment'),source));
+      if (!accept || !entry) {
+        this.history.finish(check,false);
+        this.progressEpoch++;
+        const warning=restore?'Pass was not restored. Check Tested and the current test group.':
+          'Pass was not added. Check Tested and the current test group.';
+        if (restore && entry?.status==='pending') this.schedule();
+        if (!entry || entry.status && entry.status!=='pending') this.publish();
+        else this.update(key,{...entry,quickWarning:warning,
+          ...(!restore && entry.status==='pending'?{status:'rejected',message:warning}:{})});
+        return;
+      }
+      const complete=(saved?:WorksheetDraft)=>{
+        const reservation=this.history.finish(check,!!saved && !restore);
+        if (!reservation || !saved) return false;
+        this.update(key,loaded(saved));
+        if (field==='result') this.onCellAction?.(after,'comment',false);
+        this.onCellAction?.(after,field,reservation.last);
+        return true;
+      };
+      // Undo may simply reselect the last acknowledged draft.
+      if (entry.saved && sameText(entry.saved,after) && sameSource(entry.saved.quick_fill,source)) {
+        complete(entry.saved);
+        return;
+      }
+      this.update(key,{...entry,status:'saving'});
+      await this.transmit(this.request({value:after,quick:source,saved:entry.saved}),complete);
+    });
+    void this.drain();
   }
   editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean}={}) {
     const current=this.entries.get(rowKey(before));
@@ -488,7 +512,7 @@ export class WorksheetEdits {
         return new Map(remote.rows.map(saved=>[rowKey(saved),saved]));
     } catch { /* The Matrix may have changed. Require a recheck before editing again. */ }
   }
-  private async transmit(request:Submission|WorksheetBatch) {
+  private async transmit(request:Submission|WorksheetBatch,shortcut?:(saved?:WorksheetDraft)=>boolean) {
     const project=this.data.project_id;
     try {
       if ('rows' in request) {
@@ -502,9 +526,10 @@ export class WorksheetEdits {
         this.recordSnapshot(saved.snapshot_failed);
         checkWrite(saved,request,this.entries.get(rowKey(request))?.saved);
         if (!('outcome' in request)) this.recordAuthored([request],[saved]);
-        await this.accept([saved],[]);
+        if (!shortcut?.(saved)) await this.accept([saved],[]);
       }
     } catch (cause) {
+      shortcut?.();
       const {message,status,conflict}=failure(cause);
       // A changed local signer requires fresh consent, not a new row version.
       const rejected='outcome' in request && (status===422 ||
@@ -514,7 +539,7 @@ export class WorksheetEdits {
         for (const row of 'rows' in request ? request.rows : [request]) {
           const key=rowKey(row);
           const {value,saved,uncertainWrite,quick}=next.get(key)!;
-          const compareDraft=status===409 && !('rows' in request) && !('outcome' in request);
+          const compareDraft=(status===409 || !!shortcut) && !('rows' in request) && !('outcome' in request);
           if (conflict && !rejected) {
             const latest=remote?.get(key);
             const local=remote ? afterRejection(next.get(key)!,row,message,latest):{value,quick};
@@ -531,7 +556,8 @@ export class WorksheetEdits {
           } else {
             const retry=sameText(value,row) && sameSource(quick,row.quick_fill) && !rejected;
             next.set(key,{value,saved,quick,status:rejected?'rejected':'failed',compareDraft,
-              message:compareDraft && !conflict ? 'The project is busy. Your input is retained.' : message,
+              message:shortcut?'Could not verify the draft. Compare the latest draft before retrying.':
+                compareDraft && !conflict ? 'The project is busy. Your input is retained.' : message,
               uncertainWrite:!rejected || uncertainWrite,retry:retry?row:undefined,
               saveBatch:retry && 'rows' in request?request:undefined});
           }
