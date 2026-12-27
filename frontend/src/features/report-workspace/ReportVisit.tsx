@@ -1,4 +1,4 @@
-import {createContext, useContext, useMemo, useState, useRef, type ReactNode} from 'react';
+import {createContext, useContext, useMemo, useState, useRef, type ReactNode, type Dispatch, type SetStateAction} from 'react';
 import type {StepLink} from './stepLink';
 import './reportVisit.css';
 
@@ -15,7 +15,9 @@ export type ReportActivity = {
   saving?:boolean;
   readFailed?:boolean;
 };
+type WorksheetChoices={scope:string;quick?:boolean;joint?:boolean};
 type Visit = {
+  choices:[WorksheetChoices, Dispatch<SetStateAction<WorksheetChoices>>];
   active:boolean;
   resume:{current:boolean};
   activity:ReportActivity;
@@ -24,6 +26,18 @@ type Visit = {
 const VisitContext=createContext<Visit|null>(null);
 export const useReportVisit=()=>useContext(VisitContext);
 
+// A save replaces the worksheet component. Retain the operator's choices,
+// never a decision or a suggestion, inside this visit and Matrix only.
+export function useWorksheetChoice(scope:string,mode:'quick'|'joint') {
+  const visit=useReportVisit();
+  const local=useState<WorksheetChoices>({scope});
+  const [options,change]=visit?.choices ?? local;
+  const value=options.scope===scope ? options[mode] : undefined;
+  return [value ?? (mode==='joint'),(next:boolean)=>change(prev=>({
+    ...(prev.scope===scope ? prev : {scope}),[mode]:next,
+  }))] as const;
+}
+
 // Owned by one project route, never shared across windows or persisted.
 // A pending request includes File objects and cannot be rebuilt from a URL.
 export function ReportVisit({active,report,children}:{active:boolean;report:ReactNode;children:ReactNode}) {
@@ -31,7 +45,8 @@ export function ReportVisit({active,report,children}:{active:boolean;report:Reac
   const [visited,setVisited]=useState(active);
   const [activity,publish]=useState<ReportActivity>({});
   if (active && !visited) setVisited(true);
-  const value=useMemo(()=>({active,activity,publish,resume}),[active,activity]);
+  const [choices,change]=useState<WorksheetChoices>({scope:''});
+  const value=useMemo<Visit>(()=>({active,activity,publish,resume,choices:[choices,change]}),[active,activity,choices]);
   return <VisitContext.Provider value={value}>
     {(active || visited) && <div className="report-visit" hidden={!active} inert={!active}>{report}</div>}
     {!active && children}

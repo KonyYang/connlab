@@ -29,7 +29,11 @@ def test_retest_reviews_only_the_affected_signature_and_rejects_stale_confirmati
     ok(client.post(TESTED, json=group_command(client, 0)))
     manage(client, 'request', ['10(a)', '10(b)'], reason='Verify replacement samples')
     manage(client, 'cancel', ['10(b)'], reason='Sample retained')
-    assert all(evidence(lab)[key(token)]['verified_pass'] for token in ('10(a)', '10(b)'))
+    rows = evidence(lab)
+    pending, restored = rows[key('10(a)')], rows[key('10(b)')]
+    assert pending['retest_id'] and pending['previous_pass'] and not pending['verified_pass']
+    assert not restored.get('retest_id') and restored['verified_pass']
+    assert rows[key()]['verified_pass']
     manage(client, 'complete', ['10(a)'])
     rows = evidence(lab)
     assert rows[key()]['verified_pass'] and rows[key('10(b)')]['verified_pass']

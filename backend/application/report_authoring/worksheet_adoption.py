@@ -181,7 +181,7 @@ class Comparison:
                 current.update(decision=None, body_basis_review=True)
             elif _active(draft) and not all(text.strip() for text in values):
                 current.update(decision=None, body_incomplete=True)
-            elif _active(draft):
+            elif _active(draft) and not draft.get('quick_issue'):
                 current.update(word_state='ready')
                 if current['body_manual']:
                     current['verified_manual'] = True
@@ -205,6 +205,8 @@ class Comparison:
         if _active(draft):
             if owned and receipt['signature'] == _signature(draft):
                 return dict(updated, word_state='written')
+            if draft.get('quick_issue'):
+                return dict(updated, word_state='conflict', word_reason=draft['quick_issue'])
             # Verifying a matching human result grants credit, never future write ownership.
             manual = not owned or receipt.get('verified_manual')
             if manual and any(values) and values != _cells(draft):
@@ -370,7 +372,7 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
     stats = Counter(r.get('word_state') for r in rows)
     ready = stats['ready']
     if status == 'preparing' and not data:
-        ready = sum(_active(r) and r['basis'] == 'none' for r in rows)
+        ready = sum(_active(r) and not r.get('quick_issue') and r['basis'] == 'none' for r in rows)
     reason = result.get('reason') or ''
     if status != 'current' or not bound(state):
         reason = reason or message or 'Open Report and check or create the project Word first.'

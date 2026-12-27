@@ -216,6 +216,13 @@ def apply_management(group, management):
         token = step['step_token']
         if token in pending:
             step['retest_id'] = pending[token]['retest_id']
+            # Project the outstanding round, preserving the signed decision
+            # for history and pure cancellation. Never subtract a failure.
+            if step.get('verified_pass'):
+                step.update(previous_pass=True, verified_pass=False)
+                summary['verified_pass'] -= 1
+                if step['effective_tested'] and not step.get('review_required'):
+                    summary['pending_review'] += 1
         step['can_retest'] = bool(applicable and not review and not mode and token not in pending
                                   and step['eligible'] and (step['effective_tested'] or
                                   (attested and step['state'] == 'unknown')))

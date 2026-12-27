@@ -18,10 +18,17 @@ def _guard(ws, plan, drafts):
     project, matrix = plan['project_id'], plan['matrix_id']
     token = ws._review_token(plan)
     versions = [(step_key(d), d['version']) for d in drafts]
+    def reviewed(rows):
+        return {step_key(d): d.get('quick_issue') for d in rows
+                if d.get('quick_fill') or d.get('tested_confirmation') or d.get('fill_scope')}
+
+    checks = reviewed(drafts)
 
     def verify():
         current = ws._plan(project, matrix)
-        rows = ws.store.rows(project, matrix)
+        rows = ws.recover_plan(current)['rows'] if checks else ws.store.rows(project, matrix)
+        if checks and reviewed(rows) != checks:
+            raise Conflict('Testing or review changed during save. Check the current results.')
         if token != ws._review_token(current) or versions != [(step_key(d), d['version']) for d in rows]:
             raise Conflict('Worksheet or Matrix changed during save. Refresh and review the current steps.')
 

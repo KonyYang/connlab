@@ -24,7 +24,10 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     const entry=entries.get(key);
     const current=entry?.value ?? base;
     const draft=entry?.saved;
-    const bodyWritten=!!draft?.body_written && !entry?.status && !entry?.needsRefresh &&
+    // A retest can put an engineering decision on hold without changing
+    // the text already written. Never use this receipt as a new approval.
+    const retainedWrite=word.basis && draft?.quick_issue && resultState(draft).written && !match.differences.includes(2);
+    const bodyWritten=!!(draft?.body_written || retainedWrite) && !entry?.status && !entry?.needsRefresh &&
       word.status==='current' && !match.unmatched && current.basis===base.basis &&
       current.base_result===base.result && current.base_comment===base.comment;
     const item={key,token:step.token,current,signed:false,bodyWritten};
@@ -32,9 +35,17 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
       current.basis!==base.basis || current.base_result!==base.result || current.base_comment!==base.comment ||
       draft?.word_state==='conflict' || draft?.body_basis_review;
     if (entry?.status || entry?.needsRefresh) return {...item,reason:'Check draft'};
+    if (draft?.quick_issue) return {...item,reason:'Check Tested and group status'};
     if (review) return {...item,reason:'Check Word'};
     const professional=measured(key);
     const state=resultState(draft,professional);
+    // Only the server can retain the professional decision after rechecking
+    // current, temperature, scope and sample coverage. No text is inferred.
+    if (!professional && draft?.temperature_basis && draft.tested_confirmation &&
+        draft.temperature_basis.matrix_id===word.matrix_id && !draft.retest_review && !retests?.has(key) &&
+        !step.execution_issue && !match.differences.includes(3) && state.outcome==='pass') {
+      return {...item,signed:true,reason:'Review linked data'};
+    }
     if (blocked.has(key) || professional) return {...item,signed:professional && state.signed,reason:'Review linked data'};
     const normal=[step.normal_result,...(step.normal_alternatives ?? [])];
     const approved=(text:string)=>normal.some(example=>!!example && normalize(example)===normalize(text));

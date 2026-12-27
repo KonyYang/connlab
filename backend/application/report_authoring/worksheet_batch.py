@@ -8,6 +8,7 @@ from .worksheet_drafts import (
     WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, preserve_withdrawal, record_body, same_body_edit, _target,
     _validate, _values, reviewed_scope,
 )
+from .worksheet_eligibility import SuggestionCheck, execution_issue
 from .worksheet_undo import remember_accept, undo_accept
 
 
@@ -134,7 +135,7 @@ def _revoke(item, previous, row, signer, timestamp, receipt):
 
 
 def _row_change(item, current, *, action, batch_id, plan, group, row, word, linked, signer, timestamp,
-                individual, managed):
+                individual, managed, suggestions):
     request_id, digest, previous = current
     version = previous['version'] if previous else 0
     if action == 'save' and request_id == item['request_id']:
@@ -146,6 +147,7 @@ def _row_change(item, current, *, action, batch_id, plan, group, row, word, link
     decision = None
     if action == 'save':
         values = _values(item)
+        suggestions.record_edit(values, item, previous)
         if same_body_edit(previous, values):
             return current_decision(previous, row, linked), False
         preserve_withdrawal(values, previous)
@@ -202,8 +204,12 @@ def save_batch(service, project_id, command):
             managed = managed_cells(service, project_id, matrix_id)
     timestamp = service.authoring._now()
     changes, accepted, skipped = [], [], []
+    testing = command.get('testing')
+    if testing and action not in ('suggest', 'accept', 'confirm'):
+        raise ValueError('Check execution only for a normal suggestion or confirmation.')
     baseline = draft_baseline(service, plan)
     limits = retest_evidence.boundaries(store, project_id, matrix_id)
+    suggestions = SuggestionCheck(service, plan, limits, linked=linked, review_token=command['review_token'])
     for item in command['rows']:
         key, request_id = step_key(item), item['request_id']
         prior = current.get(key, (None, None, None))
@@ -220,15 +226,32 @@ def save_batch(service, project_id, command):
                     raise Conflict('This step was skipped or has a newer version. Review it separately.')
                 saved, changed = current_decision(prior[2], row, linked), False
             else:
-                if action in ('accept', 'confirm', 'suggest') and key in limits:
-                    raise Conflict('Check and confirm this retested step individually.')
+                if action in ('accept', 'confirm', 'suggest'):
+                    if key in limits:
+                        raise Conflict('Check and confirm this retested step individually.')
+                    if testing:
+                        snapshot = suggestions.progress[0]
+                        if (testing['revision'] != snapshot['revision']
+                                or testing['management_revision'] != snapshot['management_revision']
+                                or testing['scopes'].get(key[0]) != snapshot['scopes'].get(key[0])):
+                            raise Conflict('Testing changed. Check the current group before accepting results.')
+                    if issue := row.get('execution_issue'):
+                        raise Conflict(issue)
+                    if issue := execution_issue(suggestions.progress[1].get(key), require_tested=bool(testing)):
+                        raise Conflict(issue)
+                    if (prior[2] and (prior[2].get('quick_fill') or prior[2].get('fill_scope'))
+                            and (issue := suggestions.issue(prior[2]))):
+                        raise Conflict(issue)
                 # An automatic group action must respect even a blank independent observation.
                 if command.get('group_accept') and prior[2] and prior[2].get('observation_mode') == 'separate':
                     raise Conflict('Review the independent observation separately.')
                 saved, changed = _row_change(item, prior, action=action, batch_id=batch_id, plan=plan,
                                              group=group, row=row, word=word, linked=linked,
                                              signer=signer, timestamp=timestamp,
-                                             individual=individual, managed=managed)
+                                             individual=individual, managed=managed, suggestions=suggestions)
+                if testing and changed:
+                    saved['fill_scope'] = suggestions.scope(item)
+                    saved['fill_revision'] = testing['revision']
                 if action == 'accept':
                     remember_accept(saved, prior[2], context)
         except (Conflict, ValueError) as exc:

@@ -2,6 +2,8 @@
 
 W1-A/B 更新了[原组别完成设计](architecture/group_completion.md)中的操作与汇总口径。旧的 Completed 勾选入口已从 Workspace 移除，已保存的人工完成事件、签名、时间和管理备注继续保留。Report 第 6 章是唯一录入 Tested 和报告正文的页面。组别管理备注只在 Test Status 详情中编辑，不参与 Word 内容或报告输入指纹。
 
+[UX-02 工作表与步骤状态](operational/ux02.md)补充了明确勾选时的受控确认、执行单独登记和步骤图例。已测待核使用 ◐，只有本轮有效的核实通过才使用绿色 ✓。组头完成标志仍按组别执行事实计算。
+
 ## 数据来源与边界
 
 - Report 的 worksheet/tested 和 Workspace 的 group-completion 共用 [执行快照](../backend/application/report_authoring/step_execution.py)。以项目、当前确认版 Matrix、组、行、完整 token 定位，逐版回放已有执行事件。同一行的首末检、后缀步骤分别处理。没有可靠记录时为 Unknown，取消后为 Not tested，均不推断运行时间。

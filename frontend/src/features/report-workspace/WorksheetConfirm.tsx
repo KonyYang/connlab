@@ -1,5 +1,5 @@
 import {ActionButton, IconButton} from '../../components/common/Actions';
-import {useTestedGroups} from './TestedProgress';
+import {useTestedGroups,useHeldResults} from './TestedProgress';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import type {ConfirmTarget} from './worksheetConfirmations';
@@ -27,10 +27,11 @@ export function WorksheetConfirm({group,items,disabled,signer,accept}:Props) {
 }
 
 export function ReportCounts({counts,full,reported=0,basis=0}: {counts:Counts;full?:boolean;reported?:number;basis?:number}) {
+  const held=useHeldResults()?.size ?? 0;
   const line=<span className="c6-countline" aria-label="Report progress">
-    Report {counts.signed}/{counts.total} confirmed · {counts.written} written
+    Report {counts.signed-held}/{counts.total} confirmed · {counts.written} written
     {counts.specialist>0 && ' · '+counts.specialist+' specialist not adopted'}
-    {counts.pending>0 && ' · '+counts.pending+' unconfirmed'}
+    {counts.pending+held>0 && ' · '+(counts.pending+held)+' unconfirmed'}
     {reported>0 && ' · '+reported+' reported failures in Word'}
     {basis>0 && ' · '+basis+' to review against Chapter 5'}
   </span>;
@@ -47,6 +48,8 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
   const previous=groups.slice(0,current).reverse().find(g=>g.rows.length);
   const next=groups.slice(current+1).find(g=>g.rows.length);
   const items=progress.groups.get(group.id)!;
+  const heldRows=useHeldResults();
+  const held=items.targets?.filter(item=>heldRows?.has(item.key)).length ?? 0;
   const more=groups.length>1;
   const label=/^group\s/i.test(group.label)?group.label:'Group '+group.label;
   const samples=group.rows[0]?.samples?.trim();
@@ -81,7 +84,7 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
     </div>:<h3>{label}</h3>}
     {shared && <span title="Matrix samples">{!more && 'Samples '}{quantity}</span>}
     {items.targets ? <>
-      <span><UiIcon name="check"/>{items.counts.signed}/{items.counts.total} confirmed</span>
+      <span><UiIcon name="check"/>{items.counts.signed-held}/{items.counts.total} confirmed</span>
       <span><UiIcon name="file"/>{items.counts.written} written{more && ' to Word'}</span>
     </>:<span>{group.rows.length} steps</span>}
   </>;

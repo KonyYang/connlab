@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import type {ConfirmedMatrixTestRecordPreview} from '../../api/client';
 import type {GroupCompletion,StepStatus} from '../../api/client';
 import {buildMatrixProjectionViewModel} from './projectWorkbenchMatrixProjectionSelectors';
-import {buildProgress, matchesProgress, reportLabel, reports} from './matrixProgress';
+import {buildProgress, matchesProgress, reportLabel, reports, stepMarkers} from './matrixProgress';
 
 const plan=buildMatrixProjectionViewModel({
   project_id:'p',confirmed_matrix_id:'m',
@@ -11,6 +11,31 @@ const plan=buildMatrixProjectionViewModel({
     test_item:'Thermal Shock',method:'Test',condition:'',section:'6',requirement:'No damage',
   }]}],
 } as ConfirmedMatrixTestRecordPreview);
+it.each([
+  [{},['tested']],
+  [{reported_fail:true,review_required:true},['reported','review']],
+  [{verified_fail:true,retest_id:'request'},['fail','retest']],
+  [{verified_pass:true,retest_id:'request'},['tested','retest']],
+  [{previous_fail:true,retest_review:true},['review','recheck']],
+  [{state:'not_tested',verified_pass:true},['not_tested','review']],
+  [{pending:true,review_required:true,pending_only:true},['pending']],
+  [{pending:true,review_required:true},['pending','review']],
+  [{saved_result:'Refer',reported_fail:true},['reported']],
+  [{verified_pass:true,restriction:'conflict'},['conflict']],
+  [{verified_pass:true},['pass']],
+  [{state:'not_tested'},['not_tested']],
+  [{state:'unknown'},['unknown']],
+] as [Partial<StepStatus>,string[]][])('projects independent risks without upgrading a candidate: %o',(overrides,expected)=>{
+  const step=stepFor([{...match,verified_pass:false,decision:null,...overrides}]);
+  expect(stepMarkers(step)).toEqual(expected);
+  if(!expected.includes('pass')) expect(reportLabel(step)).not.toContain('Verified Pass');
+  if(overrides.retest_id) expect(matchesProgress(step,{search:'',filter:'retest_required'})).toBe(true);
+  if(overrides.reported_fail) expect(matchesProgress(step,{search:'',filter:'reported'})).toBe(true);
+});
+it('does not present missing evidence as explicit non-execution or a pass',()=>{
+  expect(stepMarkers(stepFor([]))).toEqual(['unavailable']);
+});
+
 const match={group_id:'g',row_id:'r',step_token:'2(a)',state:'tested',verified_pass:true,decision:'pass',written:true} as StepStatus;
 function stepFor(rows:StepStatus[],scope={}) {
   const snapshot={project_id:'p',confirmed_matrix_id:'m',groups:[{group_key:'g',group_id:'g',steps:rows}],...scope} as GroupCompletion;

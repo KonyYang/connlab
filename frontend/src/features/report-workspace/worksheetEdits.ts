@@ -2,11 +2,12 @@ import {ApiRequestError} from '../../api/client';
 import {
   confirmWorksheetResult, getWorksheetDrafts, retryWorksheetSnapshot, saveWorksheetDraft, submitWorksheetBatch,
   type Outcome, type WorksheetBatch, type WorksheetBatchResult, type WorksheetConfirmation, type WorksheetDraft,
-  type WorksheetDrafts, type WorksheetReviewAction, type WorksheetSkip, type WorksheetWrite,
+  type WorksheetDrafts, type WorksheetReviewAction, type WorksheetSkip, type WorksheetWrite, type QuickFillSource,
 } from '../../api/resultsWorksheet';
 import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEnvironment';
-import {checkBatch, checkWrite, rowKey, rowValues, sameText, type Row} from './worksheetReplies';
+import {checkBatch, checkWrite, rowKey, rowValues, sameText, sameSource, type Row} from './worksheetReplies';
 import {acceptedBatch, checkUndo, currentAcceptance, type Acceptance} from './worksheetUndo';
+import {QuickHistory,batchTesting,quickSource,type QuickLookup,type Field} from './worksheetQuick';
 
 export {rowKey,rowValues,type Row};
 const backupKey=(project:string,matrix:string)=>'worksheet-unsent:'+JSON.stringify([project,matrix]);
@@ -36,6 +37,7 @@ export function candidateOnly(draft?:ProjectedDraft) {
 }
 export type Entry = {
   value: Row;
+  quick?:QuickFillSource;
   saved?: ProjectedDraft;
   status?: 'pending' | 'saving' | 'confirming' | 'failed' | 'conflict' | 'rejected';
   message?: string;
@@ -48,8 +50,22 @@ export type Entry = {
   recheckInput?: boolean;
   uncertainWrite?: boolean;
 };
+// A rejected suggestion is distinct from an unknown save or a draft conflict.
+// The first Result can still be in flight when the next Tab accepts its Comment.
+function afterRejection(entry:Entry,row:Submission|undefined,reason:string,latest?:WorksheetDraft) {
+  const {value,quick,saved,uncertainWrite}=entry;
+  if (reason!=='Testing or review changed. Refresh this step before using the suggestion.' ||
+      !row || 'outcome' in row || !row.quick_fill || row.quick_fill.field==='retained' ||
+      quick?.field!=='comment' || value.comment!=='Pass' || uncertainWrite || value.base_comment ||
+      saved?.comment || saved?.body_written || saved?.body_manual || saved?.decision ||
+      (latest?.version ?? 0)!==row.expected_version || latest?.comment || latest?.decision ||
+      !sameSource(quick,{...row.quick_fill,field:'comment'}) || !sameText(value,{...row,comment:'Pass'}))
+    return {value,quick};
+  return {value:{...value,comment:''},quick:{...quick,field:'result' as const}};
+}
+
 function loaded(saved:WorksheetDraft):Entry {
-  return {value:rowValues(saved),saved};
+  return {value:rowValues(saved),saved,quick:saved.quick_fill};
 }
 function observation(value:Row) {
   return value.observation_mode==='result'?{...value,observation:value.result}:value;
@@ -65,6 +81,9 @@ function failure(cause:unknown) {
 // Both entry points use this queue. At most one request is in flight per
 // worksheet. Never freeze a queued autosave payload until its turn to send.
 export class WorksheetEdits {
+  private readonly history=new QuickHistory();
+  testing?:QuickLookup;
+  onCellAction?:(value:Row,field:Field)=>void;
   // Per-mounted-editor acknowledgements only. Loading a remote row never emits one.
   onAuthored?:(receipt:import('../../api/reportPreview').DraftReceipt)=>void;
   private recordAuthored(sent:WorksheetWrite[], saved:WorksheetDraft[]) {
@@ -142,6 +161,7 @@ export class WorksheetEdits {
     this.clearTimers();
     this.listeners.clear();
     this.confirmations.clear();
+    this.history.clear();
     this.writes=[];
   }
   private recover() {
@@ -150,15 +170,15 @@ export class WorksheetEdits {
     let raw;
     try {raw=tab.getItem(this.backup);} catch {return;}
     if (!raw) return;
-    const copies:{value:Row;version:number}[] = JSON.parse(raw);
-    for (const {value,version} of copies) {
+    const copies:{value:Row;version:number;quick?:QuickFillSource}[] = JSON.parse(raw);
+    for (const {value,version,quick} of copies) {
       const key=rowKey(value);
       const saved=this.entries.get(key)?.saved;
-      if (saved && !candidateOnly(saved) && sameText(saved,value)) continue;
+      if (saved && !candidateOnly(saved) && sameText(saved,value) && sameSource(saved.quick_fill,quick)) continue;
       if ((saved?.version ?? 0) !== version) {
-        this.entries.set(key,{value,saved,status:'conflict',latest:saved,message:'A different version was saved.'});
+        this.entries.set(key,{value,saved,quick,status:'conflict',latest:saved,message:'A different version was saved.'});
       } else {
-        this.entries.set(key,{value,saved,status:'failed',message:'Unsent input recovered. Check it before retrying.'});
+        this.entries.set(key,{value,saved,quick,status:'failed',message:'Unsent input recovered. Check it before retrying.'});
       }
     }
   }
@@ -167,7 +187,7 @@ export class WorksheetEdits {
   }
   private localInput() {
     return Array.from(this.entries.values()).filter(e=>e.status)
-      .map(e=>({value:e.value,version:e.saved?.version ?? 0}));
+      .map(e=>({value:e.value,version:e.saved?.version ?? 0,quick:e.quick}));
   }
   get canRecheckInput() {
     const affected=Array.from(this.entries.values()).filter(e=>e.status);
@@ -193,22 +213,58 @@ export class WorksheetEdits {
     if (active) this.composing.add(key);
     else if (this.composing.delete(key) && this.entries.get(key)?.status==='pending') this.schedule();
   }
-  change(value:Row,field?:'result'|'comment') {
+  editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean}={}) {
+    const current=this.entries.get(rowKey(before));
+    if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
+    const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{})});
+    const keep=field==='result' && current?.quick && current.quick.field!=='result' && after.comment==='Pass';
+    const source=keep?{...current.quick!,field:'retained' as const}:options.source;
+    this.history.add({before,after,field,prior:current?.quick,source,initial:!current},!!options.menu || !!source);
+    this.change(after,field,source);
+    if (options.withdraw) this.onCellAction?.(after,'comment');
+    if (options.menu || options.source || options.withdraw) this.onCellAction?.(after,field);
+  }
+  undoCell(group:string) {
+    if(this.locked || this.composing.size)return;
+    const edit=this.history.take(group,this.entries);
+    if (!edit) return;
+    const key=rowKey(edit.before);
+    const entry=this.entries.get(key)!;
+    const {before,prior}=edit;
+    const status=this.testing?.(key);
+    const valid=prior && prior.field!=='retained' && status && !entry.saved?.quick_issue &&
+      sameSource(prior,quickSource(status,this.data.review_token,prior.field));
+    // Undo can restore a typed value, never an obsolete automatic Pass. If no
+    // request has left the editor, return to an untouched row without a clear.
+    const next=prior?.field==='comment' && !valid && before.comment!==edit.after.comment ? {...before,comment:''} : before;
+    if (edit.initial && !entry.saved && entry.status==='pending') this.update(key,undefined);
+    else this.change(next,edit.field,valid?prior:prior && prior.field!=='result' && next.comment==='Pass'
+      ?{...prior,field:'retained'}:undefined);
+    if (next.comment!==edit.after.comment && edit.field==='result') this.onCellAction?.(next,'comment');
+    this.onCellAction?.(next,edit.field);
+    return edit;
+  }
+  change(value:Row,field?:'result'|'comment',quick?:QuickFillSource) {
+    if (!field) this.history.clear();
     const key=rowKey(value);
     const current=this.entries.get(key);
     if (this.locked || current?.needsRefresh || current?.status==='confirming' || current?.status==='conflict') return;
     value=observation(value);
+    if(!field && current?.quick && current.quick.field!=='result' && value.comment==='Pass') {
+      quick={...current.quick,field:'retained'};
+    }
     // Only clear a system-supplied verdict on the first edit. A subsequently
     // typed Comment belongs to the engineer even if the same word was used.
     if (!field && current?.saved?.suggestion_id && candidateOnly(current.saved) && sameText(current.value,current.saved) &&
         value.basis===current.saved.basis && value.base_result===current.saved.base_result &&
         value.base_comment===current.saved.base_comment && value.comment===current.saved.comment && !sameText(value,current.saved)) value={...value,comment:''};
     const saving=current?.status==='saving';
-    if (!saving && current?.saved && !candidateOnly(current.saved) && !current.uncertainWrite && sameText(value,current.saved) && !current.retry) {
+    if (!saving && current?.saved && !candidateOnly(current.saved) && !current.uncertainWrite && sameText(value,current.saved) &&
+        sameSource(quick,current.saved.quick_fill) && !current.retry) {
       this.update(key,loaded(current.saved));
       return;
     }
-    this.update(key,{value,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
+    this.update(key,{value,quick,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
     if (!saving && !this.composing.has(key)) this.schedule();
   }
   private clearTimers() {
@@ -277,7 +333,7 @@ export class WorksheetEdits {
       }
     } catch { /* Keep the original input and retry action available. */ }
     if (this.stopped || this.entries.get(key)!==checking) return;
-    this.update(key,latest ? {value:entry.value,saved:entry.saved,status:'conflict',latest,
+    this.update(key,latest ? {value:entry.value,saved:entry.saved,quick:entry.quick,status:'conflict',latest,
       message:'Another edit was saved first. Compare the saved version before retrying.'}
       : {...entry,message,checkingDraft:false});
   }
@@ -297,7 +353,7 @@ export class WorksheetEdits {
   keepMine(key:string) {
     const entry=this.entries.get(key);
     if (this.locked || entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis) return;
-    this.queue(this.request({value:entry.value,saved:entry.latest}));
+    this.queue(this.request({value:entry.value,saved:entry.latest,quick:entry.quick}));
   }
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
@@ -309,6 +365,8 @@ export class WorksheetEdits {
   }
   private request(entry:Entry):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
+      ...(entry.quick?{quick_fill:entry.quick}:entry.saved?.quick_fill && entry.value.comment==='Pass'
+        ?{comment_edited:true as const}:{}),
       expected_version:entry.saved?.version ?? 0,request_id:crypto.randomUUID()};
   }
   private batchRequest(action:WorksheetBatch['action'], rows:WorksheetWrite[], confirmed_by?:string):WorksheetBatch {
@@ -319,7 +377,7 @@ export class WorksheetEdits {
     this.publish(next=>{
       for (const row of rows) {
         const key=rowKey(row), current=next.get(key);
-        next.set(key,{value:rowValues(row),saved:current?.latest ?? current?.saved,
+        next.set(key,{value:rowValues(row),quick:row.quick_fill,saved:current?.latest ?? current?.saved,
           uncertainWrite:current?.uncertainWrite,status:'outcome' in request?'confirming':'saving'});
       }
     });
@@ -360,7 +418,7 @@ export class WorksheetEdits {
         this.recordSnapshot(result.snapshot_failed);
         checkBatch(result,request,key=>this.entries.get(key)?.saved);
         if (request.action==='save') this.recordAuthored(request.rows,result.rows);
-        await this.accept(result.rows,result.skipped);
+        await this.accept(result.rows,result.skipped,request.rows);
       } else {
         const saved='outcome' in request ? await confirmWorksheetResult(project,request) : await saveWorksheetDraft(project,request);
         this.recordSnapshot(saved.snapshot_failed);
@@ -377,16 +435,17 @@ export class WorksheetEdits {
       this.publish(next=>{
         for (const row of 'rows' in request ? request.rows : [request]) {
           const key=rowKey(row);
-          const {value,saved,uncertainWrite}=next.get(key)!;
+          const {value,saved,uncertainWrite,quick}=next.get(key)!;
           const compareDraft=status===409 && !('rows' in request) && !('outcome' in request);
           if (conflict && !rejected) {
             const latest=remote?.get(key);
-            next.set(key,{value,saved,status:'conflict',message,compareDraft,
+            const local=remote ? afterRejection(next.get(key)!,row,message,latest):{value,quick};
+            next.set(key,{...local,saved,status:'conflict',message,compareDraft,
               recheckInput:('rows' in request || 'outcome' in request) && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {
-            const retry=sameText(value,row) && !rejected;
-            next.set(key,{value,saved,status:rejected?'rejected':'failed',compareDraft,
+            const retry=sameText(value,row) && sameSource(quick,row.quick_fill) && !rejected;
+            next.set(key,{value,saved,quick,status:rejected?'rejected':'failed',compareDraft,
               message:compareDraft && !conflict ? 'The project is busy. Your input is retained.' : message,
               uncertainWrite:!rejected || uncertainWrite,retry:retry?row:undefined,
               saveBatch:retry && 'rows' in request?request:undefined});
@@ -395,23 +454,24 @@ export class WorksheetEdits {
       });
     }
   }
-  private async accept(rows:WorksheetDraft[],skipped:WorksheetSkip[]) {
+  private async accept(rows:WorksheetDraft[],skipped:WorksheetSkip[],submitted:WorksheetWrite[]=[]) {
     const remote=skipped.length?await this.latestRows():undefined;
     this.publish(next=>{
       for (const saved of rows) {
         const key=rowKey(saved);
-        const value=next.get(key)!.value;
-        if (sameText(value,saved)) next.set(key,loaded(saved));
+        const {value,quick}=next.get(key)!;
+        if (sameText(value,saved) && sameSource(quick,saved.quick_fill)) next.set(key,loaded(saved));
         else {
-          next.set(key,{value,saved,status:'pending'});
+          next.set(key,{value,quick,saved,status:'pending'});
           if (!this.composing.has(key)) this.schedule();
         }
       }
       for (const skippedRow of skipped) {
         const key=rowKey(skippedRow), latest=remote?.get(key);
-        const {value,saved}=next.get(key)!;
-        next.set(key,{value,saved,status:'conflict',message:skippedRow.reason,
-          latest:latest && latest.version>(saved?.version ?? 0)?latest:undefined});
+        const entry=next.get(key)!;
+        const local=afterRejection(entry,remote && submitted.find(row=>rowKey(row)===key),skippedRow.reason,latest);
+        next.set(key,{...local,saved:entry.saved,status:'conflict',message:skippedRow.reason,
+          latest:latest && latest.version>(entry.saved?.version ?? 0)?latest:undefined});
       }
     });
   }
@@ -424,6 +484,11 @@ export class WorksheetEdits {
     this.applying=true;
     this.publish();
     return true;
+  }
+  acceptResults(rows:WorksheetDraft[]) {
+    this.publish(next=>{
+      for (const row of rows) next.set(rowKey(row),loaded(row));
+    });
   }
   finishApply(snapshotFailed?:boolean) {
     this.applying=false;
@@ -443,6 +508,14 @@ export class WorksheetEdits {
     if (this.locked || this.pending || !values.length) return;
     const rows=values.map(value=>this.request({value:observation(value),saved:this.entries.get(rowKey(value))?.saved}));
     const command=this.batchRequest(action,rows,leader);
+    if (this.testing && (action==='suggest' || action==='accept' || action==='confirm')) {
+      command.testing=batchTesting(rows,this.testing);
+      if (!command.testing) {
+        this.batchIssue='Review the latest Tested status and test group before using normal results.';
+        this.publish();
+        return;
+      }
+    }
     if (action==='accept' && groupAccept) command.group_accept=true;
     await this.review(command);
   }

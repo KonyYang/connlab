@@ -129,6 +129,27 @@ it('leaves ambiguous evidence out of both signed and normal candidates even with
   expect(progress().measurementFor(rowKey(row))?.status).toBe('review');
 });
 
+it('keeps a current Word receipt counted once during retest without restoring the engineering Pass',()=>{
+  const {data,entries,progress,word}=report(2,2);
+  const pending=data.rows[1];
+  pending.tested_confirmation=true;
+  pending.quick_issue='Retest required. Check the outstanding retest in Test Status.';
+  function group(){return progress().groups.get('A')!;}
+  expect(group().counts).toMatchObject({written:2,signed:1,pending:1});
+  expect(group().targets?.[1]).toMatchObject({signed:false,bodyWritten:true});
+  expect(group().targets?.[1].proposal).toBeUndefined();
+  pending.body_written=true;
+  expect(group().counts.written).toBe(2);
+  pending.body_written=false;
+  const entry=entries.get(rowKey(pending))!;
+  entry.status='pending';
+  expect(group().counts.written).toBe(1);
+  entry.status=undefined;
+  word.groups[0].rows[1][4]='External edit';
+  expect(group().counts.written).toBe(1);
+  expect(group().targets?.[1].signed).toBe(false);
+});
+
 it('does not give a newer unsaved draft credit for a previous Word result',()=>{
   const {word,data,progress}=report(1,1);
   const draft=data.rows[0];

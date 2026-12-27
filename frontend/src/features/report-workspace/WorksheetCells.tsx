@@ -1,6 +1,8 @@
-import {TestedCell} from './TestedProgress';
+import {TestedCell,useQuickStatus} from './TestedProgress';
+import {CellInput,comments} from './WorksheetInput';
+import {quickHints,quickSource,canWithdraw,type Field} from './worksheetQuick';
 import {resultState} from './worksheetState';
-import {memo, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react';
+import {memo, useLayoutEffect, useRef, useState} from 'react';
 import type {WorksheetBodyReceipt,Outcome, WorksheetIdentity, WorksheetWord, WorksheetMeasurement} from '../../api/resultsWorksheet';
 import {ActionButton, IconButton} from '../../components/common/Actions';
 import {WordIndicator, WorksheetRowReview, type DocumentState} from './WorksheetRowReview';
@@ -54,7 +56,12 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked,read
   const stale=!!entry && (value.basis!==base.basis || value.base_result!==base.result || value.base_comment!==base.comment);
   const allowed=!!(edits?.data.editable && !disabled && word?.basis && word.status!=='unavailable' && !match.unmatched);
   const locked=writeLocked || entry?.needsRefresh || stale || entry?.status==='confirming' || entry?.status==='conflict';
-  const review=!word?.basis || stale || blocked || match.unmatched || match.differences.includes(2) || entry?.saved?.body_basis_review || readback?.body_basis_review;
+  const verifiedRise=entry?.saved?.temperature_basis && entry.saved.tested_confirmation &&
+    entry.saved.temperature_basis.matrix_id===word?.matrix_id && entry.saved.decision?.outcome==='pass' &&
+    !entry.status && !entry.saved.quick_issue && !entry.saved.retest_review && !entry.saved.word_reason &&
+    !match.step.execution_issue && !match.differences.includes(3) && entry.saved.word_state!=='outdated';
+  const review=!word?.basis || stale || (blocked && !verifiedRise) || match.unmatched || match.differences.includes(2) ||
+    entry?.saved?.body_basis_review || readback?.body_basis_review;
   // A verified Word receipt can carry renumbered figure references. Present
   // those exact cells while keeping the original signed values for withdrawal.
   const written=word?.status==='current' && entry && (entry.saved?.body_written || resultState(entry.saved).written) &&
@@ -64,58 +71,17 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked,read
   const candidate=entry && !entry.status && !stale && !entry.needsRefresh && candidateOnly(entry.saved) ? entry.saved : undefined;
   const shown=written || candidate ? {...value,result:base.result,comment:base.comment,
     observation:value.observation_mode==='result' ? base.result : value.observation} : value;
-  return {base,value:shown,candidate,stale,allowed,locked,review,key:rowKey(base)};
-}
-function move(event:KeyboardEvent<HTMLTextAreaElement>,column:string,composing:boolean) {
-  if (composing || event.nativeEvent.isComposing || event.keyCode===229) return;
-  const input=event.currentTarget;
-  const table=input.closest('tbody');
-  if (!table) return;
-  const vertical=event.key==='Enter' && !event.shiftKey && !event.altKey;
-  if (!vertical && event.key!=='Tab') return;
-  const cells=Array.from(table.querySelectorAll<HTMLTextAreaElement>(vertical?
-    'textarea[data-field="'+column+'"]:enabled':'textarea[data-field]:enabled'));
-  const next=cells[cells.indexOf(input)+(event.shiftKey?-1:1)];
-  if (!next && !vertical) return;
-  event.preventDefault();
-  if (next) next.focus();
-  else input.blur();
-}
-
-type Field='result'|'comment';
-function CellInput({field,value,edits,locked,hint}:{field:Field;hint?:string;value:Row;edits:WorksheetEdits;locked:boolean}) {
-  const input=useRef<HTMLTextAreaElement>(null);
-  const composing=useRef(false);
-  const key=rowKey(value);
-  useLayoutEffect(()=>{
-    const node=input.current;
-    if (!node || window.CSS?.supports?.('field-sizing','content')) return;
-    const resize=()=>{
-      node.style.height='auto';
-      node.style.height=(node.scrollHeight+2)+'px';
-    };
-    resize();
-    window.addEventListener('resize',resize);
-    return ()=>window.removeEventListener('resize',resize);
-  },[value[field],hint]);
-  return <textarea ref={input} data-field={field} disabled={locked} rows={1} maxLength={16384}
-    aria-label={'Step '+value.step_token+(field==='result'?' Result':' Comment')}
-    value={value[field]} placeholder={hint}
-    onChange={event=>edits.change({...value,[field]:event.target.value},field)}
-    onCompositionStart={()=>{composing.current=true;edits.compose(key,true);}}
-    onCompositionEnd={()=>{composing.current=false;edits.compose(key,false);}}
-    onKeyDown={event=>move(event,field,composing.current)}
-    onBlur={()=>{composing.current=false;edits.compose(key,false);edits.flush(key);}}/>;
+  return {base,value:shown,candidate,stale,allowed,locked,review,written,key:rowKey(base)};
 }
 export const WorksheetRow=memo(function WorksheetRow(props:Common & {
-  headers:string[]; selected:boolean; select:(match:Match)=>void;
+  headers:string[]; selected:boolean; select:(match:Match)=>void; quick?:boolean;
   inline?:'withdraw'|'source'; closeInline:()=>void; withdraw?:()=>void;
   // Keep row props primitive so editing one cell doesn't invalidate the whole table.
   inspect:(index:number,mode:'review'|'source')=>void; index:number; signed?:boolean; suggest:boolean;
 }) {
   const {match,selected,edits,entry}=props;
   const {step,values,baseline,differences,unmatched}=match;
-  const {base,value,candidate,allowed,locked,review,stale}=context(props);
+  const {base,value,candidate,allowed,locked,review,stale,written:inWord}=context(props);
   const actions=useRef<HTMLTableRowElement>(null);
   const measurement=props.measurements;
   const {signed,suggest}=props;
@@ -125,7 +91,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
     }
   },[signed,entry,review,measurement,edits,step]);
   const prior=edits?.previousConfirmation(rowKey(base),entry);
-  const bodyWritten=(!!entry?.saved?.body_written || !!props.readback) && !stale && !entry?.status && !entry?.needsRefresh && props.word?.status==='current';
+  const bodyWritten=(!!entry?.saved?.body_written || !!props.readback || !!(inWord && entry?.saved?.quick_issue)) && !stale && !entry?.status && !entry?.needsRefresh && props.word?.status==='current';
   const previous=entry?.saved?.word_state==='outdated' ||
     (entry?.status && (entry.saved?.word_state==='written' || entry.saved?.body_written));
   const fresh=measurement?.status==='confirmed' && measurement.basis===props.word?.basis && !entry?.status &&
@@ -138,6 +104,19 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const flag=unmatched || stale || entry?.saved?.word_state==='conflict';
   const conflict=flag || differences.includes(2) || props.word?.status==='changed' ||
     props.word?.status==='unbound' || props.word?.status==='unavailable';
+  const status=useQuickStatus(rowKey(base));
+  const token=edits?.data.review_token;
+  const protectedRow=conflict || differences.includes(3) || props.readback || candidate || measurement ||
+    (review && !(status.temperature && props.blocked && !entry?.saved?.body_basis_review));
+  const hints=protectedRow?{}:quickHints(status,step,entry,value,suggest,token);
+  const withdraw=!protectedRow && canWithdraw(entry,status,token);
+  const retainedPass=value.comment.trim().toLowerCase()==='pass' && !signed && !fresh && !!entry &&
+    (status.temperature || (!!step.normal_result && value.result!==step.normal_result));
+  const warning=(entry?.quick?.field==='retained'?'Review the retained Pass. Edit Comment explicitly before using this result.':'') ||
+    entry?.saved?.quick_issue ||
+    (entry?.quick?.field==='comment' && !withdraw && !bodyWritten && !signed ?
+      'Check Tested and the current evidence before using this Pass.':'') ||
+    (retainedPass?'Review the retained Pass against the changed result.':'');
   const documentState:DocumentState=conflict?'conflict':written?'verified':previous?'previous':bodyWritten?'written':
     fresh?'specialist':manual?'manual':signed?'ready':'none';
   const vacant=(props.word?.status==='none' || props.word?.status==='preparing') && !base.result && !base.comment;
@@ -148,7 +127,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
     target?.focus();
   };
   return <><tr ref={actions} data-step-row="" data-step-index={props.index} data-outcome={fresh?labels[measurement.outcome]:signed || signed===undefined?verdict:undefined}
-    data-suggested={suggest || !!candidate} className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
+    data-suggested={!!(hints.result || hints.comment || candidate)} data-unconfirmed={status.reviewCurrent || !status.confirmed && !signed && !fresh}
+    className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
     {values.map((text,i)=>{
       const field=i===4?'result':i===5?'comment':undefined;
       const showInput=field && edits && allowed;
@@ -157,11 +137,14 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         aria-label={i===4?'Step '+step.token+' Result':undefined}
         onClick={event=>{if (event.target===event.currentTarget) props.select(match);}}>
         {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}
-          hint={candidate?.[field] ?? (suggest?(field==='result'?step.normal_result:'Pass'):undefined)}/> :
+          quick={!!props.quick} withdraw={withdraw} hint={candidate?.[field] ?? hints[field]}
+          source={hints[field] && !status.temperature && (field==='result' || entry?.quick?.field==='result')?
+            quickSource(status,token,field):undefined}/> :
           field && entry && !unmatched ? value[field] : text}
         {i===4 && props.word && (selected || conflict || previous || manual) &&
           <WordIndicator state={documentState} token={step.token} vacant={vacant}
             open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
+        {i===4 && status.roundPending && <span className="c6-difference">Retest required · Check current results</span>}
         {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
         {i===4 && prior && <span className="c6-note">Previous confirmation · v{prior.version}</span>}
         {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">
@@ -175,6 +158,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {i===5 && entry?.saved?.revocation && !decision && !previous && <span className="c6-verdict">Withdrawn</span>}
         {i===5 && props.readback?.reported_fail && <span className="c6-verdict">Reported failure</span>}
         {i===5 && manual && !entry && <span className="c6-verdict">Word original</span>}
+        {i===5 && warning && <span className="c6-difference" role="status">{warning}</span>}
         {i===5 && !checkMatrix && candidate?.suggestion_id && !unmatched &&
           <span className="c6-verdict">Suggested draft</span>}
         {i===5 && verdict && <span className={verdict==='Review again' || !value.comment?'c6-verdict':'c6-assist'} data-outcome={verdict}
@@ -265,17 +249,20 @@ function ObservationReview({value,match,locked,ready,entry,edits,onException}:{
 }
 
 export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=>void;signable:boolean;full:boolean;toggleFull:()=>void;
+  basis?:React.ReactNode;
   onException:(key?:string)=>void;
   confirm?:{signed:boolean;disabled:boolean;act:()=>void};
   open?:{mode:'withdraw'|'review'|'source'};closeDetail:()=>void;openEvidence?:()=>void;}) {
   const {edits,entry,match,blocked}=props;
   const {value,key,base,locked,review,allowed,stale}=context(props);
+  const quickStatus=useQuickStatus(key);
   const [reviewing,expand]=useState(false);
   const expanded=reviewing || props.open?.mode==='review';
   const [shortcut,remember]=useState<{before:Row;after:Row}>();
   function replace(field:Field,text:string) {
     if (!text || !edits || value[field]===text) return;
-    edits.change({...value,[field]:text},field);
+    edits.editCell(value,field,text,{menu:true,
+      withdraw:field==='result' && !review && !props.readback && canWithdraw(entry,quickStatus,edits.data.review_token)});
     const after=edits.snapshot.get(key)?.value;
     if (after) remember({before:value,after});
   }
@@ -317,6 +304,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
           aria-expanded={expanded} disabled={locked} onClick={()=>{props.closeDetail();expand(!expanded);}}>
           {expanded?'Close review':'Review step'}
         </ActionButton>}
+      {props.basis}
       {allowed && !match.step.qualitative && !match.step.metrics?.length && !blocked && !props.measurements &&
         <span className="c6-note">Check test criteria before engineering review.</span>}
       {props.openEvidence && <ActionButton icon="list" variant="quiet" size="compact"
@@ -339,7 +327,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       {allowed && !locked && <select aria-label="Set report comment" value="" onChange={event=>{
         replace('comment',event.target.value);
       }}>
-        <option value="">Comment…</option><option>Pass</option><option>Fail</option><option>N/A</option>
+        <option value="">Comment…</option>{comments.map(text=><option key={text}>{text}</option>)}
       </select>}
       </div>}
     </div>}

@@ -417,7 +417,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const details=within(screen.getByRole("dialog"));
     expect(details.getByText(/Check saved result/)).toBeTruthy();
     fireEvent.click(details.getByRole("button",{name:/Step 3\(a\)/}));
-    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",basis:true});
   });
 
   it("refreshes Tested on return without losing the exact step or filter, independent of decisions, text and completion", async () => {
@@ -597,7 +597,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
         await user.click(await screen.findByRole("link",{name:"View this step in Report Workspace"}));
         expect(launch).toHaveBeenCalledTimes(blocked ? 0 : 1);
       }
-      expect(launch).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+      expect(launch).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)",basis:true});
       expect(history.state.worksheetOrigin.view.search).toBe("Visual");
     } finally { Object.assign(proto,original); }
   });

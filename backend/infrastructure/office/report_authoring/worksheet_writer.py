@@ -26,7 +26,7 @@ from .worksheet_context import group_key, step_context
 _body_results = LastWordProjection(capacity=3)
 
 
-def read_worksheet(content: bytes) -> tuple[list, dict]:
+def read_worksheet(content: bytes, *, locate=False) -> tuple[list, dict]:
     """Return the existing final-view projection and per-step basis in one read."""
     plain = content.startswith(b'PK')
     clear = nullcontext(content) if plain else readable_word_bytes(content)
@@ -37,9 +37,9 @@ def read_worksheet(content: bytes) -> tuple[list, dict]:
             def project():
                 root = _parse_body(xml)
                 groups = _groups(root)
-                return groups, step_context(root, groups)
+                return groups, step_context(root, groups, locate=locate)
 
-            return _body_results.read(xml, project) if plain else project()
+            return _body_results.read(xml, project) if plain and not locate else project()
     except (BadZipFile, KeyError, etree.XMLSyntaxError) as exc:
         raise ValueError('Cannot read the Word document.') from exc
 

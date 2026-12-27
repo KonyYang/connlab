@@ -1,7 +1,7 @@
 import {reportWrite} from './reportWriteQueue';
 import {getRuntimeEnvironment} from '../runtimeEnvironment';
 import {requestJson} from './client';
-import type {WorksheetIdentity} from './resultsWorksheet';
+import type {WorksheetIdentity,WorksheetDraft,WorksheetWrite} from './resultsWorksheet';
 
 export type TestedRow = WorksheetIdentity & {
   state:'unknown'|'tested'|'not_tested';
@@ -10,12 +10,14 @@ export type TestedRow = WorksheetIdentity & {
   effective_tested?:boolean;
   eligible?:boolean;
   skip_next?:boolean;
+  confirmation_issue?:string;
 };
 export type ExecutionCounts = {
   total:number; applicable:number; tested:number; eligible:number; unknown:number;
   not_tested:number; not_applicable:number; incomplete:number; conflict:number;
 };
 export type TestedSnapshot = {
+  result_confirmation?:boolean;
   management_revision?:number;
   project_id:string;
   matrix_id:string;
@@ -41,6 +43,16 @@ export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>
   requestJson<TestedSnapshot>(url(project)+'?matrix_id='+encodeURIComponent(matrix),{signal});
 export const recordTested=(project:string,command:TestedCommand)=>
   reportWrite<TestedReceipt>(project,url(project),{method:'POST',body:JSON.stringify(command)});
+
+export type ConfirmExecution={
+  matrix_id:string; group_id:string; request_id:string; revision:number; management_revision:number;
+  scope:string; review_token:string; confirmed_by:string; mode:'row'|'group'; rows:WorksheetWrite[];
+};
+type ConfirmationReceipt=TestedReceipt & {
+  request_id:string; confirmed:WorksheetDraft[]; skipped:(WorksheetIdentity & {reason:string})[];
+};
+export const confirmExecution=(project:string,command:ConfirmExecution)=>
+  reportWrite<ConfirmationReceipt>(project,url(project)+'-confirm',{method:'POST',body:JSON.stringify(command)});
 
 function scope() {
   const runtime=getRuntimeEnvironment();

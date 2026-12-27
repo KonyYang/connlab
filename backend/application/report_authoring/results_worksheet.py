@@ -92,6 +92,10 @@ def _project_plan(snapshot, *, execution_only=False):
                 step, intent, len(rows), len(group.steps), group.sample_quantity_expression,
                 sample_note=note,
             ))
+            # Measurement rows have no inspection intent. The same per-step
+            # allocation still constrains their evidence and subsequent reviews.
+            if note and not criterion:
+                row['sample_note'] = note
             if criterion and note != group_note:
                 row['group_sample_note'] = group_note
             rows.append(row)
@@ -159,7 +163,7 @@ def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False
     return word
 
 
-def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
+def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False, locate=False):
     """Keep the exact source and report revision available for same-request draft checks."""
     if not matrix_id or authoring.project_context(project_id)['matrix_id'] != matrix_id:
         raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
@@ -172,7 +176,9 @@ def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=Fal
             result['basis'] = 'none'
         if path is not None:
             try:
-                if (include_context or confirming) and getattr(reader, 'with_context', None):
+                if locate and getattr(reader, 'with_positions', None):
+                    groups, result['contexts'] = reader.with_positions(data)
+                elif (include_context or confirming) and getattr(reader, 'with_context', None):
                     groups, result['contexts'] = reader.with_context(data)
                 else:
                     groups = reader(data)

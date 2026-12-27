@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {ApiRequestError,manageGroup,type GroupManagement,type ManagementAction,type ManagementCommand,type TestGroup} from "../../api/client";
-import {resultChanged} from "../../api/reportEvidenceChanges";
+import {beginProgressChange,resultChanged} from "../../api/reportEvidenceChanges";
 import {retryWorksheetSnapshot} from "../../api/resultsWorksheet";
 import type {useOverviewReads} from "./overviewReads";
 
@@ -75,6 +75,7 @@ export function useGroupCommands(project:string,item:TestGroup,reads:Reads,savin
     setBusy(true);
     setError("");
     setNotice("");
+    const finish=beginProgressChange(project,command.request_id);
     try {
       const response=await manageGroup(project,command);
       const group=response.groups.find(g=>g.group_id===item.group_id && g.group_key===item.group_key);
@@ -101,6 +102,7 @@ export function useGroupCommands(project:string,item:TestGroup,reads:Reads,savin
         setError("Save not verified. Retry this same change or check View history.");
       }
     } finally {
+      finish();
       saving.current=false;
       setBusy(false);
     }

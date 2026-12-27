@@ -95,7 +95,9 @@ it("locates a pending retest in Chapter 6 and preserves concurrent failures and 
   expect(panel.getByText(/Fixture replaced/)).toBeTruthy();
   expect(panel.getByText(/Verified Fail/)).toBeTruthy();
   fireEvent.click(panel.getByRole("button",{name:/Step 4\(a\)/}));
-  expect(open).toHaveBeenCalledWith({projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)"});
+  expect(open).toHaveBeenCalledWith({
+    projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)",basis:true,retest:"round-2",
+  });
 });
 
 it("keeps a rejected backfill editable and shows the conflicting step and local time",async()=>{

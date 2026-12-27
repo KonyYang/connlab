@@ -85,6 +85,24 @@ class WorksheetRepository:
             Revision.project_id == project_id,
             func.json_extract(Revision.payload_json, '$.batch_id') == batch_id)).all())
 
+    def last_quick_edit(self, project_id, matrix_id, key, field):
+        """Provenance for undo only. Never infer authorship from identical cell text."""
+        payload = self.session.scalar(select(Revision.payload_json).where(
+            Revision.project_id == project_id, Revision.matrix_id == matrix_id,
+            Revision.group_id == key[0], Revision.row_id == key[1], Revision.step_token == key[2],
+            func.json_extract(Revision.payload_json, '$.quick_fill.field') == field,
+        ).order_by(Revision.version.desc()).limit(1))
+        return json.loads(payload) if payload else None
+
+    def last_confirmation(self, project_id, matrix_id, key):
+        # A superseded decision is useful for comparison only. Never return it as a live draft.
+        payload = self.session.scalar(select(Revision.payload_json).where(
+            Revision.project_id == project_id, Revision.matrix_id == matrix_id,
+            Revision.group_id == key[0], Revision.row_id == key[1], Revision.step_token == key[2],
+            func.json_type(Revision.payload_json, '$.decision') == 'object',
+        ).order_by(Revision.version.desc()).limit(1))
+        return json.loads(payload) if payload else None
+
     def current(self, project_id, matrix_id, key):
         record = self.session.scalar(select(Revision).where(
             Revision.project_id == project_id, Revision.matrix_id == matrix_id,

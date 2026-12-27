@@ -201,6 +201,13 @@ def test_pending_and_never_entered_remain_separate_from_unconfirmed_text(lab):
     rows = evidence(lab)
     assert rows[key()]['decision'] == 'pending' and rows[key()]['pending']
     assert rows[key()]['saved_result'] == 'Under review'
+    assert rows[key()]['pending_only']
+    path = original(lab)
+    doc = Document(path)
+    next(table for table in doc.tables if len(table.columns) == 6).rows[1].cells[4].text = 'External edit'
+    doc.save(path)
+    pending = evidence(lab)[key()]
+    assert pending['pending'] and pending['word_state'] == 'conflict' and not pending['pending_only']
     untouched = rows[key('2', 2)]
     assert not (untouched['pending'] or untouched['has_entry'] or untouched['saved_result'])
     assert untouched['decision'] is None

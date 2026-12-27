@@ -438,6 +438,13 @@
 .c6-progress-problem { color:var(--cl-danger); }
 .c6-progress-reported { color:var(--cl-warning); }
 .c6-progress-review { color:var(--cl-muted); }
+.report-workspace-page .c6-confirm-mode {
+  display:inline-flex; align-items:center; gap:5px; flex-direction:row;
+  font-size:var(--cl-label); white-space:normal; max-width:100%; cursor:pointer;
+}
+.report-workspace-page .c6-confirm-mode input[type=checkbox] {
+  flex:0 0 16px; width:16px; height:16px; min-height:0; margin:0;
+}
 .c6-testing, .c6-progress-notice { font-size:var(--cl-label); color:var(--cl-muted); }
 .c6-progress-notice:empty { display:none; }
 .c6-row-check[aria-busy=true] { background:var(--cl-tint); border-radius:var(--cl-radius); }

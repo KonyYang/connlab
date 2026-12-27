@@ -119,8 +119,22 @@ def select_rows(service, inputs, data, info):
             ready.pop(key, None)
             continue
         row = drafts.get(key)
+        if (row and row.get('quick_issue') and not row.get('body_written')
+                and row.get('word_state') != 'written'):
+            ready.pop(key, None)
+            info['excluded'].append(_notice(item, 'stale', row['quick_issue']))
+            continue
         measure = measurements.get(key)
         specialist = key in linked or measure or (row and row.get('measurement_id'))
+        if row and row.get('temperature_basis'):
+            # Only an explicitly confirmed, still-current transcription may supply
+            # this pair. A stale professional Pass must not fall through as plain text.
+            if not row.get('decision') or measure or row.get('word_state') not in ('ready', 'written'):
+                ready.pop(key, None)
+                info['excluded'].append(_notice(item, 'conflict', 'Review the temperature source and current result.'))
+                continue
+            # The linked source remains the sole professional authority for coverage.
+            specialist = False
         if key in ready and not specialist:
             continue
         ready.pop(key, None)

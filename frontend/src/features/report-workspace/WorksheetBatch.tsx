@@ -3,6 +3,7 @@ import type {WorksheetGroup, WorksheetPlan, WorksheetReviewAction, WorksheetWord
 import {ActionBar, ActionButton, IconButton} from '../../components/common/Actions';
 import {rowKey,type WorksheetEdits} from './worksheetEdits';
 import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
+import {useQuickLookup} from './TestedProgress';
 import {
   previousSuggestions, previewRows, worksheetCandidates,
   type Filter, type Preview, type Review,
@@ -15,6 +16,17 @@ type Props={
 
 function label(group:WorksheetGroup) {
   return group.label.replace(/^group\s+/i,'');
+}
+
+// The row and the group confirmation controls live outside the bulk dialog.
+// Bind all three to the same execution snapshot while this sheet is mounted.
+export function WorksheetTestingGuard({edits}:{edits:WorksheetEdits}) {
+  const lookup=useQuickLookup();
+  useLayoutEffect(()=>{
+    edits.testing=lookup;
+    return ()=>{edits.testing=undefined;};
+  },[edits,lookup]);
+  return null;
 }
 const count=(n:number,noun:string)=>n+' '+noun+(n===1?'':'s');
 function tally(labels:string[]) {
@@ -120,6 +132,7 @@ function ConfirmScope({included,locked,busy,confirm,issue,fresh}:{
 
 export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,close}:Props) {
   const entries=edits.snapshot;
+  const lookup=useQuickLookup();
   const retests=edits.data.retest_reviews;
   const candidates=useMemo(()=>worksheetCandidates(plan,word,blocked,new Set(retests?.map(rowKey))),
     [plan,word,blocked,retests]);
@@ -134,7 +147,8 @@ export function WorksheetBatch({plan,group,word,blocked,edits,pending,initial,cl
   });
   const [filter,change]=useState<Filter>({groups:'current',picked:[group.id],category:'',phase:''});
   const [except,setExcept]=useState(new Set<string>());
-  const rows=previewRows(candidates,entries,group.id,filter,except,review);
+  const rows=previewRows(candidates,entries,group.id,filter,except,review).map(row=>
+    lookup && !row.reason && !lookup(row.key).eligible ? {...row,reason:'Check Tested and group status'} : row);
   const included=rows.filter(row=>!row.reason);
   const removable=included.filter(row=>!row.base.result && !row.base.comment);
   const locked=pending || edits.batchBusy || edits.batchRetryable || edits.snapshotBusy;

@@ -1687,6 +1687,10 @@ class WorksheetReader:
         from backend.infrastructure.office.report_authoring.results_worksheet import read_result_tables
         return read_result_tables(data)
 
+    def with_positions(self, data):
+        from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet
+        return read_worksheet(data, locate=True)
+
     def with_context(self, data):
         from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet
         return read_worksheet(data)
