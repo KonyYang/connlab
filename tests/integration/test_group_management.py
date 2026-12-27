@@ -420,3 +420,21 @@ def test_new_manual_word_failure_survives_a_retested_previous_fail(lab):
     sync(client)
     updated = evidence(lab)[key()]
     assert updated['reported_fail'] and updated['previous_fail'] and not updated['verified_fail']
+
+
+def test_corrupt_history_is_not_treated_as_empty_or_allowed_to_break_projects(lab):
+    import json
+    from backend.infrastructure.storage.models_group_completion import ManagementEvent
+
+    client = seven(lab)
+    manage(client, 'hold', reason='Awaiting samples')
+    resume = proposal(client, 'resume')
+    with lab['factory']() as session:
+        record = session.get(ManagementEvent, ('P1', 1))
+        record.payload_json = json.dumps(json.loads(record.payload_json) | {'reason': 'Equipment issue'})
+        session.commit()
+    registry = ok(client.get('/api/projects/registry'))
+    project = next(r for r in registry if r['project_id'] == 'P1')
+    assert project['test_progress']['management_review'] and not project['completed_group_count']
+    assert client.get(STATUS).status_code == 409
+    assert client.post(MANAGE, json=resume).status_code in (409, 422)

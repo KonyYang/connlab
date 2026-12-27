@@ -426,6 +426,22 @@ def _retire_decisions(rows, drafts, limits):
             row.update(verified_fail=False, verified_pass=False, decision=None, not_applicable=False)
 
 
+def _prior_llcr_failures(rows, limits, service, plan):
+    # A later import can supersede the displayed LLCR dataset without
+    # resolving an old failure. Read the recorded version, never a stored count.
+    affected = {key: boundary['dataset_revision'] for key, boundary in limits.items()
+                if boundary.get('dataset_revision') and key in rows and rows[key].get('retest_review')}
+    if not affected or not service.sections or not service.sections.dataset_store:
+        return
+    for dataset in service.sections.dataset_store.list_datasets(plan['project_id']):
+        if dataset.confirmed_matrix_id != plan['matrix_id']:
+            continue
+        for entry in dataset.payload.entries:
+            key = entry.confirmed_group_id, entry.confirmed_row_id, entry.matrix_step_token
+            if affected.get(key) == dataset.revision and entry.confirmed_outcome == 'fail':
+                rows[key]['previous_fail'] = True
+
+
 def _retest_review(rows, limits):
     for key, limit in limits.items():
         row = rows.get(key)
@@ -453,6 +469,7 @@ def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failure
     _measurements(rows, ws, store, plan, by_key, linked, comparison, limits)
     _retained(rows, ws.authoring, state, plan, comparison)
     _retest_review(rows, limits)
+    _prior_llcr_failures(rows, limits, ws.authoring, plan)
     unverified = comparison is not None and not comparison.cache[comparison.basis]
     if unverified:
         # One project alert is sufficient for an unreadable legacy table. Do not

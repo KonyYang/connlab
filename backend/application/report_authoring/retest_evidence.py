@@ -5,6 +5,7 @@ decision, the source, and whether the exact Word row was adopted.
 """
 from collections import defaultdict
 
+from backend.domain.report_authoring import ReportAuthoringConflict
 from .delivery_scope import step_key
 from .llcr_projection import entry_id
 
@@ -14,12 +15,12 @@ INITIAL = 'The initial LLCR was retested. Recheck its confirmation and the depen
 OLD_SOURCE = 'These readings predate the retest. Import the retest measurements before confirming.'
 
 
-def _dataset(ws, plan):
+def _datasets(ws, plan):
     sections = ws.authoring.sections
     store = sections and sections.dataset_store
-    dataset = store and store.latest_dataset(plan['project_id'])
-    if dataset and dataset.confirmed_matrix_id == plan['matrix_id']:
-        return dataset
+    if not store:
+        return []
+    return [d for d in store.list_datasets(plan['project_id']) if d.confirmed_matrix_id == plan['matrix_id']]
 
 
 def _entry_key(entry):
@@ -42,10 +43,11 @@ def capture(ws, measurement_store, plan, event):
         from .measurement_summary import measurement_rows
 
         linked = ws.store.associated_steps(project, matrix)
-        measurements, history = measurement_rows(ws, measurement_store, plan, drafts, linked)
+        reviews = measurement_store.reviews(project, matrix)
+        measurements, _ = measurement_rows(ws, measurement_store, plan, drafts, linked, reviews=reviews)
         affected.update(step_key(item) for item in measurements
                         if item.get('baseline') and step_key(item['baseline']) in selected)
-        for item in history.values():
+        for item in (row for review in reviews for row in review['rows']):
             if item['status'] == 'confirmed':
                 if digest := item.get('source_sha256'):
                     sources[step_key(item)].add(digest)
@@ -66,14 +68,16 @@ def capture(ws, measurement_store, plan, event):
             sources[key].add(digest)
         if initial_retested and key in stages[1:] and _delta(result):
             affected.add(key)
-    if dataset := _dataset(ws, plan):
+    datasets = _datasets(ws, plan)
+    for dataset in datasets:
         for entry in dataset.payload.entries:
             key = _entry_key(entry)
             ids[key].append(entry_id(dataset, entry))
             sources[key].add(dataset.source.sha256)
-            if initial_retested and key in stages[1:] and entry.stage == 'delta':
+            if dataset is datasets[-1] and initial_retested and key in stages[1:] and entry.stage == 'delta':
                 affected.add(key)
     return dict(rows=[dict(row_id=key[1], step_token=key[2], dependent=key not in selected,
+                           dataset_revision=datasets[-1].revision if datasets else 0,
                            version=drafts.get(key, {}).get('version', 0), result_ids=ids[key],
                            sources=sorted(sources[key]), fingerprints=sorted(fingerprints[key]))
                       for key in sorted(affected)])
@@ -113,15 +117,42 @@ def old_readings(limit, digest, fingerprint=None):
     return digest in limit['sources'] or fingerprint in limit['fingerprints']
 
 
-def retained_errors(service, state, context, dataset):
-    if not getattr(service, 'worksheet', None) or not context.get('matrix_id'):
+def report_limits(service, project, matrix):
+    if not getattr(service, 'worksheet', None) or not matrix:
         return {}
-    limits = boundaries(service.worksheet().store, state.project_id, context['matrix_id'])
-    errors = {ident: INITIAL if limit['dependent'] else SOURCE
-              for limit in limits.values() for ident in limit['result_ids']}
+    return boundaries(service.worksheet().store, project, matrix)
+
+
+def check_source(limits, target, source_sha256):
+    if limit := limits.get(step_key(target)):
+        if old_readings(limit, source_sha256):
+            raise ReportAuthoringConflict(OLD_SOURCE)
+        return limit['completion']
+
+
+def dataset_errors(limits, dataset):
+    # Even a still-readable historical revision can predate the retest.
     if dataset and limits:
         for entry in dataset.payload.entries:
             limit = limits.get(_entry_key(entry))
-            if limit and old_readings(limit, dataset.source.sha256):
-                errors[entry_id(dataset, entry)] = OLD_SOURCE
+            if limit and (dataset.revision <= limit.get('dataset_revision', 0)
+                          or old_readings(limit, dataset.source.sha256)):
+                yield entry_id(dataset, entry), INITIAL if limit['dependent'] else OLD_SOURCE
+
+
+def dataset_issue(events, dataset):
+    limits = completed_steps(events, dataset.confirmed_matrix_id)
+    return next((reason for _, reason in dataset_errors(limits, dataset)), None)
+
+
+def retained_errors(service, state, context, dataset=None):
+    limits = report_limits(service, state.project_id, context.get('matrix_id'))
+    errors = {ident: INITIAL if limit['dependent'] else SOURCE
+              for limit in limits.values() for ident in limit['result_ids']}
+    if limits:
+        for result in state.results:
+            limit = limits.get(step_key(result['target']))
+            if limit and old_readings(limit, result.get('source_sha256')):
+                errors.setdefault(result['result_id'], OLD_SOURCE)
+    errors.update(dataset_errors(limits, dataset))
     return errors

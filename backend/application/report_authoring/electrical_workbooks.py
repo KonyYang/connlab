@@ -5,6 +5,7 @@ import json
 import re
 from uuid import uuid4
 
+from . import retest_evidence
 from .submission import save_metadata
 from backend.domain.electrical_workbook_blocks import (
     electrical_blocks, electrical_step_key, explicit_step, step_families, workbook_component,
@@ -134,6 +135,7 @@ def confirm(service, project_id, request, read_workbook):
                'blocks':[_public(b) for b in blocks]}
     if fingerprint(payload)!=request['preview_sha256']:
         raise ReportAuthoringConflict('The source, Matrix, or block decisions changed. Preview again.')
+    limits = retest_evidence.report_limits(service, project_id, context['matrix_id'])
     indexed = {b['block_id']: b for b in blocks}
     seen = set()
     additions = []
@@ -154,6 +156,7 @@ def confirm(service, project_id, request, read_workbook):
         target = next((s for s in b['candidates'] if all(s[k]==choice[k] for k in ('group_id','row_id','step_token'))),None)
         if not target:
             raise ValueError('Choose a current Matrix step for this measurement type.')
+        retest_evidence.check_source(limits, target, source.sha256)
         if target != b['target'] and not choice['mapping_reason'].strip():
             raise ValueError(f"{b['sheet_name']}!{b['anchor']}: explain the confirmed source-to-step assignment.")
         outcome = choice['outcome']

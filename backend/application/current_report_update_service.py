@@ -174,12 +174,14 @@ class CurrentReportUpdateService:
         llcr_writer: LlcrReportWriter,
         files: CurrentReportFiles,
         equipment_writer: EquipmentReportWriter | None = None,
+        llcr_retest_issue: Callable[[ResultDatasetRevision], str | None] = lambda dataset: None,
     ) -> None:
         self._workspaces = workspace_store
         self._reports = report_store
         self._matrices = confirmed_matrix_store
         self._writer = llcr_writer
         self._equipment_writer = equipment_writer or llcr_writer
+        self.llcr_retest_issue = llcr_retest_issue
         self._files = files
 
     def preview_llcr_update(
@@ -358,6 +360,8 @@ class CurrentReportUpdateService:
         self,
         project_id: str,
         dataset_id: str,
+        *,
+        for_adoption: bool = True,
     ) -> ResultDatasetRevision:
         dataset = self._reports.get_dataset(dataset_id)
         if (
@@ -381,6 +385,8 @@ class CurrentReportUpdateService:
             )
         from backend.application.matrix_result_intent import llcr_dataset_issue
         if issue := llcr_dataset_issue(matrix, dataset):
+            raise CurrentReportUpdateError(issue)
+        if for_adoption and (issue := self.llcr_retest_issue(dataset)):
             raise CurrentReportUpdateError(issue)
         return dataset
 

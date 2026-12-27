@@ -495,7 +495,7 @@ def test_temperature_needs_sample_identity_even_when_an_outcome_was_saved(lab, s
     assert row['review_required'] is not bool(samples)
 
 
-def _applied_cr(lab, outcome, *, alternative=False):
+def _prepared_cr(lab, outcome, *, alternative=False):
     client = lab['client']
     with lab['factory']() as db:
         test = db.get(ConfirmedMatrixRowModel, key()[1])
@@ -517,11 +517,14 @@ def _applied_cr(lab, outcome, *, alternative=False):
     if alternative:
         state = confirm_cr(lab, state, outcome='pass')
     output = state['outputs'][-1]
-    receipt = ok(client.post(BASE + '/results/apply', json=dict(
-        expected_revision=state['revision'], output_id=output['output_id'],
-        output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
-        result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')))
-    return path, receipt
+    return path, dict(expected_revision=state['revision'], output_id=output['output_id'],
+                      output_sha256=output['artifact']['sha256'], result_id=state['results'][0]['result_id'],
+                      result_table=0, result_row=1, appendix_title='Appendix C: Contact resistance')
+
+
+def _applied_cr(lab, outcome, *, alternative=False):
+    path, request = _prepared_cr(lab, outcome, alternative=alternative)
+    return path, ok(lab['client'].post(BASE + '/results/apply', json=request))
 
 
 def test_stale_professional_fail_is_not_the_new_drafts_verdict(lab):

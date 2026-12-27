@@ -120,6 +120,7 @@ class ReportWorkspaceService:
         official_workspace_store: OfficialWorkspaceStore | None = None,
         current_report_reader: Callable[[str], object] | None = None,
         archive_revision_location: Callable[[str, Path, Path], None] | None = None,
+        llcr_retest_issue: Callable[[ResultDatasetRevision], str | None] = lambda dataset: None,
     ) -> None:
         self._repository = repository
         self._initial = initial_report_service
@@ -132,6 +133,7 @@ class ReportWorkspaceService:
         self._official_workspaces = official_workspace_store
         self._current_report_reader = current_report_reader
         self._archive_revision_location = archive_revision_location
+        self._llcr_retest_issue = llcr_retest_issue
 
     def get_state(self, project_id: str) -> ReportWorkspaceState:
         reports = self._repository.list_report_revisions(project_id)
@@ -286,6 +288,8 @@ class ReportWorkspaceService:
             from backend.application.matrix_result_intent import llcr_dataset_issue
             if issue := llcr_dataset_issue(active_matrix, dataset):
                 raise ReportWorkspaceError(issue)
+        if issue := self._llcr_retest_issue(dataset):
+            raise ReportWorkspaceError(issue)
         latest = self._repository.latest_report_revision(command.project_id)
         generated_initial_path: Path | None = None
         target: Path | None = None

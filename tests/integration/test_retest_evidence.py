@@ -7,7 +7,7 @@ from tests.integration.test_measurement_api import BASE as IMPORT, choice, comma
 from tests.integration.test_measurement_resistance import _plan, prepare, readings
 from tests.integration.test_report_authoring_api import upload
 from tests.integration.test_report_delivery_api import ready_interim_pair, ready_pair, save_request
-from tests.integration.test_status_evidence import _applied_cr, evidence, key
+from tests.integration.test_status_evidence import _applied_cr, _prepared_cr, evidence, key
 from tests.integration.test_worksheet_adoption import (
     BASE, CONFIRM, DRAFTS, RECOVER, WORD, _stored, adopt, command as adoption, configured_profile,
     confirm, edit, lab, ok, original,
@@ -137,6 +137,103 @@ def test_initial_retest_invalidates_the_actual_delta_only(electrical, lab, delta
     assert all(resolved[key(token)]['verified_pass'] for token in ('2', '6'))
 
 
+def test_old_confirmed_result_cannot_be_written_to_a_real_project_word(lab):
+    client = lab['client']
+    path, request = _prepared_cr(lab, 'pass')
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    before = _stored(lab), path.read_bytes()
+    response = client.post(BASE + '/results/apply', json=request)
+    assert (_stored(lab), path.read_bytes()) == before
+    assert response.status_code == 409 and 'retest' in response.text.lower()
+
+
+@pytest.mark.parametrize('dataset', [False, True])
+def test_retest_rejects_prepared_batch_and_new_preview_only_for_stale_inputs(lab, dataset):
+    from tests.integration.test_report_batch_llcr_api import apply, prepared_llcr_and_cr, preview
+    from tests.integration.test_report_batch_assembly_api import prepared_results, preview_batch
+
+    client = lab['client']
+    if dataset:
+        initial, source, _ = prepared_llcr_and_cr(lab)
+        plan = ok(preview(lab, initial, source.dataset_id))
+    else:
+        initial, _ = prepared_results(lab)
+        plan = ok(preview_batch(lab, initial))
+    assert plan['assembly_plan']['can_apply']
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    before = _stored(lab)
+    assert apply(lab, plan).status_code == 409
+    assert not ok(client.get(BASE))['assembly_plan']['can_apply']
+    rejected = preview(lab, plan, source.dataset_id) if dataset else preview_batch(lab, plan)
+    assert rejected.status_code == 409 and 'retest' in rejected.text.lower()
+    assert _stored(lab) == before
+    remaining = dict(plan, results=plan['results'][-1:])
+    assert ok(preview_batch(lab, remaining))['assembly_plan']['can_apply']
+
+
+def test_retired_llcr_cannot_be_reapplied_as_a_whole_dataset(lab, monkeypatch):
+    from tests.integration.test_report_batch_llcr_api import WordGateway, prepared_llcr_and_cr
+
+    monkeypatch.setattr(lab['writer'], 'synchronize_llcr_results',
+                        WordGateway().synchronize_llcr_results, raising=False)
+    initial, dataset, _ = prepared_llcr_and_cr(lab, all_steps=True)
+    client = lab['client']
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    before = _stored(lab)
+    response = client.post(BASE + '/working-copy/llcr', json={
+        'expected_revision': initial['revision'], 'dataset_revision_id': dataset.dataset_id,
+        'expected_sha256': initial['outputs'][-1]['artifact']['sha256']})
+    assert response.status_code == 409 and 'retest' in response.text.lower()
+    assert _stored(lab) == before
+
+
+@pytest.mark.parametrize('force', [False, True])
+def test_changed_basis_cannot_reconfirm_the_same_professional_workbook(lab, electrical, force):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+    from tests.integration.test_measurement_api import book
+    from tests.integration.test_measurement_resistance import _bytes
+    from tests.unit.test_report_force_workbook import workbook
+
+    client = lab['client']
+    step = dict(zip(STEP_KEYS, key()))
+    if force:
+        with lab['factory']() as db:
+            db.get(ConfirmedMatrixRowModel, key()[1]).test_item = 'Mating / Un-mating force'
+            db.commit()
+        data = load_workbook(BytesIO(workbook()))
+        data.active['N2'] = 'Group G1'
+        content, route = _bytes(data), BASE + '/force-workbook'
+    else:
+        content, route = book(), BASE + '/electrical-workbook'
+    source = ok(upload(lab, role='evidence', name='test.xlsx', content=content))
+    params = dict(expected_revision=source['revision'], source_id=source['sources'][0]['source_id'])
+    preview = ok(client.post(route + '/preview', json=params))
+    if force:
+        selected = dict(key=preview['components'][0]['key'], **step, limit='15', basis='Checked')
+        choices = dict(selections=[selected])
+    else:
+        item = next(b for b in preview['blocks'] if b['metric'] == 'ir')
+        selected = dict(block_id=item['block_id'], **step, outcome='pass', acceptance_reason='Checked')
+        choices = dict(blocks=[selected])
+    confirmed = ok(client.post(route + '/confirm', json=dict(
+        **params, **choices, confirmed_by='Engineer', preview_sha256=preview['preview_sha256'])))
+    params.update(expected_revision=confirmed['revision'])
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    finish(client)
+    before = _stored(lab)
+    selected['basis' if force else 'acceptance_reason'] = 'Different reason, identical source'
+    current = ok(client.post(route + '/preview', json=params))
+    response = client.post(route + '/confirm', json=dict(
+        **params, **choices, confirmed_by='Engineer', preview_sha256=current['preview_sha256']))
+    assert response.status_code == 409 and 'retest' in response.text.lower()
+    assert _stored(lab) == before
+
+
 def test_retained_professional_evidence_cannot_supply_old_coverage(lab):
     client = lab['client']
     path, _ = _applied_cr(lab, 'pass')
@@ -186,6 +283,29 @@ def test_retained_delta_rechecks_its_initial_and_rejects_old_result_previews(lab
     assert signed[key('2')]['verified_pass'] and signed[key('6')]['retest_review']
 
 
+def test_reimporting_an_older_pass_cannot_replace_a_retired_llcr_failure(lab):
+    from dataclasses import replace
+    from backend.infrastructure.storage.repositories.result_dataset import ResultDatasetRepository
+    from tests.integration.test_report_batch_llcr_api import seed_llcr
+
+    client = lab['client']
+    first = seed_llcr(lab)
+    failed = replace(first.payload.entries[0], provisional_outcome='fail', confirmed_outcome='fail')
+    second = replace(first, dataset_id='llcr-2', revision=2, source=replace(first.source, sha256='b' * 64),
+                     payload=replace(first.payload, entries=(failed,)))
+    with lab['factory']() as db:
+        ResultDatasetRepository(db).create_dataset(second)
+        db.commit()
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    assert evidence(lab)[key()]['verified_fail']
+    finish(client)
+    third = seed_llcr(lab, revision=3)
+    assert first.source.sha256 == third.source.sha256
+    stale = evidence(lab)[key()]
+    assert stale.get('retest_review') and stale['previous_fail'] and not stale['verified_pass']
+    assert not ok(client.get(BASE + '/coverage'))['rows'][0]['usable_result_ids']
+
+
 def test_republishing_the_same_llcr_dataset_cannot_reinstate_a_retired_signature(lab):
     from tests.integration.test_report_batch_llcr_api import seed_llcr
 
@@ -195,6 +315,10 @@ def test_republishing_the_same_llcr_dataset_cannot_reinstate_a_retired_signature
     assert evidence(lab)[key()]['verified_pass']
     finish(client)
     assert evidence(lab)[key()]['retest_review']
+    legacy = '/api/projects/P1/report-workspace/'
+    for endpoint in ('current-report/llcr/preview', 'llcr-drafts'):
+        denied = client.post(legacy + endpoint, json={'dataset_id': first.dataset_id})
+        assert denied.status_code == 409 and 'retest' in denied.text.lower()
     duplicate = seed_llcr(lab, revision=2)
     assert duplicate.source.sha256 == first.source.sha256
     stale = evidence(lab)[key()]

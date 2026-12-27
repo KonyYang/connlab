@@ -976,6 +976,7 @@ def get_report_workspace_service(
         official_workspace_store=ProjectOfficialWorkspaceRepository(session),
         current_report_reader=get_current_report_update_service(session).get_current_report,
         archive_revision_location=archive_revision_location,
+        llcr_retest_issue=_llcr_retest_issue(session),
     )
 
 
@@ -1062,6 +1063,13 @@ def _read_internal_report_generation_snapshot(session, settings, project_id):
     return InternalReportGenerationSnapshot(prepared, current, target_dir, history, mode, signature, comparison)
 
 
+def _llcr_retest_issue(session):
+    from backend.application.report_authoring.retest_evidence import dataset_issue
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+    store = WorksheetRepository(session)
+    return lambda dataset: dataset_issue(store.management_events(dataset.project_id), dataset)
+
+
 def get_current_report_update_service(
     session: Session = Depends(get_session),
 ) -> CurrentReportUpdateService:
@@ -1073,6 +1081,7 @@ def get_current_report_update_service(
         llcr_writer=TestReportDocumentGateway(),
         equipment_writer=TestReportDocumentGateway(),
         files=ReportPublicationGateway(),
+        llcr_retest_issue=_llcr_retest_issue(session),
     )
 
 

@@ -310,7 +310,9 @@ class ReportDelivery:
                else service.active_result_ids(state))
         for result_id in ids:
             try:
-                result = service._confirmed_result(state, context, result_id)
+                # Delivery coverage checked the selected steps. This pass also
+                # checks source availability outside the selected Interim scope.
+                result = service._retained_result(state, context, result_id, include_peers=False)
                 used_sources.add(result['source_id'])
             except (LookupError, ValueError, OSError):
                 issue('source_unavailable', 'An applied result no longer has readable current evidence.')

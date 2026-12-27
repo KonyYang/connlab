@@ -20,8 +20,8 @@ class GroupCompletionRepository:
             result.setdefault(event.project_id, []).append(event)
         return result
 
-    def management(self, projects):
-        return management_history(self.session, projects)
+    def management(self, projects, *, registry=False):
+        return management_history(self.session, projects, registry=registry)
 
     def append_management(self, project_id, event):
         from .results_worksheet import WorksheetRepository
@@ -40,11 +40,21 @@ class GroupCompletionRepository:
         self.session.flush()
 
 
-def management_history(session, projects):
-    from backend.domain.group_management import decode_events
+def management_history(session, projects, *, registry=False):
+    from backend.domain.group_management import decode_events, InconsistentManagementHistory
     rows = session.scalars(select(ManagementEvent).where(
         ManagementEvent.project_id.in_(projects)).order_by(ManagementEvent.sequence))
     grouped = {}
     for row in rows:
         grouped.setdefault(row.project_id, []).append(vars(row))
-    return {key: decode_events(key, records) for key, records in grouped.items()}
+    results = {}
+    for key, records in grouped.items():
+        try:
+            results[key] = decode_events(key, records)
+        except InconsistentManagementHistory:
+            if not registry:
+                raise
+            # Preserve the other registry rows. The affected project must
+            # show a conflict instead of asserting an empty management log.
+            results[key] = None
+    return results

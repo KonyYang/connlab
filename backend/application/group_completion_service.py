@@ -188,6 +188,8 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
         groups.append(_group(snapshot, group, records, history, prior_conflicts if valid else set(), steps, valid))
     from .group_management import project_management
     management = project_management(snapshot, history, groups, facts.get('management', []))
+    if facts.get('management_error'):
+        management['management_review'] = True
     result = project_progress(groups)
     result.update(management)
     if registry:
@@ -247,7 +249,7 @@ class GroupCompletionService:
             return {}
         records = self.records.list_many(project_ids)
         attested = [key for key, events in records.items() if any(event.completed for event in events)]
-        management = self.records.management(project_ids)
+        management = self.records.management(project_ids, registry=True)
         snapshots = self.matrices.progress_snapshots(project_ids, [*attested, *management])
         active = {}
         history = defaultdict(list)
@@ -260,7 +262,11 @@ class GroupCompletionService:
             {key: value.version.confirmed_matrix_id for key, value in active.items()},
             [s.version.confirmed_matrix_id for s in snapshots], detailed=False)
         for key in active:
-            facts[key]['management'] = management.get(key, [])
+            stream = management.get(key, [])
+            if stream is None:
+                facts[key]['inconsistent'] = facts[key]['management_error'] = True
+            else:
+                facts[key]['management'] = stream
         return {key: _project(value, history[key], records.get(key, []), facts[key], None, registry=True,
                               worksheet=self.worksheet)
                 for key, value in active.items()}

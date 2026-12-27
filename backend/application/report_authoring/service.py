@@ -3,6 +3,7 @@ from dataclasses import replace, asdict
 from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import uuid4
+from . import retest_evidence
 from .submission import save_metadata
 from .photo_evidence import active_photos, photo_dependencies
 from backend.application.matrix_result_intent import resistance_issue
@@ -113,14 +114,13 @@ class ReportAuthoringService:
         from .coverage import report_coverage
         from .delivery_scope import step_key
         from .llcr_projection import coverage_results, previously_applied_entries, word_coverage
-        from .retest_evidence import retained_errors
-        errors = retained_errors(self, state, context, dataset) if state.results or dataset else {}
+        errors = retest_evidence.retained_errors(self, state, context, dataset) if state.results or dataset else {}
         verified_source_ids = set()
         for result in state.results:
             if only_keys is not None and step_key(result['target']) not in only_keys:
                 continue
             try:
-                self._confirmed_result(state, context, result['result_id'], verified_source_ids)
+                self._retained_result(state, context, result['result_id'], verified_source_ids)
             except (ValueError, LookupError, OSError) as exc:
                 errors[result['result_id']] = str(exc) if isinstance(exc, ValueError) else 'Retained result source is unavailable. Review its source copy.'
         projected = coverage_results(dataset) if dataset else ()
@@ -559,14 +559,9 @@ class ReportAuthoringService:
         if direction := force_direction(result):
             # Scope the ordinary appendix and summary paragraph to this direction, preserving Word notes.
             result['data'] = {**data, 'workbook_component': direction}
-        if getattr(self, 'worksheet', None):
-            from .delivery_scope import step_key
-            from .retest_evidence import OLD_SOURCE, boundaries, old_readings
-            limits = boundaries(self.worksheet().store, project_id, context['matrix_id'])
-            if limit := limits.get(step_key(target)):
-                if old_readings(limit, source.sha256):
-                    raise ReportAuthoringConflict(OLD_SOURCE)
-                result['retest_completion'] = limit['completion']
+        limits = retest_evidence.report_limits(self, project_id, context['matrix_id'])
+        if completion := retest_evidence.check_source(limits, target, source.sha256):
+            result['retest_completion'] = completion
         result["preview_sha256"] = sha256(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
         return result
 
@@ -667,7 +662,20 @@ class ReportAuthoringService:
                 evidence_start=request.get('evidence_start'), evidence_end=request.get('evidence_end')),
             revalidate, evidence)
 
-    def _confirmed_result(self, state, context, result_id, verified_source_ids=None, *, include_peers=True):
+    def _confirmed_result(self, state, context, result_id, *, include_peers=True, retired=None):
+        if retired is None:
+            retired = retest_evidence.retained_errors(self, state, context)
+        if reason := retired.get(result_id):
+            raise ReportAuthoringConflict(reason)
+        return self._retained_result(state, context, result_id, include_peers=include_peers, retired=retired)
+
+    def _confirmed_results(self, state, context, result_ids, *, include_peers=True):
+        retired = retest_evidence.retained_errors(self, state, context)
+        return [self._confirmed_result(state, context, key, include_peers=include_peers, retired=retired)
+                for key in result_ids]
+
+    def _retained_result(self, state, context, result_id, verified_source_ids=None, *, include_peers=True, retired=None):
+        """Verify the original source independently of current adoption and delivery scope."""
         result = next((item for item in state.results if item['result_id'] == result_id), None)
         if result is None:
             raise LookupError('Confirmed result not found in this project.')
@@ -694,7 +702,7 @@ class ReportAuthoringService:
         component = component_key(result)
         if (include_peers and verified_source_ids is None and force_direction(result)
                 and len(force_directions(result['target']['test_item'])) > 1):
-            result = self._force_with_applied_peers(state, context, result)
+            result = self._force_with_applied_peers(state, context, result, retired)
         if component.startswith('llcr:'):
             key = tuple(result['target'][k] for k in ('group_id', 'row_id', 'step_token'))
             required = {component_key(peer) for peer in state.results if peer['matrix_id'] == context['matrix_id']
@@ -707,7 +715,7 @@ class ReportAuthoringService:
             return editable_result(state, result)
         return result
 
-    def _force_with_applied_peers(self, state, context, result):
+    def _force_with_applied_peers(self, state, context, result, retired):
         """Only a still-valid adopted peer may contribute to a new overall Word verdict."""
         from backend.application.report_authoring.force_adoption import current_differences
         # Retaining a manual Word value does not reconfirm the old measurement's grade.
@@ -719,7 +727,7 @@ class ReportAuthoringService:
                     or direction == force_direction(result)):
                 continue
             try:
-                self._confirmed_result(state, context, peer['result_id'], include_peers=False)
+                self._confirmed_result(state, context, peer['result_id'], include_peers=False, retired=retired)
             except (ValueError, LookupError, OSError):
                 # The stale peer stays visible in coverage and cannot supply a verdict.
                 continue
@@ -800,14 +808,15 @@ class ReportAuthoringService:
         if reviewed:
             selected_ids = list(dict.fromkeys([*selected_ids, *(result['result_id'] for result in state.results
                 if result['kind'] == 'temperature' and result['result_id'] in applied)]))
-        temperatures = [self._confirmed_result(state, context, key) for key in selected_ids]
+        retired = retest_evidence.retained_errors(self, state, context) if state.results else {}
+        temperatures = [self._confirmed_result(state, context, key, retired=retired) for key in selected_ids]
         if any(item['kind'] not in {'temperature', 'linked_temperature'} for item in temperatures):
             raise ValueError('Choose temperature results for the complete customer measurement supplement.')
         # Adopted native regions are already reviewed evidence, not a request to
         # recalculate them through the temperature Tools adapter.
         for retained in state.results:
             if retained['kind'] in {'external_reference', 'linked_temperature'} and retained['result_id'] in applied and retained['result_id'] not in {item['result_id'] for item in temperatures}:
-                temperatures.append(self._confirmed_result(state, context, retained['result_id']))
+                temperatures.append(self._confirmed_result(state, context, retained['result_id'], retired=retired))
         if any(item['kind'] in {'external_reference', 'linked_temperature'} and not item['data']['adoption'].get('customer_reference_allowed') for item in temperatures):
             raise ValueError('Confirm customer disclosure permission for each adopted related-report region before conversion.')
         if any(result['result_id'] not in applied for result in temperatures):
@@ -854,8 +863,8 @@ class ReportAuthoringService:
                 raise ReportAuthoringConflict('Project authority changed during customer conversion.')
             self.assets.read(project_id, artifact)
             check_chapter(current, now)
-            for result in temperatures:
-                self._confirmed_result(current, now, result['result_id'])
+            if temperatures:
+                self._confirmed_results(current, now, (r['result_id'] for r in temperatures))
         def write_copy(source, target):
             if decisions is None:
                 return self.customer.generate(source, target, temperatures)
@@ -893,7 +902,8 @@ class ReportAuthoringService:
         base = self._source(state, output['base_source_id'])
         forbidden = [base.report_dl] if base.report_dl and base.report_dl != context['dl_number'] else []
         forbidden += request['forbidden_project_ids']
-        scoped_references = [self._confirmed_result(state, context, key) for key in self.active_result_ids(state, include_retained_regions=True)
+        retired = retest_evidence.retained_errors(self, state, context) if state.results else {}
+        scoped_references = [self._confirmed_result(state, context, key, retired=retired) for key in self.active_result_ids(state, include_retained_regions=True)
             if next(item for item in state.results if item['result_id'] == key)['kind'] in {'external_reference', 'linked_temperature'}]
         audit = self.customer.audit(self.assets.path(project_id, artifact), sensitive_terms=request['sensitive_terms'],
             forbidden_project_ids=forbidden, reviewed_parts=request['reviewed_parts'], expected_project_dl=context['dl_number'],
@@ -911,7 +921,7 @@ class ReportAuthoringService:
             issues.append({'code': 'content_review_required', 'location': 'review', 'message': 'Review the exact Internal Report facts, specification, conclusions, photos and completeness; prior-project statements are not current evidence.', 'sha256': None})
         for key in self.active_result_ids(state, include_retained_regions=True):
             try:
-                result = self._confirmed_result(state, context, key)
+                result = self._confirmed_result(state, context, key, retired=retired)
                 if result['outcome'] == 'pending' or (result['kind'] == 'temperature' and not result['data'].get('sample_ids')):
                     issues.append({'code': 'pending_result_decision', 'location': key, 'message': 'Applied result acceptance or sample identities still need confirmation.', 'sha256': None})
                 if result['kind'] == 'temperature' and current:

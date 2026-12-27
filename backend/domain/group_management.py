@@ -4,6 +4,10 @@ from hashlib import sha256
 import json
 from uuid import UUID
 
+class InconsistentManagementHistory(ValueError):
+    """The event stream cannot be trusted for execution or result decisions."""
+
+
 REASONS = {
     'hold': ('Awaiting samples', 'Awaiting equipment', 'Equipment issue', 'Customer request',
              'Failure investigation', 'Other'),
@@ -102,7 +106,7 @@ def decode_events(project, records):
             seen.add(key)
         active_events(events)
     except (TypeError, KeyError, ValueError, AttributeError, IndexError) as exc:
-        raise ValueError('Inconsistent group management history. Check the project backup.') from exc
+        raise InconsistentManagementHistory('Inconsistent group management history. Check the project backup.') from exc
     return events
 
 

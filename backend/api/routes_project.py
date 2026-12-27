@@ -9,6 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from backend.domain.group_management import InconsistentManagementHistory
 from backend.api.routes_local_identity import COOKIE_PATH, _cookie_name, _local_request, get_identity_service
 from backend.api.dependencies import (
     get_settings,
@@ -130,7 +131,10 @@ class GroupCompletionUpdateRequest(BaseModel):
 
 @router.get("/{project_id}/group-completion")
 def get_group_completion(project_id: str, service=Depends(get_group_completion_service)):
-    result = service.read(project_id)
+    try:
+        result = service.read(project_id)
+    except InconsistentManagementHistory as exc:
+        raise HTTPException(409, str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="No confirmed Matrix.")
     return result

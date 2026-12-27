@@ -132,15 +132,30 @@ def restore(service, project_id, request):
     if not item or item['actual'] != request['actual']:
         raise ReportAuthoringConflict('The Word verdict changed. Review the current report.')
     representative = next(r for r in state.results if r['result_id'] in item['measurement_ids'])
-    if force_direction(representative) or len(force_directions(representative['target']['test_item'])) > 1:
+    force = force_direction(representative) or len(force_directions(representative['target']['test_item'])) > 1
+
+    def validate(snapshot, authority):
+        if force:
+            return service._confirmed_results(snapshot, authority, item['measurement_ids'], include_peers=False)
+        from .retest_evidence import retained_errors
+        retired = retained_errors(service, snapshot, authority)
+        for identifier in item['measurement_ids']:
+            if reason := retired.get(identifier):
+                raise ReportAuthoringConflict(reason)
+
+    reviewed = validate(state, context)
+    if force:
         from backend.application.report_authoring.force_adoption import current_differences
-        reviewed = [service._confirmed_result(state, context, identifier, include_peers=False)
-                    for identifier in item['measurement_ids']]
         changed = set(item['measurement_ids']).intersection(current_differences(state))
         expected = 'Pending' if changed else expected_verdict(reviewed)
         if expected != item['expected']:
             raise ReportAuthoringConflict('The saved force verdict is stale. Review both directions before restoring it.')
+
+    def revalidate():
+        current_state, now = service._editable(project_id, state.revision)
+        validate(current_state, now)
+
     evidence = {**item, 'resolution':'restore_source', 'confirmed_by':request['confirmed_by'], 'reviewed_at':service._now()}
     return service._updated_copy(state, context, output, 'verdict_restore', state.revision,
         lambda source, target: service.result_writer.restore_verdict(source, target, representative, item['actual'], item['expected']),
-        lambda: service._editable(project_id, state.revision), evidence)
+        revalidate, evidence)

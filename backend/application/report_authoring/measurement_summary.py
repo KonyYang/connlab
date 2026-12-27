@@ -29,7 +29,7 @@ def recover_plan(ws, store, plan, overview=False):
     return result
 
 
-def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None):
+def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None, reviews=None):
     """Recheck each claim before collapsing steps. Keep the signed history separate."""
     project, matrix = plan['project_id'], plan['matrix_id']
     sources = store.sources(project, details=False)
@@ -51,7 +51,7 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
     _, canonical = source_index(sources)
     links = _prior_versions(sources, canonical)
     checks = SourceChecks(ws, project, number, canonical)
-    latest = _latest(store.reviews(project, matrix))
+    latest = _latest(store.reviews(project, matrix) if reviews is None else reviews)
     snapshot = ws.matrices.get_active_by_project(project)
     if (not snapshot or snapshot.version.project_id != project
             or snapshot.version.confirmed_matrix_id != matrix):
