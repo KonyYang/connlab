@@ -1,4 +1,5 @@
 """Chapter 6 row revisions use the registry write guard, never the file-writing routes."""
+import logging
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -173,6 +174,24 @@ def tested_progress(project_id: str, matrix_id: Identity, response: Response,
 
     response.headers['Cache-Control'] = 'no-store'
     return _request(progress, service, project_id, matrix_id)
+
+
+@router.get('/quick-check')
+def check_quick_fill(project_id: str, matrix_id: Identity, group_id: Identity, row_id: Identity,
+                     step_token: Identity, response: Response, service=Depends(get_worksheet_drafts)):
+    from backend.application.report_authoring.worksheet_eligibility import quick_check
+
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return _request(quick_check, service, project_id, matrix_id,
+                        dict(group_id=group_id, row_id=row_id, step_token=step_token))
+    except HTTPException as exc:
+        # Export bounded failure evidence only. Never log step identities or observations.
+        logging.getLogger('connlab.operations').info(
+            'operation=worksheet_quick_check stage=verify_eligibility type=%s status_code=%s',
+            type(exc.__cause__).__name__, exc.status_code)
+        exc.headers = {**(exc.headers or {}), 'Cache-Control': 'no-store'}
+        raise
 
 
 @router.post('/tested-confirm', dependencies=_WRITES)

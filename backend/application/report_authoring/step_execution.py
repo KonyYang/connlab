@@ -1,4 +1,6 @@
 """Explicit progress on the current Matrix. The report body is never an execution log."""
+from collections.abc import Callable
+from dataclasses import dataclass
 import logging
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
@@ -56,7 +58,18 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
                 rows=rows, scopes=scopes, group_counts=counts)
 
 
-def _read(service, project_id, matrix_id):
+@dataclass(frozen=True)
+class ExecutionRead:
+    current: dict
+    history: list
+    project: Callable
+    plan: dict
+    drafts: list
+    linked: set
+    management: list
+
+
+def read_execution(service, project_id, matrix_id, *, conservative_exclusions=False):
     from .results_worksheet import plan_for_snapshot
     snapshot = service.matrices.get_active_by_project(project_id)
     if (not snapshot or snapshot.version.confirmed_matrix_id != matrix_id
@@ -67,9 +80,15 @@ def _read(service, project_id, matrix_id):
     history = store.progress_history(project_id, matrix_id)
     drafts = store.rows(project_id, matrix_id)
     exclusions = store.last_exclusions(project_id, matrix_id) if drafts else {}
-    from .status_evidence import checked_exclusions
     linked, professional = store.professional_exclusions(project_id, matrix_id)
-    active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
+    if conservative_exclusions:
+        # The shortcut must not open Word. Treat every possible N/A as excluded.
+        # The caller must match the resulting group scope to its reviewed scope.
+        active = set(professional)
+        active.update(step_key(d) for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable')
+    else:
+        from .status_evidence import checked_exclusions
+        active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
 
     management = store.management_events(project_id)
     records = store.group_records(project_id)
@@ -90,7 +109,12 @@ def _read(service, project_id, matrix_id):
     notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
     current = project(history)
     current['read_only'] = service._protection(project_id) or None
-    return current, history, project
+    return ExecutionRead(current, history, project, plan, drafts, linked, management)
+
+
+def _read(service, project_id, matrix_id):
+    read = read_execution(service, project_id, matrix_id)
+    return read.current, read.history, read.project
 
 
 def progress(service, project_id, matrix_id):

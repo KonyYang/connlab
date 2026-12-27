@@ -5,7 +5,8 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import check_normal_observation
 
 from .delivery_scope import step_key
-from .step_execution import _read
+from .retest_evidence import completed_steps
+from .step_execution import _read, read_execution
 from .worksheet_drafts import _digest, _target, reviewed_scope
 from .results_worksheet import read_word_source
 
@@ -22,6 +23,38 @@ def execution_issue(fact, *, require_tested):
     if require_tested and not fact['effective_tested']:
         return 'Check Tested before using this suggestion.'
     return ''
+
+
+def quick_check(service, project_id, matrix_id, target):
+    """Recheck a pending shortcut, without reserving a draft or authorizing a later write."""
+    read = read_execution(service, project_id, matrix_id, conservative_exclusions=True)
+    current = read.current
+    if current['read_only']:
+        raise Conflict(current['read_only'])
+    limits = completed_steps(read.management, matrix_id)
+    check = SuggestionCheck(service, read.plan, limits, linked=read.linked)
+    check.progress = current, {step_key(r): r for r in current['rows']}, read.history
+    row = check.quick_step(target)
+    if not row['qualitative'] or row.get('metrics') or row.get('execution_issue') or not row.get('normal_result'):
+        raise Conflict('Review the current step individually before entering Comment.')
+    stamp = dict(revision=current['revision'], management_revision=current['management_revision'],
+                 scope=current['scopes'][target['group_id']], review_token=check.review_token)
+    # A fast second Tab can precede the first autosave. An existing row must
+    # still be the exact untouched shortcut Result, never matching manual text.
+    key = step_key(target)
+    prior = next((d for d in read.drafts if step_key(d) == key), None)
+    if prior and (prior.get('quick_fill') != dict(stamp, field='result') or prior['comment']
+                  or prior['result'] != row['normal_result'] or prior['observation'] != prior['result']
+                  or prior.get('observation_mode') != 'result' or prior.get('body_fields', {}).get('comment') == 'clear'
+                  or _protected(prior) or check.issue(prior)):
+        raise Conflict('Keep the existing input. Check this step individually.')
+    return dict(project_id=project_id, matrix_id=matrix_id, **target, **stamp)
+
+
+def _protected(previous):
+    return (previous.get('decision') or previous.get('revocation') or previous.get('measurement_id')
+            or previous.get('observation_mode') == 'separate' or previous.get('body_written')
+            or previous['base_result'] or previous['base_comment'])
 
 
 class SuggestionCheck:
@@ -83,19 +116,22 @@ class SuggestionCheck:
         self.check_edit(item, previous)
         values.update(quick_fill=stamp, quick_scope=self.scope(item))
 
-    def check_edit(self, item, previous):
-        """Only the explicit shortcut carries these fields. Manual typing never parses Word."""
-        stamp = item['quick_fill']
-        current, rows, _ = self.progress
+    def quick_step(self, item):
         key = step_key(item)
-        if (stamp['revision'] != current['revision'] or stamp['management_revision'] != current['management_revision']
-                or stamp['scope'] != current['scopes'].get(item['group_id']) or stamp['review_token'] != self.review_token):
-            raise Conflict('Testing or review changed. Refresh this step before using the suggestion.')
-        if issue := execution_issue(rows.get(key), require_tested=True):
+        if issue := execution_issue(self.progress[1].get(key), require_tested=True):
             raise Conflict(issue)
         if key in self.limits or key in self.linked:
             raise Conflict('Review the specialist evidence or retest individually.')
-        _, row = _target(self.plan, item)
+        return _target(self.plan, item)[1]
+
+    def check_edit(self, item, previous):
+        """Only the explicit shortcut carries these fields. Manual typing never parses Word."""
+        stamp = item['quick_fill']
+        current = self.progress[0]
+        if (stamp['revision'] != current['revision'] or stamp['management_revision'] != current['management_revision']
+                or stamp['scope'] != current['scopes'].get(item['group_id']) or stamp['review_token'] != self.review_token):
+            raise Conflict('Testing or review changed. Refresh this step before using the suggestion.')
+        row = self.quick_step(item)
         # Keep the editable draft independent of file I/O. Only confirmation
         # or publication checks the original Word and owns any replacement.
         if item['base_result'] or item['base_comment']:
@@ -105,9 +141,7 @@ class SuggestionCheck:
             raise Conflict('Check the planned wording and the current result.')
         check_normal_observation(row, dict(item, comment='Pass'))
         if previous:
-            if (previous.get('decision') or previous.get('revocation') or previous.get('measurement_id')
-                    or previous.get('observation_mode') == 'separate' or previous.get('body_written')
-                    or previous['basis'] != item['basis'] or previous['base_result'] or previous['base_comment']
+            if (_protected(previous) or previous['basis'] != item['basis']
                     or not self._restorable(item, previous)):
                 raise Conflict('Keep the existing input. Check this step individually.')
 
