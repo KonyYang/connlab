@@ -25,7 +25,7 @@ def execution_issue(fact, *, require_tested):
     return ''
 
 
-def quick_check(service, project_id, matrix_id, target):
+def quick_check(service, project_id, matrix_id, target, *, restore_version=None):
     """Recheck a pending shortcut, without reserving a draft or authorizing a later write."""
     read = read_execution(service, project_id, matrix_id, conservative_exclusions=True)
     current = read.current
@@ -43,10 +43,13 @@ def quick_check(service, project_id, matrix_id, target):
     # still be the exact untouched shortcut Result, never matching manual text.
     key = step_key(target)
     prior = next((d for d in read.drafts if step_key(d) == key), None)
-    if prior and (prior.get('quick_fill') != dict(stamp, field='result') or prior['comment']
-                  or prior['result'] != row['normal_result'] or prior['observation'] != prior['result']
-                  or prior.get('observation_mode') != 'result' or prior.get('body_fields', {}).get('comment') == 'clear'
-                  or _protected(prior) or check.issue(prior)):
+    if restore_version is not None:
+        if not check.can_restore_pass(prior, restore_version, stamp, row['normal_result']):
+            raise Conflict('The draft or its source changed. Check Comment before restoring Pass.')
+    elif prior and (prior.get('quick_fill') != dict(stamp, field='result') or prior['comment']
+                    or prior['result'] != row['normal_result'] or prior['observation'] != prior['result']
+                    or prior.get('observation_mode') != 'result' or prior.get('body_fields', {}).get('comment') == 'clear'
+                    or _protected(prior) or check.issue(prior)):
         raise Conflict('Keep the existing input. Check this step individually.')
     return dict(project_id=project_id, matrix_id=matrix_id, **target, **stamp)
 
@@ -123,6 +126,28 @@ class SuggestionCheck:
         if key in self.limits or key in self.linked:
             raise Conflict('Review the specialist evidence or retest individually.')
         return _target(self.plan, item)[1]
+
+    def can_restore_pass(self, draft, version, stamp, result):
+        if draft is None:
+            return version == 0
+        if (draft['version'] != version or _protected(draft) or draft.get('observation_mode') != 'result'
+                or draft['observation'] != draft['result']):
+            return False
+        source = draft
+        if not draft.get('quick_fill'):
+            # Only the immediately preceding automatic Pass can explain a
+            # withdrawal. Never reach through a later manual Comment or review.
+            if (draft['comment'] or draft['result'] == result
+                    or draft.get('body_fields', {}).get('comment') != 'clear'):
+                return False
+            source = self.ws.store.last_quick_edit(*self.ids, step_key(draft), 'comment')
+            if (not source or source['version'] + 1 != version or source['basis'] != draft['basis']
+                    or step_key(source) != step_key(draft) or _protected(source)):
+                return False
+        field = 'result' if not source['comment'] else 'comment'
+        return (source.get('quick_fill') == dict(stamp, field=field) and source['comment'] in ('', 'Pass')
+                and source.get('observation_mode') == 'result' and source['observation'] == result
+                and self._restorable(dict(result=result, quick_fill=dict(stamp, field='comment')), source))
 
     def check_edit(self, item, previous):
         """Only the explicit shortcut carries these fields. Manual typing never parses Word."""

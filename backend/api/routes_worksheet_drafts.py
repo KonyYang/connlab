@@ -3,7 +3,7 @@ import logging
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_worksheet_drafts, get_measurement_store
@@ -178,13 +178,16 @@ def tested_progress(project_id: str, matrix_id: Identity, response: Response,
 
 @router.get('/quick-check')
 def check_quick_fill(project_id: str, matrix_id: Identity, group_id: Identity, row_id: Identity,
-                     step_token: Identity, response: Response, service=Depends(get_worksheet_drafts)):
+                     step_token: Identity, response: Response,
+                     restore_version: Annotated[int | None, Query(ge=0)] = None,
+                     service=Depends(get_worksheet_drafts)):
     from backend.application.report_authoring.worksheet_eligibility import quick_check
 
     response.headers['Cache-Control'] = 'no-store'
     try:
         return _request(quick_check, service, project_id, matrix_id,
-                        dict(group_id=group_id, row_id=row_id, step_token=step_token))
+                        dict(group_id=group_id, row_id=row_id, step_token=step_token),
+                        restore_version=restore_version)
     except HTTPException as exc:
         # Export bounded failure evidence only. Never log step identities or observations.
         logging.getLogger('connlab.operations').info(

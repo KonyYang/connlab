@@ -152,3 +152,50 @@ def test_unavailable_management_read_cannot_reuse_previous_success(lab, client, 
         exported = bundle.read('logs/connlab.log').decode('utf-8')
     assert all(field in exported for field in ('worksheet_quick_check', 'verify_eligibility', 'OSError', '503'))
     assert GROUP not in exported and 'Injected management read failure' not in exported
+
+
+def test_undo_requires_the_exact_draft_and_live_round_without_changing_tab_or_writing(lab, client, monkeypatch):
+    ok(client.post(TESTED, json=command(0, token='1')))
+    source = stamp(client)
+    expected = dict(project_id='P1', **STEP, **source)
+    assert check(client, restore_version=0) == expected
+    check(client, 409, restore_version=1)
+    assert client.get(CHECK, params=STEP | dict(restore_version=-1)).status_code == 422
+    first = edit(result='No damage', observation='No damage', observation_mode='result', comment='',
+                 quick_fill=dict(source, field='result'))
+    ok(client.post(DRAFTS, json=first))
+    assert check(client, restore_version=1) == check(client) == expected
+    second = dict(first, request_id=str(uuid4()), expected_version=1, comment='Pass',
+                  quick_fill=dict(source, field='comment'))
+    ok(client.post(DRAFTS, json=second))
+    check(client, 409)
+    check(client, 409, restore_version=1)
+    assert check(client, restore_version=2) == expected
+    abnormal = edit(2, result='Cracks', observation='Cracks', observation_mode='result', comment='')
+    ok(client.post(DRAFTS, json=abnormal))
+    before = count(lab)
+    with monkeypatch.context() as patch:
+        patch.setattr(ReportAuthoringRepository, 'get', lambda *args: pytest.fail('Loaded Word ancestry'))
+        check(client, 409)
+        check(client, 409, restore_version=2)
+        assert check(client, restore_version=3) == expected
+    assert count(lab) == before
+    manage(client, 'request', ['1'], reason='Check the specimen')
+    check(client, 409, restore_version=3)
+    manage(client, 'cancel', ['1'], reason='Scope confirmed')
+    check(client, 409, restore_version=3)
+
+
+def test_undo_cannot_borrow_another_step_or_replace_manual_text(client):
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    second = edit(result='No damage', observation='No damage', observation_mode='result',
+                  quick_fill=dict(stamp(client), field='comment'))
+    ok(client.post(DRAFTS, json=second))
+    manual = edit(result='Cracks', observation='Cracks', observation_mode='result', comment='')
+    ok(client.post(DRAFTS, json=dict(manual, step_token='10(a)')))
+    check(client, 409, step_token='10(a)', restore_version=1)
+    typed = edit(1, result='No damage', observation='No damage', observation_mode='result', comment_edited=True)
+    ok(client.post(DRAFTS, json=typed))
+    check(client, 409, restore_version=2)
+    ok(client.post(DRAFTS, json=dict(manual, expected_version=2, request_id=str(uuid4()))))
+    check(client, 409, restore_version=3)
