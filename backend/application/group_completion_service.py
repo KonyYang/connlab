@@ -174,16 +174,21 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
                        exc_info=True)
         reliable = False
     if reliable:
+        # Undo can restore Unknown. Only joint confirmations depend on
+        # positive execution evidence, unlike standalone engineering reviews.
+        joint = {step_key(d) for d in facts['drafts'] if d.get('tested_confirmation')}
         for row in execution['rows']:
-            result = evidence[step_key(row)]
+            identity = step_key(row)
+            result = evidence[identity]
             item = dict(row, evidence_review_required=result['review_required'], **result)
             if row['restriction'] in ('incomplete', 'conflict'):
                 item.update(review_required=True, verified_pass=False, reasons=[row['blocked'], *item['reasons']])
-            if row['state'] == 'not_tested' and item['verified_pass']:
-                # The signature stays in history. A positive current mark
-                # would contradict an explicit execution correction.
+            cleared = row['state'] == 'not_tested'
+            if item['verified_pass'] and (cleared or (identity in joint and not row['effective_tested'])):
+                reason = ('Check the previous Pass against the Not tested record.' if cleared
+                          else 'Check Tested before using the previous joint confirmation.')
                 item.update(verified_pass=False, review_required=True, evidence_review_required=True,
-                            reasons=['Check the previous Pass against the Not tested record.', *item['reasons']])
+                            reasons=[reason, *item['reasons']])
             grouped[row['group_id']].append(item)
     groups = []
     for group in snapshot.groups:

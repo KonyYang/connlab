@@ -81,12 +81,20 @@ def test_combined_request_keeps_existing_tested_and_current_signature(lab, clien
     assert count(lab)[0] == 2
     undo = command(2, 'undo', undo_request_id=second['request_id'])
     assert states(ok(client.post(TESTED, json=undo))) == {'1': 'tested', '10(a)': 'unknown', '10(b)': 'unknown'}
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]
+    rows = {r['step_token']: r for r in group['steps']}
+    drafts = {r['step_token']: r for r in ok(client.get(RECOVER))['rows']}
+    assert drafts['10(b)']['quick_issue'] and drafts['10(b)']['decision']['outcome'] == 'pass'
+    assert not rows['10(b)']['verified_pass'] and rows['10(b)']['review_required']
+    assert rows['1']['verified_pass'] and group['summary']['verified_pass'] == 1
     # An all-retained group can need a Tested event but no new draft rows.
     restored = _request(client, '1', '10(b)')
     assert ok(client.post(CONFIRM, json=restored))['changed'] == 1
     replay = ok(client.post(CONFIRM, json=restored))
     assert len(replay['confirmed']) == 2 and replay['revision'] == 4 and not replay['changed']
     assert count(lab)[0] == 2
+    restored_group = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]
+    assert restored_group['summary']['verified_pass'] == 2
 
 
 def test_scope_guards_and_explicit_execution_only_stay_independent(lab, client):
