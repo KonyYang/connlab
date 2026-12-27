@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
+    "task_id": "TASK_UX02_REPORT_WORKSPACE",
     "tier": "high_risk",
-    "subject": "c2e45cd8ff2b108e1735ac2349ea1e97b857bf74",
-    "summary": "Workspace组别暂停、中止、恢复及补测管理",
+    "subject": "b6848b629abfa044fae228be4d5f6b35da6dabfe",
+    "summary": "UX-02 工程依据核对、快捷录入与步骤状态可视化，含报告快捷确认增补",
     "disposition": "completed",
-    "decision_ref": "用户明确授权：建议结束 W1-C，正式授权关闭。沿用本轮不推送远端的限制，仅本地关闭。",
-    "closed_at": "2026-12-27T06:56:15.441059Z"
+    "decision_ref": "用户明确批准仅本地正式关闭 UX-02，侧窗独立复验通过。保留 tmp/ux02、tmp/u2side7、m0009 和工作树。跟踪真人 IME、真实温升、J09、窄窗定位、冲突重试焦点及收料间歇测试。正式启动 RPT-01，不推送。",
+    "closed_at": "2026-12-27T16:47:10.784229Z"
   },
   "retained_history": [
     {
@@ -1938,144 +1938,66 @@
       "disposition": "completed",
       "decision_ref": "用户明确批准仅在本地正式关闭 TASK_UX01_REPORT_WORKSPACE_BATCH1。FR-022、FR-023 已通过侧边独立复验（45 键、16 份 Word 见证稿、18 次缩窗）。保留全部验收资料和工作树，继续跟踪 Windows 真实 IME、A29 真人试用、G2 末行轻微裁切及 Python 3.11 UNC 差异。释放主名额，不推送、不启动后续专项。",
       "closed_at": "2026-12-27T00:08:54.536726Z"
+    },
+    {
+      "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
+      "tier": "high_risk",
+      "subject": "c2e45cd8ff2b108e1735ac2349ea1e97b857bf74",
+      "summary": "Workspace组别暂停、中止、恢复及补测管理",
+      "disposition": "completed",
+      "decision_ref": "用户明确授权：建议结束 W1-C，正式授权关闭。沿用本轮不推送远端的限制，仅本地关闭。",
+      "closed_at": "2026-12-27T06:56:15.441059Z"
     }
   ],
   "tasks": {
-    "TASK_UX02_REPORT_WORKSPACE": {
+    "TASK_RPT01_APPLICATION_REPORT_ONE_WAY_OUTPUT": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux2",
-      "branch": "codex/ux02-report-workspace",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\rp1",
+      "branch": "codex/rpt01-one-way-output",
       "resources": [
-        "project-workbench",
+        "application-form",
+        "project-file-generation",
+        "report-archive",
         "report-authoring",
-        "test-status",
-        "ux02-sandbox"
+        "report-migration",
+        "worksheet",
+        "workspace-status"
       ],
-      "integrated_head": "a8ba6aa99970003bede717bc817cd245b76066ed",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_UX02_REPORT_WORKSPACE",
-        "summary": "UX-02 工程依据核对、快捷录入与步骤状态可视化，含报告快捷确认增补",
+        "task_id": "TASK_RPT01_APPLICATION_REPORT_ONE_WAY_OUTPUT",
+        "summary": "RPT-01｜申请单与报告独立数据管理及 Word 单向输出架构重构",
         "tier": "high_risk",
         "route": "full_chain",
-        "scope": "W1-C 关闭版 a6643a46，依 B→A→C 实施原48项及 FR-024–027、报告快捷确认增补。隔离 DL-2026-12-005 联合验收，保持全英文、按键、历史和原稿保护，仅一次本地集成。",
+        "scope": "申请单与已发布报告一次性完整导入、全章节内部保存和编辑、预览及单向输出、正式版本归档、历史项目预演与可回退迁移。保护工程依据、确认及补测、UX-02 英文和键盘流程。仅在隔离副本验证，不发布。",
         "scope_paths": [
           "backend/api",
           "backend/application",
           "backend/domain",
-          "backend/interfaces",
           "backend/infrastructure",
+          "backend/modules",
+          "backend/shared",
           "frontend/src",
-          "tests",
+          "tests/unit",
+          "tests/integration",
+          "tests/contract_fixtures",
+          "tests/fixtures",
           "docs/operational",
-          "docs/workspace_test_status.md"
+          "docs/architecture",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/product_contracts"
         ],
         "risk_reasons": [
-          "工程依据接续与组 Tested 联合确认改变权威报告写入的候选和校验边界，需跨层并发及原稿保护复核"
+          "Internal persistence and migration with rollback",
+          "Authoritative application and report files, immutable release and recovery",
+          "Cross-layer architecture and evidence validity"
         ],
-        "activation_head": "a6643a46d3525a9feb228c04d5e6b533332931fd",
-        "started_at": "2026-12-27T07:10:57.497228Z",
-        "updated_at": "2026-12-27T15:35:19.621185Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_UX02_REPORT_WORKSPACE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户授权 UX-02 原任务补修 Q11/J07，补验 D08/V11、J02/J06/V12 并修复发现，独立复审 QA 本地集成及隔离人工验收，禁止关闭与推送。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_UX02_REPORT_WORKSPACE",
-          "subject": "b6848b629abfa044fae228be4d5f6b35da6dabfe",
-          "summary": "UX-02 原任务补修。Q11/J07 依当前资格和条件草稿回执采纳联动 Pass，撤销同样复核，保留人工来源。D08/V11 恢复原格和滚动并复核轮次，J02/J06/V12 保持窄窗提示与操作可达。仅本地交付，待用户验收。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/worksheet_eligibility.py",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetBasis.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetBasis.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/WorksheetInput.tsx",
-            "frontend/src/features/report-workspace/WorksheetQuick.test.tsx",
-            "frontend/src/features/report-workspace/reportChapterViewport.css",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/useWorksheetResume.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetQuick.ts",
-            "frontend/src/features/report-workspace/worksheetViewport.ts",
-            "tests/integration/test_worksheet_quick_check.py"
-          ],
-          "validation": [
-            {
-              "evidence": "tmp/ux02/qrv/QA.md",
-              "status": "passed",
-              "check": "独立双窗复验 18 例，受保护区间 11934 次采样未观察到过期实值。4 条逆序条件提交被 409 拒绝，无误存。"
-            },
-            {
-              "evidence": "tmp/ux02/revise1/qa-nav-final.md",
-              "status": "passed",
-              "check": "定位、未存输入、滚动与选区、两列 28 次重排。复合步号及双窗补测沿用 a623e35b 未受后续改动影响的证据。"
-            },
-            {
-              "evidence": "tmp/ux02/revise1/pyfinal/run.log",
-              "status": "passed",
-              "check": "相关 Python 测试 193 通过，1 警告。"
-            },
-            {
-              "evidence": "tmp/ux02/revise1/QA-front-final-retest.log",
-              "status": "passed",
-              "check": "前端复跑 2352 通过、1 跳过，类型和构建通过。首轮 ReceiveMaterials 一例失败，单例及整文件三次重测通过，原失败原因未确认。"
-            },
-            {
-              "evidence": "tmp/ux02/rvfinal/b-rev-summary.json",
-              "status": "passed",
-              "check": "隔离浏览器 40 格 17+21 次 Tab，16 次保存含 12 段续写共 60 键，18 次缩窗，Word 16.0 只读核对 21 份。真实 Windows IME、真实温升及 J09 真人效率未代验。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "context": "planrev1",
-              "evidence": "tmp/ux02/revise1/CHECKPOINT.md",
-              "status": "passed"
-            },
-            "developer": {
-              "context": "guardrev, navrev, primary",
-              "evidence": "1922c025..b6848b62",
-              "status": "passed"
-            },
-            "reviewer": {
-              "context": "reviewrev",
-              "evidence": "tmp/ux02/revise1/review.md, review-final.md",
-              "status": "passed"
-            },
-            "qa": {
-              "context": "qatabsrev, qanavrev, qafront",
-              "evidence": "双窗、定位、窄窗及前端整套复跑详见 validation",
-              "status": "passed"
-            },
-            "integrator": {
-              "context": "intrev2",
-              "evidence": "主仓及任务树干净，基线 1922c025，主仓仅看板变化，候选 7 次提交 19 条路径均在范围内，复审和 QA 证据已核对。",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b6848b629abfa044fae228be4d5f6b35da6dabfe",
-            "primary_before": "14364b595b1a9b1e75780315c24df788a76b9d59",
-            "integrated_head": "a8ba6aa99970003bede717bc817cd245b76066ed",
-            "recovered": false
-          }
-        }
+        "activation_head": "59b2969ff32ec06e9fcb3517cdfd70c82c9e82ae",
+        "started_at": "2026-12-27T16:47:11.853359Z",
+        "updated_at": "2026-12-27T16:47:11.853359Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
