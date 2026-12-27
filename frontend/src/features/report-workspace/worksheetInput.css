@@ -1,0 +1,39 @@
+.c6-page .c6-grid tr[data-unconfirmed=true] .c6-entry textarea {
+  color: #526071;
+  font-style: italic;
+}
+.c6-grid .c6-comment-field { position: relative; min-width: 0; }
+.c6-page .c6-grid textarea[data-quick=true]:placeholder-shown { border-color: var(--cl-accent); }
+.c6-page .c6-grid .c6-comment-field textarea { padding-inline-end: 25px; }
+.c6-grid .c6-comment-field .cl-action.c6-comment-trigger {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 22px;
+  width: 22px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--cl-muted);
+}
+.c6-comments {
+  position: fixed;
+  z-index: 160;
+  padding: 3px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  font-size: var(--cl-data);
+  background: var(--cl-paper);
+  color: var(--cl-ink);
+  border: 1px solid var(--cl-line);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px #17203322;
+}
+.c6-comments [role=option] {
+  cursor: pointer;
+  padding: 4px 8px;
+  line-height: 20px;
+  border-radius: 4px;
+}
+.c6-comments [role=option][aria-selected=true] { color: var(--cl-paper); background: var(--cl-accent); }
+.c6-comments [role=option]:hover { color: var(--cl-ink); background: var(--cl-tint); }

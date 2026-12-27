@@ -237,6 +237,31 @@ it('keeps an unsent worksheet clear in scope after reopening directly in a diffe
   expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
 });
 
+it('routes one deliberate Ctrl+S from a worksheet input through the guarded report save',async()=>{
+  photosChapter();
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  const save=(repeat=false)=>fireEvent.keyDown(field,{key:'s',ctrlKey:true,repeat});
+  fireEvent.compositionStart(field);
+  fireEvent.change(field,{target:{value:'Initial observation'}});
+  save();
+  fireEvent.compositionEnd(field);
+  save(true);
+  const modal=document.createElement('div');
+  modal.setAttribute('aria-modal','true');
+  document.body.append(modal);
+  try {save();} finally {modal.remove();}
+  expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(saveReport).not.toHaveBeenCalled();
+  save();
+  save(true);
+  await waitFor(()=>expect(saveReport).toHaveBeenCalledOnce());
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
+    row_id:'v',step_token:'3(a)',result:'Initial observation',comment:'',
+  }));
+  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
 it('flushes the exact suffixed row once before preview and keeps its reviewed version across chapters',async()=>{
   mockPreview();
   photosChapter();

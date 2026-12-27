@@ -143,7 +143,9 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
         # Projects advertises evidence_pending once. The batch read cannot
         # tell an unchanged Word from a hand edit or a revoked receipt.
         return ()
-    current = current_decision(draft, step, linked)
+    from .quick_temperature import current_temperature
+    valid = bool(draft.get('temperature_basis') and comparison and current_temperature(comparison.ws, comparison.plan, group, step, draft))
+    current = current_decision(draft, step, linked, temperature_checked=valid)
     decision = (current.get('decision') or {}).get('outcome')
     fields = authored_fields(draft)
     if not (draft.get('decision') or fields or draft.get('revocation') or draft.get('measurement_id')

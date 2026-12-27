@@ -35,7 +35,13 @@ export type WorksheetText = {
 };
 export type WorksheetIdentity = {group_id: string; row_id: string; step_token: string};
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
+export type QuickFillSource = {
+  revision:number; management_revision:number; scope:string; review_token:string; field:'result'|'comment';
+};
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
+  quick_fill?:QuickFillSource; quick_issue?:string;
+  tested_confirmation?:boolean;
+  temperature_basis?:{result_id:string; source_sha256:string; matrix_id:string};
   retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
   revocation?: {confirmed_by: string; confirmed_at: string; version: number};
@@ -54,6 +60,7 @@ export type WorksheetAdoption = {
   can_save: boolean; message: string;
 };
 export type WorksheetDrafts = {
+  result_confirmation?:boolean;
   retest_reviews?:WorksheetIdentity[];
   adoption?: WorksheetAdoption;
   measurements?:WorksheetMeasurement[];
@@ -61,6 +68,7 @@ export type WorksheetDrafts = {
   project_id: string; matrix_id: string; editable: boolean; reason: string; blocked?: WorksheetIdentity[]; rows: WorksheetDraft[];
 };
 export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase & {
+  quick_fill?:QuickFillSource;
   matrix_id: string; expected_version: number; request_id: string;
 };
 export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string; review_token?:string};
@@ -79,6 +87,7 @@ export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) 
 export type WorksheetReviewAction = 'suggest' | 'confirm' | 'remove' | 'accept' | 'revoke';
 export type WorksheetBatchAction = WorksheetReviewAction | 'save' | 'undo';
 export type WorksheetBatch = {
+  testing?: {revision:number; management_revision:number; scopes:Record<string,string>};
   batch_id: string; review_token?: string; action: WorksheetBatchAction; rows: WorksheetWrite[]; confirmed_by?: string;
   group_accept?: boolean; undo_batch_id?: string;
 };

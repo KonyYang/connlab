@@ -82,6 +82,7 @@ def _read(service, project_id, matrix_id):
     def project(events):
         result = execution_snapshot(plan, events, notes, active, exclusions, professional)
         result['management_revision'] = len(management)
+        result['result_confirmation'] = True
         from ..group_completion_service import navigation
         navigation(result, versions, records, prior, management)
         return result

@@ -46,7 +46,8 @@ def test_no_word_separate_drafts_replay_and_explicit_confirmation(lab, monkeypat
     assert ok(client.get(WORD))['basis'] == 'none'
     recovered = ok(client.get(RECOVER))
     assert recovered.pop('review_token')
-    assert recovered == dict(project_id='P1', matrix_id='cmv-1', editable=True, reason='', rows=[], blocked=[])
+    assert recovered == dict(project_id='P1', matrix_id='cmv-1', editable=True, reason='', rows=[], blocked=[],
+                             result_confirmation=True)
     original = _stored(lab)
     with monkeypatch.context() as patch:
         patch.setattr(ReportAuthoringRepository, 'get', lambda *args: pytest.fail('Loaded the entire report'))

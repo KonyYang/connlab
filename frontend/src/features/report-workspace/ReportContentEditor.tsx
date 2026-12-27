@@ -168,6 +168,7 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
   },[shared,discardInputs]);
   const [composing,setComposing]=useState(false);
   const [worksheetBusy,setWorksheetBusy]=useState(false);
+  const worksheetSave=useRef<HTMLButtonElement>(null);
   const interruptedSave = !!state.delivery && state.delivery.status !== 'completed';
   const canCheckChapters = !preparing && !interruptedSave && !!output.artifact;
   const hasNotes = output.issues.length > 0;
@@ -693,6 +694,18 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
   return <section className="report-editor" aria-label="Internal report editor"
+    onKeyDown={event=>{
+      const input=event.target;
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.key.toLowerCase()!=='s' ||
+          !(input instanceof HTMLTextAreaElement) || !input.dataset.field || !input.closest('.c6-grid')) return;
+      event.preventDefault();
+      // Route through the same visible command. Do not turn an IME, menu or
+      // dialog action into a second save, or bypass a disabled footer.
+      if (!viewActive || customer || event.repeat || event.nativeEvent.isComposing || event.keyCode===229 ||
+          composing || saving.busy || input.hasAttribute('aria-activedescendant') ||
+          document.querySelector('[aria-modal="true"],dialog[open]')) return;
+      worksheetSave.current?.click();
+    }}
     data-report-viewport={viewActive && !customer || undefined}
     data-chapter-viewport={customer ? undefined : chapter?.number ?? (section==='results' ? 6 : undefined)}
     onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
@@ -839,7 +852,8 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
       {!held && !dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
       {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
       {shared ? <ActionBar label="Report changes" className="report-save-controls">
-        <ActionButton icon={creating?'file':'save'} variant={creating || dirty || headerPending || chapter?.number===6?'primary':'secondary'}
+        <ActionButton ref={worksheetSave} icon={creating?'file':'save'} variant={creating || dirty || headerPending || chapter?.number===6?'primary':'secondary'}
+          aria-keyshortcuts={chapter?.number===6 || section==='results'?'Control+S':undefined}
           disabled={saveBlocked} busy={saving.busy} onClick={event=>void saving.save(event.currentTarget)}>
           {saving.busy?'Saving report…':creating?'Create report':'Save report'}
         </ActionButton>
@@ -852,7 +866,8 @@ export function ReportContentEditor({ onActivity, externalNotice, onCreationConf
           onClick={()=>void photos.save()}>{photos.busy?'Saving photos…':'Save photos'}</ActionButton>
       </ActionBar> : <ActionBar label="Report changes" className="report-save-controls">
         {preparing && dirty && !equipmentChapter && <ActionButton icon="edit" variant="quiet" size="compact" type="button" aria-label="Keep changes" title="Keep changes in the draft without writing to Word" disabled={disabled} onClick={()=>void flush()}>Keep changes</ActionButton>}
-        <ActionButton icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
+        <ActionButton ref={worksheetSave} icon={creating ? "file" : "save"} type="button" variant={preparing || canSaveChapter ? 'primary' : 'secondary'}
+          aria-keyshortcuts={chapter?.number===6 || section==='results'?'Control+S':undefined}
           disabled={chapterBlocked}
           aria-label={creating ? 'Create report' : 'Save report'}
           onClick={event=>void (preparing ? prepare(event.currentTarget) : flush())}>{creating ? 'Create report' : 'Save report'}</ActionButton>

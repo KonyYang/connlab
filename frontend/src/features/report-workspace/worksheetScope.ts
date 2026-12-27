@@ -42,6 +42,7 @@ function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review
   if ((base.result || base.comment) && (!review || !entry?.saved?.body_written || entry.saved.body_manual ||
       value?.result!==base.result || value.comment!==base.comment)) return 'Word content';
   if (entry?.saved?.decision) return 'Decision recorded';
+  if (entry?.saved?.quick_issue) return 'Check Tested and group status';
   if (entry?.saved?.retest_review) return 'Review after retest';
   if (entry?.saved?.revocation || value?.observation_mode==='separate') return 'Individual review';
   if (review) {

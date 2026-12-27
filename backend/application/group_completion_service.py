@@ -330,13 +330,22 @@ def navigation(result, versions, records, prior, events):
     project_management(snapshot, versions, groups, events)
     skip = set()
     pending = set()
+    confirmation_issues = {}
     for group in groups:
         mgmt = group['management']
         key = group['group_id']
         pending.update((key, t['row_id'], t['step_token']) for t in mgmt['pending'])
         if mgmt['revision'] or mgmt['resolve_ids']:
             result['scopes'][key] = _digest([result['scopes'][key], [e['request_id'] for e in mgmt['history']], mgmt['resolve_ids']])
+        if mgmt['mode']:
+            confirmation_issues[key] = 'Check the group hold or stop in Test Status. Record earlier testing separately.'
+        elif mgmt['review'] or mgmt['resolve_ids'] or group['status'] == 'check_matrix':
+            confirmation_issues[key] = 'Check the group identity and unresolved history in Test Status.'
         if mgmt['mode'] or mgmt['historical_basis'] or mgmt['review'] or group['status'] == 'check_matrix':
             skip.add(key)
     for row in result['rows']:
         row['skip_next'] = row['group_id'] in skip or step_key(row) in pending
+        if step_key(row) in pending:
+            row['confirmation_issue'] = 'Retest required. Check the outstanding retest in Test Status.'
+        elif row['group_id'] in confirmation_issues:
+            row['confirmation_issue'] = confirmation_issues[row['group_id']]

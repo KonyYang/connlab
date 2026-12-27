@@ -11,8 +11,10 @@ def remember_accept(saved, previous, context):
     before = previous or dict(result='', comment='', observation='', observation_mode='result')
     if previous and 'body_fields' not in previous and (edits := authored_fields(previous)):
         before = dict(previous, body_fields=edits)
-    fields = ('result', 'comment', 'observation', 'observation_mode', 'suggestion_id', 'removed_from', 'revocation', 'body_fields')
-    saved['undo_restore'] = {k: before.get(k) for k in fields if before.get(k) != saved.get(k)}
+    fields = ('result', 'comment', 'observation', 'observation_mode', 'suggestion_id', 'removed_from',
+              'revocation', 'body_fields', 'quick_fill', 'quick_scope', 'fill_scope', 'fill_revision')
+    saved['undo_restore'] = {k: before.get(k) for k in fields
+                             if before.get(k) != saved.get(k) or k in ('fill_scope', 'fill_revision') and k in before}
     saved['undo_context'] = context
 
 

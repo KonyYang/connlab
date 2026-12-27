@@ -25,6 +25,16 @@ Cell = Annotated[str, Field(max_length=16384)]
 Original = Annotated[str, Field(max_length=65536)]
 
 
+class QuickFill(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    revision: int = Field(ge=0, strict=True)
+    management_revision: int = Field(ge=0, strict=True)
+    scope: str = Field(pattern=r'^[0-9a-f]{64}$')
+    review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
+    field: Literal['result', 'comment']
+
+
 class DraftEdit(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -41,12 +51,21 @@ class DraftEdit(BaseModel):
     basis: str = Field(pattern=r'^(?:none|[0-9a-f]{64})$')
     base_result: Original
     base_comment: Original
+    quick_fill: QuickFill | None = None
 
 
 class ConfirmObservation(DraftEdit):
     review_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     outcome: Literal['pass', 'fail', 'not_applicable', 'pending']
     confirmed_by: str = Field(min_length=1, max_length=120)
+
+
+class TestingScope(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    revision: int = Field(ge=0, strict=True)
+    management_revision: int = Field(ge=0, strict=True)
+    scopes: dict[Identity, Annotated[str, Field(pattern=r'^[0-9a-f]{64}$')]]
 
 
 class WorksheetBatch(BaseModel):
@@ -57,7 +76,23 @@ class WorksheetBatch(BaseModel):
     action: Literal['save', 'suggest', 'remove', 'confirm', 'accept', 'revoke', 'undo']
     undo_batch_id: UUID | None = None
     group_accept: bool | None = Field(default=None, strict=True)
+    testing: TestingScope | None = None
     confirmed_by: str | None = Field(default=None, max_length=120)
+    rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
+
+
+class ConfirmTested(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    matrix_id: Identity
+    group_id: Identity
+    request_id: UUID
+    mode: Literal['row', 'group']
+    revision: int = Field(ge=0, strict=True)
+    management_revision: int = Field(ge=0, strict=True)
+    scope: str = Field(pattern=r'^[0-9a-f]{64}$')
+    review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
+    confirmed_by: str = Field(min_length=1, max_length=120)
     rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
 
 
@@ -100,6 +135,17 @@ def check_worksheet(project_id: str, matrix_id: str, response: Response,
     return _request(worksheet_check, service, store, project_id, matrix_id)
 
 
+@router.get('/basis')
+def worksheet_basis(project_id: str, matrix_id: Identity, group_id: Identity, row_id: Identity,
+                    step_token: Identity, response: Response, service=Depends(get_worksheet_drafts),
+                    store=Depends(get_measurement_store)):
+    from backend.application.report_authoring.worksheet_basis import compare_step
+
+    response.headers['Cache-Control'] = 'no-store'
+    return _request(compare_step, service, store, project_id, matrix_id,
+                    dict(group_id=group_id, row_id=row_id, step_token=step_token))
+
+
 @router.get('/drafts')
 def worksheet_drafts(project_id: str, matrix_id: str, response: Response, overview: bool = False,
                      service=Depends(get_worksheet_drafts),
@@ -126,6 +172,18 @@ def tested_progress(project_id: str, matrix_id: Identity, response: Response,
 
     response.headers['Cache-Control'] = 'no-store'
     return _request(progress, service, project_id, matrix_id)
+
+
+@router.post('/tested-confirm', dependencies=_WRITES)
+def confirm_tested_rows(request: Request, project_id: str, command: ConfirmTested,
+                        service=Depends(get_worksheet_drafts)):
+    from backend.application.report_authoring.tested_confirmation import confirm_tested
+    from backend.shared.operation_diagnostics import operation, stage
+
+    with operation('worksheet_confirm_tested', operation_id=str(command.request_id), project_id=project_id):
+        saved = _request(confirm_tested, service, project_id, command.model_dump(mode='json', exclude_none=True))
+        with stage('commit_confirmation'):
+            return _receipt(request, project_id, saved)
 
 
 @router.post('/tested', dependencies=_WRITES)

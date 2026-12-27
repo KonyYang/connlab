@@ -10,9 +10,12 @@ import {rowKey} from './worksheetReplies';
 import {groupLabels} from '../project-workbench/matrixProgress';
 
 
+import {statuses,checkResults,unavailable,type Confirmation} from './testedResults';
+import type {QuickStatus} from './worksheetQuick';
+
 type Undo={group:string;revision:number;request:string;count:number};
 type Problem={message:string;retry?:TestedCommand;backup?:boolean};
-type Props={project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
+type Props={confirmation?:Confirmation;project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
 
 // The server owns the history. This tab remembers only its own latest command
 // so a chapter change cannot turn Undo into a reversal of another user's work.
@@ -33,20 +36,21 @@ function useGroupResults(project:string,matrix:string,enabled:boolean,source?:st
   useEffect(()=>{
     if(!enabled || !source) return;
     let current:AbortController|undefined;
-    const refresh=()=>{
+    const refresh=(invalidate=true)=>{
       current?.abort();
       const {signal}=current=new AbortController();
-      setGroups(undefined);
+      if(invalidate) setGroups(undefined);
       void getGroupCompletion(project,signal).then(data=>{
         if(signal.aborted) return;
         setGroups(data?.project_id===project && data.confirmed_matrix_id===matrix
           ? new Map(data.groups.map(item=>[item.group_id,item])) : null);
       }).catch(()=>{if(!signal.aborted) setGroups(null);});
     };
-    refresh();
-    const stop=watchResultChanges(project,refresh,'progress');
-    window.addEventListener('focus',refresh);
-    return ()=>{current?.abort(); stop?.(); window.removeEventListener('focus',refresh);};
+    refresh(false);
+    const invalidate=()=>refresh();
+    const stop=watchResultChanges(project,invalidate,'progress');
+    window.addEventListener('focus',invalidate);
+    return ()=>{current?.abort(); stop?.(); window.removeEventListener('focus',invalidate);};
   },[project,matrix,enabled,source]);
   return enabled && source?groups:undefined;
 }
@@ -113,7 +117,7 @@ function newerProgress(old:TestedSnapshot|undefined,next:TestedSnapshot) {
     ?old:next;
 }
 
-function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
+function useProgress({project,matrix,group,groups,exclusions,evidence,confirmation}:Props) {
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
@@ -229,9 +233,49 @@ function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
   const progress=useMemo(()=>testedProgress(groups,data,results),[groups,data,results]);
   const current=progress?.summaries.get(group.id);
   const eligible=current?.eligible ?? 0;
-  const all=eligible>0 && current?.checked===eligible;
-  const partial=!!current?.checked && !all;
-  const disabled=!!(!progress || pending || problem || data?.read_only);
+  const [joint,choose]=useState(true);
+  const [checking,setChecking]=useState(false);
+  const [skipped,report]=useState('');
+  const activity=useRef<AbortController|undefined>(undefined);
+  useLayoutEffect(()=>{
+    report('');
+    return ()=>activity.current?.abort();
+  },[project,matrix,group.id,confirmation?.edits]);
+  const status=statuses(confirmation,data,progress?.items,results);
+  const modern=!!(data?.result_confirmation || confirmation?.edits.data.result_confirmation);
+  const supported=!!(modern && confirmation?.targets);
+  const together=supported && joint;
+  const checked=together ? confirmation!.targets!.filter(({key})=>
+    progress?.items.get(key)?.state==='tested' && status(key).confirmed).length : current?.checked ?? 0;
+  const all=eligible>0 && checked===eligible;
+  const partial=checked>0 && !all;
+  const disabled=!!(!progress || pending || problem || data?.read_only || checking || together && confirmation?.locked);
+  async function confirm(snapshot:TestedSnapshot,view:Confirmation,row?:TestedRow) {
+    if(busy.current) return;
+    const control=activity.current=new AbortController();
+    busy.current=true;
+    generation.current++;
+    setChecking(true);
+    report('');
+    notify('');
+    try {
+      const receipt=await checkResults(project,group.id,snapshot,view,status,control.signal,row);
+      if(receipt.changed) lastChange.set(scope,{group:group.id,revision:receipt.revision,request:receipt.request_id,count:receipt.changed});
+      const {confirmed,skipped:excluded,request_id,...execution}=receipt;
+      publishTested(execution);
+      if(control.signal.aborted) return;
+      setData(old=>newerProgress(old,execution));
+      report(excluded.map(item=>'Step '+item.step_token+' · '+item.reason).join(' / '));
+      notify(confirmed.length+' confirmed');
+    } catch(error) {
+      if(!control.signal.aborted) report(error instanceof Error?error.message:'Check current results and progress before retrying.');
+    } finally {
+      busy.current=false;
+      setChecking(false);
+      missedRefresh.current=false;
+      refresh();
+    }
+  }
   const last=lastChange.get(scope);
   const undo=last?.group===group.id && last.revision===data?.revision?last:undefined;
 
@@ -242,14 +286,19 @@ function useProgress({project,matrix,group,groups,exclusions,evidence}:Props) {
       if(undo) void send({...base,action:'undo',undo_request_id:undo.request});
       return;
     }
-    const clear=row?row.state==='tested':all;
+    const clear=row?row.state==='tested' && (!together || status(rowKey(row)).confirmed):all;
+    if(together && !clear && confirmation) {
+      void confirm(data,confirmation,row);
+      return;
+    }
+    report('');
     if(row && !eligibleRow(row) && !clear) return;
     const action=clear?'clear':'test';
     if(row) void send({...base,action,row_id:row.row_id,step_token:row.step_token});
     else if(data.scopes?.[group.id]) void send({...base,action,scope:data.scopes[group.id]});
   }
   const issue=problem ?? (data && !progress?{message:'Tested steps do not match this Matrix. Refresh progress.'}:undefined);
-  return {data,problem:issue,notice,pending,disabled,progress,current,all,partial,undo,change,
+  return {status,together,supported,modern,choose,checking,skipped,data,problem:issue,notice,pending,disabled,progress,current,all,partial,undo,change,
     groupReady:!!data?.scopes?.[group.id] && eligible>0,
     retry:()=>problem?.backup?void retryBackup():problem?.retry?void send(problem.retry):refresh()};
 }
@@ -258,6 +307,17 @@ const Progress=createContext<ReturnType<typeof useProgress>|null>(null);
 export function TestedProvider(props:Props) {
   const value=useProgress(props);
   return <Progress.Provider value={value}>{props.children}</Progress.Provider>;
+}
+
+export function useQuickLookup() {
+  const context=useContext(Progress);
+  if(!context?.modern) return;
+  return context?.status ?? (()=>unavailable);
+}
+
+export function useQuickStatus(identity:string):QuickStatus {
+  const lookup=useQuickLookup();
+  return lookup?lookup(identity):{...unavailable,preview:true};
 }
 
 export function useTestedGroups() {
@@ -318,8 +378,14 @@ export function NextUntested({activeKey,locked,go}:{
 }
 
 export function TestedFeedback() {
-  const {data,pending,notice,undo,disabled,problem,retry,change}=useContext(Progress)!;
+  const {data,pending,notice,undo,disabled,problem,retry,change,together,supported,choose,checking,skipped}=useContext(Progress)!;
   return <>
+    {supported && <label className="c6-confirm c6-confirm-mode" title="Clear this option to record execution only">
+      <input type="checkbox" checked={together} disabled={checking || !!pending}
+        onChange={event=>choose(event.target.checked)}/> Confirm current results with Tested
+    </label>}
+    {checking && <span role="status">Checking results…</span>}
+    {skipped && <span className="c6-progress-problem" role="alert">{skipped}</span>}
     {problem && !pending?<span className="c6-progress-problem" role="alert">{problem.message}
       <ActionButton size="compact" icon="refresh" onClick={retry}>{problem.backup?'Retry backup':problem.retry?'Retry':'Refresh progress'}</ActionButton>
     </span>:<span role="status" className={pending?'c6-testing':'c6-progress-notice'}>{pending?'Saving progress…':notice || data?.read_only}</span>}
@@ -330,9 +396,10 @@ export function TestedFeedback() {
 }
 
 export function TestedHeader({title}:{title:string}) {
-  const {all,partial,disabled,groupReady,change,current}=useContext(Progress)!;
+  const {all,partial,disabled,groupReady,change,current,together}=useContext(Progress)!;
   const locked=disabled || !groupReady;
   const hint=!current?.eligible?'No steps available for batch changes':
+    together && !all?'Confirm actual completion and current results for eligible steps in this group':
     (all?'Clear Tested':'Mark Tested')+' for '+current.eligible+' eligible steps in this group';
   const ref=useRef<HTMLInputElement>(null);
   useLayoutEffect(()=>{if(ref.current) ref.current.indeterminate=partial;});
@@ -344,12 +411,13 @@ export function TestedHeader({title}:{title:string}) {
 }
 
 export function TestedCell({identity,token}:{identity:string;token:string}) {
-  const {progress,disabled,change,pending}=useContext(Progress)!;
+  const {progress,disabled,change,pending,together,status}=useContext(Progress)!;
   const row=progress?.items.get(identity);
-  const checked=row?.state==='tested';
+  const checked=row?.state==='tested' && (!together || status(identity).confirmed);
   const blocked=!checked && row && !eligibleRow(row);
   const label=row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
-    : checked?'Tested':row?.state==='unknown'?'No execution record':'Not tested';
+    : checked?'Tested':together?'Confirm actual completion and current results'+
+      (row?.state==='tested'?' · Tested · Review pending':''):row?.state==='unknown'?'No execution record':'Not tested';
   const waiting=pending && pending.group_id===row?.group_id &&
     (pending.action==='undo' || (!pending.row_id ? row && eligibleRow(row) : pending.row_id===row?.row_id && pending.step_token===token));
   return <label className="c6-row-check" data-execution={row?.state} title={label} aria-busy={!!waiting}>

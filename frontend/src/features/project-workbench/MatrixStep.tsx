@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabels, executionMarks, groupLabels, reportLabel, reports, type StepProgress} from "./matrixProgress";
+import {executionLabels, markerLabels, stepMarkers, groupLabels, reportLabel, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -94,23 +94,19 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const hide = () => { clearTimeout(timer.current); setShow(false); };
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
-  const {cell,report,unique,execution,facts} = step;
+  const {cell,unique,execution} = step;
   const label = reportLabel(step);
   const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
     execution === "unknown" ? "Execution unknown" : executionLabels[execution];
-  const verdict = facts?.verified_fail ? "fail" : facts?.reported_fail ? "reported" :
-    facts?.review_required || facts?.retest_review ? "review" : facts?.verified_pass ? "pass" : undefined;
-  const mark = verdict === "fail" ? "×" : execution==="conflict" || execution==="not_applicable" ? "" :
-    verdict === "reported" || verdict === "review" ? "!" :
-    verdict === "pass" || report === "pass" || report === "fail" ? "" : reports[report][1];
+  const [main,...risks]=stepMarkers(step);
   return <span className="wb-step"
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
-      ref={button} type="button" data-report={verdict ?? (report==="pass" || report==="fail" ? "none" : report)}
+      ref={button} type="button" data-report={main}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
-      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${progress} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
+      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${progress} · ${markerLabels[main][1]} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
       aria-keyshortcuts="F2"
       onFocus={() => { if (!restoring.current && !details) setShow(true); }}
       onBlur={hide}
@@ -121,10 +117,9 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
         if (event.key === "F2") {event.preventDefault(); inspect();}
       }}
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
-      <span aria-hidden="true" className={step.executionConflict ? "wb-execution-conflict" : "wb-execution"}
-        data-execution={execution}>{executionMarks[execution]}</span>
-      {cell.rawToken}{mark && <span aria-hidden="true">{mark}</span>}
-      {facts?.retest_id && <span className="wb-retest-mark" aria-hidden="true">↻</span>}
+      <span aria-hidden="true">{markerLabels[main][0]}</span>
+      {cell.rawToken}
+      {risks.map(risk=><span key={risk} data-marker={risk} aria-hidden="true">{markerLabels[risk][0]}</span>)}
     </button>
     {show && !details && button.current && createPortal(
       <Hint step={step} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}

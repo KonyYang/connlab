@@ -20,7 +20,29 @@ export const executionLabels = {
   tested:"Tested", not_tested:"Not tested", unknown:"Unknown",
   incomplete:"Incomplete", conflict:"Check execution", not_applicable:"N/A",
 };
-export const executionMarks = {tested:"✓", not_tested:"○", unknown:"?", incomplete:"◐", conflict:"!", not_applicable:"–"};
+// The number and its main symbol share a tone. Secondary symbols retain
+// simultaneous risks, without turning a historical result into this round's decision.
+export const markerLabels = {
+  tested:["◐","Tested · Review pending"], not_tested:["○","Not tested"], unknown:["◇","Unknown"],
+  incomplete:["△","Incomplete"], conflict:["≠","Check execution"], not_applicable:["–","N/A"],
+  unavailable:["…","Unable to verify"], pending:["?","Pending"], review:["!","Review required"],
+  pass:["✓","Verified Pass"], fail:["×","Verified Fail"], reported:["!","Fail reported"],
+  retest:["↻","Retest required"], recheck:["↻","Review after retest"],
+} as const;
+export type StepMarker=keyof typeof markerLabels;
+
+export function stepMarkers({execution,facts,group}:StepProgress):StepMarker[] {
+  if(!facts) return ["unavailable"];
+  const markers:StepMarker[]=[];
+  if(facts.verified_fail) markers.push("fail");
+  else if(facts.reported_fail) markers.push("reported");
+  if(facts.pending) markers.push("pending");
+  if(execution==="conflict" || execution==="incomplete" || execution==="not_applicable") markers.push(execution);
+  if(facts.review_required || facts.retest_review || group?.management?.review) markers.push("review");
+  if(!markers.length) markers.push(facts.verified_pass && !facts.retest_id ? "pass" : execution);
+  if(facts.retest_id || facts.retest_review) markers.push(facts.retest_id?"retest":"recheck");
+  return markers;
+}
 export function executionSummary(summary:TestSummary,applicableGroups?:number|null) {
   // An unresolved Matrix can also yield zero applicable steps, with no exclusions.
   const excluded=applicableGroups===0 && summary.na_groups>0 && summary.total>0 && summary.not_applicable===summary.total;
@@ -130,15 +152,16 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
 }
 
 
-export function reportLabel({report, written, facts}:StepProgress) {
+export function reportLabel(step:StepProgress) {
+  const {report,written,facts}=step;
   if (!facts) return reports[report][0];
   const result=facts.verified_fail ? "Verified Fail" : facts.reported_fail ? "Fail reported" :
-    facts.previous_fail ? "Previous Fail" : facts.verified_pass ? "Verified Pass" : undefined;
+    stepMarkers(step).includes("pass") ? "Verified Pass" : facts.previous_fail ? "Previous Fail" : undefined;
   const word=facts.word_state==="outdated" ? "Review again · Previous result in Word" :
     facts.word_state==="conflict" ? "Check Word · Conflicting result" :
     written ? "Written to Word" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);
-  return [label,word,facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :
-    facts.review_required && "Review required"].filter(Boolean).join(" · ") || reports[report][0];
+  return [label,word,facts.retest_id && facts.verified_pass && "Previous Pass",facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :
+    facts.review_required && "Review required"].filter(Boolean).join(" · ") || (report==="pass"?"Review required":reports[report][0]);
 }

@@ -1,4 +1,5 @@
 import {TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested} from './TestedProgress';
+import {WorksheetBasis} from './WorksheetBasis';
 import {worksheetAction} from './worksheetState';
 import {useReportVisit} from './ReportVisit';
 import {useWorksheetResume} from './useWorksheetResume';
@@ -19,7 +20,7 @@ import {initialStep, rememberStep, useWorksheet, useWorksheetFlush} from './useW
 import {rowKey,rowValues, type Entry} from './worksheetEdits';
 import {usePreviewReader} from './previewInputs';
 import {identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
-import {BatchNotice, WorksheetBatch} from './WorksheetBatch';
+import {BatchNotice, WorksheetBatch, WorksheetTestingGuard} from './WorksheetBatch';
 import {ReportNotes} from './ReportNotes';
 import {ResultPhotos, type ResultPhotoEditor} from './ResultPhotos';
 import {MeasurementImport} from './MeasurementImport';
@@ -38,8 +39,12 @@ type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:Workshe
 
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
+  const basisVisit=useRef<string | undefined>(undefined);
+  const [quickFor,setQuickFor]=useState<string>();
+  const scope=JSON.stringify([props.projectId,props.matrixId]);
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
+    basisVisit={basisVisit} quick={quickFor===scope} toggleQuick={()=>setQuickFor(previous=>previous===scope?undefined:scope)}
     {...props} retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
 }
 const decisionStatus: Record<Outcome,string> = {
@@ -67,15 +72,27 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
 }
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
-  openEvidence,restoredImport}: Props & {retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
+  openEvidence,restoredImport,quick,toggleQuick,basisVisit}: Props & {basisVisit:RefObject<string|undefined>;quick:boolean;toggleQuick:()=>void;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
+  // Accepted suggestions, list selections and undo don't emit a native change.
+  // Track them for the same save, resume and recovery route as typed text.
+  useLayoutEffect(()=>{
+    if (!edits || !plan || !reportSave?.onCellEdit) return;
+    edits.onCellAction=(value,field)=>{
+      const step={projectId,matrix:plan.matrix_id,group:value.group_id,row:value.row_id,token:value.step_token};
+      reportSave.recordInput?.({step,field},value[field]);
+      reportSave.onCellEdit?.(step,field);
+    };
+    return ()=>{edits.onCellAction=undefined;};
+  },[edits,plan,projectId,reportSave]);
   const [chosen,choose]=useState<StepLink | undefined>(()=>restoredImport.current?.step);
   const [restorePhotos]=useState(photoEditor?.photos.draft?.id);
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
   const initial=useMemo(()=>{
     if (!plan) return;
+    if (origin?.basis && basisVisit.current!==JSON.stringify(origin)) return origin;
     const previous=startAtTarget && origin ? origin : initialStep(plan,origin);
     const restored=restorePhotos && restorePhotos!==previous?.group && plan.groups.find(item=>item.id===restorePhotos);
     if (!restored || !restored.rows.length) return previous;
@@ -90,6 +107,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const active=comparison?.rows.find(row=>row.step===location?.row);
   const activeKey=group && active && rowKey(identify(group.id,active));
   const current=activeKey?entries.get(activeKey):undefined;
+  const requestedBasis=origin?.basis && origin.matrix===plan?.matrix_id && origin.group===group?.id &&
+    origin.row===active?.step.row_id && origin.token===active.step.token ? origin : undefined;
   const confirmed=current?.saved?.word_state!=='conflict' && !!current?.saved?.decision && !!word?.basis && current.value.basis===word.basis &&
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
@@ -355,10 +374,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
-        project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions} evidence={evidence}>
+        project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions} evidence={evidence}
+        confirmation={edits && word ? {edits,word,projection,comparison,targets,groups:progress.groups,signer:leader.signer,flush,onEdit,
+          locked:!!(readOnly || writeLocked || batch || adoption.stale)} : undefined}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
+        {edits && <WorksheetTestingGuard edits={edits}/>}
         {current?.needsRefresh && !edits?.batchIssue && <div className="c6-warning" role="alert">
           The project changed. Recheck Word and the current Matrix before editing.
           <ActionButton size="compact" icon="refresh" disabled={pending} onClick={retry}>Recheck project</ActionButton>
@@ -401,6 +423,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                 {targets && normal && groupTitle && <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
                   disabled={!canSign} accept={rows=>{if (canSign && edits && edits.snapshot===entries)
                     void edits.batch('accept',rows,leader.signer,true);}}/>}
+                {normal && <ActionButton size="compact" aria-pressed={quick} variant={quick?'primary':'quiet'}
+                  title="Accept one available suggestion with Tab. Press Esc before Tab to skip."
+                  onClick={toggleQuick}>Quick fill</ActionButton>}
                 {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
                   title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
                   <span>Fill normal results</span></ActionButton>}
@@ -456,13 +481,21 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                 closeInline={closeInline}
                 inline={key!==activeKey ? undefined : withdraw ? 'withdraw' : open?.mode==='source' ? 'source' : undefined}
                 withdraw={key===activeKey && withdraw && canSign ? cancelConfirmation : undefined}
-                suggest={!!targets?.[index]?.proposal}
+                suggest={!!targets?.[index]?.proposal} quick={quick}
                 select={select} disabled={disabled || edits?.undoConflict} writeLocked={writeLocked || adoption.applied}/>;
             })}</tbody>
           </table>
         </div>
         <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence} onException={setException}
           open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={closeInline}
+          basis={word && <WorksheetBasis
+            step={requestedBasis ?? {projectId,matrix:plan.matrix_id,group:group.id,row:active.step.row_id,token:active.step.token}}
+            autoOpen={!!(requestedBasis && visible && !reportSave?.resumeCell && !reportSave?.uncertain &&
+              basisVisit.current!==JSON.stringify(requestedBasis))}
+            onVisit={()=>{basisVisit.current=JSON.stringify(requestedBasis);}}
+            basis={word.basis} result={current?.value.result ?? active.values[4]}
+            comment={current?.value.comment ?? active.values[5]} version={current?.saved?.version}
+            measurement={progress.measurementFor(activeKey)} review={edits?.data.review_token} input={lastWorksheetInput}/>}
           signable={!!targetRow?.proposal && !targetRow.individual}
           confirm={targetRow && !targetRow.reason && (targetRow.proposal || targetRow.signed) ? {
             signed:targetRow.signed, disabled:!canSign, act:()=>sign(comparison.rows.indexOf(active)),

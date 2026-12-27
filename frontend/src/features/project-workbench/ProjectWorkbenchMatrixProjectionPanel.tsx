@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, executionLabels, executionMarks, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, stepMarkers, markerLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -51,7 +51,7 @@ type OverviewProps = Props & {
 
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
   const {completion,completionError,loadingGroups} = reads;
-  const progress = useMemo(() => plan && buildProgress(plan,completion),[plan,completion]);
+  const progress = useMemo(() => plan && buildProgress(plan,completionError?null:completion),[plan,completion,completionError]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
   const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
@@ -106,7 +106,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     }
     if (guard()) return;
     rememberPosition({step},button,view);
-    launch(step);
+    const facts=progress.steps.get(cell)?.facts;
+    const review=facts && (facts.review_required || facts.evidence_review_required || facts.reported_fail ||
+      facts.previous_fail || facts.verified_fail || facts.retest_review || facts.retest_id);
+    launch(review ? {...step,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : step);
   },[guard,launch,progress,projectId,view]);
 
   function renderCompletion(item:TestGroup) {
@@ -127,7 +130,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (wrap) wrap.scrollTop = wrap.scrollLeft = 0;
   };
   const steps = Array.from(progress?.steps.values() ?? []);
-  const executions = new Set(steps.map(step => step.execution));
+  const markers = new Set(steps.flatMap(stepMarkers));
   const summary=completion?.summary;
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
@@ -256,10 +259,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         </table>
       </div>
       <div className="wb-key">
-        <span>{(Object.keys(executionLabels) as (keyof typeof executionLabels)[]).filter(state => executions.has(state))
-          .map(state => executionMarks[state]+" "+executionLabels[state]).join(" · ")}</span>
-        {!!summary?.verified_fail && <span className="wb-failed">× Verified Fail</span>}
-        {!!summary?.reported_fail && <span className="wb-reported">! Fail reported</span>}
+        {Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark].join(" ")}</span>)}
         <span>F2 / right-click for details</span>
       </div>
     </>}

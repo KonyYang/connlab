@@ -73,7 +73,8 @@ def _combine(service, inputs, source, info):
         for reason in invalid:
             key = step_key(reason)
             item = by_key[key]
-            if reason.pop('can_keep_text', False) and item.get('body_fields') and not item.get('body_only'):
+            if (reason.pop('can_keep_text', False) and item.get('body_fields') and not item.get('body_only')
+                    and not item.get('quick_fill') and not item.get('tested_confirmation') and not item.get('fill_scope')):
                 by_key[key] = dict(item, body_only=True)
                 info['body_review'].append(reason)
             else:

@@ -1,7 +1,12 @@
 import type {
   WorksheetBase, WorksheetBatch, WorksheetBatchResult, WorksheetConfirmation, WorksheetDraft,
-  WorksheetIdentity, WorksheetText, WorksheetWrite,
+  WorksheetIdentity, WorksheetText, WorksheetWrite, QuickFillSource,
 } from '../../api/resultsWorksheet';
+
+export function sameSource(a?:QuickFillSource,b?:QuickFillSource) {
+  return a===b || !!a && !!b && a.field===b.field && a.revision===b.revision &&
+    a.management_revision===b.management_revision && a.scope===b.scope && a.review_token===b.review_token;
+}
 
 export type Row = WorksheetIdentity & WorksheetBase & WorksheetText;
 export const rowKey = (row: WorksheetIdentity) => JSON.stringify([row.group_id,row.row_id,row.step_token]);
@@ -19,6 +24,7 @@ function mismatch():never {
   throw new Error('The response does not match the submitted changes. Recheck the worksheet.');
 }
 export function checkWrite(saved:WorksheetDraft, request:WorksheetWrite | WorksheetConfirmation, previous?:WorksheetDraft) {
+  if (!('outcome' in request) && !sameSource(request.quick_fill,saved.quick_fill)) mismatch();
   const unchanged=previous && saved.version===previous.version && sameText(previous,saved) &&
     saved.decision?.outcome===previous.decision?.outcome &&
     saved.decision?.confirmed_by===previous.decision?.confirmed_by &&

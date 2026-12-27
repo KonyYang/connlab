@@ -40,7 +40,8 @@ def same_body_edit(previous, values):
     # An explicit save of the exact wording shown as a candidate still adopts text.
     candidate = previous and (previous.get('measurement_id') or (
         previous.get('suggestion_id') and 'body_fields' not in previous))
-    return previous and not candidate and _values(previous) == values
+    return (previous and not candidate and previous.get('quick_fill') == values.get('quick_fill')
+            and _values(previous) == _values(values))
 
 
 def authored_fields(row):
@@ -131,10 +132,14 @@ def reviewed_scope(row):
     )}
 
 
-def current_decision(draft, row, linked):
+def current_decision(draft, row, linked, *, temperature_checked=False):
     # Recheck old decisions on read. Never rewrite the saved row or its audit history.
     if draft['decision']:
-        if step_key(draft) in linked:
+        if draft.get('temperature_basis'):
+            # A retained professional source must be revalidated by the owning service.
+            if not temperature_checked or not draft.get('reviewed_scope'):
+                return dict(draft, decision=None)
+        elif step_key(draft) in linked:
             return dict(draft, decision=None)
         scope = draft.get('reviewed_scope')
         # Older batch receipts have fewer fields. Compare every fact they
@@ -145,7 +150,9 @@ def current_decision(draft, row, linked):
                          not (key == 'sample_note' and value == row.get('group_sample_note'))
                          for key, value in scope.items()):
             return dict(draft, decision=None)
-        if scope and draft.get('batch_id') and not row.get('normal_result'):
+        if draft.get('temperature_basis'):
+            return draft
+        if scope and draft.get('batch_id') and not draft.get('continued_from') and not row.get('normal_result'):
             return dict(draft, decision=None)
         try:
             _validate({**draft, **draft['decision']}, row)
@@ -232,12 +239,20 @@ class WorksheetDrafts:
         reason = self._protection(project_id)
         linked = self.store.associated_steps(project_id, matrix_id)
         limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
+        from .worksheet_eligibility import SuggestionCheck
+        suggestions = SuggestionCheck(self, plan, limits, linked=linked)
         rows = []
         for draft in self.store.rows(project_id, matrix_id):
-            _, row = _target(plan, draft)
-            rows.append(retest_evidence.observation(_current_decision(draft, row, linked), limits))
+            group, row = _target(plan, draft)
+            from .quick_temperature import current_temperature
+            checked = current_temperature(self, plan, group, row, draft)
+            current = _current_decision(draft, row, linked, temperature_checked=checked)
+            if draft.get('quick_fill') or draft.get('tested_confirmation') or draft.get('fill_scope'):
+                if issue := suggestions.issue(draft):
+                    current = dict(current, quick_issue=issue)
+            rows.append(retest_evidence.observation(current, limits))
         result = dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
-                      review_token=self._review_token(plan, limits),
+                      result_confirmation=True, review_token=self._review_token(plan, limits),
                       blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
         if limits:
             signed = {step_key(row) for row in rows if row.get('decision')}
@@ -274,6 +289,11 @@ class WorksheetDrafts:
         # Keep retries and unchanged writes idempotent, including on a legacy row.
         previous = draft_baseline(self, plan)(previous, request)
         previous = retest_evidence.observation(previous, limits)
+        if request.get('quick_fill') and not retry:
+            from .worksheet_eligibility import SuggestionCheck
+            suggestions = SuggestionCheck(self, plan, limits)
+            suggestions.check_edit(request, previous)
+            values.update(quick_fill=request['quick_fill'], quick_scope=suggestions.scope(request))
         unchanged = same_body_edit(previous, values)
         if retry or unchanged:
             if not confirm:
