@@ -57,6 +57,13 @@ or business database records are created. Matrix changes keep the prior fee esti
 and edits until explicit recalculation. Project-specific record/report publication
 and lifecycle actions are not exposed by this independent workspace.
 
+Project application forms and reports use [one-time import and explicit output](operational/rpt01.md).
+An imported application original supplies the retained layout. Both output paths use confirmed project
+facts. Report edits and reviews use the version in ConnLab, including retained layout and assets.
+Project Word and PDF files are outputs. Only explicit import adopts another source. Approved templates,
+LTR registration, Matrix, professional evidence, retest history and release authority remain separate.
+External output checks belong to generation, delivery and submission.
+
 Tools > Edit Report opens an existing Word report in the shared Chapter 0 editor and
 downloads an edited copy. The standalone editor reads the document's header, including
 its report number, and applies only supported first-page edits. Matching continuation

@@ -1,6 +1,7 @@
 """Use the existing immutable report chain, folder lock, file backup and SQLite publication."""
 from dataclasses import asdict, replace
 from hashlib import sha256
+from pathlib import Path
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
@@ -74,6 +75,8 @@ def compose(ws, state, plan, items, *, data=None):
 
 def _prepare(ws, state, path, request_id, token, content, records, plan_id, manual_review=None):
     previous = latest(state)
+    if (state.live or {}).get('internal'):
+        path = Path(previous.file_name)
     artifact = ws.authoring.live._artifact(state, path, content)
     evidence = dict(worksheet_rows=records, worksheet_request=request_id, worksheet_token=token,
                     expected_sha256=previous.sha256, worksheet_plan=plan_id)

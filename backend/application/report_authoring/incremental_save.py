@@ -77,13 +77,18 @@ def _verify_only(service, state, publication, guard):
 
 def _publish(preparation, state, publication, data, plan, editor, guard):
     live = preparation.authoring.live
-    location = live._location(state)
-    if first_report.preparing(state):
-        path, _ = first_report.verify_create(live, state, location, editor['creation_review'])
-    elif state.outputs:
-        path = live.ensure_current(state)
+    from pathlib import Path
+    from .internal_state import is_internal, persist
+    if is_internal(state):
+        path = Path(latest(state).file_name)
     else:
-        path = live._new_path(state, location)
+        location = live._location(state)
+        if first_report.preparing(state):
+            path, _ = first_report.verify_create(live, state, location, editor['creation_review'])
+        elif state.outputs:
+            path = live.ensure_current(state)
+        else:
+            path = live._new_path(state, location)
     if not path or path.name != plan['file_name'] or sha256(data).hexdigest() != plan['document_sha256']:
         raise Conflict('The destination or the reviewed Word candidate changed.')
     publication.retain()
@@ -97,6 +102,8 @@ def _publish(preparation, state, publication, data, plan, editor, guard):
                   status='needs_review', issues=state.outputs[-1].get('issues', []) if state.outputs else [],
                   live_reason='Saved internal report', evidence=publication.evidence)
     updated = replace(updated, outputs=(*state.outputs, record))
+    if is_internal(state):
+        return persist(live, state, updated, 'Saved in ConnLab', check=guard)
     live._publish(state, updated, path, location, review=editor['creation_review'], before_commit=guard)
 
 

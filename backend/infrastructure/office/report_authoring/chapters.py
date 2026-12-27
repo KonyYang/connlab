@@ -33,6 +33,7 @@ NAMES = {
     'equipments': 7, 'test equipment': 7, 'equipment': 7, 'revision record': 8,
 }
 EDITABLE = {1, 2, 3, 4, 5, 8}
+_TEXT_EDITABLE = EDITABLE | {'appendix'}
 
 
 def _id(index, element):
@@ -130,7 +131,7 @@ def _block(node, index, number):
         value = _paragraph_text(node).replace('\u2028', '\n') if number in (4, 5) else _value(node)
         if not value.strip():
             return None
-        editable = number in EDITABLE and _plain(node)
+        editable = number in _TEXT_EDITABLE and _plain(node)
         if number in (4, 5) and node.xpath('.//w:ins | .//w:del | .//w:vanish | .//w:pPrChange | .//w:rPrChange', namespaces=NS):
             editable = False
         return dict(id=ident, kind='paragraph', text=value, editable=editable)
@@ -152,7 +153,7 @@ def _block(node, index, number):
                 block['protection'] = reasons
             return block
         rows = _cells(current_equipment_table_xml(node) if number == 7 else node)
-        flags = [[number in EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
+        flags = [[number in _TEXT_EDITABLE and all(x.tag in {W+'tcPr', W+'p'} for x in c)
                   and len(c.findall('w:p', NS)) == 1 and _plain(c.find('w:p', NS))
                   and not c.xpath('./w:tcPr/w:vMerge[not(@w:val) or @w:val="continue"]', namespaces=NS)
                   for c in row] for row in rows]
@@ -162,6 +163,13 @@ def _block(node, index, number):
             inspect_grid(node, block)
         return block
     return None
+
+
+def ordinary_appendix(chapter):
+    # Unnumbered top-level headings can also be instruments' managed appendices.
+    title = chapter['title']
+    return (chapter['number'] is None and re.match(r'^appendix\b', title, re.I)
+            and not re.search(r'\b(?:LLCR|measurement|temperature rise|resistance)\b', title, re.I))
 
 
 def _directory(body):
@@ -175,7 +183,13 @@ def _directory(body):
             number, title = heading
             chapters.append(dict(id=_id(index, node), number=number, title=title, blocks=[]))
         elif chapters:
-            block = _block(node, index, chapters[-1]['number'])
+            chapter = chapters[-1]
+            number = chapter['number']
+            if (ordinary_appendix(chapter) and not managed_scope(node) and not is_photo_table(node)
+                    and not node.xpath('.//w:ins | .//w:del | .//w:vanish | .//w:fldSimple | .//w:instrText'
+                                       ' | .//w:drawing | .//w:sdt | .//w:object', namespaces=NS)):
+                number = 'appendix'
+            block = _block(node, index, number)
             if block:
                 chapters[-1]['blocks'].append(block)
             elif node.tag == W+'p' and _plain(node):
@@ -369,7 +383,8 @@ class WordChapters:
             if result_photos:
                 if not chapter or chapter['number'] != 6 or edits:
                     raise ValueError('Only Group photos can be saved in Chapter 6 through this editor.')
-            elif not chapter or chapter['number'] not in EDITABLE or (photos and chapter['number'] != 3):
+            elif (not chapter or (chapter['number'] not in EDITABLE and not ordinary_appendix(chapter))
+                  or (photos and chapter['number'] != 3)):
                 raise ValueError('Select an editable chapter from the current Word copy.')
             if chapter['number'] in (4, 5):
                 from .table_objects import inspect_objects, write_objects

@@ -1,0 +1,400 @@
+"""RPT-01 at the public API using an isolated registry, template and working directory."""
+from io import BytesIO
+from hashlib import sha256
+from uuid import uuid4
+
+from docx import Document
+from tests.integration.test_worksheet_drafts import configured_profile
+from tests.integration.test_incremental_report_save import (
+    BASE, SAVE, WORD, DRAFTS, RECOVER, _stored, lab, empty, original, ok, snapshot,
+    edit, submit, result_cells, render, PREVIEW,
+)
+
+LIVE = BASE + '/live'
+
+
+def enter(client):
+    return ok(client.post(LIVE + '/sync?internal=true'))
+
+
+def action(client, name, state, **fields):
+    return client.post(LIVE + '/' + name, json=dict(expected_revision=state['revision'], **fields))
+
+
+def adopt(client):
+    previous = enter(client)
+    assert previous['live']['migration_required']
+    preview = ok(action(client, 'migration-preview', previous, choice='retained'))
+    assert preview['review'] and preview['details']
+    return ok(action(client, 'adopt-internal', previous, choice='retained', review=preview['review']))
+
+
+def test_without_a_project_file_or_office(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = enter(client)
+    assert state['live']['internal'] and state['live']['status'] == 'current'
+    assert not state['live']['generated_current'] and not list(folder.iterdir())
+    assert enter(client)['revision'] == state['revision']
+
+
+def test_external_output_cannot_change_an_internal_edit_or_restore_a_signature(lab, render):
+    client = lab['client']
+    path = original(lab)
+    state = adopt(client)
+    before = ok(client.get(WORD))
+    doc = Document(path)
+    doc.add_paragraph('External only')
+    doc.save(path)
+    external = path.read_bytes()
+    assert enter(client)['revision'] == state['revision'] and ok(client.get(WORD)) == before
+    row = edit(result='Slight discoloration', comment='Pending', observation='', basis=before['basis'])
+    ok(client.post(DRAFTS, json=row))
+    body = snapshot(lab)
+    preview = ok(client.post(PREVIEW, json=body))
+    assert 'External only' not in [p.text for p in Document(BytesIO(render.docs[-1])).paragraphs] and path.read_bytes() == external
+    request = submit(body, plan_id=preview['plan_id'])
+    saved = ok(client.post(SAVE, json=request))['state']
+    assert saved['revision'] > state['revision']
+    assert ok(client.post(SAVE, json=request))['replayed']
+    assert path.read_bytes() == external
+    assert result_cells(BytesIO(client.get(saved['outputs'][-1]['download_url']).content)) == ['Slight discoloration', 'Pending']
+    assert not ok(client.get(RECOVER))['rows'][0].get('decision')
+    path.unlink()
+    assert enter(client)['live']['status'] == 'current'
+    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['Slight discoloration', 'Pending']
+    assert not path.exists()
+
+
+def test_save_without_target_and_explicit_generation_receipt_and_conflict(lab):
+    from tests.integration.test_live_report import edit as chapter_edit
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = enter(client)
+    stale_url, stale_body = chapter_edit(client, state, 'Late edit', send=False)
+    state = ok(chapter_edit(client, state, 'Internal purpose'))
+    assert not list(folder.iterdir())
+    assert client.post(stale_url, json=stale_body).status_code == 409
+    assert b'Internal purpose' in _body(client, state)
+    command = dict(request_id=str(uuid4()))
+    missing = action(client, 'generate', state, **command, receipt_only=True)
+    assert missing.status_code == 409 and missing.json()['detail']['code'] == 'report_generation_missing'
+    assert not list(folder.iterdir())
+    target = ok(action(client, 'inspect-output', state))
+    assert not target['exists']
+    generated = ok(action(client, 'generate', state, **command))
+    path = folder/target['file_name']
+    assert generated['live']['generated_current'] and path.is_file()
+    timestamp = path.stat().st_mtime_ns
+    assert ok(action(client, 'generate', state, **command, receipt_only=True))['revision'] == generated['revision']
+    assert ok(action(client, 'generate', state, **command))['revision'] == generated['revision']
+    assert path.stat().st_mtime_ns == timestamp
+    document = Document(path)
+    document.add_paragraph('Manual copy')
+    document.save(path)
+    manual = path.read_bytes()
+    updated = ok(chapter_edit(client, generated, 'Another local version'))
+    assert not updated['live']['generated_current'] and path.read_bytes() == manual
+    target = ok(action(client, 'inspect-output', updated))
+    assert target['exists'] and target['replace_allowed'] and target['sha256'] == sha256(manual).hexdigest()
+    assert action(client, 'generate', updated, request_id=str(uuid4())).status_code == 409
+    document.add_paragraph('Someone edited again')
+    document.save(path)
+    latest = path.read_bytes()
+    assert action(client, 'generate', updated, request_id=str(uuid4()), replace_sha256=target['sha256']).status_code == 409
+    assert path.read_bytes() == latest
+    unknown = action(client, 'generate', updated, request_id=str(uuid4()), replace_sha256=target['sha256'], receipt_only=True)
+    assert unknown.status_code == 409 and unknown.json()['detail']['code'] == 'report_generation_review'
+    regenerated = ok(action(client, 'generate', updated, request_id=str(uuid4()), replace_sha256=sha256(latest).hexdigest()))
+    assert path.read_bytes() == client.get(regenerated['outputs'][-1]['download_url']).content
+    assert any(p.read_bytes() == latest for p in (folder.parent/'History').rglob('*') if p.is_file())
+    assert ok(action(client, 'generate', state, **command, receipt_only=True))['live']['checked_generation_id'] == command['request_id']
+
+
+def _body(client, state):
+    return _body_bytes(client.get(state['outputs'][-1]['download_url']).content)
+
+
+def _body_bytes(content):
+    from zipfile import ZipFile
+    with ZipFile(BytesIO(content)) as archive:
+        return archive.read('word/document.xml')
+
+
+def test_migration_project_difference_review_rollback_and_no_resync(lab):
+    client = lab['client']
+    path = original(lab)
+    initial = path.read_bytes()
+    before = enter(client)
+    document = Document(path)
+    document.add_paragraph('Manual legacy addition')
+    document.save(path)
+    chosen = path.read_bytes()
+    choice = dict(choice='project', file_name=path.name, sha256=sha256(chosen).hexdigest())
+    preview = ok(action(client, 'migration-preview', before, **choice))
+    assert preview['warnings'] and _stored(lab).revision == before['revision']
+    assert action(client, 'adopt-internal', before, **choice, review='wrong').status_code == 409
+    assert _stored(lab).revision == before['revision']
+    state = ok(action(client, 'adopt-internal', before, **choice, review=preview['review']))
+    assert client.get(state['outputs'][-1]['download_url']).content == chosen
+    assert path.read_bytes() == chosen
+    assert action(client, 'adopt-internal', before, **choice, review=preview['review']).status_code == 409
+    path.unlink()
+    restored = ok(action(client, 'restore-draft', state, revision=before['revision']))
+    assert restored['revision']>state['revision'] and not path.exists()
+    assert client.get(restored['outputs'][-1]['download_url']).content == initial
+    assert client.get(state['outputs'][-1]['download_url']).content == chosen
+    assert enter(client)['revision'] == restored['revision']
+
+
+def test_issued_import_reimport_preserves_full_package_and_no_implicit_approval(lab):
+    client = lab['client']
+    path = original(lab)
+    state = adopt(client)
+    content = path.read_bytes()
+    def transfer(before, data, *, replacing=False):
+        args = dict(expected_revision=before['revision'], replace=str(replacing).lower())
+        files = {'file':(path.name, data)}
+        preview = ok(client.post(LIVE + '/import-preview', data=args, files=files))
+        assert preview['details'] and preview['warnings']
+        return ok(client.post(LIVE + '/import-report', data=dict(args, review=preview['review']), files=files))
+    saved = transfer(state, content)
+    assert saved['live']['imported_revision']
+    assert action(client, 'generate', saved, request_id=str(uuid4())).status_code == 409
+    doc = Document(path)
+    doc.add_paragraph('Explicit re-import only')
+    doc.save(path)
+    external = path.read_bytes()
+    assert enter(client)['revision'] == saved['revision'] and client.get(saved['outputs'][-1]['download_url']).content == content
+    second = transfer(saved, external, replacing=True)
+    path.unlink()
+    assert client.get(second['outputs'][-1]['download_url']).content == external
+    assert client.get(saved['outputs'][-1]['download_url']).content == content
+    assert not ok(client.get(RECOVER))['rows'] and not path.exists()
+
+
+def test_appendix_text_works_without_flattening_protected_content(lab, render):
+    from zipfile import ZipFile
+    client = lab['client']
+    path = original(lab)
+    doc = Document(path)
+    doc.add_paragraph('Appendix A: observations', style='Heading 1')
+    doc.add_paragraph('Original observations')
+    doc.add_table(rows=1, cols=2).cell(0, 0).text = 'Notes'
+    doc.add_paragraph('Appendix B: LLCR', style='Heading 1')
+    doc.add_paragraph('Specialist table')
+    doc.save(path)
+    before = enter(client)
+    chosen = path.read_bytes()
+    choice = dict(choice='project', file_name=path.name, sha256=sha256(chosen).hexdigest())
+    preview = ok(action(client, 'migration-preview', before, **choice))
+    state = ok(action(client, 'adopt-internal', before, **choice, review=preview['review']))
+    url = BASE + '/outputs/' + state['outputs'][-1]['output_id'] + '/chapters'
+    param = dict(expected_revision=state['revision'])
+    chapters = ok(client.get(url, params=param))['chapters']
+    a, b = chapters[-2:]
+    assert a['blocks'][0]['editable'] and a['blocks'][1]['editable']
+    assert not b['blocks'][0]['editable']
+    from tests.integration.test_report_save_dependencies import action as operation
+    body = snapshot(lab, operation('chapter', dict(**param, chapter_id=a['id'],
+                edits=[dict(id=a['blocks'][0]['id'], text='Observed at 15 minutes')])))
+    preview = ok(client.post(PREVIEW, json=body))
+    assert b'Observed at 15 minutes' in _body_bytes(render.docs[-1])
+    outcome = ok(client.post(SAVE, json=submit(body, plan_id=preview['plan_id'])))
+    result = outcome['state']
+    edited = client.get(result['outputs'][-1]['download_url']).content
+    with ZipFile(BytesIO(edited)) as changed, ZipFile(BytesIO(chosen)) as archive:
+        assert b'Observed at 15 minutes' in changed.read('word/document.xml')
+        assert set(archive.namelist()) == set(changed.namelist())
+        for part in archive.namelist():
+            if part != 'word/document.xml':
+                assert archive.read(part) == changed.read(part)
+    assert path.read_bytes() == chosen
+
+
+def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(lab):
+    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
+    from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+    client = lab['client']
+    path = original(lab)
+    adopt(client)
+    basis = ok(client.get(WORD))['basis']
+    doc = Document(path)
+    doc.add_paragraph('Independent external edit')
+    doc.save(path)
+    ok(client.post(CONFIRM, json=confirm(basis=basis, result='No damage')))
+    path.unlink()
+    row = ok(client.get(RECOVER))['rows'][0]
+    assert row['decision'] and row['decision']['outcome'] == 'pass'
+    with lab['factory']() as session:
+        session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').condition = 'Changed test duration'
+        session.commit()
+    updated = ok(client.get(RECOVER))['rows'][0]
+    assert not updated.get('decision') or updated['decision'].get('stale')
+    assert not path.exists()
+
+def test_superseded_generation_recovers_original_identity_without_replay(lab, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+    from tests.integration.test_live_report import edit as chapter_edit
+    client = lab['client']
+    folder, _ = empty(lab)
+    state = enter(client)
+    path = folder / state['live']['file_name']
+    request = dict(request_id=str(uuid4()))
+    commit = Session.commit
+
+    def interrupt(session):
+        if path.exists():
+            raise SQLAlchemyError('Interrupted after file installation')
+        return commit(session)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, 'commit', interrupt)
+        assert action(client, 'generate', state, **request).status_code == 503
+    witness = path.read_bytes(), path.stat().st_mtime_ns
+    changed = ok(chapter_edit(client, state, 'Written later'))
+    missing = action(client, 'generate', state, request_id=str(uuid4()), receipt_only=True)
+    assert missing.status_code == 409 and missing.json()['detail']['code'] == 'report_generation_review'
+    recovered = ok(action(client, 'generate', state, **request, receipt_only=True))
+    assert recovered['revision'] == changed['revision'] + 1
+    assert not recovered['live']['generated_current']
+    assert recovered['live']['checked_generation_id'] == request['request_id']
+    assert ok(action(client, 'generate', state, **request, receipt_only=True))['revision'] == recovered['revision']
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == witness
+
+
+def test_independent_published_draft_can_return_to_prior_edition(lab):
+    client = lab['client']
+    original_path = original(lab)
+    state = adopt(client)
+    prior = _stored(lab)
+    name = prior.outputs[-1]['artifact']['file_name']
+    new_name = prior.live['dl_number'] + ' Alternate Test Report_Rev_B.docx'
+    data = {'expected_revision':state['revision']}
+    files = {'file':(new_name, original_path.read_bytes())}
+    review = ok(client.post(LIVE + '/import-preview', data=data, files=files))
+    imported = ok(client.post(LIVE + '/import-report', data=dict(data, review=review['review']), files=files))
+    assert imported['live']['file_name'] != name
+    assert prior.live['draft_id'] != _stored(lab).live['draft_id']
+    restored = ok(action(client, 'restore-draft', imported, revision=state['revision']))
+    current = _stored(lab)
+    assert current.live['draft_id'] == prior.live['draft_id'] and current.base_source_id == prior.base_source_id
+    assert restored['live']['file_name'] == name and not restored['live']['imported_revision']
+    assert not restored['live']['generated_current']
+    assert ok(action(client, 'restore-draft', restored, revision=imported['revision']))['live']['imported_revision']
+
+
+def test_migration_resolves_prior_installation_before_source_selection(lab, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+    from tests.integration.test_incremental_report_save import group_edit, _gallery, FILES, sync
+    client = lab['client']
+    path = original(lab)
+    old = path.read_bytes()
+    state = sync(client)
+    body = submit(snapshot(lab, group_edit(client, state, [_gallery(0, 'Setup')], FILES[:1])))
+    commit = Session.commit
+
+    def interrupt(session):
+        if path.read_bytes() != old:
+            raise SQLAlchemyError('Interrupted prior to migration')
+        return commit(session)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, 'commit', interrupt)
+        assert client.post(SAVE, json=body).json()['detail']['code'] == 'report_receipt_pending'
+    installed = path.read_bytes()
+    assert installed != old
+    recovered = enter(client)
+    assert recovered['live']['migration_required'] and recovered['revision'] == state['revision'] + 1
+    current = adopt(client)
+    assert client.get(current['outputs'][-1]['download_url']).content == installed == path.read_bytes()
+
+
+def test_internal_apply_signed_rows_has_no_external_side_effect(lab):
+    from tests.integration.test_worksheet_adoption import command, adopt as apply_signed, CONFIRM, confirm
+    client = lab['client']
+    ok(client.post(CONFIRM, json=confirm()))
+    path = original(lab)
+    state = adopt(client)
+    path.unlink()
+    request = command(client)
+    assert ok(apply_signed(client, request))['saved'] == 1
+    assert ok(apply_signed(client, request))['saved'] == 0
+    assert not path.exists() and enter(client)['live']['file_name'] == state['live']['file_name']
+
+def test_missing_template_still_allows_explicit_import(lab):
+    from tests.integration.test_live_report import official_report
+    client = lab['client']
+    from tests.integration.test_worksheet_adoption import _source
+    path, _ = official_report(lab)
+    path.write_bytes(_source())
+    lab['template'].unlink(missing_ok=True)
+    previous = enter(client)
+    assert previous['live']['template_unavailable'] and previous['live']['migration_required']
+    choice = dict(choice='project', file_name=path.name, sha256=sha256(path.read_bytes()).hexdigest())
+    preview = ok(action(client, 'migration-preview', previous, **choice))
+    result = ok(action(client, 'adopt-internal', previous, **choice, review=preview['review']))
+    assert result['live']['internal'] and client.get(result['outputs'][-1]['download_url']).content == path.read_bytes()
+
+
+def test_empty_equipment_does_not_discover_the_project_output(lab, monkeypatch):
+    from backend.application.customer_report_source_resolver import CustomerReportSourceResolver
+    def forbidden(*args):
+        raise AssertionError('Equipment must not select a Word output')
+    empty(lab)
+    monkeypatch.setattr(CustomerReportSourceResolver, 'get_current_report', forbidden)
+    client = lab['client']
+    state = enter(client)
+    url = BASE + '/working-copy/equipment'
+    ok(client.get(url, params=dict(expected_revision=state['revision'])))
+
+def test_browsing_a_template_does_not_change_submission_eligibility(lab):
+    from backend.api import dependencies
+    from backend.domain.report_authoring import ReportAuthoringConflict
+    from tests.integration.test_live_report import edit as chapter_edit
+    import pytest
+    client = lab['client']
+    empty(lab)
+    public = lab['root'] / 'PublicProject'
+    public.mkdir()
+    state = enter(client)
+    with lab['factory']() as session:
+        workflow = dependencies._build_public_folder_workflow_service(session, lab['settings'],
+            dependencies.ProjectOfficialWorkspaceRepository(session))
+        assert workflow._report_submission('P1', public) is None
+        ok(chapter_edit(client, state, 'New local purpose'))
+        with pytest.raises(ReportAuthoringConflict):
+            workflow._report_submission('P1', public)
+
+def test_long_name_requires_explicit_choice_before_word_is_generated(lab, monkeypatch):
+    from tests.integration import test_report_r3c_naming as names
+    client = lab['client']
+    monkeypatch.setattr(names, 'begin', enter)
+    folder, state = names.prepare(lab, 'Product'*35)
+    assert state['live']['filename_review'] and 'Product'*35 in state['live']['file_name']
+    assert action(client, 'generate', state, request_id=str(uuid4())).status_code == 409
+    assert not list(folder.iterdir())
+    named = ok(names.set_name(client, state, 'Agreed product Thermal Shock Testing'))
+    assert not named['live']['filename_review']
+    path = folder/named['live']['file_name']
+    path.write_bytes(b'Manual file')
+    assert action(client, 'generate', named, request_id=str(uuid4())).status_code == 409
+    assert path.read_bytes() == b'Manual file'
+
+
+def test_migration_never_commits_against_a_late_worksheet_edit(lab):
+    client = lab['client']
+    path = original(lab)
+    word = path.read_bytes()
+    before = enter(client)
+    preview = ok(action(client, 'migration-preview', before, choice='retained'))
+    row = edit(result='Keep this observation', comment='Pending', observation='',
+               basis=ok(client.get(WORD))['basis'])
+    ok(client.post(DRAFTS, json=row))
+    assert action(client, 'adopt-internal', before, choice='retained', review=preview['review']).status_code == 409
+    assert _stored(lab).revision == before['revision']
+    assert adopt(client)['live']['internal']
+    assert ok(client.get(RECOVER))['rows'][0]['result'] == 'Keep this observation'
+    assert path.read_bytes() == word

@@ -1,0 +1,257 @@
+"""Versioned internal editing authority. No lookup of a project file or its availability."""
+from dataclasses import asdict, replace
+from pathlib import Path
+from uuid import uuid4
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+from .live import latest
+
+
+def is_internal(state):
+    return bool((state.live or {}).get('internal'))
+
+
+def _name(state):
+    return latest(state).file_name
+
+
+def _folder_free_binding(state):
+    return dict(project_id=state.project_id, revision=state.revision, internal=True,
+                output_id=latest(state).source_id)
+
+
+def destination(service, state, name):
+    if is_internal(state):
+        return _folder_free_binding(state)
+    location = service.live._location(state)
+    return location.binding(location.path(name))
+
+
+def _version_item(state, label, *, issued=False):
+    artifact = latest(state)
+    return dict(revision=state.revision, output_id=artifact.source_id, label=label,
+                file_name=artifact.file_name, sha256=artifact.sha256, created_at=artifact.created_at,
+                issued=bool(issued), source=state.base_source_id or '',
+                draft_id=(state.live or {}).get('draft_id'),
+                revision_branch=(state.live or {}).get('revision_branch'))
+
+
+def legacy_adoptable(state):
+    return (is_internal(state) and 'migration' not in state.live and not state.live.get('generation')
+            and not state.live.get('imported_issued') and not state.live.get('revision_branch')
+            and state.outputs[0].get('live_reason') == 'Created from the approved template')
+
+
+def untouched_template(state):
+    return (is_internal(state) and len(state.outputs) == 1 and not state.live.get('generation')
+            and state.live.get('initial_template_id') == latest(state).source_id)
+
+
+def imported_revision(state):
+    if not is_internal(state):
+        return False
+    name = latest(state).file_name
+    return any(source['source_id'] == state.base_source_id
+               and source.get('logical_name', source['file_name']) == name
+               for source in state.live.get('imported_issued', []))
+
+
+def filename_review(state):
+    if not is_internal(state):
+        return None
+    placeholder = f"{state.live['dl_number']} Report_Rev_A.docx"
+    if _name(state) != placeholder:
+        return None
+    for item in state.outputs:
+        if item['base_source_id'] == state.base_source_id and item.get('evidence', {}).get('filename_review'):
+            return item['evidence']['filename_review']
+    # A legacy prepared draft could also carry the reserved placeholder.
+    if (state.live.get('migration') or {}).get('prepared_placeholder'):
+        return dict(proposed=placeholder, message='Edit the proposed filename before generating Word.')
+    return None
+
+
+def name_draft(service, state, title):
+    from backend.domain.report_naming import file_words, named_report
+    if not filename_review(state):
+        raise Conflict('This report already has a filename.')
+    service.live.require_write(state)
+    title = ' '.join(title.split())
+    if not title or title != file_words(title):
+        raise ValueError('Enter a plain filename description without a path or special characters.')
+    name = named_report(state.live['dl_number'], title)
+    current = state.outputs[-1]
+    record = dict(current, artifact=dict(current['artifact'], file_name=name))
+    history = [dict(v, file_name=name) if v['output_id'] == current['output_id'] else v
+               for v in state.live['history']]
+    marker = dict(state.live, relative_path=name, history=history)
+    service.live.repo.save_durable(replace(state, live=marker, outputs=(*state.outputs[:-1], record)), state.revision)
+
+
+def describe(live, state):
+    release = live.release(state)
+    marker = state.live
+    current = latest(state)
+    generation = marker.get('generation', {})
+    history = []
+    retained = {v['output_id'] for v in state.outputs}
+    for version in reversed(marker.get('history', [])):
+        # Re-importing a different source may change its name or revision level.
+        # Only a real Add revision / withdrawal separates approval branches.
+        same = version.get('revision_branch') == marker.get('revision_branch')
+        history.append(dict(version, can_restore=bool(same and version['output_id'] in retained and not release['protected']
+            and not version['issued'] and version['output_id'] != current.source_id)))
+    naming = filename_review(state) or {}
+    return dict(revision=state.revision, status='current', message=release['protection_reason'] or naming.get('message', ''),
+                internal=True, filename_review=bool(naming), file_name=naming.get('proposed', current.file_name), busy=False, can_restore_missing=False,
+                legacy_adoptable=legacy_adoptable(state),
+                imported_revision=imported_revision(state),
+                generated_current=(generation.get('output_id') == current.source_id and
+                                   generation.get('sha256') == current.sha256),
+                generated_name=generation.get('file_name', ''), generation_id=generation.get('id', ''),
+                history=history, can_rollback=any(v['can_restore'] for v in history),
+                versions=[dict(v, reason=v['label'], can_restore=False) for v in history],
+                candidates=[], legacy_purpose='', legacy_source=None, customer_target=None, selected_legacy=False,
+                **release)
+
+
+def require_revision(live, project, expected):
+    state = live.repo.get(project)
+    if state.revision != expected:
+        raise Conflict('This report changed in another window. Keep your input and review the current version.')
+    return state
+
+
+def persist(live, previous, updated, label, *, check=None, new_revision=False, adoption=False):
+    """Append a report version and its structured projection under one optimistic reservation."""
+    from .internal_content import project_content
+    if updated.project_id != previous.project_id or not updated.outputs:
+        raise Conflict('Choose a complete report in the current project.')
+    issued = live.release(previous)['issued']
+    if not (adoption and issued and previous.outputs == updated.outputs):
+        live.require_write(previous, new_revision=new_revision)
+    elif live._project_protection(previous.project_id):
+        raise Conflict('This project is protected.')
+    service = live.service
+    item = latest(updated)
+    number = service.project_context(previous.project_id)['dl_number']
+    if not number or item.report_dl and item.report_dl.upper() != number.upper():
+        raise Conflict('The report and registered project must match.')
+    data = service.assets.read(previous.project_id, item)
+    content = project_content(service, updated, item, data)
+    old = previous.live or {}
+    marker = {key: old[key] for key in ('history', 'generation', 'generations', 'imported_issued',
+              'archived_revisions', 'backups', 'origin', 'migration', 'draft_id', 'revision_branch') if key in old}
+    for key in ('imported_issued', 'origin', 'migration', 'draft_id', 'archived_revisions'):
+        if key in (updated.live or {}):
+            marker[key] = updated.live[key]
+    history = list(marker.get('history', ()))
+    if previous.outputs and not history and latest(previous).source_id != item.source_id:
+        history.append(_version_item(previous, 'Before migration', issued=issued))
+    if issued and history:
+        history[-1] = dict(history[-1], issued=True)
+    withdrawing = len(updated.outputs) < len(previous.outputs)
+    if withdrawing or new_revision:
+        marker['revision_branch'] = uuid4().hex
+    if not withdrawing and previous.outputs != updated.outputs:
+        record = dict(updated.outputs[-1], live_reason=label)
+        updated = replace(updated, outputs=(*updated.outputs[:-1], record))
+    if not previous.outputs and updated.outputs[-1].get('evidence', {}).get('initial_template') and not adoption:
+        marker['initial_template_id'] = item.source_id
+    elif old.get('initial_template_id') == item.source_id and not marker.get('generation'):
+        marker['initial_template_id'] = item.source_id
+    if withdrawing or new_revision or previous.base_source_id != updated.base_source_id:
+        marker.pop('generation', None)
+        if withdrawing and updated.live.get('generation'):
+            marker['generation'] = updated.live['generation']
+    marker.setdefault('draft_id', uuid4().hex)
+    effective = replace(updated, revision=previous.revision + 1, live=marker)
+    current = _version_item(effective, label, issued=live.release(effective)['issued'])
+    history.append(current)
+    marker.update(internal=True, format_version=1, dl_number=number, relative_path=item.file_name,
+                  history=history, content=content)
+    # The external folder identity exists only in an explicit generation receipt.
+    final = replace(updated, live=marker)
+    if check:
+        return live.repo.save_with_file(final, previous.revision, check)
+    return live.repo.save_durable(final, previous.revision)
+
+
+def initial(preparation, state, *, check=None):
+    from backend.domain.report_naming import FileNameReview
+    from .first_report import proposed_name
+    from .incremental_save import _initial_origin
+    service = preparation.authoring
+    live = service.live
+    live.require_write(state)
+    project = state.project_id
+    data, identity = preparation.preview_initial(project, state.revision)
+    context = service.project_context(project)
+    report = service.read_information(project, context).report
+    evidence = {'initial_template': True}
+    try:
+        name = proposed_name(live, state, report)
+    except FileNameReview as exc:
+        name = f'{report.report_number} Report_Rev_A.docx'
+        evidence['filename_review'] = dict(proposed=exc.proposed, message=str(exc))
+    artifact = live._artifact(state, Path(name), data)
+    updated = _initial_origin(preparation, state, artifact, evidence)
+    if identity != preparation.initial_identity(project, state.revision):
+        raise Conflict('Project facts changed while starting the report. Try again.')
+    record = dict(output_id=artifact.source_id, artifact=asdict(artifact), operation='prepare_base',
+                  base_source_id=updated.base_source_id, status='needs_review', issues=[], evidence=evidence)
+    return persist(live, state, replace(updated, outputs=(record,)), 'Created from the approved template', check=check)
+
+
+def open_internal(preparation, project):
+    """No directory discovery here. Unconverted projects must choose a source explicitly."""
+    live = preparation.authoring.live
+    state = live.repo.get(project)
+    if is_internal(state):
+        return
+    # Finalise only installations we already own. The legacy sync routine would
+    # additionally adopt a changed project file without an import review.
+    from .revision_archive import recover
+    from .save_inputs import _check_recovery
+    recover(live, state)
+    state = live.recover_worksheet(state)
+    _check_recovery(live.service, state)
+    if state.outputs:
+        return migration_status(live, state)
+    context = live.service.project_context(project)
+    info = preparation.read_information(project, context)
+    if not info.template or not info.template.is_file():
+        return dict(migration_status(live, state), template_unavailable=True,
+                    message='The approved template is unavailable. Import an existing report or check Settings.')
+    if state.live or state.sources:
+        return migration_status(live, state)
+    initial(preparation, state)
+
+
+def migration_status(live, state):
+    return dict(internal=False, migration_required=True, has_retained=bool(state.outputs),
+                revision=state.revision, status='legacy', busy=False, can_restore_missing=False,
+                file_name=_name(state) if state.outputs else '', candidates=[], versions=[],
+                legacy_purpose='', legacy_source=None, customer_target=None, selected_legacy=False,
+                message='Review retained content and choose a source for this report.', **live.release(state))
+
+
+def restore(live, project, expected, revision):
+    state = require_revision(live, project, expected)
+    if not is_internal(state):
+        raise Conflict('Choose an internal report first.')
+    row = next((v for v in describe(live, state)['history'] if v['revision'] == revision and v['can_restore']), None)
+    if not row:
+        raise Conflict('This version cannot be restored into the current revision.')
+    version = next((v for v in state.outputs if v['output_id'] == row['output_id']), None)
+    if not version or version['artifact']['sha256'] != row['sha256']:
+        raise Conflict('The selected version could not be verified.')
+    artifact = ReportSource(**version['artifact'])
+    data = live.service.assets.read(project, artifact)
+    source = live.service._source(state, version['base_source_id'])
+    if row.get('source') != source.source_id or row['file_name'] != artifact.file_name:
+        raise Conflict('The selected draft and its source do not match.')
+    updated = live._restore(state, Path(artifact.file_name), version, data)
+    marker = dict(updated.live, origin=asdict(source), draft_id=row.get('draft_id') or uuid4().hex)
+    updated = replace(updated, live=marker, assembly_plan=None)
+    return persist(live, state, updated, 'Restored internal version ' + str(revision))

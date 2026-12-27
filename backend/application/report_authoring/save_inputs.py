@@ -132,12 +132,13 @@ def capture(preparation, project, editor):
     ws = service.worksheet()
     if reason := ws._protection(project):
         raise Unavailable('protected', reason)
-    name = live.get('file_name')
+    # A proposed long display name cannot replace the retained document identity.
+    name = state.outputs[-1]['artifact']['file_name'] if live.get('internal') else live.get('file_name')
     if live['status'] == 'new':
         context = service.project_context(project)
         name = service.live.filename(service.read_information(project, context).report)
-    location = service.live._location(state)
-    destination = location.binding(location.path(name))
+    from .internal_state import destination as save_destination
+    destination = save_destination(service, state, name)
     editor = deepcopy(editor)
     chapters, excluded, sources = _chapter_sources(service, state, editor.get('chapters', []))
     conclusions = _conclusion_inputs(service, state)

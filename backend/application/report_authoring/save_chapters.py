@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
-from backend.infrastructure.office.report_authoring.chapters import EDITABLE, WordChapters
+from backend.infrastructure.office.report_authoring.chapters import EDITABLE, WordChapters, ordinary_appendix
 from backend.infrastructure.office.report_authoring.sample_photo_numbers import has_changed_reference
 from backend.infrastructure.office.report_authoring.word_headers import HEADER_ID
 
@@ -23,6 +23,9 @@ def _locations(edit, by_id, counts, context):
     kind, request = edit['kind'], edit['request']
     if kind == 'chapter' and request['chapter_id'] == HEADER_ID:
         return [(0, None)]
+    if kind == 'chapter' and (chapter := by_id.get(request['chapter_id'])) and ordinary_appendix(chapter):
+        # Multiple appendices share a null number. Resolve the exact retained block.
+        return [('appendix', chapter['id'])]
     if kind in ('equipment', 'revision'):
         numbers = [7 if kind == 'equipment' else 8]
     else:
@@ -271,6 +274,8 @@ def compose_edits(service, state, data, edits, rows, pending, *, review_photos=F
                           'photo_slot_remap', 'result_group', 'statistics', 'initial_revision_row'):
                 if field in evidence:
                     item[field] = evidence[field]
+            if 'chapter' in evidence and evidence['chapter'] is None:
+                item.update(chapter_title=evidence['chapter_title'], chapter_id=edit['request']['chapter_id'])
             applied.append(item)
             applied.extend(dict(other, chapter=3) for other in owners[1:])
         # A mismatched sample link or locked layout may only fail in the Word

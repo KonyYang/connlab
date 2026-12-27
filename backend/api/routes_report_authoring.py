@@ -14,6 +14,7 @@ from backend.application.report_authoring.results_worksheet import worksheet_pla
 from backend.application.report_tools_package import MAX_MANIFEST, MAX_SOURCE, MAX_SUMMARY
 from backend.api.routes_report_candidates import router as candidates_router
 from backend.api.routes_live_report import router as live_router
+from backend.api.routes_internal_report import router as internal_router
 from backend.api.routes_report_preview import router as preview_router
 from backend.api.routes_measurement_import import router as measurement_router
 from backend.api.routes_worksheet_drafts import router as worksheet_drafts_router
@@ -34,6 +35,7 @@ from backend.application.report_authoring import consistency
 
 router = APIRouter(prefix="/api/projects/{project_id}/report-workspace/authoring")
 router.include_router(candidates_router)
+router.include_router(internal_router)
 router.include_router(live_router)
 router.include_router(preview_router)
 router.include_router(worksheet_drafts_router)

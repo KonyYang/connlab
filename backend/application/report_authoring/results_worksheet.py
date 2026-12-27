@@ -133,6 +133,10 @@ def _unbound_source(authoring, state, *, preparing_first=False):
 
 def _source(authoring, state):
     live = authoring.live
+    if (state.live or {}).get('internal'):
+        item = latest(state)
+        from pathlib import Path
+        return 'current', Path(item.file_name), authoring.assets.read(state.project_id, item), ''
     if preparing(state):
         pending = state.live.get('replacement')
         if not pending:
@@ -176,7 +180,14 @@ def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=Fal
             result['basis'] = 'none'
         if path is not None:
             try:
-                if locate and getattr(reader, 'with_positions', None):
+                if (state.live or {}).get('internal') and not locate:
+                    content = state.live['content']
+                    if content['source_id'] != latest(state).source_id:
+                        raise ValueError('Review the current internal version.')
+                    groups = content.get('groups', [])
+                    if include_context or confirming:
+                        result['contexts'] = {tuple(key): values for key,values in content.get('contexts', [])}
+                elif locate and getattr(reader, 'with_positions', None):
                     groups, result['contexts'] = reader.with_positions(data)
                 elif (include_context or confirming) and getattr(reader, 'with_context', None):
                     groups, result['contexts'] = reader.with_context(data)
@@ -188,7 +199,7 @@ def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=Fal
             if groups:
                 # Word can save externally during a slow parse. Recheck only a
                 # signed observation, never an ordinary worksheet autosave.
-                if confirming and authoring.live.files.read(path) != data:
+                if confirming and not (state.live or {}).get('internal') and authoring.live.files.read(path) != data:
                     raise ReportAuthoringConflict('Word changed during confirmation. Review the current report.')
                 result.update(file_name=path.name, groups=groups, basis=sha256(data).hexdigest())
             else:

@@ -27,6 +27,9 @@ def retained_name(live, state, report):
 def set_draft_name(service, project_id, revision, output_id, title):
     state, _ = service._editable(project_id, revision)
     output = service._current_output(state, output_id)
+    if (state.live or {}).get('internal'):
+        from .internal_state import name_draft
+        return name_draft(service, state, title)
     if not preparing(state) or state.live.get('replacement') or state.live.get('relative_path'):
         raise Conflict('Only an uncreated report can be named here. Keep existing Word files in their original location.')
     live = service.live

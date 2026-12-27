@@ -100,7 +100,7 @@ def header_view(information, chapter):
             'editable_word_fields': editable_fields, 'word_values': values}
 
 
-def apply_header_source(information, chapter, token, submitted):
+def apply_header_source(information, chapter, token, submitted, *, auto_fill=True):
     registered, title_edit = check_header_source(information, chapter, token)
     by_id = {block['id']: block for block in chapter['blocks']}
     editable_fields = _editable_report_fields(chapter)
@@ -118,6 +118,8 @@ def apply_header_source(information, chapter, token, submitted):
                 raise ValueError(f'Enter {field["label"]} without line breaks or tabs.')
     number_edit, _ = _report_number_edit(registered, chapter)
     edits = list(submitted)
+    if not auto_fill:
+        return edits
     if number_edit:
         edits.append(number_edit)
     if title_edit and not any(edit['id'] == title_edit['id'] for edit in submitted):
