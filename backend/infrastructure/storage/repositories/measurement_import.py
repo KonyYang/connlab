@@ -93,8 +93,11 @@ class MeasurementStore:
         return [_source(row, details) for row in self.session.execute(query)]
 
     def reviews(self, project_id, matrix_id):
+        return self.reviews_for_matrices(project_id, [matrix_id])
+
+    def reviews_for_matrices(self, project_id, matrix_ids):
         query = select(Review).where(
-            Review.project_id == project_id, Review.matrix_id == matrix_id).order_by(Review.revision)
+            Review.project_id == project_id, Review.matrix_id.in_(matrix_ids)).order_by(Review.revision)
         return [_command(row) for row in self.session.scalars(query)]
 
     def receipt(self, project_id, request_id):

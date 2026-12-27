@@ -15,6 +15,11 @@ from backend.domain.resistance_import_statistics import statistics_for
 from backend.domain.resistance_review_limits import category_key, resistance_limits
 from backend.domain.results_worksheet import _execution_issue
 
+_METRIC_CONFLICT = "The Matrix test does not match this measurement."
+_GROUP_CONFLICT = "The recorded group differs from the Matrix."
+_STAGE_CONFLICT = "The measured stage conflicts with the planned step."
+IDENTITY_CONFLICTS = frozenset((_METRIC_CONFLICT, _GROUP_CONFLICT, _STAGE_CONFLICT))
+
 
 def _point(category, point):
     # A Matrix point may be numeric while the sheet repeats its category
@@ -107,12 +112,12 @@ def resistance_phase_issue(block, target):
 
 def _identity(block, target, review, issues):
     if block["metric"] not in (target.get("metrics") or step_families(target)):
-        issues.append("The Matrix test does not match this measurement.")
+        issues.append(_METRIC_CONFLICT)
     group = re.sub(r"^group\s+", "", target["group_label"].casefold().strip())
     if block["group"] and clean(block["group"]).casefold() != group:
-        issues.append("The recorded group differs from the Matrix.")
+        issues.append(_GROUP_CONFLICT)
     if resistance_phase_issue(block, target):
-        issues.append("The measured stage conflicts with the planned step.")
+        issues.append(_STAGE_CONFLICT)
     if review.get("observation"):
         issues.append("A DWV observation cannot be applied to a resistance measurement.")
     if _execution_issue(condition="", description=review.get("reason") or "", method="", sample_note=""):
