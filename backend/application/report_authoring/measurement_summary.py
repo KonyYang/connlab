@@ -1,6 +1,6 @@
 """Load the small block index. Only legacy signatures need their workbook rechecked."""
 from backend.domain.report_authoring import ReportAuthoringConflict
-from . import retest_evidence
+from . import llcr_retest, retest_evidence
 from .delivery_scope import step_key
 from .force_evidence import check_components, join_force
 from .resistance_review import baseline_applies
@@ -51,7 +51,9 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
     _, canonical = source_index(sources)
     links = _prior_versions(sources, canonical)
     checks = SourceChecks(ws, project, number, canonical)
-    latest = _latest(store.reviews(project, matrix) if reviews is None else reviews)
+    if reviews is None:
+        reviews = store.reviews(project, matrix)
+    latest = _latest(reviews)
     snapshot = ws.matrices.get_active_by_project(project)
     if (not snapshot or snapshot.version.project_id != project
             or snapshot.version.confirmed_matrix_id != matrix):
@@ -72,6 +74,7 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
             row = bind(source, block, targets, old, {})
             mapped.append((source, row, old, block))
     claims = claim_counts(r for _, r, _, _ in mapped)
+    stale = _retired_inputs(ws, store, plan, limits, reviews, mapped) if identity_ok else set()
     measurements, verified = [], {}
     # Independent of worksheet order, verify initial applicability before a delta.
     mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
@@ -86,7 +89,7 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
                  and previous.get('project_dl') == number and previous['target_id'] == target['id'] and previous['target_hash'] == _digest(target)
                  and previous['draft_version'] == drafts.get(key, {}).get('version', 0)
                  and claims[target['id'],row['metric']] == 1)
-        if retest_evidence.outdated(limits.get(key), previous):
+        if row['id'] in stale or retest_evidence.outdated(limits.get(key), previous):
             valid = False
         initial = verified.get(row.get('baseline_id'))
         if row.get('baseline_id') and not baseline_applies(initial, previous):
@@ -113,3 +116,32 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
                                      source_name=source.get('name', 'Previous version'), basis='',
                                      confirmed_by='', confirmed_at=''))
     return measurements, latest
+
+
+def _retired_inputs(ws, store, plan, limits, reviews, mapped):
+    # A pre-fix confirmation can carry the right completion ID but old inputs.
+    # Fetch only its immutable payload, once per group of sources, never XLSX.
+    if not limits:
+        return set()
+    candidates = {}
+    for _, row, previous, block in mapped:
+        if (block['metric'] != 'llcr' or row['excluded'] or not previous
+                or previous['status'] != 'confirmed' or previous.get('source_fingerprint') != block.get('fingerprint')):
+            continue
+        key = step_key(previous)
+        if key in limits and not retest_evidence.outdated(limits[key], previous):
+            candidates[row['id']] = key
+    if not candidates:
+        return set()
+    subset = {key: limits[key] for key in candidates.values()}
+    prior = retest_evidence.measurement_history(ws, store, plan, subset, reviews)
+    pending = {ident for ident, key in candidates.items() if key in prior}
+    if pending:
+        ids = {ident.split(':', 1)[0] for ident in pending}
+        for source in store.sources(plan['project_id'], source_ids=ids):
+            for block in source['blocks']:
+                ident = source['id'] + ':' + block['block_id']
+                if ident in pending and not llcr_retest.indistinguishable(
+                        prior[candidates[ident]], llcr_retest.unified_inputs(block)):
+                    pending.remove(ident)
+    return pending

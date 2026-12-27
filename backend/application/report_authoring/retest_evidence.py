@@ -125,6 +125,22 @@ def old_readings(limit, digest, fingerprint=None):
     return digest in limit['sources'] or fingerprint in limit['fingerprints']
 
 
+def measurement_history(ws, store, plan, limits, reviews, sources=None):
+    """Share direct LLCR boundaries between the review and the worksheet index."""
+    if not limits:
+        return {}
+    affected = {(g['id'], s['row_id'], s['token']) for g in plan['groups']
+                for s in g['rows'] if 'llcr' in s.get('metrics', ())}
+    relevant = {key: limits[key] for key in affected.intersection(limits)}
+    if any(row['legacy_basis'] for row in relevant.values()):
+        project = plan['project_id']
+        llcr_retest.restore_history(relevant, affected, project, plan['matrix_id'],
+                                    getattr(ws.authoring.sections, 'dataset_store', None),
+                                    lambda: ws.authoring.repository.get(project).results,
+                                    store, reviews=reviews, sources=sources)
+    return llcr_retest.prior_inputs(relevant)
+
+
 def report_limits(service, project, matrix, *, context=None, state=None):
     if not getattr(service, 'worksheet', None) or not matrix:
         return {}

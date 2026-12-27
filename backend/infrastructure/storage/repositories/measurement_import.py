@@ -83,11 +83,13 @@ class MeasurementStore:
     def __init__(self, session):
         self.session = session
 
-    def sources(self, project_id, *, details=True):
+    def sources(self, project_id, *, details=True, source_ids=None):
         columns = [Source.source_id, Source.version, Source.metadata_json]
         if details:
             columns.append(Source.blocks_json)
         query = select(*columns).where(Source.project_id == project_id).order_by(Source.version)
+        if source_ids is not None:
+            query = query.where(Source.source_id.in_(source_ids))
         return [_source(row, details) for row in self.session.execute(query)]
 
     def reviews(self, project_id, matrix_id):
