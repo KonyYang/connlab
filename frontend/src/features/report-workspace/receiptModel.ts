@@ -7,7 +7,7 @@ import type {StepLink} from './stepLink';
 
 type Source={request:PreviewRequest; chapters:ReportChapter[]; state:ReportAuthoringState};
 export type ReceiptRow={
-  appendix?:string;
+  appendix?:{id?:string;title:string;siblings:string[]};
   title:string; description:string; chapter?:number; target?:StepLink; status?:string; step?:boolean;
   before?:PreviewItem['word_value']; input?:PreviewItem['draft_value']; previous?:boolean;
   content?:ReturnType<typeof excludedContent>; groupOnly?:boolean; tableHeld?:boolean;
@@ -46,6 +46,7 @@ function chapterNumbers(item:PreviewItem,src:Source):(number|undefined)[] {
   if(item.kind==='revision')return [8];
   if(item.affected_chapters?.length)return [...new Set(item.affected_chapters.map(n=>n ?? undefined))];
   if(item.chapter!=null)return [item.chapter];
+  if(item.chapter===null && item.chapter_title)return [undefined];
   const id=itemChapter(item,src.request);
   if(id)return [src.chapters.find(ch=>ch.id===id)?.number ?? undefined];
   const input=item.index===undefined?undefined:src.request.chapters[item.index];
@@ -55,16 +56,26 @@ function chapterNumbers(item:PreviewItem,src:Source):(number|undefined)[] {
   return [undefined];
 }
 
-function appendixTitle(item:PreviewItem,src:Source) {
-  const id=itemChapter(item,src.request);
-  return src.chapters.find(ch=>ch.number===null && ch.id===id)?.title;
+function appendixLocation(item:PreviewItem,src:Source) {
+  const id=text(itemChapter(item,src.request));
+  const title=item.chapter_title ?? src.chapters.find(ch=>ch.number===null && ch.id===id)?.title;
+  if(!title)return;
+  const siblings=src.chapters.filter(ch=>ch.number===null && ch.title===title).map(ch=>ch.id);
+  return {id,title,siblings};
+}
+
+function appendixTitle(appendix:ReceiptRow['appendix']) {
+  if(!appendix)return 'Chapter input';
+  const {title,id,siblings}=appendix;
+  const index=id?siblings.indexOf(id):-1;
+  return index<0 || siblings.length<2?title:title+' · '+(index+1)+' of '+siblings.length;
 }
 
 function describe(item:PreviewItem,src:Source,chapter?:number):ReceiptRow {
-  const appendix=chapter===undefined?appendixTitle(item,src):undefined;
+  const appendix=chapter===undefined?appendixLocation(item,src):undefined;
   const group=groupId(item,src);
   const {label,target}=destination(chapter,group,item,src);
-  const location=chapter===undefined?appendix || 'Chapter input':
+  const location=chapter===undefined?appendixTitle(appendix):
     src.chapters.find(ch=>ch.number===chapter)?.title || chapter+'. '+labels[chapter];
   const title=item.step_token ? label+' · Step '+item.step_token
     :location+(group?' · '+label:'')+(item.part==='photos'?' · Photos'+(item.photo_group?' '+item.photo_group:''):'');
@@ -82,7 +93,7 @@ function savedSections(plan:ReportPlan,src:Source) {
   const resultGroups=new Set(plan.applied.map(item=>groupId(item,src)).filter(Boolean));
   for(const item of plan.applied)for(const n of chapterNumbers(item,src)){
     const group=groupId(item,src) || (n===6 && resultGroups.size===1 ? [...resultGroups][0] : undefined);
-    const id=JSON.stringify([n,group,n===undefined?item.index:null]);
+    const id=JSON.stringify([n,group,n===undefined?item.chapter_id ?? item.index:null]);
     const current=buckets.get(id) ?? {chapter:n,group,items:[]};
     current.items.push(item);
     buckets.set(id,current);
@@ -91,8 +102,8 @@ function savedSections(plan:ReportPlan,src:Source) {
     const primary=items.find(i=>i.kind!=='notes');
     const note=items.some(i=>i.kind==='notes');
     const {label,target}=destination(n,group,primary ?? items[0],src);
-    const appendix=n===undefined?appendixTitle(primary ?? items[0],src):undefined;
-    const title=n===undefined?appendix || 'Chapter input':src.chapters.find(c=>c.number===n)?.title ?? n+'. '+labels[n];
+    const appendix=n===undefined?appendixLocation(primary ?? items[0],src):undefined;
+    const title=n===undefined?appendixTitle(appendix):src.chapters.find(c=>c.number===n)?.title ?? n+'. '+labels[n];
     let detail=n===undefined?'Report content':descriptions[n] ?? 'Report content';
     if(n===3 && primary?.photo_slot_remap)detail='Sample photos';
     if(n===6 && primary?.final_slot_ids?.length){

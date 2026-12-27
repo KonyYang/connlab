@@ -21,7 +21,8 @@ export type PreviewItem = Partial<WorksheetIdentity> & {
   base_result?:string; base_comment?:string; previous_confirmation?:boolean;
   word_value?:Pick<WorksheetText,'result'|'comment'>; draft_value?:Pick<WorksheetText,'result'|'comment'>;
   affected_chapters?:number[]; final_slot_ids?:string[]; result_group?:{group_id:string;group_label:string};
-  index?:number; kind?:string; part?:string; block_id?:string; photo_group?:number; chapter?:number;
+  index?:number; kind?:string; part?:string; block_id?:string; photo_group?:number; chapter?:number|null;
+  chapter_id?:string; chapter_title?:string;
   block_remap?:Record<string,string[]>; photo_slot_remap?:Record<string,string>;
   reason?:string; status?:string; mode?:string; body_only?:boolean; result?:string; comment?:string;
 };

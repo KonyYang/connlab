@@ -63,6 +63,37 @@ describe('Internal report · one-way output',()=>{
     expect(screen.queryByText('Open report in Word')).toBeNull();
   });
 
+  it('allows internal editing while a long filename needs review and generates only after explicit naming',async()=>{
+    const proto=HTMLDialogElement.prototype;
+    const original={showModal:proto.showModal,close:proto.close};
+    Object.assign(proto,{showModal(this:HTMLDialogElement){this.open=true;},close(this:HTMLDialogElement){this.open=false;}});
+    try {
+      const title='Mechanical test '.repeat(21).trim();
+      const proposed='DL-005 '+title+' Report_Rev_A.docx';
+      const corrected='DL-005 Mechanical test Report_Rev_A.docx';
+      const live={...report.live!,file_name:proposed,filename_review:true,message:'Edit the filename before generating Word.'};
+      const output={...report.outputs[0],file_name:'DL-005 Report_Rev_A.docx'};
+      setup({...report,outputs:[output],live},route=>route==='draft-name'?
+        {...report,revision:4,live:{...report.live!,file_name:corrected},outputs:[{...output,file_name:corrected}]}:{});
+      await screen.findByText(live.message);
+      await waitFor(()=>expect(screen.getByRole('button',{name:'Save report'}).hasAttribute('disabled')).toBe(false));
+      expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
+      await activate('Edit draft filename');
+      const field=screen.getByLabelText('Product and test wording');
+      expect(field).toHaveProperty('value',title);
+      fireEvent.change(field,{target:{value:'Mechanical test'}});
+      fireEvent.keyDown(field,{ctrlKey:true,key:'s'});
+      expect(calls.mock.calls.filter(([path])=>path===root+'/save')).toHaveLength(0);
+      expect(commands('draft-name')).toHaveLength(0);
+      await activate('Set filename');
+      await screen.findByText(corrected);
+      expect(JSON.parse(String(commands('draft-name')[0][1]?.body))).toEqual({expected_revision:3,output_id:'saved',title:'Mechanical test'});
+      expect(screen.queryByRole('button',{name:'Edit draft filename'})).toBeNull();
+      await waitFor(()=>expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(false));
+      expect(commands('generate')).toHaveLength(0);
+    } finally {Object.assign(proto,original);}
+  });
+
   it('saves an appendix using Ctrl+S without inspecting or generating Word, and identifies it in the receipt',async()=>{
     const chapters:ReportChapter[]=['A','B'].map(id=>({id,number:null,title:'Appendix '+id,
       blocks:[{id:'p'+id,editable:true,kind:'paragraph',text:'Initial '+id}]}));

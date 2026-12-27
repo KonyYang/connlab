@@ -29,13 +29,25 @@ function compare(row:ReceiptRow,original:string) {
   </div>;
 }
 
+function destinations(row:ReceiptRow,chapters:ReportChapter[]) {
+  const appendix=row.appendix;
+  if(!appendix)return chapters.filter(c=>c.number===row.chapter);
+  const {id,title,siblings}=appendix;
+  const current=chapters.filter(c=>c.number===null && c.title===title);
+  // A heading ID includes its XML index. If earlier content moved, only an
+  // originally unique title can safely identify a shifted heading.
+  if(siblings.length===1 && siblings[0]===id && current.length===1)return current;
+  if(siblings.length!==current.length || current.some((c,i)=>c.id!==siblings[i]))return [];
+  return current.filter(c=>c.id===id);
+}
+
 export function ReceiptDetails({data,preview=false,state,chapters,navigate}:Props) {
   const internal=!!state.live?.internal;
   const original=internal?'Saved report':'Original Word';
   const current=data.project===state.project_id && data.matrix===state.context.matrix_id;
   function link(row:ReceiptRow,label:string,comment=false) {
     if (!navigate || !current)return null;
-    const found=chapters.filter(c=>row.appendix ? c.number===null && c.title===row.appendix : c.number===row.chapter);
+    const found=destinations(row,chapters);
     if (found.length!==1)return <small>Check the current chapter.</small>;
     const t=row.target;
     const matched=t && state.context.steps.filter(step=>step.group_id===t.group &&

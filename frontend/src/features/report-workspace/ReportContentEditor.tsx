@@ -691,7 +691,8 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   const releaseBlocked = disabled || dirty || revisionEditing || headerPending || !!stale || !!toolEdited ||
     (internal && (!state.live?.generated_current || needsSave || saving.busy || saving.checkReceipt || readFailed));
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
-  const generateBlocked=needsSave || saveBlocked || !!shared?.stale || !!shared?.problem || saving.busy || state.live?.imported_revision;
+  const filenameReview=internal && state.live?.filename_review;
+  const generateBlocked=filenameReview || needsSave || saveBlocked || !!shared?.stale || !!shared?.problem || saving.busy || state.live?.imported_revision;
   usePreviewInvalidation([activeId,held,photos.draft,tables.draft,drafts.entries,drafts.problem,chapterDirty,chapterBlocked,photoBlocked,
     resultEpoch,header,revisionEditing,toolEdited]);
   const importButton=importActions(!!stale || !!shared?.stale);
@@ -744,12 +745,13 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
               onSave={shared && !saveBlocked ? saving.save : undefined} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
               disabled={interruptedSave || composing || revisionEditing ||
                 (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || !!toolEdited || worksheetDisabled || worksheetBusy))}/>)}
-            {creating && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
-              disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady}
+            {(creating || filenameReview) && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
+              disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady ||
+                !!filenameReview && (saving.worksheetEdited || saving.busy || saving.checkReceipt || worksheetBusy)}
               beginOperation={beginOperation} onChanged={onChanged} />}
             {internal ? <>
               <ActionButton icon="file-export" size="compact" disabled={generateBlocked || !internalAction}
-                title={needsSave?'Save report before generating a Word copy.':'Generate a Word copy from the saved internal version.'}
+                title={filenameReview?'Edit draft filename before generating Word.':needsSave?'Save report before generating a Word copy.':'Generate a Word copy from the saved internal version.'}
                 onClick={e=>internalAction?.('generate',e.currentTarget)}>Generate Report</ActionButton>
               <ActionButton icon="file" size="compact" disabled={navigationBusy || !state.live?.generated_current}
                 title={state.live?.generated_current?state.live.generated_name:'Generate this version first.'}
