@@ -7,7 +7,7 @@ from .delivery_scope import step_key
 
 _RAW = 'llcr:raw:'
 _SCOPE = 'llcr:scope:'
-_SERIES = 'llcr:series:'
+_POSITION = 'llcr:position:'
 _UNAVAILABLE = _RAW + 'unavailable'
 
 
@@ -36,11 +36,19 @@ def _samples(rows):
     # A manual unit change can alter the converted result while leaving
     # every selected cell untouched. Check both forms independently.
     result = {_SCOPE + digest(sorted(scope))}
-    # Rotating the labels of distinct specimens also changes every keyed
-    # digest. Compare the complete series with multiplicity, without labels.
-    for readings in (samples, cells):
-        result.add(_SERIES + digest(sorted((sheet, sorted(points))
-                                           for (sheet, _), points in readings.items())))
+    # Raw rows enumerate specimens in column order within each sheet.
+    # A changed label cannot renew an unchanged column. Compare the full
+    # point vector, not a single reading shared with some other specimen.
+    for kind, readings in (('physical', samples), ('cell', cells)):
+        positions = defaultdict(int)
+        series = []
+        for (sheet, _), points in readings.items():
+            positions[sheet] += 1
+            vector = sorted(points)
+            result.add(_POSITION + digest([kind, sheet, positions[sheet], vector]))
+            series.append((sheet, vector))
+        # Also reject a complete permutation of the old reading vectors.
+        result.add('llcr:series:' + digest([kind, sorted(series)]))
     for key, values in samples.items():
         result.add(_RAW + digest([key, sorted(values)]))
         result.add('llcr:cell:' + digest([key, sorted(cells[key])]))
@@ -114,7 +122,7 @@ def legacy_basis(row, prior):
     # a different set of result IDs and cannot replace this boundary.
     if row['dependent']:
         return prior.get('legacy_basis')
-    if not any(f.startswith(_SERIES) for f in row['fingerprints']):
+    if not any(f.startswith(_POSITION) for f in row['fingerprints']):
         return row
 
 

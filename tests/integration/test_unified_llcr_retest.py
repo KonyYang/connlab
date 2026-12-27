@@ -77,13 +77,22 @@ def test_old_completion_still_guards_unified_import(lab, electrical, monkeypatch
     assert _confirm(electrical, '2') == 0
 
 
-def test_relabelling_distinct_samples_does_not_establish_a_retest(lab, electrical):
+@pytest.mark.parametrize('legacy', [False, True])
+def test_relabelling_distinct_samples_does_not_establish_a_retest(lab, electrical, monkeypatch, legacy):
     _plan(lab, delta=True)
     book = readings(delta=True)
     _signed(electrical, book)
-    finish(electrical, '2')
+    with monkeypatch.context() as old:
+        if legacy:
+            _legacy_capture(old)
+        finish(electrical, '2')
     _pending(electrical, lab, _edit(book, D9='2#', E9='3#', F9='1#'))
+    _pending(electrical, lab, _edit(book, D9='2#', E9='3#', F9='1#', F10=.089))
     _pending(electrical, lab, readings(delta=True, initial=.081))
+    # A new sample can legitimately equal a different sample's previous R.
+    fresh = _edit(book, D10=.0794, E10=.0746, F10=.089)
+    readings_upload(electrical, ('readings.xlsx', fresh))
+    assert [_confirm(electrical, t) for t in ('2', '6')] == [1, 1]
 
 
 def test_direct_delta_retest_needs_new_final_inputs_only(lab, electrical, monkeypatch):
