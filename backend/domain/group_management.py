@@ -44,6 +44,19 @@ def validate_reason(action, reason, detail, confirmed):
         raise ValueError('Confirm the affected scope before continuing.')
 
 
+def _explicit_completion_time(event):
+    # The saved event includes a default time and enriched steps. The original
+    # command digest distinguishes an explicit timestamp even at the same instant.
+    fields = ('action', 'request_id', 'matrix_id', 'group_id', 'scope', 'revision',
+              'reason', 'detail', 'confirmed', 'occurred_at')
+    if not all(key in event for key in fields):
+        return False
+    command = {key: event[key] for key in fields}
+    command['steps'] = [{key: step[key] for key in ('row_id', 'step_token', 'retest_id')}
+                        for step in event['steps']]
+    return digest(command) == event['request_digest']
+
+
 def _time_limits(events):
     """Replay one continuous group scope. Requests and cancellations have registration times only."""
     completed, restrictions = {}, []
@@ -64,7 +77,8 @@ def _time_limits(events):
         elif action == 'complete':
             # A confirmed backfill without a supplied time uses the registration
             # timestamp in storage. Only an ordinary completion defaults to now.
-            if mode_id and when == datetime.fromisoformat(event['recorded_at']):
+            if (mode_id and when == datetime.fromisoformat(event['recorded_at'])
+                    and not _explicit_completion_time(event)):
                 continue
             for step in event['steps']:
                 token = step['step_token']

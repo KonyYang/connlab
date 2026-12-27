@@ -98,6 +98,28 @@ def test_stop_does_not_reset_hold_and_reopening_preserves_closed_intervals(teste
     assert manage(client, 'resume')['groups'][0]['completed']
 
 
+@pytest.mark.parametrize('first_time', [None, '2026-12-27T09:17:00+08:00', '2026-12-27T01:17:00Z'])
+def test_backfill_at_registration_time_distinguishes_explicit_input(lab, tested, clock, first_time):
+    client = tested
+    manage(client, 'request', ['2', '4'], reason='First')
+    clock('01:17:00')
+    manage(client, 'hold', reason='Awaiting equipment')
+    manage(client, 'complete', ['2', '4'], confirmed=True, detail='Both verified', occurred_at=first_time)
+    clock('01:22:00')
+    manage(client, 'resume')
+    manage(client, 'request', ['4'], reason='Second')
+    clock('01:27:00')
+    manage(client, 'hold', reason='Awaiting samples')
+    before = records(lab)
+    change = proposal(client, 'complete', ['4'], confirmed=True, occurred_at='2026-12-26T09:15:00+08:00')
+    result = client.post(MANAGE, json=change)
+    if first_time:
+        assert result.status_code == 422 and 'Step 4' in result.json()['detail']
+        assert records(lab) == before
+    else:
+        assert not ok(result)['groups'][0]['management']['pending']
+
+
 def test_three_rounds_use_the_latest_known_time_after_resume(tested, clock):
     client = tested
     manage(client, 'request', ['4'], reason='First')
