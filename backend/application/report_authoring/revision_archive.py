@@ -115,16 +115,14 @@ def _verify_deliveries(service, project_id, records):
 
 
 def _plan(service, state, requested_level):
+    from .internal_state import is_internal
+
     index, level, previous_level, previous, current, customers = _branch(service, state)
     if requested_level != level:
         raise ReportAuthoringConflict('The selected revision is no longer current.')
     live = service.live
     project_id = state.project_id
-    location = live._location(state)
-    active = location.bound(state.live)
     artifact = latest(state)
-    if active.name != artifact.file_name:
-        raise ReportAuthoringConflict('The current report binding changed. Review the project Word files.')
     service.assets.read(project_id, artifact)
     chapters = WordChapters().inspect(service.assets.path(project_id, artifact), header_reader=WordHeaders())
     _row(chapters, level, previous_level)
@@ -134,6 +132,21 @@ def _plan(service, state, requested_level):
         raise ReportAuthoringConflict('The preceding saved report record could not be verified. Keep both revisions for review.')
     before = ReportSource(**previous['artifact'])
     service.assets.read(project_id, before)
+    if is_internal(state):
+        if before.sha256 != prior_snapshot['outputs'][-1]['artifact']['sha256']:
+            raise ReportAuthoringConflict('Check the retained predecessor before switching revisions.')
+        plan = {'internal': True, 'expected_revision': state.revision, 'output_id': state.outputs[-1]['output_id'],
+                'prior_output_id': previous['output_id'], 'prior_file_name': before.file_name, 'files': [],
+                'revision_level': level, 'prior_level': previous_level, 'index': index,
+                'prior_generation': (prior_snapshot.get('live') or {}).get('generation'),
+                'retained_sha256': artifact.sha256, 'prior_sha256': before.sha256}
+        plan['preview_sha256'] = fingerprint(plan)
+        return plan, [], prior_snapshot.get('delivery')
+
+    location = live._location(state)
+    active = location.bound(state.live)
+    if active.name != artifact.file_name:
+        raise ReportAuthoringConflict('The current report binding changed. Review the project Word files.')
     prior_path = location.path(before.file_name)
     try:
         prior_facts = _file_facts(live, prior_path, before.sha256)
@@ -167,6 +180,7 @@ def _plan(service, state, requested_level):
 def _public_plan(plan):
     return {'preview_sha256': plan['preview_sha256'], 'revision_level': plan['revision_level'],
             'prior_level': plan['prior_level'], 'prior_file_name': plan['prior_file_name'],
+            **({'internal': True} if plan.get('internal') else {}),
             'files': [item['file_name'] for item in plan['files']]}
 
 
@@ -240,8 +254,14 @@ def _restored_state(state, plan, location, record, prior_delivery):
                 'outputs': [{key: item[key] for key in ('output_id', 'artifact')} for item in (*removed, *removed_customers)],
                 'files': [{'file_name': item['file_name'], 'archive_name': _paths(location, plan, item)[1].name}
                           for item in plan['files']]}
-    live = {**state.live, **location.binding(location.path(plan['prior_file_name'])),
-            'archived_revisions': [*(state.live.get('archived_revisions') or ()), archived]}
+    live = {**state.live, 'archived_revisions': [*(state.live.get('archived_revisions') or ()), archived]}
+    if plan.get('internal'):
+        live['relative_path'] = plan['prior_file_name']
+        live.pop('generation', None)
+        if plan['prior_generation']:
+            live['generation'] = plan['prior_generation']
+    else:
+        live.update(location.binding(location.path(plan['prior_file_name'])))
     return replace(state, live=live, outputs=retained, customer_outputs=remaining_customers,
                    base_source_id=retained[-1]['base_source_id'], assembly_plan=None, delivery=prior_delivery)
 
@@ -261,6 +281,12 @@ def archive(service, project_id, request):
     plan, receipts, prior_delivery = _plan(service, state, request['revision_level'])
     if plan['preview_sha256'] != request['preview_sha256']:
         raise ReportAuthoringConflict('The verified files or project authority changed. Review the archive again.')
+    if plan.get('internal'):
+        from .internal_state import persist
+        retained = _restored_state(state, plan, None, {'operation_id': plan['preview_sha256'][:32]}, prior_delivery)
+        return persist(live, state, retained, f"Withdrew revision {plan['revision_level']}",
+                       check=lambda: live.require_write(state))
+
     location = live._location(state)
     record = {'version': 1, 'project_id': project_id, 'operation_id': plan['preview_sha256'][:32],
               'kind': 'report_revision_archive', 'status': 'moving', 'effects': {}, 'plan': plan}
