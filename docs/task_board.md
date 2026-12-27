@@ -1931,7 +1931,59 @@
       "closed_at": "2026-12-26T13:25:05.418664Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\wc",
+      "branch": "codex/workspace-group-w1c",
+      "resources": [
+        "office-automation",
+        "project-library-snapshots",
+        "report-workspace-save",
+        "w1c-isolated-data",
+        "workspace-test-status"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
+        "summary": "Workspace组别暂停、中止、恢复及补测管理",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "W1-C only. Append-only group management and retests, compatible project snapshots, shared execution and engineering validity, guarded delivery, UI, navigation, diagnostics and isolated acceptance. No push or close.",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/project_library",
+          "backend/interfaces",
+          "backend/shared",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages",
+          "frontend/src/components",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
+          "tests/integration",
+          "tests/unit",
+          "docs/workspace_test_status.md",
+          "docs/architecture/group_completion.md",
+          "docs/operational/workspace_group_exceptions.md"
+        ],
+        "risk_reasons": [
+          "Database event history and portable restore compatibility",
+          "Revalidation of retested evidence, cross-window execution and formal delivery"
+        ],
+        "activation_head": "e61da93ff84245fcdd9088d5580286d5dbcfc40c",
+        "started_at": "2026-12-27T00:17:41.658001Z",
+        "updated_at": "2026-12-27T00:17:41.658001Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
