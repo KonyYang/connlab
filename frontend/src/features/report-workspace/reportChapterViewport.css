@@ -270,6 +270,21 @@
   }
 }
 
+@media (min-height: 440px) and (max-width: 540px) {
+  /* Leave room for a stacked step, two-line entry, review warning and
+     Tested above Save without shrinking the inputs or replacing labels. */
+  .report-editor[data-chapter-viewport="6"] > .report-editor-columns {
+    min-block-size: 428px;
+  }
+  .report-editor[data-chapter-viewport="6"] .c6-grid[data-full=false] tr[data-step-row] {
+    row-gap: 4px;
+    line-height: 1.2;
+  }
+  .report-editor[data-chapter-viewport="6"] .c6-grid[data-full=false] .c6-difference {
+    padding-block: 3px;
+  }
+}
+
 @media (max-width: 760px), (max-height: 439px) {
   .report-extra-chapters {
     display: none;

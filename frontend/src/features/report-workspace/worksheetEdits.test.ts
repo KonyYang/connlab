@@ -180,9 +180,15 @@ it('withdraws only a definitively rejected shortcut in a partial autosave',async
   edits.change(suggestion(1),'comment',{field:'comment',revision:5,management_revision:1,scope:'g',review_token:'baseline'});
   edits.change(row(2));await next();
   expect(edits.snapshot.get(rowKey(row(1)))).toMatchObject({
-    status:'conflict',value:{result:'No damage',comment:''},quick:{field:'result'},message:reason,
+    status:'conflict',correctable:true,value:{result:'No damage',comment:''},quick:{field:'result'},message:reason,
   });
   expect(edits.snapshot.get(rowKey(row(2)))!.saved?.version).toBe(1);
+  const kept=edits.snapshot.get(rowKey(row(1)))!.value;
+  edits.editCell(kept,'comment','Pending');
+  await next();
+  const manual=vi.mocked(saveWorksheetDraft).mock.calls[0][1];
+  expect(manual).toMatchObject({result:'No damage',comment:'Pending',expected_version:0});
+  expect(manual.quick_fill).toBeUndefined();
 });
 
 it('keeps the typed value alongside a newer version on a partial conflict while saving independent rows',async()=>{

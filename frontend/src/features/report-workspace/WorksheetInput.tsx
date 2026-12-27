@@ -134,7 +134,10 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw}:
     }
     if (quick && event.key==='Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (event.repeat) { event.preventDefault(); return; }
-      if (!skip && hint && source && !value[field]) edits.editCell(value,field,hint,{source});
+      if (!skip && hint && source && !value[field]) {
+        if (comment) void edits.checkComment(value,source);
+        else edits.editCell(value,field,hint,{source});
+      }
       setSkip(false);
     }
     move(event,field);

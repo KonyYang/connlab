@@ -8,7 +8,7 @@ import {ActionButton, IconButton} from '../../components/common/Actions';
 import {WordIndicator, WorksheetRowReview, type DocumentState} from './WorksheetRowReview';
 import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
 import type {compareGroup} from './worksheetComparison';
-import {candidateOnly,rowKey, type Entry, type Row, type WorksheetEdits} from './worksheetEdits';
+import {candidateOnly,conflictLocked,rowKey, type Entry, type Row, type WorksheetEdits} from './worksheetEdits';
 
 type Match = ReturnType<typeof compareGroup>['rows'][number];
 export function identify(group:string,match:Match):WorksheetIdentity {
@@ -55,7 +55,7 @@ function context({match,group,word,edits,disabled,entry,blocked,writeLocked,read
     ? {...raw,observation_mode:'result' as const} : raw;
   const stale=!!entry && (value.basis!==base.basis || value.base_result!==base.result || value.base_comment!==base.comment);
   const allowed=!!(edits?.data.editable && !disabled && word?.basis && word.status!=='unavailable' && !match.unmatched);
-  const locked=writeLocked || entry?.needsRefresh || stale || entry?.status==='confirming' || entry?.status==='conflict';
+  const locked=writeLocked || entry?.needsRefresh || stale || entry?.status==='confirming' || conflictLocked(entry);
   const verifiedRise=entry?.saved?.temperature_basis && entry.saved.tested_confirmation &&
     entry.saved.temperature_basis.matrix_id===word?.matrix_id && entry.saved.decision?.outcome==='pass' &&
     !entry.status && !entry.saved.quick_issue && !entry.saved.retest_review && !entry.saved.word_reason &&
@@ -108,11 +108,12 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   const token=edits?.data.review_token;
   const protectedRow=conflict || differences.includes(3) || props.readback || candidate || measurement ||
     (review && !(status.temperature && props.blocked && !entry?.saved?.body_basis_review));
-  const hints=protectedRow?{}:quickHints(status,step,entry,value,suggest,token);
+  const checkingPass=edits?.checkingStep(rowKey(base));
+  const hints=protectedRow || checkingPass?{}:quickHints(status,step,entry,value,suggest,token);
   const withdraw=!protectedRow && canWithdraw(entry,status,token);
   const retainedPass=value.comment.trim().toLowerCase()==='pass' && !signed && !fresh && !!entry &&
     (status.temperature || (!!step.normal_result && value.result!==step.normal_result));
-  const warning=(entry?.quick?.field==='retained'?'Review the retained Pass. Edit Comment explicitly before using this result.':'') ||
+  const warning=entry?.quickWarning || (entry?.quick?.field==='retained'?'Review the retained Pass. Edit Comment explicitly before using this result.':'') ||
     entry?.saved?.quick_issue ||
     (entry?.quick?.field==='comment' && !withdraw && !bodyWritten && !signed ?
       'Check Tested and the current evidence before using this Pass.':'') ||
@@ -137,7 +138,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         aria-label={i===4?'Step '+step.token+' Result':undefined}
         onClick={event=>{if (event.target===event.currentTarget) props.select(match);}}>
         {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={locked}
-          quick={!!props.quick} withdraw={withdraw} hint={candidate?.[field] ?? hints[field]}
+          quick={!!props.quick} withdraw={withdraw} hint={checkingPass && field==='comment'?'Checking…':candidate?.[field] ?? hints[field]}
           source={hints[field] && !status.temperature && (field==='result' || entry?.quick?.field==='result')?
             quickSource(status,token,field):undefined}/> :
           field && entry && !unmatched ? value[field] : text}

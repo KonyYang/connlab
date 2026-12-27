@@ -5,6 +5,8 @@ import type {WorksheetMeasurement} from '../../api/resultsWorksheet';
 import {ActionButton} from '../../components/common/Actions';
 import type {StepLink} from './stepLink';
 import {BasisComparison} from './BasisComparison';
+import {fieldVisible,revealWorksheetField} from './worksheetViewport';
+import {useManagementRevision} from './TestedProgress';
 import './worksheetBasis.css';
 
 type Props={
@@ -19,21 +21,40 @@ function matches(data:StepBasis,step:StepLink,basis:string) {
     (!step.retest || data.rounds.some(round=>round.state==='request' && round.id===step.retest));
 }
 
-function remember(input?:Props['input']) {
-  const target=input?.current?.isConnected && input.current.closest('tr.is-target') ? input.current : document.activeElement;
-  if (!(target instanceof HTMLElement)) return;
-  const selection=target instanceof HTMLTextAreaElement
-    ? [target.selectionStart,target.selectionEnd,target.selectionDirection] as const : undefined;
+function scrollPosition(target:HTMLElement) {
   const positions:[HTMLElement,number,number][]=[];
   for (let node:HTMLElement|null=target;node;node=node.parentElement) {
     if (node.scrollHeight>node.clientHeight || node.scrollWidth>node.clientWidth)
       positions.push([node,node.scrollLeft,node.scrollTop]);
   }
+  return {target,positions};
+}
+
+function remember(input:Props['input'],last?:ReturnType<typeof scrollPosition>) {
+  const target=input?.current?.isConnected && input.current.closest('tr.is-target') ? input.current : document.activeElement;
+  if (!(target instanceof HTMLElement)) return;
+  const selection=target instanceof HTMLTextAreaElement
+    ? [target.selectionStart,target.selectionEnd,target.selectionDirection] as const : undefined;
+  const chapter=target.closest<HTMLElement>('.report-editor-detail');
+  const width=chapter?.clientWidth;
+  const height=chapter?.clientHeight;
+  const {positions}=last?.target===target && chapter && target instanceof HTMLTextAreaElement &&
+    !fieldVisible(target,chapter) ? last : scrollPosition(target);
   return ()=>{
     if (!target.isConnected || document.querySelector('dialog[open]')) return;
     target.focus({preventScroll:true});
     if (selection && target instanceof HTMLTextAreaElement) target.setSelectionRange(...selection);
     positions.forEach(([el,x,y])=>{el.scrollLeft=x;el.scrollTop=y;});
+    if (!chapter || !(target instanceof HTMLTextAreaElement) || document.activeElement!==target) return;
+    if (!fieldVisible(target,chapter)) revealWorksheetField(target,chapter);
+    if (width!==chapter.clientWidth || height!==chapter.clientHeight) {
+      // The modal may have spanned a desktop / compact layout change.
+      // Wait for the sticky header to settle, without taking focus back.
+      requestAnimationFrame(()=>{
+        if (document.activeElement===target && !document.querySelector('dialog[open],[aria-modal="true"]'))
+          revealWorksheetField(target,chapter);
+      });
+    }
   };
 }
 
@@ -41,8 +62,29 @@ export function WorksheetBasis(props:Props) {
   const [show,open]=useState(false);
   const visited=useRef(false);
   const restore=useRef<ReturnType<typeof remember>>(undefined);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const last=useRef<ReturnType<typeof scrollPosition>>(undefined);
+  // Reaching the tools below a long worksheet scrolls the input out of sight
+  // before the click arrives. Keep the most recent visible position of that cell.
+  useLayoutEffect(()=>{
+    const chapter=trigger.current?.closest<HTMLElement>('.report-editor-detail');
+    if (!chapter) return;
+    const editor=chapter.closest('.report-editor') ?? chapter;
+    const capture=()=>{
+      const field=props.input?.current;
+      if (field && field===document.activeElement && field.closest('tr.is-target') && fieldVisible(field,chapter))
+        last.current=scrollPosition(field);
+    };
+    capture();
+    editor.addEventListener('scroll',capture,true);
+    editor.addEventListener('focusin',capture);
+    return ()=>{
+      editor.removeEventListener('scroll',capture,true);
+      editor.removeEventListener('focusin',capture);
+    };
+  },[props.input]);
   const launch=()=>{
-    restore.current=remember(props.input);
+    restore.current=remember(props.input,last.current);
     open(true);
   };
   useEffect(()=>{
@@ -53,7 +95,7 @@ export function WorksheetBasis(props:Props) {
     launch();
   },[props.autoOpen]);
   return <>
-    <ActionButton icon="reports" size="compact" variant="quiet"
+    <ActionButton ref={trigger} icon="reports" size="compact" variant="quiet"
       onMouseDown={event=>event.preventDefault()} onClick={launch}>Engineering basis</ActionButton>
     {show && createPortal(<Comparison {...props} close={()=>{
       open(false);
@@ -67,6 +109,7 @@ function Comparison({step,basis,result,comment,measurement,version,review,close}
   const [data,setData]=useState<StepBasis>();
   const [problem,setProblem]=useState('');
   const [attempt,retry]=useState(0);
+  const management=useManagementRevision();
   const {projectId,matrix,group,row,token,retest}=step;
   useLayoutEffect(()=>{
     const el=panel.current!;
@@ -86,7 +129,7 @@ function Comparison({step,basis,result,comment,measurement,version,review,close}
       if (!request.signal.aborted) setProblem('Unable to verify the engineering basis. Check this step and retry.');
     });
     return ()=>request.abort();
-  },[projectId,matrix,group,row,token,retest,basis,version,review,attempt]);
+  },[projectId,matrix,group,row,token,retest,basis,version,review,management,attempt]);
   function back() {
     panel.current?.close();
     close();
