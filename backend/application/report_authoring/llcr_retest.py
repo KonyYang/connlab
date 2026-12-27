@@ -7,7 +7,7 @@ from .delivery_scope import step_key
 
 _RAW = 'llcr:raw:'
 _SCOPE = 'llcr:scope:'
-_POSITION = 'llcr:position:'
+_POSITION = 'llcr:column-values:'
 _UNAVAILABLE = _RAW + 'unavailable'
 
 
@@ -42,9 +42,12 @@ def _samples(rows):
     for kind, readings in (('physical', samples), ('cell', cells)):
         positions = defaultdict(int)
         series = []
-        for (sheet, _), points in readings.items():
+        for (sheet, sample), points in readings.items():
             positions[sheet] += 1
-            vector = sorted(points)
+            # Keep multiplicities, but do not let renumbering points renew
+            # the same readings. The exact point mapping is checked below.
+            vector = sorted(value for _, value in points)
+            result.add('llcr:values:' + digest([kind, sheet, sample, vector]))
             result.add(_POSITION + digest([kind, sheet, positions[sheet], vector]))
             series.append((sheet, vector))
         # Also reject a complete permutation of the old reading vectors.

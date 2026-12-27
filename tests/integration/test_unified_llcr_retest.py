@@ -107,7 +107,7 @@ def test_direct_delta_retest_needs_new_final_inputs_only(lab, electrical, monkey
     assert all(evidence(lab)[key(token)]['verified_pass'] for token in ('2', '6'))
 
 
-def test_each_sample_can_retain_one_point_and_the_same_calculated_delta(lab, electrical):
+def _two_point_book(lab):
     _plan(lab, delta=True)
     with lab['factory']() as db:
         db.get(ConfirmedMatrixVersionModel, MATRIX).point_profile_json = point_profile_to_json(
@@ -120,7 +120,18 @@ def test_each_sample_can_retain_one_point_and_the_same_calculated_delta(lab, ele
         sheet.cell(11, col).value = .08
         sheet.cell(13, col).value = .11
     sheet['C11'] = sheet['C13'] = 2
-    before = _bytes(book)
+    return _bytes(book)
+
+
+def test_changing_only_point_numbers_cannot_renew_measurements(lab, electrical):
+    before = _two_point_book(lab)
+    _signed(electrical, before)
+    finish(electrical, '2')
+    _pending(electrical, lab, _edit(before, C10=2, C11=1))
+
+
+def test_each_sample_can_retain_one_point_and_the_same_calculated_delta(lab, electrical):
+    before = _two_point_book(lab)
     _signed(electrical, before)
     finish(electrical, '2')
     after = _edit(before, D11=.09, E11=.09, F11=.09, D13=.12, E13=.12, F13=.12)
