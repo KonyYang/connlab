@@ -247,11 +247,12 @@ it('revokes only linked automatic Pass and undoes the pair without replaying a d
   press(field(),'z',{ctrlKey:true});
   await waitFor(()=>expect([field().value,comment().value]).toEqual(['No detriment','Pass']));
   expect(vi.mocked(checkQuickStep).mock.calls.at(-1)?.[4]).toBe(1);
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({expected_version:1,quick_fill:metadata});
   press(field(),'z',{ctrlKey:true});
   expect([field().value,comment().value]).toEqual(['No detriment','']);
   press(field(),'z',{ctrlKey:true});
   expect([field().value,comment().value]).toEqual(['','']);
-  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(2);
   expect(confirmExecution).not.toHaveBeenCalled();
 });
 it.each(['clear','retest','wrong row','offline'])('never adopts Pass without a fresh second-Tab check (%s, independent sessions)',async cause=>{
@@ -387,6 +388,24 @@ it('keeps an unacknowledged first Tab local on a failed check, ready for manual 
 });
 
 const expired='Testing or review changed. Refresh this step before using the suggestion.';
+it('keeps the anomaly if the last automatic draft loses eligibility while undo verification is delayed',async()=>{
+  saved=[{...original,quick_fill:metadata}];
+  await open();
+  fill(field(),'Crack');
+  let reject!:()=>void;
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce(async()=>new Promise((_,fail)=>{
+    reject=()=>fail(new ApiRequestError(expired,409,expired));
+  }));
+  press(field(),'z',{ctrlKey:true});
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({expected_version:2,quick_fill:metadata});
+  expect(comment().value).toBe('');
+  await act(async()=>reject());
+  expect([field().value,comment().value]).toEqual(['Crack','']);
+  expect(field().disabled).toBe(false);
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
 it('does not publish a previously valid check while the conditional draft is in flight or after a rejection',async()=>{
   const prior={...original,comment:'',quick_fill:{...metadata,field:'result' as const}};
   saved=[prior];

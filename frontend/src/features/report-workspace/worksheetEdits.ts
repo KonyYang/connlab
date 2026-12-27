@@ -285,11 +285,8 @@ export class WorksheetEdits {
         this.onCellAction?.(after,field,reservation.last);
         return true;
       };
-      // Undo may simply reselect the last acknowledged draft.
-      if (entry.saved && sameText(entry.saved,after) && sameSource(entry.saved.quick_fill,source)) {
-        complete(entry.saved);
-        return;
-      }
+      // A same-version undo also needs the conditional check. The server
+      // returns its unchanged draft without creating a second revision.
       this.update(key,{...entry,status:'saving'});
       await this.transmit(this.request({value:after,quick:source,saved:entry.saved}),complete);
     });
