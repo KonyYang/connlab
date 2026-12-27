@@ -508,6 +508,12 @@ it('discards edits to enable navigation and reads protected appendix text from W
   expect(screen.getByText('Original appendix statement.')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Word paragraph or table'),{target:{value:'tb'}});
   expect(screen.getByRole('cell',{name:'21.02 °C'})).toBeTruthy();
+  vi.mocked(api.getChapterPatterns).mockClear();
+  view.rerender(<WordChapterEditor {...props} chapter={{number:null,id:'notes',title:'Appendix D',blocks:[
+    {id:'notes-a',kind:'paragraph',editable:true,text:'Operator notes.'}]}} />);
+  fireEvent.change(screen.getByLabelText('Paragraph 1'),{target:{value:'Retest after 15 minutes.'}});
+  expect(screen.getByLabelText('Paragraph 1')).toHaveProperty('value','Retest after 15 minutes.');
+  expect(api.getChapterPatterns).not.toHaveBeenCalled();
 });
 
 it('edits one method row and takes only explicitly selected fields from a historical test', async () => {

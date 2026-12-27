@@ -366,8 +366,8 @@ function ChapterContents({ drafts, projectId, state, chapter, disabled, onChange
       </div>}
       {target?.kind === 'paragraph' && target.editable && <><label className="report-chapter-paragraph">{singleBlock ? 'Paragraph 1' : 'Paragraph text'}<textarea rows={singleBlock ? 3 : 5} value={text}
         onChange={e => edit(target.id, {text:e.target.value})} /></label>
-        <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number || 0} current={pattern}
-          testItems={steps.map(s => s.test_item)} disabled={disabled || busy} onUse={applyPattern} />
+        {chapter.number != null && <ChapterPatterns key={target.id} projectId={projectId} number={chapter.number} current={pattern}
+          testItems={steps.map(s => s.test_item)} disabled={disabled || busy} onUse={applyPattern} />}
         {draft?.table_after && <><h4>New summary table</h4><CellEditor rows={draft.table_after} onChange={rows => edit(target.id,{table_after:rows})} /></>}
       </>}
       {target?.kind === 'table' && target.editable && (chapter.number === 5 && isMethodTable(target)
