@@ -6,7 +6,7 @@ decision, the source, and whether the exact Word row was adopted.
 from collections import defaultdict
 
 from backend.domain.report_authoring import ReportAuthoringConflict
-from . import llcr_retest
+from . import llcr_assignments, llcr_retest
 from .delivery_scope import step_key
 from .llcr_projection import entry_id
 from .retest_diagnostics import rejected_llcr
@@ -17,6 +17,8 @@ INITIAL = 'The initial LLCR was retested. Recheck its confirmation and the depen
 OLD_SOURCE = 'These readings predate the retest. Import the retest measurements before confirming.'
 LLCR_REVIEW = ('Some raw LLCR readings cannot be distinguished from measurements before the retest. '
                'Check the samples and import the retest workbook before adopting these results.')
+LLCR_ASSIGNED = ('These LLCR readings match a source assigned to this step before the retest request. '
+                 'Check the samples and import the actual retest measurements.')
 
 
 def _datasets(ws, plan):
@@ -33,7 +35,7 @@ def _delta(result):
         item.get('quantity', data.get('quantity')) == 'delta' for item in data.get('rows', ()))
 
 
-def capture(ws, measurement_store, plan, event):
+def capture(ws, measurement_store, plan, event, events=()):
     project, matrix, group = plan['project_id'], plan['matrix_id'], event['group_id']
     selected = {(group, step['row_id'], step['step_token']) for step in event['steps']}
     drafts = {step_key(d): d for d in ws.store.rows(project, matrix)}
@@ -47,7 +49,9 @@ def capture(ws, measurement_store, plan, event):
         measurements, _ = measurement_rows(ws, measurement_store, plan, drafts, linked, reviews=reviews)
         affected.update(step_key(item) for item in measurements
                         if item.get('baseline') and step_key(item['baseline']) in selected)
-        for key, samples in llcr_retest.reviewed_inputs(measurement_store, project, reviews, selected):
+        windows = llcr_assignments.cutoffs(event, llcr_assignments.requests(events))
+        for key, samples in llcr_retest.reviewed_inputs(
+                measurement_store, project, matrix, reviews, selected, windows):
             fingerprints[key].update(samples)
         for item in (row for review in reviews for row in review['rows']):
             if item['status'] == 'confirmed':
@@ -61,6 +65,8 @@ def capture(ws, measurement_store, plan, event):
     stages = [(group, s['row_id'], s['token']) for g in plan['groups'] if g['id'] == group
               for s in g['rows'] if 'llcr' in s.get('metrics', ())]
     initial_retested = bool(stages and stages[0] in selected)
+    for key in selected.intersection(stages):
+        fingerprints[key].add(llcr_retest.POINT_HISTORY)
     for result in ws.authoring.repository.get(project).results:
         if result['matrix_id'] != matrix:
             continue
@@ -93,14 +99,16 @@ def capture(ws, measurement_store, plan, event):
 def completed_steps(events, matrix):
     """Last completion per exact step. Cancellation of a later round cannot erase it."""
     result = {}
+    requested = llcr_assignments.requests(events)
     for event in events:
         if event['matrix_id'] != matrix or event['action'] != 'complete':
             continue
+        windows = llcr_assignments.cutoffs(event, requested)
         for row in event['basis']['rows']:
             key = event['group_id'], row['row_id'], row['step_token']
             prior = result.get(key, {})
             result[key] = dict(row, completion=event['request_id'],
-                               legacy_basis=llcr_retest.legacy_basis(row, prior),
+                               legacy_basis=llcr_retest.legacy_basis(row, prior, windows.get(key)),
                                sources=set(row['sources']).union(prior.get('sources', ())),
                                fingerprints=set(row['fingerprints']).union(prior.get('fingerprints', ())))
     return result

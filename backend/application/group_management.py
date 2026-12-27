@@ -193,7 +193,7 @@ def change(service, project_id, command, user=None):
     if command['action'] == 'complete':
         from .report_authoring.retest_evidence import capture
         with stage('check_retest_evidence'):
-            event['basis'] = capture(ws, measurements, ws._plan(project_id, command['matrix_id']), event)
+            event['basis'] = capture(ws, measurements, ws._plan(project_id, command['matrix_id']), event, events)
     with stage('append_management_event'):
         event['checksum'] = digest(event)
         service.records.append_management(project_id, event)

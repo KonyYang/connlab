@@ -156,8 +156,10 @@ class Review:
             # Cache only the input, since edits can change the assigned step.
             if row['id'] not in self.inputs:
                 self.inputs[row['id']] = llcr_retest.unified_inputs(block)
-            if llcr_retest.indistinguishable(self.prior_inputs[step], self.inputs[row['id']]):
-                row['issues'].append(retest_evidence.LLCR_REVIEW)
+            reason = llcr_retest.reuse_reason(self.prior_inputs[step], self.inputs[row['id']])
+            if reason:
+                row['issues'].append(retest_evidence.LLCR_ASSIGNED if reason == 'assigned'
+                                     else retest_evidence.LLCR_REVIEW)
                 row.update(retest=True, suggested='pending')
                 return
         if retest_evidence.outdated(limit, previous) or previous['status'] != 'confirmed':
@@ -370,8 +372,9 @@ def submit(ws, store, project, action, command):
     rows = ctx.compute(edits)
     now = ws.authoring._now()
     skipped, records, changes = _decide(ctx, rows, edits, selected, stamps, now)
-    if any(retest_evidence.LLCR_REVIEW in rows[k]['issues'] for k in selected & rows.keys()):
-        rejected_llcr('llcr_measurement_confirmation')
+    issues = {issue for k in selected & rows.keys() for issue in rows[k]['issues']}
+    if issues.intersection((retest_evidence.LLCR_REVIEW, retest_evidence.LLCR_ASSIGNED)):
+        rejected_llcr('llcr_measurement_confirmation', assigned=retest_evidence.LLCR_ASSIGNED in issues)
     skipped.extend(key + ' · Source replaced. Review the new measurements.' for key in sorted(missing))
     # Never let an unsaved or stale exclusion release a competing claim.
     committed = ctx.compute({r['id']: _settings(r) for r in records})
