@@ -4,8 +4,22 @@ from hashlib import sha256
 import json
 from uuid import UUID
 
+
 class InconsistentManagementHistory(ValueError):
     """The event stream cannot be trusted for execution or result decisions."""
+
+
+# Diagnostics retain exception types but redact business messages.
+class RetestBeforePreviousCompletion(ValueError):
+    """The supplied time predates a completed round of this step."""
+
+
+class RetestDuringRestriction(ValueError):
+    """The supplied time falls within a hold or stop."""
+
+
+class RetestInFuture(ValueError):
+    """The supplied time is later than the server clock."""
 
 
 REASONS = {
@@ -28,6 +42,77 @@ def validate_reason(action, reason, detail, confirmed):
         raise ValueError('Enter a reason for this change.')
     if action in ('stop', 'resolve') and not confirmed:
         raise ValueError('Confirm the affected scope before continuing.')
+
+
+def _explicit_completion_time(event):
+    # The saved event includes a default time and enriched steps. The original
+    # command digest distinguishes an explicit timestamp even at the same instant.
+    fields = ('action', 'request_id', 'matrix_id', 'group_id', 'scope', 'revision',
+              'reason', 'detail', 'confirmed', 'occurred_at')
+    if not all(key in event for key in fields):
+        return False
+    command = {key: event[key] for key in fields}
+    command['steps'] = [{key: step[key] for key in ('row_id', 'step_token', 'retest_id')}
+                        for step in event['steps']]
+    return digest(command) == event['request_digest']
+
+
+def _time_limits(events):
+    """Replay one continuous group scope. Requests and cancellations have registration times only."""
+    completed, restrictions = {}, []
+    mode_id = since = None
+    for event in events:
+        action = event['action']
+        when = datetime.fromisoformat(event['occurred_at'])
+        if mode_id in event['closes']:
+            if action == 'stop':
+                # A stop replaces a hold without opening a window for testing.
+                since = min(since, when)
+            else:
+                restrictions.append((since, when))
+                mode_id = since = None
+        if action in ('hold', 'stop'):
+            mode_id = event['request_id']
+            since = since or when
+        elif action == 'complete':
+            # A confirmed backfill without a supplied time uses the registration
+            # timestamp in storage. Only an ordinary completion defaults to now.
+            if (mode_id and when == datetime.fromisoformat(event['recorded_at'])
+                    and not _explicit_completion_time(event)):
+                continue
+            for step in event['steps']:
+                token = step['step_token']
+                completed[token] = max(when, completed.get(token, when))
+    if since:
+        restrictions.append((since, None))
+    return completed, restrictions
+
+
+def validate_completion_time(occurred, now, targets, events):
+    when = datetime.fromisoformat(occurred)
+    if when > datetime.fromisoformat(now):
+        raise RetestInFuture('Use an actual event time, not a future date.')
+    # datetime-local submits the start of a minute. Only reject a minute
+    # entirely before the lower bound. Keep sub-minute API input precise.
+    minute = not (when.second or when.microsecond)
+
+    def earlier_than(limit):
+        return when < (limit.replace(second=0, microsecond=0) if minute else limit)
+
+    completed, restrictions = _time_limits(events)
+    for target in targets:
+        token = target['step_token']
+        previous = completed.get(token)
+        if previous and earlier_than(previous):
+            raise RetestBeforePreviousCompletion(
+                f'Step {token} was completed in a previous retest at {previous.isoformat()}. '
+                'Check the completion time for this retest.')
+    for start, end in restrictions:
+        if start < when and (end is None or earlier_than(end)):
+            steps = ', '.join(t['step_token'] for t in targets)
+            raise RetestDuringRestriction(
+                f'Step {steps} falls within a testing restriction starting at {start.isoformat()}. '
+                'Check the completion time. Resume or reopen before new testing.')
 
 
 def active_events(events):

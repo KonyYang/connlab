@@ -249,7 +249,8 @@ def test_retained_professional_evidence_cannot_supply_old_coverage(lab):
     assert path.read_bytes() == before
 
 
-def test_retained_delta_rechecks_its_initial_and_rejects_old_result_previews(lab):
+@pytest.mark.parametrize('reading', [b'21,100', b'40,200'], ids=['changed-R', 'equal-R-new-inputs'])
+def test_retained_delta_rechecks_its_initial_and_rejects_old_result_previews(lab, reading):
     _plan(lab, delta=True, samples='1')
     client = lab['client']
     state = ok(upload(lab, role='cr', name='Readings.csv', content=b'SN,V,I,Initial\nSN1,20,100,0.1\n'))
@@ -274,13 +275,21 @@ def test_retained_delta_rechecks_its_initial_and_rejects_old_result_previews(lab
                for token in ('2', '6'))
     assert client.post(BASE + '/results/confirm', json=dict(again, preview_sha256=old['preview_sha256'])).status_code == 409
     assert client.post(BASE + '/results/preview', json=again).status_code == 409
-    new = ok(upload(lab, role='cr', revision=state['revision'], name='Retest.csv',
-                    content=b'SN,V,I,Initial\nSN1,21,100,0.11\n'))
+    copy = ok(upload(lab, role='cr', revision=state['revision'], name='Renamed.csv',
+                     content=b'SN,V,I,Initial\r\nSN1,20.0,100,0.1\r\n'))
+    for params in requests:
+        old_input = dict(params, expected_revision=copy['revision'], source_id=copy['sources'][-1]['source_id'])
+        assert client.post(BASE + '/results/preview', json=old_input).status_code == 409
+    new = ok(upload(lab, role='cr', revision=copy['revision'], name='Retest.csv',
+                    content=b'SN,V,I,Initial\nSN1,' + reading + b',0.11\n'))
     again.update(expected_revision=new['revision'], source_id=new['sources'][-1]['source_id'])
     fresh = ok(client.post(BASE + '/results/preview', json=again))
     ok(client.post(BASE + '/results/confirm', json=dict(again, preview_sha256=fresh['preview_sha256'])))
     signed = evidence(lab)
     assert signed[key('2')]['verified_pass'] and signed[key('6')]['retest_review']
+    # A different V/I pair can yield the same R. The new baseline is also distinguishable.
+    delta = dict(again, step_token='6', quantity='delta', expected_revision=new['revision'] + 1)
+    assert ok(client.post(BASE + '/results/preview', json=delta))['data']['rows'][0]['initial_mohm'] == '0.11'
 
 
 def test_reimporting_an_older_pass_cannot_replace_a_retired_llcr_failure(lab):

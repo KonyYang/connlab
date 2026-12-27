@@ -1,9 +1,10 @@
 """Bind open exceptions only to continuous, equivalent confirmed group scopes."""
 from collections import defaultdict
 from uuid import uuid4
-from datetime import datetime
 
-from backend.domain.group_management import active_events, apply_management, digest, validate_reason
+from backend.domain.group_management import (
+    active_events, apply_management, digest, validate_completion_time, validate_reason,
+)
 from backend.domain.results_worksheet import checked_leader
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.shared.operation_diagnostics import stage
@@ -111,7 +112,21 @@ def _targets(command, group):
     return result
 
 
-def _event(command, group, snapshot, events, actor, now, user):
+def _same_scope_events(events, history, lineage, signature):
+    # Revisions can change row and group IDs. Verify continuity once per source
+    # scope, including any intervening revision that changed then reverted.
+    verified = {}
+    for event in events:
+        if event['lineage'] != lineage or event['signature'] != signature:
+            continue
+        key = event['matrix_revision'], event['matrix_id'], event['group_id']
+        if key not in verified:
+            verified[key] = _continuous(event, history)
+        if verified[key]:
+            yield event
+
+
+def _event(command, group, snapshot, history, events, actor, now, user):
     management = group['management']
     action = command['action']
     if (command['scope'] != management['scope'] or command['revision'] != management['revision']
@@ -131,14 +146,15 @@ def _event(command, group, snapshot, events, actor, now, user):
     occurred = command.get('occurred_at', now)
     if 'occurred_at' in command and not (action == 'complete' and management['mode']):
         raise ValueError('An earlier time is only available when backfilling a retest.')
-    if datetime.fromisoformat(occurred) > datetime.fromisoformat(now):
-        raise ValueError('Use an actual event time, not a future date.')
-    if 'occurred_at' in command and datetime.fromisoformat(occurred) > datetime.fromisoformat(management['since']):
-        raise ValueError('Use the earlier completion time or resume testing before a new retest.')
     original = next(g for g in snapshot.groups if g.confirmed_group_id == group['group_id'])
+    lineage = group_lineage(snapshot, original)
+    signature = group_signature(snapshot, original)
+    if action == 'complete' and (not management['mode'] or 'occurred_at' in command):
+        with stage('check_retest_time'):
+            validate_completion_time(occurred, now, targets, _same_scope_events(events, history, lineage, signature))
     return dict(command, steps=targets, closes=closes, project_id=snapshot.version.project_id,
-                matrix_revision=snapshot.version.confirmed_revision, lineage=group_lineage(snapshot, original),
-                group_label=group['group_label'], signature=group_signature(snapshot, original),
+                matrix_revision=snapshot.version.confirmed_revision, lineage=lineage,
+                group_label=group['group_label'], signature=signature,
                 recorded_at=now, occurred_at=occurred, actor=actor, sequence=len(events)+1,
                 operator_id=user.user_id if user else None, actor_source='session' if user else 'project_leader',
                 previous=events[-1]['checksum'] if events else '', request_digest=digest(command), basis={})
@@ -173,7 +189,7 @@ def change(service, project_id, command, user=None):
         if not group:
             raise Conflict('Check the selected group in the current Matrix.')
         actor = user.display_name if user else checked_leader(ws.read_profile())
-        event = _event(command, group, snapshot, events, actor, service.clock(), user)
+        event = _event(command, group, snapshot, history, events, actor, service.clock(), user)
     if command['action'] == 'complete':
         from .report_authoring.retest_evidence import capture
         with stage('check_retest_evidence'):

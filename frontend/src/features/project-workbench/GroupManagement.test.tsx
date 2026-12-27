@@ -97,3 +97,37 @@ it("locates a pending retest in Chapter 6 and preserves concurrent failures and 
   fireEvent.click(panel.getByRole("button",{name:/Step 4\(a\)/}));
   expect(open).toHaveBeenCalledWith({projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)"});
 });
+
+it("keeps a rejected backfill editable and shows the conflicting step and local time",async()=>{
+  const target={row_id:"r",step_token:"4(a)",retest_id:"round-2",reason:"Second request"};
+  api.getGroupCompletion.mockResolvedValue(snapshot({status:"on_hold",steps:[steps[0],{...steps[1],...target}],
+    management:{...management,pending:[target],actions:["resume","complete","cancel"]}}));
+  const panel=await details();
+  const complete=()=>fireEvent.click(panel.getByRole("button",{name:"Record retest completion"}));
+  complete();
+  const step=panel.getByRole("checkbox",{name:/Step 4\(a\)/}) as HTMLInputElement;
+  const verify=panel.getByRole("checkbox",{name:/I verified/}) as HTMLInputElement;
+  const time=panel.getByLabelText(/Earlier completion time/) as HTMLInputElement;
+  const note=panel.getByLabelText("Details (optional)") as HTMLTextAreaElement;
+  fireEvent.click(step);
+  fireEvent.change(time,{target:{value:"2026-12-26T09:12"}});
+  fireEvent.change(note,{target:{value:"Check again"}});
+  fireEvent.click(verify);
+  const previous="2026-12-27T01:15:02.615944+00:00";
+  const message=`Step 4(a) was completed in a previous retest at ${previous}. Check the completion time for this retest.`;
+  api.manageGroup.mockRejectedValueOnce(new ApiRequestError(message,422,message));
+  complete();
+  const alert=await panel.findByRole("alert");
+  expect(alert.textContent).toContain("Step 4(a) was completed in a previous retest");
+  expect(alert.textContent).toContain(new Date(previous).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"}));
+  expect(step.checked && verify.checked).toBe(true);
+  expect(time.value).toBe("2026-12-26T09:12");
+  expect(note.value).toBe("Check again");
+  fireEvent.change(time,{target:{value:"2026-12-27T09:19"}});
+  api.manageGroup.mockImplementationOnce(async(_,command)=>({...snapshot({status:"on_hold",
+    management:{...management,actions:["resume"],history:[command],revision:2}}),management_revision:2}));
+  complete();
+  await panel.findByText("Saved");
+  expect(api.manageGroup.mock.calls[1][1]).toMatchObject({confirmed:true,detail:"Check again",
+    occurred_at:new Date("2026-12-27T09:19").toISOString(),steps:[{step_token:"4(a)",retest_id:"round-2"}]});
+});
