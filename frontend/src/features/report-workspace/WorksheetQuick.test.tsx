@@ -123,6 +123,15 @@ it('opens the same exception again only for a fresh, explicit Matrix request',as
   root.rerender(view(true,{...jump,step:{...step,basis:false}}));
   root.rerender(view(true,{...jump},true));
   expect(read).toHaveBeenCalledTimes(2);
+  // A fresh chapter may mount with both the original link and the new
+  // Matrix jump. The next plain Open report must not replay that link.
+  root.unmount();
+  const next=render(view(true,jump));
+  await close();
+  next.rerender(view(false));
+  next.rerender(view(true));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(read).toHaveBeenCalledTimes(3);
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   expect(confirmExecution).not.toHaveBeenCalled();
 });

@@ -501,8 +501,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               ? basisVisit.current.returned!==returning
               : !resume && basisVisit.current.initial!==JSON.stringify(requestedBasis)))}
             onVisit={()=>{
+              // A new chapter can receive the same jump as its initial
+              // target and its resume cell. Consume both in a single visit.
+              basisVisit.current.initial=JSON.stringify(origin);
               if (returning) basisVisit.current.returned=returning;
-              else basisVisit.current.initial=JSON.stringify(requestedBasis);
             }}
             basis={word.basis} result={current?.value.result ?? active.values[4]}
             comment={current?.value.comment ?? active.values[5]} version={current?.saved?.version}
