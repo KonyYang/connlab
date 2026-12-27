@@ -1943,7 +1943,7 @@
   "tasks": {
     "TASK_UX02_REPORT_WORKSPACE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\ux2",
       "branch": "codex/ux02-report-workspace",
       "resources": [
@@ -1952,7 +1952,7 @@
         "test-status",
         "ux02-sandbox"
       ],
-      "integrated_head": null,
+      "integrated_head": "62da188662cee00fa48af4418c781140ccd96073",
       "task": {
         "task_id": "TASK_UX02_REPORT_WORKSPACE",
         "summary": "UX-02 工程依据核对、快捷录入与步骤状态可视化，含报告快捷确认增补",
@@ -1975,9 +1975,139 @@
         ],
         "activation_head": "a6643a46d3525a9feb228c04d5e6b533332931fd",
         "started_at": "2026-12-27T07:10:57.497228Z",
-        "updated_at": "2026-12-27T07:10:57.497228Z",
+        "updated_at": "2026-12-27T13:31:59.373152Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_UX02_REPORT_WORKSPACE",
+          "subject": "1922c0257b6a4229e92635742b07f300c27c2151",
+          "summary": "UX-02 工程依据、快捷录入、步骤状态及报告快捷确认增补。隔离副本验证。限本地集成，保留人工验收和两项基线失败，等待用户审阅。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/group_completion_service.py",
+            "backend/application/report_authoring/quick_temperature.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/save_plan.py",
+            "backend/application/report_authoring/save_results.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/application/report_authoring/tested_confirmation.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/application/report_authoring/worksheet_basis.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/application/report_authoring/worksheet_coverage.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/application/report_authoring/worksheet_eligibility.py",
+            "backend/application/report_authoring/worksheet_publish.py",
+            "backend/application/report_authoring/worksheet_undo.py",
+            "backend/domain/group_management.py",
+            "backend/infrastructure/office/report_authoring/worksheet_context.py",
+            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "docs/operational/ux02.md",
+            "docs/workspace_test_status.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/api/reportEvidenceChanges.test.ts",
+            "frontend/src/api/reportEvidenceChanges.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/api/tested.ts",
+            "frontend/src/api/worksheetBasis.ts",
+            "frontend/src/features/project-workbench/GroupManagement.test.tsx",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/groupCommands.ts",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/report-workspace/BasisComparison.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportVisit.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetBasis.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetBasis.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetQuick.test.tsx",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/stepLink.ts",
+            "frontend/src/features/report-workspace/testedResults.ts",
+            "frontend/src/features/report-workspace/worksheetBasis.css",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetInput.css",
+            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "frontend/src/features/report-workspace/worksheetReplies.ts",
+            "frontend/src/features/report-workspace/worksheetScope.ts",
+            "tests/integration/test_retest_evidence.py",
+            "tests/integration/test_status_evidence.py",
+            "tests/integration/test_worksheet_basis.py",
+            "tests/integration/test_worksheet_drafts.py",
+            "tests/integration/test_worksheet_tested_confirmation.py",
+            "tests/unit/test_quick_temperature.py"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "W1-C a6643a46 基线，B、A、C 与报告快捷确认增补同任务。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "实现与定点补修至 1922c025，保留历史确认、补测和原稿保护。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立复审逐增量核对至 1922c025，见 tmp/ux02/REVIEW.md。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 复验相关模块、前端、Office、业务副本及双窗。非 Office 全量仍有两项主仓同失败，真人 IME 与计时未验。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "已独立核对主仓和候选、激活基线、两树干净、69 文件范围及证据。实际合并由主仓 V2 finish 校验。"
+            }
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "tmp/ux02/qa-final-front.md，1922c025 前端限四进程 2331 通过、1 可选跳过，TypeScript、Vite 与架构测试通过。"
+            },
+            {
+              "status": "passed",
+              "summary": "tmp/ux02/qa/QA.md，相关 Python 134 及 Office 31 通过。非 Office 分组恢复及定向重测后 8962 通过、17 跳过，两树同失败为文档核对替身和 Python 3.11 UNC。另一次导入 409 在两树重测通过，原因未定。"
+            },
+            {
+              "status": "passed",
+              "summary": "tmp/ux02/tabqa/recheck.md，同应用双窗 7 例与两个追加副本合格。隔离广播时短暂候选可见，409 拒绝，不提交过期值，保留人工输入。"
+            },
+            {
+              "status": "passed",
+              "summary": "tmp/ux02/ca2/pinned.log，005 保留 S1、S2 模拟温升、组确认、一次输出及备份。qa-count.md 和 scopesqa/QA.md 对应前序专项。"
+            },
+            {
+              "status": "passed",
+              "summary": "tmp/ux02/keys/z3-summary.json，40 格 17+21 Tab、首帧 60 键、缩窗 18 次、Word 重开 21 份。前序 burst2/native.json 另计。"
+            }
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "1922c0257b6a4229e92635742b07f300c27c2151",
+            "primary_before": "9ed34e512985709ec135bf8a49afcac02be6d3de",
+            "integrated_head": "62da188662cee00fa48af4418c781140ccd96073",
+            "recovered": false
+          }
+        }
       }
     }
   }
