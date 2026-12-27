@@ -1934,7 +1934,7 @@
   "tasks": {
     "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\wc",
       "branch": "codex/workspace-group-w1c",
       "resources": [
@@ -1978,80 +1978,17 @@
         ],
         "activation_head": "e61da93ff84245fcdd9088d5580286d5dbcfc40c",
         "started_at": "2026-12-27T00:17:41.658001Z",
-        "updated_at": "2026-12-27T03:48:50.038949Z",
+        "updated_at": "2026-12-27T05:42:48.200874Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
           "stage": "revision",
           "status": "running",
-          "summary": "用户 d258102e 统一测量导入旧 LLCR 样品依据及历史错误确认 P0 最终定点补修",
+          "summary": "用户97419296授权仅补修统一LLCR多测点旧读数局部排列P0和申请前已明确保存目标的待核来源P1，保留既有规则",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
-          "subject": "335a84cacedf50bdc1ba867373eb7a4d3d9e8b8e",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/llcr_retest.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/retest_diagnostics.py",
-            "backend/application/report_authoring/retest_evidence.py",
-            "backend/infrastructure/storage/repositories/measurement_import.py",
-            "docs/operational/workspace_group_exceptions.md",
-            "tests/integration/test_llcr_retest_diagnostics.py",
-            "tests/integration/test_retest_evidence.py",
-            "tests/integration/test_unified_llcr_retest.py"
-          ],
-          "summary": "W1-C 统一导入按已关联的 LLCR 样品原始输入核对新确认及旧误签，保护初测与依赖 ΔR。只在本地集成，待独立验收。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "单格 XML 尾零修前两步误签，修后均 saved=0。原八变体由 6 失败 2 通过变为全部通过。真实新读数可核实。逐案比对 XLSX、请求、SQLite 完成身份、Word 和交付。"
-            },
-            {
-              "status": "passed",
-              "summary": "修前隔离项目重开、跨库恢复后绑定和定位原目录恢复三组对照，历史误签待核、新测量有效，保留原历史。Chrome 真实操作保留 Tested 2/2，旧依据待核、新测量重新确认。"
-            },
-            {
-              "status": "passed",
-              "summary": "复审发现的轮换标签混用旧样品和 QA 发现的测点改号均先复现再修复。手写 Word、跨入口及交付保护、原始输入更新而 ΔR 相同、P1 时间保护、003/004 及诊断通过。244 步无测量历史写入 35 SQL、0 次 Word 打开。未执行原生 Office 或正式发行。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立分析统一测量导入、历史重读、初末测关系，限定单个 P0。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "复用原有完成事件指纹与保留数据，按步骤及样品对照，按来源批量读取。没有迁移、重写历史、变更前端。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审和追加复审均通过至 335a84ca。含旧写入器误签后恢复、测点置换、真实更新及样品标签组合对照。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 通过。最终测量相关 148 项，另有组别保护 113 项及交付 74 项从 45a20516 启动，追加测点、手写正文和独立多测点 API 复验通过。未签认且未绑定的来源不按上传时间推断。证据 C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\ufix。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立集成前检通过，e35f7d80 和 335a84ca 两树干净，10 条路径符合预留范围，预期双亲树 b72fd90614aa978f16cf3a7c1b6585beb4f21373。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "335a84cacedf50bdc1ba867373eb7a4d3d9e8b8e",
-            "primary_before": "e35f7d803389e4f4a07babc9b34934eb50bb078e",
-            "integrated_head": "f9ec370785bfb284edc3eea2f2ce8044cd461b9e",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
