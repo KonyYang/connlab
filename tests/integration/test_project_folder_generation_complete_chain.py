@@ -50,7 +50,7 @@ def _write_form_fixture(path, fields):
     return SimpleNamespace(changed_fields=tuple(fields), unchanged_fields=(), warnings=())
 
 
-def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1&P2", samples="5+5(d)", include_contact=False):
+def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1&P2", samples="5+5(d)", include_contact=False, retain_request=True):
     """Complete isolated Create folder fixture, reusable for browser/recovery checks."""
     fixture = runpy.run_path(str(Path(__file__).with_name("test_matrix_editor_session_api.py")))
     electrical = runpy.run_path(str(Path(__file__).with_name("test_matrix_editor_ir_dwv_record_generation_api.py")))
@@ -88,7 +88,11 @@ def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1
     for name in ("E-4243_D Customer Feedback Form.xlsx", "FDQF-E-176 Testing Fee Evaluation.xlsx", "FDQF-E-036 Test Record.docx"):
         (template / name).write_bytes(b"isolated controlled template")
     with sessions() as session:
-        deps.ApplicationFormRepository(session).create(ApplicationForm("form", "P1", "F1", "1", "Requestor"))
+        forms = deps.ApplicationFormRepository(session)
+        form = forms.create(ApplicationForm("form", "P1", "F1", "1", "Requestor"))
+        if retain_request:
+            forms.retain_original(form, data=source.read_bytes(), source_name=source.name, output_name=source.name,
+                                  source_asset_id="app", values={}, expected_revision=0)
         deps.FileAssetRepository(session).create(FileAsset("app", "P1", FileAssetType.APPLICATION_FORM,
             source, original_name=source.name, source_role="selected_application_form", sha256=sha256(source.read_bytes()).hexdigest()))
         resources = deps.ExternalResourceRepository(session)
@@ -117,7 +121,7 @@ def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"isolated Office output")
         return path
-    def application(_self, path, fields):
+    def application(_self, path, fields, **kwargs):
         return _write_form_fixture(path, fields)
     monkeypatch.setattr(deps.TestRecordDocumentGateway, "generate_from_confirmed_matrix", document)
     monkeypatch.setattr(deps.FeeEvaluationWorkbookGateway, "generate_matrix_basic_fill",
@@ -208,7 +212,8 @@ def test_create_folder_completes_with_warning_when_only_explicit_ir_dwv_pairs_ar
 
 @pytest.mark.parametrize("failure", ["ir_template", "ir_template_and_pairs", "test_record_writer", "application_writer", "missing_attachment", "missing_application"])
 def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(tmp_path, monkeypatch, failure):
-    fixture = seed_create_folder_ir_dwv_project(tmp_path, monkeypatch, pairs="" if failure == "ir_template_and_pairs" else "P1&P2")
+    fixture = seed_create_folder_ir_dwv_project(tmp_path, monkeypatch,
+        pairs="" if failure == "ir_template_and_pairs" else "P1&P2", retain_request=failure != "missing_application")
     if failure.startswith("ir_template"):
         fixture.template.unlink()
         expected_keys, expected_count = ["ir_dwv_record"], 5
@@ -218,7 +223,7 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
         monkeypatch.setattr(deps.TestRecordDocumentGateway, "generate_from_confirmed_matrix", unavailable)
         expected_keys, expected_count = ["test_record"], 5
     elif failure == "application_writer":
-        def unavailable(_self, _path, _fields):
+        def unavailable(_self, _path, _fields, **kwargs):
             raise RuntimeError("Word could not prepare the Application Form")
         monkeypatch.setattr(OfficeFacade, "write_word_application_form_fields_with_owned_session", unavailable)
         expected_keys, expected_count = ["application_form"], 5
@@ -569,7 +574,10 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
             (template / name).write_bytes(b"controlled template")
         with sessions() as session:
             deps.LtrRecordRepository(session).create(LtrRecord("ltr", "P1", "DL-2026-05-P1", LtrStatus.REGISTERED))
-            deps.ApplicationFormRepository(session).create(ApplicationForm("form", "P1", "F1", "1", "Alice"))
+            forms = deps.ApplicationFormRepository(session)
+            form = forms.create(ApplicationForm("form", "P1", "F1", "1", "Alice"))
+            forms.retain_original(form, data=source.read_bytes(), source_name=source.name, output_name=source.name,
+                                  source_asset_id="app", values={}, expected_revision=0)
             deps.FileAssetRepository(session).create(FileAsset("app", "P1", FileAssetType.APPLICATION_FORM,
                 source, original_name=source.name, source_role="selected_application_form",
                 sha256=sha256(source.read_bytes()).hexdigest()))
@@ -628,7 +636,7 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
         def write_feedback(self, **kwargs):
             return write_document(self, **kwargs), ()
 
-        def write_application(self, path, fields):
+        def write_application(self, path, fields, **kwargs):
             assert path != source
             return _write_form_fixture(path, fields)
 
@@ -649,9 +657,9 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
         missing_source_preview = _ok(client.get(url + "/preview"))
         material_error = next(item for item in missing_source_preview["workspace_preview"]["file_preflight"]["items"]
                               if item["key"] == "materials")
-        assert material_error["status"] == "blocked"
-        assert "missing" in material_error["message"].lower()
-        source.write_bytes(b"original submitted application")
+        assert material_error["status"] == "ready"
+        assert preview["expected_context"] == missing_source_preview["expected_context"]
+        source.write_bytes(b"a later change to the intake file")
         preview = _ok(client.get(url + "/preview"))
         request = {"expected_context": preview["expected_context"], "request_id": "whole-chain"}
         started = _ok(client.post(url + "/start", json=request))
@@ -678,7 +686,7 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
             assert workspace.official_folder_path.name == "DL-2026-05-P1 Connector Qualification Testing"
             collected = deps.ProjectRequestMaterialCollectionRepository(session).latest_by_project("P1")
             assert collected is not None
-        assert source.read_bytes() == b"original submitted application"
+        assert source.read_bytes() == b"a later change to the intake file"
         if include_email:
             collected_email = next((workspace.official_folder_path / "E-mail").iterdir())
             original_email = collected_email.read_bytes()

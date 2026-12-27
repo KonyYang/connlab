@@ -17,7 +17,6 @@ from backend.application.project_folder_generation_outcome import (
     ProjectFolderOutputUnavailable, record_output_issue,
 )
 from backend.application.project_folder_required_forms_service import GenerateRequiredFormsCommand, RequiredFormsGenerateTarget
-from backend.application.project_request_material_collection_types import MISSING_APPLICATION_SOURCE
 from backend.application.project_output_record_service import RegisterProjectOutputCommand
 from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
 from backend.domain import ExternalResourceType, ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
@@ -86,6 +85,11 @@ class ProjectFolderGenerationRunner:
         with self.sessions() as session:
             deps.get_project_lifecycle_write_guard(session).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
             assets = deps.FileAssetRepository(session).list_by_project(project_id)
+            original = deps.ApplicationFormRepository(session).current_original(project_id)
+            if original:
+                assets = [asset for asset in assets if asset.asset_id != original.source_asset_id
+                          and asset.asset_type.value != "application_form"
+                          and (asset.source_role or "").casefold() != "selected_application_form"]
             resources = deps.ExternalResourceRepository(session).list_all()
             try:
                 fee_template = deps.resolve_fee_evaluation_template_path(deps.ExternalResourceRepository(session))
@@ -107,7 +111,10 @@ class ProjectFolderGenerationRunner:
             inputs = {
                 "project": deps.ProjectRepository(session).get(project_id),
                 "assets": assets,
-                "source_files": [(str(asset.path), file_hash(Path(asset.path))) for asset in assets],
+                "source_files": [
+                    (str(asset.path), file_hash(Path(asset.path))) for asset in assets
+                ] + ([("application_original", original.form_id, original.revision, original.sha256,
+                       original.output_name, original.source_asset_id)] if original else []),
                 "forms": deps.ApplicationFormRepository(session).list_by_project(project_id),
                 "ltrs": deps.LtrRecordRepository(session).list_by_project(project_id),
                 "matrix": matrix,
@@ -470,25 +477,11 @@ class ProjectFolderGenerationRunner:
                     # Required-form files are expected to be absent at this stage; its own preview owns readiness.
                 elif name == "application_form":
                     application = deps.get_project_application_form_write_back_service(session, self.settings)
-                    materials = deps.get_project_request_material_collection_service(session).preview(project_id)
-                    missing_application = next((item for item in materials.items
-                        if (item.source_asset_type == "application_form" or item.source_role == "selected_application_form")
-                        and item.status in {"missing", "missing_source"}
-                        and not os.path.lexists(item.target_path)), None)
-                    no_application = (MISSING_APPLICATION_SOURCE in materials.blockers and not any(
-                        item.source_asset_type == "application_form" or item.source_role == "selected_application_form"
-                        for item in materials.items))
-                    if missing_application is not None or no_application:
+                    try:
+                        application.write_back(project_id, recovery=publisher)
+                    except ProjectFolderOutputUnavailable as exc:
                         verify_context()
-                        record_output_issue(state, "application_form", "Application Form",
-                            (f"The selected Application Form was not collected: {missing_application.source_name}."
-                             if missing_application is not None else MISSING_APPLICATION_SOURCE))
-                    else:
-                        try:
-                            application.write_back(project_id, recovery=publisher)
-                        except ProjectFolderOutputUnavailable as exc:
-                            verify_context()
-                            record_output_issue(state, exc.key, exc.label, exc.reason)
+                        record_output_issue(state, exc.key, exc.label, exc.reason)
                 elif name == "llcr_cr_records":
                     self._generate_contact_records(
                         state, session, workspace_record, outputs, contact_publisher,

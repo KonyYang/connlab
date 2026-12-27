@@ -264,8 +264,18 @@ def validate_explicit_references(rows):
         for row in rows.get(name, []):
             for key, parent, parent_key in links:
                 require(name, row.get(key), values(parent, parent_key), parent)
+    embedded_requests = {
+        (entry["project_id"], entry["form_id"], entry["sha256"])
+        for entry in rows.get("application_form_originals", []) if not entry.get("source_asset_id")
+    }
     for name in ("project_test_plan_drafts", "source_matrix_import_records", "project_request_material_collection_items"):
         for row in rows.get(name, []):
+            # A directly uploaded DOCX can have no legacy external FileAsset.
+            # Only its own request collection can cite that embedded revision.
+            if (name == "project_request_material_collection_items"
+                    and row.get("source_asset_type") == "application_form"
+                    and (row.get("project_id"), row.get("source_asset_id"), row.get("sha256")) in embedded_requests):
+                continue
             require(name, row.get("source_asset_id"), sources, "source asset")
     for row in rows.get("project_temporary_contexts", []):
         for asset_id in json.loads(row.get("source_asset_ids_json") or "[]"):

@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
+
+from backend.api import dependencies as deps
+from backend.application.application_original_service import ApplicationOriginalService
+from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
 
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.api.dependencies import get_project_application_form_write_back_service
@@ -19,6 +25,63 @@ router = APIRouter(
     prefix="/api/projects/{project_id}/project-folder/application-form",
     tags=["project-folder-application-form"],
 )
+
+
+def get_originals(session=Depends(deps.get_session)):
+    return ApplicationOriginalService(
+        forms=deps.ApplicationFormRepository(session), projects=deps.ProjectRepository(session),
+        assets=deps.FileAssetRepository(session), workspaces=deps.ProjectOfficialWorkspaceRepository(session),
+        ltrs=deps.LtrRecordRepository(session),
+    )
+
+
+def _read_original(action):
+    try:
+        return action()
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, "Cannot read the Application Form. Check the file and retry.") from exc
+
+
+@router.get("/originals")
+def list_originals(project_id: str, service=Depends(get_originals)):
+    return _read_original(lambda: service.inventory(project_id))
+
+
+@router.get("/originals/{revision}")
+def download_original(project_id: str, revision: int, service=Depends(get_originals)):
+    original = _read_original(lambda: service.download(project_id, revision))
+    return Response(original.data,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Cache-Control": "no-store",
+                 "Content-Disposition": f"attachment; filename*=UTF-8''{quote(original.source_name, safe='')}"})
+
+
+def _upload_content(file):
+    limit = 64 * 1024 * 1024
+    content = file.file.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(413, "The Application Form exceeds the 64 MB import limit.")
+    return content
+
+
+@router.post("/originals/preview")
+def review_original(project_id: str, file: UploadFile = File(...), form_id: str | None = Form(None),
+                    service=Depends(get_originals)):
+    return _read_original(lambda: service.import_original(project_id, filename=file.filename or "",
+        data=_upload_content(file), form_id=form_id))
+
+
+@router.post("/originals", dependencies=[Depends(require_project_folder_write_slot)])
+def retain_original(project_id: str, file: UploadFile = File(...), form_id: str | None = Form(None),
+                    review_token: str = Form(min_length=64, max_length=64), service=Depends(get_originals),
+                    guard=Depends(deps.get_project_lifecycle_write_guard)):
+    _read_original(lambda: guard.require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE))
+    return _read_original(lambda: service.import_original(project_id, filename=file.filename or "",
+        data=_upload_content(file), form_id=form_id, review_token=review_token))
 
 
 class ApplicationFormWriteBackFieldResponse(BaseModel):
@@ -59,8 +122,10 @@ def write_back_application_form(
     service: ProjectApplicationFormWriteBackService = Depends(
         get_project_application_form_write_back_service
     ),
+    guard=Depends(deps.get_project_lifecycle_write_guard),
 ) -> ApplicationFormWriteBackResponse:
     """Write structured project/application data into the copied Word form."""
+    _read_original(lambda: guard.require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE))
     try:
         return _response(service.write_back(project_id))
     except ProjectApplicationFormWriteBackNotFoundError as exc:

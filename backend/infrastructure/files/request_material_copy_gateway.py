@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from backend.infrastructure.files.project_folder_required_forms_gateway import _move_without_replace
 from pathlib import Path
 from typing import Sequence
 
@@ -37,7 +38,7 @@ class RequestMaterialCopyGateway:
                 shutil.copy2(item.source_path, staged)
                 item.target_path.parent.mkdir(parents=True, exist_ok=True)
                 try:
-                    staged.replace(item.target_path)
+                    _move_without_replace(staged, item.target_path)
                 except OSError as exc:
                     raise ProjectRequestMaterialCollectionCopyFailureError(
                         f"Request material file copy failure: {item.target_path}",

@@ -180,12 +180,13 @@ def package_preflight(project_id, workspace, session, settings, *, rebuilding=Fa
         if not rebuilding and indexed is not None and indexed.official_folder_path.is_dir():
             application = service.preview(project_id)
         else:
-            forms = deps.ApplicationFormRepository(session).list_by_project(project_id)
-            if len(forms) != 1:
-                raise ValueError("Select one Application Form before write-back.")
+            forms = deps.ApplicationFormRepository(session)
+            original = forms.current_original(project_id)
+            if not original or not any(row.form_id == original.form_id for row in forms.list_by_project(project_id)):
+                raise ValueError("Import the Application Form before generating the request copy.")
             application = {"key": "application_form", "label": "Application Form",
                            "status": "waiting", "action": "wait",
-                           "message": "Requires the selected Application Form to be archived first; target safety is checked after collection."}
+                           "message": "The retained request is ready. The output location will be checked after folder creation."}
     except (ValueError, LookupError, OSError) as exc:
         application = {"key": "application_form", "label": "Application Form",
                        "status": "blocked", "action": "blocked", "message": safe_text(exc)}

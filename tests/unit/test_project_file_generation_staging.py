@@ -63,7 +63,11 @@ def application_service(tmp_path, *, selected=True, basic_available=True, office
         workspace_store=SimpleNamespace(get_by_project=lambda _: SimpleNamespace(
             official_folder_path=official, dl_number="DL-001",
         )),
-        application_form_store=SimpleNamespace(list_by_project=lambda _: [SimpleNamespace(form_id="F1",assigned_personnel="Leader")]),
+        application_form_store=SimpleNamespace(
+            list_by_project=lambda _: [SimpleNamespace(form_id="F1", assigned_personnel="Leader")],
+            current_original=lambda _: SimpleNamespace(project_id="P1", form_id="F1", source_asset_id="A1",
+                revision=1, output_name="application.docx", data=b"original Word", sha256=asset.sha256) if selected else None,
+        ),
         file_asset_store=SimpleNamespace(list_by_project=lambda _: [asset] if selected else []),
         basic_information_reader=SimpleNamespace(get_latest_confirmed=lambda _: basic if basic_available else None),
         project_schedule_reader=SimpleNamespace(get_latest_confirmed=lambda _: SimpleNamespace(
@@ -190,11 +194,9 @@ def test_application_stages_an_intact_outdated_system_copy_and_protects_manual_e
     service._basic_information = SimpleNamespace(get_latest_confirmed=lambda _: confirmed)
     context = service.prepare_staging("P1", path_guard=require_safe_output_path)
     assert context["fields"]["received_date"] == "12 Nov 2026"
-    assert context["input"] == target
-
+    assert context["source_sha256"] != prior.output_sha256
     target.write_bytes(b"operator edit")
-    with pytest.raises(ValueError, match="Keep the edited copy"):
-        service.prepare_staging("P1", path_guard=require_safe_output_path)
+    assert service.prepare_staging("P1", path_guard=require_safe_output_path) == context
     assert target.read_bytes() == b"operator edit"
 
 
@@ -207,13 +209,12 @@ def test_application_generation_does_not_accept_a_lone_unproven_docx(tmp_path):
     assert calls == []
 
 
-def test_missing_registered_copy_names_the_original_and_where_to_restore_it(tmp_path):
+def test_missing_registered_copy_can_be_regenerated_without_an_external_file(tmp_path):
     import pytest
     service, target, _ = application_service(tmp_path)
     target.unlink()
-    with pytest.raises(ValueError) as exc:
-        service.prepare_staging("P1", path_guard=require_safe_output_path)
-    assert target.name in str(exc.value) and "Submitted Material" in str(exc.value)
+    assert service.prepare_staging("P1", path_guard=require_safe_output_path)["target"] == target
+    assert not target.exists()
 
 
 def test_missing_copy_can_be_generated_from_an_intact_registered_original(tmp_path):
@@ -230,12 +231,10 @@ def test_missing_copy_can_be_generated_from_an_intact_registered_original(tmp_pa
     assert not target.exists()
     assert original.read_bytes() == b"original Word"
     target.write_bytes(b"manual changes")
-    with pytest.raises(ValueError, match="edited copy"):
-        service.prepare_staging("P1", path_guard=guard)
+    assert service.prepare_staging("P1", path_guard=guard) == context
     target.unlink()
     original.write_bytes(b"wrong Word")
-    with pytest.raises(ValueError, match="Restore"):
-        service.prepare_staging("P1", path_guard=guard)
+    assert service.prepare_staging("P1", path_guard=guard) == context
 
 
 def test_missing_copy_does_not_recover_a_conflicting_archived_selection(tmp_path):

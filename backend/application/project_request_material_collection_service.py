@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
+from hashlib import sha256
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Sequence
 from uuid import uuid4
@@ -67,8 +71,11 @@ def _current_system_backfill(record: ProjectOutputRecord) -> bool:
 
 def _standalone_form_source(record: ProjectOutputRecord, form_id: str, source_sha: str) -> bool:
     signature = record.source_context_signature or ""
-    return (signature.startswith(f"application-form:{form_id}@source:{source_sha}|")
-            and signature.endswith(f"|{APPLICATION_FORM_OUTPUT_MODE}"))
+    prefix = f"application-form:{form_id}@source:{source_sha}|"
+    return (signature.startswith(prefix)
+            and (signature.endswith(f"|{APPLICATION_FORM_OUTPUT_MODE}")
+                 or ("|retained-original:v2|verified-lab:v1|" in signature
+                     and f"|{APPLICATION_FORM_OUTPUT_MODE}|schedule:" in signature)))
 
 
 def _verified_archive_backfill(
@@ -146,6 +153,7 @@ class ProjectRequestMaterialCollectionService:
         file_asset_repository: FileAssetRepositoryPort,
         collection_repository: RequestMaterialCollectionRepositoryPort,
         copy_gateway: RequestMaterialCopyGatewayPort,
+        original_reader=None,
     ) -> None:
         """Create the service with application-layer ports."""
         self._projects = project_repository
@@ -153,6 +161,55 @@ class ProjectRequestMaterialCollectionService:
         self._assets = file_asset_repository
         self._collections = collection_repository
         self._copy_gateway = copy_gateway
+        self._originals = original_reader
+
+    def _original(self, project_id):
+        return self._originals.current_original(project_id) if self._originals else None
+
+    def _archive_assets(self, project_id):
+        """Give one retained request precedence over every legacy attachment alias."""
+        assets = self._assets.list_by_project(project_id)
+        original = self._original(project_id)
+        if not original:
+            return assets
+        selected = next((a for a in assets if a.asset_id == original.source_asset_id), None)
+        if selected is None:
+            # An explicit DOCX upload may have no external FileAsset. This logical
+            # path is used only for collection identity, never opened as a file.
+            selected = FileAsset(original.source_asset_id or original.form_id, project_id,
+                                 FileAssetType.APPLICATION_FORM,
+                                 Path("Application originals") / original.form_id / original.output_name,
+                                 original_name=original.output_name, source_role="selected_application_form")
+        selected = replace(selected, asset_type=FileAssetType.APPLICATION_FORM,
+                           original_name=original.output_name, source_role="selected_application_form")
+        return [selected, *(a for a in assets if a.asset_type != FileAssetType.APPLICATION_FORM
+                            and (a.source_role or "").casefold() != "selected_application_form"
+                            and canonical_path(a.path) != canonical_path(selected.path))]
+
+    def _candidate(self, asset, key):
+        if asset.asset_type == FileAssetType.APPLICATION_FORM or asset.source_role == "selected_application_form":
+            original = self._original(asset.project_id)
+            if original is not None:
+                valid = ((original.source_asset_id or original.form_id) == asset.asset_id and original.project_id == asset.project_id
+                         and sha256(original.data).hexdigest() == original.sha256)
+                return SourceCandidate(asset=asset, dedupe_key=key, role=asset.source_role, name=original.output_name,
+                    path=asset.path, source_exists=valid, size_bytes=len(original.data), sha256=original.sha256)
+        return candidate_from_asset(asset, key)
+
+    @contextmanager
+    def _archive_sources(self, project_id, items):
+        """Materialize retained DOCX bytes only for an explicitly requested file copy."""
+        original = self._original(project_id)
+        selected = [item for item in items if original and item.source_asset_id == (original.source_asset_id or original.form_id)]
+        if not selected:
+            yield items
+            return
+        if sha256(original.data).hexdigest() != original.sha256 or any(i.sha256 != original.sha256 for i in selected):
+            raise ProjectRequestMaterialCollectionConflictError("The imported Application Form changed. Refresh the preview.")
+        with TemporaryDirectory(prefix="connlab-original-") as directory:
+            source = Path(directory) / "original.docx"
+            source.write_bytes(original.data)
+            yield [replace(item, source_path=source) if item in selected else item for item in items]
 
     def preview(self, project_id: str, *, planned_workspace=None, rebuilding=False, allow_missing_sources=False) -> RequestMaterialPreview:
         """Return a read-only preview of request-material collection."""
@@ -174,7 +231,7 @@ class ProjectRequestMaterialCollectionService:
                 warnings=tuple(),
             )
 
-        candidates = self._dedupe_candidates(self._assets.list_by_project(project_id))
+        candidates = self._dedupe_candidates(self._archive_assets(project_id))
         blockers: list[str] = []
         warnings: list[str] = []
         email_candidates = [candidate for candidate in candidates if is_request_email(candidate)]
@@ -259,13 +316,14 @@ class ProjectRequestMaterialCollectionService:
             if item.action == "copy" and item.status in {"planned", "needs_review"}
         ]
         try:
-            if recovery is None:
-                copied_paths = self._copy_gateway.copy_items(items=copy_items, staging_root=staging_root)
-            else:
-                copied_paths = []
-                for item in copy_items:
-                    recovery.publish_file(item.dedupe_key + item.target_area, item.source_path, item.target_path, None)
-                    copied_paths.append(item.target_path)
+            with self._archive_sources(project_id, copy_items) as inputs:
+                if recovery is None:
+                    copied_paths = self._copy_gateway.copy_items(items=inputs, staging_root=staging_root)
+                else:
+                    copied_paths = []
+                    for item in inputs:
+                        recovery.publish_file(item.dedupe_key + item.target_area, item.source_path, item.target_path, None)
+                        copied_paths.append(item.target_path)
         except ProjectRequestMaterialCollectionCopyFailureError as exc:
             if recovery is not None:
                 raise
@@ -334,7 +392,7 @@ class ProjectRequestMaterialCollectionService:
             ):
                 best_by_path[key] = asset
         return [
-            candidate_from_asset(asset, f"path:{canonical_path(asset.path)}")
+            self._candidate(asset, f"path:{canonical_path(asset.path)}")
             for asset in best_by_path.values()
         ]
 
@@ -346,7 +404,7 @@ class ProjectRequestMaterialCollectionService:
         if not any(issue.endswith(_ARCHIVE_DIFFERENCE) for issue in issues):
             return issues
         project_id = workspace.project_id
-        assets = self._assets.list_by_project(project_id)
+        assets = self._archive_assets(project_id)
         selected = selected_application_assets(assets)
         if not selected:
             return issues
@@ -382,11 +440,18 @@ class ProjectRequestMaterialCollectionService:
             forms = list_forms(project_id)
             if len(forms) != 1 or forms[0].project_id != project_id:
                 return issues
-            for path in (original.path, target_path):
-                require_safe_output_path(path)
-            source_sha = file_hash(original.path)
-            if not source_sha or (original.sha256 and original.sha256 != source_sha):
-                return issues
+            require_safe_output_path(target_path)
+            retained = self._original(project_id)
+            if retained:
+                source_sha = sha256(retained.data).hexdigest()
+                if ((retained.source_asset_id or retained.form_id) != original.asset_id or retained.sha256 != source_sha
+                        or retained.output_name != name):
+                    return issues
+            else:
+                require_safe_output_path(original.path)
+                source_sha = file_hash(original.path)
+                if not source_sha or (original.sha256 and original.sha256 != source_sha):
+                    return issues
             target_sha = file_hash(target_path)
             records = [record for record in list_outputs(project_id)
                        if record.project_id == project_id and record.output_kind is ProjectOutputKind.SECTION2_WRITE_BACK
@@ -418,13 +483,13 @@ class ProjectRequestMaterialCollectionService:
         # Recover them before today's planner can skip an unavailable source.
         publisher.recover_files(lambda _: None)
         issues, candidates, seen = [], [], set()
-        for asset in sorted(self._assets.list_by_project(project_id), key=lambda item: role_priority(item.source_role)):
+        for asset in sorted(self._archive_assets(project_id), key=lambda item: role_priority(item.source_role)):
             key = canonical_path(asset.path)
             if key in seen:
                 continue
             seen.add(key)
             try:
-                candidates.append(candidate_from_asset(asset, "path:" + key))
+                candidates.append(self._candidate(asset, "path:" + key))
             except OSError as exc:
                 issues.append(f"{asset.path.name}: source could not be read: {exc}")
         emails = [item for item in candidates if is_request_email(item)]
@@ -441,7 +506,8 @@ class ProjectRequestMaterialCollectionService:
             item = plan.candidate
             publication_key = item.dedupe_key + plan.target_area
             try:
-                if not item.source_exists or file_hash(item.path) != item.sha256:
+                retained = self._original(project_id) if is_application_form(item) else None
+                if not item.source_exists or (not retained and file_hash(item.path) != item.sha256):
                     issues.append(f"{item.name}: source is missing or changed; skipped.")
                     continue
                 if plan.target_path.exists() and not plan.target_path.is_file():
@@ -452,7 +518,12 @@ class ProjectRequestMaterialCollectionService:
                     if existing != item.sha256:
                         issues.append(plan.target_path.name + _ARCHIVE_DIFFERENCE)
                     continue
-                publisher.publish_file(publication_key, item.path, plan.target_path, None)
+                if retained:
+                    copy = _preview_item(item, plan, "copy", "planned", "Ready to copy.")
+                    with self._archive_sources(project_id, [copy]) as inputs:
+                        publisher.publish_file(publication_key, inputs[0].source_path, plan.target_path, None)
+                else:
+                    publisher.publish_file(publication_key, item.path, plan.target_path, None)
             except OSError as exc:
                 verify_context()
                 publisher.skip_failed_file(publication_key)
@@ -583,7 +654,8 @@ class ProjectRequestMaterialCollectionService:
                 original_name=item.source_name,
                 target_area=item.target_area,
                 target_path=item.target_path,
-                status=item.status,
+                status=("copied" if item.target_path in result.copied_paths
+                        and item.source_asset_type == FileAssetType.APPLICATION_FORM.value else item.status),
                 action=item.action,
                 review_required=item.review_required,
                 size_bytes=item.size_bytes,

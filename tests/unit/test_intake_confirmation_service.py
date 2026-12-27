@@ -33,6 +33,9 @@ class Store:
         self.items[getattr(item, self.key)] = item
         return item
 
+    def capture_intake_original(self, form, *, asset, values, asset_id):
+        self.retained = (form, asset, values, asset_id)
+
     def get(self, item_id):
         return self.items.get(item_id)
 

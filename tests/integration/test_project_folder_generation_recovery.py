@@ -1510,7 +1510,7 @@ def _application_child(root, mode):
             assert path.read_bytes() == b"complete fake Office result"
             return SavedLabVerification(dict(expected))
 
-        def write_word_application_form_fields_with_owned_session(self, staged, fields):
+        def write_word_application_form_fields_with_owned_session(self, staged, fields, **kwargs):
             assert staged != target
             assert target.read_bytes() == source.read_bytes()
             if mode == "app_recover":
@@ -1521,7 +1521,8 @@ def _application_child(root, mode):
             return SimpleNamespace(changed_fields=(), unchanged_fields=(), warnings=())
     deps.get_project_application_form_write_back_service = lambda session, settings: ProjectApplicationFormWriteBackService(
         project_store=fixtures["_ProjectStore"](), workspace_store=fixtures["_WorkspaceStore"](official),
-        application_form_store=fixtures["_ApplicationFormStore"](), file_asset_store=fixtures["_FileAssetStore"](source),
+        project_schedule_reader=fixtures["_ConfirmedSchedule"](),
+        application_form_store=fixtures["_ApplicationFormStore"](source, output_name=target.name), file_asset_store=fixtures["_FileAssetStore"](source),
         basic_information_reader=fixtures["_BasicInformationReader"](fixtures["_basic_information"]()),
         output_record_service=deps.get_project_output_record_service(session),
         file_gateway=ProjectFolderRequiredFormsFileGateway(), office=FakeOffice(),

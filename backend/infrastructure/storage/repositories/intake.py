@@ -42,6 +42,34 @@ class ApplicationFormRepository:
                        model.imported_at, model.form_id).where(model.project_id == project_id)
         return [dict(row) for row in self._session.execute(query.order_by(model.revision.desc())).mappings()]
 
+    def capture_intake_original(self, form: ApplicationForm, *, asset, values: dict, asset_id: str | None) -> None:
+        """Copy only from the managed Intake upload, once, in the project creation transaction."""
+        from backend.application.project_request_material_collection_helpers import safe_material_filename
+
+        if not asset or Path(asset.original_name).suffix.casefold() != ".docx":
+            return
+        try:
+            data = asset.stored_path.read_bytes()
+        except OSError as exc:
+            raise ValueError("The imported request is unavailable. Import the Application Form again.") from exc
+        if asset.sha256 and sha256(data).hexdigest() != asset.sha256:
+            raise ValueError("The request changed during import. Review the Application Form again.")
+        if asset_id is None:
+            from uuid import uuid4
+            from backend.domain import FileAsset, FileAssetType
+            from backend.infrastructure.storage.repositories.records import FileAssetRepository
+
+            asset_id = uuid4().hex
+            FileAssetRepository(self._session).create(FileAsset(
+                asset_id, form.project_id, FileAssetType.APPLICATION_FORM, asset.stored_path,
+                original_name=asset.original_name, sha256=asset.sha256,
+                source_role="selected_application_form", source_package_id=asset.package_id,
+                source_intake_asset_id=asset.asset_id,
+            ))
+        self.retain_original(form, data=data, source_name=asset.original_name, values=values,
+                             output_name=safe_material_filename(asset.original_name, asset.asset_id),
+                             source_asset_id=asset_id, expected_revision=0)
+
     def retain_original(self, form: ApplicationForm, *, data: bytes, source_name: str, output_name: str,
                         source_asset_id: str | None, values: dict, expected_revision: int) -> ApplicationOriginal:
         current = self.current_original(form.project_id)
