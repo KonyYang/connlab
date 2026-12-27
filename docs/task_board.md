@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
+    "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
     "tier": "high_risk",
-    "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
-    "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
+    "subject": "c2e45cd8ff2b108e1735ac2349ea1e97b857bf74",
+    "summary": "Workspace组别暂停、中止、恢复及补测管理",
     "disposition": "completed",
-    "decision_ref": "用户明确批准仅在本地正式关闭 TASK_UX01_REPORT_WORKSPACE_BATCH1。FR-022、FR-023 已通过侧边独立复验（45 键、16 份 Word 见证稿、18 次缩窗）。保留全部验收资料和工作树，继续跟踪 Windows 真实 IME、A29 真人试用、G2 末行轻微裁切及 Python 3.11 UNC 差异。释放主名额，不推送、不启动后续专项。",
-    "closed_at": "2026-12-27T00:08:54.536726Z"
+    "decision_ref": "用户明确授权：建议结束 W1-C，正式授权关闭。沿用本轮不推送远端的限制，仅本地关闭。",
+    "closed_at": "2026-12-27T06:56:15.441059Z"
   },
   "retained_history": [
     {
@@ -1929,133 +1929,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认 W1-A、W1-B 及两轮补修独立验收通过，004 全部 84 步人工 Fail、Word 正文回执、30 步 LLCR 判据差异与历史保护复验通过。批准仅本地正式关闭，不推送。保留验收资料及 c60fa284 中的验收记录。后续优化项为大型项目 Projects 首次加载性能（低负载耗时增加 26.8%，当前绝对耗时已接受）和状态文字精简（Historical 展示、重复 Review pending）。",
       "closed_at": "2026-12-26T13:25:05.418664Z"
+    },
+    {
+      "task_id": "TASK_UX01_REPORT_WORKSPACE_BATCH1",
+      "tier": "high_risk",
+      "subject": "5aff90c66329f85f93f4c2435c6e57a879916c59",
+      "summary": "UX-01 第一批 Report 与 Workspace 统一回执、部分保存、定位及安全续写",
+      "disposition": "completed",
+      "decision_ref": "用户明确批准仅在本地正式关闭 TASK_UX01_REPORT_WORKSPACE_BATCH1。FR-022、FR-023 已通过侧边独立复验（45 键、16 份 Word 见证稿、18 次缩窗）。保留全部验收资料和工作树，继续跟踪 Windows 真实 IME、A29 真人试用、G2 末行轻微裁切及 Python 3.11 UNC 差异。释放主名额，不推送、不启动后续专项。",
+      "closed_at": "2026-12-27T00:08:54.536726Z"
     }
   ],
-  "tasks": {
-    "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\wc",
-      "branch": "codex/workspace-group-w1c",
-      "resources": [
-        "office-automation",
-        "project-library-snapshots",
-        "report-workspace-save",
-        "w1c-isolated-data",
-        "workspace-test-status"
-      ],
-      "integrated_head": "95405d5a1144ebc49baf35e0c2da40e2ed8635b9",
-      "task": {
-        "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
-        "summary": "Workspace组别暂停、中止、恢复及补测管理",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "W1-C only. Append-only group management and retests, compatible project snapshots, shared execution and engineering validity, guarded delivery, UI, navigation, diagnostics and isolated acceptance. No push or close.",
-        "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/domain",
-          "backend/infrastructure/storage",
-          "backend/infrastructure/project_library",
-          "backend/interfaces",
-          "backend/shared",
-          "frontend/src/api",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/report-workspace",
-          "frontend/src/pages",
-          "frontend/src/components",
-          "frontend/src/App.tsx",
-          "frontend/src/App.test.tsx",
-          "tests/integration",
-          "tests/unit",
-          "docs/workspace_test_status.md",
-          "docs/architecture/group_completion.md",
-          "docs/operational/workspace_group_exceptions.md"
-        ],
-        "risk_reasons": [
-          "Database event history and portable restore compatibility",
-          "Revalidation of retested evidence, cross-window execution and formal delivery"
-        ],
-        "activation_head": "e61da93ff84245fcdd9088d5580286d5dbcfc40c",
-        "started_at": "2026-12-27T00:17:41.658001Z",
-        "updated_at": "2026-12-27T06:14:15.929397Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户97419296授权仅补修统一LLCR多测点旧读数局部排列P0和申请前已明确保存目标的待核来源P1，保留既有规则",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKSPACE_GROUP_EXCEPTIONS_AND_HISTORY",
-          "subject": "c2e45cd8ff2b108e1735ac2349ea1e97b857bf74",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/group_management.py",
-            "backend/application/report_authoring/llcr_assignments.py",
-            "backend/application/report_authoring/llcr_retest.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/retest_diagnostics.py",
-            "backend/application/report_authoring/retest_evidence.py",
-            "backend/domain/resistance_review.py",
-            "backend/infrastructure/storage/repositories/measurement_import.py",
-            "docs/operational/workspace_group_exceptions.md",
-            "tests/integration/test_llcr_assignment_retest.py",
-            "tests/integration/test_llcr_retest_diagnostics.py"
-          ],
-          "summary": "W1-C 仅补修 LLCR 跨测点旧读数排列与申请前已保存分配的待核来源。保留旧签认、正文和 Tested，拒绝错误恢复工程通过。仅本地集成，待用户验收。",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "侧窗原包修前 1 失败 3 通过，开发复跑 4 通过。零重传、尾零重传均不新增签认，未分配、仅预览、申请后新测量与真实读数重合正控按规则核实。"
-            },
-            {
-              "status": "passed",
-              "summary": "独立复审发现两条跨轮/已分配混合拼接，回归修前 2 失败 1 正控通过，修后均通过。独立 QA 新组合、真实 Chrome、SQLite、六列 DOCX、旧签认重开与快照隔离恢复均有证据。"
-            },
-            {
-              "status": "passed",
-              "summary": "003 历史三条 Pass，004 实写 84 Fail 与 84 回执，244 步 43 SQL 无写入。诊断区分申请前已分配。未运行原生 Office、真实送审或正式发行。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立追踪请求时间、实际持久化关系和跨入口依据，限定 P0/P1。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "保留样品、列位置与原签认规则，使用既有事件指纹对照同阶段类别读数及重复次数，按各轮申请查可靠已保存关系。无迁移、无前端改动。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "3cc40c84 首审发现两条散值拼接，c2e45cd8 独立复审全差异及实测通过。含真实新测量、独立末测和其他步骤正控。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 回归 356 项均取得通过证据，8 项首轮硬链接权限失败，限定权限复跑通过，含直接确认、历史输入、时间边界、组别、报告采用与独立 Interim，另核实 Chrome 四案。依据与限制见 C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b1d4-fbcc-77d0-83dc-298465fd130b\\final5。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立集成前检，b43f5284 和 c2e45cd8 工作树干净，11 条路径符合已登记范围，预期合并树 d15a90d042079aac65b2e6a26b4ed53c82c2f0c4。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "c2e45cd8ff2b108e1735ac2349ea1e97b857bf74",
-            "primary_before": "b43f52845586929468eb5872e53727f0fbef66c0",
-            "integrated_head": "95405d5a1144ebc49baf35e0c2da40e2ed8635b9",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
