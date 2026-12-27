@@ -808,17 +808,22 @@ class ReportAuthoringService:
         if reviewed:
             selected_ids = list(dict.fromkeys([*selected_ids, *(result['result_id'] for result in state.results
                 if result['kind'] == 'temperature' and result['result_id'] in applied)]))
-        retired = retest_evidence.retained_errors(self, state, context) if state.results else {}
+        # Disclosure belongs to the retained region, even when a replacement
+        # body or retest has withdrawn its credit as current evidence.
+        regions = [item for item in state.results
+                   if item['kind'] in {'external_reference', 'linked_temperature'}
+                   and (item['result_id'] in applied or item['result_id'] in selected_ids)]
+        if any(not item['data']['adoption'].get('customer_reference_allowed') for item in regions):
+            raise ValueError('Confirm customer disclosure permission for each adopted related-report region before conversion.')
+        retired = retest_evidence.retained_errors(self, state, context) if selected_ids or regions else {}
         temperatures = [self._confirmed_result(state, context, key, retired=retired) for key in selected_ids]
         if any(item['kind'] not in {'temperature', 'linked_temperature'} for item in temperatures):
             raise ValueError('Choose temperature results for the complete customer measurement supplement.')
         # Adopted native regions are already reviewed evidence, not a request to
         # recalculate them through the temperature Tools adapter.
-        for retained in state.results:
-            if retained['kind'] in {'external_reference', 'linked_temperature'} and retained['result_id'] in applied and retained['result_id'] not in {item['result_id'] for item in temperatures}:
+        for retained in regions:
+            if retained['result_id'] not in selected_ids:
                 temperatures.append(self._confirmed_result(state, context, retained['result_id'], retired=retired))
-        if any(item['kind'] in {'external_reference', 'linked_temperature'} and not item['data']['adoption'].get('customer_reference_allowed') for item in temperatures):
-            raise ValueError('Confirm customer disclosure permission for each adopted related-report region before conversion.')
         if any(result['result_id'] not in applied for result in temperatures):
             raise ValueError('Apply each selected temperature result to the current Internal Report copy first.')
         if any(result['kind'] == 'temperature' and result['result_id'] in applied and result['result_id'] not in selected_ids for result in state.results):
