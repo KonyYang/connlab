@@ -3,6 +3,7 @@ import type {WorksheetPlan,WorksheetGroup,WorksheetRow} from '../../api/resultsW
 import type {WorksheetCell} from './useWorksheetAdoption';
 import {locateTarget} from './worksheetComparison';
 import {rowKey} from './worksheetEdits';
+import {revealWorksheetField} from './worksheetViewport';
 
 type Props={
   grid:RefObject<HTMLDivElement|null>; plan?:WorksheetPlan; group?:WorksheetGroup;
@@ -24,10 +25,9 @@ export function useWorksheetResume({grid,plan,group,activeKey,requested,canResum
     if (onResume || !field) return;
     compactField.current=null;
     const chapter=field.closest<HTMLElement>('.report-editor-detail');
-    const bar=chapter?.closest('.report-editor')?.querySelector('.report-save-bar');
-    if (chapter && bar && document.activeElement===field) {
+    if (chapter && document.activeElement===field) {
       field.scrollIntoView?.({block:'center',inline:'nearest'});
-      revealStep(chapter,field,bar.getBoundingClientRect().top);
+      revealWorksheetField(field,chapter);
     }
   },[onResume]);
   useLayoutEffect(()=>{
@@ -69,18 +69,6 @@ export function useWorksheetResume({grid,plan,group,activeKey,requested,canResum
   },[plan,group,activeKey,requested,canResume,grid,selectStep,onResume,loaded]);
 }
 
-// On a compact row the step number is above the text, behind the sticky
-// header. Use only the space left after reserving the editor and save bar.
-function revealStep(chapter:HTMLElement,field:HTMLTextAreaElement,bottom:number) {
-  const step=field.closest('tr')?.querySelector('td:first-child');
-  if (!step) return;
-  const viewport=chapter.getBoundingClientRect();
-  const padding=parseFloat(getComputedStyle(chapter).scrollPaddingTop) || 0;
-  const hidden=viewport.top+padding-step.getBoundingClientRect().top;
-  const spare=Math.min(bottom,viewport.bottom)-field.getBoundingClientRect().bottom-6;
-  if (hidden>0 && spare>0) chapter.scrollTop-=Math.min(hidden,spare);
-}
-
 // When the worksheet changes from a table to labelled rows the focused
 // textarea survives, but its row can move outside either scroll region.
 function useEditorVisibility(grid:Props['grid'],group?:WorksheetGroup) {
@@ -88,7 +76,6 @@ function useEditorVisibility(grid:Props['grid'],group?:WorksheetGroup) {
     const table=grid.current;
     if (!table) return;
     const chapter=table.closest<HTMLElement>('.report-editor-detail');
-    const editor=chapter?.closest('.report-editor');
     let frame:number|undefined;
     let width=table.clientWidth;
     let height=chapter?.clientHeight;
@@ -100,14 +87,7 @@ function useEditorVisibility(grid:Props['grid'],group?:WorksheetGroup) {
         frame=undefined;
         if (document.activeElement!==field || !table.contains(field) || table.closest('[hidden],[inert]') ||
             document.querySelector('dialog[open],[aria-modal="true"]')) return;
-        const rect=field.getBoundingClientRect();
-        const top=Math.max(0,chapter?.getBoundingClientRect().top ?? 0);
-        const bottom=Math.min(innerHeight,chapter?.getBoundingClientRect().bottom ?? Infinity,
-          editor?.querySelector('.report-save-bar')?.getBoundingClientRect().top ?? Infinity);
-        const covered=(y:number)=>!field.contains(document.elementFromPoint?.(rect.left+rect.width/2,y) ?? null);
-        if (rect.top<top || rect.bottom>bottom || covered(rect.top+2) || covered(rect.bottom-2))
-          field.scrollIntoView?.({block:'center',inline:'nearest'});
-        if (chapter) revealStep(chapter,field,bottom);
+        revealWorksheetField(field,chapter);
       });
     };
     const observer=typeof ResizeObserver==='undefined' ? undefined : new ResizeObserver(()=>{

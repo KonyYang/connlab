@@ -359,6 +359,12 @@ export function useTestedGroups() {
   return useContext(Progress)!.progress?.summaries;
 }
 
+// Pending and cancelled retests can change without a new evidence token.
+// Reuse the verified progress revision, not every focus refresh.
+export function useManagementRevision() {
+  return useContext(Progress)?.data?.management_revision;
+}
+
 export function TestedCount({locate}:{locate:(index:number)=>void}) {
   const {current}=useContext(Progress)!;
   if(!current) return null;

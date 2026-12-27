@@ -3,8 +3,10 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import {getWorksheetBasis, type StepBasis} from '../../api/worksheetBasis';
 import {WorksheetBasis} from './WorksheetBasis';
 import {readStepLink, stepQuery} from './stepLink';
+import {useManagementRevision} from './TestedProgress';
 
 vi.mock('../../api/worksheetBasis',()=>({getWorksheetBasis:vi.fn()}));
+vi.mock('./TestedProgress',()=>({useManagementRevision:vi.fn()}));
 
 const link={projectId:'p1', matrix:'m2', group:'g1',row:'r2',token:'3(a)'};
 const expected={...link,basis:true,retest:'round-2'};
@@ -22,6 +24,7 @@ beforeEach(()=>{
   HTMLDialogElement.prototype.showModal ??= function() { this.setAttribute('open',''); };
   HTMLDialogElement.prototype.close ??= function() { this.removeAttribute('open'); };
   vi.mocked(getWorksheetBasis).mockResolvedValue(facts);
+  vi.mocked(useManagementRevision).mockReturnValue(8);
 });
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 
@@ -41,6 +44,34 @@ it('compares source rows without discarding the selection or the draft',async()=
   expect(document.activeElement).toBe(input);
   expect([input.selectionStart,input.selectionEnd,input.selectionDirection]).toEqual([3,9,'backward']);
   expect(input.value).toBe('No damage');
+});
+
+it('returns to the last visible edit after scrolling down to Engineering basis',async()=>{
+  const editor={current:null as HTMLTextAreaElement|null};
+  const {container}=render(<div className="report-editor"><section className="report-editor-detail">
+    <table><tbody><tr className="is-target"><td>
+      <textarea ref={editor} aria-label="Comment" defaultValue="Needs review"/>
+    </td></tr></tbody></table>
+    <WorksheetBasis {...base} input={editor}/>
+  </section></div>);
+  const chapter=container.querySelector('section')!;
+  Object.defineProperties(chapter,{scrollHeight:{value:1200},clientHeight:{value:300}});
+  chapter.getBoundingClientRect=()=>new DOMRect(0,0,440,300);
+  const input=editor.current!;
+  input.getBoundingClientRect=()=>new DOMRect(40,360-chapter.scrollTop,140,35);
+  chapter.scrollTop=210;
+  input.focus();
+  input.setSelectionRange(2,7,'backward');
+  chapter.scrollTop=260;
+  fireEvent.scroll(chapter);
+  chapter.scrollTop=880;
+  fireEvent.scroll(chapter);
+  fireEvent.click(screen.getByRole('button',{name:'Engineering basis'}));
+  await screen.findByText(facts.issue);
+  fireEvent.click(screen.getByRole('button',{name:'Back to step'}));
+  expect(chapter.scrollTop).toBe(260);
+  expect(document.activeElement).toBe(input);
+  expect([input.selectionStart,input.selectionEnd,input.selectionDirection]).toEqual([2,7,'backward']);
 });
 
 it('distinguishes line separators from a real difference and preserves literal Result text',async()=>{
@@ -94,4 +125,27 @@ it('distinguishes an empty Word value from missing previous evidence and shows o
   expect(dialog.textContent).toContain('(blank)');
   expect(dialog.textContent).toContain('Unavailable');
   expect(dialog.textContent).toContain('round-2');
+});
+
+it('rejects a late basis read after the pending retest is cancelled and replaced in another window',async()=>{
+  let release!:(old:StepBasis)=>void;
+  const read=vi.mocked(getWorksheetBasis);
+  read.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+  const old=facts.rounds[0];
+  read.mockResolvedValue({...facts,rounds:[
+    {...old,state:'cancel',sequence:9},{...old,id:'round-3',sequence:10},
+  ]});
+  const dialog=()=><WorksheetBasis {...base} step={expected} autoOpen/>;
+  const view=render(dialog());
+  await waitFor(()=>expect(read).toHaveBeenCalledOnce());
+  view.rerender(dialog());
+  expect(read).toHaveBeenCalledOnce();
+  vi.mocked(useManagementRevision).mockReturnValue(10);
+  view.rerender(dialog());
+  await screen.findByText(/retest changed/);
+  release(facts);
+  await read.mock.results[0].value;
+  expect(screen.getByRole('alert').textContent).toContain('Reopen this step from Workbench.');
+  expect(screen.queryByText(facts.issue)).toBeNull();
+  expect(read).toHaveBeenCalledTimes(2);
 });
