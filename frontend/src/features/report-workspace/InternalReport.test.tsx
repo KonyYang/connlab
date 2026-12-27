@@ -193,7 +193,16 @@ describe('Internal report · one-way output',()=>{
     setup(report,(route)=>route==='import-preview'?response:{...report,revision:4});
     await activate('Import published report…');
     const file=new File(['example'],'issued.docx');
-    fireEvent.change(screen.getByLabelText('Published report (.docx)'),{target:{files:[file]}});
+    const picker=screen.getByLabelText('Published report (.docx)');
+    expect(picker.hasAttribute('hidden')).toBe(true);
+    const opened=vi.fn();
+    picker.addEventListener('click',opened);
+    await activate('Choose file');
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('No file selected')).toBeTruthy();
+    fireEvent.change(picker,{target:{files:[file]}});
+    expect(screen.getByText(file.name)).toBeTruthy();
+    expect(screen.queryByText('No file selected')).toBeNull();
     await activate('Review import');
     await screen.findByText('One protected drawing');
     expect(commands('import-report')).toHaveLength(0);

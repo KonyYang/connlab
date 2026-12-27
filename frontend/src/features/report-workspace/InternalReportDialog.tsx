@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {downloadReportVersion, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {
@@ -165,15 +165,27 @@ function Review({value}:{value:ReportReview}) {
 
 function Import({state,busy,locked,run,install}:Common) {
   const {project_id:project,revision}=state;
+  const picker=useRef<HTMLInputElement>(null);
+  const fieldId=useId();
   const [file,setFile]=useState<File>();
   const [replace,setReplace]=useState(false);
   const [review,setReview]=useState<ReportReview>();
   return <>
     <p>Load all chapters, photos, tables and appendices once. Protected objects remain in place. Later changes to the source require a new import.</p>
     <fieldset disabled={busy || locked}>
-      <label>Published report (.docx)<input type="file" accept=".docx" onChange={e=>{
-        setFile(e.currentTarget.files?.[0]);setReview(undefined);
-      }}/></label>
+      <div className="internal-report-file">
+        <span id={fieldId}>Published report (.docx)</span>
+        <input ref={picker} hidden aria-labelledby={fieldId} type="file" accept=".docx" onChange={e=>{
+          const selected=e.currentTarget.files?.[0];
+          if (!selected) return;
+          setFile(selected);
+          setReview(undefined);
+          e.currentTarget.value='';
+        }}/>
+        <ActionButton icon="folder" size="compact" aria-describedby={fieldId+' '+fieldId+'-name'}
+          onClick={()=>picker.current?.click()}>Choose file</ActionButton>
+        <span id={fieldId+'-name'} aria-live="polite">{file?.name ?? 'No file selected'}</span>
+      </div>
       {(state.outputs.length?[false,true]:[false]).map(value=><label key={String(value)}>
         <input type="radio" name="report-import" checked={replace===value}
           onChange={()=>{setReplace(value);setReview(undefined);}}/>{value?'Replace Current Draft':'Create New Draft'}
