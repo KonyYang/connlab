@@ -258,6 +258,35 @@ def test_labelled_ltr_stops_at_page_and_ignores_unrelated_body_references(import
     assert client.get(BASE).json()["versions"] == []
 
 
+@pytest.mark.parametrize("note", [
+    "LTR: refer to previous request DL-2026-05-099.",
+    "Related record\nLTR: DL-2026-05-099 (historical only)",
+])
+@pytest.mark.parametrize("number", ["", "DL-2026-05-001"])
+def test_short_ltr_in_laboratory_remarks_is_not_an_identity_slot(imports, tmp_path, note, number):
+    from docx import Document
+
+    client, _ = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    doc.sections[0].header.add_paragraph(f"LTR: {number} Page 1 / 1")
+    remarks = doc.add_table(rows=2, cols=1)
+    remarks.cell(0, 0).text = "Remarks of the Laboratory (Conclusion) :"
+    remarks.cell(1, 0).text = note
+    doc.save(path)
+    files = {"file": (path.name, path.read_bytes())}
+    preview = client.post(BASE + "/preview", files=files)
+    assert preview.status_code == 200 and preview.json()["document_ltr"] == number
+    saved = client.post(BASE, files=files, data={"review_token": preview.json()["review_token"]})
+    assert saved.status_code == 200 and client.get(BASE + "/1").content == path.read_bytes()
+
+    # A separate number field after the narrative still binds the request.
+    remarks.add_row().cells[0].text = "LTR： DL-2026-05-002"
+    doc.save(path)
+    refused = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
+    assert refused.status_code == 409 and "LTR" in refused.text
+
+
 @pytest.mark.parametrize("label", ["LTR:", "ltr ：", "LTR #"])
 def test_short_ltr_rejects_other_project_before_review_or_commit(imports, tmp_path, label):
     from docx import Document
