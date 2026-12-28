@@ -8,7 +8,6 @@ from contextlib import contextmanager
 from hashlib import sha256
 from uuid import uuid4
 import shutil
-from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -63,6 +62,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
 )
 from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
+from backend.infrastructure.office.word_working_directory import new_word_directory, word_directory_policy
 
 from backend.shared.office_trace import environment, event, phase, policy, snapshot, trace_scope
 from backend.shared.operation_diagnostics import context_payload
@@ -228,16 +228,20 @@ class Section2Approval:
 
 @contextmanager
 def _working_directory():
-    directory = TemporaryDirectory(prefix="connlab-word-", dir=policy("work_root"))
+    try:
+        directory = new_word_directory("connlab-word-")
+    except (ValueError, OSError) as exc:
+        raise ValueError("Word working directory unavailable. Check local Temp access and export diagnostics.") from exc
     failed = False
     try:
-        yield directory.name
+        with trace_scope(working_dir_policy=word_directory_policy()):
+            yield directory.name
     except BaseException:
         failed = True
         raise
     finally:
         try:
-            with phase("cleanup", resource="working_directory"):
+            with phase("cleanup", resource="working_directory", working_dir_policy=word_directory_policy()):
                 directory.cleanup()
         except Exception:
             if not failed:
@@ -450,7 +454,7 @@ class ProjectApplicationFormWriteBackService:
         with phase("source", expected_sha256=expected):
             source = self._source_bytes(context)
             event("source", revision=context["revision"], stage=output, target=Path(context["target"]),
-                  working_dir_policy=policy("working_dir_policy", "default"), **environment())
+                  working_dir_policy=word_directory_policy(), **environment())
         with _working_directory() as directory:
             working = Path(directory) / "form.docx"
             fields = context["fields"]
