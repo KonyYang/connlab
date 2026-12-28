@@ -175,6 +175,8 @@ function Import({state,busy,locked,run,install}:Common) {
     <fieldset disabled={busy || locked}>
       <div className="internal-report-file">
         <span id={fieldId}>Published report (.docx)</span>
+        <ActionButton icon="folder" size="compact" aria-describedby={fieldId+' '+fieldId+'-name'}
+          onClick={()=>picker.current?.click()}>Choose file</ActionButton>
         <input ref={picker} hidden aria-labelledby={fieldId} type="file" accept=".docx" onChange={e=>{
           const selected=e.currentTarget.files?.[0];
           if (!selected) return;
@@ -182,8 +184,6 @@ function Import({state,busy,locked,run,install}:Common) {
           setReview(undefined);
           e.currentTarget.value='';
         }}/>
-        <ActionButton icon="folder" size="compact" aria-describedby={fieldId+' '+fieldId+'-name'}
-          onClick={()=>picker.current?.click()}>Choose file</ActionButton>
         <span id={fieldId+'-name'} aria-live="polite">{file?.name ?? 'No file selected'}</span>
       </div>
       {(state.outputs.length?[false,true]:[false]).map(value=><label key={String(value)}>

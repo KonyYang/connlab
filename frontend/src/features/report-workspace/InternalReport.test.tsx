@@ -195,6 +195,13 @@ describe('Internal report · one-way output',()=>{
     const file=new File(['example'],'issued.docx');
     const picker=screen.getByLabelText('Published report (.docx)');
     expect(picker.hasAttribute('hidden')).toBe(true);
+    const browse=screen.getByRole('button',{name:'Choose file'});
+    const cancel=within(screen.getByRole('dialog')).getByRole('button',{name:'Cancel'});
+    cancel.focus();
+    fireEvent.keyDown(cancel,{key:'Tab'});
+    expect(document.activeElement).toBe(browse);
+    fireEvent.keyDown(browse,{key:'Tab',shiftKey:true});
+    expect(document.activeElement).toBe(cancel);
     const opened=vi.fn();
     picker.addEventListener('click',opened);
     await activate('Choose file');
