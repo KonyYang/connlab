@@ -85,14 +85,12 @@ class LiveReports:
         from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
         if pending_revision_archive(self.revision_archive, project_id):
             return 'Reload Report Workbench to recover the unfinished revision archive.'
-        # Worksheet autosave already checks active journals and unfinished
-        # deliveries. Only formal history requires resolving the Word ancestry.
+        # Imported originals protect output targets, not the editable draft.
+        # Only formal delivery history can lock the active worksheet revision.
         history = self.repo.completed_deliveries(project_id)
-        state = self.repo.get(project_id)
-        if not any(item.get('formal_release') is True for item in history) and not (
-                state.live or {}).get('imported_issued'):
+        if not any(item.get('formal_release') is True for item in history):
             return self._project_protection(project_id)
-        return self.release(state)['protection_reason']
+        return self.release(self.repo.get(project_id))['protection_reason']
 
     def require_write(self, state, *, new_revision=False):
         from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
