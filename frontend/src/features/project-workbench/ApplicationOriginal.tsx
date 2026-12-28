@@ -13,19 +13,21 @@ type Review = {
   project_number: string; sample_count: number; unchanged: boolean;
 };
 
-export function ApplicationOriginal({projectId, disabled, onImported}: {
-  projectId: string; disabled: boolean; onImported: () => void;
-}) {
+type OriginalProps = {
+  projectId: string; disabled: boolean; onImported: () => void; inline?: boolean;
+};
+
+export function ApplicationOriginal(props: OriginalProps) {
   const [expanded, setExpanded] = useState(false);
+  const selection = <OriginalSelection key={props.projectId} {...props} />;
+  if (props.inline) return selection;
   return <details className="application-original" onToggle={e => setExpanded(e.currentTarget.open)}>
     <summary>Application Form originals</summary>
-    {expanded && <OriginalSelection key={projectId} projectId={projectId} disabled={disabled} onImported={onImported} />}
+    {expanded && selection}
   </details>;
 }
 
-function OriginalSelection({projectId, disabled, onImported}: {
-  projectId: string; disabled: boolean; onImported: () => void;
-}) {
+function OriginalSelection({projectId, disabled, onImported, inline}: OriginalProps) {
   const path = `/api/projects/${encodeURIComponent(projectId)}/project-folder/application-form/originals`;
   const input = useRef<HTMLInputElement>(null);
   const [inventory, setInventory] = useState<Inventory>();
@@ -81,15 +83,16 @@ function OriginalSelection({projectId, disabled, onImported}: {
   }
 
   return <div className="application-original-body">
+    {inline && !inventory && !error && <p role="status">Checking imported versions…</p>}
     {error && <p role="alert">{error}</p>}
     {error && <button type="button" onClick={() => setReload(value => value + 1)}>Reload versions</button>}
     {inventory && <>
-      <strong>{inventory.ltr || "No registered LTR"} · {inventory.product}</strong>
+      {(!inline || review || current) && <strong>{inventory.ltr || "No registered LTR"} · {inventory.product}</strong>}
       {inventory.versions.length ? inventory.versions.map(item => <div key={item.revision}>
         <a href={boundResourceUrl(path + "/" + item.revision)} download={item.source_name}>
           Download v{item.revision} · {item.source_name}
         </a> {item === current && "(current)"} <time>{item.imported_at.slice(0, 10)}</time>
-      </div>) : <p>No original retained. Select a copy of the original E-3718 to review it before importing.</p>}
+      </div>) : !inline && <p>No original retained. Select a copy of the original E-3718 to review it before importing.</p>}
       {inventory.forms.length > 1 && <label>Registered request
         <select value={form} disabled={Boolean(current) || disabled || saving} onChange={e => {
           setForm(e.target.value); setReview(undefined);
@@ -105,7 +108,7 @@ function OriginalSelection({projectId, disabled, onImported}: {
         e.target.value = "";
         if (file) void submit(file);
       }} />
-      <button type="button" disabled={locked} onClick={() => input.current?.click()}>
+      <button type="button" className="secondary-action" disabled={locked} onClick={() => input.current?.click()}>
         {current ? "Re-import Application Form" : "Import Application Form"}
       </button>
     </>}

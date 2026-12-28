@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectFilesDialog } from "./ProjectFilesDialog";
 import { ProjectFilesAction } from "./ProjectFilesAction";
-import { previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation, openProjectFileBackup,
+import { requestJson, previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation, openProjectFileBackup,
   type ProjectFilesPreview, type ProjectFileOperation } from "../../api/client";
-vi.mock("../../api/client", () => ({previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn(), openProjectFileBackup: vi.fn()}));
+vi.mock("../../api/client", () => ({requestJson: vi.fn(), previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn(), openProjectFileBackup: vi.fn()}));
 const previewMock = vi.mocked(previewProjectFiles);
 const startMock = vi.mocked(startProjectFiles);
 const getMock = vi.mocked(getProjectFilesOperation);
@@ -84,6 +84,48 @@ describe("checking files from the workbench", () => {
 });
 
 describe("project file review", () => {
+ it("offers import on a blocked form row, then rechecks eligibility without replacing the edited file", async () => {
+  const user = userEvent.setup();
+  const form = readyItem("application_form", "Application Form");
+  const initial: ProjectFilesPreview = {...preview(), items: [
+    {...form, target_path:null, source_token:null, default_action:"skip", status:"blocked",
+      message:"No original Word request retained. Choose Import Application Form to review a DOCX copy."},
+  ]};
+  const inventory = {project_id:"p1", product:"Connector", ltr:"DL-001", forms:[{form_id:"f1"}], versions:[]};
+  const request = vi.mocked(requestJson);
+  request.mockResolvedValueOnce(inventory)
+    .mockResolvedValueOnce({project_id:"p1", review_token:"checked", sha256:"digest", form_no:"E-3718",
+      document_ltr:"DL-001", source_name:"edited.docx", output_name:"request.docx"})
+    .mockResolvedValueOnce({project_id:"p1", sha256:"digest", revision:1})
+    .mockResolvedValue({...inventory, versions:[{form_id:"f1", revision:1, imported_at:"2026-12-28"}]});
+  previewMock.mockResolvedValue({...initial, items:[
+    {...form, status:"exists", target_path:"Submitted Material/request.docx", default_action:"skip"},
+  ]});
+  render(<ProjectFilesDialog projectId="p1" initialPreview={initial} onClose={vi.fn()}/>);
+  const checkbox = () => screen.getByRole("checkbox", {name:"Application Form"});
+  expect(checkbox()).toHaveProperty("disabled", true);
+  const button = await screen.findByRole("button", {name:"Import Application Form"});
+  expect(button).toHaveProperty("disabled", false);
+  expect(screen.queryByText(/After correcting this/)).toBeNull();
+  await user.click(button);
+  const edited = new File(["manual changes"], "edited.docx");
+  await user.upload(screen.getByLabelText("Application Form DOCX"), edited);
+  const confirm = await screen.findByRole("button", {name:"Confirm import"});
+  expect(checkbox()).toHaveProperty("disabled", true);
+  expect(previewMock).not.toHaveBeenCalled();
+  expect(request.mock.calls[1][0]).toMatch(/originals\/preview$/);
+  await user.click(confirm);
+  const payload = request.mock.calls[2][1]!.body as FormData;
+  expect(payload.get("file")).toBe(edited);
+  expect(payload.get("form_id")).toBe("f1");
+  expect(payload.get("review_token")).toBe("checked");
+  await waitFor(() => expect(checkbox()).toHaveProperty("disabled", false));
+  expect(previewMock).toHaveBeenCalledWith("p1");
+  expect(checkbox()).toHaveProperty("checked", false);
+  expect(screen.getByText("Submitted Material/request.docx")).toBeTruthy();
+  expect(startMock).not.toHaveBeenCalled();
+ });
+
  it("keeps file guidance and batch warnings without technical details or opening a reserved empty backup", () => {
   const batch = operation({status:"interrupted",can_resume:true,backup_available:false,warnings:["Review the interrupted folder operation."],items:[
     {key:"fee_form",label:"Fee Form",status:"generating",action:"replace_with_backup",outcome:null,message:"Close the workbook before resuming.",
