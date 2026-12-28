@@ -205,7 +205,8 @@ def test_header_ltr_stops_at_page_and_cannot_be_masked_by_a_body_field(
         assert "Page 1 / 2" not in fields
 
 
-@pytest.mark.parametrize("placement", ["paragraphs", "cell-prefix", "first-footer", "even-footer", "body-conflict"])
+@pytest.mark.parametrize("placement", ["paragraphs", "cell-prefix", "first-footer", "even-footer",
+                                       "body-conflict", "short-conflict"])
 def test_wrong_ltr_in_a_labelled_slot_blocks_preview_and_legacy_upload_without_version(
         imports, tmp_path, placement):
     from docx import Document
@@ -217,11 +218,13 @@ def test_wrong_ltr_in_a_labelled_slot_blocks_preview_and_legacy_upload_without_v
     wrong = "DL-2026-05-002"
     if placement == "paragraphs":
         slot = section.header
-    elif placement in {"cell-prefix", "body-conflict"}:
+    elif placement in {"cell-prefix", "body-conflict", "short-conflict"}:
         slot = section.header.tables[0].cell(0, 0)
-        if placement == "body-conflict":
+        if placement in {"body-conflict", "short-conflict"}:
             row = doc.add_table(rows=1, cols=2).rows[0]
             row.cells[0].text, row.cells[1].text = label, "DL-2026-05-001"
+            if placement == "short-conflict":
+                label = "LTR："
     else:
         if placement == "first-footer":
             section.different_first_page_header_footer = True
@@ -253,6 +256,91 @@ def test_labelled_ltr_stops_at_page_and_ignores_unrelated_body_references(import
     review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
     assert review.status_code == 200 and review.json()["document_ltr"] == number
     assert client.get(BASE).json()["versions"] == []
+
+
+@pytest.mark.parametrize("note", [
+    "LTR: refer to previous request DL-2026-05-099.",
+    "Related record\nLTR: DL-2026-05-099 (historical only)",
+])
+@pytest.mark.parametrize("number", ["", "DL-2026-05-001"])
+@pytest.mark.parametrize("heading", ["Remarks of the Laboratory (Conclusion) :", "Additional Information"])
+def test_short_ltr_in_narrative_is_not_an_identity_slot(imports, tmp_path, note, number, heading):
+    from docx import Document
+
+    client, _ = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    doc.sections[0].header.add_paragraph(f"LTR: {number} Page 1 / 1")
+    if heading == "Additional Information":
+        doc.add_paragraph(heading)
+        remarks = doc.add_table(rows=1, cols=1)
+    else:
+        remarks = doc.add_table(rows=2, cols=1)
+        remarks.cell(0, 0).text = heading
+    remarks.rows[-1].cells[0].text = note
+    doc.save(path)
+    files = {"file": (path.name, path.read_bytes())}
+    preview = client.post(BASE + "/preview", files=files)
+    assert preview.status_code == 200 and preview.json()["document_ltr"] == number
+    saved = client.post(BASE, files=files, data={"review_token": preview.json()["review_token"]})
+    assert saved.status_code == 200 and client.get(BASE + "/1").content == path.read_bytes()
+
+    # A separate number field after the narrative still binds the request.
+    remarks.add_row().cells[0].text = "LTR： DL-2026-05-002"
+    doc.save(path)
+    refused = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
+    assert refused.status_code == 409 and "LTR" in refused.text
+
+
+@pytest.mark.parametrize("label", ["LTR:", "ltr ：", "LTR #"])
+def test_short_ltr_rejects_other_project_before_review_or_commit(imports, tmp_path, label):
+    from docx import Document
+
+    client, _ = imports
+    path = tmp_path / "request.docx"
+
+    def request(number):
+        doc = Document(build_real_style_application_form(path))
+        slot = doc.sections[0].header.tables[0].cell(0, 0)
+        for text in (label, "", number, "Page 2 / 3"):
+            slot.add_paragraph(text)
+        doc.save(path)
+        return {"file": (path.name, path.read_bytes())}
+
+    wrong = request("DL-2026-05-002")
+    for url in (BASE + "/preview", "/api/projects/P1/application-form"):
+        response = client.post(url, files=wrong)
+        assert response.status_code == 409 and "LTR" in response.text
+        assert client.get(BASE).json()["versions"] == []
+
+    valid = request("DL-2026-05-001")
+    review = client.post(BASE + "/preview", files=valid).json()
+    assert review["document_ltr"] == "DL-2026-05-001"
+    assert client.post(BASE, files=valid, data={"review_token": review["review_token"]}).status_code == 200
+    before = client.get(BASE).json()
+    token = client.post(BASE + "/preview", files=valid).json()["review_token"]
+    direct = client.post(BASE, files=wrong, data={"review_token": token})
+    assert direct.status_code == 409 and "LTR" in direct.text
+    assert client.get(BASE).json() == before
+    assert client.get(BASE + "/1").content == valid["file"][1]
+
+
+@pytest.mark.parametrize("value", ["", "DL-2026-05-001"])
+def test_short_ltr_ignores_prose_and_retains_unassigned_requests(imports, tmp_path, value):
+    from docx import Document
+
+    client, _ = imports
+    path = build_real_style_application_form(tmp_path / "request.docx")
+    doc = Document(path)
+    doc.sections[0].header.add_paragraph(f"LTR: {value} Page 1 / 1")
+    doc.add_paragraph("Compare prior LTR: DL-2026-05-099.")
+    doc.add_paragraph("LTR reference for the previous test is DL-2026-05-098.")
+    doc.save(path)
+    files = {"file": (path.name, path.read_bytes())}
+    preview = client.post(BASE + "/preview", files=files)
+    assert preview.status_code == 200 and preview.json()["document_ltr"] == value
+    saved = client.post(BASE, files=files, data={"review_token": preview.json()["review_token"]})
+    assert saved.status_code == 200 and saved.json()["revision"] == 1
 
 
 def test_block_control_in_header_is_checked_on_both_routes_but_placeholder_and_deletion_are_ignored(

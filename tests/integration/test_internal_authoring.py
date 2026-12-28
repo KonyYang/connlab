@@ -328,6 +328,32 @@ def test_internal_apply_signed_rows_has_no_external_side_effect(lab):
     assert ok(apply_signed(client, request))['saved'] == 0
     assert not path.exists() and enter(client)['live']['file_name'] == state['live']['file_name']
 
+def test_internal_basis_review_points_to_the_matrix_without_a_word_dependency(lab):
+    from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+    from tests.integration.test_worksheet_adoption import command, adopt as apply_signed, CONFIRM, confirm, PLAN
+
+    client = lab['client']
+    ok(client.post(CONFIRM, json=confirm()))
+    path = original(lab)
+    adopt(client)
+    ok(apply_signed(client, command(client)))
+    path.unlink()
+    before = ok(client.get(RECOVER))['rows'][0]
+    assert before['decision']['outcome'] == 'pass'
+    with lab['factory']() as session:
+        session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').requirement = 'Changed acceptance criterion'
+        session.commit()
+
+    checked = ok(client.get(PLAN + '/check?matrix_id=cmv-1'))['drafts']
+    for response in (checked, ok(client.get(RECOVER))):
+        row = response['rows'][0]
+        assert row['decision'] is None and row['word_state'] == 'conflict'
+        assert 'Matrix' in row['word_reason'] and 'Word' not in row['word_reason']
+        assert (row['result'], row['comment'], row['version']) == (
+            before['result'], before['comment'], before['version'])
+    assert not path.exists()
+
+
 def test_missing_template_still_allows_explicit_import(lab):
     from tests.integration.test_live_report import official_report
     client = lab['client']

@@ -178,9 +178,14 @@ class ApplicationFormParser:
 
 
 _LTR_LABEL = re.compile(
-    r"^\s*(?:lab\s+test\s+(?:request|requirement)\s+number|ltr\s+(?:number|no\.?)|dl\s+number)"
-    r"(?=\s|[:：#]|$)\s*[:：#]?\s*", re.IGNORECASE,
+    r"^\s*(?:lab\s+test\s+(?:request|requirement)\s+number|ltr\s+(?:number|no\.?)|dl\s+number"
+    r"|(?P<short>ltr)(?=\s*[:：#＃]))"  # A bare LTR in prose does not label a request number.
+    r"(?=\s|[:：#＃]|$)\s*[:：#＃]?\s*", re.IGNORECASE,
 )
+_NARRATIVE_HEADINGS = {
+    "remarks of the laboratory conclusion", "remarks of the laboratory",
+    "remarks", "additional information",
+}
 _PAGE_BOUNDARY = re.compile(r"(?:^|\s+)Page\b", re.IGNORECASE)
 
 
@@ -196,11 +201,10 @@ def _visible_request_number(document, fallback: str | None) -> str | None:
         if document.settings.odd_and_even_pages_header_footer:
             parts.extend((section.even_page_header._element, section.even_page_footer._element))
     for part in parts:
-        for cells in _request_number_blocks(part):
-            for value in _request_number_slots(cells):
-                found = True
-                if value and not _is_placeholder_value(value) and not _is_known_label(value):
-                    numbers.setdefault(value.upper(), value)
+        for value in _request_numbers_in(part):
+            found = True
+            if value and not _is_placeholder_value(value) and not _is_known_label(value):
+                numbers.setdefault(value.upper(), value)
     if len(numbers) > 1:
         raise ConflictingRequestNumbers("The Application Form contains conflicting LTR numbers. Review the document.")
     return next(iter(numbers.values()), None) if found else fallback
@@ -219,46 +223,52 @@ def _request_children(parent):
             yield child
 
 
-def _request_number_blocks(part):
+def _request_numbers_in(part):
     """Keep neighbouring paragraphs together, without crossing a table or a row."""
     paragraphs = []
     for block in _request_children(part):
         if block.tag == qn("w:p"):
             paragraphs.append(_word_field_text(block)[0])
             continue
+        # E-3718 labels the free-text cell either above the table or in its preceding row.
+        body = part.tag == qn("w:body")
+        heading = next((p for p in reversed(paragraphs) if p.strip()), "")
+        notes = body and _normalize_label(heading) in _NARRATIVE_HEADINGS
         if paragraphs:
-            yield ["\n".join(paragraphs)]
+            yield from _request_number_slots(["\n".join(paragraphs)])
             paragraphs.clear()
         for row in _request_children(block):
-            if row.tag == qn("w:tr"):
-                yield from _request_number_row(row)
+            if row.tag != qn("w:tr"):
+                continue
+            yield from _request_number_row(row, notes=notes)
+            notes = body and _normalize_label(_word_field_text(row)[0]) in _NARRATIVE_HEADINGS
     if paragraphs:
-        yield ["\n".join(paragraphs)]
+        yield from _request_number_slots(["\n".join(paragraphs)])
 
 
-def _request_number_row(row):
+def _request_number_row(row, *, notes):
     cells = []
     for cell in _request_children(row):
         if cell.tag != qn("w:tc"):
             continue
         if cell.find(".//" + qn("w:tbl")) is not None:
             if cells:
-                yield cells
+                yield from _request_number_slots(cells)
                 cells = []
-            yield from _request_number_blocks(cell)
+            yield from _request_numbers_in(cell)
         else:
             cells.append(_word_field_text(cell)[0])
     if cells:
-        yield cells
+        yield from _request_number_slots(cells, notes=notes and len(cells) == 1)
 
 
-def _request_number_slots(cells):
+def _request_number_slots(cells, *, notes=False):
     """An E-3718 cell can contain a title, label, blank line, number and Page."""
     columns = [[line.strip() for line in cell.splitlines() if line.strip()] for cell in cells]
     for index, lines in enumerate(columns):
         for position, line in enumerate(lines):
             label = _LTR_LABEL.match(line)
-            if not label:
+            if not label or (notes and label["short"]):
                 continue
             value = line[label.end():]
             if not value:
