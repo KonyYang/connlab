@@ -2071,6 +2071,36 @@
           }
         }
       }
+    },
+    "TASK_FORM_IMPORT_ACTION": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\form-import-1228",
+      "branch": "codex/form-import-1228",
+      "resources": [
+        "form-import-row-ui"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_FORM_IMPORT_ACTION",
+        "summary": "在生成文件列表直接显示缺失申请单底稿的导入操作",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "仅改前端缺稿时的入口与说明，沿用原有选稿预演、明确确认后刷新与服务端可选性。与 Word 工作目录任务独立，不改后端、导入与覆盖规则、真实项目、发行包或系统设置。",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/ApplicationOriginal.tsx",
+          "frontend/src/features/project-workbench/ApplicationOriginal.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+          "frontend/src/features/project-workbench/ProjectFilesDialog.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "073d4768e022aeb6f647db26d2089e92377c9751",
+        "started_at": "2026-12-28T13:24:30.520036Z",
+        "updated_at": "2026-12-28T13:24:30.520036Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
