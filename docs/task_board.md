@@ -1961,7 +1961,7 @@
   "tasks": {
     "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\word-root-1228",
       "branch": "codex/word-root-1228",
       "resources": [
@@ -1969,7 +1969,7 @@
         "word-office-automation",
         "word-work-directory"
       ],
-      "integrated_head": null,
+      "integrated_head": "229f1a595429adf3fa37e5911c215e4f8d160208",
       "task": {
         "task_id": "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY",
         "summary": "Word 工作目录兼容性修复，限申请单回填及报告 PDF 预览与对应目录对照",
@@ -1999,9 +1999,77 @@
         ],
         "activation_head": "8a6af15c7eafa9fc85de27ff0b4f978d1e59dbd2",
         "started_at": "2026-12-28T12:01:15.382183Z",
-        "updated_at": "2026-12-28T12:01:15.382183Z",
+        "updated_at": "2026-12-28T12:44:49.906862Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY",
+          "subject": "e7e9dd8374f6c66dace88acf19ff5e7047fa9e95",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/project_application_form_write_back_service.py",
+            "backend/infrastructure/office/compatibility_probes.py",
+            "backend/infrastructure/office/report_authoring/visual_preview.py",
+            "backend/infrastructure/office/word_working_directory.py",
+            "docs/architecture/office_diagnostics.md",
+            "tests/unit/test_project_application_form_write_back_service.py",
+            "tests/unit/test_word_working_directory.py"
+          ],
+          "summary": "Windows 下仅将申请单与完整报告 PDF 的 Word 工作副本改至通过检查的用户本地 Temp。保留应用临时目录和独立诊断基线、验证、备份、发布与恢复。已验收 Web 发行包，等待公司电脑复测。",
+          "validation": [
+            {
+              "status": "passed",
+              "check": "Word directory behavior and failure handling",
+              "evidence": "Nine failing regressions before implementation. Final 100 focused tests passed. Only seven reserved paths changed. No process-temp, security, COM lifecycle or publication changes."
+            },
+            {
+              "status": "passed",
+              "check": "Installed Office and browser build",
+              "evidence": "Python 3.13.3 Office 31 passed with no new Office processes left. 174 release checks passed. Frontend build and PyInstaller completed. Package verified against 1346 entries and all six approved templates.",
+              "release": "ConnLab_Web_202612282022_v0.1.0-word-workdir",
+              "zip_sha256": "98c29a854cd5f621165620abbd1a391c1ea7874f47bdbca0f57f7e895dae75a7",
+              "exe_sha256": "50108a13a96e8bad8ac6b71541ab12d920860499b503e15cb49db9be2dce0ef3"
+            },
+            {
+              "status": "passed",
+              "check": "Isolated EXE, Chrome and diagnostics",
+              "evidence": "Reviewed E-3718 Rev.H source, backup verified, two publications and all five values checked in XML and fresh Word sessions. Dates 12/16/2026 and 12/18/2026. Parsed a two-page PDF with edits, stale input 409. Missing local Temp blocked form and PDF before Word dispatch. All 14 probes, all 17 physical workspaces, nine archive entries and all 2061 Office events verified. Process baselines and Word Temp comparisons remained distinct.",
+              "download_sha256": "e3a49e518c88bdb0cc2e84c694204aa31a1671a85ac83570fc0940c577a58432"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "evidence": "Independent directory planning for both form paths, owned preview lifetime, access checks, baseline and opt-in comparisons."
+            },
+            "developer": {
+              "status": "passed",
+              "evidence": "Scoped directory selection and diagnostics, isolated regressions, self-review and release verification."
+            },
+            "reviewer": {
+              "status": "passed",
+              "evidence": "Independent review of 8a6af15c..e7e9dd83, safety, cleanup, scope, red/green logs and tests. No blocker."
+            },
+            "qa": {
+              "status": "passed",
+              "evidence": "Independent scoped directory behavior, installed Office gate and actual browser ZIP cross-check passed. Verified 17 physical directories, 14 cases, 2058 form/preview plus 3 runtime events. See tmp/word_root_1228/qa_download.log.",
+              "limitations": "Expanded Python regression suite FAILED: 1374 passed, 1 failed, 1 deselected. test_report_preview_api.py::test_delayed_signing_during_render_and_matrix_switch_discard_the_pdf produced 500 vs expected 409 on both e7e9dd83 and 83793a6e (board only vs base). The mocked renderer raises AssertionError after a nested confirm receives project_registry_busy. No lock, authorization or unrelated changes. 31 Office tests passed despite RPC traces in unchanged cleanup code. No claim of all Python or company PC success."
+            },
+            "integrator": {
+              "status": "passed",
+              "evidence": "Independent check of clean subject e7e9dd83, all seven reserved changes against 8a6af15c, primary 83793a6e board-only delta, scoped validations, release archive and server hashes. The same nested confirmation failure was reproduced on both commits before Word dispatch. Local integration via v2 finish only."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e7e9dd8374f6c66dace88acf19ff5e7047fa9e95",
+            "primary_before": "83793a6e0125120f3a2827e12ba8fe5ceca26f6a",
+            "integrated_head": "229f1a595429adf3fa37e5911c215e4f8d160208",
+            "recovered": false
+          }
+        }
       }
     }
   }
