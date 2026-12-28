@@ -161,6 +161,14 @@ class Comparison:
                 and body['label'] == key[0] and body['context'] == _digest(entry[:2])
                 and _cells(body) == entry[2])
 
+    def _conflict(self, draft, compatible):
+        reason = _CONFLICT
+        if (self.state.live or {}).get('internal'):
+            reason = ('The internal result or its basis changed. Review both before confirming.'
+                      if compatible else
+                      'The internal report and Matrix differ. Review the engineering basis before confirming.')
+        return dict(draft, decision=None, word_state='conflict', word_reason=reason)
+
     def check(self, draft):
         group, row = _target(self.plan, draft)
         key = _key(group, row)
@@ -193,20 +201,20 @@ class Comparison:
             return current
         if body and not text_owned and (body['matrix_id'] != self.plan['matrix_id']
                                       or draft['version'] <= body['version'] or draft['basis'] != self.basis):
-            return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
+            return self._conflict(draft, compatible)
         previous = self._previous(draft['basis'], key)
         # A cleared row is an external edit, even when its values happen to
         # match the blanks observed before publication.
         if receipt and not owned and (receipt['matrix_id'] != self.plan['matrix_id']
                 or draft['version'] <= receipt['version'] or draft['basis'] != self.basis):
-            return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
+            return self._conflict(draft, compatible)
         if not owned and (values != original or (draft['basis'] != 'none' and previous != entry)):
-            return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
+            return self._conflict(draft, compatible)
         updated = dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
         if not compatible:
             if matches_table(row, entry) and original == values and not owned:
                 return dict(updated, decision=None, body_basis_review=True)
-            return dict(draft, decision=None, word_state='conflict', word_reason=_CONFLICT)
+            return self._conflict(draft, compatible)
         if _active(draft):
             if owned and receipt['signature'] == _signature(draft):
                 return dict(updated, word_state='written')

@@ -178,8 +178,9 @@ class ApplicationFormParser:
 
 
 _LTR_LABEL = re.compile(
-    r"^\s*(?:lab\s+test\s+(?:request|requirement)\s+number|ltr\s+(?:number|no\.?)|dl\s+number)"
-    r"(?=\s|[:：#]|$)\s*[:：#]?\s*", re.IGNORECASE,
+    r"^\s*(?:lab\s+test\s+(?:request|requirement)\s+number|ltr\s+(?:number|no\.?)|dl\s+number"
+    r"|ltr(?=\s*[:：#＃]))"  # A bare LTR in prose does not label a request number.
+    r"(?=\s|[:：#＃]|$)\s*[:：#＃]?\s*", re.IGNORECASE,
 )
 _PAGE_BOUNDARY = re.compile(r"(?:^|\s+)Page\b", re.IGNORECASE)
 
