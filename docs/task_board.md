@@ -1952,7 +1952,7 @@
   "tasks": {
     "TASK_RPT01_APPLICATION_REPORT_ONE_WAY_OUTPUT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\26\\01a2b103-df64-73f2-ab37-22a34038f042\\rp1",
       "branch": "codex/rpt01-one-way-output",
       "resources": [
@@ -1964,7 +1964,7 @@
         "worksheet",
         "workspace-status"
       ],
-      "integrated_head": "d2cd650031927eea1b1bc90f450e055d76da4271",
+      "integrated_head": "8aff8d85ed01c48e4ecaf846706bf56c7d563a36",
       "task": {
         "task_id": "TASK_RPT01_APPLICATION_REPORT_ONE_WAY_OUTPUT",
         "summary": "RPT-01｜申请单与报告独立数据管理及 Word 单向输出架构重构",
@@ -1995,7 +1995,7 @@
         ],
         "activation_head": "59b2969ff32ec06e9fcb3517cdfd70c82c9e82ae",
         "started_at": "2026-12-27T16:47:11.853359Z",
-        "updated_at": "2026-12-28T05:03:45.431610Z",
+        "updated_at": "2026-12-28T05:29:14.566413Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2005,7 +2005,64 @@
           "summary": "用户批准原任务 Revise。RPT-FR-001 纠正缩写 LTR 明确编号误认缺号，拒绝异项目预演和提交。修正内部工程复核的 Word 误导提示。保留 COM 异常跟踪和旧版本，仅本地，不关闭、不推送。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_RPT01_APPLICATION_REPORT_ONE_WAY_OUTPUT",
+          "subject": "3a3a60d7bc8447c38657910d61d15ada9ef8078c",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/modules/intake/application_form_parser.py",
+            "tests/integration/test_application_originals.py",
+            "tests/integration/test_internal_authoring.py"
+          ],
+          "summary": "RPT-01 原任务补修。RPT-FR-001 拦截申请单短标签明确错号，保留缺号核实及备注引述。内部工程复核提示区分 Matrix 差异与内部结果变化。Office 异常仅留跟踪，本轮未重跑 Office。证据 tmp/rpt01/revise1/。仅本地待验收。",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "3a3a60d7 独立 QA 复跑相关 100 项及隔离实物 4 项，见 qa2/relevant.xml、specimens.xml。错号预演和直接提交均 409，两版历史内容不变。"
+            },
+            {
+              "status": "passed",
+              "summary": "沿用 f192c2a5 未受后续解析改动影响的工程、执行、输出等 188 项，组别见 qa2/independent.json，原结果见 qa/relevant.xml。"
+            },
+            {
+              "status": "passed",
+              "summary": "m0006-verified.json 和 qa2/independent.json 核对 003 版本保护、005 外改锁定缺失均不影响确认，Matrix 条件变化转复核，Tested 不变。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "rev_planner 独立规划错号防护、工程提示与回归范围。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "主窗实现 5da20838，依次补修第 16 表备注与第 9 表表外标题至 3a3a60d7。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "rev_reviewer 独立发现备注误拒，修正后复审最终候选放行。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "rev_qa 独立发现 Additional Information 区引述误拒，复验最终候选与真实样本通过。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "rev_integrator 独立核对主仓仅看板差异、任务树干净、候选三次提交及四路径范围和复审、QA 证据。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3a3a60d7bc8447c38657910d61d15ada9ef8078c",
+            "primary_before": "512e3a8d1e9c1aebc79b8c66ff2d52599e418617",
+            "integrated_head": "8aff8d85ed01c48e4ecaf846706bf56c7d563a36",
+            "recovered": false
+          }
+        }
       }
     }
   }
