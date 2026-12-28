@@ -107,10 +107,14 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const hasApplicationIssues = applicationIssues.length > 0;
           const message = hasApplicationIssues && !verifyingSubmittedFile
             ? undefined : state.message;
-          const guidance = !hasApplicationIssues && !canSelect && item.message ? fileListMessage(item.message) : null;
+          // The legacy preview offers the import action in its guidance. This only
+          // changes its presentation. A fresh server token still gates generation.
+          const offerImport = item.key === "application_form" && item.status === "blocked"
+            && !hasApplicationIssues && !readonly && Boolean(item.message?.startsWith("No original Word request retained."));
+          const guidance = !offerImport && !hasApplicationIssues && !canSelect && item.message ? fileListMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");
-          const showRefreshHint = preview.status === "ready" && !readonly && needsInput &&
+          const showRefreshHint = !offerImport && preview.status === "ready" && !readonly && needsInput &&
             ![message, guidance, ...applicationIssues.map(issue => issue.next_step)]
               .some(text => text?.includes(refreshFileListLabel));
           const fileWarnings = [...new Set([...item.warnings, ...(result?.warnings ?? [])].map(fileListMessage))];
@@ -129,6 +133,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                   {tone === "success" && <span aria-hidden="true">✓ </span>}
                   {statusLabel}
                 </strong>}
+                {offerImport && <p>Import an E-3718 DOCX first. To keep manual edits outside confirmed fields, choose the edited copy.</p>}
                 {message && <p>{message}</p>}
                 {guidance && guidance !== message && <p>{guidance}</p>}
                 {details && <ApplicationFormResult details={details} />}
@@ -140,7 +145,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                 {fileWarnings.map(warning => <p key={warning}>{warning}</p>)}
               </div>
               {item.key === "application_form" && !confirmReplacement && <ApplicationOriginal
-                projectId={projectId} disabled={locked} onImported={() => void model.refresh()} />}
+                projectId={projectId} inline={offerImport} disabled={locked} onImported={() => void model.refresh()} />}
             </div>}
           </section>;
         })}
