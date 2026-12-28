@@ -1958,7 +1958,53 @@
       "closed_at": "2026-12-27T16:47:10.784229Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\word-root-1228",
+      "branch": "codex/word-root-1228",
+      "resources": [
+        "web-release-word-root-1228",
+        "word-office-automation",
+        "word-work-directory"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY",
+        "summary": "Word 工作目录兼容性修复，限申请单回填及报告 PDF 预览与对应目录对照",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "只对申请单和报告预览使用经检查的用户本地隔离工作目录，沿用 Diagnostics 目录对照及脱敏证据。保持全局 TMP、TEMP、tempfile.tempdir、公司安全策略、业务存储、Word 保存验证、预览输入核验、备份和恢复不变。独立复审、QA、本地集成、Web 打包和真实验收。不关闭、不推送。",
+        "scope_paths": [
+          "backend/infrastructure/office/word_working_directory.py",
+          "backend/infrastructure/office/compatibility_probes.py",
+          "backend/application/project_application_form_write_back_service.py",
+          "backend/infrastructure/office/report_authoring/visual_preview.py",
+          "backend/application/office_diagnostics.py",
+          "backend/api/routes_diagnostics.py",
+          "tests/unit/test_word_working_directory.py",
+          "tests/unit/test_project_file_generation_staging.py",
+          "tests/unit/test_project_application_form_write_back_service.py",
+          "tests/unit/report_authoring/test_visual_preview.py",
+          "tests/integration/test_office_diagnostics.py",
+          "docs/architecture/office_diagnostics.md",
+          "tests/unit/test_office_trace.py",
+          "frontend/src/pages/SettingsDiagnostics.tsx",
+          "frontend/src/pages/SettingsDiagnostics.test.tsx"
+        ],
+        "risk_reasons": [
+          "涉及 Word 工作副本与受保护资料、申请单正式写入链和可恢复发布",
+          "报告 PDF 和实际工作文件隔离、目录安全与诊断资料保护"
+        ],
+        "activation_head": "8a6af15c7eafa9fc85de27ff0b4f978d1e59dbd2",
+        "started_at": "2026-12-28T12:01:15.382183Z",
+        "updated_at": "2026-12-28T12:01:15.382183Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
