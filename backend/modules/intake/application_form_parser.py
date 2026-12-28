@@ -182,6 +182,10 @@ _LTR_LABEL = re.compile(
     r"|(?P<short>ltr)(?=\s*[:：#＃]))"  # A bare LTR in prose does not label a request number.
     r"(?=\s|[:：#＃]|$)\s*[:：#＃]?\s*", re.IGNORECASE,
 )
+_NARRATIVE_HEADINGS = {
+    "remarks of the laboratory conclusion", "remarks of the laboratory",
+    "remarks", "additional information",
+}
 _PAGE_BOUNDARY = re.compile(r"(?:^|\s+)Page\b", re.IGNORECASE)
 
 
@@ -226,19 +230,18 @@ def _request_numbers_in(part):
         if block.tag == qn("w:p"):
             paragraphs.append(_word_field_text(block)[0])
             continue
+        # E-3718 labels the free-text cell either above the table or in its preceding row.
+        body = part.tag == qn("w:body")
+        heading = next((p for p in reversed(paragraphs) if p.strip()), "")
+        notes = body and _normalize_label(heading) in _NARRATIVE_HEADINGS
         if paragraphs:
             yield from _request_number_slots(["\n".join(paragraphs)])
             paragraphs.clear()
-        notes = False
         for row in _request_children(block):
             if row.tag != qn("w:tr"):
                 continue
             yield from _request_number_row(row, notes=notes)
-            # An E-3718 narrative field can quote a previous LTR on its own line.
-            notes = (part.tag == qn("w:body") and _normalize_label(_word_field_text(row)[0]) in {
-                "remarks of the laboratory conclusion", "remarks of the laboratory",
-                "remarks", "additional information",
-            })
+            notes = body and _normalize_label(_word_field_text(row)[0]) in _NARRATIVE_HEADINGS
     if paragraphs:
         yield from _request_number_slots(["\n".join(paragraphs)])
 

@@ -263,16 +263,21 @@ def test_labelled_ltr_stops_at_page_and_ignores_unrelated_body_references(import
     "Related record\nLTR: DL-2026-05-099 (historical only)",
 ])
 @pytest.mark.parametrize("number", ["", "DL-2026-05-001"])
-def test_short_ltr_in_laboratory_remarks_is_not_an_identity_slot(imports, tmp_path, note, number):
+@pytest.mark.parametrize("heading", ["Remarks of the Laboratory (Conclusion) :", "Additional Information"])
+def test_short_ltr_in_narrative_is_not_an_identity_slot(imports, tmp_path, note, number, heading):
     from docx import Document
 
     client, _ = imports
     path = build_real_style_application_form(tmp_path / "request.docx")
     doc = Document(path)
     doc.sections[0].header.add_paragraph(f"LTR: {number} Page 1 / 1")
-    remarks = doc.add_table(rows=2, cols=1)
-    remarks.cell(0, 0).text = "Remarks of the Laboratory (Conclusion) :"
-    remarks.cell(1, 0).text = note
+    if heading == "Additional Information":
+        doc.add_paragraph(heading)
+        remarks = doc.add_table(rows=1, cols=1)
+    else:
+        remarks = doc.add_table(rows=2, cols=1)
+        remarks.cell(0, 0).text = heading
+    remarks.rows[-1].cells[0].text = note
     doc.save(path)
     files = {"file": (path.name, path.read_bytes())}
     preview = client.post(BASE + "/preview", files=files)
