@@ -77,7 +77,8 @@ def _review(live, state, choice, name, data, replacing, inputs):
     else:
         details.append('Start from the approved template. No existing project file will be replaced.')
     if rows:
-        details.append(f'{len(rows)} worksheet entries kept separately. Tested and previous decisions are retained.')
+        label = 'entry' if len(rows) == 1 else 'entries'
+        details.append(f'{len(rows)} worksheet {label} kept separately. Tested and previous decisions are retained.')
         warnings.append('Check worksheet differences before applying any result. Blanks are not instructions to clear a cell.')
         for row in rows:
             if 'clear' in (row.get('body_fields') or {}).values():
