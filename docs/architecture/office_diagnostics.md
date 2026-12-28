@@ -8,6 +8,12 @@
 4. 打开 Settings → System & support → Diagnostics。展开 Optional samples，选允许使用的、带控件的普通申请单 **初始副本** 和已有内部报告的隔离项目。目标日期已相同的测试不能证明写入。公司允许时勾选本地 Temp 对照。点击 Run Office diagnostics。可取消，已开始的申请单 COM 调用须先返回，随后收尾。没有样本也能运行空白基准。
 5. 点击 Export diagnostics。检查 ZIP 内的 summary.txt、manifest.json 和运行身份。缺少日志时界面会报错或说明资料不完整。只按公司规定携带允许的脱敏资料，不附原件。程序不上传资料。
 
+### Word 工作目录
+
+Windows 下，申请单的直接回填和 Create Files 生成，以及完整报告的 Word 排版与 PDF 导出，分别在当前用户既有的 `%LOCALAPPDATA%\Temp` 下创建一次性目录。请仅在公司允许此处处理相应资料时操作。根目录须位于本地固定盘且各级均无重解析点。根缺失、路径异常或无法创建子目录时，在 `working_directory` 阶段停止，不另选位置重试。保留原有的清理、正文回读、备份、发布和恢复检查。其他临时文件及应用级 TMP、TEMP 和 Python 临时目录不变。
+
+日常业务记录 `working_dir_policy=user_temp`。核对 `working_root.working.path_id` 与相应对照是否一致，环境中的 `temp` 仍表示进程目录。主动诊断保持历史基线，A5 和 P4 仍使用进程默认目录（`default`），勾选本地 Temp 对照后才运行 A7 和 P5（`user_temp`）。目录相同不作对照。分别比较同一申请单源指纹、同一报告候选指纹下的保存和 PDF 结果。某个目录成功并不能确定失败目录的安全策略或其他成因。
+
 ## 基线与验收
 
 逐包比对内置 manifest 和 EXE SHA-256。历史对照只读，未让旧程序接触新数据库。

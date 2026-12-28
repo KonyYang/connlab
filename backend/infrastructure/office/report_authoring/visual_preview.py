@@ -5,7 +5,6 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from queue import Queue, Empty
-from tempfile import TemporaryDirectory
 from threading import Thread, Lock, BoundedSemaphore, Event
 from time import monotonic
 from uuid import uuid4
@@ -15,6 +14,7 @@ import pdfplumber
 
 from backend.infrastructure.office.office_output_artifact import wait_after_word_quit
 from backend.infrastructure.office.word_document_gateway import WordDocumentGateway
+from backend.infrastructure.office.word_working_directory import new_word_directory, word_directory_policy
 from backend.shared.office_trace import environment, event, open_shared, phase, policy, snapshot, trace_scope
 
 _workers = BoundedSemaphore(1)
@@ -68,8 +68,7 @@ def _read_pdf(target, check_cancelled, review):
 
 def _render_copy(content, review, exporter, capture_owned, check_cancelled):
     primary = None
-    with phase('working_directory'):
-        directory = TemporaryDirectory(prefix='connlab-word-preview-', dir=policy('work_root'))
+    directory = new_word_directory('connlab-word-preview-')
     source, target = Path(directory.name) / 'working-copy.docx', Path(directory.name) / 'preview.pdf'
     try:
         with phase('write_docx'):
@@ -112,7 +111,7 @@ class WordReportPreview:
     def render(self, content, *, review, cancel: Event | None = None):
         with trace_scope(channel='report_preview', preview_id=policy('preview_id') or uuid4().hex,
                          word_session_id=uuid4().hex, word_lifecycle_policy='owned',
-                         working_dir_policy=policy('working_dir_policy', 'default'),
+                         working_dir_policy=word_directory_policy(),
                          open_password_mode='document', save_method='ExportAsFixedFormat',
                          preview_output_policy=policy('preview_output_policy', 'temporary_directory')):
             event('render_input', candidate_document_sha256=sha256(content).hexdigest(),

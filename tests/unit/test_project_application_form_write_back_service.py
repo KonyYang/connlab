@@ -75,7 +75,11 @@ def test_application_form_write_back_updates_copied_submitted_material_docx(
     assert any(item.label == "application_form.office_write" for item in result.timings)
 
 
-def test_application_form_write_back_keeps_word_path_short_for_deep_project(tmp_path):
+def test_application_form_write_back_keeps_word_path_short_for_deep_project(tmp_path, monkeypatch):
+    import os
+    user_temp = tmp_path / 'Local' / 'Temp'
+    user_temp.mkdir(parents=True)
+    monkeypatch.setenv('LOCALAPPDATA', str(user_temp.parent))
     official = tmp_path / ('project-' + 'a' * 90)
     target = official / 'Submitted Material' / ('request-' + 'b' * 65 + '.docx')
     _write_docx(target)
@@ -99,6 +103,8 @@ def test_application_form_write_back_keeps_word_path_short_for_deep_project(tmp_
     assert service.write_back('P1').status == 'current'
     assert target.is_file()
     assert opened_paths and not opened_paths[0].exists()
+    if os.name == 'nt':
+        assert opened_paths[0].parent.parent == user_temp
 
 
 def test_application_form_write_back_blocks_without_confirmed_basic_information(

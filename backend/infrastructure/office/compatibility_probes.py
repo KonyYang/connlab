@@ -3,9 +3,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 from io import BytesIO
 import os
-import stat
 from pathlib import Path
-from tempfile import TemporaryDirectory, gettempdir
 from time import monotonic, sleep
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -17,31 +15,13 @@ from .application_form_saved_package import saved_control_lab_values
 from .application_form_word_session import ApplicationFormWordSession
 from .office_facade import OfficeFacade
 from .report_authoring.visual_preview import WordReportPreview
-
-
-def comparison_root():
-    """Use only the ordinary user's existing local Temp with their explicit opt-in."""
-    if os.name != "nt" or not os.environ.get("LOCALAPPDATA"):
-        return None
-    folder = Path(os.environ["LOCALAPPDATA"]) / "Temp"
-    try:
-        return _checked_root(folder)
-    except OSError:
-        return None
-
-
-def _checked_root(folder):
-    if (not folder.is_absolute() or folder.drive.startswith("\\\\") or not folder.is_dir()
-            or folder.resolve() == Path(gettempdir()).resolve()
-            or any(p.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT for p in (folder, *folder.parents))):
-        return None
-    return folder
+from .word_working_directory import comparison_root as comparison_root, new_word_directory
 
 
 @contextmanager
 def _copy(data):
     with phase("working_copy"):
-        tmp = TemporaryDirectory(prefix="connlab-office-", dir=policy("work_root"))
+        tmp = new_word_directory("connlab-office-")
     failed = False
     try:
         path = Path(tmp.name) / "form.docx"
