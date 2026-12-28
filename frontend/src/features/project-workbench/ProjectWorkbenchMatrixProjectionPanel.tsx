@@ -169,7 +169,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
           {!!summary.na_groups && <span>{summary.na_groups} N/A {summary.na_groups===1?"group":"groups"}</span>}
           {completion.management_review && <button type="button" className="wb-issue wb-reported" onClick={jump}>
             Review earlier scope in Test Status</button>}
-          {completion.word_unverified && <span className="wb-reported">Check original Word in Report</span>}
+          {completion.word_unverified && <span className="wb-reported">Check original content in Report</span>}
           {!!summary.verified_fail && <button type="button" className="wb-issue wb-failed"
             onClick={()=>setFilter({search:"",filter:"fail"})}>× {summary.verified_fail} failed</button>}
           {!!summary.reported_fail && <button type="button" className="wb-issue wb-reported"
@@ -182,7 +182,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         <details className="wb-chapter-progress">
           <summary>Details</summary>
           <span>Ch. 6{completion ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : loadingGroups?" · …":" · Unknown"}</span>
-          {completion && !completion.word_unverified && <span>{written} written to Word</span>}
+          {completion && !completion.word_unverified && <span>{written} saved in report</span>}
           {summary && <span>{[summary.unknown && summary.unknown+" unknown",summary.not_applicable && summary.not_applicable+" N/A",
             summary.incomplete && summary.incomplete+" incomplete",summary.conflict && countLabel(summary.conflict,"conflict"),
             summary.verified_pass && summary.verified_pass+" passed",summary.pending_review && summary.pending_review+" pending review"

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Generator
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -73,6 +74,7 @@ from backend.infrastructure.storage.repositories.intake_package import (
     IntakePackageRepository,
 )
 from backend.shared.config import Settings
+from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
 
 def test_complete_new_project_auto_ltr_applies_ltr_without_folder(
@@ -230,6 +232,35 @@ def test_complete_new_project_rejects_duplicate_specified_ltr(tmp_path: Path) ->
         engine.dispose()
 
 
+def test_complete_new_project_rejects_changed_request_before_first_confirmation(tmp_path: Path) -> None:
+    settings, engine, session_factory = _new_completion_test_store(tmp_path)
+
+    def override_session() -> Generator[Session, None, None]:
+        with session_factory.begin() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_ltr_authority_service] = (
+        lambda session=Depends(get_session): _FakeWorkbookCommitService(session, _FakeWorkbookNumberState())
+    )
+    try:
+        case_id = _seed_intake_case(session_factory, tmp_path)
+        build_real_style_application_form(tmp_path / "application1.docx", tester_modified=True)
+        response = TestClient(app).post(
+            f"/api/intake-cases/{case_id}/complete-new-project",
+            json=_completion_payload("auto"),
+        )
+        assert response.status_code == 400
+        assert "request changed during import" in response.json()["detail"]
+        with session_factory() as session:
+            assert IntakeCaseRepository(session).get(case_id).confirmed_project_id is None
+            assert ProjectRepository(session).list() == []
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
 def test_complete_new_project_is_idempotent_for_completed_case(tmp_path: Path) -> None:
     """Repeating completion for one case returns the same project instead of duplicating."""
     settings = Settings(
@@ -273,7 +304,8 @@ def test_complete_new_project_is_idempotent_for_completed_case(tmp_path: Path) -
 
     try:
         case_id = _seed_intake_case(session_factory, tmp_path, suffix="IDEM")
-
+        upload = tmp_path / "applicationIDEM.docx"
+        original = upload.read_bytes()
         first = client.post(
             f"/api/intake-cases/{case_id}/complete-new-project",
             json=_completion_payload("auto"),
@@ -291,8 +323,20 @@ def test_complete_new_project_is_idempotent_for_completed_case(tmp_path: Path) -
         assert second_payload["ltr_number"] == first_payload["ltr_number"]
         assert second_payload["project_status"] == "ltr_registered"
 
+        build_real_style_application_form(upload, tester_modified=True)
+        assert upload.read_bytes() != original
+        retried = client.post(
+            f"/api/intake-cases/{case_id}/complete-new-project",
+            json=_completion_payload("auto"),
+        )
+        assert retried.status_code == 201
+        assert retried.json()["project_id"] == first_payload["project_id"]
+
         with session_factory() as session:
             projects = ProjectRepository(session).list()
+            retained = ApplicationFormRepository(session).current_original(first_payload["project_id"])
+            assert retained.revision == 1
+            assert retained.data == original and retained.sha256 == sha256(original).hexdigest()
             ltrs = LtrRecordRepository(session).list_by_project(first_payload["project_id"])
             folders = ProjectFolderRecordRepository(session).list_by_project(
                 first_payload["project_id"]
@@ -1040,7 +1084,7 @@ def _seed_intake_case(session_factory, tmp_path: Path, suffix: str = "") -> str:
     source_path = tmp_path / f"source{suffix or '1'}.msg"
     form_path = tmp_path / f"application{suffix or '1'}.docx"
     source_path.write_text("source", encoding="utf-8")
-    form_path.write_text("application", encoding="utf-8")
+    build_real_style_application_form(form_path)
     with session_factory() as session:
         IntakePackageRepository(session).create(
             IntakePackage(
@@ -1060,7 +1104,7 @@ def _seed_intake_case(session_factory, tmp_path: Path, suffix: str = "") -> str:
                 extension=".docx",
                 mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 size_bytes=form_path.stat().st_size,
-                sha256="hash",
+                sha256=sha256(form_path.read_bytes()).hexdigest(),
                 asset_role=IntakeAssetRole.SELECTED_APPLICATION_FORM,
             )
         )

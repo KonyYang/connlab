@@ -33,7 +33,8 @@ export function confirmedChoices(inspection: Inspection, choices: CustomerDecisi
   return result;
 }
 
-export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave, draft}: {
+export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave, draft,requireBackup}: {
+  requireBackup?:boolean;
   inspection: Inspection; name: string;
   onGenerate: (decisions: CustomerDecisions, mode?: CustomerSaveMode, draft?: CustomerDecisions) => void; onCancel: () => void;
   destination?: CustomerDestination; checkingDestination?: boolean; destinationError?: string; projectSave?: boolean; draft?: CustomerDecisions;
@@ -141,10 +142,10 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
     {projectTarget?.existing_sha256 && <p className="customer-save-message">{projectTarget.file_name} already exists.</p>}
     <footer>
       <button type="button" className="ui-secondary-action" disabled={checkingDestination} onClick={onCancel}>Cancel</button>
-      <button type="button" className={hasExistingReport ? 'ui-secondary-action' : 'ui-primary-action'}
+      {!(hasExistingReport && requireBackup) && <button type="button" className={hasExistingReport ? 'ui-secondary-action' : 'ui-primary-action'}
         disabled={unavailable} onClick={() => generateCopy(hasExistingReport ? 'overwrite' : 'save')}>
         {projectSave && <UiIcon name="save" />}{compact ? saveLabel : 'Generate Word copy'}
-      </button>
+      </button>}
       {(localTools || hasExistingReport) && <button type="button" className="ui-primary-action" disabled={unavailable || !hasExistingReport}
         title={destination && !hasExistingReport ? 'No existing customer report in the source folder.' : undefined}
         onClick={() => generateCopy('archive')}>{projectSave && <UiIcon name="archive" />}Keep old copy and replace</button>}

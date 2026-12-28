@@ -32,6 +32,7 @@ class LinkedIntakeCandidateSource:
         if (case is None or asset is None or case.selected_form_asset_id != asset.asset_id
                 or case.package_id != asset.package_id or asset.asset_id not in asset_ids):
             raise ValueError('The captured intake source does not match the selected application form. Refresh the intake page.')
+        return asset
 
     def eligible_snapshots(self, project_id, asset_ids):
         assets = [asset for identity in asset_ids if (asset := self._assets.get(identity)) is not None]
@@ -139,7 +140,7 @@ class TemporaryProjectIntakeSource:
         self._candidates = candidates
 
     def validate_creation(self, snapshot, asset_ids):
-        self._candidates.validate_provenance(snapshot, asset_ids)
+        return self._candidates.validate_provenance(snapshot, asset_ids)
 
     def resolve(self, project_id: str, context, *, source_id: str | None = None) -> dict:
         frozen = getattr(context, 'intake_snapshot_json', None)

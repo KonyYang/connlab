@@ -14,6 +14,7 @@ from .sample_grid import restore_grid, record_grid
 from .group_photos import show_sources, reviewed_target, prepare_group, verify_group
 from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
+from .internal_state import imported_revision
 from .header import apply_header_source, check_header_source, header_view
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.interim_scope import historical_step_outcomes
@@ -329,7 +330,11 @@ def _review_status(service, state, context, chapter, review, coverage, info):
 
 def directory(service, project_id, output_id, revision):
     state, context, output, path, data = _checked_output(service, project_id, output_id, revision)
-    chapters, numbers = WordChapters().report_outline(path, data)
+    if (state.live or {}).get('internal'):
+        from .internal_content import chapters as internal_chapters
+        chapters, numbers = internal_chapters(state)
+    else:
+        chapters, numbers = WordChapters().report_outline(path, data)
     information = (service.read_information(project_id, context) if service.read_information
                    and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)
     if information and any(c['number'] in (4, 5) for c in chapters):
@@ -353,6 +358,8 @@ def directory(service, project_id, output_id, revision):
             show_sample_links(chapter, ancestors)
         if chapter['number'] == 0 and information:
             chapter['header'] = header_view(information, chapter)
+            if imported_revision(state):
+                chapter['header'].update(pending=False, word_values={})
             if state.live is not None:
                 for field in chapter['blocks']:
                     if field.get('report_number_alias'):
@@ -437,7 +444,8 @@ def prepare_chapter(service, state, context, output, path, request, *, files=(),
     if header_token:
         if chapter['number'] != 0 or not service.read_information:
             raise ValueError('Choose the current project header.')
-        edits = apply_header_source(service.read_information(project_id, context), chapter, header_token, edits)
+        edits = apply_header_source(service.read_information(project_id, context), chapter, header_token, edits,
+                                    auto_fill=not imported_revision(state))
     record = None
     input_review = request.get('review')
     draft = request.get('draft_scope')

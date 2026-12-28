@@ -1,7 +1,11 @@
 from pathlib import Path
 from dataclasses import replace
+from hashlib import sha256
+import json
 
 from sqlalchemy import create_engine, inspect
+
+from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
 from backend.application import (
     DirectWordIntakeService,
@@ -296,7 +300,13 @@ class PassingEligibilityValidator:
         )
 
 
-def test_confirmation_service_creates_project_records_with_repositories() -> None:
+def test_confirmation_service_creates_project_records_with_repositories(tmp_path: Path) -> None:
+    folder = tmp_path / "intake" / "pkg-5"
+    attachments = folder / "attachments"
+    attachments.mkdir(parents=True)
+    source = build_real_style_application_form(attachments / "application.docx")
+    contents = source.read_bytes()
+    digest = sha256(contents).hexdigest()
     _, session = _new_session()
     try:
         package_repository = IntakePackageRepository(session)
@@ -314,7 +324,7 @@ def test_confirmation_service_creates_project_records_with_repositories() -> Non
                 source_type=IntakePackageSourceType.OUTLOOK_MSG,
                 status=IntakePackageStatus.READY_FOR_REVIEW,
                 source_original_name="request.msg",
-                source_stored_path=Path("data/intake/pkg-5/source/request.msg"),
+                source_stored_path=folder / "source" / "request.msg",
             )
         )
         intake_asset_repository.create(
@@ -322,11 +332,11 @@ def test_confirmation_service_creates_project_records_with_repositories() -> Non
                 asset_id="asset-5a",
                 package_id="pkg-5",
                 original_name="application.docx",
-                stored_path=Path("data/intake/pkg-5/attachments/application.docx"),
+                stored_path=source,
                 extension=".docx",
-                mime_type="application/octet-stream",
-                size_bytes=100,
-                sha256="f" * 64,
+                mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                size_bytes=len(contents),
+                sha256=digest,
                 asset_role=IntakeAssetRole.SELECTED_APPLICATION_FORM,
             )
         )
@@ -381,8 +391,19 @@ def test_confirmation_service_creates_project_records_with_repositories() -> Non
         assert project_repository.get(result.project.project_id).project_no == "P-5"
         assert form_repository.list_by_project(result.project.project_id)[0].form_no == "E-3718"
         assert sample_repository.list_by_project(result.project.project_id)[0].quantity == 3
-        assert len(file_asset_repository.list_by_project(result.project.project_id)) == 2
+        assets = file_asset_repository.list_by_project(result.project.project_id)
+        assert len(assets) == 2
+        selected, = [asset for asset in assets if asset.source_role == "selected_application_form"]
+        assert selected.source_intake_asset_id == "asset-5a"
         assert case_repository.get("case-5").confirmed_project_id == result.project.project_id
+        source.unlink()
+        session.expire_all()
+        retained = form_repository.current_original(result.project.project_id)
+        assert retained.revision == 1 and retained.form_id == result.application_form.form_id
+        assert retained.source_asset_id == selected.asset_id
+        assert retained.data == contents and retained.sha256 == digest
+        assert retained.source_name == retained.output_name == source.name
+        assert json.loads(retained.fields_json)["requested_testing"] == "Bend testing"
     finally:
         session.close()
 

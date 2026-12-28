@@ -42,10 +42,20 @@ def status(project_id: str, service=Depends(get_report_authoring_service)):
 
 
 @router.post('/sync', dependencies=write)
-def sync(project_id: str, service=Depends(get_report_authoring_service)):
+def sync(project_id: str, service=Depends(get_report_authoring_service), internal: bool = False):
     from .routes_report_authoring import _state, _error
     try:
-        service.live.sync(project_id)
+        if internal:
+            from .routes_report_authoring import get_working_report_preparation
+            from backend.application.report_authoring.internal_state import open_internal
+            pending = open_internal(get_working_report_preparation(service), project_id)
+            if pending:
+                state, context = service.state(project_id)
+                return dict(project_id=project_id, revision=state.revision, live=pending, context=context,
+                            sources=[], outputs=[], results=[], mappings=[], customer_outputs=[],
+                            applied_result_ids=[], assembly_plan=None, delivery=None, base_source_id=None)
+        else:
+            service.live.sync(project_id)
         return _state(service, project_id)
     except errors as exc:
         raise _error(exc) from exc

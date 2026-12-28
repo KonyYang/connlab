@@ -187,11 +187,15 @@ def captured_snapshot():
 
 def seed_intake(factory):
     import json
+    from hashlib import sha256
+    from tests.fixtures.real_style_application_forms import build_real_style_application_form
+
+    path = build_real_style_application_form(Path(factory.kw["bind"].url.database).parent / "isolated-request.docx")
     with factory() as session:
         IntakePackageRepository(session).create(IntakePackage(package_id='PKG1', source_type=IntakePackageSourceType.OUTLOOK_MSG,
             status=IntakePackageStatus.READY_FOR_REVIEW, source_original_name='request.msg', source_stored_path=Path('isolated-request.msg')))
         IntakeAssetRepository(session).create(IntakeAsset(asset_id='ASSET1', package_id='PKG1', original_name='request.docx',
-            stored_path=Path('isolated-request.docx'), extension='.docx', mime_type=None, size_bytes=10, sha256='hash',
+            stored_path=path, extension='.docx', mime_type=None, size_bytes=path.stat().st_size, sha256=sha256(path.read_bytes()).hexdigest(),
             asset_role=IntakeAssetRole.SELECTED_APPLICATION_FORM))
         IntakeCaseRepository(session).create(IntakeCase(case_id='CASE1', package_id='PKG1', selected_form_asset_id='ASSET1', status=IntakeCaseStatus.NEEDS_REVIEW))
         IntakeDraftRepository(session).create(IntakeDraft(draft_id='DRAFT1', case_id='CASE1', parsed_fields_json=json.dumps({
@@ -218,6 +222,7 @@ def test_create_from_current_intake_preserves_full_snapshot_and_registration_fie
         'lab_performing_tests': 'Dongguan', 'test_type_in_sheet': 'Partial Qualification'}
     with factory() as session:
         form = ApplicationFormRepository(session).list_by_project(identity)[0]
+        assert ApplicationFormRepository(session).current_original(identity).form_id == form.form_id
         samples = SampleInfoRepository(session).list_by_project(identity)
         context = ProjectTemporaryContextRepository(session).get_by_project(identity)
         assert form.phone == 'immediate phone edit' and form.email == 'current@example.test'

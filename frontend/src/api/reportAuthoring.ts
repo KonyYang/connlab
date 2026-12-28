@@ -51,6 +51,10 @@ type ReleaseAccess = {
   issued?:boolean; protection_reason?:string; can_revise?:boolean;
 };
 export type LiveReport = ReleaseAccess & {
+  internal?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
+  migration_required?:boolean; has_retained?:boolean; can_rollback?:boolean; legacy_adoptable?:boolean; template_unavailable?:boolean;
+  checked_generation_id?:string; imported_revision?:boolean; filename_review?:boolean;
+  history?:{revision:number;output_id?:string;label:string;source:string;created_at?:string;file_name:string;sha256:string;can_restore:boolean;issued:boolean}[];
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
   can_create?:boolean; creation_review?:string; worksheet_review?:string; creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean;
@@ -168,7 +172,7 @@ export const pickReportSource = (projectId:string,revision:number) =>
     method:'POST',body:JSON.stringify({expected_revision:revision}),
   });
 export const syncLiveReport = (projectId:string) =>
-  requestJson<ReportAuthoringState>(base(projectId) + '/live/sync', {method:'POST',body:'{}'});
+  requestJson<ReportAuthoringState>(base(projectId) + '/live/sync?internal=true', {method:'POST'});
 export const saveDraftReportName = (projectId:string, expected_revision:number, output_id:string, title:string) =>
   requestJson<ReportAuthoringState>(base(projectId) + '/live/draft-name', {
     method:'POST',body:JSON.stringify({expected_revision,output_id,title}),
@@ -220,6 +224,7 @@ export const createReportRevision = (projectId: string, request: CreateReportRev
 
 type ReportRevisionArchiveSelection = Pick<ReportRevisionSource, 'expected_revision' | 'output_id'> & {revision_level: string};
 export type ReportRevisionArchivePreview = {
+  internal?:boolean;
   preview_sha256: string;
   revision_level: string;
   prior_level: string;
@@ -282,6 +287,8 @@ export const selectReportBase = (projectId: string, sourceId: string, revision: 
   requestJson<ReportAuthoringState>(base(projectId) + "/base", { method: "POST", body: JSON.stringify({ source_id: sourceId, expected_revision: revision, confirm_replace:confirmReplace }) });
 export const downloadReportArtifact = (url: string, signal?:AbortSignal) =>
   signal ? requestBlobResponse(url,{signal}) : requestBlobResponse(url);
+export const downloadReportVersion = (projectId:string, outputId:string) =>
+  downloadReportArtifact(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/download`);
 export const openReportOutput = (projectId: string, outputId: string) =>
   requestJson<{ status: 'opened' }>(base(projectId) + `/outputs/${encodeURIComponent(outputId)}/open`, { method: 'POST' });
 

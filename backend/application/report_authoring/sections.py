@@ -85,12 +85,13 @@ class WorkingReportSections:
         return generate, revalidate, {'dataset_revision_id': dataset_id, 'matrix_id': matrix_id,
                                      'llcr_dataset_sha256': dataset_sha256(dataset)}
 
-    def equipment_path(self, project_id):
+    def equipment_path(self, project_id, *, internal=False):
         workspace = self.workspaces.get_by_project(project_id)
         paths = [Path(workspace.local_workspace_path) / 'EquipmentID.docx'] if workspace else []
-        current = self.sources.get_current_report(project_id)
-        if current.mode == 'download_draft' and current.report_revision_id:
-            paths.append(self.drafts.read_revision(project_id, current.report_revision_id).file_path.parent / 'EquipmentID.docx')
+        if not internal:
+            current = self.sources.get_current_report(project_id)
+            if current.mode == 'download_draft' and current.report_revision_id:
+                paths.append(self.drafts.read_revision(project_id, current.report_revision_id).file_path.parent / 'EquipmentID.docx')
         for path in paths:
             try:
                 self.equipment_reader.validate_path(path)
@@ -100,14 +101,14 @@ class WorkingReportSections:
                 continue
         return None
 
-    def equipment_seed(self, project_id):
-        selected = self.equipment_path(project_id)
+    def equipment_seed(self, project_id, *, internal=False):
+        selected = self.equipment_path(project_id, internal=internal)
         if selected is None:
             return None
         return self.equipment_reader.read_editor_ids(selected)
 
     def equipment(self, project_id, *, content=None, references_text=None, retained=False, report_ids=None,
-                  catalog_sha256=None, replace_reviewed=False, equipment_rows=None, catalog_period=None):
+                  catalog_sha256=None, replace_reviewed=False, equipment_rows=None, catalog_period=None, internal=False):
         if report_ids is not None:
             if content is not None or references_text is not None:
                 raise ValueError('Choose the report equipment IDs or a legacy equipment selection.')
@@ -133,7 +134,7 @@ class WorkingReportSections:
                         raise ReportAuthoringConflict(str(exc)) from exc
 
             return generate, revalidate, evidence
-        selected = self.equipment_path(project_id)
+        selected = self.equipment_path(project_id, internal=internal)
         if content is not None and references_text:
             raise ValueError('Choose an equipment document or equipment IDs, not both.')
         if selected is not None and (content is not None or references_text) and not retained:
@@ -151,7 +152,7 @@ class WorkingReportSections:
                 equipment_path=selection, references_text=references_text if selection is None else None)
             evidence['statistics'] = result.statistics
         def revalidate():
-            now = self.equipment_path(project_id)
+            now = self.equipment_path(project_id, internal=internal)
             if now != selected or (selected and sha256(selected.read_bytes()).hexdigest() != selected_hash):
                 raise ReportAuthoringConflict('The equipment selection changed during the update.')
         return generate, revalidate, evidence

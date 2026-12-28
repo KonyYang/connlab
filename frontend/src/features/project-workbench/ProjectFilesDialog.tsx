@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ProjectFileAction, ProjectFileKey, ProjectFileOperation, ProjectFilesPreview } from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { useProjectFiles } from "./useProjectFiles";
+import { ApplicationOriginal } from "./ApplicationOriginal";
 import { ApplicationFormResult } from "./ApplicationFormResultDetails";
 import "./ProjectFilesDialog.css";
 
@@ -58,10 +59,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     returnToGenerate.current = true;
     setConfirmReplacement(false);
   }
-  function submitApplicationReplacement(action: "replace_with_backup" | "overwrite", clickCount: number) {
+  function submitApplicationReplacement(clickCount: number) {
     if (locked || !choosingApplicationReplacement || clickCount > 1) return;
     setConfirmReplacement(false);
-    void model.submit(selections.map(item => item.key === "application_form" ? {...item, action} : item));
+    void model.submit(selections);
   }
   return <ProjectManagementDialog title="Generate project files" onCancel={onClose} className="project-files-dialog">
     <div className="project-files-body">
@@ -92,7 +93,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
               ? savedForm : undefined);
           const state = fileState(item, canSelect, result, checkedAfterBatch, recovering);
           const replacing = !unavailable && action === "replace_with_backup";
-          const statusLabel = replacing ? item.key === "application_form" ? "Choose how to replace" : "Back up and replace" : state.label;
+          const statusLabel = replacing ? "Back up and replace" : state.label;
           const tone = replacing ? "warning" : state.tone;
           const backfill = result?.status === "completed" && result.target_path === item.target_path
             ? result.application_backfill : undefined;
@@ -122,7 +123,7 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
               <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span>
               {existingDescriptionId && <span id={existingDescriptionId} hidden>Existing file</span>}
             </label>
-            {showState && <div className="project-files-state">
+            {(showState || item.key === "application_form") && <div className="project-files-state">
               <div id={stateId}>
                 {statusLabel && <strong className={tone ? `project-files-status-${tone}` : undefined}>
                   {tone === "success" && <span aria-hidden="true">✓ </span>}
@@ -138,6 +139,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                 {showRefreshHint && <p>After correcting this, choose {refreshFileListLabel}.</p>}
                 {fileWarnings.map(warning => <p key={warning}>{warning}</p>)}
               </div>
+              {item.key === "application_form" && !confirmReplacement && <ApplicationOriginal
+                projectId={projectId} disabled={locked} onImported={() => void model.refresh()} />}
             </div>}
           </section>;
         })}
@@ -148,7 +151,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
         )}</strong>
         <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
         {choosingApplicationReplacement ? <>
-          <p>Overwrite discards the old Application Form after saving the new one. Back up keeps the old form in a dated folder in <code>History</code>.</p>
+          <p>Regeneration starts from the imported original. External edits will not be merged.
+            Back up keeps the old form in a dated folder in <code>History</code>.</p>
           {replacements.length > 1 && <p>Other selected replacements back up to <code>History</code>.</p>}
         </> : <>
           <p>Originals are backed up in a dated folder under <code>History</code> in the local project workspace.</p>
@@ -167,10 +171,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
         </>}
         {choosingApplicationReplacement ? <>
           <button type="button" className="ui-secondary-action" onClick={cancelReplacement}>Cancel</button>
-          <button type="button" className="ui-secondary-action" disabled={locked}
-            onClick={event => submitApplicationReplacement("overwrite", event.detail)}>Overwrite</button>
           <button type="button" className="ui-primary-action" disabled={locked}
-            onClick={event => submitApplicationReplacement("replace_with_backup", event.detail)}>Back up</button>
+            onClick={event => submitApplicationReplacement(event.detail)}>Back up</button>
         </> : <button ref={generateButton} type="button" className="ui-primary-action" disabled={locked || !selected.length} onClick={event => {
           if (replacements.length && !confirmReplacement) {setConfirmReplacement(true); return;}
           // The button stays under the pointer when it changes from generate to confirm.

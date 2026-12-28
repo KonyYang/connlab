@@ -11,13 +11,13 @@ const retention:Record<string,string>={
   evidence:'Existing evidence',unchanged:'Unchanged sections',
 };
 
-function compare(row:ReceiptRow) {
+function compare(row:ReceiptRow,original:string) {
   if(row.content)return <div className="report-receipt-comparison">
-    <div><b>Original Word</b><span>{row.content.word}</span></div>
+    <div><b>{original}</b><span>{row.content.word}</span></div>
     <div><b>Local input</b><span>{row.content.input}</span></div>
   </div>;
   if (!row.before && !row.input)return null;
-  const values=[['Original Word',row.before],['Local wording',row.input]] as const;
+  const values=[[original,row.before],['Local wording',row.input]] as const;
   return <div className="report-receipt-comparison">
     {values.map(([title,value])=>
       <div key={title}><b>{title}</b>
@@ -29,11 +29,25 @@ function compare(row:ReceiptRow) {
   </div>;
 }
 
+function destinations(row:ReceiptRow,chapters:ReportChapter[]) {
+  const appendix=row.appendix;
+  if(!appendix)return chapters.filter(c=>c.number===row.chapter);
+  const {id,title,siblings}=appendix;
+  const current=chapters.filter(c=>c.number===null && c.title===title);
+  // A heading ID includes its XML index. If earlier content moved, only an
+  // originally unique title can safely identify a shifted heading.
+  if(siblings.length===1 && siblings[0]===id && current.length===1)return current;
+  if(siblings.length!==current.length || current.some((c,i)=>c.id!==siblings[i]))return [];
+  return current.filter(c=>c.id===id);
+}
+
 export function ReceiptDetails({data,preview=false,state,chapters,navigate}:Props) {
+  const internal=!!state.live?.internal;
+  const original=internal?'Saved report':'Original Word';
   const current=data.project===state.project_id && data.matrix===state.context.matrix_id;
   function link(row:ReceiptRow,label:string,comment=false) {
     if (!navigate || !current)return null;
-    const found=chapters.filter(c=>c.number===row.chapter);
+    const found=destinations(row,chapters);
     if (found.length!==1)return <small>Check the current chapter.</small>;
     const t=row.target;
     const matched=t && state.context.steps.filter(step=>step.group_id===t.group &&
@@ -59,7 +73,7 @@ export function ReceiptDetails({data,preview=false,state,chapters,navigate}:Prop
           {mode==='excluded' && row.status==='photos' && !row.groupOnly && <span>The original photo section is unchanged.</span>}
           {mode==='excluded' && row.chapter===5 && row.tableHeld && <span>The method table stays unchanged.</span>}
           {row.previous && <span>Check the previous confirmation against the current inputs.</span>}
-          {compare(row)}
+          {compare(row,original)}
         </div>
         <div className="report-receipt-actions">
           {link(row,label)}
@@ -76,7 +90,7 @@ export function ReceiptDetails({data,preview=false,state,chapters,navigate}:Prop
   }
   return <div className="report-receipt-body">
     {data.excluded.length>0 && <>
-      <h3 className="report-receipt-excluded">{preview?'Would not be written':'Not written'} · {data.missing}</h3>
+      <h3 className="report-receipt-excluded">{internal ? preview?'Would not be saved':'Not saved' : preview?'Would not be written':'Not written'} · {data.missing}</h3>
       {rows(data.excluded,'excluded')}
     </>}
     {!!data.changes.length && <>
@@ -84,11 +98,11 @@ export function ReceiptDetails({data,preview=false,state,chapters,navigate}:Prop
       <ul className="report-receipt-list">{data.changes.map((row,i)=><li key={i}>
         <div>
           <b>{row.title}</b>
-          {row.previous && <span>The original confirmation applies only to the previous Word values.</span>}
+          {row.previous && <span>The original confirmation applies only to the previous values.</span>}
           {row.fields.map(f=><div key={f.name} className="report-receipt-field">
             <b>{f.name}</b>
             <div className="report-receipt-comparison">
-              <div><b>Original Word</b><span>{f.before===undefined?'Not verified':f.before || '(empty)'}</span></div>
+              <div><b>{original}</b><span>{f.before===undefined?'Not verified':f.before || '(empty)'}</span></div>
               <div><b>Submitted value</b><span>{f.now || (f.before ? preview?'Will clear':'Cleared':'(empty)')}</span></div>
             </div>
           </div>)}
@@ -100,14 +114,14 @@ export function ReceiptDetails({data,preview=false,state,chapters,navigate}:Prop
       </li>)}</ul>
     </>}
     {!!data.unchanged.length && <>
-      <h3>Unchanged · verified against Word</h3>{rows(data.unchanged,'other')}
+      <h3>Unchanged · verified against {internal?'the saved report':'Word'}</h3>{rows(data.unchanged,'other')}
     </>}
     {!!data.applied.length && <>
       <h3>{preview?'Proposed sections':'Saved content'}</h3>{rows(data.applied,'applied')}
     </>}
     {!!data.review.length && <>
       <h3>Engineering review · {data.review.length}</h3>
-      <p>Review is separate from writing to Word.</p>{rows(data.review,'review')}
+      <p>{internal?'Review is separate from saving the report.':'Review is separate from writing to Word.'}</p>{rows(data.review,'review')}
     </>}
     {!!data.retained.length && <details>
       <summary>Completeness · {data.retained.length} retained</summary>

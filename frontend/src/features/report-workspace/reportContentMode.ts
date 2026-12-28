@@ -1,0 +1,15 @@
+import {createContext,useContext} from 'react';
+
+// This changes only the labels of the comparison surface. The server supplies
+// identities, content, and decisions, including for earlier Word-backed reports.
+export const InternalReportMode=createContext(false);
+export function useInternalReport() {
+  return useContext(InternalReportMode);
+}
+
+// Only generated worksheet reason codes use this mapping. Never alter user wording.
+export function scopeReason(reason:string,internal:boolean) {
+  if (internal && reason==='Check Word') return 'Check report';
+  if (internal && reason==='Word content') return 'Existing report content';
+  return reason;
+}

@@ -2,6 +2,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {VerifiedReadContext} from './verifiedRead';
 import {useContext,useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ApiRequestError} from '../../api/client';
+import {useInternalReport} from './reportContentMode';
 import {getWorksheet, checkWorksheet, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
 import type {StepLink} from './stepLink';
@@ -82,18 +83,19 @@ export async function loadVerifiedWorksheet(state:ReportAuthoringState,
   const preparing=live?.status==='preparing' && word.basis==='none' &&
     (word.status==='preparing' || word.status==='none');
   if ((!current && !preparing) || (drafts.adoption && drafts.adoption.basis!==word.basis) || !Array.isArray(drafts.rows))
-    throw new Error('Word changed or the results could not be verified. Check the current file and retry.');
+    throw new Error(live?.internal?'The report changed or results could not be verified. Reload the current version.':'Word changed or the results could not be verified. Check the current file and retry.');
   for (const step of targets) {
     const found=locateTarget(plan,step);
     if (!found || (current && !compareGroup(plan,found.group,word).rows.some(
       match=>match.step===found.row && !match.unmatched))) {
-      throw new Error('The edited step could not be matched to the current Word table. Review your local input.');
+      throw new Error('The edited step could not be matched to the current report table. Review your local input.');
     }
   }
   return {plan,word,drafts};
 }
 
 export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:string, expected?:{basis:string;file:string}) {
+  const internal=useInternalReport();
   const basis=expected?.basis, file=expected?.file;
   const [read,setRead]=useState<Read>({});
   // Only this mount can adopt the snapshot accepted by an explicit reload.
@@ -133,7 +135,7 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         }
         if ((basis && (word.status!=='current' || word.basis!==basis || word.file_name!==file || !word.groups.length)) ||
             (drafts.adoption && drafts.adoption.basis!==word.basis)) {
-          setRead({plan,error:'Word changed while opening this worksheet. Retry to check the current file.'});
+          setRead({plan,error:internal?'The report changed while opening this worksheet. Reload the current version.':'Word changed while opening this worksheet. Retry to check the current file.'});
           return;
         }
         // The empty-state API skips the adoption read when there is no
@@ -150,14 +152,14 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         if (cause instanceof ApiRequestError && cause.status===409) {
           setRead({error:'The Matrix or report changed. Reopen this step from Workbench.'});
         } else {
-          setRead({plan,error:(plan?'Word or drafts could not be verified. Only the Matrix plan is shown. ':
+          setRead({plan,error:(plan?internal?'Report or drafts could not be verified. Only the Matrix plan is shown. ':'Word or drafts could not be verified. Only the Matrix plan is shown. ':
             'Could not load this Matrix step. ')+(cause as Error).message});
         }
       }
     }
     void load();
     return ()=>{controller.abort();edits?.stop();};
-  },[projectId,target,matrixId,basis,file]);
+  },[projectId,target,matrixId,basis,file,internal]);
   const entries=useSyncExternalStore(read.edits?.subscribe ?? idle,()=>read.edits?.snapshot ?? empty);
   return {...read,entries};
 }

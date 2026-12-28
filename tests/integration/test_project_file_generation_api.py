@@ -59,7 +59,7 @@ def test_create_files_updates_confirmed_application_fields_and_preserves_the_sam
         assert next(row["artifact"]["sha256"] for row in records if row["phase"] == "after_rollback") == original_sha
     if failure is None:
         target, = [p for p in tmp_path.rglob(original.name) if p.parent.name == "Submitted Material"]
-        assert [date for path, date in reads if path == target] == ["10 Nov 2026", "12 Nov 2026"]
+        assert [date for path, date in reads if path == target] == ["10 Nov 2026"] + ["12 Nov 2026"] * 4
         assert any(row.get("location") == "submitted_material" and row.get("field") == "received_date"
                    and row["status"] == "passed" for row in records)
         for publication in (row for row in records if row["phase"] == "published_result"):
@@ -105,7 +105,9 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
             projects = ProjectRepository(session)
             projects.create(Project(project_id, record.dl_number, "Connector", "Tester"))
             forms, assets = ApplicationFormRepository(session), FileAssetRepository(session)
-            forms.create(ApplicationForm("F1", project_id, "E-3718", "H", "Tester"))
+            form = forms.create(ApplicationForm("F1", project_id, "E-3718", "H", "Tester"))
+            forms.retain_original(form, data=original.read_bytes(), source_name=original.name, output_name=original.name,
+                                  source_asset_id="A1", values={}, expected_revision=0)
             samples = SampleInfoRepository(session)
             samples.create(SampleInfo("S1", project_id, "Confirmed test sample", "PN-CONFIRMED", row_index=1))
             samples.create(SampleInfo("S2", project_id, "Second confirmed sample", "PN-SECOND", row_index=2))
@@ -129,6 +131,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
             components.basic = ProjectBasicInformationSnapshotReader(ProjectBasicInformationRepository(session))
             components.resources = SimpleNamespace(get_by_type=lambda _: None)
             components.outputs, components.commit, components.files = outputs, session.commit, publisher
+            from backend.infrastructure.files.project_folder_required_forms_gateway import ProjectFolderRequiredFormsFileGateway
             components.application = ProjectApplicationFormWriteBackService(
                 project_store=projects, workspace_store=components.workspaces,
                 application_form_store=forms, file_asset_store=assets,
@@ -137,7 +140,7 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
                     context_signature=f"schedule-{reviewed[-1].draft_id}",
                     estimated_completion_date="30 Nov 2026",
                 )),
-                output_record_service=outputs, file_gateway=SimpleNamespace(), office=office,
+                output_record_service=outputs, file_gateway=ProjectFolderRequiredFormsFileGateway(), office=office,
             )
             queue = []
             service = ProjectFileGenerationService(
@@ -364,9 +367,29 @@ def _exercise_application_form_refresh(tmp_path, original, office, *, read_date,
             manual_copy.save(target)
             manual_hash = publisher.hash(target)
             item = preview()[1]
-            assert not item["source_token"]
-            assert "Keep the edited copy" in item["message"]
+            assert item["source_token"] and item["default_action"] == "skip"
             assert publisher.hash(target) == manual_hash
+            original.unlink()
+            third_backup = regenerate("third", overwrite=True)
+            assert publisher.hash(third_backup) == manual_hash
+            # Alternate both real publishers after external deletion. Neither may
+            # restore older request fields or consume a manual intermediate edit.
+            after_batch = target.read_bytes()
+            single = components.application.write_back(project_id)
+            session.commit()
+            assert single.backup_path.read_bytes() == after_batch
+            for doc in (Document(target), Document(single.backup_path)):
+                assert doc.tables[0].cell(0, 1).text == "New Requestor"
+                assert doc.tables[0].cell(3, 1).text == "Safety test"
+                assert doc.tables[3].cell(0, 3).text == "Confirmed Lead"
+                assert doc.tables[1]._tbl.xml == regenerated.tables[1]._tbl.xml
+            after_single = target.read_bytes()
+            fourth_backup = regenerate("fourth")
+            assert fourth_backup.read_bytes() == after_single
+            assert Document(target).tables[0].cell(0, 1).text == "New Requestor"
+            assert Document(target).tables[0].cell(3, 1).text == "Safety test"
+            assert all(p.text != "Manual Word edit" for p in Document(target).paragraphs)
+            assert read_date(target) == "12 Nov 2026"
     finally:
         engine.dispose()
 

@@ -154,7 +154,8 @@ def test_old_mating_single_color_heading_is_checked_against_its_adjacent_result_
     service = SimpleNamespace(_editable=lambda *_: (state, context), _current_output=lambda *_: output,
         assets=SimpleNamespace(read=lambda *_: b'valid', path=lambda *_: working),
         _source=ReportAuthoringService._source, _source_family=ReportAuthoringService._source_family,
-        active_result_ids=lambda _: ['r1'], _confirmed_result=lambda *_: result, coverage=lambda _: {'complete': False})
+        active_result_ids=lambda _: ['r1'], _confirmed_result=lambda *_, retired: result,
+        coverage=lambda _: {'complete': False})
     review = ReportDocumentReview(service, ReportDocumentInspector(), None).inspect('P1', 'out', 0)
     title = next(item for item in review['regions'] if item['text'].startswith('Appendix B'))
     assert title['status'] == 'conflict'

@@ -29,6 +29,8 @@ const reasons:Record<string,string>={
 
 function Details({view,state,chapters,navigate}:{view:DocumentView;state:ReportAuthoringState;chapters:ReportChapter[];navigate?:ReceiptNavigate}) {
   const {result,request}=view;
+  const internal=!!state.live?.internal;
+  const labels=internal?{...reasons,written:'Already saved · retained',conflict:'Report conflict · original retained',verify:'Matches the report · verify only'}:reasons;
   const warnings=[...new Set([result.reason,request.reason,...result.warnings].filter(Boolean))];
   const groups=new Map(state.context.steps.map(step=>[step.group_id,step.group_label]));
   const retained=result.retained?.filter(item=>item.status==='written') ?? [];
@@ -39,7 +41,7 @@ function Details({view,state,chapters,navigate}:{view:DocumentView;state:ReportA
     if (!item.group_id || !item.step_token) return <li key={index}>{itemLocation(item,request,chapters,state)} · {item.reason}</li>;
     const label=groups.get(item.group_id) || item.group_id;
     const location=(/^group\s/i.test(label)?label:'Group '+label)+' · Step '+item.step_token;
-    return <li key={index}>{location} · {item.reason || reasons[item.status || item.mode || ''] || 'Review required'}
+    return <li key={index}>{location} · {item.reason || labels[item.status || item.mode || ''] || 'Review required'}
       {item.result && <> · {item.result}</>}{item.comment && <> · {item.comment}</>}</li>;
   }
   return <div className="report-preview-details">
@@ -53,7 +55,7 @@ function Details({view,state,chapters,navigate}:{view:DocumentView;state:ReportA
     </p>}
     <ReceiptDetails data={data} preview state={state} chapters={chapters} navigate={navigate}/>
     {(result.targets.length>0 || result.excluded.length>0) && <details>
-      <summary>{result.targets.length} selected · {retained.length} already in Word · {excluded.length} excluded · Review scope</summary>
+      <summary>{result.targets.length} selected · {retained.length} already in {internal?'the report':'Word'} · {excluded.length} excluded · Review scope</summary>
       {!!result.targets.length && <ul aria-label="Result targets">{result.targets.map(row)}</ul>}
       {!!excluded.length && <ul aria-label="Excluded results">{excluded.map(row)}</ul>}
       {!!retained.length && <ul aria-label="Retained results">{retained.map(row)}</ul>}
@@ -149,7 +151,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
       if (next==='save' && onPlan) onPlan(result,request);
       showDocument(current.document);
     } catch (cause) {
-      if (!signal.aborted) expired(cause instanceof Error ? cause.message : 'Check Word and retry the preview.');
+      if (!signal.aborted) expired(cause instanceof Error ? cause.message : 'Check the report and retry the preview.');
     }
   }
 
@@ -211,7 +213,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
     </ActionButton>
     {viewActive && trigger && <ReportDialog title="Preview report" busy={false} focusHeading returnFocusTarget={null} onClose={returnToEditor}>
       <ActionBar label="Report preview controls" className="report-preview-controls">
-        <strong>{sourceOnly?'Read-only Word original · Unsaved changes excluded':'Draft preview · Not for release'}</strong>
+        <strong>{sourceOnly?state.live?.internal?'Read-only report · Unsaved changes excluded':'Read-only Word original · Unsaved changes excluded':'Draft preview · Not for release'}</strong>
         <ActionButton ref={back} size="compact" icon="close" onClick={returnToEditor}>Back to editor</ActionButton>
         {canSubmit && <ActionButton size="compact" variant="primary" icon="save"
           onClick={()=>{if(!session.current?.document)return;

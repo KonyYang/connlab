@@ -53,6 +53,35 @@ it.each([true,false])('binds excluded objects and non-consecutive chapter receip
   fireEvent.click(screen.getByRole('button',{name:'Review source'}));
   expect(jump.mock.lastCall?.[0]).toBe('new5');
 });
+it.each([true,false])('follows the exact receipt for same-title appendices, and refuses shifted duplicates (preview %s)',preview=>{
+  const title='Appendix A';
+  const source:ReportChapter[]=['left','right'].map(id=>({id,title,number:null,blocks:[]}));
+  const inputs:PreviewRequest={...request,chapters:source.map(ch=>({kind:'chapter',request:{chapter_id:ch.id,expected_revision:1}}))};
+  const applied=[1,0].map(index=>({kind:'chapter',chapter:null,index,chapter_id:source[index].id,chapter_title:title}));
+  const data=receiptModel({...plan,applied,excluded:[]},inputs,source,state);
+  const jump=vi.fn();
+  const view=(current:ReportChapter[])=><ReceiptDetails data={data} state={state} preview={preview} navigate={jump} chapters={current}/>;
+  const {rerender}=render(view(source));
+  for(const [index,ch] of source.entries()){
+    const row=screen.getByText(title+' · '+(index+1)+' of 2').closest('li')!;
+    fireEvent.click(within(row).getByRole('button',{name:'Go to'}));
+    expect(jump.mock.lastCall?.[0]).toBe(ch.id);
+  }
+  rerender(view([source[0]]));
+  expect(screen.queryByRole('button',{name:'Go to'})).toBeNull();
+  rerender(view([source[1],source[0]]));
+  expect(screen.getAllByText('Check the current chapter.')).toHaveLength(2);
+});
+
+it('retains the receipt title if the submitted outline is unavailable and avoids guessing its destination',()=>{
+  const applied=[{kind:'chapter',index:0,chapter:null,chapter_id:'old',chapter_title:'Appendix B'}];
+  const data=receiptModel({...plan,applied,excluded:[]},{...request,chapters:[]},[],state);
+  render(<ReceiptDetails data={data} state={state} navigate={vi.fn()}
+    chapters={[{id:'new',title:'Appendix B',number:null,blocks:[]}]}/>);
+  expect(screen.getByText('Appendix B')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Go to'})).toBeNull();
+});
+
 it('reports a blank creation with empty professional rows, never with original or unreadable wording',()=>{
   const blank:ReportPlan={...plan,action:'create',targets:[],applied:[],excluded:[],body_review:[],
     retained:[{...s1,status:'blank'},{...s2,status:'suggestion'},{...s3,status:'professional'}]};

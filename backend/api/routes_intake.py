@@ -11,7 +11,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
 from backend.api.dependencies import (
+    get_project_lifecycle_write_guard,
     get_direct_word_intake_service,
     get_email_package_application_form_service,
     get_exception_workflow_service,
@@ -405,6 +408,7 @@ class SelectApplicationFormResponse(BaseModel):
 
 @router.post(
     "/api/projects/{project_id}/application-form",
+    dependencies=[Depends(require_project_folder_write_slot)],
     response_model=ApplicationFormResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -412,12 +416,16 @@ def upload_application_form(
     project_id: str,
     file: UploadFile = File(...),
     service: IntakePrecheckService = Depends(get_intake_precheck_service),
+    guard=Depends(get_project_lifecycle_write_guard),
 ) -> ApplicationFormResponse:
     """Upload, parse, and persist an application form."""
     try:
+        guard.require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
         record = service.upload_application_form(project_id, file.filename or "", file.file)
         return _form_response(record)
-    except IntakeNotFoundError as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (IntakeNotFoundError, LookupError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 

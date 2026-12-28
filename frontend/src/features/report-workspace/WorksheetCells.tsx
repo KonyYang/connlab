@@ -5,6 +5,7 @@ import {resultState} from './worksheetState';
 import {memo, useLayoutEffect, useRef, useState} from 'react';
 import type {WorksheetBodyReceipt,Outcome, WorksheetIdentity, WorksheetWord, WorksheetMeasurement} from '../../api/resultsWorksheet';
 import {ActionButton, IconButton} from '../../components/common/Actions';
+import {useInternalReport} from './reportContentMode';
 import {WordIndicator, WorksheetRowReview, type DocumentState} from './WorksheetRowReview';
 import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
 import type {compareGroup} from './worksheetComparison';
@@ -79,6 +80,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
   // Keep row props primitive so editing one cell doesn't invalidate the whole table.
   inspect:(index:number,mode:'review'|'source')=>void; index:number; signed?:boolean; suggest:boolean;
 }) {
+  const internal=useInternalReport();
   const {match,selected,edits,entry}=props;
   const {step,values,baseline,differences,unmatched}=match;
   const {base,value,candidate,allowed,locked,review,stale,written:inWord}=context(props);
@@ -146,10 +148,10 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
           <WordIndicator state={documentState} token={step.token} vacant={vacant}
             open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
         {i===4 && status.roundPending && <span className="c6-difference">Retest required · Check current results</span>}
-        {i===4 && previous && <span className="c6-difference">Previous result in Word · Review again</span>}
+        {i===4 && previous && <span className="c6-difference">Previous result in {internal?'report':'Word'} · Review again</span>}
         {i===4 && prior && <span className="c6-note">Previous confirmation · v{prior.version}</span>}
         {i===4 && entry?.saved?.word_state==='conflict' && <span className="c6-difference">
-          {entry.saved.word_reason || 'Word conflict · Review again'}</span>}
+          {entry.saved.word_reason || (internal?'Report conflict · Review again':'Word conflict · Review again')}</span>}
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
         {i===5 && measurement && <span className="c6-verdict" title={measurement.source_name}
           data-specialist={fresh}>
@@ -158,7 +160,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {i===5 && checkMatrix && !unmatched && <span className="c6-verdict" title={step.execution_issue}>Check Matrix</span>}
         {i===5 && entry?.saved?.revocation && !decision && !previous && <span className="c6-verdict">Withdrawn</span>}
         {i===5 && props.readback?.reported_fail && <span className="c6-verdict">Reported failure</span>}
-        {i===5 && manual && !entry && <span className="c6-verdict">Word original</span>}
+        {i===5 && manual && !entry && <span className="c6-verdict">{internal?'Original report text':'Word original'}</span>}
         {i===5 && warning && <span className="c6-difference" role="status">{warning}</span>}
         {i===5 && !checkMatrix && candidate?.suggestion_id && !unmatched &&
           <span className="c6-verdict">Suggested draft</span>}
@@ -254,6 +256,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
   onException:(key?:string)=>void;
   confirm?:{signed:boolean;disabled:boolean;act:()=>void};
   open?:{mode:'withdraw'|'review'|'source'};closeDetail:()=>void;openEvidence?:()=>void;}) {
+  const internal=useInternalReport();
   const {edits,entry,match,blocked}=props;
   const {value,key,base,locked,review,allowed,stale}=context(props);
   const quickStatus=useQuickStatus(key);
@@ -273,8 +276,8 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
   const ready=allowed && !locked && !review && match.step.qualitative && !props.batchOpen;
   const status=entry?.status;
   const latest=entry?.latest;
-  const note=blocked && !props.measurements?'Professional data linked. Check the source in Step evidence and Word differences.':
-    match.differences.includes(2)?'Requirements differ. Check the Matrix and Word before confirming.':
+  const note=blocked && !props.measurements?'Professional data linked. Check the source in Step evidence and '+(internal?'report':'Word')+' differences.':
+    match.differences.includes(2)?'Requirements differ. Check the Matrix and '+(internal?'report':'Word')+' before confirming.':
     entry?.saved?.body_basis_review || props.readback?.body_basis_review?'Check test conditions and sample coverage before confirming.':'';
   const blank=!(value.result || value.observation || value.base_result || value.base_comment ||
     decision || entry?.saved?.revocation || entry?.saved?.suggestion_id);
@@ -333,8 +336,8 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       </div>}
     </div>}
     {!props.batchOpen && expanded && props.open?.mode!=='source' && (base.result || base.comment || prior) &&
-      <div className="c6-source" role="region" aria-label="Compare Word">
-        <span>Word original · {base.result || '(blank)'} · {base.comment || '(blank)'}</span>
+      <div className="c6-source" role="region" aria-label={internal?'Compare report':'Compare Word'}>
+        <span>{internal?'Saved report':'Word original'} · {base.result || '(blank)'} · {base.comment || '(blank)'}</span>
         <span>Worksheet · {value.result || '(blank)'} · {value.comment || '(blank)'}</span>
         {entry?.saved && <span>v{entry.saved.version}</span>}
         <span>{props.word?.file_name}</span>
@@ -343,7 +346,7 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
     {!props.batchOpen && props.measurements && <div className="c6-note">
       {props.measurements.source_name} · {props.measurements.summary}
       {props.measurements.basis===props.word?.basis && props.measurements.status==='confirmed' && !pending && !stale ?
-        ' · '+props.measurements.confirmed_by+' · '+localTime(props.measurements.confirmed_at):' · Check source and Word'}
+        ' · '+props.measurements.confirmed_by+' · '+localTime(props.measurements.confirmed_at):internal?' · Check source and report':' · Check source and Word'}
     </div>}
     {note && <div className="c6-note">{note}</div>}
     {!props.batchOpen && match.step.execution_issue && <div className="c6-warning" role="status">
@@ -356,16 +359,16 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
       <ObservationReview value={value} match={match} locked={locked} ready={ready} entry={entry} edits={edits}
         onException={props.onException}/>}
     {stale && <div className="c6-warning" role="alert">
-      Word has changed. Compare both versions before using the draft. No decision is carried over.
-      <div>Previous Word · {value.base_result || '(blank)'} · {value.base_comment || '(blank)'}</div>
-      <div>Current Word · {base.result || '(blank)'} · {base.comment || '(blank)'}</div>
+      {internal?'The saved report':'Word'} has changed. Compare both versions before using the draft. No decision is carried over.
+      <div>Previous {internal?'report':'Word'} · {value.base_result || '(blank)'} · {value.base_comment || '(blank)'}</div>
+      <div>Current {internal?'report':'Word'} · {base.result || '(blank)'} · {base.comment || '(blank)'}</div>
       <div>Draft · {value.result} · {value.comment} · {value.observation}</div>
       {allowed && !entry?.needsRefresh && (!status || status==='failed') && <ActionButton icon="file" size="compact" disabled={props.writeLocked} onClick={()=>edits.change(base)}>
-        Use current Word</ActionButton>}
+        Use current {internal?'report':'Word'}</ActionButton>}
       {allowed && !entry?.needsRefresh && (!status || status==='failed') && <ActionButton icon="refresh" size="compact" disabled={props.writeLocked} onClick={()=>
         edits.change({...base,result:value.result,comment:value.comment,observation:value.observation,
           observation_mode:value.observation_mode ?? 'separate'})}>
-        Keep draft against this Word</ActionButton>}
+        Keep draft against this {internal?'report':'Word'}</ActionButton>}
     </div>}
     {entry && (status==='conflict' || status==='failed' || status==='rejected') && <div role="alert" className="c6-warning">
       {entry.message}

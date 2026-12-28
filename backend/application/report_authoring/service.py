@@ -384,7 +384,8 @@ class ReportAuthoringService:
             if 'equipment_seed_ids' in evidence:
                 return tuple(evidence['equipment_seed_ids'])
             base = item
-        project_ids = self.sections.equipment_seed(state.project_id)
+        options = {'internal': True} if (state.live or {}).get('internal') else {}
+        project_ids = self.sections.equipment_seed(state.project_id, **options)
         if project_ids is not None:
             return project_ids
         if not base or base.get('evidence', {}).get('project_information', {}).get('mode') != 'similar':
@@ -445,7 +446,8 @@ class ReportAuthoringService:
                     references_text = evidence.get('references_text')
                     retained = True
                     break
-        plan = self.sections.equipment(project_id, content=content, references_text=references_text,
+        options = {'internal': True} if (state.live or {}).get('internal') else {}
+        plan = self.sections.equipment(project_id, content=content, references_text=references_text, **options,
                                        catalog_sha256=request.get('catalog_sha256'),
                                        replace_reviewed=request.get('replace_reviewed', False),
                                        retained=retained, report_ids=report_ids)

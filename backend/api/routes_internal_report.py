@@ -1,0 +1,110 @@
+"""Explicit transfer and output operations for the independent report editor."""
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.api.dependencies import get_report_authoring_service
+from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.application.current_report_update_service import CurrentReportFileConflictError
+from backend.application.report_authoring import internal_output, internal_state, internal_transfer
+from backend.application.report_authoring.live import ReceiptPending
+
+router = APIRouter(prefix='/live', dependencies=[Depends(require_project_folder_write_slot)])
+Service = Annotated[object, Depends(get_report_authoring_service)]
+
+
+class Version(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    expected_revision: int = Field(ge=0)
+
+
+class Generation(Version):
+    request_id: UUID
+    replace_sha256: str = Field('', pattern='^(?:[a-f0-9]{64})?$')
+    receipt_only: bool = False
+    target_review: str = Field('', max_length=64)
+
+
+class Selection(Version):
+    choice: Literal['retained', 'project', 'template']
+    file_name: str = Field('', max_length=512)
+    sha256: str = Field('', pattern='^(?:[a-f0-9]{64})?$')
+    review: str = Field('', max_length=64)
+
+
+class Restore(Version):
+    revision: int = Field(ge=0)
+
+
+def _run(service, project, operation, *, read=False):
+    from .routes_report_authoring import _error, _state
+    try:
+        value = operation()
+        return value if read else _state(service, project)
+    except internal_output.GenerationReview as exc:
+        raise HTTPException(409, dict(code='report_generation_review', message=str(exc))) from exc
+    except internal_output.GenerationMissing as exc:
+        raise HTTPException(409, dict(code='report_generation_missing', message=str(exc))) from exc
+    except ReceiptPending as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except (LookupError, ValueError, OSError, CurrentReportFileConflictError) as exc:
+        raise _error(exc) from exc
+
+
+@router.post('/inspect-output')
+def inspect_output(project_id: str, request: Version, service: Service):
+    return _run(service, project_id, lambda:internal_output.inspect(
+        service.live, project_id, request.expected_revision), read=True)
+
+
+@router.post('/generate')
+def generate(project_id: str, request: Generation, service: Service):
+    state = _run(service, project_id, lambda:internal_output.generate(service.live, project_id,
+        request.expected_revision, str(request.request_id), request.replace_sha256, request.receipt_only, request.target_review))
+    state['live']['checked_generation_id'] = str(request.request_id)
+    return state
+
+
+@router.post('/restore-draft')
+def restore(project_id: str, request: Restore, service: Service):
+    return _run(service, project_id, lambda:internal_state.restore(
+        service.live, project_id, request.expected_revision, request.revision))
+
+
+def _transfer(service, project, preview, **values):
+    from .routes_report_authoring import get_working_report_preparation
+    return _run(service, project, lambda:internal_transfer.transfer(
+        get_working_report_preparation(service), project, preview=preview, **values), read=preview)
+
+
+@router.post('/migration-preview')
+def preview_transfer(project_id: str, request: Selection, service: Service):
+    return _transfer(service, project_id, True, **request.model_dump())
+
+
+@router.post('/adopt-internal')
+def adopt(project_id: str, request: Selection, service: Service):
+    return _transfer(service, project_id, False, **request.model_dump())
+
+
+def _upload(service, project, revision, file, replacing, preview, review=''):
+    limit = 50 * 1024 * 1024
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, 'The selected report exceeds the 50 MB import limit. The original is unchanged.')
+    return _transfer(service, project, preview, expected_revision=revision, choice='published',
+                     upload=data, file_name=file.filename or '', replacing=replacing, review=review)
+
+
+@router.post('/import-preview')
+def import_preview(project_id: str, service: Service, expected_revision: int = Form(...),
+                   file: UploadFile = File(...), replace: bool = Form(False)):
+    return _upload(service, project_id, expected_revision, file, replace, True)
+
+
+@router.post('/import-report')
+def import_report(project_id: str, service: Service, expected_revision: int = Form(...),
+                  file: UploadFile = File(...), replace: bool = Form(False), review: str = Form(...)):
+    return _upload(service, project_id, expected_revision, file, replace, False, review)

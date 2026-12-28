@@ -59,6 +59,8 @@ class ProjectStore(Protocol):
 
 
 class ApplicationFormStore(Protocol):
+    def capture_intake_original(self, form, *, asset, values, asset_id) -> None: ...
+
     def create(self, form: ApplicationForm) -> ApplicationForm: ...
 
     def list_by_project(self, project_id: str) -> list[ApplicationForm]: ...
@@ -146,6 +148,12 @@ class IntakeConfirmationService:
             self._file_asset_store.create(asset)
             for asset in self._to_file_assets(project.project_id, package, selected_asset)
         )
+        try:
+            self._application_form_store.capture_intake_original(
+                form, asset=selected_asset, values=draft_data, asset_id=assets[0].asset_id,
+            )
+        except ValueError as exc:
+            raise IntakeConfirmationError(str(exc)) from exc
         confirmed_case = self._intake_case_store.update(
             replace(
                 intake_case,

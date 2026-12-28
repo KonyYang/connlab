@@ -81,6 +81,10 @@ class ParsedApplicationForm:
     requested_testing_rows: tuple[ParsedRequestedTestingRow, ...] = field(default_factory=tuple)
 
 
+class ConflictingRequestNumbers(ValueError):
+    """Different visible LTR slots cannot identify a single request."""
+
+
 class ApplicationFormParser:
     """Parse DOCX application forms into structured intake DTOs."""
 
@@ -99,6 +103,7 @@ class ApplicationFormParser:
         with self._protected_package_gateway.readable_copy(path) as readable_path:
             document = Document(readable_path)
             label_values = _extract_label_values(document)
+            number = _visible_request_number(document, _get(label_values, "lab_test_request_number"))
             _merge_footer_form_metadata(label_values, document)
             samples = _extract_sample_rows(document)
             requested_testing_rows = _extract_requested_testing_rows(document)
@@ -117,7 +122,7 @@ class ApplicationFormParser:
             form_no=_get(label_values, "form_no"),
             form_rev=_get(label_values, "form_rev"),
             reference_doc=_get(label_values, "reference_doc"),
-            lab_test_request_number=_get(label_values, "lab_test_request_number"),
+            lab_test_request_number=number,
             requested_by=_get(label_values, "requested_by"),
             phone=_get(label_values, "phone"),
             request_date=_get(label_values, "request_date"),
@@ -172,6 +177,100 @@ class ApplicationFormParser:
         return tuple(rows)
 
 
+_LTR_LABEL = re.compile(
+    r"^\s*(?:lab\s+test\s+(?:request|requirement)\s+number|ltr\s+(?:number|no\.?)|dl\s+number)"
+    r"(?=\s|[:：#]|$)\s*[:：#]?\s*", re.IGNORECASE,
+)
+_PAGE_BOUNDARY = re.compile(r"(?:^|\s+)Page\b", re.IGNORECASE)
+
+
+def _visible_request_number(document, fallback: str | None) -> str | None:
+    """Only explicitly labelled slots establish the identity of a request."""
+    numbers: dict[str, str] = {}
+    found = False
+    parts = [document.element.body]
+    for section in document.sections:
+        parts.extend((section.header._element, section.footer._element))
+        if section.different_first_page_header_footer:
+            parts.extend((section.first_page_header._element, section.first_page_footer._element))
+        if document.settings.odd_and_even_pages_header_footer:
+            parts.extend((section.even_page_header._element, section.even_page_footer._element))
+    for part in parts:
+        for cells in _request_number_blocks(part):
+            for value in _request_number_slots(cells):
+                found = True
+                if value and not _is_placeholder_value(value) and not _is_known_label(value):
+                    numbers.setdefault(value.upper(), value)
+    if len(numbers) > 1:
+        raise ConflictingRequestNumbers("The Application Form contains conflicting LTR numbers. Review the document.")
+    return next(iter(numbers.values()), None) if found else fallback
+
+
+def _request_children(parent):
+    """Word's top-level paragraph/table collection omits block content controls."""
+    for child in parent:
+        if child.tag == qn("w:sdt"):
+            content = child.find(qn("w:sdtContent"))
+            if content is not None and not _shows_placeholder(child):
+                yield from _request_children(content)
+        elif child.tag in (qn("w:ins"), qn("w:moveTo"), qn("w:customXml")):
+            yield from _request_children(child)
+        elif child.tag in (qn("w:p"), qn("w:tbl"), qn("w:tr"), qn("w:tc")):
+            yield child
+
+
+def _request_number_blocks(part):
+    """Keep neighbouring paragraphs together, without crossing a table or a row."""
+    paragraphs = []
+    for block in _request_children(part):
+        if block.tag == qn("w:p"):
+            paragraphs.append(_word_field_text(block)[0])
+            continue
+        if paragraphs:
+            yield ["\n".join(paragraphs)]
+            paragraphs.clear()
+        for row in _request_children(block):
+            if row.tag == qn("w:tr"):
+                yield from _request_number_row(row)
+    if paragraphs:
+        yield ["\n".join(paragraphs)]
+
+
+def _request_number_row(row):
+    cells = []
+    for cell in _request_children(row):
+        if cell.tag != qn("w:tc"):
+            continue
+        if cell.find(".//" + qn("w:tbl")) is not None:
+            if cells:
+                yield cells
+                cells = []
+            yield from _request_number_blocks(cell)
+        else:
+            cells.append(_word_field_text(cell)[0])
+    if cells:
+        yield cells
+
+
+def _request_number_slots(cells):
+    """An E-3718 cell can contain a title, label, blank line, number and Page."""
+    columns = [[line.strip() for line in cell.splitlines() if line.strip()] for cell in cells]
+    for index, lines in enumerate(columns):
+        for position, line in enumerate(lines):
+            label = _LTR_LABEL.match(line)
+            if not label:
+                continue
+            value = line[label.end():]
+            if not value:
+                if position + 1 < len(lines):
+                    value = lines[position + 1]
+                elif index + 1 < len(columns) and columns[index + 1]:
+                    value = columns[index + 1][0]
+            if _LTR_LABEL.match(value):
+                value = ""
+            yield _clean(_PAGE_BOUNDARY.split(value, maxsplit=1)[0])
+
+
 def _extract_label_values(document) -> dict[str, str]:
     """Extract normalized label-value pairs from paragraphs and tables."""
     values: dict[str, str] = {}
@@ -216,7 +315,7 @@ def _word_field_text(element) -> tuple[str, bool]:
     had_placeholder = False
     walker = etree.iterwalk(element, events=("start",))
     for _, node in walker:
-        if node.tag in (qn("w:pPr"), qn("w:rPr"), qn("w:sdtPr"), qn("w:del")):
+        if node.tag in (qn("w:pPr"), qn("w:rPr"), qn("w:sdtPr"), qn("w:del"), qn("w:moveFrom")):
             walker.skip_subtree()
         elif node.tag == qn("w:sdt") and _shows_placeholder(node):
             had_placeholder = True

@@ -478,7 +478,7 @@ describe("project file review", () => {
   expect(openBackupMock).toHaveBeenLastCalledWith("p1",replaced.operation_id);
  });
  it.each([
-  ["Overwrite", "overwrite"], ["Back up", "replace_with_backup"],
+  ["Back up", "replace_with_backup"],
  ] as const)("asks how to replace the existing Application Form and submits %s explicitly", async (label, action) => {
   const initial = preview();
   initial.items.push({...readyItem("application_form","Application Form"),status:"exists",default_action:"skip"});
@@ -490,7 +490,8 @@ describe("project file review", () => {
   const confirmation = screen.getByRole("region",{name:"Confirm replacements"});
   expect(document.activeElement).toBe(confirmation);
   expect(within(confirmation).getByText("Replace the existing Application Form?")).toBeTruthy();
-  expect(screen.getByRole("button",{name:"Overwrite",exact:true})).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Overwrite",exact:true})).toBeNull();
+  expect(within(confirmation).getByText(/External edits will not be merged/)).toBeTruthy();
   expect(screen.getByRole("button",{name:"Back up",exact:true})).toBeTruthy();
   expect(startMock).not.toHaveBeenCalled();
 

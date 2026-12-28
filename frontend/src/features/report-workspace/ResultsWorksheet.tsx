@@ -11,6 +11,7 @@ import {worksheetProgress,worksheetComparisons} from './worksheetProgress';
 import {ManualWorksheetReview} from './ManualWorksheetReview';
 import {WorksheetLeader} from './WorksheetLeader';
 import {WorksheetConfirm,GroupNavigation,GroupExceptions,ReportCounts} from './WorksheetConfirm';
+import {useInternalReport} from './reportContentMode';
 import type {Outcome, WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
@@ -74,6 +75,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   openEvidence,restoredImport,basisVisit}: Props & {basisVisit:RefObject<BasisVisit>;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
+  const internal=useInternalReport();
   const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
   const [quick,setQuick]=useWorksheetChoice(JSON.stringify([projectId,plan?.matrix_id]),'quick');
   // Accepted suggestions, list selections and undo don't emit a native change.
@@ -331,7 +333,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     versions:adoption.versions,
     flush,
     busy:writing,
-    blocked:saveBlocked ? (unsaved ? 'Unsent results cannot be written to Word.' : feedback || 'Check the worksheet first.') : undefined,
+    blocked:saveBlocked ? (unsaved ? internal?'Unsent results cannot be saved.':'Unsent results cannot be written to Word.' : feedback || 'Check the worksheet first.') : undefined,
     pause:edits ? ()=>edits.pauseForPreview() : undefined,
   }),[entries,approval,word,saveBlocked,feedback]);
   // A local decision can still be excluded by the server's Word comparison.
@@ -350,7 +352,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     {targets && <ReportCounts counts={progress.counts} full={!!reportSave?.onBusy}
       reported={Array.from(progress.readbacks.values()).filter(item=>item.reported_fail).length}
       basis={Array.from(progress.readbacks.values()).filter(item=>item.body_basis_review).length}/>}
-    {written && !reportSave?.uncertain && <span className="c6-written">Written to Word</span>}
+    {written && !reportSave?.uncertain && <span className="c6-written">{internal?'Saved in report':'Written to Word'}</span>}
     {!readOnly && edits?.data.adoption && !reportSave?.onBusy && <span>{feedback}</span>}
     {checkingDecision ? <span className="c6-assist" role="status">{adoption.refresh?'Checking results…':'Review again'}</span> :
       visibleStatus && <span className={confirmed && !unsaved ? "c6-assist" : "c6-status"} role="status" data-error={!!problem}>
@@ -365,18 +367,18 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         {edits?.batchBusy && <span role="status">Saving batch…</span>}
         {!readOnly && !reportSave && edits?.data.adoption && !needsWord && saveButton}
         {approval?.ready && !approval.can_save && state==='current' ?
-          <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck Word</ActionButton> : null}
+          <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>{internal?'Recheck report':'Recheck Word'}</ActionButton> : null}
       </div>}
       {reportSave?.slot && word && createPortal(saveButton,reportSave.slot)}
       {!reportSave?.onBusy && approval && approval.ready>0 && approval.can_save && (approval.outdated>0 || approval.conflicts>0) &&
         <div className="c6-warning" role="status">Only confirmed results will be written to Word.
           {' '}{approval.outdated+approval.conflicts} steps need review. Existing Word text will be kept.</div>}
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
-        Word changed outside ConnLab. Check the current Word file before saving.
+        {internal?'The report changed. Check the current version before saving.':'Word changed outside ConnLab. Check the current Word file before saving.'}
       </div>}
       {adoption.issue && <div className="c6-warning" role="alert">{adoption.issue}
         {adoption.retryManual && <ActionButton size="compact" icon="refresh" disabled={pending || !!disabled || !!reportSave?.blocked}
-          onClick={adoption.retryManual}>Retry Word replacement</ActionButton>}
+          onClick={adoption.retryManual}>Retry {internal?'report':'Word'} replacement</ActionButton>}
         {adoption.applied && reportSave?.reloadReport && <ActionButton icon="refresh" size="compact"
           disabled={pending} onClick={reportSave.reloadReport}>Reload report</ActionButton>}
         {!adoption.applied && <ActionButton icon="refresh" size="compact" disabled={pending} onClick={retry}>Recheck project</ActionButton>}
@@ -388,12 +390,12 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
           locked:!!(readOnly || writeLocked || edits.checking || batch || adoption.stale)} : undefined}>
-        {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking Word and drafts…</div>}
+        {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
         {word?.notice && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
         {edits && <WorksheetTestingGuard edits={edits}/>}
         {current?.needsRefresh && !edits?.batchIssue && <div className="c6-warning" role="alert">
-          The project changed. Recheck Word and the current Matrix before editing.
+          The project changed. Recheck {internal?'the report':'Word'} and the current Matrix before editing.
           <ActionButton size="compact" icon="refresh" disabled={pending} onClick={retry}>Recheck project</ActionButton>
         </div>}
         {edits?.data.reason && <div className="c6-warning">{edits.data.reason}</div>}
@@ -448,7 +450,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         </ActionBar>}
         {targets && !batch && !importing && !readOnly && <GroupExceptions items={targets} group={group}
           locked={!canSign} locate={index=>navigate(group,index)}/>}
-        {comparison.uncertain && <div className="c6-warning" role="alert">Word rows differ or cannot be matched uniquely. Unmatched steps show the plan only.</div>}
+        {comparison.uncertain && <div className="c6-warning" role="alert">{internal?'Report':'Word'} rows differ or cannot be matched uniquely. Unmatched steps show the plan only.</div>}
         {batch && edits && word && <WorksheetBatch edits={edits} plan={plan} group={group}
           word={word} blocked={progress.reserved} initial={batch} pending={!!disabled || pending} close={closeBatch}/>}
         {importing && selected && edits && <MeasurementImport project={projectId} matrix={plan.matrix_id}
@@ -535,7 +537,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           locked={!!(pending || batch || readOnly || adoption.stale || !['current','preparing'].includes(state))}/>}
         {comparison.uncertain && <OriginalTables key={'source:'+group.id} groups={comparison.sources}/>}
         {comparison.extra.length>0 && <details className="c6-original c6-warning">
-          <summary>Word tables outside this Matrix · {comparison.extra.length}</summary>
+          <summary>{internal?'Report':'Word'} tables outside this Matrix · {comparison.extra.length}</summary>
           <OriginalTables groups={comparison.extra}/>
         </details>}
         </div>
@@ -545,8 +547,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
 }
 
 function OriginalTables({groups}: {groups: WordGroup[]}) {
+  const internal=useInternalReport();
   return <>{groups.map((source,index) =>
-    <details key={index} className="c6-original"><summary>Original Word table · {source.label} · {index+1}</summary>
+    <details key={index} className="c6-original"><summary>Original {internal?'report':'Word'} table · {source.label} · {index+1}</summary>
       <div className="c6-scroll"><table><TableHeader headers={source.headers}/>
         <tbody>{source.rows.map((row,j) => <tr key={j}>{row.map((value,k) => <td key={k}>{value}</td>)}</tr>)}</tbody>
       </table></div>

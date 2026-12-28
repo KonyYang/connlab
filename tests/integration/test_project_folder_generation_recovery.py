@@ -202,14 +202,19 @@ def _settings(root):
 
 @pytest.mark.parametrize("failure", ["locked", "reopen", "external"])
 @pytest.mark.parametrize("interrupted", [False, True])
-def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(tmp_path, monkeypatch, failure, interrupted):
+@pytest.mark.parametrize("include_request", [True, False], ids=["complete", "missing_request_fields"])
+def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(
+    tmp_path, monkeypatch, failure, interrupted, include_request,
+):
+    from docx import Document
+    from backend.domain import ProjectOutputStatus
     from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
     from backend.infrastructure.files.recoverable_output_publisher import file_hash, file_identity
     from backend.infrastructure.office import OfficeFacade
 
     fixtures = runpy.run_path(str(Path(__file__).parents[1] / "unit" / "test_project_application_form_write_back_service.py"))
     target = tmp_path / "project" / "official" / "Submitted Material" / "application.docx"
-    fixtures["_write_docx"](target)
+    fixtures["_write_docx"](target, include_request=include_request)
     prior = target.read_bytes()
     journal = GenerationJournal(tmp_path / "journal")
     state = journal.create("P1", None, "inputs")
@@ -270,7 +275,27 @@ def test_recoverable_form_retries_only_after_proven_no_replace_or_restoration(tm
         assert ProjectFolderGenerationService._can_replace(journal.read("P1"))
         assert not list(target.parent.glob(".connlab-*"))
         assert resumed.state["effects"]["materials:request"]["identity"] == file_identity(target)
-        assert fixtures["_direct_service"](target, outputs).write_back("P1", recovery=resumed).status == "updated"
+        result = fixtures["_direct_service"](target, outputs).write_back("P1", recovery=resumed)
+        assert len(outputs.commands) == 1
+        assert fixtures["_read_table_values"](target)["LTR Number"] == "DL-001"
+        if include_request:
+            assert result.status == "updated" and not result.application_issues
+            assert outputs.commands[0].status is ProjectOutputStatus.CURRENT
+            rows = Document(target).tables[1].rows
+            assert {r.cells[0].text: r.cells[1].text for r in rows} == {
+                "Project number": "PN-1",
+                "Product name": "Connector from Basic Info",
+                "Requested testing": "BI Qualification Test",
+                "Requested by": "Requester BI",
+                "Email": "requester@example.test",
+            }
+        else:
+            assert result.status == "needs_review"
+            assert {item["field"] for item in result.application_issues} == {
+                "Project number", "Product description", "Requested testing", "Requester", "Email",
+            }
+            assert outputs.commands[0].status is ProjectOutputStatus.STALE
+            assert all(item["field"] in outputs.commands[0].note for item in result.application_issues)
     assert not records
 
 
@@ -1510,7 +1535,7 @@ def _application_child(root, mode):
             assert path.read_bytes() == b"complete fake Office result"
             return SavedLabVerification(dict(expected))
 
-        def write_word_application_form_fields_with_owned_session(self, staged, fields):
+        def write_word_application_form_fields_with_owned_session(self, staged, fields, **kwargs):
             assert staged != target
             assert target.read_bytes() == source.read_bytes()
             if mode == "app_recover":
@@ -1518,15 +1543,20 @@ def _application_child(root, mode):
             staged.write_bytes(b"partial fake Office edit" if mode == "app_office" else b"complete fake Office result")
             if mode == "app_office":
                 os._exit(41)
-            return SimpleNamespace(changed_fields=(), unchanged_fields=(), warnings=())
+            issues = ()
+            if mode == "app_partial":
+                from backend.infrastructure.office.models import WordApplicationFormIssue
+                issues = (WordApplicationFormIssue("tests_and_specifications", "No matching row.", 2),)
+            return SimpleNamespace(changed_fields=(), unchanged_fields=(), warnings=(), issues=issues)
     deps.get_project_application_form_write_back_service = lambda session, settings: ProjectApplicationFormWriteBackService(
         project_store=fixtures["_ProjectStore"](), workspace_store=fixtures["_WorkspaceStore"](official),
-        application_form_store=fixtures["_ApplicationFormStore"](), file_asset_store=fixtures["_FileAssetStore"](source),
+        project_schedule_reader=fixtures["_ConfirmedSchedule"](),
+        application_form_store=fixtures["_ApplicationFormStore"](source, output_name=target.name), file_asset_store=fixtures["_FileAssetStore"](source),
         basic_information_reader=fixtures["_BasicInformationReader"](fixtures["_basic_information"]()),
         output_record_service=deps.get_project_output_record_service(session),
         file_gateway=ProjectFolderRequiredFormsFileGateway(), office=FakeOffice(),
     )
-    if mode == "app_before_db":
+    if mode in {"app_before_db", "app_partial"}:
         from backend.application.project_output_record_service import ProjectOutputRecordService
         ProjectOutputRecordService.register_output = lambda *args, **kwargs: os._exit(42)
     runner.run_step(state, "application_form")
@@ -1593,7 +1623,7 @@ def test_new_process_recovers_published_output_and_committed_record_without_rege
     engine.dispose()
 
 
-@pytest.mark.parametrize("window,exit_code", [("app_office", 41), ("app_before_db", 42), ("app_after_db", 43)])
+@pytest.mark.parametrize("window,exit_code", [("app_office", 41), ("app_before_db", 42), ("app_after_db", 43), ("app_partial", 42)])
 def test_application_form_process_crash_never_edits_final_in_place_or_repeats_committed_office(tmp_path, window, exit_code):
     settings = _settings(tmp_path)
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
@@ -1636,7 +1666,11 @@ def test_application_form_process_crash_never_edits_final_in_place_or_repeats_co
     assert target.stat().st_mtime_ns == before
     assert source.read_bytes() == b"original source bytes"
     with sessions() as session:
-        assert len(deps.get_project_output_record_service(session).list_records("P1")) == 1
+        records = deps.get_project_output_record_service(session).list_records("P1")
+        assert len(records) == 1
+        if window == "app_partial":
+            assert records[0].status.value == "stale" and "row 2" in records[0].note
+            assert any("row 2" in item["message"] for item in journal.read("P1")["issues"])
     engine.dispose()
 
 

@@ -70,7 +70,7 @@ def _word(ws, state, plan):
             # file. Replacement drafts and unbound/changed files need their own basis.
             basis = latest(state).sha256 if status == 'current' and not pending else sha256(data).hexdigest()
             comparison = Comparison(ws, state, plan, data, basis)
-            if not path or ws.authoring.live.files.read(path) == data:
+            if (state.live or {}).get('internal') or not path or ws.authoring.live.files.read(path) == data:
                 return state, comparison
     except _ERRORS as exc:
         logging.getLogger(__name__).warning('Cannot verify Word for project %s Test Status (%s).',

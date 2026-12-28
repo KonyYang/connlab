@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Protocol
+from backend.application.project_application_form_write_back_service import (
+    ProjectApplicationFormWriteBackService, Section2Approval,
+)
 
 from backend.application.section2_completion_preview_service import (
     Section2CompletionPreviewCommand,
@@ -17,9 +18,7 @@ from backend.application.section2_completion_preview_service import (
     Section2ProjectStore,
 )
 from backend.infrastructure.office import (
-    OfficeFacade,
     WordSection2FieldChange,
-    WordSection2WriteResult,
 )
 
 
@@ -29,17 +28,6 @@ class Section2WriteBackError(ValueError):
 
 class Section2WriteBackNotFoundError(LookupError):
     """Raised when write-back input data cannot be found."""
-
-
-class Section2WordWriter(Protocol):
-    """Office operation needed by the Section 2 write-back service."""
-
-    def write_word_section2_fields(
-        self,
-        source_path: Path,
-        fields: dict[str, str],
-    ) -> WordSection2WriteResult:
-        """Write Section 2 fields into a Word document."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +61,11 @@ class Section2WriteBackResult:
     warnings: tuple[str, ...]
     written_at: str
     operator: str | None
+    status: str
+    application_issues: tuple[dict, ...]
+    application_backfill: dict[str, int]
+    updated_row_numbers: tuple[int, ...]
+    unchanged_row_numbers: tuple[int, ...]
 
 
 class Section2WriteBackService:
@@ -83,14 +76,14 @@ class Section2WriteBackService:
         *,
         project_store: Section2ProjectStore,
         draft_store: Section2DraftStore,
-        office: Section2WordWriter | None = None,
+        application: ProjectApplicationFormWriteBackService,
     ) -> None:
         """Create the service with repository ports and an Office boundary."""
         self._preview_service = Section2CompletionPreviewService(
             project_store=project_store,
             draft_store=draft_store,
         )
-        self._office = office or OfficeFacade()
+        self._application = application
 
     def write_back(self, command: Section2WriteBackCommand) -> Section2WriteBackResult:
         """Back up and write approved Section 2 values into the target form."""
@@ -98,24 +91,37 @@ class Section2WriteBackService:
         preview = _preview_or_raise(self._preview_service, command)
         fields = {
             "lab": preview.lab or "",
-            "assigned_personnel": preview.assigned_personnel or "",
+            "project_leader": preview.assigned_personnel or "",
             "received_date": preview.received_date.isoformat(),
             "estimated_completion_date": preview.estimated_completion_date.isoformat(),
             "sample_condition": preview.sample_condition or "",
         }
-        backup_path = _backup_path(target)
-        shutil.copy2(target, backup_path)
         try:
-            write_result = self._office.write_word_section2_fields(target, fields)
-        except Exception as exc:
+            write_result = self._application.write_back(
+                command.project_id, approval=Section2Approval(command.draft_id, target, fields)
+            )
+        except (ValueError, OSError) as exc:
             raise Section2WriteBackError(str(exc)) from exc
+        if not write_result.backup_path:
+            raise Section2WriteBackError("Check the Application Form backup before continuing.")
+
+        def section_fields(changes):
+            return tuple(replace(change, field_key="assigned_personnel")
+                         if change.field_key == "project_leader" else change
+                         for change in changes if change.field_key != "ltr_number")
+
         return Section2WriteBackResult(
             project_id=command.project_id,
             draft_id=command.draft_id,
             target_application_form_path=target,
-            backup_path=backup_path,
-            changed_fields=write_result.changed_fields,
-            unchanged_fields=write_result.unchanged_fields,
+            backup_path=write_result.backup_path,
+            status=write_result.status,
+            application_issues=write_result.application_issues,
+            application_backfill=write_result.application_backfill,
+            updated_row_numbers=write_result.updated_row_numbers,
+            unchanged_row_numbers=write_result.unchanged_row_numbers,
+            changed_fields=section_fields(write_result.changed_fields),
+            unchanged_fields=section_fields(write_result.unchanged_fields),
             warnings=tuple(preview.warnings) + tuple(write_result.warnings),
             written_at=datetime.now(UTC).isoformat(),
             operator=_optional_text(command.operator),
@@ -160,17 +166,6 @@ def _validate_target_path(path: Path) -> Path:
             f"Application form target does not exist: {target}"
         )
     return target
-
-
-def _backup_path(target: Path) -> Path:
-    """Return a unique backup path next to the target file."""
-    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-    candidate = target.with_name(f"{target.name}.bak-{stamp}")
-    index = 1
-    while candidate.exists():
-        candidate = target.with_name(f"{target.name}.bak-{stamp}-{index}")
-        index += 1
-    return candidate
 
 
 def _optional_text(value: str | None) -> str | None:

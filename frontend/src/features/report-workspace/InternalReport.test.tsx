@@ -1,0 +1,318 @@
+import '../../api/runtime.testHelpers';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {ReportWorkspace} from './ReportWorkspace';
+import {savedReport} from './reportSave.testHelpers';
+import type {ReportChapter} from '../../api/reportChapters';
+import {ApiRequestError, requestBlobResponse, requestJson} from '../../api/client';
+import {runtimeSessionStorage} from '../../runtimeEnvironment';
+import {downloadBlob} from './downloadBlob';
+import type {ReportAuthoringState} from '../../api/reportAuthoring';
+
+vi.mock('../../api/client', async importOriginal => ({
+  ...await importOriginal<typeof import('../../api/client')>(),
+  requestJson:vi.fn(),
+  requestBlobResponse:vi.fn(),
+  fetchReportWorkspace:async()=>({datasets:[],report_revisions:[]}),
+}));
+vi.mock('./downloadBlob',()=>({downloadBlob:vi.fn()}));
+
+const name='DL-005 Rev_A.docx';
+const report:ReportAuthoringState={
+  project_id:'demo',revision:3,sources:[],mappings:[],base_source_id:'approved',
+  context:{dl_number:'DL-005',matrix_id:'',steps:[]},
+  live:{status:'current',internal:true,message:'',file_name:name,protected:false,versions:[],legacy_purpose:''},
+  outputs:[{output_id:'saved',file_name:name,operation:'prepare_base',status:'needs_review',
+    issues:[],base_source_id:'approved',download_url:'/saved',artifact:{sha256:'internal'}}],
+};
+const root='/api/projects/demo/report-workspace/authoring';
+const calls=vi.mocked(requestJson);
+const commands=(action:string)=>calls.mock.calls.filter(([path])=>path===root+'/live/'+action);
+const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
+async function activate(name:string) {
+  const button=await screen.findByRole('button',{name});
+  await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false),{timeout:3500});
+  await act(async()=>{fireEvent.click(button);});
+}
+const response={review:'verified',details:['All chapters and appendices'],warnings:['One protected drawing']};
+
+function setup(state:ReportAuthoringState,run:(route:string,body:any)=>unknown=()=>({}),chapters:ReportChapter[]=[]) {
+  calls.mockImplementation(async(path,options)=>{
+    if(path===root+'/live/sync?internal=true')return {...state};
+    if(path.includes('/chapters'))return {revision:state.revision,output_id:'saved',chapters};
+    if(path.includes('/project-information'))return {fields:[],warnings:[]};
+    const body=options?.body;
+    return run(path.replace(root+'/live/',''),typeof body==='string'?JSON.parse(body):body);
+  });
+  render(<ReportWorkspace projectId="demo" onBack={()=>{}}/>);
+}
+
+describe('Internal report · one-way output',()=>{
+  beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.clear();runtimeSessionStorage.removeItem('report-generation:demo');});
+
+  it('enters without an output and never checks a project file on focus',async()=>{
+    setup(report);
+    await screen.findByText(name);
+    fireEvent.focus(window);
+    fireEvent(document,new Event('visibilitychange'));
+    expect(commands('sync?internal=true')).toHaveLength(1);
+    expect(commands('status')).toHaveLength(0);
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(screen.getByRole('button',{name:'Open Report'}).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button',{name:'Save report'})).toBeTruthy();
+    expect(screen.queryByText('Open report in Word')).toBeNull();
+  });
+
+  it('allows internal editing while a long filename needs review and generates only after explicit naming',async()=>{
+    const proto=HTMLDialogElement.prototype;
+    const original={showModal:proto.showModal,close:proto.close};
+    Object.assign(proto,{showModal(this:HTMLDialogElement){this.open=true;},close(this:HTMLDialogElement){this.open=false;}});
+    try {
+      const title='Mechanical test '.repeat(21).trim();
+      const proposed='DL-005 '+title+' Report_Rev_A.docx';
+      const corrected='DL-005 Mechanical test Report_Rev_A.docx';
+      const live={...report.live!,file_name:proposed,filename_review:true,message:'Edit the filename before generating Word.'};
+      const output={...report.outputs[0],file_name:'DL-005 Report_Rev_A.docx'};
+      setup({...report,outputs:[output],live},route=>route==='draft-name'?
+        {...report,revision:4,live:{...report.live!,file_name:corrected},outputs:[{...output,file_name:corrected}]}:{});
+      await screen.findByText(live.message);
+      await waitFor(()=>expect(screen.getByRole('button',{name:'Save report'}).hasAttribute('disabled')).toBe(false));
+      expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
+      await activate('Edit draft filename');
+      const field=screen.getByLabelText('Product and test wording');
+      expect(field).toHaveProperty('value',title);
+      fireEvent.change(field,{target:{value:'Mechanical test'}});
+      fireEvent.keyDown(field,{ctrlKey:true,key:'s'});
+      expect(calls.mock.calls.filter(([path])=>path===root+'/save')).toHaveLength(0);
+      expect(commands('draft-name')).toHaveLength(0);
+      await activate('Set filename');
+      await screen.findByText(corrected);
+      expect(JSON.parse(String(commands('draft-name')[0][1]?.body))).toEqual({expected_revision:3,output_id:'saved',title:'Mechanical test'});
+      expect(screen.queryByRole('button',{name:'Edit draft filename'})).toBeNull();
+      await waitFor(()=>expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(false));
+      expect(commands('generate')).toHaveLength(0);
+    } finally {Object.assign(proto,original);}
+  });
+
+  it('saves an appendix using Ctrl+S without inspecting or generating Word, and identifies it in the receipt',async()=>{
+    const chapters:ReportChapter[]=['A','B'].map(id=>({id,number:null,title:'Appendix '+id,
+      blocks:[{id:'p'+id,editable:true,kind:'paragraph',text:'Initial '+id}]}));
+    const state={...report};
+    setup(state,(route,body)=>{
+      if(route!==root+'/save')return [];
+      state.revision=4;
+      chapters[1].blocks=[{id:'pB',kind:'paragraph',text:body.chapters[0].request.edits[0].text,editable:true}];
+      return savedReport({...state})('demo',body);
+    },chapters);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix B'}));
+    const field=await screen.findByDisplayValue('Initial B');
+    fireEvent.change(field,{target:{value:'Edited B'}});
+    expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
+    fireEvent.keyDown(field,{ctrlKey:true,key:'s',isComposing:true});
+    expect(calls.mock.calls.filter(([path])=>path===root+'/save')).toHaveLength(0);
+    fireEvent.keyDown(field,{ctrlKey:true,key:'s'});
+    await screen.findByText('Report saved.');
+    expect(calls.mock.calls.filter(([path])=>path===root+'/save')).toHaveLength(1);
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(commands('generate')).toHaveLength(0);
+    click('View receipt');
+    const receipt=within(screen.getByRole('dialog',{name:'Save receipt'}));
+    expect(receipt.getByText('Appendix B')).toBeTruthy();
+    expect(receipt.queryByText('Appendix A')).toBeNull();
+  });
+
+  it('blocks output when a target cannot be safely identified',async()=>{
+    setup(report,route=>route==='inspect-output'?
+      {exists:true,replace_allowed:false,reason:'Keep this file.',sha256:'protected',file_name:name,candidates:[]}:{});
+    await activate('Generate Report');
+    await screen.findByText('Keep this file.');
+    click('Back up and replace');
+    expect(commands('generate')).toHaveLength(0);
+  });
+
+  it('keeps an imported report editable but requires a revision for generation',async()=>{
+    setup({...report,live:{...report.live!,imported_revision:true}});
+    await screen.findByRole('button',{name:'Re-import Report…'});
+    expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Save report'}).hasAttribute('disabled')).toBe(false));
+    expect(commands('generate')).toHaveLength(0);
+  });
+
+  it('requires reviewed replacement, then checks only the original request after a dropped reply',async()=>{
+    const requests:any[]=[];
+    setup(report,(route,body)=>{
+      if(route==='inspect-output')return {exists:true,replace_allowed:true,target_review:'inspected-location',sha256:'observed',file_name:name,candidates:[]};
+      if(route!=='generate')return {};
+      requests.push(body);
+      if(!body.receipt_only)throw new Error('Offline');
+      return {...report,live:{...report.live,generated_name:name,generated_current:true,generation_id:body.request_id}};
+    });
+    await activate('Generate Report');
+    const replace=await screen.findByRole('button',{name:'Back up and replace'});
+    expect(requests).toHaveLength(0);
+    fireEvent.click(replace);
+    fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Open Report'}).hasAttribute('disabled')).toBe(false));
+    expect(requests).toEqual([{expected_revision:3,request_id:expect.any(String),target_review:'inspected-location',replace_sha256:'observed'},
+      {...requests[0],receipt_only:true}]);
+  });
+
+  it('releases an obsolete request only on a definite conflict and requires a new inspection',async()=>{
+    const key='report-generation:demo';
+    const request={expected_revision:2,request_id:'interrupted',replace_sha256:'old'};
+    runtimeSessionStorage.setItem(key,JSON.stringify(request));
+    setup(report,route=>{
+      if(route==='generate')throw new ApiRequestError('The report has changed.',409,{code:'report_generation_review'});
+      if(route==='inspect-output')return {exists:false,replace_allowed:true,sha256:'',file_name:name,candidates:[]};
+      return {};
+    });
+    await activate('Generate Report');
+    await activate('Check receipt');
+    await screen.findByText(/The report has changed./);
+    expect(screen.queryByRole('button',{name:'Check receipt'})).toBeNull();
+    expect(runtimeSessionStorage.getItem(key)).toBeNull();
+    expect(commands('inspect-output')).toHaveLength(0);
+    await activate('Check output location');
+    await screen.findByRole('button',{name:'Generate Word copy'});
+    expect(commands('generate').map(([,opts])=>JSON.parse(String(opts?.body)))).toEqual([{...request,receipt_only:true}]);
+  });
+
+  it('reports an older generation receipt without marking the current draft as generated',async()=>{
+    const key='report-generation:demo';
+    runtimeSessionStorage.setItem(key,JSON.stringify({expected_revision:2,request_id:'old',replace_sha256:''}));
+    setup(report,()=>({...report,live:{...report.live!,checked_generation_id:'old',generation_id:'new',generated_current:false}}));
+    await activate('Generate Report');
+    await activate('Check receipt');
+    await screen.findByText(/The original report was generated/);
+    expect(screen.getByRole('button',{name:'Open Report'}).hasAttribute('disabled')).toBe(true);
+    expect(commands('generate')).toHaveLength(1);
+    expect(runtimeSessionStorage.getItem(key)).toBeNull();
+  });
+
+  it('previews a full published report, defaults to a new draft and binds review to the selected file',async()=>{
+    setup(report,(route)=>route==='import-preview'?response:{...report,revision:4});
+    await activate('Import published report…');
+    const file=new File(['example'],'issued.docx');
+    const picker=screen.getByLabelText('Published report (.docx)');
+    expect(picker.hasAttribute('hidden')).toBe(true);
+    const browse=screen.getByRole('button',{name:'Choose file'});
+    const cancel=within(screen.getByRole('dialog')).getByRole('button',{name:'Cancel'});
+    cancel.focus();
+    fireEvent.keyDown(cancel,{key:'Tab'});
+    expect(document.activeElement).toBe(browse);
+    fireEvent.keyDown(browse,{key:'Tab',shiftKey:true});
+    expect(document.activeElement).toBe(cancel);
+    const opened=vi.fn();
+    picker.addEventListener('click',opened);
+    await activate('Choose file');
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('No file selected')).toBeTruthy();
+    fireEvent.change(picker,{target:{files:[file]}});
+    expect(screen.getByText(file.name)).toBeTruthy();
+    expect(screen.queryByText('No file selected')).toBeNull();
+    await activate('Review import');
+    await screen.findByText('One protected drawing');
+    expect(commands('import-report')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('radio',{name:'Replace Current Draft'}));
+    expect(screen.queryByText('One protected drawing')).toBeNull();
+    fireEvent.click(screen.getByRole('radio',{name:'Create New Draft'}));
+    await activate('Review import');
+    await activate('Import report');
+    await waitFor(()=>expect(commands('import-report')).toHaveLength(1));
+    const data=commands('import-report')[0][1]?.body as FormData;
+    expect([data.get('review'),data.get('replace'),data.get('file')]).toEqual(['verified','false',file]);
+  });
+
+  it('never adopts legacy files on entry, and binds the migration preview to its exact candidate',async()=>{
+    const legacy={...report,live:{...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true}};
+    setup(legacy,(route)=>{
+      if(route==='inspect-output')return {candidates:[{file_name:'old.docx',sha256:'abc'}]};
+      if(route==='migration-preview')return response;
+      if(route==='adopt-internal')return {...report,revision:4};
+      return {};
+    });
+    const review=await screen.findByRole('button',{name:'Review previous report…'});
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(screen.queryByText('Use previous report')).toBeNull();
+    expect(screen.queryByRole('button',{name:'Import published report…'})).toBeNull();
+    fireEvent.click(review);
+    expect(screen.getByRole('radio',{name:'Saved internal copy'})).toBeTruthy();
+    expect(screen.queryByRole('radio',{name:'Start from the approved template'})).toBeNull();
+    click('Find project reports');
+    fireEvent.click(await screen.findByRole('radio',{name:/old.docx/}));
+    click('Preview migration');
+    await screen.findByText('All chapters and appendices');
+    expect(commands('adopt-internal')).toHaveLength(0);
+    click('Use selected report');
+    await screen.findByRole('button',{name:'Generate Report'});
+    expect(JSON.parse(String(commands('adopt-internal')[0][1]?.body))).toEqual({
+      choice:'project',file_name:'old.docx',sha256:'abc',expected_revision:3,review:'verified'});
+  });
+
+  it('offers the approved template only when no retained content exists',async()=>{
+    setup({...report,outputs:[],live:{...report.live!,internal:false,status:'legacy',migration_required:true,has_retained:false}});
+    fireEvent.click(await screen.findByRole('button',{name:'Review previous report…'}));
+    expect(screen.queryByRole('radio',{name:'Saved internal copy'})).toBeNull();
+    expect(screen.getByRole('radio',{name:'Start from the approved template'})).toBeTruthy();
+    expect(commands('adopt-internal')).toHaveLength(0);
+  });
+
+  it('allows reviewed import without any output or usable template, and never offers to replace a nonexistent draft',async()=>{
+    const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:false,
+      template_unavailable:true,file_name:'',message:'The approved template is unavailable.'};
+    setup({...report,revision:0,base_source_id:null,outputs:[],live},route=>{
+      if(route==='import-preview')return response;
+      if(route==='import-report')return {...report,revision:1,live:{...report.live!,imported_revision:true}};
+      return {};
+    });
+    await screen.findByText(live.message);
+    await activate('Review previous report…');
+    expect(screen.queryByRole('radio',{name:'Start from the approved template'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Find project reports'})).toBeTruthy();
+    click('Cancel');
+    await activate('Import published report…');
+    expect(screen.queryByRole('radio',{name:'Replace Current Draft'})).toBeNull();
+    expect(commands('inspect-output')).toHaveLength(0);
+    const file=new File(['issued'],'issued.docx');
+    fireEvent.change(screen.getByLabelText('Published report (.docx)'),{target:{files:[file]}});
+    await activate('Review import');
+    await screen.findByText('One protected drawing');
+    expect(commands('import-report')).toHaveLength(0);
+    await activate('Import report');
+    await screen.findByRole('button',{name:'Re-import Report…'});
+    const data=commands('import-report')[0][1]?.body as FormData;
+    expect([data.get('expected_revision'),data.get('replace'),data.get('review'),data.get('file')])
+      .toEqual(['0','false','verified',file]);
+    expect(commands('adopt-internal')).toHaveLength(0);
+    expect(commands('generate')).toHaveLength(0);
+  });
+
+  it('downloads an older version by its own ID, without changing the active draft or the project output',async()=>{
+    const version={revision:1,label:'A',file_name:'A.docx',sha256:'aaa',source:'archive',output_id:'original',can_restore:false,issued:true};
+    const blob=new Blob(['protected original']);
+    vi.mocked(requestBlobResponse).mockResolvedValueOnce({blob,fileName:version.file_name});
+    setup({...report,live:{...report.live!,history:[version]}});
+    await activate('History');
+    await activate('Download version 1');
+    await waitFor(()=>expect(downloadBlob).toHaveBeenCalledWith(blob,version.file_name));
+    expect(requestBlobResponse).toHaveBeenCalledWith(root+'/outputs/original/download');
+    expect(commands('restore-draft')).toHaveLength(0);
+    expect(commands('generate')).toHaveLength(0);
+  });
+
+  it('protects issued history and keeps an internal conflict visible when restoring',async()=>{
+    const version={revision:1,label:'A',file_name:'A.docx',sha256:'aaa',source:'archive',can_restore:false,issued:true};
+    setup({...report,live:{...report.live!,history:[version,{...version,revision:2,can_restore:true,issued:false}]}},route=>{
+      if(route==='restore-draft')throw new ApiRequestError('Draft changed. Reload before continuing.',409,{});
+      return {};
+    });
+    await activate('History');
+    const dialog=within(screen.getByRole('dialog'));
+    expect(dialog.getAllByRole('button',{name:'Restore…'})).toHaveLength(1);
+    click('Restore…');
+    expect(commands('restore-draft')).toHaveLength(0);
+    click('Restore as new version');
+    await screen.findByText('Draft changed. Reload before continuing.');
+    expect(JSON.parse(String(commands('restore-draft')[0][1]?.body))).toEqual({expected_revision:3,revision:2});
+  });
+});

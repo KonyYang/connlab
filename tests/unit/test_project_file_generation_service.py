@@ -582,7 +582,7 @@ def test_legacy_backup_operation_and_browsing_keep_files_in_place(tmp_path):
 
 
 
-def test_application_form_overwrite_discards_only_its_previous_version_in_a_mixed_batch(tmp_path):
+def test_legacy_application_form_overwrite_now_keeps_both_backups_in_a_mixed_batch(tmp_path):
     service, _, queue = build(tmp_path)
     form = tmp_path / "official" / "application_form.xlsx"
     test_status = tmp_path / "official" / "test_status.xlsx"
@@ -600,14 +600,21 @@ def test_application_form_overwrite_discards_only_its_previous_version_in_a_mixe
     assert result["status"] == "completed", result
     assert result["summary"]["replaced"] == 2
     assert form.read_bytes() == b"application_form"
-    assert rows["application_form"]["backup_path"] is None
+    assert (tmp_path / rows["application_form"]["backup_path"]).read_bytes() == b"prior application form"
     assert (tmp_path / rows["test_status"]["backup_path"]).read_bytes() == b"prior test status"
-    assert all(path.name != form.name for path in (tmp_path / "History").rglob("*"))
+    assert rows["application_form"]["action"] == "replace_with_backup"
     original = tmp_path / "stage" / operation["operation_id"] / "application_form" / ".overwrite-original" / form.name
     assert not original.exists()
     history, selected = service.backup_location("p1", operation["operation_id"])
     assert selected == (tmp_path / rows["test_status"]["backup_path"]).parent
     assert selected.parent == history
+
+
+def _simulate_legacy_queued_overwrite(service):
+    # Old, durable operations remain replayable as originally authorized.
+    state = service.journal.read("p1")
+    state["items"][0]["action"] = "overwrite"
+    service.journal.save(state)
 
 
 @pytest.mark.parametrize("interruption", ["register", "after_discard"])
@@ -621,6 +628,7 @@ def test_application_form_overwrite_resumes_without_losing_the_uncommitted_origi
     item = next(row for row in preview["items"] if row["key"] == "application_form")
     operation = service.start("p1", {"request_id": "interrupted-overwrite", "workspace_token": "trusted", "items": [
         {"key": "application_form", "source_token": item["source_token"], "action": "overwrite"}]})
+    _simulate_legacy_queued_overwrite(service)
     original = tmp_path / "stage" / operation["operation_id"] / "application_form" / ".overwrite-original" / form.name
     register = components.register
     remove = publisher._remove_overwrite_original
@@ -669,6 +677,7 @@ def test_application_form_overwrite_does_not_discard_a_changed_retained_file(tmp
     item = next(row for row in preview["items"] if row["key"] == "application_form")
     operation = service.start("p1", {"request_id": "changed-original", "workspace_token": "trusted", "items": [
         {"key": "application_form", "source_token": item["source_token"], "action": "overwrite"}]})
+    _simulate_legacy_queued_overwrite(service)
     original = tmp_path / "stage" / operation["operation_id"] / "application_form" / ".overwrite-original" / form.name
     register = components.register
 
@@ -742,6 +751,8 @@ def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path, re
         item = next(row for row in preview["items"] if row["key"] == "application_form")
         operation = service.start("p1", {"request_id": action, "workspace_token": preview["workspace_token"], "items": [
             {"key": "application_form", "source_token": item["source_token"], "action": action}]})
+        if action == "overwrite":
+            _simulate_legacy_queued_overwrite(service)
         execute, args = queue.pop()
         execute(*args)
         result = service.read("p1", operation["operation_id"])

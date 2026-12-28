@@ -154,10 +154,13 @@ class ProjectFileGenerationService:
                             raise ValueError(f"{source.label} is not ready for replacement. {source.message}")
                         if not facts:
                             raise ValueError("The reviewed replacement target disappeared. Refresh the preview.")
+                    # Preserve the request signature for old clients and recovery. Every new replacement
+                    # keeps the previous file, including a legacy Application Form "overwrite" request.
+                    action = "replace_with_backup" if choice["action"] == "overwrite" else choice["action"]
                     items.append({"key": source.key, "label": source.label, "target": str(source.target) if source.target else None,
                         "output_kind": source.output_kind, "source_token": source.source_token,
                         "review_token": choice.get("source_token"), "prior": facts,
-                        "action": choice["action"], "status": "pending", "message": source.message,
+                        "action": action, "status": "pending", "message": source.message,
                         "warnings": list(source.warnings), "outcome": None, "output_record_id": None})
                 targets = [item["target"].casefold() for item in items if item["target"] and item["action"] != "skip"]
                 if len(targets) != len(set(targets)):

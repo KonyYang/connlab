@@ -1,4 +1,5 @@
 import type {StepLink} from './stepLink';
+import {useInternalReport} from './reportContentMode';
 import {matchesPublication} from './worksheetState';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ApiRequestError} from '../../api/client';
@@ -82,6 +83,7 @@ function verifies(remote:WorksheetDrafts,view:View,base:Approved):remote is Appr
   });
 }
 export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pending:boolean,reload:()=>void,report?:ReportSave) {
+  const internal=useInternalReport();
   const [checked,setChecked]=useState<Check>();
   const [problem,setProblem]=useState('');
   const [conflict,setConflict]=useState(false);
@@ -119,7 +121,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
       const latest=!next.adoption && !base.adoption.token && base.adoption.basis==='none'
         ? {...next,adoption:base.adoption}:next;
       setChecked(verifies(latest,view,base)?project(view,latest):
-        {view,issue:'The saved results or Word file changed. Recheck before saving.'});
+        {view,issue:internal?'The saved results or report changed. Recheck before saving.':'The saved results or Word file changed. Recheck before saving.'});
     },cause=>{
       if (!signal.aborted) setChecked({view,issue:'Could not verify saved results. '+String(cause)});
     });
@@ -147,7 +149,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
     const {body,original}=publication;
     if (!edits || !data || conflict || report?.blocked || pending || (applied && uncertain!==publication)) return;
     if (readPending(data.project_id,undefined,-1)) {
-      setProblem('Check unsaved chapter changes in this project before saving Word.');
+      setProblem('Check unsaved chapter changes in this project before saving.');
       return;
     }
     if (!edits.beginApply(view)) return;
@@ -187,8 +189,8 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
         setApplied(true);
         setUncertain(publication);
       }
-      setProblem((responded?'Could not verify the Word receipt. Reload Report before editing. ':'')+
-        (cause instanceof Error?cause.message:'Could not verify the save. Check Word and retry.'));
+      setProblem((responded?internal?'Could not verify the save receipt. Reload Report before editing. ':'Could not verify the Word receipt. Reload Report before editing. ':'')+
+        (cause instanceof Error?cause.message:'Could not verify the save. Check the report and retry.'));
     } finally {
       edits.finishApply(snapshot);
     }

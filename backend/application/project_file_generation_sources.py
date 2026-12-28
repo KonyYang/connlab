@@ -63,11 +63,15 @@ class ProjectFileGenerationSources:
         target = None
         try:
             record = self._workspace(project_id)
-            target = self._target(project_id, key, record)
+            if key == "application_form":
+                target, token, warnings = self._source(project_id, key, record)
+            else:
+                target = self._target(project_id, key, record)
             self.files.require_safe(target.parent)
             if not self.files.is_dir(target.parent):
                 raise ValueError(f"Restore the {target.parent.name} folder in this project, then choose Refresh files.")
-            target, token, warnings = self._source(project_id, key, record)
+            if key != "application_form":
+                target, token, warnings = self._source(project_id, key, record)
             token = self.files.fingerprint({"source": token, "parent": str(target.parent),
                                             "parent_identity": self.files.identity(target.parent)})
             return ProjectFileSource(key, label, target, token, kind, "ready", "Ready to generate.", warnings)
@@ -96,8 +100,6 @@ class ProjectFileGenerationSources:
                 owner = str(getattr(forms[-1], "assigned_personnel", "") or "").strip() if forms else ""
             suffix = "_" + _safe_name(owner) if owner else ""
             return root / f"{dl} Customer Feedback Form{suffix}.xlsx"
-        if key == "application_form":
-            return self.application.staging_target(project_id, path_guard=self.files.require_safe)["target"]
         label = {"llcr_record": "LLCR", "cr_record": "CR", "ir_dwv_record": "IR&DWV"}[key]
         return root / "Test results" / f"{dl} {label} Record.xlsx"
 

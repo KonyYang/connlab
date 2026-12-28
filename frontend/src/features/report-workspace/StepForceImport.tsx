@@ -33,6 +33,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     return () => { owner.current = ""; };
   }, [projectId]);
   const publish = (next: ReportAuthoringState) => { if (owner.current === projectId && next.project_id === projectId) onChanged(next); };
+  const internal=!!state.live?.internal;
   const force = (state.results || []).filter(r => r.result_id && "force_component" in r.data);
   const forceCount = force.length;
   const applied = state.applied_result_ids || [];
@@ -86,7 +87,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
   async function write(ids: string[]) {
     const next = await post<ReportAuthoringState>("write", { expected_revision:state.revision,
       expected_sha256:working?.artifact?.sha256, result_ids:ids });
-    publish(next); setChecked([]); setMessage("Wrote the selected measurements to the internal Word copy.");
+    publish(next); setChecked([]); setMessage(internal?"Saved the selected measurements in the report.":"Wrote the selected measurements to the internal Word copy.");
   }
   function change(key: string, edit: Partial<Selection>) {
     setSelections(old => ({ ...old, [key]: { ...old[key], ...edit } }));
@@ -126,12 +127,12 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
       const diff = differences.find(d => d.result_id === id);
       return <div key={id}><label><input type="checkbox" checked={checked.includes(id)} onChange={e =>
         setChecked(old => e.target.checked ? [...old, id] : old.filter(i => i !== id))}/>{label(r.target)} · {data.display}
-        · {r.outcome} · {data.sheet_name}!{data.source_cell} · {diff ? (diff.resolution ? "Word wording retained" : "Word wording differs") : applied.includes(id) ? "Written to Word" : "Reviewed"}</label>
-        {diff && !diff.resolution && <div>Current Word wording {diff.actual || "(empty)"}
+        · {r.outcome} · {data.sheet_name}!{data.source_cell} · {diff ? ((internal?"Report":"Word")+(diff.resolution?" wording retained":" wording differs")) : applied.includes(id) ? internal?"Saved in report":"Written to Word" : "Reviewed"}</label>
+        {diff && !diff.resolution && <div>Current {internal?'report':'Word'} wording {diff.actual || "(empty)"}
           <button type="button" onClick={() => void perform(async () => publish(await post<ReportAuthoringState>("keep-word", {
             expected_revision:state.revision, expected_sha256:working?.artifact?.sha256, result_id:id, actual:diff.actual
-          })))}>Keep Word wording</button><button type="button" onClick={() => void perform(() => write([id]))}>Restore source reading</button></div>}</div>;
-    })}<button type="button" disabled={!working || !checked.length} onClick={() => void perform(() => write(checked))}>Write selected measurements to Word</button></div>}
+          })))}>Keep {internal?'report':'Word'} wording</button><button type="button" onClick={() => void perform(() => write([id]))}>Restore source reading</button></div>}</div>;
+    })}<button type="button" disabled={!working || !checked.length} onClick={() => void perform(() => write(checked))}>{internal?'Save selected measurements in report':'Write selected measurements to Word'}</button></div>}
     {message && <p role="status">{message}</p>}
   </fieldset>;
 }

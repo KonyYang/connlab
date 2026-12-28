@@ -3,6 +3,8 @@
 The table list and canonical parent links are a versioned product contract. SQL
 foreign keys validate this graph; they do not decide what belongs to a project.
 """
+from base64 import b64decode, b64encode
+from hashlib import sha256
 from datetime import date, datetime
 from decimal import Decimal
 import json
@@ -14,7 +16,7 @@ from backend.infrastructure.storage.database import Base
 
 MEASUREMENT_TABLES = ("measurement_source_revisions", "measurement_review_revisions")
 DIRECT_TABLES = (
-    "projects", "application_forms", "sample_infos", "ltr_records", "project_registry_events",
+    "projects", "application_forms", "application_form_originals", "sample_infos", "ltr_records", "project_registry_events",
     "project_temporary_contexts", "project_cleanup_audit_records", "project_lifecycle_events",
     "project_folder_records", "project_official_workspace_records", "file_assets",
     "project_request_material_collections", "project_request_material_collection_items",
@@ -97,6 +99,8 @@ IMPLICIT_ASSET_COLUMNS = {
 
 
 def plain(value):
+    if isinstance(value, bytes):
+        return b64encode(value).decode("ascii")
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, (date, datetime)):
@@ -221,6 +225,11 @@ def validate_relations(rows):
                 if value not in parents:
                     issues.append(f"{name} refers to a missing {parent_name} record")
                     break
+    for record in rows.get("application_form_originals", []):
+        try:
+            _application_bytes(record)
+        except ProjectLibraryError as exc:
+            issues.append(str(exc))
     for record in rows.get("project_output_records", []):
         for column, enum in (("output_kind", ProjectOutputKind), ("status", ProjectOutputStatus), ("source", ProjectOutputSource)):
             value = record.get(column)
@@ -255,8 +264,18 @@ def validate_explicit_references(rows):
         for row in rows.get(name, []):
             for key, parent, parent_key in links:
                 require(name, row.get(key), values(parent, parent_key), parent)
+    embedded_requests = {
+        (entry["project_id"], entry["form_id"], entry["sha256"])
+        for entry in rows.get("application_form_originals", []) if not entry.get("source_asset_id")
+    }
     for name in ("project_test_plan_drafts", "source_matrix_import_records", "project_request_material_collection_items"):
         for row in rows.get(name, []):
+            # A directly uploaded DOCX can have no legacy external FileAsset.
+            # Only its own request collection can cite that embedded revision.
+            if (name == "project_request_material_collection_items"
+                    and row.get("source_asset_type") == "application_form"
+                    and (row.get("project_id"), row.get("source_asset_id"), row.get("sha256")) in embedded_requests):
+                continue
             require(name, row.get("source_asset_id"), sources, "source asset")
     for row in rows.get("project_temporary_contexts", []):
         for asset_id in json.loads(row.get("source_asset_ids_json") or "[]"):
@@ -411,9 +430,21 @@ def transform_paths(rows, replace):
     return result
 
 
+def _application_bytes(row):
+    try:
+        data = b64decode(row["data"], validate=True)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ProjectLibraryError("Invalid Application Form original in the snapshot.") from exc
+    if not data or sha256(data).hexdigest() != row.get("sha256"):
+        raise ProjectLibraryError("The Application Form original does not match the imported version.")
+    return data
+
+
 def typed_record(name, row):
     model = table(name)
     result = dict(row)
+    if name == "application_form_originals":
+        result["data"] = _application_bytes(row)
     if set(result) - set(model.c.keys()):
         raise ProjectLibraryError(f"The snapshot has unsupported fields in {name}.")
     for column in model.c:

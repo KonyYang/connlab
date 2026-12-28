@@ -438,10 +438,10 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const page = render(view);
     await screen.findByText("1/3 tested");
     expect(await screen.findByText(/1 decision · 0 drafts/)).toBeTruthy();
-    expect(screen.getByText(/2 written to Word/)).toBeTruthy();
+    expect(screen.getByText(/2 saved in report/)).toBeTruthy();
     expect(screen.getByText(/0\/1 group completed/)).toBeTruthy();
     const token = (name:string) => screen.getByRole("button",{name});
-    expect(token("4").getAttribute("aria-description")).toContain("Written to Word");
+    expect(token("4").getAttribute("aria-description")).toContain("Saved in report");
     expect(token("3").getAttribute("aria-description")).toContain("Not tested");
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"tested"}});
     expect(screen.queryByRole("button",{name:"3"})).toBeNull();
@@ -457,7 +457,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("combobox")).toHaveProperty("value","tested");
     expect(document.activeElement).toBe(token("3(a)"));
     expect(screen.getByText(/outside the filter/)).toBeTruthy();
-    expect(screen.getByText(/2 written to Word/)).toBeTruthy();
+    expect(screen.getByText(/2 saved in report/)).toBeTruthy();
     expect(await screen.findByText(/1 decision · 0 drafts/)).toBeTruthy();
   });
 
@@ -560,7 +560,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText(/0\/1 group completed/i)).toBeTruthy();
     for (const [step,report] of [["3","Verified Pass"],["3(a)","Verified Fail"],["4","Draft"],
-       ["5","Suggestion"],["6","Pending"],["7","Check Word"]]) {
+       ["5","Suggestion"],["6","Pending"],["7","Check report"]]) {
       expect(token(step).getAttribute("aria-description")).toContain("Execution unknown");
       expect(token(step).getAttribute("aria-description")).toContain(report);
     }
@@ -625,7 +625,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     for (const [value,name,label] of [["pending","3(a)","Pending"]]) {
       fireEvent.change(filter,{target:{value}});
       const row = screen.getByRole("button",{name});
-      expect(row.getAttribute("aria-description")).toContain(label+" · Check Word");
+      expect(row.getAttribute("aria-description")).toContain(label+" · Check report");
     }
     fireEvent.change(filter,{target:{value:"signed"}});
     expect(screen.getByText(/No matches/)).toBeTruthy();

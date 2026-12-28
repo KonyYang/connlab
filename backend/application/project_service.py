@@ -89,11 +89,12 @@ class ProjectService:
     def create_temporary_project(self, command: CreateTemporaryProjectCommand) -> Project:
         """Create an active no-LTR project for early Matrix and Fee planning."""
         snapshot = normalize_intake_snapshot(command.intake_snapshot) if command.intake_snapshot is not None else None
+        source = None
         if snapshot is not None:
             if self._temporary_context_store is None or self._forms is None or self._samples is None:
                 raise ValueError('Temporary intake snapshot persistence is not configured.')
             if self._intake_source is not None:
-                self._intake_source.validate_creation(snapshot, command.source_asset_ids)
+                source = self._intake_source.validate_creation(snapshot, command.source_asset_ids)
         project = Project(
             project_id=uuid4().hex,
             project_no=None,
@@ -132,6 +133,8 @@ class ProjectService:
         if snapshot is not None:
             form, samples = project_snapshot_records(created.project_id, snapshot)
             self._forms.create(form)
+            if source is not None:
+                self._forms.capture_intake_original(form, asset=source, values=snapshot, asset_id=None)
             for sample in samples:
                 self._samples.create(sample)
         return created

@@ -1,3 +1,4 @@
+import {scopeReason,useInternalReport} from './reportContentMode';
 import {ActionButton, IconButton} from '../../components/common/Actions';
 import {useTestedGroups,useHeldResults} from './TestedProgress';
 import {UiIcon} from '../../components/common/UiIcon';
@@ -27,12 +28,13 @@ export function WorksheetConfirm({group,items,disabled,signer,accept}:Props) {
 }
 
 export function ReportCounts({counts,full,reported=0,basis=0}: {counts:Counts;full?:boolean;reported?:number;basis?:number}) {
+  const internal=useInternalReport();
   const held=useHeldResults()?.size ?? 0;
   const line=<span className="c6-countline" aria-label="Report progress">
-    Report {counts.signed-held}/{counts.total} confirmed · {counts.written} written
+    Report {counts.signed-held}/{counts.total} confirmed · {counts.written} {internal?'saved':'written'}
     {counts.specialist>0 && ' · '+counts.specialist+' specialist not adopted'}
     {counts.pending+held>0 && ' · '+(counts.pending+held)+' unconfirmed'}
-    {reported>0 && ' · '+reported+' reported failures in Word'}
+    {reported>0 && ' · '+reported+(internal?' reported failures in the report':' reported failures in Word')}
     {basis>0 && ' · '+basis+' to review against Chapter 5'}
   </span>;
   return full ? <details className="c6-report-counts"><summary>Report progress</summary>{line}</details> : line;
@@ -43,6 +45,7 @@ type Navigation={
   go:(group:WorksheetGroup,index?:number)=>void;
 };
 export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
+  const internal=useInternalReport();
   const testedGroups=useTestedGroups();
   const current=groups.indexOf(group);
   const previous=groups.slice(0,current).reverse().find(g=>g.rows.length);
@@ -85,7 +88,7 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
     {shared && <span title="Matrix samples">{!more && 'Samples '}{quantity}</span>}
     {items.targets ? <>
       <span><UiIcon name="check"/>{items.counts.signed-held}/{items.counts.total} confirmed</span>
-      <span><UiIcon name="file"/>{items.counts.written} written{more && ' to Word'}</span>
+      <span><UiIcon name="file"/>{items.counts.written} {internal?'saved in report':more?'written to Word':'written'}</span>
     </>:<span>{group.rows.length} steps</span>}
   </>;
 }
@@ -93,6 +96,7 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
 export function GroupExceptions({items,group,locate,locked}:{
   items:ConfirmTarget[];group:WorksheetGroup;locate:(index:number)=>void;locked:boolean
 }) {
+  const internal=useInternalReport();
   const skipped=items.filter(item=>!item.signed && (!item.proposal || item.individual));
   const pending=skipped.filter(item=>item.reason==='Pending review');
   const first=skipped.find(item=>item.reason!=='Pending review');
@@ -106,12 +110,12 @@ export function GroupExceptions({items,group,locate,locked}:{
     <UiIcon name={notes.size?'warning':'list'}/>
     {skipped.length>0 && <details>
       <summary>{!count && !locked && 'Engineering review · '}{skipped.length} to review
-        {first && ' · Step '+first.token+' · '+(first.reason || 'Withdrawn')}
+        {first && ' · Step '+first.token+' · '+scopeReason(first.reason || 'Withdrawn',internal)}
         {!!pending.length && ' · Pending · '+pending.slice(0,3).map(item=>'Step '+item.token).join(', ')}
         {pending.length>3 && ' +'+(pending.length-3)}
       </summary>
       {skipped.map((item,i)=><ActionButton key={i} icon="arrow-right" size="compact" variant="quiet"
-        onClick={()=>locate(items.indexOf(item))}>Step {item.token} · {item.reason || 'Withdrawn'}</ActionButton>)}
+        onClick={()=>locate(items.indexOf(item))}>Step {item.token} · {scopeReason(item.reason || 'Withdrawn',internal)}</ActionButton>)}
     </details>}
     {Array.from(notes,([note,i])=><button key={note} type="button" onClick={()=>locate(i)}>
       Step {group.rows[i].token} · {note}

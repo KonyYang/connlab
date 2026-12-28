@@ -117,6 +117,11 @@ class Comparison:
         self.basis = basis
         self.labels = Counter(map(_label, plan['groups']))
         self.records, self.text = current_receipts(state)
+        content = (state.live or {}).get('content') or {}
+        if (current_index is None and (state.live or {}).get('internal') and data
+                and basis == latest(state).sha256 and content.get('source_id') == latest(state).source_id):
+            contexts = {tuple(key): values for key, values in content.get('contexts', ())}
+            current_index = _index(content.get('groups', ()), contexts)
         if current_index is None:
             current_index = self._read(data) if data else {}
         self.cache = {basis: current_index}
@@ -332,7 +337,7 @@ def worksheet_check(service, store, project, matrix):
             word['body_receipts'] = receipts
     if source:
         _, path, data, _ = source
-        if path is not None and service.authoring.live.files.read(path) != data:
+        if not (state.live or {}).get('internal') and path is not None and service.authoring.live.files.read(path) != data:
             raise Conflict('Word changed while loading. Reopen the step to review the current report.')
     return dict(word=word, drafts=result)
 
@@ -376,7 +381,7 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
     reason = result.get('reason') or ''
     if status != 'current' or not bound(state):
         reason = reason or message or 'Open Report and check or create the project Word first.'
-    elif path and service.authoring.live.files.busy(path):
+    elif path and not (state.live or {}).get('internal') and service.authoring.live.files.busy(path):
         reason = reason or 'Save and close the report in Word, then retry.'
     write_blocker = reason
     token = _ticket(state, result, basis)

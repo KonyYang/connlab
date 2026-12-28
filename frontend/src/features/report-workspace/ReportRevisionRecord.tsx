@@ -33,7 +33,7 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
     && block.rows[0].every((cell, index) => cell.toLowerCase().replace(/[^a-z]/g, '') === recordHeadings[index]));
   const table = tables.length === 1 ? tables[0] : undefined;
   const history = table?.kind === 'table' ? table.rows.slice(1) : [];
-  const initial = drafts && !reportAccess(state.live).locked && chapter.initial_revision?.table_id === table?.id
+  const initial = drafts && !state.live?.imported_revision && !reportAccess(state.live).locked && chapter.initial_revision?.table_id === table?.id
     ? chapter.initial_revision : undefined;
   const initialRow = initial && history[initial.row_index - 1];
   const wordDescription = initialRow?.[2].trim() ?? '';
@@ -244,7 +244,7 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
         </div>}
       {adding && <>
         {review && level.trim().toUpperCase() === review.next_level &&
-          <p className="report-revision-path">New copy · {review.target_file_name}</p>}
+          <p className="report-revision-path">{state.live?.internal?'New internal revision':'New copy'} · {review.target_file_name}</p>}
         {busy && <p role="status">{level ? 'Saving revision record…' : 'Loading revision defaults…'}</p>}
         {invalidLevel && <p role="status">Enter a version using letters, such as B.</p>}
       </>}
@@ -261,7 +261,9 @@ export function ReportRevisionRecord({ drafts, projectId, state, chapter, disabl
     </form>
     {archiveReview && <ReportDialog title={'Archive revision ' + archiveReview.revision_level + '?'}
       compact busy={busy} onClose={closeArchive} returnFocusTarget={archiveTrigger.current}>
-      <p>The following files will move to History/Report. The current report will return to <strong>{archiveReview.prior_file_name}</strong>.</p>
+      {archiveReview.internal || state.live?.internal
+        ? <p>Archive this draft and return to <strong>{archiveReview.prior_file_name}</strong>. Generated Word files stay unchanged.</p>
+        : <p>The following files will move to History/Report. The current report will return to <strong>{archiveReview.prior_file_name}</strong>.</p>}
       <ul>{archiveReview.files.map(file => <li key={file}>{file}</li>)}</ul>
       {error && <p className="report-revision-error" role="alert">{error}</p>}
       <div className="report-revision-actions">

@@ -2,6 +2,7 @@ import { Fragment, useState, type KeyboardEvent } from 'react';
 import type { ChapterPattern, ReportTableNote, TableDifference, TablePosition } from '../../api/reportChapters';
 import { UiIcon } from '../../components/common/UiIcon';
 import { protectionHint, ReadOnlyTable } from './TableProtection';
+import {useInternalReport} from './reportContentMode';
 import { ActionButton } from '../../components/common/Actions';
 import { isMethodTable, MethodSourcePicker } from './MethodTable';
 import { displayText } from './wordingBody';
@@ -68,7 +69,7 @@ function MatrixComparison({difference, value, edited, editable, close, keep, use
     <div><strong>Matrix</strong> {displayText(difference.proposed) || '—'}</div>
     {difference.impact ? <div>{difference.impact}</div> :
       edited && <div>Check the edited value against the Matrix before release.</div>}
-    {!editable && <div>Protected Word content. Check this difference in Word.</div>}
+    {!editable && <div>Protected Word content. Check this difference in the report preview.</div>}
     <div className="rt-controls">
       {editable && <ActionButton size="compact" onClick={useMatrix}>Use Matrix</ActionButton>}
       {keep && <ActionButton size="compact" onClick={keep}>Keep report</ActionButton>}
@@ -78,6 +79,7 @@ function MatrixComparison({difference, value, edited, editable, close, keep, use
 }
 
 export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,highlighted}:GridProps) {
+  const internal=useInternalReport();
   const sequence=draft.chapter.number===4;
   const methods=!sequence && isMethodTable(block);
   const geometry=tableGeometry(block,sequence);
@@ -127,7 +129,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     const suffix=marker && value.trimEnd().endsWith(marker) ? value.slice(value.trimEnd().length-marker.length) : '';
     const text=suffix ? value.slice(0,-suffix.length) : value;
     const withMarker=(next:string)=>suffix && next.endsWith(suffix) ? next : next+suffix;
-    const hint=!writable && block.editable ? protectionHint(block.protection?.[r]?.[c]) : undefined;
+    const hint=!writable && block.editable ? protectionHint(block.protection?.[r]?.[c],internal) : undefined;
     const expanded=sameCell(protectedCell,position);
     const edited=value!==block.rows[r][c];
     const differenceLabel=d && ('Matrix '+differenceKind(d,edited)+' · '+label);

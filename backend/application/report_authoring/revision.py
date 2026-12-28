@@ -1,5 +1,5 @@
-"""Create a distinct, bound internal report revision from the exact current Word."""
-from dataclasses import asdict, replace
+"""Build successors from the retained report, publishing only on the legacy bound path."""
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
 import re
@@ -9,10 +9,13 @@ from tempfile import TemporaryDirectory
 from .delivery import digest
 from .first_report import preparing
 from .live import bound, latest
+from .submission import issued_predecessor
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.domain.report_authoring import (
-    ReportAuthoringConflict, ReportSource, report_draft_file_name, report_file_at_revision, report_file_revision,
+    ReportAuthoringConflict, ReportSource, customer_report_file_name, report_draft_file_name,
+    report_file_at_revision, report_file_revision,
 )
+from backend.domain.report_naming import FileNameReview, file_words, named_report, naming_issues
 from backend.domain.report_revision import matches_report_number
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.revision import WordReportRevision, is_revision_history_table
@@ -89,6 +92,8 @@ def _first_page_values(chapters, field):
 
 def _initial_target(service, state, output, chapters):
     if not service.live or not (bound(state) or preparing(state)):
+        return None
+    if any(item.get('source_id') == state.base_source_id for item in state.live.get('imported_issued', ())):
         return None
     name = output['artifact']['file_name']
     if report_file_revision(name) != 'A' or (bound(state) and state.live['relative_path'] != name):
@@ -219,6 +224,31 @@ def _next_level(level):
     return 'A' * (len(level) + 1)
 
 
+def imported_name(service, context, file_name, data):
+    """Keep the source level until Add revision writes the actual successor header and Chapter 8 row."""
+    from .release_consistency import ReleaseCopy
+
+    number = context['dl_number']
+    level = report_file_revision(file_name)
+    if (level and file_words(file_name) == file_name and file_name.casefold().startswith(number.casefold() + ' ')
+            and re.search(r' Report_Rev_[A-Z]+\.docx$', file_name, re.IGNORECASE | re.ASCII)
+            and not naming_issues(file_name, number, level)):
+        return file_name
+    # Only the already-validated DOCX package is consulted. Never open the original path.
+    chapters, _ = WordChapters().report_outline(Path('source.docx'), data)
+    copy = ReleaseCopy(file_name, chapters)
+    rows = copy.history
+    candidate = rows[-1][0].upper() if rows and len(rows[-1]) == 4 else ''
+    if not re.fullmatch('[A-Z]+', candidate) or not matches_report_number(copy.first('report_number'), number, candidate):
+        return f'{number} Imported Report.docx'
+    try:
+        proposed = named_report(number, file_words(copy.first('title')))
+    except FileNameReview:
+        # An invalid title must not become a path. Preserve all text in the retained document.
+        proposed = named_report(number, '')
+    return report_file_at_revision(proposed, candidate)
+
+
 def _next_destination(service, project_id, target):
     snapshot = service.delivery.workspace.live_snapshot(project_id, target.name)
     if any(item['current'] for item in snapshot['items']):
@@ -228,32 +258,61 @@ def _next_destination(service, project_id, target):
     return snapshot
 
 
+@dataclass(frozen=True)
+class _RetainedReport:
+    number: str
+
+
 def _plan(service, project_id, revision, output_id, *, revision_level=None):
-    state, _ = service._editable(project_id, revision)
+    from .internal_state import filename_review, is_internal
+
+    state, context = service._editable(project_id, revision)
     output = service._current_output(state, output_id)
     live = service.live
     if not bound(state) or preparing(state):
         raise ReportAuthoringConflict('Connect and save the current Internal Report before creating a revision.')
     live.require_write(state, new_revision=True)
-    location = live._location(state)
-    current = location.bound(state.live)
+    internal = is_internal(state)
+    if filename_review(state):
+        raise ReportAuthoringConflict('Edit the proposed filename before adding a revision.')
+    if internal:
+        location = _RetainedReport(context['dl_number'])
+        current = Path(state.live['relative_path'])
+        if (current.name != latest(state).file_name or current.name != state.live['relative_path']
+                or state.live.get('dl_number') != location.number):
+            raise ReportAuthoringConflict('The retained report identity does not match the project.')
+    else:
+        location = live._location(state)
+        current = location.bound(state.live)
     current_level = report_file_revision(current.name)
     if not current_level:
+        if internal:
+            raise ReportAuthoringConflict('Check the source cover and Chapter 8 revision history. '
+                                          'Re-import a verifiable report before creating a revision.')
         raise ValueError('The Internal Report filename must end in _Rev_A.docx or its current revision.')
     next_level = revision_level.upper() if revision_level is not None else _next_level(current_level)
     if (len(next_level), next_level) <= (len(current_level), current_level):
         raise ValueError(f'Choose a report revision later than Rev. {current_level}.')
-    target = location.path(report_file_at_revision(current.name, next_level))
-    destination = _next_destination(service, project_id, target)
+    name = report_file_at_revision(current.name, next_level)
+    if internal:
+        # The draft name is logical. Existing external destinations are reviewed at Generate Report.
+        target = Path(name)
+        destination = {'issued_predecessor': issued_predecessor(service, state)}
+        identity = {'number': location.number, 'internal': True}
+        customer_name = customer_report_file_name(name)
+    else:
+        target = location.path(name)
+        destination = _next_destination(service, project_id, target)
+        identity = location.binding(current)
+        customer_name = service.delivery._customer_destination(destination)['file_name']
     retained = latest(state)
     service.assets.read(project_id, retained)
     source = service.assets.path(project_id, retained)
     dates_tested = WordReportRevision().inspect_dates(source, location.number, current_level)
-    customer_name = service.delivery._customer_destination(destination)['file_name']
     details = {'current_level': current_level, 'next_level': next_level,
                'source_file_name': current.name, 'target_file_name': target.name,
                'customer_file_name': customer_name, 'dates_tested': dates_tested}
-    token = digest([project_id, revision, output_id, retained.sha256, location.binding(current), destination, details])
+    token = digest([project_id, revision, output_id, retained.sha256, identity, destination, details])
     return state, output, location, source, target, destination, {**details, 'preview_sha256': token}
 
 
@@ -292,6 +351,27 @@ def create(service, project_id, request):
               'live_reason': f'Created report revision {details["next_level"]}',
               'evidence': {'chapter': 8, 'previous_revision': details['current_level'],
                            'new_revision': details['next_level']}}
+    if isinstance(location, _RetainedReport):
+        from .internal_state import persist
+
+        record['evidence'].update(description=request['description'], affected_pages=request['affected_pages'],
+                                  revision_date=request['revision_date'].isoformat())
+        if destination['issued_predecessor']:
+            record['evidence']['issued_predecessor'] = destination['issued_predecessor']
+        imported = next((item for item in state.live.get('imported_issued', ())
+                         if item['source_id'] == state.base_source_id), None)
+        if imported:
+            record['evidence']['imported_origin'] = dict(imported)
+        binding = {**state.live, 'relative_path': target.name}
+        binding.pop('generation', None)
+        updated = replace(state, live=binding, outputs=(*state.outputs, record), delivery=None, assembly_plan=None)
+
+        def verify_retained():
+            live.require_write(state, new_revision=True)
+            live.ensure_current(state)
+
+        return persist(live, state, updated, record['live_reason'], new_revision=True, check=verify_retained)
+
     # A portable legacy issue with no output ID otherwise follows the new
     # output forever. Retain the old receipt on its immutable predecessor.
     prior = state.delivery or {}

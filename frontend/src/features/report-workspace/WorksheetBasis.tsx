@@ -123,7 +123,7 @@ function Comparison({step,basis,result,comment,measurement,version,review,close}
     getWorksheetBasis(projectId,matrix,{group_id:group,row_id:row,step_token:token},request.signal).then(response=>{
       if (request.signal.aborted) return;
       if (!matches(response,step,basis)) {
-        setProblem('The Word file, Matrix step or retest changed. Reopen this step from Workbench.');
+        setProblem('The report, Matrix step or retest changed. Reopen this step from Workbench.');
       } else setData(response);
     }).catch(()=>{
       if (!request.signal.aborted) setProblem('Unable to verify the engineering basis. Check this step and retry.');
@@ -147,7 +147,7 @@ function Comparison({step,basis,result,comment,measurement,version,review,close}
     <div className="c6-basis-body">
       {problem?<p role="alert" className="c6-basis-warning">{problem}</p>:data?
         <BasisComparison data={data} input={{result,comment}} measurement={measurement}/>:
-        <p role="status">Checking the Matrix and Word…</p>}
+        <p role="status">Checking the Matrix and report…</p>}
     </div>
   </dialog>;
 }

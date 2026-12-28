@@ -29,7 +29,7 @@ export async function readBeforeDiscard(previous:ReportAuthoringState,next:Repor
       ? loadVerifiedWorksheet(next,undefined,review?.targets) : undefined,
   ]);
   if (outline.output_id!==output.output_id || outline.revision!==next.revision || !outline.chapters.length) {
-    throw new Error('Could not verify the current Word chapters. Your local edits are retained.');
+    throw new Error('Could not verify the current report chapters. Your local edits are retained.');
   }
   if (review) checkDiscardScope(review,outline.chapters);
   const status=await getLiveStatus(next.project_id);
@@ -46,13 +46,14 @@ export function checkDiscardScope(review:LocalReview,chapters:ReportChapter[]) {
     throw new Error('Cannot uniquely verify '+title+'. Your local edits are retained.');
   }
   function section(number:number|null|undefined,title:string) {
-    const found=chapters.filter(item=>item.number===number);
-    if (number==null || found.length!==1 || !Array.isArray(found[0].blocks)) fail(title);
+    const found=chapters.filter(item=>item.number===number && (number!==null || item.title===title));
+    if (number===undefined || found.length!==1 || !Array.isArray(found[0].blocks)) fail(title);
     return found[0];
   }
   for (const draft of Object.values(review.entries)) {
     const before=review.chapters.filter(item=>item.id===draft.chapter);
     if (before.length!==1) fail(draft.title);
+    if (before[0].number===null && review.chapters.filter(item=>item.number===null && item.title===draft.title).length!==1) fail(draft.title);
     const item=section(before[0].number,draft.title);
     const group=draft.photoGroup?.id ?? draft.notes?.group_id;
     if (group) {

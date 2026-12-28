@@ -8,12 +8,9 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.api.dependencies import (
-    get_project_output_record_service,
-    get_section2_write_back_service,
-)
-from backend.application.project_output_record_service import ProjectOutputRecordService, RegisterProjectOutputCommand
-from backend.domain import ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
+from backend.api.dependencies import get_section2_write_back_service, get_project_lifecycle_write_guard
+from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
 from backend.application.section2_write_back_service import (
     Section2WriteBackCommand,
     Section2WriteBackError,
@@ -64,21 +61,28 @@ class Section2WriteBackResponse(BaseModel):
     backup_path: str
     changed_fields: list[Section2ChangedFieldResponse]
     unchanged_fields: list[Section2ChangedFieldResponse]
+    status: str
     warnings: list[str]
+    application_issues: list[dict]
+    application_backfill: dict[str, int]
+    updated_row_numbers: list[int]
+    unchanged_row_numbers: list[int]
     written_at: str
     operator: str | None
 
 
-@router.post("/section2-write-back", response_model=Section2WriteBackResponse)
+@router.post("/section2-write-back", response_model=Section2WriteBackResponse,
+             dependencies=[Depends(require_project_folder_write_slot)])
 def write_back_section2(
     project_id: str,
     draft_id: str,
     request: Section2WriteBackRequest,
     service: Section2WriteBackService = Depends(get_section2_write_back_service),
-    output_service: ProjectOutputRecordService = Depends(get_project_output_record_service),
+    guard=Depends(get_project_lifecycle_write_guard),
 ) -> Section2WriteBackResponse:
     """Write approved Section 2 values into the target application form."""
     try:
+        guard.require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
         result = service.write_back(
             Section2WriteBackCommand(
                 project_id=project_id,
@@ -97,20 +101,10 @@ def write_back_section2(
                 operator=request.operator,
             )
         )
-    except Section2WriteBackNotFoundError as exc:
+    except (Section2WriteBackNotFoundError, LookupError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except Section2WriteBackError as exc:
+    except (Section2WriteBackError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    output_service.register_output(
-        RegisterProjectOutputCommand(
-            project_id=project_id,
-            output_kind=ProjectOutputKind.SECTION2_WRITE_BACK,
-            status=ProjectOutputStatus.CURRENT,
-            source=ProjectOutputSource.SYSTEM_EXECUTED,
-            output_path=str(result.target_application_form_path),
-            draft_id=draft_id,
-        )
-    )
     return _to_response(result)
 
 
@@ -123,7 +117,12 @@ def _to_response(result: Section2WriteBackResult) -> Section2WriteBackResponse:
         backup_path=str(result.backup_path),
         changed_fields=[_field_response(item) for item in result.changed_fields],
         unchanged_fields=[_field_response(item) for item in result.unchanged_fields],
+        status=result.status,
         warnings=list(result.warnings),
+        application_issues=list(result.application_issues),
+        application_backfill=result.application_backfill,
+        updated_row_numbers=list(result.updated_row_numbers),
+        unchanged_row_numbers=list(result.unchanged_row_numbers),
         written_at=result.written_at,
         operator=result.operator,
     )

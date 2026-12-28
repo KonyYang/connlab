@@ -85,13 +85,12 @@ class LiveReports:
         from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
         if pending_revision_archive(self.revision_archive, project_id):
             return 'Reload Report Workbench to recover the unfinished revision archive.'
-        # Worksheet autosave already checks active journals and unfinished
-        # deliveries. Only formal history requires resolving the Word ancestry.
+        # Imported originals protect output targets, not the editable draft.
+        # Only formal delivery history can lock the active worksheet revision.
         history = self.repo.completed_deliveries(project_id)
         if not any(item.get('formal_release') is True for item in history):
             return self._project_protection(project_id)
-        state = self.repo.get(project_id)
-        return self.release(state)['protection_reason']
+        return self.release(self.repo.get(project_id))['protection_reason']
 
     def require_write(self, state, *, new_revision=False):
         from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
@@ -102,6 +101,10 @@ class LiveReports:
             raise Conflict(release['protection_reason'])
 
     def _disk(self, state):
+        if (state.live or {}).get('internal'):
+            source = latest(state)
+            return (self.service.assets.path(state.project_id, source),
+                    self.service.assets.read(state.project_id, source))
         location = self._location(state)
         path = location.bound(state.live)
         try:
@@ -144,6 +147,9 @@ class LiveReports:
         return 'new', ''
 
     def status(self, state, *, context=None):
+        if (state.live or {}).get('internal'):
+            from .internal_state import describe
+            return describe(self, state)
         result = dict(revision=state.revision, status='blocked', message='', protected=False,
                       busy=False, can_restore_missing=False,
                       file_name=(state.live or {}).get('relative_path', ''))
@@ -186,6 +192,8 @@ class LiveReports:
 
     def describe(self, state, *, context=None):
         result = self.status(state, context=context)
+        if result.get('internal'):
+            return result
         versions, retained_names = [], {}
         current_name = ((state.live.get('replacement') or {}).get('binding') or {}).get('relative_path', result['file_name'])
         for output in reversed(state.outputs):
@@ -281,6 +289,8 @@ class LiveReports:
     def sync(self, project_id):
         from .revision_archive import recover
         state = self.repo.get(project_id)
+        if (state.live or {}).get('internal'):
+            return
         recover(self, state)
         if self.recover_worksheet(state) is not state:
             return
@@ -405,12 +415,16 @@ class LiveReports:
         return saved
 
     def prepare(self, previous, updated, *, replacing=False, before_commit=None):
+        if (previous.live or {}).get('internal'):
+            raise Conflict('Use Import published report to start a separate draft.')
         return first_report.remember(self, previous, updated, replacing=replacing, before_commit=before_commit)
 
     def create(self, project_id, revision, review, replace_sha256='', worksheet_review=''):
         state = self.repo.get(project_id)
         if state.revision != revision:
             raise Conflict(_CHANGED)
+        if (state.live or {}).get('internal'):
+            raise Conflict('Use Generate Report to create a Word copy.')
         recovered = self.recover_worksheet(state)
         if recovered is not state:
             return recovered
@@ -439,6 +453,14 @@ class LiveReports:
         previous = self.repo.get(updated.project_id)
         if previous.revision != expected_revision:
             raise Conflict(_CHANGED)
+        if (previous.live or {}).get('internal'):
+            from .internal_state import persist
+            output = updated.outputs[-1]
+            if output.get('parent_output_id') != latest(previous).source_id:
+                raise Conflict('This edit belongs to a different internal version.')
+            record = dict(output, artifact=dict(output['artifact'], file_name=latest(previous).file_name))
+            return persist(self, previous, replace(updated, outputs=(*updated.outputs[:-1],record)),
+                           output['operation'].replace('_',' ').capitalize(), check=before_commit)
         location = self._location(previous)
         if bound(previous) or first_report.preparing(previous):
             if updated.outputs[-1].get('parent_output_id') != previous.outputs[-1]['output_id']:
@@ -453,6 +475,8 @@ class LiveReports:
         return self._publish(previous, updated, path, location, before_commit=before_commit)
 
     def select(self, state, context, source, confirm_replace):
+        if (state.live or {}).get('internal'):
+            raise Conflict('Use Import published report to start a separate draft.')
         if source.role != 'original':
             raise ValueError('Use Similar report to review historical material before importing it.')
         location = self._location(state)
@@ -493,6 +517,13 @@ class LiveReports:
         return self._publish(state, updated, path, location, importing=source)
 
     def open(self, state):
+        if (state.live or {}).get('internal'):
+            from .internal_output import verify_output
+            if self.release(state)['protected']:
+                item = latest(state)
+                return self.service.assets.open_preview(state.project_id,item,self.service.assets.read(state.project_id,item))
+            path = verify_output(self,state)
+            return self.files.open_editable(path)
         self.require_write(state)
         path = self.ensure_current(state)
         if not path:
@@ -527,6 +558,8 @@ class LiveReports:
             artifact, data = self.service.output_content(project_id, output_id)
             self.service.assets.open_preview(project_id, artifact, data)
             return
+        if state.live.get('internal'):
+            raise Conflict('Use internal version history or Generate Report.')
         location = self._location(state)
         if first_report.preparing(state):
             if action != 'restore':

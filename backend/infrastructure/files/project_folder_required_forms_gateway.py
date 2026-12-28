@@ -68,6 +68,17 @@ class ProjectFolderRequiredFormsFileGateway:
         return backup
 
     @staticmethod
+    def quarantine_application_form(target, workspace, *, identity, digest):
+        failed = workspace / "History" / "Files" / uuid4().hex / target.name
+        require_safe_output_path(failed)
+        failed.parent.mkdir(parents=True, exist_ok=False)
+        require_safe_output_path(target)
+        require_safe_output_path(failed)
+        if not target.is_relative_to(workspace) or file_identity(target) != identity or file_hash(target) != digest:
+            raise ValueError("The new Application Form changed during verification. It was retained for review.")
+        _move_without_replace(target, failed)
+
+    @staticmethod
     def install_application_form(source, target, *, prior, identity, verified_sha256, before_replace=None):
         """Install or restore only verified bytes over the same, still unmodified file."""
         require_safe_output_path(source)
@@ -92,9 +103,12 @@ class ProjectFolderRequiredFormsFileGateway:
                 if file_hash(stage) != verified_sha256 or file_identity(stage) != stage_identity:
                     raise ValueError("The verified Application Form changed before replacement.")
             require_safe_output_path(target)
-            if file_hash(target) != prior or file_identity(target) != identity:
-                raise ValueError("Application Form target changed before replacement.")
-            os.replace(stage, target)
+            if prior is None:
+                _move_without_replace(stage, target)
+            else:
+                if file_hash(target) != prior or file_identity(target) != identity:
+                    raise ValueError("Application Form target changed before replacement.")
+                os.replace(stage, target)
             return stage_identity
         except BaseException:
             try:

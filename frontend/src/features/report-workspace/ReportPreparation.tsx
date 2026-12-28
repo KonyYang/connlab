@@ -25,8 +25,8 @@ function PreviewWarnings({warnings}:{warnings:string[]}) {
   </>;
 }
 
-export function ReportChangeDialog({ preparation, busy, reload }: {
-  preparation: Preparation; busy: boolean; reload: () => void;
+export function ReportChangeDialog({ internal, preparation, busy, reload }: {
+  internal?:boolean; preparation: Preparation; busy: boolean; reload: () => void;
 }) {
   const { request, preview, trigger, chapter } = preparation.review!;
   const updating = request.mode === 'update';
@@ -93,7 +93,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
         ? 'Chapter ' + chapter + ' is shown first.' : 'No proposed Matrix changes for Chapter ' + chapter + '.'}
         {' '}Review the other chapters too. Applying records the review for the whole report.</p>}
       {preview.changes.length > 0 ? <>
-        <p>{importing ? 'Only checked content will change. Review names, dates and references before applying.' : updating ? 'Select changes to apply to the project report. Unchecked fields keep their Word values.'
+        <p>{importing ? 'Only checked content will change. Review names, dates and references before applying.' : updating ? internal?'Select changes to apply to the internal report. Unchecked fields keep their saved values.':'Select changes to apply to the project report. Unchecked fields keep their Word values.'
           : 'Select the changes to include in the new draft.'}</p>
         <div className="report-change-head" aria-hidden="true"><strong>Apply</strong><strong>Current</strong><strong>Proposed</strong></div>
         {updating ? groups.map(groupRows) : <ReportPreviewSections changes={groups} render={groupRows}
@@ -115,7 +115,7 @@ export function ReportChangeDialog({ preparation, busy, reload }: {
         <button type="button" disabled={busy} onClick={preparation.cancel}>Cancel</button>
         <button type="button" className="primary-action" disabled={busy || !!missing.length || (affectsResults && !reviewed) || ((updating || importing) && selected.size === 0 && !confirming)}
           onClick={() => void preparation.apply(chosen.map(change => change.id))}>
-          {busy ? 'Preparing…' : confirming ? 'Confirm review and keep Word values' : updating ? 'Apply selected changes' : importing ? 'Apply selected content' : 'Apply to draft'}
+          {busy ? 'Preparing…' : confirming ? internal?'Confirm review and keep saved values':'Confirm review and keep Word values' : updating ? 'Apply selected changes' : importing ? 'Apply selected content' : 'Apply to draft'}
         </button>
       </div>
     </div>

@@ -11,8 +11,8 @@ export const reports = {
   fail: ["Recorded Fail", "×"],
   pending: ["Pending", "…"],
   not_applicable: ["N/A", "–"],
-  word: ["Written to Word", "W"],
-  word_review: ["Check Word", "!"],
+  word: ["Saved in report", "R"],
+  word_review: ["Check report", "!"],
   review: ["Check identity", "!"],
 } as const;
 export type ReportState = keyof typeof reports;
@@ -64,7 +64,7 @@ export const filters = {
   fail:"Failed", reported:"Reported failures", attention:"Needs review", open:"Open groups",
   on_hold:"On hold", stopped:"Stopped", retest_required:"Retest required",
   pending:"Pending", draft:"Drafts & suggestions", signed:"Decisions", linked:"Specialist link",
-  written:"Written to Word", none:"No worksheet entry",
+  written:"Saved in report", none:"No worksheet entry",
 };
 export type Filter = keyof typeof filters;
 export type MatrixView = {search: string; filter: Filter};
@@ -159,9 +159,9 @@ export function reportLabel(step:StepProgress) {
   if (!facts) return reports[report][0];
   const result=facts.verified_fail ? "Verified Fail" : facts.reported_fail ? "Fail reported" :
     stepMarkers(step).includes("pass") ? "Verified Pass" : facts.previous_fail ? "Previous Fail" : undefined;
-  const word=facts.word_state==="outdated" ? "Review again · Previous result in Word" :
-    facts.word_state==="conflict" ? "Check Word · Conflicting result" :
-    written ? "Written to Word" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
+  const word=facts.word_state==="outdated" ? "Review again · Previous result in report" :
+    facts.word_state==="conflict" ? "Check report · Conflicting result" :
+    written ? "Saved in report" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);
   return [label,word,facts.retest_id && (facts.previous_pass || facts.verified_pass) && "Previous Pass",facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :

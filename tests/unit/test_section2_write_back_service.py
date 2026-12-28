@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from datetime import date
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from backend.application.section2_write_back_service import (
     Section2WriteBackService,
 )
 from backend.domain import Project, ProjectStatus, ProjectTestPlanDraft, ProjectTestPlanDraftStatus
-from backend.infrastructure.office import WordSection2FieldChange, WordSection2WriteResult
+from backend.infrastructure.office import WordSection2FieldChange
 
 
 _DEFAULT_DRAFT = object()
@@ -22,7 +23,7 @@ _DEFAULT_DRAFT = object()
 def test_section2_write_back_service_backs_up_and_writes_fields(tmp_path: Path) -> None:
     target = tmp_path / "request.docx"
     target.write_text("fake docx", encoding="utf-8")
-    office = _FakeOffice()
+    office = _Application()
     service = _service(office=office)
 
     result = service.write_back(
@@ -83,14 +84,14 @@ def _command(target: Path) -> Section2WriteBackCommand:
 
 def _service(
     *,
-    office: _FakeOffice | None = None,
+    office: _Application | None = None,
     draft: ProjectTestPlanDraft | None | object = _DEFAULT_DRAFT,
 ) -> Section2WriteBackService:
     draft_value = _draft() if draft is _DEFAULT_DRAFT else draft
     return Section2WriteBackService(
         project_store=_ProjectStore(),
         draft_store=_DraftStore(draft_value if isinstance(draft_value, ProjectTestPlanDraft) else None),
-        office=office or _FakeOffice(),
+        application=office or _Application(),
     )
 
 
@@ -145,17 +146,20 @@ class _DraftStore:
         return None
 
 
-class _FakeOffice:
+class _Application:
     def __init__(self) -> None:
         self.calls: list[tuple[Path, dict[str, str]]] = []
 
-    def write_word_section2_fields(
-        self,
-        source_path: Path,
-        fields: dict[str, str],
-    ) -> WordSection2WriteResult:
+    def write_back(self, project_id, *, approval):
+        source_path = approval.target
+        fields = approval.fields
+        backup = source_path.with_suffix(".bak")
+        backup.write_bytes(source_path.read_bytes())
         self.calls.append((source_path, fields))
-        return WordSection2WriteResult(
+        return SimpleNamespace(
+            backup_path=backup, warnings=(), status="updated", application_issues=(),
+            application_backfill={"updated": 1, "unchanged": 0, "needs_review": 0},
+            updated_row_numbers=(), unchanged_row_numbers=(),
             changed_fields=(
                 WordSection2FieldChange(
                     field_key="lab",

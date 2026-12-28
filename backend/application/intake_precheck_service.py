@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from hashlib import sha256
 from datetime import date
 from pathlib import Path
 from typing import Protocol
@@ -25,7 +26,7 @@ from backend.application.intake_mappers import (
     to_sample_infos,
     with_persistent_ids,
 )
-from backend.modules.intake import ApplicationFormParser, ParsedApplicationForm
+from backend.modules.intake import ParsedApplicationForm
 from backend.modules.precheck import PrecheckEngine
 from backend.shared.config import Settings
 
@@ -43,6 +44,12 @@ class ProjectRepositoryPort(Protocol):
 
 class ApplicationFormRepositoryPort(Protocol):
     """Application form repository operations required by the intake service."""
+
+    def retain_original(self, form, **kwargs): ...
+
+    def current_original(self, project_id: str): ...
+
+    def list_by_project(self, project_id: str) -> list[ApplicationForm]: ...
 
     def create_with_samples(
         self,
@@ -108,16 +115,17 @@ class IntakePrecheckService:
         file_asset_repository: FileAssetRepositoryPort,
         precheck_repository: PrecheckResultRepositoryPort,
         settings: Settings,
+        ltr_repository=None,
         revision_check: Callable[[str | None, str | None], str | None] | None = None,
     ) -> None:
         """Create an intake/precheck service with storage dependencies."""
         self._projects = project_repository
+        self._ltrs = ltr_repository
         self._forms = form_repository
         self._samples = sample_repository
         self._assets = file_asset_repository
         self._prechecks = precheck_repository
         self._settings = settings
-        self._parser = ApplicationFormParser()
         self._engine = PrecheckEngine()
         self._revision_check = revision_check
 
@@ -129,9 +137,24 @@ class IntakePrecheckService:
     ) -> ParsedFormRecord:
         """Save, parse, and persist an uploaded application form."""
         project = self._get_project(project_id)
+        current = self._forms.current_original(project_id)
+        if current is not None or self._forms.list_by_project(project_id):
+            raise ValueError("Use Import Application Form to review a replacement for this project.")
+        if Path(filename).suffix.casefold() != ".docx":
+            raise ValueError("Choose a DOCX Application Form.")
         form_id = uuid4().hex
         target_path = self._save_upload(project.project_id, form_id, filename, source)
-        parsed = self._parser.parse(target_path)
+        data = target_path.read_bytes()
+        from backend.domain import LtrStatus
+        from backend.infrastructure.office.application_original import parse_original
+        parsed = parse_original(data, sha256(data).hexdigest())
+        if (parsed.form_no or "").strip().upper() != "E-3718":
+            raise ValueError("Choose an E-3718 Application Form.")
+        number = (parsed.lab_test_request_number or "").strip().upper()
+        numbers = {row.ltr_number.strip().upper() for row in self._ltrs.list_by_project(project_id)
+                   if row.is_current_owner and row.status == LtrStatus.REGISTERED} if self._ltrs else set()
+        if len(numbers) > 1 or (number and numbers and number not in numbers):
+            raise ValueError("The LTR in the selected document does not match this project.")
         form = to_application_form(form_id, project.project_id, parsed)
         samples = to_sample_infos(project.project_id, parsed.samples)
         asset = FileAsset(
@@ -140,10 +163,15 @@ class IntakePrecheckService:
             asset_type=FileAssetType.APPLICATION_FORM,
             path=target_path,
             original_name=filename,
+            sha256=sha256(data).hexdigest(),
             registered_on=date.today(),
         )
         self._forms.create_with_samples(form, samples)
         self._assets.create(asset)
+        from backend.application.project_request_material_collection_helpers import safe_material_filename
+        self._forms.retain_original(form, data=data, source_name=filename,
+            output_name=safe_material_filename(filename, form_id), source_asset_id=form_id,
+            values=asdict(parsed), expected_revision=0)
         return ParsedFormRecord(form=form, samples=samples, asset=asset)
 
     def run_precheck(self, application_form_id: str) -> PrecheckResult:
@@ -193,10 +221,11 @@ class IntakePrecheckService:
         return target_path
 
     def _load_parsed_form(self, form: ApplicationForm) -> ParsedApplicationForm:
-        """Load parser output from original file when available."""
-        asset = self._assets.get(form.form_id)
-        if asset and asset.path.exists():
-            return self._parser.parse(asset.path)
+        """Precheck uses the retained version even if an output or intake file changes."""
+        original = self._forms.current_original(form.project_id)
+        if original and original.form_id == form.form_id:
+            from backend.infrastructure.office.application_original import parse_original
+            return parse_original(original.data, original.sha256)
         return from_application_form(form, self._samples.list_by_project(form.project_id))
 
     def _registered_supporting_attachments(self, project_id: str) -> tuple[str, ...]:

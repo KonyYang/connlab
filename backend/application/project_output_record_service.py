@@ -225,6 +225,14 @@ def _status_item(
             output_size_bytes=None,
             source_context_signature=None,
         )
+    if _partial_application_output(record):
+        return ProjectOutputStatusItem(
+            output_kind=kind, status=ProjectOutputStatus.STALE, output_path=record.output_path,
+            source=record.source, draft_id=record.draft_id, draft_version=record.draft_version,
+            reason=record.note or "Review the Application Form before use.", updated_at=record.updated_at,
+            output_sha256=record.output_sha256, output_size_bytes=record.output_size_bytes,
+            source_context_signature=record.source_context_signature,
+        )
     if record.status in {ProjectOutputStatus.MANUAL, ProjectOutputStatus.FAILED}:
         reason = (
             "Operator-managed output path." if record.status is ProjectOutputStatus.MANUAL
@@ -286,9 +294,18 @@ def _normalize_optional_text(value: str | None) -> str | None:
     return text or None
 
 
+def _partial_application_output(record: ProjectOutputRecord | RegisterProjectOutputCommand) -> bool:
+    context = record.source_context_signature or ""
+    return (record.output_kind is ProjectOutputKind.SECTION2_WRITE_BACK
+            and record.source is ProjectOutputSource.SYSTEM_GENERATED
+            and record.status is ProjectOutputStatus.STALE
+            and context.startswith("application-form:") and context.endswith("|needs-review")
+            and bool(record.output_sha256 and record.note))
+
+
 def _is_context_bound_system_output(command: RegisterProjectOutputCommand) -> bool:
     return (
-        command.status is ProjectOutputStatus.CURRENT
+        (command.status is ProjectOutputStatus.CURRENT or _partial_application_output(command))
         and command.source is ProjectOutputSource.SYSTEM_GENERATED
         and _normalize_optional_text(command.source_context_signature) is not None
     )

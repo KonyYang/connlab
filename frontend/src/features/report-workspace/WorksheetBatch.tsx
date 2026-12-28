@@ -4,6 +4,7 @@ import {ActionBar, ActionButton, IconButton} from '../../components/common/Actio
 import {rowKey,type WorksheetEdits} from './worksheetEdits';
 import {WorksheetLeader, useWorksheetLeader} from './WorksheetLeader';
 import {useQuickLookup} from './TestedProgress';
+import {scopeReason,useInternalReport} from './reportContentMode';
 import {
   previousSuggestions, previewRows, worksheetCandidates,
   type Filter, type Preview, type Review,
@@ -65,6 +66,7 @@ function ScopeControls({plan,filter,change,locked}:{
 }
 
 function ScopeSummary({included,rows}:{included:Preview[];rows:Preview[]}) {
+  const internal=useInternalReport();
   const excluded=rows.filter(row=>row.reason);
   const groups=[...new Set(included.map(row=>label(row.group)))];
   const samples=[...new Set(included.map(row=>row.step.samples).filter(Boolean))];
@@ -76,13 +78,14 @@ function ScopeSummary({included,rows}:{included:Preview[];rows:Preview[]}) {
     {samples.length>0 && <span>Samples · {samples.join(', ')}</span>}
     {notes.map(note=><span key={note}>{note}</span>)}
     <strong>{excluded.length} excluded</strong>
-    {excluded.length>0 && <span>{tally(excluded.map(row=>row.reason))}</span>}
+    {excluded.length>0 && <span>{tally(excluded.map(row=>scopeReason(row.reason,internal)))}</span>}
   </div>;
 }
 
 function ScopeDetails({rows,review,locked,toggle}:{
   rows:Preview[];review:boolean;locked:boolean;toggle:(row:Preview)=>void;
 }) {
+  const internal=useInternalReport();
   const [open,setOpen]=useState(false);
   return <details className="c6-details" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>Review steps</summary>
@@ -97,7 +100,7 @@ function ScopeDetails({rows,review,locked,toggle}:{
           <span>{step.requirement || 'Check requirement'}{step.condition && <><br/>{step.condition}</>}
             {step.execution_issue && <><br/>{step.description}{step.method && <><br/>{step.method}</>}</>}
           </span>
-          <span>{reason==='Incomplete testing'?step.execution_issue:reason || value.result}</span>
+          <span>{reason==='Incomplete testing'?step.execution_issue:scopeReason(reason,internal) || value.result}</span>
           {(!reason || include) && <ActionButton size="compact" icon={include?'plus':'close'} variant="quiet"
             disabled={locked} aria-label={(include?'Include ':'Exclude ')+name}
             title={review && !value.base_result?'Remove this unsigned suggestion':undefined} onClick={()=>toggle(row)}>
