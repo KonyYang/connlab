@@ -2074,13 +2074,13 @@
     },
     "TASK_FORM_IMPORT_ACTION": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab-worktrees\\form-import-1228",
       "branch": "codex/form-import-1228",
       "resources": [
         "form-import-row-ui"
       ],
-      "integrated_head": null,
+      "integrated_head": "0b296c84cbff1990c7f640fb4b2464131bb13010",
       "task": {
         "task_id": "TASK_FORM_IMPORT_ACTION",
         "summary": "在生成文件列表直接显示缺失申请单底稿的导入操作",
@@ -2097,9 +2097,53 @@
         "risk_reasons": [],
         "activation_head": "073d4768e022aeb6f647db26d2089e92377c9751",
         "started_at": "2026-12-28T13:24:30.520036Z",
-        "updated_at": "2026-12-28T13:24:30.520036Z",
+        "updated_at": "2026-12-28T13:36:04.801655Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_FORM_IMPORT_ACTION",
+          "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
+          "summary": "Show the existing Import Application Form action inline when a Word original is missing. Keep explicit review, server eligibility and replacement protections. Frontend only.",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/ApplicationOriginal.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
+            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "check": "ProjectFilesDialog and ApplicationOriginal tests",
+              "evidence": "The new missing-original case failed before the change. Both affected suites passed all 40 tests after the change."
+            },
+            {
+              "status": "passed",
+              "check": "Frontend production build and diff check",
+              "evidence": "TypeScript and Vite passed with a bundle size warning. git diff --cached --check passed."
+            },
+            {
+              "status": "passed",
+              "check": "Isolated application services and browser",
+              "evidence": "Manual edits did not clear an imported original. At standard width and 630x821 the action was visible. Preview kept generation blocked. Confirmation refreshed to selectable and unchecked. Stored bytes matched and the external copy remained unchanged."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "evidence": "Self-reviewed the three frontend paths. No changes to original retention, file writes, server checks, confirmation or automatic selection.",
+              "limitations": "Inline presentation uses the existing missing-original message. Existing Web packages still use the disclosure. No new package built for this UI change."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
+            "primary_before": "510fd11d450ad08dc8131ed5bad2d1681c2a2cba",
+            "integrated_head": "0b296c84cbff1990c7f640fb4b2464131bb13010",
+            "recovered": false
+          }
+        }
       }
     }
   }
