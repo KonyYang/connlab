@@ -2012,7 +2012,51 @@
       "closed_at": "2026-12-29T08:13:16.173407Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_P1_LLCR_MEASUREMENT_LOOP": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr",
+      "branch": "codex/p1-llcr-measurement-loop",
+      "resources": [
+        "llcr-confirmed-measurement-contract",
+        "project-folder-output-contract"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_P1_LLCR_MEASUREMENT_LOOP",
+        "summary": "P1 LLCR 经导入审核、结果追溯到普通记录重建",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "仅 LLCR。复用现有测量导入、Results Worksheet、已确认 Matrix、测点和复测历史。两类普通表单共用已确认 LLCR 实测，保留未测、数据缺失、失败和执行依据，不从普通文件反向读入。隔离 Office 实测并验证正式审批、签发和归档防护。",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure/office",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/files",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/matrix-editor",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages",
+          "tests/unit",
+          "tests/integration",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "跨正式确认数据、原始依据、复测历史和多输出入口，错误关联会造成业务结论错误",
+          "涉及生成写入保护、跨进程和安装版 Office 回归，需要独立验收与复审"
+        ],
+        "activation_head": "f0728c42627379b185496bdd8749c54ef5b5dac6",
+        "started_at": "2026-12-29T11:53:19.403752Z",
+        "updated_at": "2026-12-29T11:53:19.403752Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
