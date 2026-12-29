@@ -72,6 +72,7 @@ from backend.infrastructure.office.application_form_word_mapping import (
 )
 from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
+from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 from backend.infrastructure.office.word_working_directory import new_word_directory, word_directory_policy
 
 from backend.shared.office_trace import environment, event, phase, policy, snapshot, trace_scope
@@ -309,17 +310,17 @@ class ProjectApplicationFormWriteBackService:
             with phase("write_back"):
                 if self._template_path is not None:
                     if recovery is not None and not review_approval:
-                        review_approval = self._review_manual_creation(project_id)
+                        review_approval = self._review_folder_request(project_id)
                     if not review_approval:
                         raise ProjectApplicationFormWriteBackError(
                             "Review the Application Form differences before confirming write-back."
                         )
                     try:
                         return self._write_selected(project_id, review_approval, approval, recovery=recovery)
-                    except (ValueError, LookupError, OSError, OfficeAutomationUnavailable) as exc:
+                    except (ValueError, LookupError, OSError, OfficeAutomationUnavailable, OfficeProtectedDocumentError) as exc:
                         if recovery is not None:
                             raise ProjectFolderOutputUnavailable("application_form", "Application Form", str(exc)) from exc
-                        if isinstance(exc, OfficeAutomationUnavailable):
+                        if isinstance(exc, (OfficeAutomationUnavailable, OfficeProtectedDocumentError)):
                             raise ProjectApplicationFormWriteBackError(str(exc)) from exc
                         raise
                 return self._write_back(project_id, recovery=recovery, approval=approval)
@@ -328,7 +329,7 @@ class ProjectApplicationFormWriteBackService:
         """Check the same source, authority and target safety without writing files."""
         if self._template_path is not None:
             review = self.review_working_request(project_id)
-            current = not review.get("can_create") and all(row["state"] == "same" for row in review.get("rows", []))
+            current = _working_request_matches(review)
             return {"key": "application_form", "label": "Application Form",
                     "status": "current" if current else "waiting",
                     "action": "skip" if current else "review",
@@ -342,11 +343,13 @@ class ProjectApplicationFormWriteBackService:
             try:
                 context = self.prepare_staging(project_id, path_guard=require_safe_output_path,
                                                candidate=candidate, rebuild=rebuild)
+                return {**self.review_staging(context), "operation_id": identifier}
             except RequestSelectionRequired as exc:
                 return {"candidates": exc.candidates, "message": str(exc), "operation_id": identifier}
             except RequestSourceMissing as exc:
                 return {"can_rebuild": True, "message": str(exc), "operation_id": identifier}
-            return {**self.review_staging(context), "operation_id": identifier}
+            except (OfficeAutomationUnavailable, OfficeProtectedDocumentError) as exc:
+                raise ProjectApplicationFormWriteBackError(str(exc)) from exc
 
     @property
     def requires_working_request_review(self):
@@ -380,16 +383,18 @@ class ProjectApplicationFormWriteBackService:
         if fresh["working_request"].kind == "current":
             self._files.require_working_form_writable(fresh["target"])
 
-    def _review_manual_creation(self, project_id):
+    def _review_folder_request(self, project_id):
         message = "Review Application Form differences in Generate project files before updating."
-        if not self._manual_intake or not self._manual_intake(project_id):
-            raise ProjectFolderOutputUnavailable("application_form", "Application Form", message)
         try:
             review = self.review_working_request(project_id)
-            if review.get("source") != "template":
-                raise ValueError(message)
-            approved = {"token": review["token"], "fields": [row["key"] for row in review["rows"] if row["recommended"]],
-                        "create": True}
+            if _working_request_matches(review):
+                return {"token": review["token"], "fields": [], "create": False}
+            if review.get("source") != "template" or not self._manual_intake or not self._manual_intake(project_id):
+                raise ValueError(review.get("message", message))
+            approved = {
+                "token": review["token"], "fields": [row["key"] for row in review["rows"] if row["recommended"]],
+                "create": True,
+            }
             selected_fields(review, approved)
             return approved
         except (ValueError, OSError, LookupError) as exc:
@@ -540,7 +545,7 @@ class ProjectApplicationFormWriteBackService:
             _, values, _ = self._read_and_verify_selected(path, fields)
         except ProjectApplicationFormFieldsError:
             raise
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, OfficeAutomationUnavailable, OfficeProtectedDocumentError) as exc:
             raise ProjectApplicationFormFieldsError("The published Application Form could not be reopened.", []) from exc
         expected = {key: value for key, value in fields.items() if key in _APPLICATION_FORM_REQUIRED_LABELS and key != "ltr_number"}
         return _lab_comparisons(expected, values)
@@ -1207,6 +1212,18 @@ class ProjectApplicationFormWriteBackService:
                 source_context_signature=context_signature,
             )
         )
+
+
+def _working_request_matches(review):
+    if (review.get("source") != "current" or not review.get("rows")
+            or any(row["state"] != "same" for row in review["rows"])):
+        return False
+    for table in review.get("tables", ()):
+        word, confirmed = table["word"], table["connlab"]
+        if len(word) != len(confirmed) or any(not matches("", current, expected)
+                                          for current, expected in zip(word, confirmed)):
+            return False
+    return True
 
 
 def _registered_request_fields(form):
