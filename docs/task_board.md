@@ -1988,7 +1988,7 @@
   "tasks": {
     "TASK_REPORT_LEGACY_DRAFT_ENTRY": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\report-entry",
       "branch": "codex/report-legacy-draft-entry",
       "resources": [
@@ -2016,96 +2016,17 @@
         ],
         "activation_head": "7a5da5eb383afcdd6ebc34c91a28c1f14510f9fe",
         "started_at": "2026-12-29T05:56:23.577304Z",
-        "updated_at": "2026-12-29T06:16:08.155080Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-29T06:31:21.963959Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
-          "subject": "9a032e1e3ab4add8dbea3ae8e759c5dcad55310d",
-          "summary": "恢复旧项目报告工作台入口。接续可核验的 ConnLab 旧稿，旧稿不存在或不适合接续时可明确按现用模板另起。两条路径保留项目历史、Matrix 和正式凭据，日常编辑与保存使用独立报告内容。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_internal_report.py",
-            "backend/application/report_authoring/incremental_save.py",
-            "backend/application/report_authoring/internal_state.py",
-            "backend/application/report_authoring/internal_transfer.py",
-            "backend/application/report_authoring/project_information.py",
-            "docs/operational/word_one_way_output.md",
-            "frontend/src/api/internalReport.ts",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/InternalReport.test.tsx",
-            "frontend/src/features/report-workspace/InternalReportDialog.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "tests/integration/test_internal_authoring.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "独立 Python 非 Office 广回归与同条件对照",
-              "passed": 323,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/report-entry-evidence/旧报告入口验收.md",
-              "note": "首次沙箱两项正式交付用例受硬链接和外层库根配置影响。按夹具路径原生隔离复跑，候选及代码等价基线分别 2/2 通过，计入广回归。保留首次运行和对照日志。"
-            },
-            {
-              "status": "passed",
-              "name": "冻结快照入口与公共 API 补验",
-              "passed": 8,
-              "additional_api_passed": 3,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/report-entry-evidence/旧报告入口验收.md",
-              "note": "核对保留旧稿、独立重建、缺模板和两类脱敏失败诊断。实际导出 ZIP 已核对。"
-            },
-            {
-              "status": "passed",
-              "name": "前端受影响回归与构建",
-              "passed": 211,
-              "build": "passed",
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/report-entry-evidence/旧报告入口验收.md"
-            },
-            {
-              "status": "passed",
-              "name": "实际 Chrome 两条入口",
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/report-entry-evidence/旧报告入口验收.md",
-              "note": "1280 和 534×821 隔离验证接续后移走旧稿仍可保存，丢失旧稿时按模板另起并回原 Matrix 步骤。"
-            },
-            {
-              "status": "passed",
-              "name": "安装版 Word 跨进程定向",
-              "passed": 1,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/report-entry-evidence/旧报告入口验收.md"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "核对旧项目两类入口、已存草稿、Settings 现用模板、正式凭据及 Matrix 的现有职责。"
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "完成接续和另起草稿路径，在隔离数据复验项目上下文、报告保存和迁移边界。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "独立复审并复验 7 项；反馈已修复，保留正式业务保护。"
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "独立完成 323 节点验证及相同条件基线对照，冻结后 8 项和额外公共 API 3 项通过；浏览器及 Word 证据纳入最终验收。"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "独立核对确切提交及内容、12 个预留路径、两工作树洁净、激活基线和唯一看板权威。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "9a032e1e3ab4add8dbea3ae8e759c5dcad55310d",
-            "primary_before": "8307adc6524b33627d71165638b23dde1d6d852e",
-            "integrated_head": "799a51ac734039d475aadf98b3a12ab2098341f5",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户明确要求继续修订旧报告入口。日常从 Workbench 打开已保存的编辑稿和对应步骤，旧报告核对移到恢复或导入，厘清版本比较、恢复和正式签发的边界。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
