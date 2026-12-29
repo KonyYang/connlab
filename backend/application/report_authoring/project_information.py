@@ -148,9 +148,12 @@ class WorkingReportPreparation:
             raise ReportAuthoringConflict('The approved report template changed. Reload before viewing it.')
         return ReportSource(expected_hash, 'template', template.name, expected_hash, len(content), ''), content
 
-    def _inputs(self, project_id, request):
+    def _inputs(self, project_id, request, *, starting_state=None):
         service = self.authoring
-        state, context = service._editable(project_id, request.expected_revision)
+        if starting_state is None:
+            state, context = service._editable(project_id, request.expected_revision)
+        else:
+            state, context = starting_state, service.project_context(project_id)
         if not context['dl_number']:
             raise ValueError('Register the project LTR before creating a Word copy.')
         info = self.read_information(project_id, context)
@@ -371,9 +374,12 @@ class WorkingReportPreparation:
         return self.prepare_word(path, template, target, info.report_for_preparation(mode), mode, selected,
                                  inputs.baseline, approver=info.approver, prepared_title=info.prepared_title, **options)
 
-    def _initial_inputs(self, project_id, revision):
+    def _initial_inputs(self, project_id, revision, *, preserve_legacy=None):
         from .first_report import ReportStart
-        inputs = self._inputs(project_id, ReportStart(revision))
+        # A new standard draft has no source Word. The transfer retains the actual
+        # old state in History and reserves its current revision when saving.
+        starting_state = replace(preserve_legacy, outputs=()) if preserve_legacy is not None else None
+        inputs = self._inputs(project_id, ReportStart(revision), starting_state=starting_state)
         if inputs.state.outputs:
             raise ReportAuthoringConflict('A report is already available. Preview the current copy instead.')
         return inputs
@@ -384,13 +390,16 @@ class WorkingReportPreparation:
     def preview_initial(self, project_id, revision):
         """Compose without starting a draft or retaining a source. Recheck identity after rendering."""
         inputs = self._initial_inputs(project_id, revision)
+        return self._render_initial(inputs), inputs.identity
+
+    def _render_initial(self, inputs):
         _, selected, options = self._initial_plan(inputs)
         with TemporaryDirectory(prefix='connlab-initial-preview-') as directory:
             template = Path(directory) / 'template.docx'
             template.write_bytes(inputs.template_bytes)
             target = Path(directory) / 'draft.docx'
             self._prepare_selected(inputs, 'standard', template, template, target, set(selected), options)
-            return target.read_bytes(), inputs.identity
+            return target.read_bytes()
 
     def apply(self, project_id, request, *, defer_creation=False):
         if request.source_id and request.source_id.startswith(REFERENCE_REVIEW_PREFIX):

@@ -7,11 +7,22 @@ from uuid import uuid4
 from backend.domain.report_authoring import (
     ReportAuthoringConflict as Conflict,
 )
-from .internal_state import initial, is_internal, legacy_adoptable, persist, require_revision, uses_report_content
+from backend.shared.office_trace import event
+from .internal_state import (
+    initial, is_internal, legacy_adoptable, legacy_template_allowed, persist, require_revision, uses_report_content,
+)
 from .live import latest
 from .photo_evidence import photo_dependencies
 from .project_information import digest
 from .submission import formal_report_asset
+
+
+def _draft_unavailable(live, state):
+    if legacy_template_allowed(state, live.release(state)):
+        action = 'Check the approved template in Settings or start a new draft from the approved template.'
+    else:
+        action = 'Check the approved template in Settings or use the report revision workflow.'
+    return Conflict('The saved draft could not be opened as independent report content. ' + action)
 
 
 def _summary(data):
@@ -26,10 +37,6 @@ def _material(live, state, choice, file_name, checksum, upload):
             raise Conflict('There is no retained report in this project.')
         item = latest(state)
         return item.file_name, live.service.assets.read(project, item)
-    if choice == 'template':
-        if state.outputs:
-            raise Conflict('Keep the retained report first. Import another version separately.')
-        return '', None
     if choice == 'project':
         found, _ = live._discover(live._location(state))
         for path, data in found:
@@ -120,7 +127,7 @@ def _review(live, state, choice, name, data, replacing, inputs):
             if changed:
                 details.append('Changed sections: ' + ', '.join(changed))
     else:
-        details.append('Start from the approved template. No existing project file will be replaced.')
+        details.append('Start a new draft from the approved template and current ConnLab project information and Matrix.')
     if rows:
         label = 'entry' if len(rows) == 1 else 'entries'
         details.append(f'{len(rows)} worksheet {label} kept separately. Tested and previous decisions are retained.')
@@ -141,22 +148,65 @@ def _review(live, state, choice, name, data, replacing, inputs):
     return dict(review=token, details=details, warnings=warnings)
 
 
+def _start_from_template(preparation, state, review, preview):
+    service = preparation.authoring
+    live = service.live
+    live.require_write(state, migrating_content=True)
+    if not legacy_template_allowed(state, live.release(state)):
+        raise Conflict('This report has an existing revision or published source. '
+                       'Open the saved draft or use the report revision workflow.')
+    project, revision = state.project_id, state.revision
+    facts = _inputs(service, project)
+    prepared = preparation._initial_inputs(project, revision, preserve_legacy=state)
+    preparation._initial_plan(prepared)
+    result = _review(live, state, 'template', '', None, False, facts)
+    result['details'].insert(0, prepared.information.template.name)
+    result['review'] = digest([result['review'], prepared.identity])
+    if preview:
+        return result
+    if not review or review != result['review']:
+        raise Conflict('The approved template, project or worksheet changed. Review the new draft again.')
+
+    def check():
+        live.require_write(state, migrating_content=True)
+        current = preparation._initial_inputs(project, revision, preserve_legacy=state)
+        if current.identity != prepared.identity or _inputs(service, project)[2] != facts[2]:
+            raise Conflict('The approved template, project or worksheet changed. Review the new draft again.')
+
+    return initial(preparation, state, inputs=prepared, check=check, review=review)
+
+
 def transfer(preparation, project, expected_revision, choice, *, file_name='', sha256='', upload=None,
-             review='', replacing=False, preview=False):
+             review='', replacing=False, preview=False, resume=False):
     live = preparation.authoring.live
     service = live.service
     state = require_revision(live, project, expected_revision)
-    migrate_retained = choice == 'retained' and not uses_report_content(state)
-    if (choice != 'published' and is_internal(state) and not migrate_retained
+    structured = uses_report_content(state)
+    if resume and structured:
+        return state
+    migrate_retained = choice == 'retained' and not structured
+    restart_from_template = choice == 'template' and not structured
+    if (choice != 'published' and is_internal(state) and not (migrate_retained or restart_from_template)
             and not (choice == 'project' and legacy_adoptable(state))):
         raise Conflict('This project has already been migrated. Review History before importing another copy.')
     if choice == 'published' and not upload:
         raise ValueError('Select a complete DOCX report.')
     from .save_inputs import _check_recovery
     _check_recovery(service, state)
-    name, data = _material(live, state, choice, file_name, sha256, upload)
+    if choice == 'template':
+        return _start_from_template(preparation, state, review, preview)
+    if resume:
+        live.require_write(state, migrating_content=True)
     inputs = _inputs(service, project)
-    result = _review(live, state, choice, name, data, replacing, inputs)
+    try:
+        name, data = _material(live, state, choice, file_name, sha256, upload)
+        result = _review(live, state, choice, name, data, replacing, inputs)
+    except (LookupError, ValueError, OSError) as exc:
+        if resume:
+            event('report_saved_draft_check', status='failed', reason='retained_draft_unavailable',
+                  error_type=type(exc).__name__)
+            raise _draft_unavailable(live, state) from exc
+        raise
     capture_content = service.assets.supports_content and (
         choice == 'project' or choice == 'published' and not uses_report_content(state))
     captured = None
@@ -170,6 +220,10 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
             delivery = _retain_issued_proof(live, state, latest(state))
             retained_regions = service.assets.capture_report(data)
         except (ValueError, OSError) as exc:
+            if resume:
+                event('report_saved_draft_check', status='failed', reason='independent_content_unavailable',
+                      error_type=type(exc).__name__)
+                raise _draft_unavailable(live, state) from exc
             if is_internal(state):
                 raise
             compatibility_reason = str(exc)
@@ -188,7 +242,9 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
         result['review'] = digest([result['review'], captured])
     if preview:
         return result
-    if not review or review != result['review']:
+    if resume:
+        review = result['review']
+    elif not review or review != result['review']:
         raise Conflict('The source, worksheet or project changed. Review the import again.')
     def check():
         # The draft and group event streams have their own revision counters.
@@ -200,8 +256,6 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
         if captured is not None and digest(service.assets.capture_report(data)) != captured:
             raise Conflict('The approved template changed during adoption. Review the selected content again.')
 
-    if choice == 'template':
-        return initial(preparation, state, check=check)
     previous = state
     marker = dict(state.live or {})
     if choice != 'published':

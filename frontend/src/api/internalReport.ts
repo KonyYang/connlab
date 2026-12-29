@@ -39,6 +39,10 @@ export function migrateReport(project:string,expected_revision:number,choice:Rep
   return changeReport(project,'adopt-internal',{expected_revision,...choice,review});
 }
 
+export function resumeSavedReportDraft(project:string,expected_revision:number) {
+  return changeReport(project,'resume-saved-draft',{expected_revision});
+}
+
 function importedFile(revision:number,file:File,replace:boolean,review?:string) {
   const data=new FormData();
   data.append('expected_revision',String(revision));

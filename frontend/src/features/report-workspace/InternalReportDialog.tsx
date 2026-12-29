@@ -14,6 +14,7 @@ import './internalReport.css';
 
 const titles={
   generate:'Generate Report',history:'History',import:'Import published report',migration:'Review previous report',
+  startTemplate:'Start from approved template',
 };
 export type InternalAction=keyof typeof titles;
 export type InternalDialog={action:InternalAction;trigger:HTMLElement};
@@ -63,6 +64,7 @@ export function InternalReportDialog({dialog,state,locked,begin,close,commit}:Pa
       {dialog.action==='history' && <History {...common}/>}
       {dialog.action==='import' && <Import {...common}/>}
       {dialog.action==='migration' && <Migration {...common}/>}
+      {dialog.action==='startTemplate' && <Migration {...common} templateOnly/>}
       {busy && <p role="status">{progress}</p>}
       {error && <p role="alert">{error}</p>}
       <ActionBar label="Return to report">
@@ -211,24 +213,23 @@ function Import({state,busy,locked,run,install}:Common) {
   </>;
 }
 
-function Migration({state,busy,locked,run,install}:Common) {
+function Migration({state,busy,locked,run,install,templateOnly=false}:Common & {templateOnly?:boolean}) {
   const {project_id:project,revision}=state;
   const [files,setFiles]=useState<ReportCandidateFile[]>();
   const [inspectionNote,setInspectionNote]=useState('');
-  const [choice,setChoice]=useState<ReportChoice>();
+  const [choice,setChoice]=useState<ReportChoice|undefined>(templateOnly?{choice:'template'}:undefined);
   const [review,setReview]=useState<ReportReview>();
   function choose(value?:ReportChoice) {setChoice(value);setReview(undefined);}
   return <>
-    <p>Choose the starting content for this project. Review differences before adoption. The original files remain unchanged.</p>
-    <fieldset disabled={busy || locked}>
+    {templateOnly
+      ? <p>Build a new draft from the approved template and current project information. Keep earlier report records and worksheet drafts.</p>
+      : <p>Choose the starting content for this project. Review differences before adoption. The original files remain unchanged.</p>}
+    {!templateOnly && <fieldset disabled={busy || locked}>
       {(state.live?.has_retained || state.live?.content_migration_available) && <label>
         <input type="radio" name="source" checked={choice?.choice==='retained'} onChange={()=>choose({choice:'retained'})}/>
         {state.live?.content_migration_available?'Currently saved report':'Saved internal copy'}
       </label>}
       {!state.live?.issued && (!state.live?.content_migration_available || state.live?.legacy_adoptable) && <>
-      {!state.live?.has_retained && !state.live?.internal && !state.live?.template_unavailable &&
-        <label><input type="radio" name="source" checked={choice?.choice==='template'} onChange={()=>choose({choice:'template'})}/>
-        Start from the approved template</label>}
       <ActionButton size="compact" icon="folder" onClick={()=>{
         choose();setFiles(undefined);
         setInspectionNote('');
@@ -245,15 +246,23 @@ function Migration({state,busy,locked,run,install}:Common) {
           onChange={()=>choose({choice:'project',file_name:file.file_name,sha256:file.sha256})}/>
         {file.file_name} · {file.sha256.slice(0,12)}</label>)}
       </>}
-    </fieldset>
+    </fieldset>}
     {choice && (!review ?
       <ActionButton icon="eye" disabled={busy || locked}
-        onClick={()=>run('Comparing saved versions…',async()=>setReview(await previewReportMigration(project,revision,choice)))}>
-        Preview migration</ActionButton> : <>
+        onClick={()=>run(templateOnly?'Checking the template and project information…':'Comparing saved versions…',
+          async()=>setReview(await previewReportMigration(project,revision,choice)))}>
+        {templateOnly?'Review template start':'Preview migration'}</ActionButton> : <>
       <Review value={review}/>
       <ActionButton icon="file" variant="primary" disabled={busy || locked || !review.review}
-        onClick={()=>run('Creating internal report…',async()=>install(await migrateReport(project,revision,choice,review.review)))}>
-        Use selected report</ActionButton>
+        onClick={()=>run('Creating internal report…',async()=>{
+          try {
+            install(await migrateReport(project,revision,choice,review.review));
+          } catch (cause) {
+            if (templateOnly && cause instanceof ApiRequestError && cause.status===409) setReview(undefined);
+            throw cause;
+          }
+        })}>
+        {templateOnly?'Start new draft':'Use selected report'}</ActionButton>
     </>)}
   </>;
 }

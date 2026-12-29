@@ -316,6 +316,9 @@ def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(
     before = enter(client)
     review = ok(action(client, 'migration-preview', before, choice='retained'))
     assert any('compatibility mode' in warning for warning in review['warnings'])
+    unavailable = action(client, 'resume-saved-draft', before)
+    assert unavailable.status_code == 409
+    assert enter(client)['revision'] == before['revision']
     adopted = ok(action(client, 'adopt-internal', before, choice='retained', review=review['review']))
     assert not adopted['live']['structured_content']
     assert not adopted['live']['can_rollback']
@@ -328,6 +331,185 @@ def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(
     migrated = ok(action(client, 'adopt-internal', adopted, choice='retained', review=retry['review']))
     assert migrated['live']['structured_content']
     assert 'Compatibility mode' not in migrated['live']['message']
+
+
+@pytest.mark.parametrize('external_change', ['removed', 'edited'])
+def test_open_saved_legacy_draft_uses_verified_connlab_content_not_the_project_word(lab, external_change):
+    from tests.integration.test_live_report import sync
+
+    client = lab['client']
+    output_path = original(lab)
+    document = Document(output_path)
+    document.add_paragraph('Earlier saved report observation')
+    document.save(output_path)
+    connected = sync(client)
+    assert connected['outputs'], connected['live']
+    lab['template'].write_bytes(output_path.read_bytes())
+    if external_change == 'removed':
+        output_path.unlink()
+    else:
+        document.add_paragraph('External-only edit')
+        document.save(output_path)
+    external_bytes = output_path.read_bytes() if output_path.exists() else None
+
+    entrance = enter(client)
+    assert entrance['live']['migration_required']
+    assert enter(client)['revision'] == entrance['revision']
+    opened = ok(action(client, 'resume-saved-draft', entrance))
+    assert opened['live']['structured_content']
+    assert opened['outputs'][-1]['output_id'] == connected['outputs'][-1]['output_id']
+    retained = lab['settings'].data_dir / 'report_authoring_assets'
+    retained.rename(retained.with_name('offline-legacy-assets'))
+
+    reopened = enter(client)
+    assert reopened['revision'] == opened['revision']
+    assert not reopened['live'].get('migration_required')
+    draft = client.get(reopened['outputs'][-1]['download_url'])
+    assert draft.is_success, draft.text
+    xml = Document(BytesIO(draft.content))._element.xml
+    assert 'Earlier saved report observation' in xml and 'External-only edit' not in xml
+    if external_bytes is None:
+        assert not output_path.exists()
+    else:
+        assert output_path.read_bytes() == external_bytes
+
+
+@pytest.mark.parametrize('mode', ['legacy', 'compatibility'])
+def test_unavailable_legacy_draft_can_start_from_current_template_without_old_word(lab, mode):
+    from tests.integration.test_live_report import sync
+    from tests.integration.test_report_project_information import _build_template
+
+    client = lab['client']
+    output_path = original(lab)
+    document = Document(output_path)
+    document.add_paragraph('Retained draft observation')
+    document.save(output_path)
+    connected = sync(client)
+    assert connected['outputs'], connected['live']
+    worksheet = ok(client.post(DRAFTS, json=edit(
+        basis=ok(client.get(WORD))['basis'], result='Existing worksheet draft', comment='')))
+    entrance = enter(client)
+    previous = connected['outputs'][-1]
+    assert entrance['live']['has_retained']
+    if mode == 'compatibility':
+        review = ok(action(client, 'migration-preview', entrance, choice='retained'))
+        entrance = ok(action(client, 'adopt-internal', entrance, choice='retained', review=review['review']))
+        assert entrance['live']['internal'] and not entrance['live']['structured_content']
+    assert entrance['live']['legacy_template_allowed']
+    old_assets = lab['settings'].data_dir / 'report_authoring_assets'
+    old_assets.rename(old_assets.with_name('offline-legacy-assets'))
+    external_bytes = b'Independent ordinary Word edit'
+    output_path.write_bytes(external_bytes)
+    template_path = lab['template']
+    template = Document(_build_template(template_path))
+    template.sections[0].footer.paragraphs[0].text = 'E-3707'
+    template.save(template_path)
+    review = ok(action(client, 'migration-preview', entrance, choice='template'))
+    assert any('History' in detail for detail in review['details'])
+    unavailable = action(client, 'resume-saved-draft', entrance)
+    assert unavailable.status_code == 409
+    assert 'template' in unavailable.json()['detail'].lower()
+    assert str(lab['root']) not in unavailable.json()['detail']
+    assert enter(client)['revision'] == entrance['revision']
+    template = Document(template_path)
+    template.core_properties.author = 'Updated approved template'
+    template.save(template_path)
+    stale = action(client, 'adopt-internal', entrance, choice='template', review=review['review'])
+    assert stale.status_code == 409
+    assert enter(client)['revision'] == entrance['revision']
+    review = ok(action(client, 'migration-preview', entrance, choice='template'))
+    current = ok(action(client, 'adopt-internal', entrance, choice='template', review=review['review']))
+    assert current['live']['structured_content'] and not current['live']['generated_current']
+    assert [item['output_id'] for item in current['outputs'][:-1]] == [
+        item['output_id'] for item in connected['outputs']]
+    assert current['outputs'][-1]['output_id'] != previous['output_id']
+    draft = client.get(current['outputs'][-1]['download_url'])
+    assert draft.is_success, draft.text
+    xml = Document(BytesIO(draft.content))._element.xml
+    assert 'Latest Connector' in xml and 'Retained draft observation' not in xml
+    history = next(row for row in current['live']['history'] if row['output_id'] == previous['output_id'])
+    assert not history['can_restore']
+    assert output_path.read_bytes() == external_bytes
+    assert not list(old_assets.rglob('*.docx'))
+    recovered = ok(client.get(RECOVER))['rows'][0]
+    assert recovered['result'] == worksheet['result'] and recovered['version'] == worksheet['version']
+    assert recovered['decision'] is None
+    word = ok(client.get(WORD))
+    assert word['status'] == 'current' and [group['label'] for group in word['groups']] == ['G1', 'G2']
+    assert enter(client)['revision'] == current['revision']
+
+
+def test_issued_legacy_report_and_its_successor_cannot_start_from_revision_a_template(lab):
+    from dataclasses import replace
+
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+    from tests.integration.test_report_revision import _project_revision, _successor
+
+    client = lab['client']
+    output_path, _, connected = _project_revision(lab)
+    previous = connected['outputs'][-1]
+    content = output_path.read_bytes()
+    lab['template'].write_bytes(content)
+    issue = dict(status='completed', formal_release=True, scope={'kind': 'final'},
+                 output_id=previous['output_id'], output_sha256=sha256(content).hexdigest(),
+                 items=[dict(role='internal', file_name=output_path.name, sha256=sha256(content).hexdigest())])
+    with lab['factory']() as session:
+        repository = ReportAuthoringRepository(session)
+        current = repository.get('P1')
+        repository.save_durable(replace(current, delivery=issue), current.revision)
+
+    entrance = enter(client)
+    assert entrance['live']['issued'] and entrance['live']['protected']
+    assert not entrance['live']['legacy_template_allowed']
+    assert action(client, 'resume-saved-draft', entrance).status_code == 409
+    assert action(client, 'migration-preview', entrance, choice='template').status_code == 409
+    assert enter(client)['revision'] == entrance['revision']
+    assert _stored(lab).delivery == issue and output_path.read_bytes() == content
+
+    successor = _successor(client, ok(client.get(BASE)))
+    current = enter(client)
+    assert current['revision'] == successor['revision']
+    assert not current['live']['issued'] and not current['live']['legacy_template_allowed']
+    rejected = action(client, 'migration-preview', current, choice='template')
+    assert rejected.status_code == 409 and 'revision workflow' in rejected.json()['detail']
+    assert enter(client)['revision'] == successor['revision']
+    assert output_path.read_bytes() == content
+
+
+def test_legacy_compatibility_draft_based_on_published_import_cannot_restart_from_template(lab):
+    from dataclasses import replace
+
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+    from tests.integration.test_live_report import sync
+
+    client = lab['client']
+    output_path = original(lab)
+    document = Document(output_path)
+    document.add_paragraph('Imported published observation')
+    document.save(output_path)
+    sync(client)
+    entrance = enter(client)
+    review = ok(action(client, 'migration-preview', entrance, choice='retained'))
+    adopted = ok(action(client, 'adopt-internal', entrance, choice='retained', review=review['review']))
+    assert not adopted['live']['structured_content']
+
+    artifact = adopted['outputs'][-1]['artifact']
+    with lab['factory']() as session:
+        repository = ReportAuthoringRepository(session)
+        current = repository.get('P1')
+        source = dict(source_id=current.base_source_id, file_name=artifact['file_name'], sha256=artifact['sha256'])
+        marker = dict(current.live, imported_issued=[source])
+        repository.save_durable(replace(current, live=marker), current.revision)
+
+    earlier = output_path.read_bytes()
+    lab['template'].write_bytes(earlier)
+    imported = enter(client)
+    assert imported['live']['imported_revision'] and not imported['live']['legacy_template_allowed']
+    assert action(client, 'migration-preview', imported, choice='template').status_code == 409
+    assert enter(client)['revision'] == imported['revision']
+    resumed = ok(action(client, 'resume-saved-draft', imported))
+    assert resumed['live']['structured_content'] and resumed['live']['imported_revision']
+    assert output_path.read_bytes() == earlier
 
 
 @pytest.mark.parametrize('legacy_internal', [False, True])

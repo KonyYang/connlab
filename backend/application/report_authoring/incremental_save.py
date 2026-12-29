@@ -36,10 +36,11 @@ def _replay(service, state, request_id, fingerprint):
         return receipt['plan']
 
 
-def _initial_origin(preparation, state, artifact, evidence, *, content_storage=False):
+def _initial_origin(preparation, state, artifact, evidence, *, content_storage=False, inputs=None):
     """The direct, unprepared case has no prepare_base output to carry template provenance."""
     from .wording_workflow import first_origins
-    inputs = preparation._initial_inputs(state.project_id, state.revision)
+    if inputs is None:
+        inputs = preparation._initial_inputs(state.project_id, state.revision)
     preview, selected, _ = preparation._initial_plan(inputs)
     info, data = inputs.information, inputs.template_bytes
     service = preparation.authoring
