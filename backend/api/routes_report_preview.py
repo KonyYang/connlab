@@ -208,7 +208,20 @@ class SaveRequest(EditorSnapshot):
     plan_id: str = Field(default='', pattern=r'^(?:[a-f0-9]{64})?$')
 
 
-class PreviewCheck(EditorSnapshot):
+class EditorView(EditorSnapshot):
+    # Display annotations must never enter a persisted save request.
+    current_content: bool = Field(default=False, strict=True)
+
+    def snapshot(self, *, checking=False):
+        snapshot = super().snapshot(checking=checking)
+        if not self.current_content:
+            snapshot.pop('current_content', None)
+        elif self.mode != 'save':
+            raise ValueError('Preview current content from the complete editor.')
+        return snapshot
+
+
+class PreviewCheck(EditorView):
     input_id: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
@@ -254,7 +267,7 @@ def _render_preview(project_id, request, service, cancel):
 
 
 @router.post('/preview')
-async def preview_report(project_id: str, request: EditorSnapshot, http: Request,
+async def preview_report(project_id: str, request: EditorView, http: Request,
                          response: Response, service=Depends(preview_service)):
     from backend.api.routes_report_authoring import _error
     response.headers['Cache-Control'] = 'no-store'

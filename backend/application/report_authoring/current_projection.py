@@ -1,0 +1,166 @@
+"""Build the same editor view for preview and explicit output, never for an approval."""
+from dataclasses import dataclass
+from hashlib import sha256
+from typing import Callable
+
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_draft_file_name
+from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
+
+from . import save_inputs, worksheet_coverage, worksheet_publish
+from .delivery_scope import step_key
+from .internal_state import is_internal
+from .project_information import digest
+from .save_plan import _construct
+from .save_results import include_receipt_values, protected_rows
+from .status_evidence import step_evidence
+from .step_execution import read_execution
+from .worksheet_adoption import _cells, _compatible, _index, _key
+from .worksheet_drafts import _target, authored_fields
+from .worksheet_eligibility import execution_issue
+
+
+def result_identity(service, state):
+    """An uncommitted body edit, execution change or retest can outdate an otherwise identical report."""
+    project = state.project_id
+    context = service.project_context(project)
+    matrix = context.get('matrix_id')
+    if not matrix:
+        return digest([project, None])
+    ws = service.worksheet()
+    return digest([project, matrix, ws._review_token(ws._plan(project, matrix)),
+                   worksheet_coverage.stamp(service, state, context),
+                   ws.store.merge_facts(project, matrix)])
+
+
+def _review(group, step, message):
+    raise Conflict(f"Group {group['label']} · Step {step['token']} · {message}")
+
+
+def _check_omissions(inputs, info, cells, drafts):
+    """Never claim old text is the latest. A review flag alone need not block a matching draft."""
+    plan = inputs.snapshot[2]
+    for notice in info['excluded']:
+        if notice['kind'] != 'worksheet' or not plan:
+            raise Conflict(notice['reason'])
+        group, step = _target(plan, notice)
+        entry = cells.get(_key(group, step))
+        draft = drafts.get(step_key(notice))
+        if (notice['status'] in {'editing', 'figure_pending', 'protected_row'} or not draft or not entry
+                or _cells(draft) != entry[2] or not _compatible(step, entry)):
+            _review(group, step, notice['reason'])
+
+
+def _confirmed(fact, evidence):
+    if fact.get('confirmation_issue') or evidence.get('review_required'):
+        return False
+    if evidence.get('not_applicable'):
+        return True
+    return bool(fact.get('effective_tested') and (evidence.get('verified_pass') or evidence.get('verified_fail')))
+
+
+def _unconfirmed(service, inputs, info, data):
+    """Reuse the Workbench decisions and physical row matcher. Never infer Pass from a string."""
+    state, _, plan, _, _ = inputs.snapshot
+    drafts = {step_key(row): row for row in inputs.drafts.get('rows', [])}
+    cells = _index(*service.read_worksheet(data)) if plan else {}
+    _check_omissions(inputs, info, cells, drafts)
+    if not plan:
+        return True, [], {}
+    ws = service.worksheet()
+    read = read_execution(ws, state.project_id, plan['matrix_id'])
+    status, uncertain = step_evidence(ws, service.measurement_store, plan, drafts=read.drafts,
+                                      linked=read.linked, management_events=read.management)
+    pending = {step_key(row) for row in [*info['body_review'], *info['excluded']]}
+    pending.update(step_key(row) for row in info['targets'] if row.get('body_only'))
+    suggestions = {step_key(row) for row in [*info['retained'], *info['body_review']]
+                   if row.get('status') == 'suggestion'}
+    working = uncertain or not read.current['rows'] or bool(info['body_conflicts'])
+    hints, written = [], {}
+    for fact in read.current['rows']:
+        key = step_key(fact)
+        group, step = _target(plan, fact)
+        entry = cells.get(_key(group, step))
+        evidence = status[key]
+        if (key not in pending and _confirmed(fact, evidence) and _compatible(step, entry)
+                and (any(entry[2]) or evidence.get('not_applicable'))):
+            continue
+        working = True
+        # Colour only traceable, ordinary entries. A retained manual value in
+        # the other cell must keep its original formatting as well as its text.
+        draft = drafts.get(key)
+        if (draft and key not in read.linked and not step.get('metrics') and _compatible(step, entry)
+                and _cells(draft) == entry[2]):
+            fields = authored_fields(draft)
+            values = {name: draft[name] for name in ('result', 'comment') if name in fields and draft[name]}
+            if values:
+                written[_key(group, step)] = values
+        # A grey suggestion is not data. Only mark a still-empty, unambiguous
+        # destination. An explicit clear, even of an old suggestion, wins.
+        prior_hint = draft and draft.get('suggestion_id') and 'body_fields' not in draft and not draft.get('decision')
+        if (key in suggestions and (not draft or prior_hint) and key not in read.linked and
+                not execution_issue(fact, require_tested=False) and not evidence['review_required'] and
+                _compatible(step, entry) and not any(entry[2])):
+            hints.append(dict(group_id=key[0], row_id=key[1], step_token=key[2], version=0,
+                              base_result='', base_comment='', result='To confirm', comment='To confirm',
+                              body_only=True, body_fields={}))
+    return working, hints, written
+
+
+def _mark_suggestions(service, state, matrix, data, hints, info):
+    """Never let an optional cue overwrite a bookmark or prevent a usable working copy."""
+    try:
+        return worksheet_publish.compose(service.worksheet(), state, matrix, hints, data=data)[0]
+    except Conflict:
+        raise
+    except ValueError:
+        protected = {step_key(row) for row in protected_rows(data, matrix, hints)}
+        if not protected:
+            raise
+        keep = [row for row in hints if step_key(row) not in protected]
+        info['warnings'].append('Protected cells were left blank. Suggestions are not confirmed results.')
+        return worksheet_publish.compose(service.worksheet(), state, matrix, keep, data=data)[0] if keep else data
+
+
+def project(preparation, project_id, editor):
+    """Render from verified chapters and draft rows; publish no body, result or delivery receipt."""
+    inputs = save_inputs.capture(preparation, project_id, editor)
+    service = preparation.authoring
+    state, _, matrix, _, _ = inputs.snapshot
+    if not is_internal(state):
+        raise Conflict('Open the current draft in Report Editor first.')
+    service.live.require_migrated_content(state)
+    if editor.get('worksheet'):
+        raise Conflict('Finish saving the current worksheet inputs before previewing.')
+    data, info, _, comparison = _construct(preparation, inputs)
+    include_receipt_values(inputs, comparison, info)
+    working, hints, written = _unconfirmed(service, inputs, info, data)
+    if hints:
+        data = _mark_suggestions(service, state, matrix, data, hints, info)
+    if working:
+        data = WordReportWatermark.working_copy(data, unconfirmed=written)
+        info['file_name'] = report_draft_file_name(info['file_name'])
+    info.update(working_copy=working, document_sha256=sha256(data).hexdigest(), result_stamp=inputs.result_stamp)
+    return data, info
+
+
+@dataclass(frozen=True)
+class OutputView:
+    """Bind an inspection and its original request, but never require a new render to check a receipt."""
+    open_preparation: Callable
+    versions: list | None
+
+    def editor(self, expected):
+        return dict(mode='save', action='none', expected_revision=expected, worksheet_versions=self.versions,
+                    current_content=True, chapters=[], worksheet=[])
+
+    def render(self, project_id, expected):
+        with self.open_preparation() as preparation:
+            return project(preparation, project_id, self.editor(expected))
+
+    def verify(self, project_id, expected, input_id):
+        with self.open_preparation() as preparation:
+            save_inputs.verify_input(preparation, project_id, self.editor(expected), input_id,
+                                     changed='The report or results changed. Check the latest entries and generate again.')
+
+    def request(self, target_review):
+        return digest([target_review, self.versions])

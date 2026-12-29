@@ -1,5 +1,6 @@
 """Versioned internal editing authority. No lookup of a project file or its availability."""
 from dataclasses import asdict, replace
+import logging
 from pathlib import Path
 from uuid import uuid4
 
@@ -117,6 +118,23 @@ def name_draft(service, state, title):
     service.live.repo.save_durable(replace(state, live=marker, outputs=(*state.outputs[:-1], record)), state.revision)
 
 
+def generated_current(live, state):
+    record = state.live.get('generation') or {}
+    source = latest(state)
+    if (record.get('output_id') != source.source_id or
+            record.get('source_sha256', record.get('sha256')) != source.sha256):
+        return False
+    if 'result_stamp' in record:
+        from .current_projection import result_identity
+        try:
+            return record['result_stamp'] == result_identity(live.service, state)
+        except (LookupError, ValueError, OSError) as exc:
+            # An unavailable result can never establish output currency or prevent editing.
+            logging.getLogger(__name__).warning('Cannot verify current report results (%s)', type(exc).__name__)
+            return False
+    return True
+
+
 def describe(live, state):
     from .version_comparison import comparable_outputs
 
@@ -156,8 +174,8 @@ def describe(live, state):
                 legacy_template_allowed=legacy_template_allowed(state, release),
                 content_migration_available=live.service.assets.supports_content and not uses_report_content(state),
                 imported_revision=imported_revision(state),
-                generated_current=(generation.get('output_id') == current.source_id and
-                                   generation.get('source_sha256', generation.get('sha256')) == current.sha256),
+                generated_current=generated_current(live, state),
+                generated_working_copy=bool(generation.get('working_copy')),
                 generated_name=generation.get('file_name', ''), generation_id=generation.get('id', ''),
                 history=history, can_rollback=any(v['can_restore'] for v in history),
                 versions=[dict(v, reason=v['label'], can_restore=False) for v in history],

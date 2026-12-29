@@ -12,6 +12,8 @@ from backend.application.report_authoring import internal_output, internal_state
 from backend.application.report_authoring.live import ReceiptPending
 from backend.shared.office_trace import phase, trace_scope
 
+from .routes_report_preview import WorksheetVersion, preview_service
+
 router = APIRouter(prefix='/live')
 write = [Depends(require_project_folder_write_slot)]
 Service = Annotated[object, Depends(get_report_authoring_service)]
@@ -22,7 +24,21 @@ class Version(BaseModel):
     expected_revision: int = Field(ge=0)
 
 
-class Generation(Version):
+class Destination(Version):
+    current_content: bool = Field(default=False, strict=True)
+    worksheet_versions: list[WorksheetVersion] | None = Field(default=None, max_length=5000)
+
+    def view(self, isolated):
+        if self.current_content:
+            from backend.application.report_authoring.current_projection import OutputView
+            versions = self.worksheet_versions
+            return OutputView(isolated.open_preparation, None if versions is None else [r.model_dump() for r in versions])
+        if self.worksheet_versions is not None:
+            raise ValueError('Use the current report when specifying worksheet entries.')
+        return None
+
+
+class Generation(Destination):
     request_id: UUID
     replace_sha256: str = Field('', pattern='^(?:[a-f0-9]{64})?$')
     existing_file_action: Literal['overwrite', 'archive'] | None = None
@@ -59,19 +75,19 @@ def _run(service, project, operation, *, read=False):
 
 
 @router.post('/inspect-output', dependencies=write)
-def inspect_output(project_id: str, request: Version, service: Service):
+def inspect_output(project_id: str, request: Destination, service: Service, isolated=Depends(preview_service)):
     return _run(service, project_id, lambda:internal_output.inspect(
-        service.live, project_id, request.expected_revision), read=True)
+        service.live, project_id, request.expected_revision, view=request.view(isolated)), read=True)
 
 
 @router.post('/generate', dependencies=write)
-def generate(project_id: str, request: Generation, service: Service):
+def generate(project_id: str, request: Generation, service: Service, isolated=Depends(preview_service)):
     def publish():
         with trace_scope(channel='report_generation', operation_id=str(request.request_id)):
             with phase('report_output_generation'):
                 return internal_output.generate(service.live, project_id, request.expected_revision,
                     str(request.request_id), request.replace_sha256, request.receipt_only,
-                    request.target_review, request.existing_file_action)
+                    request.target_review, request.existing_file_action, view=request.view(isolated))
 
     state = _run(service, project_id, publish)
     state['live']['checked_generation_id'] = str(request.request_id)

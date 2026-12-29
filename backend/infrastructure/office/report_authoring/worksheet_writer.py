@@ -74,6 +74,49 @@ def _physical_row(table, rows, index, cells=None):
     return selected
 
 
+def _shade_plain_cell(cell):
+    # No custom cell decoration, tracked edits, fields, page controls, or
+    # merged/complex content may be reformatted to display a temporary mark.
+    if cell.xpath('.//w:shd | .//w:highlight | .//w:tcPrChange | .//w:gridSpan | .//w:vMerge | .//w:hMerge'
+                  ' | .//w:p/*[not(self::w:r or self::w:pPr)] | .//w:r/*[not(self::w:rPr or self::w:t'
+                  ' or self::w:br or self::w:tab)] | ./w:tbl', namespaces=NS):
+        return False
+    props = cell.find('w:tcPr', NS)
+    if props is None:
+        props = etree.Element(W + 'tcPr')
+        cell.insert(0, props)
+    shade = etree.Element(W + 'shd', {W + 'val': 'thinDiagStripe', W + 'fill': 'FFF4CE', W + 'color': 'D7CDA7'})
+    # Hatch remains visible on monochrome prints without altering the wording,
+    # font, text runs or row height. Keep CT_TcPr children in schema order.
+    position = next((i for i, item in enumerate(props)
+                     if item.tag not in {W + 'cnfStyle', W + 'tcW', W + 'tcBorders'}), len(props))
+    props.insert(position, shade)
+    return True
+
+
+def shade_pending_entries(document, unconfirmed):
+    """Only annotate uniquely matched cells in the private working copy."""
+    tables = []
+    groups = _groups(document, physical_tables=tables)
+    changed = False
+    for group, table in zip(groups, tables, strict=True):
+        label = group_key(group['label'])
+        physical = visible_rows(table)
+        for index, row in enumerate(group['rows']):
+            values = unconfirmed.get((label, row[0].strip())) if row else None
+            if not values:
+                continue
+            try:
+                cells = _physical_row(table, group['rows'], index, physical)
+            except ValueError:
+                # Global DRAFT watermark still identifies the complex original.
+                continue
+            for col, name in ((4, 'result'), (5, 'comment')):
+                if name in values and row[col] == values[name]:
+                    changed |= _shade_plain_cell(cells[col])
+    return changed
+
+
 def _update(group, table, row, cells):
     token = row['step_token']
     matches = [i for i, values in enumerate(group['rows']) if values[0].strip() == token]

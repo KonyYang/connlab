@@ -188,7 +188,11 @@ class IsolatedReportPreview:
         builder = 'plan_report' if mode == 'save' else 'compose_report' if composition is not None else 'project'
         with phase(builder, preview_composition_mode=mode), self.open_preparation() as preparation:
             renderer = preparation.authoring.document_review.renderer
-            if mode == 'save':
+            if mode == 'save' and composition.get('current_content'):
+                from .current_projection import project
+                data, info = project(preparation, project_id, composition)
+                info['mode'] = 'save'
+            elif mode == 'save':
                 from .save_plan import plan_report
                 data, info = plan_report(preparation, project_id, composition)
                 if data is None:

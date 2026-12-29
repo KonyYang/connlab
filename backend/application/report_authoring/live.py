@@ -548,7 +548,7 @@ class LiveReports:
             if self.release(state)['protected'] or self.content_migration_required(state):
                 item, data = self.service.output_content(state.project_id, latest(state).source_id)
                 return self.service.assets.open_preview(state.project_id, item, data)
-            path = verify_output(self,state)
+            path = verify_output(self, state, allow_working_copy=True)
             return self.files.open_editable(path)
         self.require_write(state)
         path = self.ensure_current(state)
