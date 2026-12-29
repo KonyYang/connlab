@@ -12,7 +12,7 @@ from openpyxl.utils import get_column_letter
 from backend.application.matrix_step_output_workbook_fields import (
     is_delta_label, is_llcr_reference, record_stage_label, summary_stage_label as _summary_stage_label,
 )
-from backend.domain.llcr_record_results import LlcrRecordReading, LlcrRecordResults
+from backend.domain.llcr_record_results import CrRecordReading, LlcrRecordReading, LlcrRecordResults
 from backend.domain.resistance_import_layout import numeric
 from backend.domain.resistance_review import resistance_point_key as reviewed_point_key
 from backend.domain.resistance_review_limits import category_key
@@ -195,11 +195,13 @@ def write_specialized_category_sheet(
 
 
 # Workbook slots are presentation, matched only after the worksheet approved an actual step.
-LlcrGridKey = tuple[str, str, str, str, str, int]
-LlcrGridValue = tuple[float, float, float | None]
+ResistanceGridKey = tuple[str, str, str, str, str, int]
+ResistanceGridValue = tuple[float, float, float | None]
 
 
-def confirmed_llcr_grid(sections, results: LlcrRecordResults) -> dict[LlcrGridKey, LlcrGridValue]:
+def confirmed_resistance_grid(
+    sections, results: LlcrRecordResults, *, record_type: str,
+) -> dict[ResistanceGridKey, ResistanceGridValue]:
     stages = defaultdict(list)
     for section in sections:
         for stage in section.stages:
@@ -210,12 +212,12 @@ def confirmed_llcr_grid(sections, results: LlcrRecordResults) -> dict[LlcrGridKe
             continue
         step_key = step.key
         run = step.current
-        values = _match_grid_stage(stages.get(step_key, ()), step.group_label, run.readings, run.quantity)
+        values = _match_grid_stage(stages.get(step_key, ()), step.group_label, run.readings, run.quantity, record_type)
         approved.update({(*step_key, *slot): value for slot, value in values.items()})
     return approved
 
 
-def _match_grid_stage(sections, group_label: str, readings, quantity: str):
+def _match_grid_stage(sections, group_label: str, readings, quantity: str, record_type: str):
     points = defaultdict(set)
     expected_count = 0
     for section, stage in sections:
@@ -237,7 +239,7 @@ def _match_grid_stage(sections, group_label: str, readings, quantity: str):
             return {}
         category_id, point, sample_count = next(iter(candidates))
         slot = category_id, point, sample
-        value = _grid_value(reading, quantity)
+        value = _grid_value(reading, quantity, record_type)
         if sample > sample_count or slot in values or value is None:
             return {}
         values[slot] = value
@@ -255,12 +257,21 @@ def _numbered_sample(label: str, group_label: str) -> int | None:
     return int(match[2] or match[3]) or None
 
 
-def _grid_value(reading: LlcrRecordReading, quantity: str) -> LlcrGridValue | None:
-    if (quantity not in {"absolute", "delta"} or reading.unit != "mΩ"
-            or reading.source_unit not in {"mΩ", "Ω"}):
+def _grid_value(reading: LlcrRecordReading, quantity: str, record_type: str) -> ResistanceGridValue | None:
+    if reading.unit != "mΩ":
         return None
+    if record_type == "cr":
+        if (not isinstance(reading, CrRecordReading) or quantity != "absolute"
+                or reading.source_unit not in {"V", "mV"}
+                or not (reading.specified_current_a and reading.actual_current_a and reading.calculation)):
+            return None
+        raw_scale = 1000 if reading.source_unit == "V" else 1
+    else:
+        if quantity not in {"absolute", "delta"} or reading.source_unit not in {"mΩ", "Ω"}:
+            return None
+        raw_scale = 1000 if reading.source_unit == "Ω" else 1
     try:
-        raw = numeric(reading.raw_value) * (1000 if reading.source_unit == "Ω" else 1)
+        raw = numeric(reading.raw_value) * raw_scale
         corrected = numeric(reading.corrected_value)
         observed = numeric(reading.value)
     except (ValueError, TypeError):
@@ -269,9 +280,9 @@ def _grid_value(reading: LlcrRecordReading, quantity: str) -> LlcrGridValue | No
     if any(not isfinite(amount) or (not amount and exact)
            for amount, exact in zip(converted, (raw, corrected, observed), strict=True)):
         return None
-    raw_mohm, corrected_mohm, measured_mohm = converted
+    raw_normalized, corrected_mohm, measured_mohm = converted
     # Absolute observations never become a calculated inter-round change.
-    return raw_mohm, corrected_mohm, measured_mohm if quantity == "delta" else None
+    return raw_normalized, corrected_mohm, measured_mohm if quantity == "delta" else None
 
 
 def write_macro_style_contact_resistance_category_sheet(
@@ -282,7 +293,7 @@ def write_macro_style_contact_resistance_category_sheet(
     delta_r_enabled: bool,
     ltr_number: str | None,
     tested_by: str = "",
-    confirmed_readings: dict[LlcrGridKey, LlcrGridValue] | None = None,
+    confirmed_readings: dict[ResistanceGridKey, ResistanceGridValue] | None = None,
 ) -> dict[tuple[str, int], tuple[int, int]]:
     """Write the LLCR/CR record shape used by the approved VBA workbook."""
     sections = tuple(sections)
@@ -364,7 +375,7 @@ def write_macro_style_contact_resistance_category_sheet(
                         continue
                     slot = (section.confirmed_group_id, stage.confirmed_row_id, stage.step_token,
                             section.category_id, point_id, sample_index)
-                    reviewed = confirmed_readings.get(slot) if record_type == "llcr" else None
+                    reviewed = confirmed_readings.get(slot)
                     if reviewed is not None:
                         raw_value, corrected_value, delta_value = reviewed
                         approved_cells.append(sheet.cell(row, raw_column, raw_value))
@@ -454,8 +465,14 @@ def write_macro_style_contact_resistance_category_sheet(
             cell.fill = PatternFill("solid", fgColor="DCE8F4")
         sheet.merge_cells("D6:L7")
         note = sheet["D6"]
-        note.value = "Blue cells use confirmed readings. See LLCR Evidence for source units, correction and review."
+        note.value = (
+            f"Blue cells use confirmed readings. See {record_type.upper()} Evidence for source units, correction and review."
+        )
         note.alignment = Alignment(vertical="center", wrap_text=True)
+        if record_type == "cr":
+            # The shared setup cell remains the Matrix's specified current.
+            # Approved raw voltages and calculated resistances are literal readings.
+            sheet["A6"] = "Specified Current (Unit:A)"
     return stats_cells
 
 

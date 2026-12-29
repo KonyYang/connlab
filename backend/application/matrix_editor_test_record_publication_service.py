@@ -125,6 +125,7 @@ class MatrixEditorTestRecordPublicationPreview:
     confirmed_basic_information_version: int | None
     confirmed_basic_information_source_signature_hash: str | None
     llcr_fingerprint: str | None = None
+    cr_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,12 +291,14 @@ class MatrixEditorTestRecordPublicationService:
         fingerprint = self._files.fingerprint(target) if target.is_file() else None
         modified_at = _modified_timestamp(target) if target.is_file() else None
         try:
-            llcr = self._confirmed_generator.llcr_snapshot(command.project_id) if self._confirmed_generator else None
-            if (llcr is not None and llcr.ltr_number
-                    and llcr.ltr_number.casefold() != identity.lab_test_request_number.strip().casefold()):
-                raise ConfirmedMatrixTestRecordDocumentGenerationError(
-                    "The Test Record LTR differs from the confirmed LLCR evidence. Check Basic Information."
-                )
+            llcr, cr = (self._confirmed_generator.resistance_snapshots(command.project_id)
+                        if self._confirmed_generator else (None, None))
+            expected_ltr = identity.lab_test_request_number.strip().casefold()
+            for metric, evidence in (("LLCR", llcr), ("CR", cr)):
+                if evidence is not None and evidence.ltr_number and evidence.ltr_number.casefold() != expected_ltr:
+                    raise ConfirmedMatrixTestRecordDocumentGenerationError(
+                        f"The Test Record LTR differs from the confirmed {metric} evidence. Check Basic Information."
+                    )
         except (
             ConfirmedMatrixTestRecordDocumentGenerationError,
             ConfirmedMatrixTestRecordDocumentGenerationNotFoundError,
@@ -322,6 +325,7 @@ class MatrixEditorTestRecordPublicationService:
             blockers=(),
             basic_information=basic_information,
             llcr_fingerprint=llcr.fingerprint if llcr is not None else None,
+            cr_fingerprint=cr.fingerprint if cr is not None else None,
         )
 
     def validate_download(
@@ -383,13 +387,15 @@ class MatrixEditorTestRecordPublicationService:
         staged_path: Path | None = None
         try:
             generated = self._stage_document(
-                command, operation_dir, current.target_path.name, current.llcr_fingerprint
+                command, operation_dir, current.target_path.name,
+                has_evidence=bool(current.llcr_fingerprint or current.cr_fingerprint),
             )
             candidate = Path(generated.output_path)
             if candidate.parent != operation_dir:
                 raise MatrixEditorTestRecordPublicationBlockedError("Test Record staging path changed.")
             staged_path = candidate
             if (getattr(generated, "llcr_fingerprint", None) != current.llcr_fingerprint
+                    or getattr(generated, "cr_fingerprint", None) != current.cr_fingerprint
                     or self.preview(review).preview_token != current.preview_token):
                 raise MatrixEditorTestRecordPublicationConflictError(
                     "Test Record target or authority changed during generation. Try again."
@@ -423,9 +429,9 @@ class MatrixEditorTestRecordPublicationService:
 
     def _stage_document(
         self, command: ExecuteMatrixEditorTestRecordPublicationCommand,
-        operation_dir: Path, file_name: str, llcr_fingerprint: str | None,
+        operation_dir: Path, file_name: str, *, has_evidence: bool,
     ) -> ConfirmedMatrixTestRecordDocumentGenerationResult | MatrixEditorTestRecordDocumentGenerationResult:
-        if self._confirmed_generator is not None and llcr_fingerprint is not None:
+        if self._confirmed_generator is not None and has_evidence:
             try:
                 return self._confirmed_generator.generate(
                     GenerateConfirmedMatrixTestRecordDocumentCommand(
@@ -466,6 +472,7 @@ class MatrixEditorTestRecordPublicationService:
         blockers: tuple[str, ...],
         basic_information,
         llcr_fingerprint: str | None = None,
+        cr_fingerprint: str | None = None,
     ) -> MatrixEditorTestRecordPublicationPreview:
         version = getattr(basic_information, "version", None)
         source_hash = getattr(basic_information, "source_signature_hash", None)
@@ -483,6 +490,8 @@ class MatrixEditorTestRecordPublicationService:
         }
         if llcr_fingerprint is not None:
             payload["llcr_fingerprint"] = llcr_fingerprint
+        if cr_fingerprint is not None:
+            payload["cr_fingerprint"] = cr_fingerprint
         token = sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
@@ -500,6 +509,7 @@ class MatrixEditorTestRecordPublicationService:
             confirmed_basic_information_version=version,
             confirmed_basic_information_source_signature_hash=source_hash,
             llcr_fingerprint=llcr_fingerprint,
+            cr_fingerprint=cr_fingerprint,
         )
 
 

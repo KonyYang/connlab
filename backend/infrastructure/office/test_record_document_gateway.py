@@ -25,8 +25,8 @@ from backend.application.matrix_step_output_fields import (
 from backend.application.confirmed_matrix_test_record_document_generation_service import (
     TestRecordHeaderMetadata,
 )
-from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
-from backend.infrastructure.office.llcr_test_record_appendix import append_llcr_evidence, llcr_remark
+from backend.domain.llcr_record_results import CrRecordResults, LlcrRecordResults
+from backend.infrastructure.office.llcr_test_record_appendix import append_resistance_evidence, resistance_remark
 from backend.infrastructure.office.models import TestRecordDocumentWriteResult
 
 
@@ -102,6 +102,7 @@ class TestRecordDocumentGateway:
         groups: tuple,
         header_metadata: TestRecordHeaderMetadata,
         llcr_results: LlcrRecordResults | None = None,
+        cr_results: CrRecordResults | None = None,
     ) -> Path:
         """Generate a template-backed Test Record draft from active ConfirmedMatrix data."""
         template = Path(template_path)
@@ -127,11 +128,14 @@ class TestRecordDocumentGateway:
         )
         template_block_clone = [deepcopy(element) for element in template_block]
 
-        llcr_steps = {}
-        if llcr_results is not None and llcr_results.has_content:
-            if (llcr_results.project_id, llcr_results.matrix_id) != (project_id, confirmed_matrix_id):
-                raise ValueError("LLCR evidence does not match the Test Record Matrix.")
-            llcr_steps = {step.key: step for step in llcr_results.steps}
+        evidence_by_metric = [(metric, results) for metric, results in (("LLCR", llcr_results), ("CR", cr_results))
+                              if results is not None and results.has_content]
+        step_remarks: dict[tuple[str, str, str], list[str]] = {}
+        for metric, results in evidence_by_metric:
+            if (results.project_id, results.matrix_id) != (project_id, confirmed_matrix_id):
+                raise ValueError(f"{metric} evidence does not match the Test Record Matrix.")
+            for step in results.steps:
+                step_remarks.setdefault(step.key, []).append(resistance_remark(metric, step))
 
         first_group = groups[0]
         self._fill_group_block(
@@ -139,7 +143,7 @@ class TestRecordDocumentGateway:
             step_table=template_step_table,
             equipment_table=template_equipment_table,
             group=first_group,
-            llcr_steps=llcr_steps,
+            step_remarks=step_remarks,
         )
 
         insert_after = template_equipment_table._tbl
@@ -172,10 +176,10 @@ class TestRecordDocumentGateway:
                 step_table=step_table,
                 equipment_table=equipment_table,
                 group=group,
-                llcr_steps=llcr_steps,
+                step_remarks=step_remarks,
             )
-        if llcr_results is not None and llcr_results.has_content:
-            append_llcr_evidence(document, llcr_results)
+        for metric, results in evidence_by_metric:
+            append_resistance_evidence(document, metric, results)
         shutil.copy2(template, target)
         document.save(target)
         return target
@@ -187,7 +191,7 @@ class TestRecordDocumentGateway:
         step_table: Table,
         equipment_table: Table,
         group,
-        llcr_steps: dict[tuple[str, str, str], LlcrRecordStep],
+        step_remarks: dict[tuple[str, str, str], list[str]],
     ) -> None:
         group_label = str(getattr(group, "group_label", "") or "").strip() or "-"
         group_number = _normalize_group_number_label(group_label)
@@ -212,11 +216,11 @@ class TestRecordDocumentGateway:
             if len(row) < 9:
                 raise ValueError("Template step table must contain at least 9 columns.")
             values = list(record_step_values(step))
-            if llcr_steps:
+            if step_remarks:
                 key = (getattr(step, "confirmed_group_id", None), getattr(step, "confirmed_row_id", None),
                        str(step.sequence) + (getattr(step, "suffix_note", None) or ""))
-                if evidence := llcr_steps.get(key):
-                    values[8] = "\n".join(filter(None, (values[8], llcr_remark(evidence))))
+                if remarks := step_remarks.get(key):
+                    values[8] = "\n".join(filter(None, (values[8], *remarks)))
             for index, value in enumerate(values):
                 _set_cell_text_preserve_format(row[index], value)
 

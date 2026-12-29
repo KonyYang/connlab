@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import checked_leader
-from . import llcr_retest, retest_evidence
+from . import cr_retest, llcr_retest, retest_evidence
 from .retest_diagnostics import rejected_llcr
 from .delivery_scope import STEP_KEYS, step_key
 from .measurement_recheck import SourceChecks
@@ -135,6 +135,7 @@ class Review:
         self.limits = retest_evidence.boundaries(ws.store, project, matrix)
         self.prior_inputs = retest_evidence.measurement_history(
             ws, store, self.plan, self.limits, self.history, self.sources)
+        self.prior_cr_inputs = cr_retest.prior_inputs(store, project, matrix, self.limits, self.history, self.sources)
         self.inputs = {}
         self.common = _digest([ws._review_token(self.plan, self.limits), self.dl, self.targets, self.word['basis'], self.leader])
         self.checks = SourceChecks(ws, project, self.dl, self.canonical)
@@ -160,6 +161,11 @@ class Review:
             if reason:
                 row['issues'].append(retest_evidence.LLCR_ASSIGNED if reason == 'assigned'
                                      else retest_evidence.LLCR_REVIEW)
+                row.update(retest=True, suggested='pending')
+                return
+        if block['metric'] == 'cr' and step in self.prior_cr_inputs:
+            if cr_retest.raw_signature(block) in self.prior_cr_inputs[step]:
+                row['issues'].append('The measured CR voltage and current repeat the prior round or a source saved before the retest request. Check the retest source.')
                 row.update(retest=True, suggested='pending')
                 return
         if retest_evidence.outdated(limit, previous) or previous['status'] != 'confirmed':

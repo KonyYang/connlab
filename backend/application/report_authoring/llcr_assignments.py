@@ -1,4 +1,4 @@
-"""Identify saved, step-specific LLCR assignments that predate each retest request."""
+"""Identify saved, step-specific resistance assignments that predate each retest request."""
 from collections import defaultdict
 from datetime import datetime
 
@@ -28,10 +28,10 @@ def cutoffs(event, requested):
             for step in event['steps'] if step['retest_id'] in requested}
 
 
-def _saved_mapping(row, matrix):
+def _saved_mapping(row, matrix, metric):
     # submit persists edited rows only. Neither a suggested target in the read
     # model nor an uncommitted preview is evidence of a saved allocation.
-    if (row.get('metric') != 'llcr' or row['status'] != 'review' or row.get('excluded')
+    if (row.get('metric') != metric or row['status'] != 'review' or row.get('excluded')
             or row.get('needs_mapping_reason') or not all(row.get(k) for k in STEP_KEYS)
             or any(issue in IDENTITY_CONFLICTS for issue in row.get('issues', ()))):
         return False
@@ -41,7 +41,7 @@ def _saved_mapping(row, matrix):
             and row.get('source_id') and row.get('source_fingerprint') and row.get('source_sha256'))
 
 
-def saved_blocks(store, project, matrix, reviews, windows):
+def saved_blocks(store, project, matrix, reviews, windows, *, metric="llcr"):
     """Match immutable review commands, not the latest mapping of a file."""
     pending = defaultdict(dict)
     by_target = {(version, old): (key, cutoff) for key, (version, old, cutoff) in windows.items()
@@ -58,7 +58,7 @@ def saved_blocks(store, project, matrix, reviews, windows):
         saved = _instant(command.get('saved_at'))
         version = command['matrix_id']
         for row in command['rows']:
-            if not saved or not _saved_mapping(row, version):
+            if not saved or not _saved_mapping(row, version, metric):
                 continue
             match = by_target.get((version, step_key(row)))
             if match and saved < match[1]:
@@ -66,8 +66,8 @@ def saved_blocks(store, project, matrix, reviews, windows):
     return pending
 
 
-def matches(row, source, block):
+def matches(row, source, block, *, metric="llcr"):
     return (row['source_id'] == source['id'] and row['source_sha256'] == source['sha256']
-            and block['metric'] == 'llcr' and block['stage'] == row.get('stage')
+            and block['metric'] == metric and block['stage'] == row.get('stage')
             and block['sheet_name'] == row.get('sheet_name') and block['anchor'] == row.get('anchor')
             and row['source_fingerprint'] == digest(block))

@@ -48,7 +48,9 @@ class RequiredFormsInputContextReader:
     def test_record_input(self, project_id: str) -> RequiredFormsTestRecordInput:
         template = resolve_test_record_template_path(self.resources)
         inputs = self.test_record.preview_inputs(project_id)
-        return RequiredFormsTestRecordInput(_input_signature(template, inputs), inputs.get("llcr_fingerprint"))
+        return RequiredFormsTestRecordInput(
+            _input_signature(template, inputs), inputs.get("llcr_fingerprint"), inputs.get("cr_fingerprint"),
+        )
 
 
 def _input_signature(template: Path, inputs: dict) -> str:
@@ -170,9 +172,14 @@ class RequiredFormsStagingGenerator:
         path = Path(result.output_path)
         if path.parent != output_dir:
             raise RequiredFormsContextMismatchError("Test Record left the approved staging directory.")
-        if approved is not None and result.llcr_fingerprint != approved.llcr_fingerprint:
-            path.unlink(missing_ok=True)
-            raise RequiredFormsContextMismatchError("LLCR results changed during Test Record generation. Preview again.")
+        if approved is not None:
+            for metric in ("LLCR", "CR"):
+                field = f"{metric.lower()}_fingerprint"
+                if getattr(result, field, None) != getattr(approved, field):
+                    path.unlink(missing_ok=True)
+                    raise RequiredFormsContextMismatchError(
+                        f"{metric} results changed during Test Record generation. Preview again."
+                    )
         return _rename_staged_file(path, target_name)
 
 

@@ -134,20 +134,22 @@ def test_execute_replaces_the_submitted_material_test_record_without_registering
     assert service._generator.commands[-1].require_confirmed_header is True
 
 
-@pytest.mark.parametrize("changes_during_staging", [False, True])
-def test_official_publication_uses_confirmed_llcr_and_rechecks_before_replacement(
-    tmp_path: Path, changes_during_staging: bool,
+@pytest.mark.parametrize("metric", ["llcr", "cr"])
+@pytest.mark.parametrize("change", [None, "confirmed", "staged"])
+def test_official_publication_uses_confirmed_resistance_and_rechecks_before_replacement(
+    tmp_path: Path, metric: str, change: str | None,
 ) -> None:
     workspace = _workspace(tmp_path)
     target = workspace.official_folder_path / "Submitted Material" / "DL-001 Test Record.docx"
     target.write_bytes(b"operator edit")
 
     class ConfirmedGenerator:
-        fingerprint = "signed-llcr-a"
+        fingerprint = "signed-a"
 
-        def llcr_snapshot(self, project_id):
+        def resistance_snapshots(self, project_id):
             assert project_id == "P1"
-            return SimpleNamespace(fingerprint=self.fingerprint, ltr_number="DL-001")
+            snapshot = SimpleNamespace(fingerprint=self.fingerprint, ltr_number="DL-001")
+            return (snapshot, None) if metric == "llcr" else (None, snapshot)
 
         def generate(self, command):
             assert command.staged_file_name == target.name
@@ -155,10 +157,10 @@ def test_official_publication_uses_confirmed_llcr_and_rechecks_before_replacemen
             command.output_dir.mkdir(parents=True)
             staged = command.output_dir / command.staged_file_name
             staged.write_bytes(b"confirmed Test Record")
-            reviewed = self.fingerprint
-            if changes_during_staging:
-                self.fingerprint = "signed-llcr-b"
-            return SimpleNamespace(output_path=staged, llcr_fingerprint=reviewed)
+            reviewed = "unapproved" if change == "staged" else self.fingerprint
+            if change == "confirmed":
+                self.fingerprint = "signed-b"
+            return SimpleNamespace(output_path=staged, **{f"{metric}_fingerprint": reviewed})
 
     service = _service(tmp_path, workspace=workspace, confirmed_generator=ConfirmedGenerator())
     preview = service.preview(PreviewMatrixEditorTestRecordPublicationCommand("P1", "draft-a"))
@@ -166,7 +168,7 @@ def test_official_publication_uses_confirmed_llcr_and_rechecks_before_replacemen
         "P1", "draft-a", preview.preview_token, "archive", tmp_path / "staging", _template(tmp_path), (), (),
     )
 
-    if changes_during_staging:
+    if change:
         with pytest.raises(MatrixEditorTestRecordPublicationConflictError, match="changed during generation"):
             service.execute(command)
         assert target.read_bytes() == b"operator edit"

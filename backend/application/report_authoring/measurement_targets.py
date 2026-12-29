@@ -180,8 +180,9 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
         review = evaluate_resistance(block, target, row)
         row.update(preview=review['preview'], statistics=review['statistics'],
                    expected_points=target['expected_points'], quantity=block.get('quantity', 'absolute'))
-        if block['metric'] == 'llcr':
-            row.update(applied_limits=review['criteria'], applied_requirement=target['requirement'])
+        row.update(applied_limits=review['criteria'], applied_requirement=target['requirement'])
+        if block['metric'] == 'cr':
+            row['applied_currents'] = review['specified_currents']
     else:
         review = evaluate(block, target, row)
     row.update({k:review[k] for k in ('notes', 'summary', 'suggested', 'needs_observation', 'needs_scope')})

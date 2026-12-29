@@ -630,6 +630,17 @@ of insertion and withdrawal force. New report result and verdict fields start em
   Verify ordinary reproducibility by deleting both outputs in a synthetic project, restarting the
   application with the same database, and rebuilding from the retained readings. Compare the
   authority digests, both rounds and the applicable criteria in installed Word and Excel.
+- **CR actual results** in CR Record and ordinary Test Record use the same confirmed Results
+  Worksheet snapshot for the active Matrix. Retain the Matrix specified amperes, any source nominal
+  amperes, independently measured amperes, original voltage and its unit, bulk correction, calculation,
+  applied criterion, and original file checksum and cells. The existing review requires verified
+  measured current and agreement with the applicable Matrix condition. A nominal current or a
+  precomputed resistance alone cannot establish the raw evidence.
+  A new retest confirmation needs observed voltage/current data for that round. Retain the older
+  signed run and exclude the same physical input set when it was confirmed in a prior round or
+  explicitly assigned before the retest request. Undetermined and incomplete results carry no new verdict. Excel fills only exactly mapped current specimens and
+  points, using verified voltage and resistance values. Its evidence sheet and the Word appendix
+  identify the same confirmed snapshot and include the historical runs.
 - **Move to Closed** reviews the files currently under the bound Public Open folder. The engineer
   selects identified ordinary materials, uses **Review selection**, and confirms the resulting
   preview. Candidate DOCX/XLSX files must be in the applicable project area and contain the registered

@@ -101,6 +101,11 @@ def _currents(text, channels):
     return currents if currents.keys() == channels else {}
 
 
+def cr_specified_currents(target, categories):
+    """The specified amperes come from the confirmed Matrix, by measured category."""
+    return _currents(target["condition"], {category_key(category) for category in categories})
+
+
 def _actual_cr(row, value, current):
     cells = row["source_cells"]
     if (row.get("current_source") != "measured" or not cells.get("current") or not cells.get("value")
@@ -118,7 +123,7 @@ def _actual_cr(row, value, current):
 
 
 def _check_cr(block, target, groups, channels, issues):
-    planned = _currents(target["condition"], channels)
+    planned = cr_specified_currents(target, channels)
     if not planned or block["quantity"] != "absolute":
         issues.append("Check the required CR current and absolute resistance limit for each category.")
         return

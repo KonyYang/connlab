@@ -15,7 +15,7 @@ from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     build_llcr_cr_record_projection,
 )
 from backend.domain import ConfirmedMatrixSnapshot
-from backend.domain.llcr_record_results import LlcrRecordResults
+from backend.domain.llcr_record_results import CrRecordResults, LlcrRecordResults
 from backend.application.matrix_test_points_authority import effective_matrix_point_profile
 from backend.application.project_basic_information_output import ConfirmedBasicInformationReader
 from backend.application.project_identity import select_registered_ltr
@@ -37,12 +37,13 @@ class LlcrCrRecordWorkbookPreviewService:
 
     def __init__(self, *, confirmed_store: ConfirmedMatrixAuthorityStore, consumer_adapter=None,
                  basic_information_reader: ConfirmedBasicInformationReader | None = None, ltr_store=None,
-                 llcr_results: Callable[[str, str], LlcrRecordResults] | None = None) -> None:
+                 llcr_results: Callable[[str, str], LlcrRecordResults] | None = None,
+                 cr_results: Callable[[str, str], CrRecordResults] | None = None) -> None:
         self._confirmed_store = confirmed_store
         self._consumer_adapter = consumer_adapter
         self._basic_information = basic_information_reader
         self._ltrs = ltr_store
-        self._llcr_results = llcr_results
+        self._result_readers = {"llcr": llcr_results, "cr": cr_results}
 
     def preview(self, project_id: str, record_type: str = "llcr") -> LlcrCrRecordProjection:
         """Return a deterministic no-write projection for one project."""
@@ -60,7 +61,7 @@ class LlcrCrRecordWorkbookPreviewService:
                           if effective is not None else
                           _legacy_type_projection(build_llcr_cr_record_projection(snapshot), record_type))
         if self._basic_information is None and self._ltrs is None:
-            return self._attach_llcr_results(projection)
+            return self._attach_record_results(projection)
         basic = self._basic_information.get_latest_confirmed(project_id) if self._basic_information else None
         ltr = select_registered_ltr(self._ltrs.list_by_project(project_id)) if self._ltrs else None
         metadata = {
@@ -70,42 +71,46 @@ class LlcrCrRecordWorkbookPreviewService:
         fingerprint = (sha256((projection.preview_fingerprint + json.dumps(metadata, sort_keys=True)).encode()).hexdigest()
                        if projection.preview_fingerprint else None)
         projection = replace(projection, **metadata, preview_fingerprint=fingerprint)
-        return self._attach_llcr_results(projection)
+        return self._attach_record_results(projection)
 
-    def _attach_llcr_results(self, projection: LlcrCrRecordProjection) -> LlcrCrRecordProjection:
-        if projection.record_type != "llcr" or self._llcr_results is None or not projection.preview_fingerprint:
+    def _attach_record_results(self, projection: LlcrCrRecordProjection) -> LlcrCrRecordProjection:
+        record_type = projection.record_type
+        reader = self._result_readers.get(record_type)
+        if reader is None or not projection.preview_fingerprint:
             return projection
-        results = self._llcr_results(projection.project_id, projection.confirmed_matrix_id)
+        results = reader(projection.project_id, projection.confirmed_matrix_id)
+        label = record_type.upper()
         if (results.project_id, results.matrix_id, results.matrix_revision) != (
             projection.project_id, projection.confirmed_matrix_id, projection.confirmed_revision,
         ):
-            raise ValueError("The confirmed LLCR measurement Matrix changed. Preview the record again.")
+            raise ValueError(f"The confirmed {label} measurement Matrix changed. Preview the record again.")
         if not results.has_content:
             return projection
         if projection.ltr_number and results.ltr_number and projection.ltr_number != results.ltr_number:
-            raise ValueError("The confirmed LLCR measurement LTR does not match the record LTR.")
+            raise ValueError(f"The confirmed {label} measurement LTR does not match the record LTR.")
         fingerprint = sha256(f"{projection.preview_fingerprint}:{results.fingerprint}".encode()).hexdigest()
         return replace(
             projection,
-            llcr_results=results,
             preview_fingerprint=fingerprint,
-            diagnostics=projection.diagnostics + _llcr_review_diagnostics(results),
+            diagnostics=projection.diagnostics + _record_review_diagnostics(results, record_type),
+            **{f"{record_type}_results": results},
         )
 
 
-def _llcr_review_diagnostics(results: LlcrRecordResults) -> tuple[LlcrCrRecordDiagnostic, ...]:
+def _record_review_diagnostics(results: LlcrRecordResults, record_type: str) -> tuple[LlcrCrRecordDiagnostic, ...]:
+    label = record_type.upper()
     diagnostics = [
-        LlcrCrRecordDiagnostic(code="llcr_unassigned_evidence", severity="warning", message=warning)
+        LlcrCrRecordDiagnostic(code=f"{record_type}_unassigned_evidence", severity="warning", message=warning)
         for warning in results.warnings
     ]
-    status_messages = {"missing_data": "Missing LLCR data", "review_required": "Review LLCR measurements"}
+    status_messages = {"missing_data": f"Missing {label} data", "review_required": f"Review {label} measurements"}
     for step in results.steps:
         if status := status_messages.get(step.status):
             message = f"{step.group_label} · Step {step.step_token}: {status}."
             if step.message:
                 message = f"{message} {step.message}"
             diagnostics.append(LlcrCrRecordDiagnostic(
-                code=f"llcr_{step.status}", severity="warning", message=message,
+                code=f"{record_type}_{step.status}", severity="warning", message=message,
                 confirmed_group_id=step.group_id, confirmed_row_id=step.row_id,
             ))
     return tuple(diagnostics)

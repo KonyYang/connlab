@@ -212,6 +212,79 @@ def test_gateway_matches_llcr_evidence_by_group_row_and_complete_step(tmp_path: 
         assert "LLCR source\nvalue: K12" in table.cell(1, 5).text
 
 
+
+def test_gateway_preserves_reviewed_cr_inputs_and_history_alongside_llcr(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from backend.application.confirmed_matrix_test_record_preview_service import ConfirmedMatrixTestRecordPreviewStep
+    from backend.domain.llcr_record_results import (
+        CrRecordReading, CrRecordResults, LlcrRecordResults, LlcrRecordRun, LlcrRecordStep,
+    )
+
+    cr_step = ConfirmedMatrixTestRecordPreviewStep(
+        sequence=2, raw_token="02", suffix_note="a", test_item="Contact Resistance", section="", method="",
+        condition="10 A", requirement="2 mOhm Max", requirement_is_override=True,
+        confirmed_group_id="g1", confirmed_row_id="cr1",
+    )
+    llcr_step = replace(cr_step, sequence=3, suffix_note=None, test_item="LLCR", confirmed_row_id="llcr1")
+    other_cr = replace(cr_step, confirmed_group_id="g2", confirmed_row_id="cr2")
+    reading = CrRecordReading(
+        "A1", "SIGNAL", "SIG7", "1.2", "m\u03a9", "12.5", "mV", "12", None,
+        "Group 1 readings", (("value", "D10"), ("current", "B6"), ("bulk", "B2:B4"), ("specified_current", "B7")),
+        "R <= 2 m\u03a9", "pass", specified_current_a="10", actual_current_a="10", bulk_voltage="0.5",
+        calculation="(12.5 mV - 0.5 mV) / 10 A = 1.2 m\u03a9", source_specified_current_a="10",
+    )
+    current = LlcrRecordRun(
+        "current:block", "request-2", 2, "retest-2", "source-2", "retest.xlsx", "2" * 64, "CR Retest",
+        "absolute", "pass", "Engineer", "2026-12-29T08:00:00Z", "Reviewed scope", (reading,),
+    )
+    initial = replace(
+        current, review_id="initial:block", request_id="request-1", version=1, completion_id="",
+        source_id="source-1", source_file="initial.xlsx", source_sha256="1" * 64, stage="Initial CR", verdict="fail",
+        readings=(replace(reading, value="2.1", raw_value="21.5", corrected_value="21", outcome="fail",
+                          calculation="(21.5 mV - 0.5 mV) / 10 A = 2.1 m\u03a9"),),
+    )
+    cr = CrRecordResults(
+        "P1", "cmv-1", 3, "DL-2026-05-003",
+        (LlcrRecordStep("g1", "cr1", "2a", "Group 1", "pass", current=current, history=(initial,)),
+         LlcrRecordStep("g2", "cr2", "2a", "Group 2", "missing_data")),
+    )
+    llcr = LlcrRecordResults(
+        "P1", "cmv-1", 3, "DL-2026-05-003", (LlcrRecordStep("g1", "llcr1", "3", "Group 1", "review_required"),),
+    )
+    target = tmp_path / "contact-record.docx"
+    TestRecordDocumentGateway().generate_from_confirmed_matrix(
+        template_path=_build_confirmed_matrix_template(tmp_path / "template.docx"),
+        output_path=target, project_id="P1", project_no=cr.ltr_number, product_description="Connector",
+        applicable_specification="", confirmed_matrix_id="cmv-1",
+        groups=(_ConfirmedGroup(steps=(llcr_step, cr_step)),
+                _ConfirmedGroup(group_key="g2", group_label="Group 2", steps=(other_cr,))),
+        header_metadata=TestRecordHeaderMetadata(), llcr_results=llcr, cr_results=cr,
+    )
+
+    document = Document(target)
+    assert document.tables[0].cell(1, 8).text == "2 mOhm Max\nCR: Pass. See CR evidence."
+    assert "LLCR: Review required." in document.tables[0].cell(2, 8).text
+    assert "CR: Missing data." in document.tables[2].cell(1, 8).text
+    paragraphs = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    for line in (f"LLCR evidence fingerprint {llcr.fingerprint}", f"CR evidence fingerprint {cr.fingerprint}",
+                 "Current Retest", "Historical Review", "Initial CR", "initial.xlsx", "retest.xlsx", "retest-2"):
+        assert line in paragraphs
+    for table, run in zip(document.tables[4:], (current, initial), strict=True):
+        row = run.readings[0]
+        assert table.cell(0, 2).text == "Measurement and calculation"
+        assert table.cell(1, 2).text.splitlines() == [
+            f"Resistance {row.value} m\u03a9", f"Voltage drop {row.raw_value} mV", "Specified current 10 A",
+            "Source specified current 10 A", "Measured current 10 A", "Bulk correction 0.5 mV",
+            f"Calculation {row.calculation}",
+        ]
+        assert table.cell(1, 3).text == row.criterion
+        assert table.cell(1, 4).text == row.outcome.title()
+        assert table.cell(1, 5).text == (
+            "Group 1 readings\nvalue: D10\ncurrent: B6\nbulk: B2:B4\nspecified_current: B7"
+        )
+
+
 def test_gateway_repeats_template_group_blocks_for_multiple_groups(tmp_path: Path) -> None:
     template = _build_confirmed_matrix_template(tmp_path / "template.docx")
     output = tmp_path / "confirmed-record.docx"

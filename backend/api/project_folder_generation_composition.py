@@ -615,12 +615,12 @@ class ProjectFolderGenerationRunner:
                     current = generation.preview(state["project_id"])
                     if current.status != "ready" or current.preview_fingerprint != projection.preview_fingerprint:
                         raise ValueError("IR/DWV sources changed during generation. Review the blank form again.")
-                elif kind == "llcr":
+                elif kind in {"llcr", "cr"}:
                     current = deps.get_llcr_cr_record_workbook_preview_service(session, self.settings).preview(
                         state["project_id"], kind,
                     )
                     if current.status != "ready" or current.preview_fingerprint != item["preview_fingerprint"]:
-                        raise ValueError("LLCR measurements changed during generation. Review the contact form again.")
+                        raise ValueError(f"{kind.upper()} measurements changed during generation. Review the contact form again.")
                 publisher.publish(kind, source, target, item["prior"])
             finally:
                 # Only the freshly generated, unchanged source belongs to this runner.

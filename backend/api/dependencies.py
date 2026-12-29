@@ -893,6 +893,7 @@ def get_confirmed_matrix_test_record_document_generation_service(
         application_form_store=ApplicationFormRepository(session),
         basic_information_reader=get_download_basic_information_reader(session),
         llcr_results=_llcr_record_results_reader(session, settings),
+        cr_results=_cr_record_results_reader(session, settings),
     )
 
 
@@ -1934,13 +1935,23 @@ def get_llcr_cr_record_workbook_artifact_store(
 def _llcr_record_results_reader(session: Session, settings: Settings):
     from backend.application.report_authoring.llcr_record_results import read_llcr_record_results
 
+    return _contact_record_results_reader(session, settings, read_llcr_record_results)
+
+
+def _cr_record_results_reader(session: Session, settings: Settings):
+    from backend.application.report_authoring.llcr_record_results import read_cr_record_results
+
+    return _contact_record_results_reader(session, settings, read_cr_record_results)
+
+
+def _contact_record_results_reader(session: Session, settings: Settings, read_results):
     authoring = None
 
     def read(project_id: str, matrix_id: str):
         nonlocal authoring
         if authoring is None:
             authoring = get_report_authoring_service(session, settings)
-        return read_llcr_record_results(authoring.worksheet(), authoring.measurement_store, project_id, matrix_id)
+        return read_results(authoring.worksheet(), authoring.measurement_store, project_id, matrix_id)
 
     return read
 
@@ -1949,17 +1960,21 @@ def get_llcr_cr_record_workbook_preview_service(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> LlcrCrRecordWorkbookPreviewService:
-    """Build an output preview from the confirmed Matrix and reviewed LLCR measurements."""
-    return _llcr_cr_record_workbook_preview_service(session, llcr_results=_llcr_record_results_reader(session, settings))
+    """Build an output preview from the confirmed Matrix and reviewed contact measurements."""
+    return _llcr_cr_record_workbook_preview_service(
+        session, llcr_results=_llcr_record_results_reader(session, settings),
+        cr_results=_cr_record_results_reader(session, settings),
+    )
 
 
-def _llcr_cr_record_workbook_preview_service(session: Session, *, llcr_results=None):
+def _llcr_cr_record_workbook_preview_service(session: Session, *, llcr_results=None, cr_results=None):
     return LlcrCrRecordWorkbookPreviewService(
         confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         consumer_adapter=_confirmed_contact_point_profile_consumer_adapter(session),
         basic_information_reader=get_download_basic_information_reader(session),
         ltr_store=LtrRecordRepository(session),
         llcr_results=llcr_results,
+        cr_results=cr_results,
     )
 
 
@@ -2646,6 +2661,7 @@ def _build_project_folder_required_forms_service(session, settings, *, evidence_
             ProjectBasicInformationRepository(session)
         ),
         llcr_results=_llcr_record_results_reader(session, evidence_settings or settings),
+        cr_results=_cr_record_results_reader(session, evidence_settings or settings),
     )
     fee_service = ConfirmedMatrixFeeEvaluationExportService(
         fee_draft_service=ConfirmedMatrixFeeDraftService(

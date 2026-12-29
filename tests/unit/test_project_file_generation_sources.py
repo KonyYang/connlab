@@ -304,8 +304,9 @@ def test_record_without_matching_steps_is_optional_but_missing_matrix_requires_a
     assert sources.source("P1", "test_status").status == "ready"
 
 
+@pytest.mark.parametrize("record_key", ["llcr_record", "cr_record"])
 @pytest.mark.parametrize("measurements_changed", [False, True], ids=["approved", "changed"])
-def test_create_files_stages_only_the_approved_llcr_projection(tmp_path, measurements_changed):
+def test_create_files_stages_only_the_approved_resistance_projection(tmp_path, record_key, measurements_changed):
     record = linked(tmp_path)
     matrix = SimpleNamespace(version=SimpleNamespace(
         confirmed_matrix_id="matrix-1", confirmed_revision=1, point_profile=SimpleNamespace(categories=("P",)),
@@ -327,17 +328,17 @@ def test_create_files_stages_only_the_approved_llcr_projection(tmp_path, measure
 
     sources.llcr = SimpleNamespace(preview=preview)
     sources.llcr_writer = SimpleNamespace(write=write)
-    item = sources.source("P1", "llcr_record")
+    item = sources.source("P1", record_key)
     assert item.status == "ready"
     stage = Path(sources.workspace("P1")["stage_parent"]) / "job"
     stage.mkdir(parents=True)
 
     if measurements_changed:
         with pytest.raises(ValueError, match="changed before staging"):
-            sources.generate("P1", "llcr_record", stage, item.target.name, expected_source_token=item.source_token)
+            sources.generate("P1", record_key, stage, item.target.name, expected_source_token=item.source_token)
         assert not written and not list(stage.iterdir())
     else:
-        generated = sources.generate("P1", "llcr_record", stage, item.target.name,
+        generated = sources.generate("P1", record_key, stage, item.target.name,
                                      expected_source_token=item.source_token)
         assert generated.read_bytes() == b"reviewed measurement record"
         assert written == ["approved-LLCR"]

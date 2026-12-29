@@ -6,7 +6,7 @@ decision, the source, and whether the exact Word row was adopted.
 from collections import defaultdict
 
 from backend.domain.report_authoring import ReportAuthoringConflict
-from . import llcr_assignments, llcr_retest
+from . import cr_retest, llcr_assignments, llcr_retest
 from .delivery_scope import step_key
 from .llcr_projection import entry_id
 from .retest_diagnostics import rejected_llcr
@@ -50,6 +50,11 @@ def capture(ws, measurement_store, plan, event, events=()):
         affected.update(step_key(item) for item in measurements
                         if item.get('baseline') and step_key(item['baseline']) in selected)
         windows = llcr_assignments.cutoffs(event, llcr_assignments.requests(events))
+        cr_windows = {key: windows[key] for group in plan["groups"] for row in group["rows"]
+                      if (key := (group["id"], row["row_id"], row["token"])) in windows
+                      and "cr" in row.get("metrics", ())}
+        for key, signature in cr_retest.assigned_inputs(measurement_store, project, matrix, reviews, cr_windows):
+            fingerprints[key].add(signature)
         for key, samples in llcr_retest.reviewed_inputs(
                 measurement_store, project, matrix, reviews, selected, windows):
             fingerprints[key].update(samples)

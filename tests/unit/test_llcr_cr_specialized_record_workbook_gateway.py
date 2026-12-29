@@ -13,6 +13,8 @@ from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordStage,
 )
 from backend.domain.llcr_record_results import (
+    CrRecordReading,
+    CrRecordResults,
     LlcrRecordReading,
     LlcrRecordResults,
     LlcrRecordRun,
@@ -430,6 +432,115 @@ def test_reviewed_llcr_with_unmatched_numbered_specimen_stays_in_evidence_only(t
         assert second["Sample"].value == sample
     finally:
         workbook.close()
+
+
+def test_confirmed_cr_grid_retains_raw_voltage_and_resistance_for_current_run(tmp_path):
+    history = replace(_cr_run("initial-cr", "fail"), source_file='=HYPERLINK("source", "link")')
+    current = replace(_cr_run("retest-cr", "pass"), completion_id="retest-completed")
+    results = CrRecordResults(
+        "project-1", "cmv-1", 4, "DL-2025-11-073",
+        (
+            LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=current, history=(history,)),
+            LlcrRecordStep("group-1", "row-2", "2", "Group 1", "missing_data", "Actual current missing"),
+            LlcrRecordStep("group-1", "row-3", "3", "Group 1", "review_required"),
+            LlcrRecordStep("group-1", "row-4", "4", "Group 1", "not_measured"),
+        ),
+    )
+    path = tmp_path / "confirmed-cr.xlsx"
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=_with_cr_results(results))
+    workbook = load_workbook(path, data_only=False)
+    try:
+        assert workbook.sheetnames == ["Summary", "SIG", "CR Evidence"]
+        grid = workbook["SIG"]
+        assert grid["A6"].value == "Specified Current (Unit:A)"
+        assert grid["B6"].value == 2
+        assert [grid[f"D{row}"].value for row in (10, 11)] == [25.0, 25.0]
+        assert [grid[f"J{row}"].value for row in (10, 11)] == [7.5, 7.5]
+        assert all(grid[f"J{row}"].data_type == "n" for row in (10, 11))
+        assert all(grid[f"D{row}"].value is None for row in (12, 14, 16))
+        assert all(grid[f"J{row}"].data_type == "f" for row in (12, 14, 16))
+        evidence = workbook["CR Evidence"]
+        assert evidence["B4"].value == results.fingerprint
+        records = _evidence_rows(evidence)
+        assert [(row["Record"].value, row["Result"].value) for row in records[:4]] == [
+            ("Historical", "Fail"), ("Historical", "Fail"), ("Current", "Pass"), ("Current", "Pass"),
+        ]
+        assert [row["Step status"].value for row in records[4:]] == [
+            "Missing data", "Review required", "Not measured",
+        ]
+        assert records[0]["Source file"].data_type == "s"
+        assert records[2]["Execution"].value == "Retest"
+        assert records[2]["Raw reading"].value == "0.025"
+        assert records[2]["Source unit"].value == "V"
+        assert records[2]["Specified current (A)"].value == "2"
+        assert records[2]["Measured current (A)"].value == "2"
+        assert records[2]["Source specified current (A)"].value == "2"
+        assert records[2]["Bulk voltage (source unit)"].value == "0.01"
+        assert records[2]["Calculation"].value == "(0.025 V - 0.01 V) * 1000 / 2 A"
+        assert records[2]["Confirmed value"].value == "7.5"
+        assert records[2]["Criterion"].value == "R <= 8 mΩ"
+        assert records[2]["Source cells"].value == "value: D10; current: B7; bulk: B2:B4; specified_current: B6"
+        assert records[3]["Calculation"].value == "(25 mV - 10 mV) / 2 A"
+    finally:
+        workbook.close()
+
+
+@pytest.mark.parametrize(
+    "replace_reading",
+    [{"sample_id": "SN-42"}, {"actual_current_a": None}],
+    ids=["unmatched-specimen", "missing-current-proof"],
+)
+def test_cr_confirmed_grid_does_not_infer_missing_slots_or_use_specified_current_as_actual(tmp_path, replace_reading):
+    run = _cr_run("latest", "pass")
+    run = replace(run, readings=(run.readings[0], replace(run.readings[1], **replace_reading)))
+    results = CrRecordResults(
+        "project-1", "cmv-1", 4, "DL-2025-11-073", (
+            LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=run),
+        ),
+    )
+    path = tmp_path / "unmatched-cr.xlsx"
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=_with_cr_results(results))
+    workbook = load_workbook(path, data_only=False)
+    try:
+        assert [workbook["SIG"][f"D{row}"].value for row in (10, 11)] == [None, None]
+        rows = _evidence_rows(workbook["CR Evidence"])
+        assert len(rows) == 2 and all(row["Numbered grid"].value == "Review sample/point slots" for row in rows)
+    finally:
+        workbook.close()
+
+
+def _with_cr_results(results):
+    projection = _with_results(results)
+    sections = tuple(
+        replace(section, record_type="cr", stages=tuple(
+            replace(stage, test_item="CONTACT RESISTANCE", condition="2 A", test_current_ampere="2")
+            for stage in section.stages
+        ))
+        for section in projection.sections
+    )
+    return replace(projection, record_type="cr", sections=sections, delta_r_enabled=False,
+                   llcr_results=None, cr_results=results)
+
+
+def _cr_run(review_id, verdict):
+    failed = verdict == "fail"
+    raw = ("0.03", "30") if failed else ("0.025", "25")
+    resistance = "10" if failed else "7.5"
+    readings = tuple(
+        CrRecordReading(
+            sample_id="Group1-1#", category="SIG", point_id=str(index), value=resistance, unit="mΩ",
+            raw_value=voltage, source_unit=unit, corrected_value=resistance, baseline_value=None,
+            sheet_name="SIG", source_cells=(("value", f"D{index + 9}"), ("current", "B7"),
+                                             ("bulk", "B2:B4"), ("specified_current", "B6")),
+            criterion="R <= 8 mΩ", outcome=verdict, specified_current_a="2", actual_current_a="2",
+            bulk_voltage=bulk, calculation=f"({voltage} {unit} - {bulk} {unit}){scale} / 2 A",
+            source_specified_current_a="2",
+        )
+        for index, (voltage, unit, bulk, scale) in enumerate(
+            zip(raw, ("V", "mV"), ("0.01", "10"), (" * 1000", ""), strict=True), 1,
+        )
+    )
+    return replace(_run(review_id, verdict), readings=readings)
 
 
 def _evidence_rows(sheet):

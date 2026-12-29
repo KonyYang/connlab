@@ -516,9 +516,10 @@ def test_contact_record_recovery_after_archive_never_overwrites_new_manual_targe
     assert archive.read_bytes() == b"old measured data"
 
 
+@pytest.mark.parametrize("record_type", ["llcr", "cr"])
 @pytest.mark.parametrize("change_during_write", [False, True], ids=["approved", "measurements-changed"])
 def test_runner_contact_form_step_archives_old_measurements_and_recovers_installation(
-    tmp_path, monkeypatch, change_during_write,
+    tmp_path, monkeypatch, record_type, change_during_write,
 ):
     settings = _settings(tmp_path)
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
@@ -526,7 +527,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
     sessions = create_session_factory(engine)
     workspace = tmp_path / "DL-001"
     official = workspace / "DL-001 Operator Folder"
-    target = official / "Test results" / "DL-001 LLCR Record.xlsx"
+    target = official / "Test results" / f"DL-001 {record_type.upper()} Record.xlsx"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"operator measurements")
     source_book = workspace / "Source Book"
@@ -551,7 +552,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
         for key, path in (("local_workspace_path", workspace), ("official_folder_path", official),
                           ("source_book_path", source_book))
     }
-    state["contact_record_targets"] = {"llcr": {
+    state["contact_record_targets"] = {record_type: {
         "target": str(target), "prior": {"sha": sha256(target.read_bytes()).hexdigest(),
                                        "identity": [target.stat().st_dev, target.stat().st_ino]},
         "action": "archive_generate", "preview_fingerprint": "matrix-v2-points",
@@ -582,7 +583,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
     monkeypatch.setattr(RecoverableContactRecordPublisher, "publish", interrupt_after_publication)
     try:
         if change_during_write:
-            with pytest.raises(ValueError, match="LLCR measurements changed"):
+            with pytest.raises(ValueError, match=f"{record_type.upper()} measurements changed"):
                 runner.run_step(state, "llcr_cr_records")
             assert target.read_bytes() == b"operator measurements"
             assert not state["effects"]
@@ -593,7 +594,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
             runner.run_step(state, "llcr_cr_records")
         assert target.read_bytes() == b"new blank form"
         assert not list((settings.data_dir / "stage" / state["operation_id"]).glob("*.xlsx"))
-        archive = workspace / "History" / "Test results" / f"DL-001 LLCR Record {state['operation_id']}.xlsx"
+        archive = workspace / "History" / "Test results" / f"DL-001 {record_type.upper()} Record {state['operation_id']}.xlsx"
         assert archive.read_bytes() == b"operator measurements"
         runner.run_step(state, "llcr_cr_records")
         assert len(written) == 1
@@ -601,7 +602,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
         assert archive.read_bytes() == b"operator measurements"
         with sessions() as session:
             assert deps.get_project_output_record_service(session).list_records("P1") == []
-        assert not Path(state["effects"]["llcr_cr_records:llcr"]["stage"]).exists()
+        assert not Path(state["effects"][f"llcr_cr_records:{record_type}"]["stage"]).exists()
         old_target = target.read_bytes()
         legacy = runner.journal.create("P1", "update_in_place", "confirmed-matrix")
         legacy["completed_steps"] = ["workspace"]
