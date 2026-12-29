@@ -200,7 +200,15 @@ def test_installed_word_rebuilds_after_disabling_old_storage_and_process_restart
     old_output = folder / publish(client, state)
     assert PURPOSE in Document(old_output)._element.xml
     verify_measurements(old_output)
+    old_pdf = old_output.with_suffix('.pdf')
+    preview = ok(client.post(PREVIEW, json=request(lab)))
+    old_pdf.write_bytes(b64decode(preview['content_base64']))
+    with pdfplumber.open(old_pdf) as document:
+        assert len(document.pages) == preview['page_count']
+        assert any(PURPOSE in page.extract_text() for page in document.pages)
     old_output.unlink()
+    old_pdf.unlink()
+    assert not old_output.exists() and not old_pdf.exists()
     authority = lab["settings"].data_dir / "report_authoring_assets"
     assert list(authority.rglob('*.docx'))
     authority.rename(authority.with_name("disabled_report_authoring_assets"))

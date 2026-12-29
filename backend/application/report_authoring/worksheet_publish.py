@@ -181,6 +181,7 @@ def _target_manifest(items, manual_review=None):
 
 
 def _build(ws, state, plan, result, token, manual_review):
+    ws.authoring.live.require_migrated_content(state)
     approval = result['adoption']
     if not token or token != approval['token']:
         raise Conflict('The report, Matrix or worksheet changed. Review the current rows before saving.')

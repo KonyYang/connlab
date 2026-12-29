@@ -425,7 +425,10 @@ class ReportDelivery:
             except (LookupError, ValueError, OSError, RuntimeError):
                 operation_matches = False
         interim_preview = None
-        if prepare_interim and selection and workspace and matching_customer and not active and not pending_projection:
+        live = getattr(service, 'live', None)
+        if prepare_interim and selection and live and live.content_migration_required(state):
+            issue('report_content_migration_required', 'Migrate the saved report before preparing Interim output.')
+        elif prepare_interim and selection and workspace and matching_customer and not active and not pending_projection:
             # A layout-only download has no delivery basis. Save still recomputes all checks
             # and requires an Interim manifest with the matching delivery basis.
             delivery_basis = preview_hash if not issues else None

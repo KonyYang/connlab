@@ -118,7 +118,7 @@ def issued_predecessor(service, state):
 def save_metadata(service, state, revision):
     """Evidence-only writes are subject to the same lock as a Word replacement."""
     if getattr(service, 'live', None):
-        service.live.require_write(state)
+        service.live.require_unlocked(state)
     return service.repository.save(state, revision)
 
 

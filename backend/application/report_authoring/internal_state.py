@@ -111,6 +111,7 @@ def describe(live, state):
     generation = marker.get('generation', {})
     history = []
     structured = uses_report_content(state)
+    needs_migration = live.content_migration_required(state)
     retained = {v['output_id'] for v in state.outputs
                 if not structured or v.get('content_storage') or v['output_id'] == current.source_id}
     withdrawn = {v['output_id'] for archive in marker.get('archived_revisions', ())
@@ -122,11 +123,12 @@ def describe(live, state):
         # Only a real Add revision / withdrawal separates approval branches.
         same = version.get('revision_branch') == marker.get('revision_branch')
         history.append(dict(version, can_restore=bool(same and version['output_id'] in retained and not release['protected']
-            and not version['issued'] and version['output_id'] != current.source_id)))
+            and not needs_migration and not version['issued'] and version['output_id'] != current.source_id)))
     naming = filename_review(state) or {}
-    compatibility_reason = (marker.get('migration') or {}).get('compatibility_reason')
-    compatibility = ('Compatibility mode uses the existing retained Word copy. ' + compatibility_reason
-                     if compatibility_reason and not structured else '')
+    compatibility_reason = (marker.get('migration') or {}).get('compatibility_reason', '')
+    compatibility = ('Migrate the saved report before editing or generating Word. '
+                     'Compatibility mode uses the existing retained Word copy. ' + compatibility_reason
+                     if needs_migration else '')
     return dict(revision=state.revision, status='current',
                 message=release['protection_reason'] or naming.get('message') or compatibility,
                 internal=True, structured_content=uses_report_content(state), filename_review=bool(naming),
@@ -158,7 +160,7 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, a
         raise Conflict('Choose a complete report in the current project.')
     issued = live.release(previous)['issued']
     if not (adoption and issued and previous.outputs == updated.outputs):
-        live.require_write(previous, new_revision=new_revision)
+        live.require_write(previous, new_revision=new_revision, migrating_content=content_storage)
     elif live._project_protection(previous.project_id):
         raise Conflict('This project is protected.')
     service = live.service
@@ -299,6 +301,7 @@ def restore(live, project, expected, revision):
     state = require_revision(live, project, expected)
     if not is_internal(state):
         raise Conflict('Choose an internal report first.')
+    live.require_write(state)
     row = next((v for v in describe(live, state)['history'] if v['revision'] == revision and v['can_restore']), None)
     if not row:
         raise Conflict('This version cannot be restored into the current revision.')

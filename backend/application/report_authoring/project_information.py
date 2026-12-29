@@ -408,6 +408,8 @@ class WorkingReportPreparation:
         service = self.authoring
         inputs = self._inputs(project_id, request)
         state, context, info = inputs.state, inputs.context, inputs.information
+        if service.live:
+            service.live.require_migrated_content(state)
         template_bytes, source = inputs.template_bytes, inputs.source
         samples = getattr(request, 'scope', None) == 'samples'
         word_mode = 'samples' if samples else request.mode

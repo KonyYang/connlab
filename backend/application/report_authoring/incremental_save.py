@@ -137,6 +137,7 @@ def save(preparation, open_preparation, project_id, editor, request_id, plan_id,
         capture(preparation, project_id, editor)
         raise ReceiptMissing('No matching save receipt. Check the current report before saving again.')
 
+    service.live.require_migrated_content(state)
     from .internal_state import uses_report_content
     if uses_report_content(state):
         information = preparation.read_information(project_id, service.project_context(project_id))

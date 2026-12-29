@@ -166,6 +166,8 @@ class ReportAssembly:
             service.assets.read(project_id, ReportSource(**completed['artifact']))
             return state
         state, context = service._editable(project_id, request['expected_revision'])
+        if service.live:
+            service.live.require_migrated_content(state)
         plan = state.assembly_plan
         if (not plan or plan['plan_id'] != request['plan_id'] or plan['preview_sha256'] != request['preview_sha256']
                 or plan['status'] != 'prepared' or not self.is_current(state, context, plan)):

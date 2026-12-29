@@ -61,6 +61,7 @@ def _target_identity(live, path, expected):
 
 def inspect(live, project, expected):
     state = require_revision(live, project, expected)
+    live.require_migrated_content(state)
     candidates = []
     if not is_internal(state) or legacy_adoptable(state):
         found, uncertain = live._discover(live._location(state))

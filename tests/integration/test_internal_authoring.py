@@ -2,7 +2,9 @@
 from io import BytesIO
 from hashlib import sha256
 from uuid import uuid4
+from zipfile import is_zipfile
 
+import pytest
 from docx import Document
 from tests.integration.test_worksheet_drafts import configured_profile
 from tests.integration.test_incremental_report_save import (
@@ -21,9 +23,15 @@ def action(client, name, state, **fields):
     return client.post(LIVE + '/' + name, json=dict(expected_revision=state['revision'], **fields))
 
 
-def adopt(client):
+def adopt(lab):
+    client = lab['client']
     previous = enter(client)
     assert previous['live']['migration_required']
+    if not is_zipfile(lab['template']):
+        output_id = _stored(lab).outputs[-1]['output_id']
+        retained = client.get(BASE + f'/outputs/{output_id}/download')
+        assert retained.is_success
+        lab['template'].write_bytes(retained.content)
     preview = ok(action(client, 'migration-preview', previous, choice='retained'))
     assert preview['review'] and preview['details']
     return ok(action(client, 'adopt-internal', previous, choice='retained', review=preview['review']))
@@ -127,7 +135,7 @@ def test_new_standard_report_rebuilds_after_word_outputs_and_old_asset_storage_a
 def test_external_output_cannot_change_an_internal_edit_or_restore_a_signature(lab, render):
     client = lab['client']
     path = original(lab)
-    state = adopt(client)
+    state = adopt(lab)
     before = ok(client.get(WORD))
     doc = Document(path)
     doc.add_paragraph('External only')
@@ -310,6 +318,7 @@ def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(
     assert any('compatibility mode' in warning for warning in review['warnings'])
     adopted = ok(action(client, 'adopt-internal', before, choice='retained', review=review['review']))
     assert not adopted['live']['structured_content']
+    assert not adopted['live']['can_rollback']
     assert 'Compatibility mode' in adopted['live']['message']
     assert path.read_bytes() == original_bytes
     assert client.get(adopted['outputs'][-1]['download_url']).content == original_bytes
@@ -321,10 +330,90 @@ def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(
     assert 'Compatibility mode' not in migrated['live']['message']
 
 
+@pytest.mark.parametrize('legacy_internal', [False, True])
+def test_unmigrated_internal_report_reads_and_migrates_without_creating_word_copies(lab, monkeypatch, legacy_internal):
+    from dataclasses import replace
+    from PIL import Image
+    from backend.api import dependencies
+    from tests.integration.test_live_report import edit as chapter_edit, sync
+    from tests.integration.test_report_authoring_api import upload
+
+    client = lab['client']
+    path = original(lab)
+    document = Document(path)
+    first = document.paragraphs[0]
+    first.insert_paragraph_before('1. Purpose', style='Heading 1')
+    first.insert_paragraph_before('Existing purpose')
+    document.save(path)
+    sync(client)
+    source_bytes = path.read_bytes()
+    lab['template'].unlink()
+    before = enter(client)
+    review = ok(action(client, 'migration-preview', before, choice='retained'))
+    adopted = ok(action(client, 'adopt-internal', before, choice='retained', review=review['review']))
+    with lab['factory']() as session:
+        service = dependencies.get_report_authoring_service(session, lab['settings'])
+        stored = service.repository.get('P1')
+        item = stored.outputs[-1]['artifact']
+        location = service.live._location(stored)
+        generation = dict(id='old-generation', file_name=path.name, sha256=item['sha256'],
+                          output_id=item['source_id'], binding=location.binding(path))
+        stored_live = dict(stored.live, generation=generation)
+        if legacy_internal:
+            # Older internal report rows were written before migration markers existed.
+            stored_live.pop('migration')
+        service.repository.save_durable(replace(stored, live=stored_live), stored.revision)
+    adopted = enter(client)
+    output = adopted['outputs'][-1]
+    assert not adopted['live']['structured_content']
+    assert client.get(output['download_url']).content == source_bytes
+    opened = []
+    monkeypatch.setattr('backend.infrastructure.files.report_authoring_assets.open_associated_file',
+                        lambda target: opened.append(target))
+    monkeypatch.setattr('backend.infrastructure.office.report_authoring.live_files.LiveReportFiles.open_editable',
+                        lambda *_: pytest.fail('Opened an unmigrated report for editing'))
+    ok(client.post(BASE + '/outputs/' + output['output_id'] + '/open'))
+    assert opened and opened[-1] != str(path)
+
+    data_dir = lab['settings'].data_dir
+    retained = {p.relative_to(data_dir) for folder in ('report_authoring_assets', 'report_working_drafts')
+                for p in (data_dir / folder).rglob('*.docx')}
+    _, request = chapter_edit(client, adopted, 'Blocked ordinary edit', send=False)
+    direct = chapter_edit(client, adopted, 'Blocked ordinary edit')
+    assert direct.status_code == 409 and 'Migrate' in str(direct.json())
+    save = client.post(SAVE, json=submit(snapshot(lab, {'kind': 'chapter', 'request': request})))
+    assert save.status_code == 409 and 'Migrate' in str(save.json())
+    assert action(client, 'inspect-output', adopted).status_code == 409
+    assert action(client, 'restore-draft', adopted, revision=before['revision']).status_code == 409
+    generated = action(client, 'generate', adopted, request_id=str(uuid4()))
+    assert generated.status_code == 409 and 'Migrate' in str(generated.json())
+    assert retained == {p.relative_to(data_dir) for folder in ('report_authoring_assets', 'report_working_drafts')
+                        for p in (data_dir / folder).rglob('*.docx')}
+    assert path.read_bytes() == source_bytes and enter(client)['revision'] == adopted['revision']
+
+    word = ok(client.get(WORD))
+    ok(client.post(DRAFTS, json=edit(basis=word['basis'], result='Independent worksheet draft')))
+    assert ok(client.get(RECOVER))['rows'][0]['result'] == 'Independent worksheet draft'
+    picture = BytesIO()
+    Image.new('RGB', (20, 10), 'blue').save(picture, 'PNG')
+    adopted = ok(upload(lab, role='photo', name='Sample.png', content=picture.getvalue(), revision=adopted['revision']))
+    photo = adopted['sources'][-1]
+    assert client.get(photo['download_url']).content == picture.getvalue()
+    blocked_source = upload(lab, role='original', name=path.name, content=source_bytes, revision=adopted['revision'])
+    assert blocked_source.status_code == 409
+    assert retained == {p.relative_to(data_dir) for folder in ('report_authoring_assets', 'report_working_drafts')
+                        for p in (data_dir / folder).rglob('*.docx')}
+    lab['template'].write_bytes(source_bytes)
+    review = ok(action(client, 'migration-preview', adopted, choice='retained'))
+    migrated = ok(action(client, 'adopt-internal', adopted, choice='retained', review=review['review']))
+    assert migrated['live']['structured_content']
+    ok(chapter_edit(client, migrated, 'Edit after reviewed migration'))
+
+
 def test_issued_import_reimport_preserves_full_package_and_no_implicit_approval(lab):
     client = lab['client']
     path = original(lab)
-    state = adopt(client)
+    state = adopt(lab)
     content = path.read_bytes()
     def transfer(before, data, *, replacing=False):
         args = dict(expected_revision=before['revision'], replace=str(replacing).lower())
@@ -392,7 +481,7 @@ def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(la
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
     client = lab['client']
     path = original(lab)
-    adopt(client)
+    adopt(lab)
     basis = ok(client.get(WORD))['basis']
     doc = Document(path)
     doc.add_paragraph('Independent external edit')
@@ -443,7 +532,7 @@ def test_superseded_generation_recovers_original_identity_without_replay(lab, mo
 def test_independent_published_draft_can_return_to_prior_edition(lab):
     client = lab['client']
     original_path = original(lab)
-    state = adopt(client)
+    state = adopt(lab)
     prior = _stored(lab)
     name = prior.outputs[-1]['artifact']['file_name']
     new_name = prior.live['dl_number'] + ' Alternate Test Report_Rev_B.docx'
@@ -484,7 +573,7 @@ def test_migration_resolves_prior_installation_before_source_selection(lab, monk
     assert installed != old
     recovered = enter(client)
     assert recovered['live']['migration_required'] and recovered['revision'] == state['revision'] + 1
-    current = adopt(client)
+    current = adopt(lab)
     assert client.get(current['outputs'][-1]['download_url']).content == installed == path.read_bytes()
 
 
@@ -493,7 +582,7 @@ def test_internal_apply_signed_rows_has_no_external_side_effect(lab):
     client = lab['client']
     ok(client.post(CONFIRM, json=confirm()))
     path = original(lab)
-    state = adopt(client)
+    state = adopt(lab)
     path.unlink()
     request = command(client)
     assert ok(apply_signed(client, request))['saved'] == 1
@@ -507,7 +596,7 @@ def test_internal_basis_review_points_to_the_matrix_without_a_word_dependency(la
     client = lab['client']
     ok(client.post(CONFIRM, json=confirm()))
     path = original(lab)
-    adopt(client)
+    adopt(lab)
     ok(apply_signed(client, command(client)))
     path.unlink()
     before = ok(client.get(RECOVER))['rows'][0]
@@ -607,7 +696,7 @@ def test_migration_never_commits_against_a_late_worksheet_edit(lab):
     ok(client.post(DRAFTS, json=row))
     assert action(client, 'adopt-internal', before, choice='retained', review=preview['review']).status_code == 409
     assert _stored(lab).revision == before['revision']
-    assert adopt(client)['live']['internal']
+    assert adopt(lab)['live']['internal']
     assert ok(client.get(RECOVER))['rows'][0]['result'] == 'Keep this observation'
     assert path.read_bytes() == word
 
@@ -617,7 +706,7 @@ def test_rebound_directory_with_an_identical_target_requires_another_review(lab,
     client = lab['client']
     path = original(lab)
     content = path.read_bytes()
-    state = adopt(client)
+    state = adopt(lab)
     checked = ok(action(client, 'inspect-output', state))
     folder = lab['root'] / 'Second location'
     folder.mkdir()

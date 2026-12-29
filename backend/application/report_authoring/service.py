@@ -143,7 +143,7 @@ class ReportAuthoringService:
         state, context = self._editable(project_id, expected_revision)
         self._require_persistent_role(state, role)
         if self.live:
-            self.live.require_write(state)
+            self.live.require_unlocked(state)
         source = self._source_candidate(state, context, role, file_name, content, source_locator)
         if source is None:
             return state
@@ -152,12 +152,14 @@ class ReportAuthoringService:
         self.assets.retain(project_id, source, content)
         return save_metadata(self, self._with_source(state, source), expected_revision)
 
-    @staticmethod
-    def _require_persistent_role(state, role):
+    def _require_persistent_role(self, state, role):
         from .internal_state import uses_report_content
 
-        if role in {"layout_reference", "original"} and uses_report_content(state):
-            raise ValueError("Use Advanced import for historical content or Import published report for a signed report.")
+        if role in {"layout_reference", "original"}:
+            if self.live:
+                self.live.require_migrated_content(state)
+            if uses_report_content(state):
+                raise ValueError("Use Advanced import for historical content or Import published report for a signed report.")
 
     def add_temperature_results_folder(self, project_id, *, manifest, source_name, source, summary_name, summary,
                                        expected_revision):
@@ -209,7 +211,7 @@ class ReportAuthoringService:
     def retain_inventory(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
         if self.live:
-            self.live.require_write(state)
+            self.live.require_unlocked(state)
         prepared, total, updated = [], 0, state
         for item in request['items']:
             self._require_persistent_role(state, item['role'])
@@ -320,7 +322,14 @@ class ReportAuthoringService:
         if artifact.role in {'working_copy', 'customer_copy'} and (state.live or {}).get('internal'):
             from .submission import formal_report_asset
             role = 'internal' if artifact.role == 'working_copy' else 'customer'
-            artifact = formal_report_asset(self, state, output_id, role=role) or artifact
+            reviewed = formal_report_asset(self, state, output_id, role=role)
+            if reviewed is None and role == 'internal':
+                origin = next((item for item in state.live.get('imported_issued', ())
+                               if item['source_id'] == output['base_source_id']
+                               and item['sha256'] == artifact.sha256), None)
+                if origin:
+                    reviewed = replace(self._source(state, origin['source_id']), file_name=artifact.file_name)
+            artifact = reviewed or artifact
         return artifact, self.assets.read(project_id, artifact)
 
     def open_output(self, project_id, output_id):
@@ -866,6 +875,8 @@ class ReportAuthoringService:
 
     def generate_customer(self, project_id, request):
         state, context, output, artifact = self._customer_source(project_id, request)
+        if self.live:
+            self.live.require_migrated_content(state)
         from backend.application.report_authoring.chapters import conclusion_status
         from .internal_state import uses_report_content
 
@@ -1148,6 +1159,8 @@ class ReportAuthoringService:
                       issues=None, before_commit=None):
         from .internal_state import uses_report_content
 
+        if self.live:
+            self.live.require_migrated_content(state)
         artifact = ReportSource(**output["artifact"])
         self.assets.read(state.project_id, artifact)
         changed = [None]

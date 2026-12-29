@@ -157,7 +157,8 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
     name, data = _material(live, state, choice, file_name, sha256, upload)
     inputs = _inputs(service, project)
     result = _review(live, state, choice, name, data, replacing, inputs)
-    capture_content = choice == 'project' and service.assets.supports_content
+    capture_content = service.assets.supports_content and (
+        choice == 'project' or choice == 'published' and not uses_report_content(state))
     captured = None
     retained_regions = None
     compatibility_reason = ''
@@ -226,11 +227,12 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
         return persist(live, previous, replace(state, live=marker, delivery=delivery), 'Migrated saved report content',
                        adoption=True, check=check, content_storage=True, saved_projection=(projection, retained_content))
     context = service.project_context(project)
+    live.require_write(state, migrating_content=capture_content)
     artifact = live._artifact(state, Path(name), data, content_storage=capture_content)
     source = replace(artifact, source_id=uuid4().hex, role='original')
     marker['origin'] = asdict(source)
     if choice == 'published':
-        if uses_report_content(state):
+        if capture_content or uses_report_content(state):
             # A published import remains authority for its existing revision and must retain exact bytes.
             service.assets.retain(project, source, data)
         issued = dict(file_name=name, sha256=source.sha256, source_id=source.source_id,

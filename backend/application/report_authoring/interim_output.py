@@ -201,10 +201,15 @@ def retained_interim_preview(assets, project_id, revision, token, *, basis_sha25
     if not re.fullmatch(r'[a-f0-9]{64}', token):
         raise ReportAuthoringConflict('Review the latest Interim preview before saving.')
     manifest_path = _metadata_path(assets, project_id, token, 'json')
+    pending_review = getattr(assets, 'pending_review', None)
     try:
-        try:
-            _, data = assets.pending_review(project_id, INTERIM_REVIEW_PREFIX + token)
-        except LookupError:
+        data = None
+        if pending_review:
+            try:
+                _, data = pending_review(project_id, INTERIM_REVIEW_PREFIX + token)
+            except LookupError:
+                pass  # The previous receipt format stores the manifest on disk.
+        if data is None:
             record = _read_metadata(manifest_path, expected_sha=token)
         else:
             if sha256(data).hexdigest() != token:
