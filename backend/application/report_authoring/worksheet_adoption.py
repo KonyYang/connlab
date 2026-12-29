@@ -151,16 +151,16 @@ def _cells(item):
     return item['result'], item['comment']
 
 
-def _same_signed_base(receipt, draft, values, basis):
-    """The signed cells are still here or this draft was edited directly from them."""
+def _same_signed_base(receipt, draft, entry, previous):
+    """Only an identical row, context and original pair can survive an unrelated chapter edit."""
     if contains_manual_text(receipt) or receipt.get('measurement') or draft.get('measurement_id'):
         return False
     if receipt['version'] == draft['version']:
-        return values == _cells(draft)
-    return (draft['version'] > receipt['version'] and draft['basis'] == basis
-            and values == (draft['base_result'], draft['base_comment'])
-            and bool(draft.get('body_fields')) and not draft.get('decision')
-            and not draft.get('revocation') and not draft.get('suggestion_id'))
+        return entry[2] == _cells(draft)
+    return (draft['version'] > receipt['version'] and previous == entry
+            and entry[2] == (draft['base_result'], draft['base_comment'])
+            and 'body_fields' in draft and (draft['body_fields'] or entry[2] == _cells(draft))
+            and not draft.get('decision') and not draft.get('revocation') and not draft.get('suggestion_id'))
 
 
 def _signature(draft):
@@ -364,7 +364,7 @@ class Comparison:
             # a Matrix change. Expose them for editing, never as a decision,
             # a write permit or an automatic choice between different texts.
             if (internal and owned and matches_table(row, entry) and receipt['label'] == key[0]
-                    and _same_signed_base(receipt, draft, values, self.basis)):
+                    and _same_signed_base(receipt, draft, entry, self._previous(draft['basis'], key))):
                 return dict(updated, decision=None, word_state='conflict', body_basis_review=True)
             if matches_table(row, entry) and original == values and not owned:
                 return dict(updated, decision=None, body_basis_review=True)

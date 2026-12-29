@@ -369,12 +369,12 @@ it.each([
   }
 });
 
-it('identifies changed conditions before and after a skipped check without asking which identical text to keep',async()=>{
+async function changedCondition(otherEdit=false) {
   const reason='Test condition · Report 450A · Matrix 500 A. Check this step.';
   rows=[blank,{...rise,condition:'500 A'}];
   temperature=[{...check,source_token:undefined,issue:'Check the measured current.'}];
-  const row={...draft(rise,'20 °C','Pass'),basis:'body',base_result:'20 °C',base_comment:'Pass',
-    body_basis_review:true,word_state:'conflict' as const,word_reason:reason,
+  const row={...draft(rise,otherEdit?'21 °C':'20 °C','Pass'),basis:'body',base_result:'20 °C',base_comment:'Pass',
+    body_basis_review:!otherEdit,word_state:'conflict' as const,word_reason:reason,
     quick_issue:'Review the current test scope and evidence before saving.'};
   saved=[row];
   const data=drafts();
@@ -383,8 +383,27 @@ it('identifies changed conditions before and after a skipped check without askin
     ...identity,status:'current',basis:'body',notice:'',file_name:'',groups:[{label:'1',
       headers:['Step','Test','Requirement','Step Description','Result','Comment'],
       rows:rows.map(step=>[step.token,step.test,step.requirement,step.description,
-        step.token==='2'?row.result:'',step.token==='2'?row.comment:''])}]}}));
+        step.token==='2'?(otherEdit?'23 °C':row.result):'',step.token==='2'?row.comment:''])}]}}));
   await show();
+  return reason;
+}
+
+it('shows different saved text and test conditions together when both changed',async()=>{
+  const reason=await changedCondition(true);
+  expect(screen.getByText('Compare the two edits before saving this step.')).toBeTruthy();
+  expect(field('2 Result').value).toBe('21 °C');
+  expect(field('2 Result').disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(screen.getByText(reason)).toBeTruthy();
+  expect(screen.getByText('23 °C')).toBeTruthy();
+  expect(screen.getByText('Keep my input')).toBeTruthy();
+  expect(screen.getByText('Use current report')).toBeTruthy();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('identifies changed conditions before and after a skipped check without asking which identical text to keep',async()=>{
+  const reason=await changedCondition();
   const expectReason=()=>{
     expect(screen.getByText(reason).closest('tr')).toBe(field('2 Result').closest('tr'));
     expect(screen.getByLabelText('Tested · Step 2')).toHaveProperty('checked',false);

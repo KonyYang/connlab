@@ -329,6 +329,22 @@ describe('Internal report · one-way output',()=>{
     expect(receipt.queryByText('Appendix A')).toBeNull();
   });
 
+  it('returns to current inputs on a rejected inspection without asking to recheck the folder',async()=>{
+    const reason='Group 1 · Step 2 · Test condition · Report 450A · Matrix 500 A. Check this step.';
+    setup(report,route=>{
+      if(route==='inspect-output')throw new ApiRequestError(reason,409,reason);
+      return [];
+    });
+    await activate('Generate Report');
+    await screen.findByText(reason);
+    expect(screen.queryByRole('button',{name:'Check output location'})).toBeNull();
+    expect(commands('generate')).toHaveLength(0);
+    expect(runtimeSessionStorage.getItem('report-generation:demo')).toBeNull();
+    await activate('Back to editor');
+    await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+    expect(commands('inspect-output')).toHaveLength(1);
+  });
+
   it('blocks output when a target cannot be safely identified',async()=>{
     setup(report,route=>route==='inspect-output'?
       {exists:true,replace_allowed:false,reason:'Keep this file.',sha256:'protected',file_name:name,candidates:[]}:{});

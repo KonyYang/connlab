@@ -202,6 +202,9 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
     {storageError && <strong>Keep this dialog open until the receipt is verified.</strong>}
     <ActionButton icon="refresh" disabled={busy} onClick={()=>write(pending,true)}>Check receipt</ActionButton>
   </div>);
+  // A rejected first inspection may concern the content itself. Let the
+  // editor collect fresh inputs instead of retrying a frozen snapshot.
+  if(!target && !decision)return render(null,true);
   if(!target)return render(busy?null:<ActionButton icon="refresh" onClick={()=>inspect()}>Check output location</ActionButton>);
   const replace=target.exists;
   const blocked=replace && (!target.replace_allowed || !target.sha256);

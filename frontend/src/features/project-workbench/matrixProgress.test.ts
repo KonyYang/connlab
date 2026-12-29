@@ -80,6 +80,9 @@ it('names a verified basis difference while preserving genuine execution and tex
   expect(stepCaption(step)).toBe('Check basis');
   expect(reportLabel(step)).toContain('Check basis');
   expect(reportLabel(step)).not.toContain('Conflicting result');
+  expect(stepCaption(stepFor([{...facts,reported_fail:true,saved_comment:'Failed'}])))
+    .toBe('Fail reported · Check basis');
+  expect(stepCaption(stepFor([{...facts,pending:true}]))).toBe('Pending · Check basis');
   expect(stepCaption(stepFor([{...facts,restriction:'conflict'}]))).toBe('Conflict');
   expect(stepCaption(stepFor([{...facts,body_basis_review:false}]))).toBe('Conflict');
 });

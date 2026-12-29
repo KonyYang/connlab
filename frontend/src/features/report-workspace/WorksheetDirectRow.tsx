@@ -21,7 +21,7 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (unmatched) return 'Check which result belongs to this step.';
   if (entry?.status==='conflict') return entry.latest?'This step also changed in another window.':entry.message;
   if (entry?.status==='failed' || entry?.status==='rejected') return entry.message || 'Input not saved. Retry this step.';
-  if (stale || entry?.needsRefresh) return entry?.saved?.word_reason || 'Compare the two edits before saving this step.';
+  if (stale || entry?.needsRefresh) return 'Compare the two edits before saving this step.';
   if (status.roundPending) return 'Retest required';
   if (entry?.saved?.retest_review) return 'Review after retest';
   if (row?.restriction==='not_applicable') return '';

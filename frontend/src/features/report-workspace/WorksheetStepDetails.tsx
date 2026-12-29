@@ -48,6 +48,7 @@ function ResolveEntry({entry,edits,value,base,stale}:{entry:Entry;edits:Workshee
   </>;
   if (stale) return <>
     <Comparison value={value} other={base}/>
+    {entry.saved?.word_reason && <p>{entry.saved.word_reason}</p>}
     <div className="c6-direct-actions">
       <ActionButton icon="refresh" size="compact" onClick={()=>edits.change(base)}>Use current report</ActionButton>
       <ActionButton icon="save" size="compact" onClick={()=>edits.change({...base,result:value.result,

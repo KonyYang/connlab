@@ -417,7 +417,8 @@ def test_supplemental_mapping_never_competes_with_a_temperature_source(lab, ther
     assert ok(client.get(RECOVER))['temperature_checks'] == before
 
 
-def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision(lab, thermal):
+@pytest.fixture
+def held_temperature(lab, thermal):
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
 
     client, folder = thermal
@@ -434,6 +435,11 @@ def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision
     with lab['factory']() as db:
         db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').condition = '500 A'
         db.commit()
+    return client, folder, path, change, row, before
+
+
+def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision(lab, held_temperature):
+    client, folder, path, change, row, before = held_temperature
     current = ok(client.get(path))
     kept = current['drafts']['rows'][0]
     assert kept['word_state'] == 'conflict' and not kept.get('decision')
@@ -459,6 +465,50 @@ def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision
     assert edited.get('body_basis_review') and edited['word_reason'] == kept['word_reason']
     assert not step_status(client)['verified_pass'] and step_status(client)['body_basis_review']
     assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['20 °C', 'Pass']
+
+
+def _edit_held(client, path, result, comment):
+    saved = ok(client.get(path))['drafts']['rows'][0]
+    change = typed('1', result, comment, version=saved['version'], basis=saved['basis'],
+                   base_result=saved['base_result'], base_comment=saved['base_comment'])
+    ok(client.post(DRAFTS, json=change))
+    return ok(client.get(path))['drafts']['rows'][0]
+
+
+def test_reported_failure_on_changed_basis_does_not_credit_unconfirmed_or_untouched_text(held_temperature):
+    client, folder, path, *_ = held_temperature
+    updated = _edit_held(client, path, '20 °C', 'Failed')
+    assert updated.get('body_fields') == {'comment': 'set'}
+    step = step_status(client)
+    assert step['draft'] and step['reported_fail'] and step['saved_comment'] == 'Failed'
+    assert step['review_required'] and step['body_basis_review'] and step['state'] == 'tested'
+    assert not step['saved_result'] and not step.get('decision')
+    assert not step['written'] and not step['verified_fail'] and not step['verified_pass']
+    _edit_held(client, path, '21 °C', 'Pending')
+    step = step_status(client)
+    assert step['pending'] and not step['reported_fail'] and not step['pending_only']
+    assert step['saved_result'] == '21 °C' and step['saved_comment'] == 'Pending'
+    assert not list(folder.iterdir()) and ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['20 °C', 'Pass']
+
+
+def test_pending_condition_survives_independent_chapter_change_and_retyping_the_original(lab, held_temperature):
+    from tests.integration.test_live_report import edit as chapter_edit
+
+    client, folder, path, *_ = held_temperature
+    edited = _edit_held(client, path, '21 °C', 'Pass')
+    _, purpose = chapter_edit(client, ok(client.get(BASE)), 'New purpose', send=False)
+    ok(client.post(SAVE, json=submit(snapshot(lab, dict(kind='chapter', request=purpose)))))
+    current = ok(client.get(path))
+    exposed = current['drafts']['rows'][0]
+    assert exposed['version'] == edited['version'] and exposed['result'] == '21 °C'
+    assert exposed['basis'] == current['word']['basis'] != edited['basis']
+    assert exposed.get('body_basis_review') and step_status(client)['body_basis_review']
+    restored = _edit_held(client, path, '20 °C', 'Pass')
+    assert not restored.get('body_fields') and restored.get('body_basis_review')
+    step = step_status(client)
+    assert step['body_basis_review'] and step['review_required']
+    assert not step['verified_pass'] and not step['written'] and not step['decision']
+    assert not list(folder.iterdir())
 
 
 def test_changed_current_is_named_with_the_current_and_prior_value(lab, thermal):

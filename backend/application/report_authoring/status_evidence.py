@@ -151,12 +151,19 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
     current = current_decision(draft, step, linked, temperature_checked=valid)
     decision = (current.get('decision') or {}).get('outcome')
     fields = authored_fields(draft)
-    if not (draft.get('decision') or fields or draft.get('revocation') or draft.get('measurement_id')
-            or (comparison and step_key(draft) in comparison.text)):
+    receipt = comparison.records.get(step_key(draft)) if comparison else None
+    unchanged = not (draft.get('decision') or fields or draft.get('revocation') or draft.get('measurement_id')
+                     or (comparison and step_key(draft) in comparison.text))
+    if unchanged:
         result['draft'] = bool(draft.get('observation') or draft.get('suggestion_id'))
         result['suggestion'] = bool(draft.get('suggestion_id'))
-        return ()
+        if not receipt or 'body_fields' not in draft:
+            return ()
     checked = comparison.check(current) if comparison else current
+    # Re-entering the original text removes the delta, not a basis difference.
+    held = checked.get('body_basis_review') and checked.get('word_state') == 'conflict'
+    if unchanged and not held:
+        return ()
     result.update(word_state=checked.get('word_state'), body_basis_review=bool(checked.get('body_basis_review')))
     if draft.get('measurement_id'):
         return ()
@@ -182,6 +189,12 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
     if pending or revoked:
         _review(result, _PENDING)
     if conflict:
+        # A held signed row cannot prove a decision. A newer, attributable
+        # manual failure on that exact row must still be visible in Workbench.
+        if held and fields and not revoked and receipt and receipt['version'] < draft['version']:
+            result.update(draft=True, saved_result=draft['result'] if 'result' in fields else '',
+                          saved_comment=draft['comment'] if 'comment' in fields else '')
+            return _authored_values(draft, fields)
         return ()
     result.update(decision=decision, pending=pending, saved_result=checked['result'],
                   suggestion=bool(draft.get('suggestion_id') and not decision),
