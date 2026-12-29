@@ -26,7 +26,13 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (entry?.saved?.retest_review) return 'Review after retest';
   if (row?.restriction==='not_applicable') return '';
   if (step.execution_issue || row?.blocked) return step.execution_issue || row?.blocked;
-  if (issue) return row?.state==='tested' && issue.startsWith('Decision pending.') ? 'Tested · Decision pending' : issue;
+  if (issue) {
+    if (!issue.startsWith('Decision pending.')) return issue;
+    // An empty Comment can be the consequence of an unsafe reading. Keep
+    // that actionable reason when a group request skips the row.
+    const reason=status.temperature && !comment && reviewReading(value,status.reading);
+    return reason || (row?.state==='tested'?'Tested · Decision pending':issue);
+  }
   if (entry?.quickWarning || entry?.saved?.quick_issue) return entry.quickWarning || entry.saved?.quick_issue;
   if (row?.confirmation_issue) return row.confirmation_issue;
   if (entry?.saved?.body_basis_review || readback?.body_basis_review || differences.includes(2))

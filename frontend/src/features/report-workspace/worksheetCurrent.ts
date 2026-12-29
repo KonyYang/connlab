@@ -37,6 +37,7 @@ export function temperatureByStep(checks?:TemperatureCheck[],selections?:Readonl
 }
 
 const decimal=/^\d+(?:\.\d+)?$/;
+const degrees=(s:string)=>/^(\d+(?:\.\d+)?)\s*°\s*C$/u.exec(s.normalize('NFKC').trim())?.[1];
 export function displayReading(input:string,check?:TemperatureCheck) {
   return check?.unit==='°C' && decimal.test(input) ? input+' °C' : input;
 }
@@ -53,8 +54,8 @@ function compare(a:string,b:string) {
 export function readingMatches(reading:string,check?:TemperatureCheck) {
   if (!check?.source_token || check.issue || check.unit!=='°C' ||
       !check.max_rise || !check.limit || !decimal.test(check.limit) || !decimal.test(check.max_rise)) return false;
-  const value=/^(\d+(?:\.\d+)?)\s*°\s*C$/u.exec(reading.normalize('NFKC').trim());
-  return !!value && compare(value[1],check.max_rise)===0 && compare(value[1],check.limit)<0;
+  const value=degrees(reading);
+  return !!value && compare(value,check.max_rise)===0 && compare(value,check.limit)<0;
 }
 export function temperatureSuggestion(value:Row,entry:Entry|undefined,check?:TemperatureCheck) {
   const saved=entry?.saved;
@@ -66,6 +67,11 @@ export function temperatureSuggestion(value:Row,entry:Entry|undefined,check?:Tem
 export function reviewReading(value:Row,check?:TemperatureCheck) {
   if (check?.options?.length && !check.source_token) return 'Choose the measurement source for this step.';
   if (!check || !value.result.trim() || readingMatches(value.result,check)) return '';
+  // Compare the transcription only against an unambiguous strict limit.
+  // The retained source can have its own, separate outcome.
+  const entered=degrees(value.result);
+  if (entered && check.unit==='°C' && check.limit && decimal.test(check.limit) && compare(entered,check.limit)>=0)
+    return 'Pass requires a temperature rise below '+check.limit+' °C.';
   if (check.issue) return check.issue;
   if (!check.unit) return 'Check the unit for this reading.';
   if (!check.source_token) return 'Check the measurement source.';

@@ -340,6 +340,35 @@ it('asks only for the reason for N/A and sends it only on the single-step action
     observation:'No mating pair in this sample',observation_mode:'separate'});
 });
 
+it.each([
+  {data:{...check,source_token:undefined,issue:'Check the three samples.'},input:'20 °C',message:'Check the three samples.'},
+  {data:{...check,source_token:undefined,issue:'Review the source measurement and its confirmed outcome.'},
+    input:'30 °C',message:'Pass requires a temperature rise below 30 °C.'},
+  {data:check,input:'20.5 °C',message:'Check this reading against the measured peak of 20.0 °C.'},
+])('retains the specific reason after a skipped group confirmation for $input',async({data,input,message})=>{
+  rows=[blank,rise];temperature=[data];
+  saved=[draft(rise,input,'')];
+  await show();
+  vi.mocked(confirmExecution).mockImplementationOnce(async(_,request)=>({
+    ...progress(),changed:0,request_id:request.request_id,
+    skipped:[{group_id:'g',row_id:'heat',step_token:'2',reason:'Decision pending. Record testing separately or complete this step.'}],
+    confirmed:request.rows.filter(r=>r.step_token!=='2').map(row=>({...receipt(row),tested_confirmation:true,decision})),
+  }));
+  fireEvent.click(header());
+  await waitFor(()=>expect(screen.getByLabelText('Tested · Step 1')).toHaveProperty('checked',true));
+  expect(screen.getByText(message).closest('tr')).toBe(field('2 Result').closest('tr'));
+  expect(screen.queryByText('Tested · Decision pending')).toBeNull();
+  expect(field('2 Result').value).toBe(input);
+  expect(field('2 Comment').placeholder).toBe('');
+  expect(screen.getByLabelText('Tested · Step 2')).toHaveProperty('checked',false);
+  if (data.source_token) {
+    set('2 Result','20');
+    expect(screen.queryByText(message)).toBeNull();
+    await waitFor(()=>expect(field('2 Comment').placeholder).toBe('Pass'));
+    expect(confirmExecution).toHaveBeenCalledOnce();
+  }
+});
+
 it('displays a Pending skip only on the affected row and retains independent accepted rows',async()=>{
   await show();
   vi.mocked(confirmExecution).mockImplementationOnce(async(_,request)=>({
