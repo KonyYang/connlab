@@ -147,7 +147,7 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
             select_samples:true, ...(target ? {customer_destination_token:target.token} : {}),
             ...(target?.existing_sha256 && (mode === 'archive' || mode === 'overwrite')
               ? {replace_customer_sha256:target.existing_sha256} : {}),
-            ...(mode === 'overwrite' && !live?.internal ? {archive_previous:false} : {})});
+            ...(mode === 'overwrite' && (!live?.internal || live.structured_content) ? {archive_previous:false} : {})});
         } catch (reason) {
           if (requestStatus(reason) === 409 && target && alive.current) {
             const fresh = await inspectProjectCustomerSource(item.project,item.identity).catch(() => null);
@@ -322,7 +322,8 @@ export function CustomerReportDownload({live,source, disabled, tools, begin, cha
     {renderActions ? renderActions(generateAction, pick) : generateAction}
     {tools ? <ToolsFeedback>{feedback}</ToolsFeedback> : feedback}
     {dialog && createPortal(<CustomerContentDialog name={nameOf(dialog.source)} inspection={dialog.inspection} draft={dialog.draft}
-      projectSave={dialog.source.kind === 'working'} requireBackup={live?.internal} destination={destination} checkingDestination={checkingDestination} destinationError={destinationError}
+      projectSave={dialog.source.kind === 'working'} requireBackup={live?.internal && !live.structured_content}
+      recoverableOverwrite={live?.structured_content} destination={destination} checkingDestination={checkingDestination} destinationError={destinationError}
       onGenerate={(values,mode,draft) => void generate({...dialog,destination},values,mode,draft)} onCancel={() => {
         const id = inspectedInput.current; inspectedInput.current = undefined;
         if (id) void discardCustomerInput(id).catch(failed);

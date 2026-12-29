@@ -14,13 +14,143 @@ from tests.integration.test_report_save_dependencies import (
     _text, _paragraph, _sample, _gallery, _catalog, group_edit, action, FILES, _pictures, seven_photos, chapter,
 )
 from tests.integration.test_worksheet_adoption import (
-    BASE, WORD, RECOVER, DRAFTS, CONFIRM, _stored, begin, configured_profile,
+    BASE, WORD, RECOVER, DRAFTS, CONFIRM, PLAN, _stored, begin, configured_profile,
     confirm, edit, empty, lab, ok, original, sync,
 )
 from tests.integration.test_worksheet_write_plan import manual
 from tests.integration.test_report_revision import initial_release_draft, _selection
 
 SAVE = BASE + '/save'
+
+
+@pytest.mark.parametrize('template_state', ('missing', 'incompatible', 'damaged'))
+def test_saves_existing_paragraphs_and_cells_when_template_cannot_render(lab, template_state):
+    from tests.integration.test_internal_authoring import action, enter
+
+    folder, _ = empty(lab)
+    template = Document(lab['template'])
+    template.add_heading('Appendix Local Notes', level=1)
+    template.add_paragraph('Replace this existing paragraph')
+    template.add_paragraph('Clear this existing paragraph')
+    template.add_paragraph('Keep this existing paragraph')
+    template.add_table(rows=1, cols=2).cell(0, 0).text = 'Observation'
+    template.save(lab['template'])
+    usable = lab['template'].read_bytes()
+    state = enter(lab['client'])
+    client = lab['client']
+
+    def directory(saved):
+        return ok(client.get(f"{BASE}/outputs/{saved['outputs'][-1]['output_id']}/chapters",
+                             params={'expected_revision': saved['revision']}))['chapters']
+
+    chapters = directory(state)
+    appendix = next(chapter for chapter in chapters if chapter['title'] == 'Appendix Local Notes')
+    by_text = {block.get('text'): block['id'] for block in appendix['blocks'] if block['kind'] == 'paragraph'}
+    table = next(block for block in appendix['blocks'] if block['kind'] == 'table')
+    purpose = next(chapter for chapter in chapters if chapter['number'] == 1)
+    purpose_anchor = next(block['id'] for block in purpose['blocks'] if block['kind'] == 'paragraph')
+
+    if template_state == 'missing':
+        lab['template'].unlink()
+    elif template_state == 'damaged':
+        lab['template'].write_bytes(b'Damaged template package')
+    else:
+        template.paragraphs[0].insert_paragraph_before('A shifted template structure')
+        template.save(lab['template'])
+
+    changes = dict(expected_revision=state['revision'], chapter_id=appendix['id'], edits=[
+        dict(id=by_text['Replace this existing paragraph'], text='Saved first paragraph'),
+        dict(id=by_text['Clear this existing paragraph'], text=''),
+        dict(id=table['id'], rows=[['Observation', 'Saved existing cell']]),
+    ])
+    held = dict(expected_revision=state['revision'], chapter_id=purpose['id'], edits=[
+        dict(id=purpose_anchor, text='Do not publish yet\nSecond paragraph needs the template',
+             paragraphs=['Do not publish yet', 'Second paragraph needs the template']),
+    ])
+    request = submit(snapshot(lab, dict(kind='chapter', request=changes), dict(kind='chapter', request=held)))
+    saved = ok(client.post(SAVE, json=request))
+    assert saved['plan']['status'] == 'partial' and saved['plan']['content_only'] is True
+    assert {item['index'] for item in saved['plan']['applied']} == {0}
+    assert {item['index'] for item in saved['plan']['excluded']} == {1}
+    assert 'template' in saved['plan']['excluded'][0]['reason'].casefold()
+    replay = ok(client.post(SAVE, json={**request, 'receipt_only': True}))
+    assert replay['replayed'] and replay['plan']['content_only'] is True
+    current = directory(saved['state'])
+    appendix = next(chapter for chapter in current if chapter['id'] == appendix['id'])
+    assert [block['text'] for block in appendix['blocks'] if block['kind'] == 'paragraph'] == [
+        'Saved first paragraph', '', 'Keep this existing paragraph',
+    ]
+    assert next(block['rows'] for block in appendix['blocks'] if block['kind'] == 'table') == [
+        ['Observation', 'Saved existing cell'],
+    ]
+    assert 'Second paragraph needs the template' not in str(current)
+    assert not list(folder.iterdir())
+
+    lab['template'].write_bytes(usable)
+    destination = ok(action(client, 'inspect-output', saved['state']))
+    ok(action(client, 'generate', saved['state'], request_id=str(uuid4()), target_review=destination['target_review']))
+    report = Document(folder / destination['file_name'])
+    body = [paragraph.text for paragraph in report.paragraphs]
+    first = body.index('Saved first paragraph')
+    assert body[first:first + 3] == ['Saved first paragraph', '', 'Keep this existing paragraph']
+    assert report.tables[-1].cell(0, 1).text == 'Saved existing cell'
+
+
+@pytest.mark.parametrize('template_state', ('missing', 'incompatible', 'damaged'))
+def test_worksheet_keeps_ordinary_drafts_available_without_a_renderable_template(lab, template_state):
+    from tests.integration.test_internal_authoring import adopt
+
+    client = lab['client']
+    path = original(lab)
+    template = Document(path)
+    template.paragraphs[0].text = 'Approved template wording before editing'
+    template.save(lab['template'])
+    usable = lab['template'].read_bytes()
+    state = adopt(lab)
+    path.unlink()
+    current = ok(client.get(WORD))
+    assert current['status'] == 'current' and current['groups']
+
+    if template_state == 'missing':
+        lab['template'].unlink()
+    elif template_state == 'damaged':
+        lab['template'].write_bytes(b'Damaged template package')
+    else:
+        template = Document(lab['template'])
+        template.paragraphs[0].insert_paragraph_before('A shifted template structure')
+        template.save(lab['template'])
+
+    url = PLAN + '/check?matrix_id=cmv-1'
+    checked = ok(client.get(url))
+    word = checked['word']
+    assert word['status'] == 'saved_content'
+    assert word['groups'] == current['groups'] and word['file_name'] == current['file_name']
+    assert word['basis'] and word['basis'] != current['basis']
+    assert 'approved template' in word['notice']
+    assert checked['drafts']['editable'] and not checked['drafts'].get('adoption')
+    assert not word.get('body_receipts')
+    row = edit(result='Observation recorded offline', comment='Pending', observation='', basis=word['basis'])
+    saved = ok(client.post(DRAFTS, json=row))
+    assert saved['version'] == 1
+    pending = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert pending['plan']['status'] == 'pending_only'
+    assert pending['plan']['excluded'][0]['kind'] == 'worksheet'
+    attempted = client.post(CONFIRM, json=confirm(1, basis=word['basis'], result='No damage'))
+    assert attempted.status_code == 409
+    for drafts in (ok(client.get(url))['drafts'], ok(client.get(RECOVER))):
+        assert len(drafts['rows']) == 1 and not drafts.get('adoption')
+        stored = drafts['rows'][0]
+        assert stored['result'] == row['result'] and stored['comment'] == row['comment']
+        assert stored['version'] == saved['version'] and not stored['decision'] and not stored.get('word_state')
+    assert _stored(lab).revision == state['revision'] and not path.exists()
+
+    lab['template'].write_bytes(usable)
+    resumed = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert resumed['plan']['targets'][0]['body_only'] and not resumed['plan'].get('content_only')
+    restored = ok(client.get(WORD))
+    assert restored['status'] == 'current'
+    assert restored['groups'][0]['rows'][0][-2:] == [row['result'], row['comment']]
+    assert not ok(client.get(RECOVER))['rows'][0]['decision'] and not path.exists()
 
 
 def snapshot(lab, *edits, **overrides):

@@ -516,6 +516,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
     const metrics = new Set(group?.rows.flatMap(row => row.metrics ?? []));
     const all = allWorkbooks || toolEdited;
     const electrical = ['llcr','cr','ir','dwv'].some(metric=>metrics.has(metric));
+    const contentOnlySave = saving.lastReceipt?.revision === state.revision && saving.lastReceipt.plan.content_only;
     return <div ref={evidenceTools} className="report-step-tools">
       <ReportResultsChapter key={JSON.stringify([linkKey,resultEpoch,worksheetRetry,issueTarget])} projectId={projectId} state={state} step={fromStep ? step : handoff.resumeCell?.step ?? issueTarget ?? lastStep.current}
         startAtTarget={!fromStep && !!(issueTarget || handoff.resumeCell)}
@@ -529,7 +530,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
           onCellFocus:handoff.onCellFocus,recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
           onResume:restoring ? handoff.onResume : undefined,
-          expectedWord:afterWrite && state.live?.status==='current' && output.artifact ?
+          expectedWord:afterWrite && !contentOnlySave && state.live?.status==='current' && output.artifact ?
             {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
           onReviewBasis:chapters.filter(c=>c.number===5).length===1 ? ()=>void choose(chapters.find(c=>c.number===5)!.id) : undefined,
@@ -688,8 +689,10 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   const saveBlocked=restoring || readFailed || saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
     interruptedSave || composing || !chapterReady || worksheetBusy || (preparing && !canWriteDraft);
   const needsSave=dirty || saving.worksheetEdited || headerPending;
-  const releaseBlocked = disabled || dirty || revisionEditing || headerPending || !!stale || !!toolEdited ||
-    (internal && (!state.live?.generated_current || needsSave || saving.busy || saving.checkReceipt || readFailed));
+  const customerBlocked = disabled || dirty || revisionEditing || headerPending || !!stale || !!toolEdited ||
+    (internal && (needsSave || saving.busy || saving.checkReceipt || readFailed ||
+      !!state.live?.content_migration_available && !state.live?.structured_content));
+  const releaseBlocked = customerBlocked || (internal && !state.live?.generated_current);
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const filenameReview=internal && state.live?.filename_review;
   const generateBlocked=filenameReview || needsSave || saveBlocked || !!shared?.stale || !!shared?.problem || saving.busy || state.live?.imported_revision;
@@ -770,7 +773,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
             </div>
             <IconButton icon="file" size="standard"
               label={'Open customer report in Word: ' + savedCustomer.file_name} title="Open customer report in Word"
-              disabled={releaseBlocked || interruptedSave} onClick={() => onOpenReportInWord(savedCustomer.output_id)} />
+              disabled={customerBlocked || interruptedSave} onClick={() => onOpenReportInWord(savedCustomer.output_id)} />
           </section>}
         </div>
       </div>
@@ -837,15 +840,15 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       </ReportLayout>}
     <footer className="report-save-bar" hidden={customer}>
       <div ref={setProgressSlot} className="c6-progress-slot"/>
-      {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={emphasizeRelease && !hasCustomerCopy}
-        disabled={releaseBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+      {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={!customerBlocked && !interruptedSave && !hasCustomerCopy}
+        disabled={customerBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
         source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
           output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
             r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
         renderActions={generate => <ActionBar label="Customer report and release" className="report-release-actions">
           {generate}
           {savedCustomer && <ReportCustomerCopy key={JSON.stringify([savedCustomer.output_id,coverageToken,resultEpoch])}
-            checkOnly projectId={projectId} state={state} disabled={releaseBlocked || interruptedSave}
+            checkOnly projectId={projectId} state={state} disabled={customerBlocked || interruptedSave}
             beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
           <ActionButton icon="reports" type="button" variant={emphasizeRelease && hasCustomerCopy ? 'primary' : 'secondary'}
             disabled={releaseBlocked} title={access.label || (internal && !state.live?.generated_current?'Generate Report before reviewing for release.':undefined)} onClick={reviewDelivery}>Review for release…</ActionButton>

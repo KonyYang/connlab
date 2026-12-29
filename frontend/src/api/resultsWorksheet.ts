@@ -19,7 +19,7 @@ export type WorksheetBodyReceipt = WorksheetIdentity & {
 export type WorksheetWord = {
   body_receipts?:WorksheetBodyReceipt[];
   project_id: string; matrix_id: string;
-  status: 'none' | 'current' | 'changed' | 'preparing' | 'unavailable' | 'unbound';
+  status: 'none' | 'current' | 'changed' | 'preparing' | 'unavailable' | 'unbound' | 'saved_content';
   basis: string; file_name: string; notice: string; groups: WordGroup[];
 };
 

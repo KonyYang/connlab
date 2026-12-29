@@ -33,8 +33,9 @@ export function confirmedChoices(inspection: Inspection, choices: CustomerDecisi
   return result;
 }
 
-export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave, draft,requireBackup}: {
+export function CustomerContentDialog({inspection, name, onGenerate, onCancel, destination, checkingDestination, destinationError, projectSave, draft,requireBackup,recoverableOverwrite}: {
   requireBackup?:boolean;
+  recoverableOverwrite?: boolean;
   inspection: Inspection; name: string;
   onGenerate: (decisions: CustomerDecisions, mode?: CustomerSaveMode, draft?: CustomerDecisions) => void; onCancel: () => void;
   destination?: CustomerDestination; checkingDestination?: boolean; destinationError?: string; projectSave?: boolean; draft?: CustomerDecisions;
@@ -73,7 +74,8 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
   const projectTarget = projectSave ? inspection.customer_destination : undefined;
   const hasExistingReport = localTools ? Boolean(destination?.exists) : Boolean(projectTarget?.existing_sha256);
   const unavailable = !valid || checkingDestination || (localTools && !destination);
-  const saveLabel = hasExistingReport ? 'Overwrite without backup' : 'Save';
+  const overwrite = recoverableOverwrite ? 'Overwrite' : 'Overwrite without backup';
+  const saveLabel = hasExistingReport ? overwrite : 'Save';
 
   function generateCopy(mode: CustomerSaveMode) {
     if (!valid) return;
@@ -139,7 +141,8 @@ export function CustomerContentDialog({inspection, name, onGenerate, onCancel, d
       })}</section></details>}
     {checkingDestination && <p className="customer-save-message" role="status">Checking customer report…</p>}
     {destinationError && <p className="customer-save-message" role="alert">{destinationError}</p>}
-    {projectTarget?.existing_sha256 && <p className="customer-save-message">{projectTarget.file_name} already exists.</p>}
+    {projectTarget?.existing_sha256 && <p className="customer-save-message">{projectTarget.file_name} already exists.
+      {recoverableOverwrite && ' Overwriting replaces any changes made in Word.'}</p>}
     <footer>
       <button type="button" className="ui-secondary-action" disabled={checkingDestination} onClick={onCancel}>Cancel</button>
       {!(hasExistingReport && requireBackup) && <button type="button" className={hasExistingReport ? 'ui-secondary-action' : 'ui-primary-action'}

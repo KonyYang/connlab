@@ -1,5 +1,6 @@
 """Trusted project-ID resolution for saving already-generated reports."""
 from dataclasses import asdict
+from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,6 +15,7 @@ from backend.domain.report_authoring import (
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.infrastructure.project_library.files import PORTABLE_FILE, read_json, fingerprint
 from backend.infrastructure.files.report_publication_gateway import _is_internal_report_name, _is_customer_report_name
+from backend.infrastructure.files.customer_report_destination import pin_save_folder
 
 
 def _customer_name_from_history(canonical, level, customers):
@@ -195,6 +197,54 @@ class ReportDeliveryWorkspace:
                               old_sha256=self.files.fingerprint(path) if current else None,
                               old_identity=identity(path) if current else None, history_root=str(history)))
         return dict(authority_sha256=signature, items=items, live=True)
+
+    def customer_snapshot(self, project_id, internal_name):
+        workspace, signature = self._authority(project_id)
+        folder = Path(workspace.official_folder_path)
+        history = safe_path(Path(workspace.local_workspace_path) / 'History' / 'Report')
+        if (Path(internal_name).name != internal_name or Path(internal_name).suffix.lower() != '.docx'):
+            raise ReportAuthoringConflict('Check the saved report name before generating the customer report.')
+        customers = self.files.discover_customer_reports(folder=folder, dl_number=workspace.dl_number)
+        path = _current_customer(folder, workspace.dl_number, internal_name, _final_candidates(customers))
+        current = path.is_file()
+        target = dict(role='customer', current=str(path) if current else None, target=str(path),
+                      old_sha256=self.files.fingerprint(path) if current else None,
+                      old_identity=identity(path) if current else None, history_root=str(history),
+                      history_identity=[identity(part) if part.is_dir() else None for part in (history.parent, history)])
+        return dict(authority_sha256=signature, items=[target])
+
+    @contextmanager
+    def pin_customer_publication(self, project_id, snapshot):
+        """Keep the reviewed project and backup directories stable through publication."""
+        target = snapshot['items'][-1]
+        history = Path(target['history_root'])
+        with ExitStack() as handles:
+            pinned = set()
+
+            def pin(folder, *, create=False, reviewed=None):
+                for parent in (*reversed(folder.parents), folder):
+                    if parent in pinned or parent == parent.parent:
+                        continue
+                    safe_path(parent)
+                    previous = identity(parent) if parent.is_dir() else None
+                    if reviewed is not None and parent in reviewed and previous != reviewed[parent]:
+                        raise ReportAuthoringConflict('The customer report History folder changed. Review the destination again.')
+                    if previous is None and create:
+                        parent.mkdir()
+                        previous = identity(safe_path(parent))
+                    handles.enter_context(pin_save_folder(parent))
+                    if previous is None or identity(safe_path(parent)) != previous:
+                        raise ReportAuthoringConflict('The customer report folder changed. Review the destination again.')
+                    pinned.add(parent)
+
+            pin(Path(target['target']).parent)
+            self.revalidate(project_id, snapshot)
+
+            def pin_backup(folder):
+                review = dict(zip((history.parent, history), target['history_identity'])) if folder == history else None
+                pin(folder, create=True, reviewed=review)
+
+            yield pin_backup
 
     @staticmethod
     def _interim_folder(workspace, scope_id, revision_id):

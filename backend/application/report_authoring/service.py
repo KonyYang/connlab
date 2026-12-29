@@ -71,11 +71,12 @@ class ReportAuthoringService:
                 'Report sources or decisions changed after preview. Prepare a new batch preview.']}
         return replace(current, customer_outputs=tuple(outputs), assembly_plan=plan), context
 
-    def _editable(self, project_id, expected_revision):
+    def _editable(self, project_id, expected_revision, *, saved_content_only=False):
         state, context = self.state(project_id)
         if state.revision != expected_revision:
             raise ReportAuthoringConflict("Report sources changed. Reload before saving.")
-        if self.live and state.live is not None:
+        if (self.live and state.live is not None
+                and not (saved_content_only and state.live.get('document_content'))):
             self.live.ensure_current(state)
         return state, context
 
@@ -338,9 +339,10 @@ class ReportAuthoringService:
             if state.outputs and state.outputs[-1]['output_id'] == output_id:
                 return self.live.open(state)
             customer = next((copy for copy in state.customer_outputs if copy['output_id'] == output_id), None)
-            if customer:
+            if customer and not self.live.release(state)['protected']:
                 self.live.require_write(state)
-                self.live.ensure_current(state)
+                if not customer.get('external_word'):
+                    self.live.ensure_current(state)
                 return self.live.files.open_editable(self.delivery.current_customer_path(state, customer))
         artifact, content = self.output_content(project_id, output_id)
         self.assets.open_preview(project_id, artifact, content)
@@ -817,30 +819,55 @@ class ReportAuthoringService:
             lambda source, target: self.photos.update(source, target, replacements), revalidate, {'assignments': evidence})
 
     def _customer_source(self, project_id, request):
-        state, context = self._editable(project_id, request['expected_revision'])
+        from .internal_state import uses_report_content
+
+        state, context = self._editable(project_id, request['expected_revision'], saved_content_only=True)
         if (state.live or {}).get('preparing'):
             raise ReportAuthoringConflict('Create the project report before generating a customer report.')
         output = self._current_output(state, request['output_id'])
         artifact = ReportSource(**output['artifact'])
         if artifact.sha256 != request['output_sha256']:
             raise ReportAuthoringConflict('The reviewed Internal Report copy changed. Reload before customer conversion.')
-        self.assets.read(project_id, artifact)
+        if self.live:
+            self.live.require_migrated_content(state)
+        if not uses_report_content(state):
+            self.assets.read(project_id, artifact)
         return state, context, output, artifact
+
+    def _customer_layout(self, state, artifact):
+        from .internal_state import uses_report_content
+
+        if not uses_report_content(state):
+            return self.assets.path(state.project_id, artifact), artifact.sha256, None
+        stored = state.live['document_content']
+        if stored['source_id'] != artifact.source_id or stored['source_sha256'] != artifact.sha256:
+            raise ReportAuthoringConflict('The saved report content changed. Reload before customer conversion.')
+        template = self.assets.approved_template()
+        content = self.assets.compose_report(stored, template_bytes=template)
+        source = self.assets.stage_report(state.project_id, artifact, content)
+        checksum = sha256(content).hexdigest()
+        basis = dict(content_sha256=checksum, internal_template_sha256=sha256(template).hexdigest(),
+                     customer_template_sha256=self.customer.template_digest())
+        if sha256(source.read_bytes()).hexdigest() != checksum:
+            raise ReportAuthoringConflict('The approved report layout changed during preparation.')
+        return source, checksum, basis
 
     def inspect_customer(self, project_id, request):
         state, context, _, artifact = self._customer_source(project_id, request)
-        source = self.assets.path(project_id, artifact)
+        source, source_sha256, basis = self._customer_layout(state, artifact)
         temperatures = self._customer_results(state, context, source, request['temperature_result_ids'], reviewed=True)
         select_samples = request.get('select_samples', False)
         review = self.customer.inspect_content(source, temperatures, select_samples=select_samples)
-        if review['source_sha256'] != artifact.sha256:
+        if review['source_sha256'] != source_sha256:
             raise ReportAuthoringConflict('The internal report changed during inspection. Reload it before continuing.')
         choices = next((item['customer_decisions'] for item in reversed(state.customer_outputs)
-                        if item.get('review_source_sha256') == artifact.sha256), {})
+                        if item.get('review_source_sha256') == artifact.sha256
+                        and (basis is None or item.get('review_layout_sha256') == source_sha256)), {})
         if select_samples:
             defaults = {field['id']: 'keep' for field in review['fields'] if field['kind'] == 'sample'}
             choices = {**defaults, **choices}
-            review['customer_destination'] = self.delivery.customer_destination(state) if state.live is not None else None
+        if select_samples or basis is not None:
+            review['customer_destination'] = self.delivery.customer_destination(state, basis) if state.live is not None else None
         return {**review, 'decisions': choices}
 
     def _customer_results(self, state, context, source, selected_ids, *, reviewed):
@@ -874,11 +901,27 @@ class ReportAuthoringService:
         return temperatures
 
     def generate_customer(self, project_id, request):
+        published = self.repository.get(project_id)
+        if (published.live or {}).get('document_content'):
+            replayed = self.delivery.replay_customer(published, request)
+            if replayed is not None:
+                return replayed
         state, context, output, artifact = self._customer_source(project_id, request)
-        if self.live:
-            self.live.require_migrated_content(state)
         from backend.application.report_authoring.chapters import conclusion_status
         from .internal_state import uses_report_content
+
+        external_word = uses_report_content(state)
+        if external_word:
+            recovered = self.delivery.recover_customer(state, request)
+            if recovered is not None:
+                return recovered
+
+        def project_facts(authority):
+            information = self.read_information(project_id, authority) if self.read_information else None
+            return (self.delivery._facts_stamp(state, authority), information.signature if information else None)
+
+        reviewed_facts = project_facts(context) if external_word else None
+        source_path, conversion_sha256, basis = self._customer_layout(state, artifact)
 
         def check_chapter(current, authority):
             chapter = conclusion_status(self, current, authority, output)
@@ -900,26 +943,57 @@ class ReportAuthoringService:
         if select_samples:
             if decisions is None:
                 raise ValueError('Confirm the customer report contents before saving.')
-            if state.live is not None:
-                self.delivery.check_customer_destination(state, request)
-        source_path = self.assets.path(project_id, artifact)
+        if state.live is not None and (select_samples or external_word):
+            self.delivery.check_customer_destination(state, request, basis)
         temperatures = self._customer_results(state, context, source_path, request['temperature_result_ids'],
                                              reviewed=decisions is not None)
+
+        def check_templates():
+            if (sha256(self.assets.approved_template()).hexdigest() != basis['internal_template_sha256']
+                    or self.customer.template_digest() != basis['customer_template_sha256']):
+                raise ReportAuthoringConflict('An approved report template changed. Review customer contents again.')
+
+        def check_evidence(current, authority):
+            check_chapter(current, authority)
+            if temperatures:
+                self._confirmed_results(current, authority, (r['result_id'] for r in temperatures))
+
+        def verify_publication():
+            from backend.shared.office_trace import event
+
+            # The report revision is reserved here. Other evidence streams can
+            # change independently, so read them against the captured report state.
+            authority = self.project_context(project_id)
+            if authority != context or project_facts(authority) != reviewed_facts:
+                event('report_output_generation', channel='report_generation', operation='customer_output',
+                      operation_id=customer.source_id, stage='customer_publication_authority', status='failed',
+                      reason='project_evidence_changed')
+                raise ReportAuthoringConflict('Project evidence changed during customer conversion. Review it again.')
+            check_templates()
+            check_evidence(state, authority)
+
         def revalidate():
-            current, now = self._editable(project_id, request['expected_revision'])
+            current, now = self._editable(project_id, request['expected_revision'], saved_content_only=True)
             if now != context:
                 raise ReportAuthoringConflict('Project authority changed during customer conversion.')
-            self.assets.read(project_id, artifact)
-            check_chapter(current, now)
-            if temperatures:
-                self._confirmed_results(current, now, (r['result_id'] for r in temperatures))
+            if basis is None:
+                self.assets.read(project_id, artifact)
+            else:
+                check_templates()
+            check_evidence(current, now)
         def write_copy(source, target):
+            if external_word:
+                template = self.assets.approved_template()
+                if sha256(template).hexdigest() != basis['internal_template_sha256']:
+                    raise ReportAuthoringConflict('The approved internal layout changed. Review customer contents again.')
+                return self.customer.generate_reviewed(source, target, temperatures, decisions or {}, conversion_sha256,
+                    select_samples=select_samples, template_sha256=basis['customer_template_sha256'],
+                    internal_template=template)
             if decisions is None:
                 return self.customer.generate(source, target, temperatures)
             return self.customer.generate_reviewed(source, target, temperatures, decisions, artifact.sha256,
                                                    select_samples=select_samples)
 
-        external_word = uses_report_content(state)
         if external_word:
             generated = self.assets.prepare_report_candidate(source_path, write_copy, revalidate)
         else:
@@ -934,16 +1008,17 @@ class ReportAuthoringService:
             'parent_output_id': output['output_id'], 'operation': 'customer_projection', 'status': 'needs_review',
             'issues': ['Customer review copy only. Not formally released.'], 'temperature_result_ids': [item['result_id'] for item in temperatures]}
         if external_word:
-            record['external_word'] = True
+            record.update(external_word=True, review_layout_sha256=conversion_sha256)
         if decisions is not None:
             record.update(review_source_sha256=artifact.sha256, customer_decisions=decisions,
                           review_notices=self.customer.review_notices(generated.file_path))
         if state.live is not None:
-            return self.delivery.retain_customer(state, record, content, request)
+            return self.delivery.retain_customer(state, record, content, request, basis=basis,
+                                                 revalidate=verify_publication if external_word else None)
         return save_metadata(self, replace(state, customer_outputs=(*state.customer_outputs, record)), request['expected_revision'])
 
     def customer_check(self, project_id, request):
-        state, context = self._editable(project_id, request['expected_revision'])
+        state, context = self._editable(project_id, request['expected_revision'], saved_content_only=True)
         output = next((item for item in state.customer_outputs if item['output_id'] == request['output_id']), None)
         if output is None:
             raise LookupError('Customer review copy not found.')
@@ -952,14 +1027,16 @@ class ReportAuthoringService:
             raise ReportAuthoringConflict('Customer copy bytes changed. Inspect the current copy again.')
         if self.live and state.live is not None:
             self.delivery.current_customer_path(state, output)
-        self.assets.read(project_id, artifact)
+        content = self.assets.read(project_id, artifact)
+        target = (self.assets.stage_report(project_id, artifact, content) if output.get('external_word')
+                  else self.assets.path(project_id, artifact))
         base = self._source(state, output['base_source_id'])
         forbidden = [base.report_dl] if base.report_dl and base.report_dl != context['dl_number'] else []
         forbidden += request['forbidden_project_ids']
         retired = retest_evidence.retained_errors(self, state, context) if state.results else {}
         scoped_references = [self._confirmed_result(state, context, key, retired=retired) for key in self.active_result_ids(state, include_retained_regions=True)
             if next(item for item in state.results if item['result_id'] == key)['kind'] in {'external_reference', 'linked_temperature'}]
-        audit = self.customer.audit(self.assets.path(project_id, artifact), sensitive_terms=request['sensitive_terms'],
+        audit = self.customer.audit(target, sensitive_terms=request['sensitive_terms'],
             forbidden_project_ids=forbidden, reviewed_parts=request['reviewed_parts'], expected_project_dl=context['dl_number'],
             **({'scoped_references': scoped_references} if scoped_references else {}))
         issues = list(audit['issues'])
@@ -978,7 +1055,7 @@ class ReportAuthoringService:
                 result = self._confirmed_result(state, context, key, retired=retired)
                 if result['outcome'] == 'pending' or (result['kind'] == 'temperature' and not result['data'].get('sample_ids')):
                     issues.append({'code': 'pending_result_decision', 'location': key, 'message': 'Applied result acceptance or sample identities still need confirmation.', 'sha256': None})
-                if result['kind'] == 'temperature' and current:
+                if result['kind'] == 'temperature' and current and not output.get('external_word'):
                     internal = ReportSource(**current['artifact'])
                     self.assets.read(project_id, internal)
                     if self.result_writer.inspect(self.assets.path(project_id, internal), result)['unreconciled_temperature_evidence']:
@@ -992,7 +1069,16 @@ class ReportAuthoringService:
             issues.extend(dict(item, sha256=None) for item in checks(coverage))
         if current:
             from .chapters import conclusion_status
-            status = conclusion_status(self, state, context, current, coverage=coverage)
+            from .internal_content import chapters
+            if (state.live or {}).get('document_content'):
+                matches = [chapter for chapter in chapters(state)[0] if chapter['number'] == 2]
+                if len(matches) > 1:
+                    status = dict(status='stale', conflict='Multiple Conclusions sections require review.')
+                else:
+                    status = conclusion_status(self, state, context, current, next(iter(matches), None),
+                                               coverage=coverage, chapter_resolved=True)
+            else:
+                status = conclusion_status(self, state, context, current, coverage=coverage)
             if status.get('conflict') or status['status'] == 'stale':
                 issues.append(dict(code='conclusion_conflict', location='Chapter 2', sha256=None,
                                    message=status.get('conflict') or 'Review the updated conclusion evidence.'))
@@ -1014,7 +1100,16 @@ class ReportAuthoringService:
         audit['review_context_sha256'] = self._review_context_sha256(state, context, llcr_context, worksheet_stamp)
         record = {**output, 'audit': audit, 'status': 'package_checked' if audit['passed'] else 'needs_review'}
         record.pop('recorded_audit', None)
-        return save_metadata(self, replace(state, customer_outputs=tuple(record if item['output_id'] == output['output_id'] else item for item in state.customer_outputs)), request['expected_revision'])
+        updated = replace(state, customer_outputs=tuple(record if item['output_id'] == output['output_id'] else item
+                                                        for item in state.customer_outputs))
+        if output.get('external_word'):
+            def verify():
+                self.live.require_unlocked(state)
+                self.delivery.current_customer_path(state, output)
+                self.assets.read(project_id, artifact)
+
+            return self.repository.save_with_file(updated, request['expected_revision'], verify)
+        return save_metadata(self, updated, request['expected_revision'])
 
     def customer_part(self, project_id, output_id, part_name):
         state, _ = self.state(project_id)
@@ -1022,8 +1117,10 @@ class ReportAuthoringService:
         if output is None:
             raise LookupError('Customer review copy not found.')
         artifact = ReportSource(**output['artifact'])
-        self.assets.read(project_id, artifact)
-        return self.customer.part(self.assets.path(project_id, artifact), part_name)
+        content = self.assets.read(project_id, artifact)
+        target = (self.assets.stage_report(project_id, artifact, content) if output.get('external_word')
+                  else self.assets.path(project_id, artifact))
+        return self.customer.part(target, part_name)
 
     @classmethod
     def active_result_ids(cls, state, *, include_retained_regions=False):

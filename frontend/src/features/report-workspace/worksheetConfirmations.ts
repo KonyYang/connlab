@@ -31,6 +31,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
       word.status==='current' && !match.unmatched && current.basis===base.basis &&
       current.base_result===base.result && current.base_comment===base.comment;
     const item={key,token:step.token,current,signed:false,bodyWritten};
+    if (word.status==='saved_content') return {...item,reason:'Restore the approved template'};
     const review=!word.basis || match.unmatched || match.differences.includes(2) ||
       current.basis!==base.basis || current.base_result!==base.result || current.base_comment!==base.comment ||
       draft?.word_state==='conflict' || draft?.body_basis_review;

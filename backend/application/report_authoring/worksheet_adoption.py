@@ -1,5 +1,6 @@
 """Compare signed steps with the exact Word branch, without changing the signing history."""
 from collections import Counter
+from functools import cached_property
 from hashlib import sha256
 
 from backend.application.current_report_update_service import CurrentReportFileConflictError
@@ -8,7 +9,9 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict,
 from .delivery_scope import step_key
 from .first_report import preparing
 from .live import bound, latest
-from .results_worksheet import _source, read_word_source
+from .results_worksheet import (
+    _source, read_word_source, saved_worksheet_basis, saved_worksheet_content, saved_worksheet_source,
+)
 from .worksheet_drafts import _digest, _label, _target
 
 _UNAVAILABLE = 'Cannot verify this Word row. Compare the original in Report.'
@@ -66,6 +69,11 @@ def _index(groups, contexts):
     return index
 
 
+def saved_row_index(content):
+    contexts = {tuple(key): values for key, values in content.get('contexts', ())}
+    return _index(content.get('groups', ()), contexts)
+
+
 def contains_manual_text(record):
     # Updating just Comment must not delegate consent for an untouched manual Result.
     if 'signature' in record:
@@ -120,8 +128,7 @@ class Comparison:
         content = (state.live or {}).get('content') or {}
         if (current_index is None and (state.live or {}).get('internal') and data
                 and basis == latest(state).sha256 and content.get('source_id') == latest(state).source_id):
-            contexts = {tuple(key): values for key, values in content.get('contexts', ())}
-            current_index = _index(content.get('groups', ()), contexts)
+            current_index = saved_row_index(content)
         if current_index is None:
             current_index = self._read(data) if data else {}
         self.cache = {basis: current_index}
@@ -141,6 +148,19 @@ class Comparison:
             except _ERRORS:
                 self.cache[basis] = {}
         return self.cache.get(basis, {}).get(key)
+
+    @cached_property
+    def saved_draft_projection(self):
+        content = saved_worksheet_content(self.state)
+        return saved_worksheet_basis(self.state, content), saved_row_index(content)
+
+    def _draft_original(self, draft, key):
+        previous = self._previous(draft['basis'], key)
+        if previous is not None or any(draft.get(field) for field in (
+                'decision', 'measurement_id', 'temperature_basis', 'tested_confirmation', 'fill_scope', 'quick_fill')):
+            return previous
+        basis, index = self.saved_draft_projection
+        return index.get(key) if basis == draft['basis'] else None
 
     def unchanged(self, item, basis):
         if not self.basis:
@@ -202,7 +222,7 @@ class Comparison:
         if body and not text_owned and (body['matrix_id'] != self.plan['matrix_id']
                                       or draft['version'] <= body['version'] or draft['basis'] != self.basis):
             return self._conflict(draft, compatible)
-        previous = self._previous(draft['basis'], key)
+        previous = self._draft_original(draft, key)
         # A cleared row is an external edit, even when its values happen to
         # match the blanks observed before publication.
         if receipt and not owned and (receipt['matrix_id'] != self.plan['matrix_id']
@@ -316,6 +336,12 @@ def _needs_projection(service, result):
             or service.store.has_outputs(result['project_id']))
 
 
+def _drafts_without_word_evidence(result):
+    # The saved observations and audit stay available. A previously signed
+    # draft does not establish that the current approved layout can show it.
+    return dict(result, rows=[dict(row, decision=None) for row in result['rows']])
+
+
 def worksheet_check(service, store, project, matrix):
     """Share only this request's checked Matrix and Word between preview and recovery."""
     from .measurement_summary import recover_plan
@@ -324,6 +350,8 @@ def worksheet_check(service, store, project, matrix):
     snapshot = result = recover_plan(service, store, plan)
     word, state, source = read_word_source(service.authoring, service.reader, project, matrix,
                                            include_context=True)
+    if word['status'] == 'saved_content':
+        return dict(word=word, drafts=_drafts_without_word_evidence(result))
     contexts = word.pop('contexts', None)
     comparison = None
     if source and word['status'] == 'current' and not preparing(state):
@@ -362,7 +390,9 @@ def project_drafts(service, result, *, overview=False, state=None):
         state = service.authoring.repository.get(project)
     try:
         source = _source(service.authoring, state)
-    except _ERRORS:
+    except _ERRORS as error:
+        if saved_worksheet_source(state, error):
+            return _drafts_without_word_evidence(result)
         source = None
     return _project(service, result, state, source, overview=overview)
 

@@ -3,6 +3,7 @@ from dataclasses import asdict, replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import os
 from stat import S_IWRITE
 from uuid import uuid4
 from zipfile import is_zipfile
@@ -364,28 +365,54 @@ def test_delivery_requires_explicit_generation_and_exact_pair_retains_issue_arch
     assert client.get(original_link['download_url']).status_code == 409
 
 
-def test_customer_replacement_requires_backup_of_exact_existing_target(lab, monkeypatch):
+@pytest.mark.parametrize('archive_previous', [False, True])
+def test_customer_replacement_requires_backup_of_exact_existing_target(lab, monkeypatch, archive_previous):
     retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
     legacy, path, local = live_pair(lab, monkeypatch)
     client = lab['client']
-    state = _generate(lab, path, internal_state(lab))
+    state = internal_state(lab)
+    path.unlink()
     target = path.with_name(legacy['customer_outputs'][-1]['file_name'])
     target.write_bytes(b'manually corrected customer report')
     request = {**customer_request(state), 'select_samples': True}
     preview = ok(client.post(BASE + '/customer/inspect', json=request))
     confirmation = dict(**request, customer_decisions=preview['decisions'],
                         customer_destination_token=preview['customer_destination']['token'],
-                        replace_customer_sha256=sha256(target.read_bytes()).hexdigest())
-    assert client.post(BASE + '/customer/generate', json={**confirmation, 'archive_previous': False}).status_code == 409
+                        replace_customer_sha256=sha256(target.read_bytes()).hexdigest(),
+                        archive_previous=archive_previous)
     assert client.post(BASE + '/customer/generate', json={
         **customer_request(state), 'replace_customer_sha256': confirmation['replace_customer_sha256'],
     }).status_code == 409
-    assert target.read_bytes() == b'manually corrected customer report'
-    ok(client.post(BASE + '/customer/generate', json=confirmation))
-    assert any(f.read_bytes() == b'manually corrected customer report' for f in (local/'History'/'Report').rglob('*.docx'))
+    old_content = target.read_bytes()
+    template_path = lab['settings'].templates_dir / 'E-4515 Customer Report.docx'
+    template = Document(template_path)
+    template.styles['Normal'].font.name = 'Arial'
+    template.save(template_path)
+    assert client.post(BASE + '/customer/generate', json=confirmation).status_code == 409
+    assert target.read_bytes() == old_content
+    renewed = ok(client.post(BASE + '/customer/inspect', json=request))
+    confirmation['customer_destination_token'] = renewed['customer_destination']['token']
+    replaced = target.with_name('ordinary-customer-race.tmp')
+    replaced.write_bytes(old_content)
+    replaced.replace(target)
+    assert client.post(BASE + '/customer/generate', json=confirmation).status_code == 409
+    assert target.read_bytes() == old_content
+    renewed = ok(client.post(BASE + '/customer/inspect', json=request))
+    confirmation['customer_destination_token'] = renewed['customer_destination']['token']
+    generated = ok(client.post(BASE + '/customer/generate', json=confirmation))
+    replay = ok(client.post(BASE + '/customer/generate', json=confirmation))
+    assert replay['revision'] == generated['revision']
+    history = local / 'History' / 'Report'
+    recovery = lab['settings'].data_dir / 'report_output_recovery'
+    assert any(f.read_bytes() == old_content for f in (history if archive_previous else recovery).rglob('*.docx'))
+    assert not any(f.read_bytes() == old_content for f in (recovery if archive_previous else history).rglob('*.docx'))
+    assert not path.exists()
 
 
 def test_structured_customer_output_can_be_deleted_and_regenerated_without_an_internal_word_copy(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+
     retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
     legacy, path, _ = live_pair(lab, monkeypatch)
     client = lab['client']
@@ -394,9 +421,14 @@ def test_structured_customer_output_can_be_deleted_and_regenerated_without_an_in
     template = Document(lab['template'])
     template.styles['Normal'].font.name = 'Calibri'
     template.save(lab['template'])
-    state = _generate(lab, path, state)
+    assert not state['live']['generated_current']
+    path.unlink()
     customer = path.with_name(legacy['customer_outputs'][-1]['file_name'])
     customer.unlink()
+    identity = customer_request(state)
+    reviewed = ok(client.post(BASE + '/customer/inspect', json={**identity, 'select_samples': True}))
+    assert reviewed['source_sha256'] != identity['output_sha256']
+    assert reviewed['customer_destination']['existing_sha256'] is None
     state = ok(client.post(BASE + '/customer/generate', json=customer_request(state)))
     result = state['customer_outputs'][-1]
     customer = path.with_name(result['file_name'])
@@ -412,3 +444,158 @@ def test_structured_customer_output_can_be_deleted_and_regenerated_without_an_in
     assert regenerated['customer_outputs'][-1]['artifact']['sha256'] == new_checksum
     assert Document(customer)._element.xml == visible_body
     assert not list(retained_folder.rglob(new_checksum + '.docx'))
+    assert not path.exists() and not regenerated['live']['generated_current']
+    result = regenerated['customer_outputs'][-1]
+    opened = []
+    monkeypatch.setattr(LiveReportFiles, 'open_editable', lambda self, target: opened.append(target))
+    lab['template'].unlink()
+    (lab['settings'].templates_dir / 'E-4515 Customer Report.docx').unlink()
+    open_url = BASE + f"/outputs/{result['output_id']}/open"
+    ok(client.post(open_url))
+    assert opened == [customer]
+    check = dict(expected_revision=regenerated['revision'], output_id=result['output_id'],
+                 output_sha256=result['artifact']['sha256'])
+    original = customer.read_bytes()
+    audit = CustomerReportCopy.audit
+
+    def concurrent_edit(adapter, audited, **kwargs):
+        assert audited != customer and audited.read_bytes() == original
+        customer.write_bytes(b'manual correction during checking')
+        return audit(adapter, audited, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(CustomerReportCopy, 'audit', concurrent_edit)
+        assert client.post(BASE + '/customer/check', json=check).status_code == 409
+    assert customer.read_bytes() == b'manual correction during checking'
+    assert ok(client.get(BASE))['revision'] == regenerated['revision']
+    customer.write_bytes(original)
+    checked = ok(client.post(BASE + '/customer/check', json=check))
+    assert checked['customer_outputs'][-1]['audit']['output_sha256'] == new_checksum
+    customer.write_bytes(b'manual correction after checking')
+    assert client.post(open_url).status_code == 409
+    assert client.post(BASE + '/customer/check', json={**check, 'expected_revision': checked['revision']}).status_code == 409
+    assert customer.read_bytes() == b'manual correction after checking'
+
+
+def test_customer_generation_recovers_the_exact_installed_file_after_commit_interruption(lab, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+
+    retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
+    legacy, path, _ = live_pair(lab, monkeypatch)
+    state = internal_state(lab)
+    path.unlink()
+    target = path.with_name(legacy['customer_outputs'][-1]['file_name'])
+    target.unlink()
+    request = customer_request(state)
+    commit = Session.commit
+
+    def interrupt(session):
+        if target.exists():
+            raise SQLAlchemyError('Customer Word installed before database commit')
+        return commit(session)
+
+    client = lab['client']
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, 'commit', interrupt)
+        failed = client.post(BASE + '/customer/generate', json=request)
+        assert failed.status_code == 409 and 'installed' in failed.text
+    original = target.read_bytes(), target.stat().st_ino
+    recovered = ok(client.post(BASE + '/customer/generate', json=request))
+    assert recovered['customer_outputs'][-1]['artifact']['sha256'] == sha256(original[0]).hexdigest()
+    assert (target.read_bytes(), target.stat().st_ino) == original
+    assert not path.exists()
+
+
+def test_customer_publication_rejects_worksheet_change_after_the_candidate_was_reviewed(lab, monkeypatch, caplog):
+    import json
+    from zipfile import ZipFile
+
+    from backend.application.office_diagnostic_summary import write_office_views
+    from backend.application.report_authoring.delivery import ReportDelivery
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+
+    retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
+    legacy, internal, _ = live_pair(lab, monkeypatch)
+    state = internal_state(lab)
+    internal.unlink()
+    target = internal.with_name(legacy['customer_outputs'][-1]['file_name'])
+    target.unlink()
+    save = ReportDelivery.retain_customer
+
+    def revise_worksheet(delivery, prior, *args, **kwargs):
+        with lab['factory']() as session:
+            service = dependencies.get_report_authoring_service(session, lab['settings'])
+            context = service.project_context('P1')
+            step = context['steps'][0]
+            worksheet = WorksheetRepository(session)
+            _, _, old = worksheet.current('P1', context['matrix_id'],
+                                           tuple(step[key] for key in ('group_id', 'row_id', 'step_token')))
+            row = dict(step, version=(old['version'] if old else 0) + 1,
+                       result='Independent observation after customer conversion', comment='Review', decision=None)
+            worksheet.append('P1', context['matrix_id'], row, str(uuid4()), 'a' * 64, service._now())
+            session.commit()
+            assert service.repository.get('P1').revision == prior.revision
+        return save(delivery, prior, *args, **kwargs)
+
+    monkeypatch.setattr(ReportDelivery, 'retain_customer', revise_worksheet)
+    client = lab['client']
+    with caplog.at_level('INFO', logger='connlab.office'):
+        rejected = client.post(BASE + '/customer/generate', json=customer_request(state))
+    assert rejected.status_code == 409 and 'evidence changed' in rejected.text
+    assert not target.exists() and not internal.exists()
+    assert ok(client.get(BASE))['revision'] == state['revision']
+    archive = BytesIO()
+    with ZipFile(archive, 'w') as bundle:
+        write_office_views(bundle, [json.loads(row.message) for row in caplog.records if row.name == 'connlab.office'], [])
+    with ZipFile(archive) as bundle:
+        [failure] = map(json.loads, bundle.read('report-generation-trace.jsonl').splitlines())
+        assert (failure['stage'], failure['status'], failure['reason']) == (
+            'customer_publication_authority', 'failed', 'project_evidence_changed')
+        assert failure['operation_id']
+        assert b'Independent observation' not in bundle.read('report-generation-trace.jsonl')
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Directory rename protection uses Windows sharing modes')
+@pytest.mark.parametrize('replace_history', [False, True])
+def test_customer_publication_keeps_registered_folders_pinned(lab, monkeypatch, replace_history):
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+
+    retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
+    legacy, path, local = live_pair(lab, monkeypatch)
+    state = internal_state(lab)
+    path.unlink()
+    customer = path.with_name(legacy['customer_outputs'][-1]['file_name'])
+    folder = local / 'History' / 'Report' if replace_history else path.parent
+    if replace_history:
+        customer.write_bytes(b'manual customer correction')
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        customer.unlink()
+    client = lab['client']
+    request = {**customer_request(state), 'select_samples': True}
+    reviewed = ok(client.post(BASE + '/customer/inspect', json=request))
+    destination = reviewed['customer_destination']
+    confirmation = dict(request, customer_decisions=reviewed['decisions'],
+                        customer_destination_token=destination['token'],
+                        replace_customer_sha256=destination['existing_sha256'])
+    displaced = folder.with_name(folder.name + ' displaced')
+    attempted = []
+    publish = LiveReportFiles.publish
+
+    def race(files, target, *args, **kwargs):
+        try:
+            folder.rename(displaced)
+        except PermissionError:
+            attempted.append('blocked')
+        else:
+            folder.mkdir()
+            attempted.append('replaced')
+        return publish(files, target, *args, **kwargs)
+
+    monkeypatch.setattr(LiveReportFiles, 'publish', race)
+    saved = ok(client.post(BASE + '/customer/generate', json=confirmation))
+    assert attempted == ['blocked'] and not displaced.exists()
+    assert sha256(customer.read_bytes()).hexdigest() == saved['customer_outputs'][-1]['artifact']['sha256']
+    if replace_history:
+        assert any(item.read_bytes() == b'manual customer correction' for item in folder.rglob('*.docx'))

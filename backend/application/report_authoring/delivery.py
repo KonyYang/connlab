@@ -23,7 +23,7 @@ from backend.infrastructure.office.report_authoring.word_headers import WordHead
 from .project_information import last_sync
 from .photo_evidence import photo_dependencies
 from .document_review import _region_history
-from .internal_state import migrated_layout_origin
+from .internal_state import migrated_layout_origin, uses_report_content
 from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
 from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
@@ -71,25 +71,39 @@ class ReportDelivery:
         return snapshot
 
     @staticmethod
-    def _customer_destination(snapshot):
-        target = snapshot['items'][1]
+    def _customer_destination(snapshot, basis=None):
+        target = snapshot['items'][-1]
+        review = {'authority': snapshot['authority_sha256'], 'target': target}
+        if basis is not None:
+            review['basis'] = basis
         return {
             'file_name': Path(target['target']).name,
             'existing_sha256': target['old_sha256'],
-            'token': digest({'authority': snapshot['authority_sha256'], 'target': target}),
+            'token': digest(review),
         }
 
-    def customer_destination(self, state):
-        return self._customer_destination(self._customer_snapshot(state))
+    def _ordinary_customer_snapshot(self, state):
+        if not uses_report_content(state):
+            return self._customer_snapshot(state)
+        return self.workspace.customer_snapshot(state.project_id, state.outputs[-1]['artifact']['file_name'])
+
+    def customer_destination(self, state, basis=None):
+        return self._customer_destination(self._ordinary_customer_snapshot(state), basis)
 
     def current_customer_path(self, state, customer):
         current = state.customer_outputs[-1]
         if (current['output_id'] != customer['output_id'] or not state.outputs
                 or current.get('parent_output_id') != state.outputs[-1]['output_id']):
             raise ReportAuthoringConflict('Generate a customer report for the current Internal Report.')
-        target = self._customer_snapshot(state)['items'][1]
-        path = Path(target['target'])
         artifact = customer['artifact']
+        if customer.get('external_word'):
+            source = ReportSource(**artifact)
+            path = self.external_customer_output(state.project_id, source)
+            if path is None or not path.is_file() or self.files.fingerprint(path) != source.sha256:
+                raise ReportAuthoringConflict('The saved customer report is missing or changed. Generate and review it again.')
+            return path
+        target = self._ordinary_customer_snapshot(state)['items'][-1]
+        path = Path(target['target'])
         if (not target['current'] or path.name != artifact['file_name']
                 or target['old_sha256'] != artifact['sha256']):
             raise ReportAuthoringConflict('The saved customer report is missing or changed. Check the file in the project folder before generating it again.')
@@ -106,29 +120,34 @@ class ReportDelivery:
             raise ReportAuthoringConflict('The customer report selection changed. Review the current report.')
         return self.authoring.live._location(state).path(artifact.file_name)
 
-    def check_customer_destination(self, state, request):
+    def check_customer_destination(self, state, request, basis=None):
         self.authoring.live.require_write(state)
-        snapshot = self._customer_snapshot(state)
-        selected = self._customer_destination(snapshot)
+        snapshot = self._ordinary_customer_snapshot(state)
+        selected = self._customer_destination(snapshot, basis)
         if state.live.get('internal'):
             history = self.authoring.repository.completed_deliveries(state.project_id)
             guard_issued_target(state, history, selected['file_name'])
-            if request.get('archive_previous') is False:
+            if not uses_report_content(state) and request.get('archive_previous') is False:
                 raise ReportAuthoringConflict('Keep a recoverable copy before replacing the customer report.')
-        confirm_target = request.get('select_samples') or (state.live.get('internal') and selected['existing_sha256'])
+        confirm_target = (request.get('select_samples') or (basis is not None and request.get('customer_decisions') is not None)
+                          or (state.live.get('internal') and selected['existing_sha256']))
         if (request.get('replace_customer_sha256') != selected['existing_sha256']
                 or (confirm_target and request.get('customer_destination_token') != selected['token'])):
             raise ReportAuthoringConflict('The customer file changed or already exists. Review the destination and confirm again.')
         return snapshot
 
-    def retain_customer(self, state, record, content, request):
+    def retain_customer(self, state, record, content, request, *, basis=None, revalidate=None):
         service = self.authoring
-        snapshot = self.check_customer_destination(state, request)
-        target = snapshot['items'][1]
+        snapshot = self.check_customer_destination(state, request, basis)
+        target = snapshot['items'][-1]
         path = Path(target['target'])
         history_root = Path(target['history_root']) if request.get('archive_previous', True) else None
         record = {**record, 'artifact': {**record['artifact'], 'file_name': path.name},
                   'issues': ['Review customer content and pages before delivery.']}
+        if uses_report_content(state):
+            return self._publish_ordinary_customer(state, snapshot, record, content, request,
+                                                   path, history_root, basis, revalidate)
+
         updated = replace(state, customer_outputs=(*state.customer_outputs, record))
 
         def publish():
@@ -147,6 +166,90 @@ class ReportDelivery:
                 verify_output(service.live, state)
 
         return service.repository.save_with_file(updated, request['expected_revision'], publish)
+
+    def _customer_publication(self, state, request):
+        operation = 'customer:' + digest(request)
+        return operation, self.authoring.assets.worksheet_publication(state.project_id, operation)
+
+    def replay_customer(self, state, request):
+        if not state.customer_outputs or state.revision != request['expected_revision'] + 1:
+            return None
+        customer = state.customer_outputs[-1]
+        if (customer.get('publication') or {}).get('id') != 'customer:' + digest(request):
+            return None
+        self.current_customer_path(state, customer)
+        return state
+
+    def recover_customer(self, state, request):
+        service = self.authoring
+        _, journal = self._customer_publication(state, request)
+        proof = journal.read()
+        if proof is None:
+            return None
+        output = proof['output']
+        artifact = output['artifact']
+        snapshot = self._ordinary_customer_snapshot(state)
+
+        def verify():
+            service.live.require_write(state)
+            current = self._ordinary_customer_snapshot(state)
+            target = current['items'][-1]
+            path = Path(target['target'])
+            guard_issued_target(state, service.repository.completed_deliveries(state.project_id), path.name)
+            if (current['authority_sha256'] != proof.get('authority_sha256')
+                    or str(path) != proof['target'] or not journal.installed(path, proof)
+                    or target['old_sha256'] != artifact['sha256'] or path.name != artifact['file_name']):
+                raise ReportAuthoringConflict('Could not verify the interrupted customer report. Keep it for review.')
+
+        updated = replace(state, customer_outputs=(*state.customer_outputs, output))
+        with self.workspace.pin_customer_publication(state.project_id, snapshot):
+            saved = service.repository.save_with_file(updated, request['expected_revision'], verify)
+            journal.clear()
+        return saved
+
+    def _publish_ordinary_customer(self, state, snapshot, record, content, request,
+                                   path, history_root, basis, revalidate):
+        from .internal_output import _expire_overwrite_backups
+
+        service = self.authoring
+        operation, journal = self._customer_publication(state, request)
+        target = snapshot['items'][-1]
+        old_sha = target['old_sha256']
+        recovery = history_root if history_root is not None else service.assets.generation_recovery(state.project_id, operation)
+        record = {**record, 'publication': dict(id=operation, replaced=old_sha, created_at=service._now(),
+                  existing_file_action='overwrite' if history_root is None else 'archive' if old_sha else None)}
+        updated = replace(state, customer_outputs=(*state.customer_outputs, record))
+
+        def publish(pin_backup):
+            if self.check_customer_destination(state, request, basis) != snapshot:
+                raise ReportAuthoringConflict('The customer report destination changed. Review it again.')
+            revalidate()
+            options = {}
+            if old_sha:
+                facts = service.live.files.archive_facts(path)
+                if facts['sha256'] != old_sha or facts['identity'][:2] != target['old_identity']:
+                    raise ReportAuthoringConflict('The reviewed customer file changed. Check it before replacing.')
+                if is_internal_report(service.live.files.read(path)):
+                    raise ReportAuthoringConflict('The same-name file is an internal report. Keep it and review the customer destination.')
+                pin_backup(recovery)
+                options.update(expected_target_identity=facts['identity'],
+                               preserve_history_name=history_root is not None)
+            service.live.files.publish(path, content, old_sha, recovery,
+                on_staged=lambda stage: journal.stage(stage, dict(target=str(path), output=record,
+                    authority_sha256=snapshot['authority_sha256'])), **options)
+
+        with self.workspace.pin_customer_publication(state.project_id, snapshot) as pin_backup:
+            try:
+                saved = service.repository.save_with_file(updated, request['expected_revision'], lambda: publish(pin_backup))
+            except (ValueError, OSError):
+                journal.discard_uninstalled(path)
+                if journal.read():
+                    raise ReportAuthoringConflict('Customer Word was installed before the save completed. Retry the same reviewed request to verify it.')
+                raise
+            journal.clear()
+        completed = (item['publication'] for item in state.customer_outputs if item.get('publication'))
+        _expire_overwrite_backups(service.assets, state.project_id, completed)
+        return saved
 
     def _facts_stamp(self, state, context):
         service = self.authoring

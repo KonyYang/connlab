@@ -273,7 +273,8 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
   const pending=entry?.status;
   const decision=entry?.saved?.decision;
   const prior=edits?.previousConfirmation(key,entry);
-  const ready=allowed && !locked && !review && match.step.qualitative && !props.batchOpen;
+  const ready=allowed && props.word?.status!=='saved_content' && !locked && !review &&
+    match.step.qualitative && !props.batchOpen;
   const status=entry?.status;
   const latest=entry?.latest;
   const note=blocked && !props.measurements?'Professional data linked. Check the source in Step evidence and '+(internal?'report':'Word')+' differences.':
