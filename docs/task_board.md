@@ -2033,11 +2033,11 @@
   "tasks": {
     "TASK_LEGACY_REPORT_RESUME_METADATA": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2c276-5b28-7363-b6e2-881aedd39a8b\\legacy-report-resume",
       "branch": "codex/legacy-report-resume",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "1a8d3dda872d5ae8e28123a583a7d5995e784139",
       "task": {
         "task_id": "TASK_LEGACY_REPORT_RESUME_METADATA",
         "summary": "Resume verified legacy reports across harmless Word statistics changes",
@@ -2056,9 +2056,61 @@
         "risk_reasons": [],
         "activation_head": "66f42202bbd0bba42092e328eca276f7a5b99047",
         "started_at": "2026-12-29T16:00:57.161891Z",
-        "updated_at": "2026-12-29T16:00:57.161891Z",
+        "updated_at": "2026-12-29T16:10:38.105698Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "changed_paths": [
+            "backend/application/report_authoring/internal_transfer.py",
+            "backend/domain/report_authoring.py",
+            "backend/infrastructure/files/report_authoring_assets.py",
+            "backend/infrastructure/office/report_authoring/template_content.py",
+            "docs/operational/word_one_way_output.md",
+            "tests/integration/test_internal_authoring.py",
+            "tests/unit/report_authoring/test_template_content.py"
+          ],
+          "roles": {
+            "reviewer": {
+              "summary": "Same-agent focused review of exact diff, retained source integrity, document field protection, and diagnostic privacy.",
+              "status": "passed"
+            },
+            "developer": {
+              "summary": "Reproduced the 409, implemented the narrow retained-migration exception, and reran the focused checks.",
+              "status": "passed"
+            },
+            "qa": {
+              "summary": "Same-agent full affected non-Office regression on isolated data. 107 passed.",
+              "status": "passed"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "6318c43ad69dd2ac79fe019c794a9d2c847904e4",
+            "primary_before": "cebdfe3da5503507c9731cc7b302f3f9df727fa5",
+            "integrated_head": "1a8d3dda872d5ae8e28123a583a7d5995e784139",
+            "recovered": false
+          },
+          "scope_ok": true,
+          "summary": "Verified retained legacy reports resume across unreferenced Word statistics changes. Incompatible structures preserve the original and report a specific cause.",
+          "validation": [
+            {
+              "summary": "Focused regression: 12 passed across template validation and the saved-draft resume API.",
+              "status": "passed"
+            },
+            {
+              "summary": "Affected non-Office regression: 107 passed, 1 installed-Office test deselected. Retained content, formatting, conflict preservation, output and exported diagnostics covered.",
+              "status": "passed"
+            },
+            {
+              "summary": "Exact diff and whitespace checks passed.",
+              "status": "passed"
+            }
+          ],
+          "task_id": "TASK_LEGACY_REPORT_RESUME_METADATA",
+          "subject": "6318c43ad69dd2ac79fe019c794a9d2c847904e4",
+          "version": 1
+        }
       }
     }
   }
