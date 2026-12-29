@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_P1_LLCR_MEASUREMENT_LOOP",
+    "task_id": "TASK_P1_CR_MEASUREMENT_LOOP",
     "tier": "high_risk",
-    "subject": "6041b4f7a323bfd1140cfdf4692080554f43b380",
-    "summary": "P1 LLCR 经导入审核、结果追溯到普通记录重建",
+    "subject": "fa23dfc489db30a7dda396b939fe84a51e3805d8",
+    "summary": "P1 CR 已审核实测、复测与普通表单重建",
     "disposition": "completed",
-    "decision_ref": "用户确认仅本地关闭 P1 LLCR，保留工作树和验收记录，不推送。",
-    "closed_at": "2026-12-29T14:31:25.599597Z"
+    "decision_ref": "用户明确确认仅本地关闭 P1 CR，保留任务工作树和验收记录。",
+    "closed_at": "2026-12-29T15:47:03.240359Z"
   },
   "retained_history": [
     {
@@ -2019,219 +2019,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认仅本地关闭 P0，保留任务工作树和验收记录，不推送。",
       "closed_at": "2026-12-29T11:49:59.509833Z"
+    },
+    {
+      "task_id": "TASK_P1_LLCR_MEASUREMENT_LOOP",
+      "tier": "high_risk",
+      "subject": "6041b4f7a323bfd1140cfdf4692080554f43b380",
+      "summary": "P1 LLCR 经导入审核、结果追溯到普通记录重建",
+      "disposition": "completed",
+      "decision_ref": "用户确认仅本地关闭 P1 LLCR，保留工作树和验收记录，不推送。",
+      "closed_at": "2026-12-29T14:31:25.599597Z"
     }
   ],
-  "tasks": {
-    "TASK_P1_CR_MEASUREMENT_LOOP": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr",
-      "branch": "codex/p1-cr-measurement-loop",
-      "resources": [
-        "cr-confirmed-measurement-contract",
-        "project-folder-output-contract"
-      ],
-      "integrated_head": "2468c7c892f80e8ba58f98f129c3f19cf08edee1",
-      "task": {
-        "task_id": "TASK_P1_CR_MEASUREMENT_LOOP",
-        "summary": "P1 CR 已审核实测、复测与普通表单重建",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "仅 CR 实测。复用现有导入、Results Worksheet 与复测历史，保留指定和实测电流、原始压降与电阻依据，用同一确认版本生成 CR Excel 和通用 Test Record Word，保留普通输出安全替换与正式签发、归档保护。",
-        "scope_paths": [
-          "backend/api/dependencies.py",
-          "backend/api/project_file_generation_composition.py",
-          "backend/api/project_folder_generation_composition.py",
-          "backend/api/project_folder_preflight.py",
-          "backend/api/routes_worksheet_drafts.py",
-          "backend/application/confirmed_matrix_llcr_cr_record_generation_service.py",
-          "backend/application/confirmed_matrix_llcr_cr_record_preview_service.py",
-          "backend/application/confirmed_matrix_llcr_cr_record_projection.py",
-          "backend/application/confirmed_matrix_test_record_document_generation_service.py",
-          "backend/application/matrix_editor_test_record_publication_service.py",
-          "backend/application/project_file_generation_service.py",
-          "backend/application/project_file_generation_sources.py",
-          "backend/application/project_file_generation_staging.py",
-          "backend/application/project_folder_generation_service.py",
-          "backend/application/project_folder_required_forms_service.py",
-          "backend/application/report_authoring/measurement_review.py",
-          "backend/application/report_authoring/measurement_summary.py",
-          "backend/application/report_authoring/measurement_targets.py",
-          "backend/application/report_authoring/resistance_review.py",
-          "backend/application/report_authoring/results_worksheet.py",
-          "backend/application/report_authoring/save_results.py",
-          "backend/application/report_authoring/worksheet_adoption.py",
-          "backend/application/report_authoring/worksheet_coverage.py",
-          "backend/application/report_authoring/worksheet_publish.py",
-          "backend/domain/resistance_import.py",
-          "backend/domain/resistance_import_layout.py",
-          "backend/domain/resistance_workbook_blocks.py",
-          "backend/infrastructure/files/project_folder_required_forms_gateway.py",
-          "backend/infrastructure/files/public_submit_material_reader.py",
-          "backend/infrastructure/files/recoverable_output_publisher.py",
-          "backend/infrastructure/files/recoverable_project_file_publisher.py",
-          "backend/infrastructure/office/llcr_cr_record_workbook_layout.py",
-          "backend/infrastructure/office/llcr_cr_specialized_record_workbook_gateway.py",
-          "backend/infrastructure/office/llcr_test_record_appendix.py",
-          "backend/infrastructure/office/test_record_document_gateway.py",
-          "docs/PROJECT_CONTEXT.md",
-          "frontend/src/api/resultsWorksheet.ts",
-          "frontend/src/features/report-workspace/WorksheetCells.tsx",
-          "frontend/src/features/report-workspace/worksheetProgress.test.ts",
-          "frontend/src/features/report-workspace/worksheetProgress.ts",
-          "tests/integration/test_measurement_resistance.py",
-          "tests/integration/test_project_folder_generation_recovery.py",
-          "tests/integration/test_worksheet_adoption.py",
-          "tests/unit/test_confirmed_matrix_llcr_cr_record_generation_service.py",
-          "tests/unit/test_confirmed_matrix_test_record_document_generation_service.py",
-          "tests/unit/test_generation_recovery.py",
-          "tests/unit/test_llcr_cr_specialized_record_workbook_gateway.py",
-          "tests/unit/test_matrix_editor_test_record_publication_service.py",
-          "tests/unit/test_project_file_generation_service.py",
-          "tests/unit/test_project_folder_required_forms_service.py",
-          "tests/unit/test_required_forms_staging_generator.py",
-          "tests/unit/test_test_record_document_gateway.py"
-        ],
-        "risk_reasons": [
-          "同时涉及实测事实、判据、复测、归档与报告，错误可能产生错误的工程结论",
-          "需在隔离项目和安装版 Office 独立复核普通文档的重建和正式保护"
-        ],
-        "activation_head": "7bcf0a4f2e638c3d78f7630f99d4001b11b3a66d",
-        "started_at": "2026-12-29T14:32:54.022876Z",
-        "updated_at": "2026-12-29T15:38:31.914845Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_P1_CR_MEASUREMENT_LOOP",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户授权在原 CR 任务内修订已集成的 LLCR、CR 和通用 Test Record：记录表只生成待填写内容，确认实测用于报告，隔离验证后仅本地集成。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_P1_CR_MEASUREMENT_LOOP",
-          "subject": "fa23dfc489db30a7dda396b939fe84a51e3805d8",
-          "summary": "生成待填写的 LLCR、CR Excel 和通用 Test Record Word。显式导入与确认后的读数由 Report Editor 采用，保留复测追溯、原件保护、审批签发和归档。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_file_generation_composition.py",
-            "backend/api/project_folder_generation_composition.py",
-            "backend/api/project_folder_preflight.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_generation_service.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_preview_service.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_projection.py",
-            "backend/application/confirmed_matrix_test_record_document_generation_service.py",
-            "backend/application/matrix_editor_test_record_publication_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_sources.py",
-            "backend/application/project_file_generation_staging.py",
-            "backend/application/project_folder_generation_service.py",
-            "backend/application/project_folder_required_forms_service.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/application/report_authoring/resistance_review.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/application/report_authoring/worksheet_coverage.py",
-            "backend/application/report_authoring/worksheet_publish.py",
-            "backend/domain/resistance_import.py",
-            "backend/domain/resistance_import_layout.py",
-            "backend/domain/resistance_workbook_blocks.py",
-            "backend/infrastructure/files/project_folder_required_forms_gateway.py",
-            "backend/infrastructure/files/public_submit_material_reader.py",
-            "backend/infrastructure/files/recoverable_output_publisher.py",
-            "backend/infrastructure/files/recoverable_project_file_publisher.py",
-            "backend/infrastructure/office/llcr_cr_record_workbook_layout.py",
-            "backend/infrastructure/office/llcr_cr_specialized_record_workbook_gateway.py",
-            "backend/infrastructure/office/llcr_test_record_appendix.py",
-            "backend/infrastructure/office/test_record_document_gateway.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
-            "frontend/src/features/report-workspace/worksheetProgress.ts",
-            "tests/integration/test_measurement_resistance.py",
-            "tests/integration/test_project_folder_generation_recovery.py",
-            "tests/integration/test_worksheet_adoption.py",
-            "tests/unit/test_confirmed_matrix_llcr_cr_record_generation_service.py",
-            "tests/unit/test_confirmed_matrix_test_record_document_generation_service.py",
-            "tests/unit/test_generation_recovery.py",
-            "tests/unit/test_llcr_cr_specialized_record_workbook_gateway.py",
-            "tests/unit/test_matrix_editor_test_record_publication_service.py",
-            "tests/unit/test_project_file_generation_service.py",
-            "tests/unit/test_project_folder_required_forms_service.py",
-            "tests/unit/test_required_forms_staging_generator.py",
-            "tests/unit/test_test_record_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "最终提交通过安装版 Word 与 Excel 的十阶段隔离往返。核对 30 条读数、初测和复测报告及三表物理删除后重建。",
-              "evidence": "qa/P1 CR 与 LLCR 最终独立验收.md"
-            },
-            {
-              "status": "passed",
-              "summary": "最终提交的恢复及正式保护定向测试分别为 15 和 6 项通过。",
-              "evidence": "qa/recovery-fa23dfc4.log; qa/formal-fa23dfc4.log"
-            },
-            {
-              "status": "passed",
-              "summary": "最终提交的受影响后端回归 163 项通过。",
-              "evidence": "backend-recovery-fa23dfc4.log"
-            },
-            {
-              "status": "passed",
-              "summary": "恢复收口前的冻结提交完整受影响回归 638 项通过。一个文件符号链接用例因 Windows 特权限制跳过。最终提交另行复验六个变更路径。",
-              "evidence": "backend-349e6f90.log"
-            },
-            {
-              "status": "passed",
-              "summary": "前端相关 134 项通过，TypeScript 检查和 Vite 构建通过。最终候选未再改动前端路径。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "按修订授权确认输入表、显式导入和可追溯报告应用边界，保留既有正式发布与归档规则。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "在原任务分支实现三表待填写、报告应用、替换与旧操作恢复并完成回归。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立审核最终提交。恢复的两处初候选问题已修复并复验。",
-              "evidence": "独立复审.md"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立验证最终提交的安装版 Word、Excel 实测往返，以及隔离恢复和正式保护。",
-              "evidence": "qa/P1 CR 与 LLCR 最终独立验收.md"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "已核对两工作树清洁、合并基线、52 条精确路径、审批记录及独立验收证据。",
-              "evidence": "integration-preflight-fa23dfc4.json"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fa23dfc489db30a7dda396b939fe84a51e3805d8",
-            "primary_before": "b9cde4bfa89af1ae8ed9229f68ba58178380a2c3",
-            "integrated_head": "2468c7c892f80e8ba58f98f129c3f19cf08edee1",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
