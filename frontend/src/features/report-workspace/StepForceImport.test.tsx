@@ -9,6 +9,36 @@ vi.mock("../../api/client", () => ({ requestJson:vi.fn() }));
 vi.mock("../../api/reportAuthoringBatch", () => ({ getReportCoverage:vi.fn().mockResolvedValue({rows:[]}) }));
 afterEach(() => vi.clearAllMocks());
 
+it.each([true,false])('keeps an explicit force result selection (%s) when another step is reviewed',async checked=>{
+  const step={row_id:'s2',step_token:'2',group_id:'g',group_label:'1',test_item:'Force'};
+  const old={...step,row_id:'s3',step_token:'3'};
+  const result=(id:string,target:typeof step)=>({target,source_id:'wb',profile:{key:id},result_id:id,
+    data:{force_component:'mating',display:id+' force',sheet_name:'Test',source_cell:'C2'}});
+  const retained=result('old',old);
+  const state={project_id:'p',revision:1,context:{steps:[step,old],dl_number:'DL',matrix_id:'m'},outputs:[],
+    sources:[{role:'mechanical',source_id:'wb',file_name:'force.xlsx'}],results:[retained]} as unknown as ReportAuthoringState;
+  const next={...state,revision:2,results:[retained,result('new',step)]} as unknown as ReportAuthoringState;
+  const request=vi.mocked(requestJson);
+  request.mockResolvedValueOnce({source_id:'wb',preview_sha256:'x',components:[
+    {key:'new',stage:'Initial',direction:'mating',sheet_name:'Test',extreme:1,source_cell:'C2',
+      unit:'N',missing:[],candidates:[step],rows:[]}]}).mockResolvedValueOnce(next);
+  const onChanged=vi.fn();
+  const show=(s:ReportAuthoringState)=><StepForceImport projectId="p" state={s} onChanged={onChanged} disabled={false}/>;
+  const {rerender}=render(show(state));
+  fireEvent.click(screen.getByLabelText(/old force/));
+  if (!checked) fireEvent.click(screen.getByLabelText(/old force/));
+  fireEvent.change(screen.getByLabelText('Retained force workbook'),{target:{value:'wb'}});
+  fireEvent.click(screen.getByText('Read workbook'));
+  fireEvent.change(await screen.findByLabelText('new limit'),{target:{value:'5'}});
+  fireEvent.change(screen.getByLabelText('Project requirement source'),{target:{value:'Requirement 4.2'}});
+  fireEvent.click(screen.getByText('Confirm selected measurements'));
+  await waitFor(()=>expect(onChanged).toHaveBeenCalledWith(next));
+  rerender(show(next));
+  expect(screen.getByLabelText(/old force/)).toHaveProperty('checked',checked);
+  expect(screen.getByLabelText(/new force/)).toHaveProperty('checked',false);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 it("keeps ambiguous steps unselected and sends the engineer's limit and target together", async () => {
   const steps = ["5","8"].map(step_token => ({group_id:"g",group_label:"3",row_id:"row",step_token,test_item:"Mating / Un-mating force"}));
   const state = {project_id:"p",revision:2,sources:[{source_id:"wb",role:"mechanical",file_name:"measurements.xlsx"}],

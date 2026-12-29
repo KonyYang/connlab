@@ -1,3 +1,4 @@
+import {previewWhenReady} from './reportPreviewRead';
 import {resultChanged} from './reportEvidenceChanges';
 import type { ChapterEdit, ReportChapter } from './reportChapters';
 import { appendPhotoPlan, type PhotoPlan } from './sampleGallery';
@@ -461,7 +462,7 @@ export const getReportToolsPackage = (projectId: string, sourceId: string) =>
 export const getReportSourceTable = (projectId: string, sourceId: string, sheetName = "") =>
   requestJson<ReportTable>(base(projectId) + `/sources/${encodeURIComponent(sourceId)}/table?sheet_name=${encodeURIComponent(sheetName)}`);
 export const previewReportResult = (projectId: string, request: ResultImportRequest | ToolsPackageImportRequest | SemanticResultImportRequest | RelatedResultImportRequest) =>
-  requestJson<ReportResult>(base(projectId) + "/results/preview", { method: "POST", body: JSON.stringify(request) });
+  previewWhenReady(()=>requestJson<ReportResult>(base(projectId) + "/results/preview", { method: "POST", body: JSON.stringify(request) }));
 export const confirmReportResult = (projectId: string, request: ResultImportRequest | ToolsPackageImportRequest | SemanticResultImportRequest | RelatedResultImportRequest) =>
   requestJson<ReportAuthoringState>(base(projectId) + "/results/confirm", { method: "POST", body: JSON.stringify(request) })
     .then(state=>{resultChanged(projectId); return state;});

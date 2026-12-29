@@ -1,3 +1,5 @@
+import {WorkbookTargets,WorkbookUpload} from './StepImportControls';
+import {previewWhenReady} from '../../api/reportPreviewRead';
 import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from "react";
 import { requestJson } from "../../api/client";
@@ -24,6 +26,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
   const [bounded, setBounded] = useState(false);
   const [precision, setPrecision] = useState(1);
   const [checked, setChecked] = useState<string[]>([]);
+  const manualSelection=useRef(false);
   const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -32,6 +35,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
   owner.current = projectId;
   useEffect(() => {
     owner.current = projectId;
+    manualSelection.current=false;
     setPreview(null); setSource(""); setSelections({}); setChecked([]); setBasis(""); setMessage(""); setCoverage(null);
     return () => { owner.current = ""; };
   }, [projectId]);
@@ -65,7 +69,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     finally { inFlight.current = false; setBusy(false); release(); }
   }
   async function inspect(source_id: string, revision: number) {
-    const data = await post<Preview>("preview", { source_id, expected_revision: revision });
+    const data = await previewWhenReady(()=>post<Preview>("preview", { source_id, expected_revision: revision }));
     if (owner.current !== projectId) return;
     setPreview(data); setSelections(Object.fromEntries(data.components.map(c => [c.key, {
       step: c.candidates.length === 1 ? stepKey(c.candidates[0]) : "", limit: "", include: !!c.candidates.length && !c.missing.length }])));
@@ -89,12 +93,14 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
         (r.profile as unknown as {key?: string}).key === row.key);
       return result?.result_id && !(next.applied_result_ids || []).includes(result.result_id) ? [result.result_id] : [];
     });
-    setChecked(selected); setMessage("Saved the reviewed step measurements.");
+    if (!manualSelection.current) setChecked(selected);
+    setMessage("Saved the reviewed step measurements.");
   }
   async function write(ids: string[],finishSelection=false) {
     const next = await post<ReportAuthoringState>("write", { expected_revision:state.revision,
       expected_sha256:working?.artifact?.sha256, result_ids:ids });
     publish(next,finishSelection?savedSelection:undefined);
+    if (finishSelection) manualSelection.current=false;
     setChecked(old=>old.filter(id=>!ids.includes(id))); setMessage(internal?"Saved the selected measurements in the report.":"Wrote the selected measurements to the internal Word copy.");
   }
   function change(key: string, edit: Partial<Selection>) {
@@ -105,12 +111,11 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
       <option value="">Select a workbook</option>{state.sources.filter(s => ["mechanical","evidence"].includes(s.role) && /\.xlsx$/i.test(s.file_name))
         .map(s => <option key={s.source_id} value={s.source_id}>{s.file_name}</option>)}</select></label>
     <button type="button" disabled={!source} onClick={() => void perform(() => inspect(source, state.revision))}>Read workbook</button>
-    <label>Upload a force workbook <input type="file" accept=".xlsx" onChange={e => {
-      const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+    <WorkbookUpload label="Upload a force workbook" upload={file=>{
       void perform(async () => { const updated = await uploadReportSource(projectId, file, "mechanical", state.revision);
         publish(updated); const saved = [...updated.sources].reverse().find(s => s.file_name === file.name && s.role === "mechanical");
         if (saved) { setSource(saved.source_id); await inspect(saved.source_id, updated.revision); } });
-    }} /></label>
+    }} />
     {preview && <div><table><thead><tr><th>Include</th><th>Stage and raw extreme</th><th>Target step</th><th>Project limit</th></tr></thead>
       <tbody>{preview.components.map(c => <tr key={c.key}>
         <td><input type="checkbox" aria-label={`Include ${c.key}`} checked={selections[c.key]?.include || false}
@@ -121,7 +126,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
             {!!c.missing.length && <p>Cells requiring review {c.missing.join(", ")}</p>}</details></td>
         <td><select disabled={!c.candidates.length} aria-label={`${c.key} Target step`} value={selections[c.key]?.step || ""}
           onChange={e => change(c.key, {step:e.target.value})}><option value="">Select Group / Step</option>
-          {c.candidates.map(s => <option key={stepKey(s)} value={stepKey(s)}>{label(s)}</option>)}</select>
+          <WorkbookTargets steps={state.context.steps} candidates={c.candidates} value={stepKey} label={label}/></select>
           {!c.candidates.length && <p>No matching force step. Check the group and direction.</p>}</td>
         <td><label>{c.direction === "mating" ? "≤" : "≥"} <input size={5} disabled={!c.candidates.length} aria-label={`${c.key} limit`}
           value={selections[c.key]?.limit || ""} onChange={e => change(c.key, {limit:e.target.value})}/> {c.unit}</label></td>
@@ -133,8 +138,11 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     {force.length > 0 && <div data-import-part="forceSelection">{force.map(r => {
       const id = r.result_id!; const data = r.data as typeof r.data & {display:string; source_cell:string};
       const diff = differences.find(d => d.result_id === id);
-      return <div key={id}><label><input type="checkbox" checked={checked.includes(id)} onChange={e =>
-        setChecked(old => e.target.checked ? [...old, id] : old.filter(i => i !== id))}/>{label(r.target)} · {data.display}
+      return <div key={id}><label><input type="checkbox" checked={checked.includes(id)} onChange={e =>{
+        manualSelection.current=true;
+        const include=e.target.checked;
+        setChecked(old => include ? [...old, id] : old.filter(i => i !== id));
+      }}/>{label(r.target)} · {data.display}
         · {r.outcome} · {data.sheet_name}!{data.source_cell} · {diff ? ((internal?"Report":"Word")+(diff.resolution?" wording retained":" wording differs")) : applied.includes(id) ? internal?"Saved in report":"Written to Word" : "Reviewed"}</label>
         {diff && !diff.resolution && <div>Current {internal?'report':'Word'} wording {diff.actual || "(empty)"}
           <button type="button" onClick={() => void perform(async () => publish(await post<ReportAuthoringState>("keep-word", {

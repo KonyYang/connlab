@@ -1,12 +1,62 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
-import { requestJson } from '../../api/client';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { ApiRequestError, requestJson } from '../../api/client';
 import { type ReportAuthoringState } from '../../api/reportAuthoring';
 import { ElectricalWorkbookImport } from './ElectricalWorkbookImport';
 
 vi.mock('../../api/client', async importOriginal => ({
   ...await importOriginal<typeof import('../../api/client')>(), requestJson: vi.fn(),
 }));
+
+beforeEach(()=>{vi.mocked(requestJson).mockReset();});
+
+it('keeps typed evidence over saves and failed reads, but a changed block cannot inherit the decision',async()=>{
+  const target={group_label:'1',group_id:'g',row_id:'i',test_item:'IR',step_token:'3'};
+  const state:ReportAuthoringState={project_id:'p',revision:1,base_source_id:null,outputs:[],mappings:[],
+    context:{dl_number:'',matrix_id:'m',steps:[target]},sources:[{role:'evidence',file_name:'IR.xlsx',
+      source_id:'s',sha256:'a'.repeat(64),size_bytes:123,download_url:'/',report_dl:'',created_at:''}]};
+  const block={sheet_name:'Group 1',metric:'ir',stage:'Initial',record_count:1,issues:[],summary:'Insulation resistance < 1 GΩ',
+    missing:false,confirmed:[],records:[],candidates:[target],block_id:'ir',anchor:'B10',target,reason:''};
+  const preview={source_id:'s',source_sha256:state.sources[0].sha256,matrix_id:'m',preview_sha256:'f'.repeat(64),blocks:[block]};
+  const api=vi.mocked(requestJson);
+  api.mockRejectedValueOnce(new ApiRequestError('Busy',409,{code:'project_registry_busy'}))
+    .mockResolvedValueOnce(preview).mockResolvedValueOnce(preview)
+    .mockRejectedValueOnce(new Error('Read failed.')).mockResolvedValueOnce(preview)
+    .mockResolvedValueOnce({...preview,preview_sha256:'c'.repeat(64),blocks:[{...block,summary:'New stage',stage:'Final'}]});
+  const view=(revision:number)=><ElectricalWorkbookImport projectId="p" state={{...state,revision}} onChanged={vi.fn()}/>;
+  const {rerender}=render(view(1));
+  fireEvent.click(screen.getByText('Import LLCR, CR or IR/DWV workbook'));
+  fireEvent.change(screen.getByLabelText('Electrical workbook'),{target:{value:'s'}});
+  fireEvent.click(screen.getByText('Read workbook'));
+  fireEvent.change(await screen.findByLabelText('Project decision'),{target:{value:'fail'}});
+  fireEvent.change(screen.getByLabelText('Reviewed by'),{target:{value:'Engineer'}});
+  const reason=screen.getByLabelText('Project acceptance evidence') as HTMLInputElement;
+  fireEvent.change(reason,{target:{value:'Sample C below limit'}});
+  reason.focus();reason.setSelectionRange(2,9,'backward');
+  const confirm=()=>screen.getByText('Confirm selected blocks (1)') as HTMLButtonElement;
+  rerender(view(2));
+  await waitFor(()=>expect(api).toHaveBeenCalledTimes(3));
+  expect(api.mock.calls[1][1]?.body).toEqual(api.mock.calls[0][1]?.body);
+  await waitFor(()=>expect(confirm().disabled).toBe(false));
+  expect(screen.getByLabelText('Project acceptance evidence')).toBe(reason);
+  expect([reason.value,reason.selectionStart,reason.selectionEnd,reason.selectionDirection]).toEqual(['Sample C below limit',2,9,'backward']);
+  rerender(view(3));
+  expect(confirm().disabled).toBe(true);
+  await screen.findByText(/Read failed/);
+  expect(reason.value).toBe('Sample C below limit');
+  expect(confirm().disabled).toBe(true);
+  fireEvent.click(screen.getByText('Read workbook'));
+  await waitFor(()=>expect(confirm().disabled).toBe(false));
+  expect(screen.getByLabelText('Project decision')).toHaveProperty('value','fail');
+  rerender(view(4));
+  await screen.findByText('New stage');
+  expect(screen.queryByLabelText('Project decision')).toBeNull();
+  expect(screen.getByText(/Sample C below limit/)).toBeTruthy();
+  expect(screen.getByText('Confirm selected blocks (0)')).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByLabelText('Project decision')).toHaveProperty('value','pending');
+  expect(api.mock.calls.every(([path])=>path.endsWith('/preview'))).toBe(true);
+});
 
 it('keeps a conflicting block unselected and asks for the assignment basis only when chosen', async () => {
   const target = { group_label: '1', group_id: 'g', row_id: 'i', test_item: 'IR', step_token: '3' };
@@ -70,11 +120,17 @@ it('offers independent components together and requires an explicit choice for a
     results:[result('ir','ir','new'),result('dwv','dwv','new'),result('old','ir','previous')],applied_result_ids:['old'],
   } as unknown as ReportAuthoringState;
   vi.mocked(requestJson).mockReset().mockResolvedValueOnce({ ...store, revision:4 });
-  render(<ElectricalWorkbookImport projectId="p" state={store} onChanged={vi.fn()} />);
+  const {rerender}=render(<ElectricalWorkbookImport projectId="p" state={store} onChanged={vi.fn()} />);
   fireEvent.click(screen.getByText('Import LLCR, CR or IR/DWV workbook'));
   fireEvent.change(screen.getByLabelText('Electrical workbook'), { target:{value:'new'} });
   const [ir,dwv] = screen.getAllByRole('checkbox') as HTMLInputElement[];
   expect([ir.checked,dwv.checked]).toEqual([false,true]);
+  fireEvent.click(dwv);
+  const revised={...store,revision:4,outputs:[{...store.outputs[0],output_id:'saved-purpose'}]};
+  rerender(<ElectricalWorkbookImport projectId="p" state={revised} onChanged={vi.fn()}/>);
+  expect(screen.getAllByRole('checkbox')[1]).toHaveProperty('checked',false);
+  expect(screen.getByText('Preview Chapter 6 updates')).toHaveProperty('disabled',true);
+  fireEvent.click(dwv);
   expect(screen.getByText(/Alternative evidence.*previous\.xlsx/)).toBeTruthy();
   fireEvent.click(ir);
   fireEvent.click(screen.getByText('Preview Chapter 6 updates'));

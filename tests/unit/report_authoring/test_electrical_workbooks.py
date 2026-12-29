@@ -317,6 +317,20 @@ def test_single_group_aliases_are_confined_to_section_six():
     assert 'old result' in text(tables[1])
 
 
+def test_workbook_targets_use_the_same_low_level_family_as_the_results_worksheet():
+    from backend.application.report_authoring.electrical_workbooks import target_options
+
+    low = step(2, 'Contact Resistance (Low Level)')
+    contact = step(3, 'Contact Resistance')
+    item = {'metric': 'llcr', 'stage': 'Initial', 'group': '1', 'sheet_group': ''}
+    assert target_options(item, [low, contact])[:2] == ([low], low)
+    assert target_options({**item, 'metric': 'cr'}, [low, contact])[:2] == ([contact], contact)
+    # A structured choice takes precedence over wording, multiple steps still require mapping.
+    explicit = {**low, 'metrics': ['cr']}
+    assert not target_options(item, [explicit])[0]
+    assert not target_options(item, [low, step(4, 'LLCR'), step(6, 'LLCR')])[1]
+
+
 def test_llcr_delta_has_same_point_and_missing_baseline():
     book=Workbook()
     s=book.active

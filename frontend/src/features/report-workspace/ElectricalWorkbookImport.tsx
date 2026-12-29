@@ -1,21 +1,14 @@
+import {WorkbookTargets,WorkbookUpload} from './StepImportControls';
 import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from 'react';
+import {previewWhenReady} from '../../api/reportPreviewRead';
 import { requestJson } from '../../api/client';
 import { getReportCoverage, previewReportAssembly, applyReportAssembly } from '../../api/reportAuthoringBatch';
-import { getReportResultTargets, type ResultTargets, uploadReportSource, type ReportAuthoringState, type ReportResult, type ReportMatrixStep } from '../../api/reportAuthoring';
+import { getReportResultTargets, type ResultTargets, uploadReportSource, type ReportAuthoringState, type ReportResult } from '../../api/reportAuthoring';
 
-type Measurement = {
-  sample_id: string; pair: string; raw_value: string; value: string | null; source_unit: string;
-  unit: string; comparator?: string; source_cells: Record<string, string>; raw_condition?: string;
-};
-type Block = {
-  block_id: string; anchor: string; sheet_name: string; metric: string; stage: string; summary: string;
-  breakdown_sources?: Record<string,{ observation: string; raw: string }>; other_gaps?: boolean;
-  statistics?: Record<string,string>; record_count: number; issues: string[]; reason: string; target: ReportMatrixStep | null;
-  candidates: ReportMatrixStep[]; missing: boolean; confirmed: string[]; records: Measurement[];
-};
-type Preview = { source_id: string; preview_sha256: string; blocks: Block[] };
-type Choice = { target: number; checked: boolean; mapping: string; observation: string; statistic: string; outcome: string; reason: string };
+import {restoreElectricalReview,type Block,type Choice,type Preview} from './electricalReview';
+import {useImportRecheck} from './useImportRecheck';
+
 type Props = {
   projectId: string; state: ReportAuthoringState; onChanged: (state: ReportAuthoringState) => void;
   disabled?: boolean; beginOperation?: () => (() => void) | null;
@@ -35,7 +28,9 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const base = '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring/electrical-workbook';
   const sources = state.sources.filter(s => (s.role === 'evidence' || s.role === 'cr') && /\.xlsx$/i.test(s.file_name));
-  const review = reviewRevision === state.revision ? preview : null;
+  const [earlier,setEarlier]=useState<string[]>([]);
+  const review=preview;
+  const stale=!!review && reviewRevision!==state.revision;
   const checked = review?.blocks.filter(b => choices[b.block_id]?.checked) || [];
 
   async function run(action: () => Promise<void>) {
@@ -53,24 +48,32 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
       finish?.();
     }
   }
-  async function inspect(id: string, revision: number) {
-    setPreview(null);
-    const next = await requestJson<Preview>(base + '/preview', {
-      method: 'POST', body: JSON.stringify({ source_id: id, expected_revision: revision }),
-    });
-    if (!active.current) return;
-    setChoices(Object.fromEntries(next.blocks.map(b => {
-      const i = b.candidates.findIndex(s => s.group_id === b.target?.group_id && s.row_id === b.target?.row_id && s.step_token === b.target?.step_token);
-      return [b.block_id, { target: i, checked: i >= 0 && !b.issues.length && !b.confirmed.length, mapping: '', observation: '', statistic: 'maximum', outcome: 'pending', reason: '' }];
-    })));
+  function read(id:string,revision:number) {
+    return previewWhenReady(()=>requestJson<Preview>(base + '/preview', {
+      method:'POST',body:JSON.stringify({source_id:id,expected_revision:revision}),
+    }));
+  }
+  function received(next:Preview,id:string,revision:number,saved:string[]=[]) {
+    if (next.source_id!==id) throw new Error('This workbook changed. Select the intended source again.');
+    const restored=restoreElectricalReview(preview,choices,next,saved);
+    setChoices(restored.choices);
+    if (restored.earlier.length) setEarlier(old=>[...new Set([...old,...restored.earlier])]);
     setPreview(next);
     setReviewRevision(revision);
+    setError('');
   }
+  async function inspect(id:string,revision:number,saved:string[]=[]) {
+    const next=await read(id,revision);
+    if (active.current) received(next,id,revision,saved);
+  }
+  useImportRecheck(stale && reviewRevision<state.revision && !busy && source ? JSON.stringify([projectId,source,state.revision]) : undefined,
+    ()=>read(source,state.revision),next=>received(next,source,state.revision),
+    message=>setError(message+' Earlier entries are kept. Use Read workbook to retry.'));
   function edit(id: string, changes: Partial<Choice>) {
-    setChoices(prev => ({ ...prev, [id]: { ...prev[id], ...changes } }));
+    setChoices(prev => ({ ...prev, [id]: { ...prev[id], ...changes, edited:true } }));
   }
   async function save() {
-    if (!review) return;
+    if (!review || stale) return;
     const blocks = checked.map(b => {
       const choice = choices[b.block_id];
       const step = b.candidates[choice.target];
@@ -83,8 +86,9 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
     });
     if (!active.current) return;
     onChanged(updated);
-    savedReview();
-    await inspect(review.source_id, updated.revision);
+    const confirmed=checked.map(b=>b.block_id);
+    if (!earlier.length && !Object.values(choices).some(c=>c.edited && !c.checked)) savedReview();
+    await inspect(review.source_id, updated.revision,confirmed);
   }
   const invalid = checked.some(b => {
     const c = choices[b.block_id], target = b.candidates[c.target];
@@ -100,10 +104,7 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
         {sources.map(s => <option key={s.source_id} value={s.source_id}>{s.file_name} · {s.sha256.slice(0, 8)}</option>)}
       </select></label>
       <button type="button" disabled={!source} onClick={() => void run(() => inspect(source, state.revision))}>Read workbook</button>
-      <label>Upload and read <input type="file" accept=".xlsx" onChange={e => {
-        const file = e.target.files?.[0];
-        e.currentTarget.value = '';
-        if (!file) return;
+      <WorkbookUpload label="Upload and read" upload={file=>{
         void run(async () => {
           const next = await uploadReportSource(projectId, file, 'evidence', state.revision);
           if (!active.current) return;
@@ -113,12 +114,14 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
           setSource(item.source_id);
           await inspect(item.source_id, next.revision);
         });
-      }} /></label>
+      }} />
+      {!!earlier.length && <div role="alert">The evidence or destination changed. Earlier entries are for reference only.
+        <ul>{earlier.map(item=><li key={item}>{item}</li>)}</ul></div>}
       {review?.blocks.length === 0 && <p>No supported measurement blocks found. Use the source-cell import for this layout.</p>}
       {review?.blocks.map(b => {
         const c = choices[b.block_id];
         const missing = b.missing && (!c.observation || b.other_gaps);
-        return <div key={b.block_id}>
+        return <div className="measurement-block" key={b.block_id}>
           <label><input type="checkbox" checked={c.checked} disabled={!!b.issues.length || !b.candidates.length}
             onChange={e => edit(b.block_id, { checked: e.target.checked })} />
             {b.sheet_name}!{b.anchor} · {b.metric.toUpperCase()} · {b.stage}</label>
@@ -128,7 +131,8 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
           {b.candidates.length > 0 && !b.issues.length && <label>Target step <select value={c.target}
             onChange={e => edit(b.block_id, { target: Number(e.target.value), checked: Number(e.target.value) >= 0 })}>
             <option value={-1}>Choose Group and Step</option>
-            {b.candidates.map((s, i) => <option key={i} value={i}>Group {s.group_label} · Step {s.step_token} · {s.test_item}</option>)}
+            <WorkbookTargets steps={state.context.steps} candidates={b.candidates} value={(_,i)=>i}
+              label={s=>'Group '+s.group_label+' · Step '+s.step_token+' · '+s.test_item}/>
           </select></label>}
           {c.checked && <>
             {(!b.target || b.candidates[c.target]?.row_id !== b.target.row_id || b.candidates[c.target]?.group_id !== b.target.group_id ||
@@ -154,8 +158,8 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
         </div>;
       })}
       {!!review?.blocks.length && <><label>Reviewed by <input value={operator} onChange={e => setOperator(e.target.value)} /></label>
-        <button type="button" disabled={!operator.trim() || !checked.length || invalid} onClick={() => void run(save)}>Confirm selected blocks ({checked.length})</button></>}
-      {source && <ElectricalWordBatch key={source + (state.outputs.at(-1)?.output_id || '')} projectId={projectId} state={state} source={source} onChanged={onChanged} run={run} />}
+        <button type="button" disabled={stale || !operator.trim() || !checked.length || invalid} onClick={() => void run(save)}>Confirm selected blocks ({checked.length})</button></>}
+      {source && <ElectricalWordBatch key={JSON.stringify([projectId,state.context.matrix_id,source])} projectId={projectId} state={state} source={source} onChanged={onChanged} run={run} />}
     </fieldset>
     {error && <p role="alert">{error}</p>}
   </details>;
@@ -170,6 +174,11 @@ function ElectricalWordBatch({ projectId, state, source, onChanged, run }: Batch
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const [locations, setLocations] = useState<Record<string, ResultTargets>>({});
   const [targets, setTargets] = useState<Record<string, number>>({});
+  const destination=state.outputs.at(-1);
+  useEffect(()=>{
+    setLocations({});
+    setTargets({});
+  },[destination?.output_id,destination?.artifact?.sha256]);
   const [differences, setDifferences] = useState<Record<string,{ actual:string; expected:string; source_cell:string }>>({});
   const output = state.outputs.at(-1);
   useEffect(() => {

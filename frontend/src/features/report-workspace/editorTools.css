@@ -118,6 +118,91 @@
 .report-step-import-actions strong { flex: 1 1 220px; }
 .report-import-section > details, .report-import-section > div > details { margin-block: 10px; }
 .report-import-section summary { cursor: pointer; color: var(--cl-accent); }
+.report-step-import .report-import-section {
+  min-width: 0;
+  max-width: 100%;
+}
+.report-step-import .report-import-section :is(h3,h4,p,summary,section) { margin-block: 7px; }
+.report-step-import .report-import-section fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.report-step-import .measurement-block {
+  border-top: 1px solid var(--cl-line);
+  padding-block: 6px;
+  margin-block: 6px;
+}
+.report-step-import .report-import-section :is(label,button:not(.cl-action)) {
+  display: inline-flex;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 9px 3px 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.report-step-import .report-import-section label:has(> :is(input[type=checkbox],input[type=radio])) {
+  flex-wrap: nowrap;
+  min-height: 28px;
+}
+.report-step-import .report-import-section input:is([type=checkbox],[type=radio]) {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--cl-accent);
+}
+.report-step-import .report-import-section :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  width: auto;
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+  font: inherit;
+}
+.report-step-import .report-import-section input[type=number] { width: 6em; }
+.report-step-import .report-import-section label:has(> :is(textarea,input:not([type]))) {
+  display: flex;
+  margin-inline-end: 0;
+}
+.report-step-import .report-import-section label > :is(textarea,input:not([type])) {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.report-step-import .report-import-section button:not(.cl-action) {
+  min-height: 30px;
+  padding: 4px 10px;
+  color: var(--cl-accent);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-paper);
+  border-radius: var(--cl-radius);
+  font: inherit;
+  cursor: pointer;
+}
+.report-step-import .report-import-section button:not(.cl-action):enabled:hover { background: var(--cl-head); }
+.report-step-import .report-import-section button:disabled { color: var(--cl-muted); cursor: default; }
+.report-step-import .report-import-section table {
+  border-collapse: collapse;
+  margin-block: 6px;
+  max-width: 100%;
+}
+.report-step-import .report-import-section :is(th,td) {
+  padding: 4px 8px;
+  text-align: left;
+  border: 1px solid var(--cl-line);
+}
+.report-step-import .report-import-section th { background: var(--cl-head); }
+.report-step-import input[hidden] { display: none; }
+@media (max-width: 700px) {
+  .report-step-import { scroll-padding-block-start: 104px; }
+  .report-step-import-actions strong { flex-basis: 100%; }
+  .report-step-import .report-import-section label { margin-right: 0; }
+}
 .report-editor[data-current-report] > .report-save-bar:not(:has(> :not(.c6-progress-slot),.c6-progress-slot > *)) {
   display: none;
 }

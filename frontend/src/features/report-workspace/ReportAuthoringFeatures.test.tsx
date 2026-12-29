@@ -104,6 +104,37 @@ it('requires explicit CR columns and Matrix mapping, preserving pending outcomes
   await waitFor(() => expect(api.confirmReportResult).toHaveBeenCalledWith('P1', expect.objectContaining({ preview_sha256: 'c'.repeat(64) })));
 });
 
+it('retains an appendix entry through automatic rechecks without carrying approval into another destination',async()=>{
+  const targets={output_sha256:'b'.repeat(64),result_id:'result1',
+    result_rows:[{table_index:3,row_index:4,step:'2',test_item:'Contact resistance'}],appendix_tables:[]};
+  const read=vi.mocked(api.getReportResultTargets);
+  read.mockResolvedValueOnce(targets).mockResolvedValueOnce(targets)
+    .mockRejectedValueOnce(new Error('Read failed.')).mockResolvedValueOnce({...targets,output_sha256:'c'.repeat(64),
+      result_rows:[{...targets.result_rows[0],row_index:9}]});
+  const view=(revision:number)=><ReportResultUpdate projectId="P1" state={{...initial,revision,results:[result]}} disabled={false} onChanged={vi.fn()}/>;
+  const {rerender}=render(view(2));
+  fireEvent.change(screen.getByLabelText('Confirmed measurements'),{target:{value:'result1'}});
+  fireEvent.click(screen.getByText('Inspect report destinations'));
+  fireEvent.change(await screen.findByLabelText('Appendix destination'),{target:{value:'new'}});
+  const input=screen.getByLabelText(/Appendix identifier/) as HTMLInputElement;
+  fireEvent.change(input,{target:{value:'Appendix Z'}});
+  fireEvent.click(screen.getByLabelText(/I checked the result row/));
+  rerender(view(3));
+  await waitFor(()=>expect(read).toHaveBeenCalledTimes(2));
+  expect(screen.getByLabelText(/Appendix identifier/)).toBe(input);
+  expect(input.value).toBe('Appendix Z');
+  expect(screen.getByLabelText('Appendix destination')).toHaveProperty('value','new');
+  expect(screen.getByLabelText(/I checked the result row/)).toHaveProperty('checked',false);
+  rerender(view(4));
+  await screen.findByText(/Read failed/);
+  expect(screen.getByText('Update report')).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByText('Inspect report destinations'));
+  await waitFor(()=>expect(screen.getByLabelText('Report result row')).toHaveProperty('value','-1'));
+  expect(screen.getByLabelText(/Appendix identifier/)).toHaveProperty('value','Appendix Z');
+  expect(screen.getByText('Update report')).toHaveProperty('disabled',true);
+  expect(api.applyReportResult).not.toHaveBeenCalled();
+});
+
 it('updates only explicitly chosen report destinations with the inspected exact hash', async () => {
   vi.mocked(api.getReportResultTargets).mockResolvedValue({ output_sha256: 'b'.repeat(64), result_id: 'result1',
     result_rows: [{ table_index: 3, row_index: 4, step: '2', test_item: 'Contact resistance' }],
