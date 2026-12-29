@@ -2006,7 +2006,7 @@
   "tasks": {
     "TASK_P0_OUTPUT_INDEPENDENCE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output",
       "branch": "codex/p0-output-independence",
       "resources": [
@@ -2041,138 +2041,17 @@
         ],
         "activation_head": "7fc4c9ba272f07d01ae548a7eb198c236c8661e9",
         "started_at": "2026-12-29T08:24:41.843687Z",
-        "updated_at": "2026-12-29T09:01:04.586240Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-29T11:23:05.159743Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
-          "subject": "703ca776899caf06ef80744eb738e869b6e88d4e",
-          "summary": "测试记录与费用表从已确认的业务数据按需生成。正式提交依据本次核验、明确纳入的材料，保留同步、签发、归档与恢复保护。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_folder_generation_composition.py",
-            "backend/api/routes_approval_package.py",
-            "backend/api/routes_confirmed_matrix_fee_evaluation_export.py",
-            "backend/api/routes_matrix_editor_test_record_generation.py",
-            "backend/api/routes_project_folder_required_forms.py",
-            "backend/api/routes_public_folder_workflow.py",
-            "backend/api/routes_test_record_fee_document_generation.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_generation_service.py",
-            "backend/application/fee_form_publication_service.py",
-            "backend/application/matrix_editor_test_record_publication_service.py",
-            "backend/application/official_project_folder_check_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_folder_required_forms_service.py",
-            "backend/application/project_output_record_service.py",
-            "backend/application/project_request_material_collection_helpers.py",
-            "backend/application/public_folder_workflow_service.py",
-            "backend/infrastructure/files/project_folder_required_forms_gateway.py",
-            "backend/infrastructure/files/public_folder_workflow_gateway.py",
-            "backend/infrastructure/files/public_submit_material_reader.py",
-            "backend/infrastructure/files/test_record_publication_gateway.py",
-            "backend/infrastructure/storage/repositories/project_output_record.py",
-            "docs/PROJECT_CONTEXT.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFolderTaskList.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchLayout.tsx",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.test.ts",
-            "frontend/src/features/project-workbench/projectFolderTaskSelectors.ts",
-            "frontend/src/features/project-workbench/projectWorkbenchVersionSelectors.ts",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.test.tsx",
-            "frontend/src/features/project-workbench/useProjectWorkbenchModel.ts",
-            "frontend/src/features/project-workbench/workbenchShell.css",
-            "tests/integration/test_confirmed_matrix_fee_evaluation_export_api.py",
-            "tests/integration/test_generation_workspace_process_recovery.py",
-            "tests/integration/test_project_folder_generation_complete_chain.py",
-            "tests/integration/test_project_folder_required_forms_api.py",
-            "tests/integration/test_public_folder_binding_api.py",
-            "tests/integration/test_test_record_fee_document_generation_api.py",
-            "tests/unit/test_confirmed_matrix_llcr_cr_record_generation_service.py",
-            "tests/unit/test_fee_form_publication_service.py",
-            "tests/unit/test_matrix_editor_test_record_publication_service.py",
-            "tests/unit/test_official_project_folder_check_service.py",
-            "tests/unit/test_project_file_generation_service.py",
-            "tests/unit/test_project_folder_required_forms_service.py",
-            "tests/unit/test_project_output_record_service.py",
-            "tests/unit/test_public_folder_workflow_service.py"
-          ],
-          "validation": [
-            {
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\qa\\ordinary-703ca776.log",
-              "status": "passed",
-              "summary": "普通输出回归 273 项通过、1 项平台符号链接用例跳过。"
-            },
-            {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\qa\\submission-703ca776.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\qa\\signed-protection-703ca776.log"
-              ],
-              "status": "passed",
-              "summary": "正式提交、同步和归档回归 182 项通过。正式交付实际文件保护最终定向 2 项通过。"
-            },
-            {
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\qa\\P0独立验收.md",
-              "status": "passed",
-              "summary": "隔离项目后端完整重启、Office 16 五件原生回读、明确同名替换及四种直入口替换回滚、实际材料选择和 Closed 精确恢复。"
-            },
-            {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\frontend-final-full.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\frontend-build.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\P0验收.md"
-              ],
-              "status": "passed",
-              "summary": "前端 2386 项通过、1 项跳过，TypeScript 与 Vite 构建通过。534 × 821 尺寸实际 Workbench 组件验证选材、改选失效和长路径。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\P0验收.md",
-              "status": "passed",
-              "summary": "独立梳理现有生成、Required Forms 及提交链，约定正式证据、实际替代材料、恢复与普通输出边界。"
-            },
-            "developer": {
-              "commits": [
-                "4d77dd75effd504d725316e334e3f36edd13be98",
-                "703ca776899caf06ef80744eb738e869b6e88d4e"
-              ],
-              "status": "passed",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\submit-review-fixes.log",
-              "summary": "完成数据驱动的普通产出、本次实际材料提交和独立检查后的回归修正。"
-            },
-            "reviewer": {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\P0验收.md",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-review-artifacts\\run-59ba927ac88c49e09e1619485e69d640\\.finished.json"
-              ],
-              "status": "passed",
-              "summary": "独立复审最终提交的需求、规范与变更边界，无阻断项，定向回归 153 项通过。"
-            },
-            "qa": {
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\qa\\P0独立验收.md",
-              "status": "passed",
-              "summary": "在独立干净检出上执行后端回归、隔离重启、原生 Office 回读、显式选材和正式签发保护。"
-            },
-            "integrator": {
-              "activation_head": "7fc4c9ba272f07d01ae548a7eb198c236c8661e9",
-              "primary_before": "245387e3698e90acc7b2a7852c0df68cecbc98a7",
-              "status": "passed",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\P0变更路径.txt",
-              "summary": "核对两个干净工作树、任务启动基线、范围内全部 47 个文件及最终验收对应提交。主仓期间仅有看板变更，git diff --check 通过。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "703ca776899caf06ef80744eb738e869b6e88d4e",
-            "primary_before": "245387e3698e90acc7b2a7852c0df68cecbc98a7",
-            "integrated_head": "9a181f181f835cebdb3d7bfc321d27e47969cec7",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户验收授权修订：默认建项随附的标准模板副本造成 Move to Closed 误拦截；保留模板和正式材料保护，隔离复验后本地交付。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
