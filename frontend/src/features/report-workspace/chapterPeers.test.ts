@@ -123,6 +123,22 @@ it('does not repeat a request when the rejected row versions are still current o
   expect(saveReport).toHaveBeenCalledOnce();
 });
 
+it('never treats a different Matrix, report source, project or unannounced version as a continuation',async()=>{
+  const key='report-drafts:A';
+  const advertised={...state,revision:3};
+  for (const other of [
+    {...advertised,context:{...state.context,matrix_id:'other'}},
+    {...advertised,outputs:[{...state.outputs[0],base_source_id:'replacement'}]},
+    {...advertised,project_id:'B'},
+    {...advertised,revision:4},
+  ]) {
+    const raw=JSON.stringify({identity:draftIdentity(other),entries:{purpose:{title:'Other draft'}}});
+    runtimeLocalStorage.setItem(key,raw);
+    await expect(waitForChapterRelease(state,new AbortController().signal,3)).resolves.toBe(false);
+    expect(runtimeLocalStorage.getItem(key)).toBe(raw);
+  }
+});
+
 it.each(['aborted','abandoned','foreign'])('does not adopt a peer backup when the read is %s',async mode=>{
   vi.useFakeTimers();
   try {

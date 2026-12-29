@@ -1164,7 +1164,7 @@ it('refreshes an open worksheet without re-preparing a missing template after an
   } finally {vi.unstubAllGlobals();}
 });
 
-it.each(['chapter release','composition start','composition during refresh','round change'])(
+it.each(['chapter release','continued text','text during refresh','composition start','composition during refresh','round change'])(
   'retains a focused cell during peer publication, checking the final scope · %s',async phase=>{
     const listeners=new Set<Channel>();
     class Channel {
@@ -1193,35 +1193,41 @@ it.each(['chapter release','composition start','composition during refresh','rou
     const before=field();
     act(()=>{before.focus();before.setSelectionRange(1,4,'backward');});
     const copy='report-drafts:P';
-    if (phase==='chapter release') {
-      runtimeLocalStorage.setItem(copy,JSON.stringify({identity:draftIdentity(state(7)),entries:{purpose:{title:'Peer only'}}}));
-    }
+    const backup=(n:number)=>runtimeLocalStorage.setItem(copy,
+      JSON.stringify({identity:draftIdentity(state(n)),entries:{purpose:{title:'Peer only'}}}));
+    const signalStorage=()=>act(()=>{window.dispatchEvent(new StorageEvent('storage',{key:storageNamespace(copy)}));});
+    if (phase==='chapter release' || phase==='continued text') backup(7);
     if (phase==='composition start') fireEvent.compositionStart(before);
     let release:(()=>void)|undefined;
-    if (phase==='composition during refresh') vi.mocked(getReportChapters).mockImplementationOnce(async()=>{
+    if (phase.endsWith('during refresh')) vi.mocked(getReportChapters).mockImplementationOnce(async()=>{
       await new Promise<void>(done=>{release=done;});
       return {output_id:'W8',revision:8,chapters};
     });
-    revision=8;
-    await act(async()=>{
-      for(const listener of [...listeners]) listener.onmessage?.({data:{tab:'other',project:'P',chapterRevision:8}});
+    const announce=async(n:number)=>act(async()=>{
+      revision=n;
+      for(const listener of [...listeners]) listener.onmessage?.({data:{tab:'other',project:'P',chapterRevision:n}});
     });
-    if (phase==='composition during refresh') {
-      await waitFor(()=>expect(release).toBeDefined());
-      fireEvent.compositionStart(before);
-      await act(async()=>{release!();});
+    await announce(8);
+    if (phase.endsWith('during refresh')) await waitFor(()=>expect(release).toBeDefined());
+    if (phase==='composition during refresh') fireEvent.compositionStart(before);
+    if (phase==='continued text' || phase==='text during refresh') {
+      backup(8);
+      signalStorage();
     }
+    if (release) await act(async()=>{release!();});
     expect(saveReport).not.toHaveBeenCalled();
     if (phase==='round change') {
       await screen.findByText(/Another window saved the report/);
       return;
     }
     expect(document.activeElement).toBe(before);
-    if (phase==='chapter release') {
+    if (phase.startsWith('composition')) fireEvent.compositionEnd(before);
+    else {
+      if (phase!=='chapter release') await announce(9);
       expect(runtimeLocalStorage.getItem(copy)).toContain('Peer only');
       runtimeLocalStorage.removeItem(copy);
-      act(()=>{window.dispatchEvent(new StorageEvent('storage',{key:storageNamespace(copy)}));});
-    } else fireEvent.compositionEnd(before);
+      signalStorage();
+    }
     await waitFor(()=>expect(field()).not.toBe(before));
     const current=field();
     expect(current.disabled).toBe(false);

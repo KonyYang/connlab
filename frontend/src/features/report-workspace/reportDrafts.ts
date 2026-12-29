@@ -36,14 +36,34 @@ const failed='This browser cannot retain edits. Save the report or copy your cha
 
 const draftKey=(project:string)=>'report-drafts:'+encodeURIComponent(project);
 
-// /save may commit while the author is still reading the saved chapters.
-// Ignore that window's temporary recovery copy. Start our own verified read
-// only after its release. A stuck/foreign copy must never be adopted here.
-export function waitForChapterRelease(state:ReportAuthoringState,signal:AbortSignal) {
+// A writer can go directly from one temporary backup to the next while
+// still typing. Matching this envelope only permits waiting. No chapter
+// text, identity or write authority is taken from the other window.
+function peerBackup(state:ReportAuthoringState,through=state.revision) {
+  try {
+    const raw=storage.getItem(draftKey(state.project_id));
+    if (raw===null) return 'clear';
+    const stored:StoredDraft=JSON.parse(raw);
+    if (stored.earlier?.length || !Object.keys(stored.entries).length) return 'conflict';
+    if (stored.identity===draftIdentity(state)) return 'pending';
+    const [project,matrix,version,output,source,hash,status]=JSON.parse(stored.identity);
+    return project===state.project_id && matrix===(state.context.matrix_id ?? null) &&
+      Number.isSafeInteger(version) && version>state.revision && version<=through &&
+      source===(state.outputs.at(-1)?.base_source_id ?? null) && status===state.live?.status &&
+      typeof output==='string' && output && typeof hash==='string' && hash ? 'pending' : 'conflict';
+  } catch {return 'conflict';}
+}
+
+export function awaitingPeerInput(state:ReportAuthoringState) {
+  return peerBackup(state)==='pending';
+}
+
+export function waitForChapterRelease(state:ReportAuthoringState,signal:AbortSignal,
+    through=state.revision,deadline=performance.now()+15000) {
   const key=draftKey(state.project_id),namespace=storageNamespace(key);
   return new Promise<boolean>(resolve=>{
     const stop=()=>finish(false);
-    const timeout=window.setTimeout(stop,15000);
+    const timeout=window.setTimeout(stop,Math.max(0,deadline-performance.now()));
     function finish(ok:boolean) {
       clearTimeout(timeout);
       signal.removeEventListener('abort',stop);
@@ -52,13 +72,9 @@ export function waitForChapterRelease(state:ReportAuthoringState,signal:AbortSig
     }
     function check(event?:StorageEvent) {
       if (event?.key && event.key!==namespace) return;
-      try {
-        if (signal.aborted || storageNamespace(key)!==namespace) return stop();
-        const raw=storage.getItem(key);
-        if (raw===null) return finish(true);
-        const stored:StoredDraft=JSON.parse(raw);
-        if (stored.identity!==draftIdentity(state) || stored.earlier?.length || !Object.keys(stored.entries).length) stop();
-      } catch {stop();}
+      if (signal.aborted || storageNamespace(key)!==namespace || performance.now()>=deadline) return stop();
+      const backup=peerBackup(state,through);
+      if (backup!=='pending') finish(backup==='clear');
     }
     signal.addEventListener('abort',stop);
     window.addEventListener('storage',check);
