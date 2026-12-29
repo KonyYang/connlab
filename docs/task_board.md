@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
-    "tier": "high_risk",
-    "subject": "df745371bfe36e5945d044d861ed6e680f62db96",
-    "summary": "恢复旧项目报告入口与独立草稿初始化",
+    "task_id": "TASK_ACTION_BUTTON_SPINNER",
+    "tier": "micro",
+    "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
+    "summary": "美化保存和创建文件等按钮的等待图标",
     "disposition": "completed",
-    "decision_ref": "用户在侧窗口确认验收通过并授权仅本地关闭，保留工作树和全部验收记录，不推送（侧窗口 01a2bfd7-b941-70a2-9537-c99ad8208235）。",
-    "closed_at": "2026-12-29T07:12:00.360521Z"
+    "decision_ref": "用户确认关闭这个微任务，只在本地关闭，不推送。",
+    "closed_at": "2026-12-29T08:13:16.173407Z"
   },
   "retained_history": [
     {
@@ -1992,88 +1992,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确要求关闭已本地集成的专项。按该专项既有约束仅本地关闭，保留工作树及验收记录，不推送。",
       "closed_at": "2026-12-29T05:12:09.789127Z"
+    },
+    {
+      "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
+      "tier": "high_risk",
+      "subject": "df745371bfe36e5945d044d861ed6e680f62db96",
+      "summary": "恢复旧项目报告入口与独立草稿初始化",
+      "disposition": "completed",
+      "decision_ref": "用户在侧窗口确认验收通过并授权仅本地关闭，保留工作树和全部验收记录，不推送（侧窗口 01a2bfd7-b941-70a2-9537-c99ad8208235）。",
+      "closed_at": "2026-12-29T07:12:00.360521Z"
     }
   ],
-  "tasks": {
-    "TASK_ACTION_BUTTON_SPINNER": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\action-spinner",
-      "branch": "codex/action-button-spinner",
-      "resources": [],
-      "integrated_head": "f65135c905cf129b7defa7dd8c8b822e66dd6c4d",
-      "task": {
-        "task_id": "TASK_ACTION_BUTTON_SPINNER",
-        "summary": "美化保存和创建文件等按钮的等待图标",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "将共享 ActionButton 的等待沙漏替换为轻量圆环，沿用按钮尺寸、文案和禁用行为，遵循减少动态效果设置",
-        "scope_paths": [
-          "frontend/src/components/common/Actions.tsx",
-          "frontend/src/components/common/UiIcon.tsx",
-          "frontend/src/components/common/actions.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "db25b8105fd28f346d92e140998730a95f233826",
-        "started_at": "2026-12-29T07:59:41.268600Z",
-        "updated_at": "2026-12-29T08:08:54.881266Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_ACTION_BUTTON_SPINNER",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户明确保留动态沙漏，仅美化沙漏图形和动效，修订同一微任务。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/components/common/Actions.tsx",
-            "frontend/src/components/common/UiIcon.tsx",
-            "frontend/src/components/common/actions.css"
-          ],
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
-            "primary_before": "9850e1e77cd802440732b74c6c4be621bac5fbdb",
-            "integrated_head": "f65135c905cf129b7defa7dd8c8b822e66dd6c4d",
-            "recovered": false
-          },
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "实现、自审、定向测试与浏览器验证"
-            }
-          },
-          "task_id": "TASK_ACTION_BUTTON_SPINNER",
-          "summary": "遵循用户修订，保留动态沙漏，优化细线轮廓、蓝色落砂与轻缓翻转，减弱动效时显示静止沙漏",
-          "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "组件、客户转换、创建文件对话框及工作台 156 项前端测试通过"
-            },
-            {
-              "status": "passed",
-              "summary": "tsc -b 与 Vite 生产构建通过"
-            },
-            {
-              "status": "passed",
-              "summary": "隔离浏览器核对真实按钮组件，36px 和 32px 规格等待状态呈现落砂与翻转，尺寸稳定，仍禁用点击"
-            },
-            {
-              "status": "passed",
-              "summary": "git diff --check 通过，三处差异完成自审"
-            }
-          ],
-          "version": 1
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
