@@ -325,6 +325,12 @@ class MatrixEditorLlcrCrRecordPublicationService:
                 if folder_state is not None and folder_state["status"] != "completed":
                     raise ValueError("Project folder generation is unfinished; recover it before publishing a contact form.")
             previous = self._journal.read(project_id)
+            if previous is not None and previous["status"] != "completed" and not previous["effects"]:
+                authority = previous.get("authority")
+                if authority and authority["record_type"] in {"llcr", "cr"} and not authority.get("plan_only"):
+                    self._verify_workspace(previous)
+                    previous["status"] = "completed"
+                    self._journal.save(previous)
             if previous is not None and previous["status"] != "completed":
                 if previous["context"] != command.preview_token:
                     raise ValueError("Previous contact form publication is unfinished; retry its original preview or recover it first.")
@@ -428,6 +434,10 @@ class MatrixEditorLlcrCrRecordPublicationService:
             raise ValueError("Contact form publication has no durable stage; manual recovery is required.")
         publisher = self._publisher(state)
         publisher.recover(self._register_once)
+        if effect.get("retired"):
+            state["status"] = "completed"
+            self._journal.save(state)
+            raise ValueError("The earlier contact record was retained without publishing. Preview a new blank form.")
         if self._commit is not None:
             self._commit()
         if "llcr_cr_records" not in state["completed_steps"]:
@@ -446,7 +456,8 @@ class MatrixEditorLlcrCrRecordPublicationService:
         facts = state["authority"]
         workspace = Path(facts["workspace_path"])
         return RecoverableContactRecordPublisher(
-            self._journal, state, workspace, lambda: self._verify_authority(state),
+            self._journal, state, workspace, lambda: self._verify_workspace(state),
+            verify_inputs=lambda: self._verify_authority(state),
         )
 
     @staticmethod
@@ -462,12 +473,13 @@ class MatrixEditorLlcrCrRecordPublicationService:
             "matrix_revision": projection.confirmed_revision,
             "projection_fingerprint": projection.preview_fingerprint,
             "record_type": projection.record_type,
+            "plan_only": projection.record_type in {"llcr", "cr"},
             "manifest_path": str(manifest) if manifest else None,
             "manifest_identity": file_identity(manifest) if manifest else None,
             "manifest_sha": file_hash(manifest) if manifest else None,
         }
 
-    def _verify_authority(self, state: dict) -> None:
+    def _verify_workspace(self, state: dict) -> None:
         facts = state["authority"]
         workspace = self._workspaces.get_by_project(state["project_id"])
         if (workspace is None or not self._workspace_verifier(workspace)
@@ -483,6 +495,10 @@ class MatrixEditorLlcrCrRecordPublicationService:
                     or file_hash(Path(workspace.manifest_path)) != facts["manifest_sha"]
                 ))):
             raise ValueError("Official workspace identity changed; contact form publication stopped.")
+
+    def _verify_authority(self, state: dict) -> None:
+        self._verify_workspace(state)
+        facts = state["authority"]
         projection = self._preview_service.preview(state["project_id"], facts["record_type"])
         if (projection.confirmed_matrix_id != facts["matrix_id"]
                 or projection.confirmed_revision != facts["matrix_revision"]

@@ -13,6 +13,9 @@ from backend.infrastructure.official_workspace_manifest import OfficialWorkspace
 from backend.shared.office_trace import event
 
 
+_TEST_RECORD_EFFECT = "test_record:test_record"
+
+
 def require_safe_output_path(path: Path) -> None:
     """Do not publish or recover through a replaced link/junction ancestor."""
     if OfficialWorkspaceManifestGateway.first_redirected_path(path, *path.parents) is not None:
@@ -51,11 +54,15 @@ class RecoverableOutputPublisher:
         return path
 
     def publish_file(self, key, source: Path, target: Path, prior: str | None, record=None, *,
-                     expected_sha256=None, expected_identity=None, verify_installed=None):
+                     expected_sha256=None, expected_identity=None, verify_installed=None,
+                     test_record_plan_only=False):
         self.verify_context()
         require_safe_output_path(target)
         effect_key = f"{self.step}:{key}"
         effect = self.state["effects"].get(effect_key)
+        if effect_key == _TEST_RECORD_EFFECT and (
+                not test_record_plan_only or (effect is not None and not effect.get("test_record_plan_only"))):
+            raise ValueError("Use printable Test Record generation after recovering any previous stage.")
         if effect is not None and effect.get("preparing"):
             self._discard_preparing(effect_key, effect)
             effect = None
@@ -76,6 +83,8 @@ class RecoverableOutputPublisher:
                       "stage": str(staged), "prior": prior, "sha": None,
                       "prior_identity": prior_identity, "identity": None,
                       "record": json_value(record), "preparing": True}
+            if effect_key == _TEST_RECORD_EFFECT and test_record_plan_only:
+                effect["test_record_plan_only"] = True
             self.state["effects"][effect_key] = effect
             self.journal.save(self.state)
             try:
@@ -182,7 +191,7 @@ class RecoverableOutputPublisher:
         self.state["effects"].pop(effect_key)
         self.journal.save(self.state)
 
-    def _publish(self, effect):
+    def _publish(self, effect, *, allow_install=True):
         if effect.get("preparing"):
             raise ValueError("Incomplete output staging must be recovered before publication.")
         self.verify_context()
@@ -192,17 +201,20 @@ class RecoverableOutputPublisher:
         current = file_hash(target)
         if current == effect["sha"] and file_identity(target) == effect["identity"]:
             self._remove_owned_stage(effect)
-            return
+            return True
         if current != effect["prior"] or (current is not None and file_identity(target) != effect["prior_identity"]):
             raise ValueError("Generation target changed; recovery will not overwrite it.")
         if not staged.is_file() or file_hash(staged) != effect["sha"] or file_identity(staged) != effect["identity"]:
             raise ValueError("Generation staged output is missing or changed; manual review is required.")
+        if not allow_install:
+            return False
         if effect["prior"] is None:
             # Hard-link publication atomically fails if an unowned target appeared.
             os.link(staged, target)
         else:
             os.replace(staged, target)
         self._remove_owned_stage(effect)
+        return True
 
     @staticmethod
     def _remove_owned_stage(effect):
@@ -221,7 +233,17 @@ class RecoverableOutputPublisher:
                     if self._release_unpublished_form(effect_key, effect):
                         continue
                     raise ValueError("Application Form verification was interrupted. Review the file and its History backup.")
-                self._publish(effect)
+                if effect_key == _TEST_RECORD_EFFECT and not effect.get("test_record_plan_only"):
+                    if not self._publish(effect, allow_install=False):
+                        if self.step in self.state["completed_steps"]:
+                            raise ValueError("A completed Test Record target changed. Recovery stopped without overwriting it.")
+                        # Retain the earlier candidate without allowing recovery to install it.
+                        retired = self.state.setdefault("retired_test_record_stages", [])
+                        retired.append(self.state["effects"].pop(effect_key))
+                        self.journal.save(self.state)
+                        continue
+                else:
+                    self._publish(effect)
                 if effect["record"] is not None:
                     register(effect["record"])
 

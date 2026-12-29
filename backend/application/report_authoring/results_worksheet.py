@@ -8,11 +8,11 @@ from backend.domain.confirmed_matrix_authority_models import ConfirmedMatrixSnap
 
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.current_report_update_service import CurrentReportFileConflictError
-from backend.application.matrix_step_output_fields import report_results
+from backend.application.matrix_step_output_fields import report_methods, report_results
 from backend.application.test_report_template_resource import TestReportTemplateResourceError
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportTemplateContentConflict
 from backend.domain.force_review_mapping import force_kind
-from .resistance_targets import step_metrics
+from .resistance_targets import RESISTANCE, step_metrics
 from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .first_report import check_folder, preparing
@@ -57,6 +57,7 @@ def _project_plan(snapshot, *, execution_only=False):
     groups = []
     shocks = []
     metrics_for = None if execution_only else step_metrics(snapshot)
+    method_requirements = {} if execution_only else report_methods(preview.groups)
     for group in preview.groups:
         rows = []
         # Canonical identity uses the sequence, even if a source displays a leading zero.
@@ -73,6 +74,10 @@ def _project_plan(snapshot, *, execution_only=False):
             row = dict(row_id=step.confirmed_row_id, token=token,
                        test=fields[1], requirement=fields[2], description=fields[3], qualitative=bool(criterion))
             metrics = metrics_for(step)
+            if RESISTANCE.intersection(metrics):
+                method_requirement = method_requirements[(step.test_item, step.method, step.condition)]
+                if method_requirement != row['requirement']:
+                    row['method_requirement'] = method_requirement
             # A stated insertion load alone does not turn a qualitative check into a measurement.
             if not criterion and force_kind(step) and not metrics:
                 metrics = ['force']

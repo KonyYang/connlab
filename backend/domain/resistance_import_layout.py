@@ -7,6 +7,13 @@ from backend.domain.electrical_workbook_blocks import addr, at, clean, group_lab
 from backend.domain.report_result_semantics import number
 from backend.domain.resistance_import_statistics import FIELDS, stat_label
 
+RECORD_POINT_CATEGORY = "Point Category"
+STAGE_POINT_SCOPE = "Stage Point Scope"
+STAGE_NOT_SCHEDULED = "Not scheduled"
+STAGE_TEST_CONDITION = "Stage Test Condition"
+STAGE_SPECIFIED_CURRENT = "Stage Specified Current (A)"
+STAGE_MEASURED_CURRENT = "Stage Measured Current (A)"
+
 
 def resistance_heading(value):
     return bool(re.fullmatch(r"(?:(?:cable\s+)?bulk\s+)?resistance", clean(value), re.I))
@@ -28,7 +35,7 @@ def category_name(value):
     name = clean(value)
     name = re.sub(r"[\s_-]+(?:pins?|contacts?)$", "", name, flags=re.I)
     label = name.casefold()
-    if label in {"p", "hp", "power", "high power", "电源", "功率"}:
+    if label in {"p", "hp", "pwr", "power", "high power", "电源", "功率"}:
         return "Power"
     if label in {"s", "sig", "signal", "信号"}:
         return "Signal"

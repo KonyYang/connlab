@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date
 import json
@@ -24,7 +23,6 @@ from backend.application.project_basic_information_output_identity import (
     test_record_header_identity,
 )
 from backend.domain.enums import LtrStatus
-from backend.domain.llcr_record_results import CrRecordResults, LlcrRecordResults
 
 
 class ConfirmedMatrixTestRecordDocumentGenerationError(ValueError):
@@ -95,8 +93,6 @@ class ConfirmedMatrixTestRecordDocumentWriter(Protocol):
         confirmed_matrix_id: str,
         groups: tuple,
         header_metadata: TestRecordHeaderMetadata,
-        llcr_results: LlcrRecordResults | None = None,
-        cr_results: CrRecordResults | None = None,
     ) -> Path:
         """Write one `.docx` draft and return its output path."""
 
@@ -122,8 +118,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationResult:
     file_name: str
     confirmed_basic_information_version: int | None = None
     confirmed_basic_information_source_signature_hash: str | None = None
-    llcr_fingerprint: str | None = None
-    cr_fingerprint: str | None = None
 
 
 class ConfirmedMatrixTestRecordDocumentGenerationService:
@@ -141,8 +135,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         intake_draft_store: IntakeDraftLookup | None = None,
         application_form_store: ApplicationFormLookup | None = None,
         basic_information_reader: ConfirmedBasicInformationReader | None = None,
-        llcr_results: Callable[[str, str], LlcrRecordResults | None] | None = None,
-        cr_results: Callable[[str, str], CrRecordResults | None] | None = None,
     ) -> None:
         self._preview_service = preview_service
         self._project_store = project_store
@@ -153,8 +145,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         self._intake_drafts = intake_draft_store
         self._forms = application_form_store
         self._basic_information = basic_information_reader
-        self._llcr_results = llcr_results
-        self._cr_results = cr_results
 
     def preview_inputs(self, project_id: str) -> dict:
         """Resolve the actual document inputs without creating an output directory."""
@@ -165,26 +155,7 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         project = self._project_store.get(project_id)
         basic = self._confirmed_basic_information(project_id)
         header = self._resolve_header_metadata(project_id=project_id, project=project, basic_information=basic)
-        inputs = {"header": asdict(header), "project_no": str(getattr(project, "project_no", "") or "")}
-        llcr, cr = self._resistance_evidence(project_id, preview.confirmed_matrix_id)
-        for metric, evidence in (("LLCR", llcr), ("CR", cr)):
-            if evidence is not None:
-                _check_evidence_ltr(metric, evidence, header)
-                inputs[f"{metric.lower()}_fingerprint"] = evidence.fingerprint
-        return inputs
-
-    def resistance_snapshots(self, project_id: str) -> tuple[LlcrRecordResults | None, CrRecordResults | None]:
-        """Return the active resistance evidence for one confirmed Matrix publication."""
-        if self._llcr_results is None and self._cr_results is None:
-            return None, None
-        matrix = self._load_preview(project_id)
-        return self._resistance_evidence(project_id, matrix.confirmed_matrix_id)
-
-    def _resistance_evidence(self, project_id: str, matrix_id: str) -> tuple[LlcrRecordResults | None, CrRecordResults | None]:
-        return (
-            _load_evidence("LLCR", self._llcr_results, project_id, matrix_id),
-            _load_evidence("CR", self._cr_results, project_id, matrix_id),
-        )
+        return {"header": asdict(header), "project_no": str(getattr(project, "project_no", "") or "")}
 
     def generate(
         self,
@@ -220,10 +191,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
             require_confirmed_header=not command.draft_download,
         )
         product_description = header_metadata.product_description
-        llcr, cr = self._resistance_evidence(command.project_id, preview.confirmed_matrix_id)
-        for metric, evidence in (("LLCR", llcr), ("CR", cr)):
-            if evidence is not None:
-                _check_evidence_ltr(metric, evidence, header_metadata)
         if command.staged_file_name is not None:
             file_name = command.staged_file_name
             if (Path(file_name).name != file_name or "\\" in file_name
@@ -251,8 +218,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
                 confirmed_matrix_id=preview.confirmed_matrix_id,
                 groups=preview.groups,
                 header_metadata=header_metadata,
-                llcr_results=llcr,
-                cr_results=cr,
             )
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise ConfirmedMatrixTestRecordDocumentGenerationError(str(exc)) from exc
@@ -269,8 +234,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
                 if basic_information is not None
                 else None
             ),
-            llcr_fingerprint=llcr.fingerprint if llcr is not None else None,
-            cr_fingerprint=cr.fingerprint if cr is not None else None,
         )
 
     def _load_preview(self, project_id: str):
@@ -417,27 +380,6 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
             seen.add(key)
             specs.append(value)
         return "; ".join(specs)
-
-
-def _load_evidence(metric, reader, project_id: str, matrix_id: str):
-    if reader is None:
-        return None
-    try:
-        results = reader(project_id, matrix_id)
-    except (ValueError, LookupError, OSError) as exc:
-        raise ConfirmedMatrixTestRecordDocumentGenerationError(str(exc)) from exc
-    if results is not None and (results.project_id, results.matrix_id) != (project_id, matrix_id):
-        raise ConfirmedMatrixTestRecordDocumentGenerationError(
-            f"{metric} evidence belongs to a different Matrix version. Refresh the project."
-        )
-    return results if results is not None and results.has_content else None
-
-
-def _check_evidence_ltr(metric: str, results: LlcrRecordResults, header: TestRecordHeaderMetadata) -> None:
-    if results.ltr_number and results.ltr_number.casefold() != header.lab_test_request_number.strip().casefold():
-        raise ConfirmedMatrixTestRecordDocumentGenerationError(
-            f"The Test Record LTR differs from the confirmed {metric} evidence. Check Basic Information."
-        )
 
 
 class ProjectFolderLookup(Protocol):

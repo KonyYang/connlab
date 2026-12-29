@@ -1,7 +1,9 @@
 """Exercise the unified chapter 6 transaction, including the recovered worksheet index."""
 from io import BytesIO
+from uuid import uuid4
 
 import pytest
+from docx import Document
 from openpyxl import Workbook, load_workbook
 
 from backend.domain.matrix_contact_measurement_models import MatrixPointCategory, MatrixPointProfile, point_profile_to_json
@@ -11,7 +13,8 @@ from backend.infrastructure.storage.models_confirmed_matrix_authority import (
 from tests.integration.test_measurement_api import (
     BASE, MATRIX, PLAN, choice, command, electrical, lab, ok, review, upload,
 )
-from tests.integration.test_results_worksheet import _stored
+from tests.integration.test_live_report import official_report, sync
+from tests.integration.test_results_worksheet import _source, _stored
 
 
 def _plan(lab, *, delta=False, points=("P",), samples="3"):
@@ -210,6 +213,122 @@ def _cr_book(lab, *, dl=""):
     sheet.append([None, None, "Position", "1#", "2#", "3#"])
     sheet.append([None, None, "1", 21.1, 23.6, 24])
     return _bytes(wb)
+
+
+def _bind_resistance_report(client, lab, manual_result=""):
+    plan = ok(client.get(PLAN))
+    path, _ = official_report(lab)
+    doc = Document(BytesIO(_source()))
+    for table, group in zip([t for t in doc.tables if len(t.columns) == 6], plan["groups"], strict=True):
+        for index, row in enumerate(group["rows"], 1):
+            target = table.rows[index] if index < len(table.rows) else table.add_row()
+            values = [row["token"], row["test"], row["requirement"], row["description"], "", ""]
+            if group["label"] == "G1" and index == 1:
+                values[4] = manual_result
+            for cell, value in zip(target.cells, values, strict=True):
+                cell.text = value
+    section = next(p for p in doc.paragraphs if p.text.startswith("6. TEST"))
+    section.insert_paragraph_before("5. TEST METHODS/REQUIREMENTS")
+    methods = doc.add_table(rows=1, cols=4)
+    section._p.addprevious(methods._tbl)
+    for cell, label in zip(methods.rows[0].cells, ("Item", "Test Method", "Condition", "Requirement"), strict=True):
+        cell.text = label
+    all_methods = dict.fromkeys(
+        (row["test"], row["method"], row["condition"], row.get("method_requirement", row["requirement"]))
+        for group in plan["groups"] for row in group["rows"]
+    )
+    for entries in all_methods:
+        for cell, value in zip(methods.add_row().cells, entries, strict=True):
+            cell.text = value
+    doc.save(path)
+    sync(client)
+    return path
+
+
+def test_adopted_llcr_initial_remains_the_baseline_for_later_delta_review(electrical, lab):
+    _plan(lab, delta=True)
+    view, prepared = prepare(electrical, readings(delta=True))
+    initial, delta = view["rows"]
+    signed = command(view, prepared["rows"], [initial["id"]])
+    assert ok(electrical.post(BASE + "/confirm", json=signed))["saved"] == 1
+    _bind_resistance_report(electrical, lab)
+
+    def apply_current():
+        snapshot = recovered(electrical)
+        assert snapshot["adoption"]["ready"] == 1
+        request = {"matrix_id": MATRIX, "request_id": str(uuid4()), "token": snapshot["adoption"]["token"]}
+        assert ok(electrical.post(PLAN + "/apply", json=request))["saved"] == 1
+
+    apply_current()
+    view = review(electrical)
+    assert view["rows"][0]["status"] == "confirmed"
+    assert view["rows"][1]["status"] == "ready"
+    assert ok(electrical.post(BASE + "/confirm", json=command(view, [], [delta["id"]])))["saved"] == 1
+    apply_current()
+
+    assert [row["adopted"] for row in recovered(electrical)["measurements"]] == [True, True]
+    first, last = _stored(lab).outputs[-2:]
+    initial_receipt, = first["evidence"]["worksheet_rows"]
+    delta_receipt, = last["evidence"]["worksheet_rows"]
+    assert delta_receipt["measurement"]["baseline"] == [
+        initial_receipt["measurement"]["id"], initial_receipt["measurement"]["version"],
+    ]
+
+
+@pytest.mark.parametrize(("manual_result", "publish_mode"), [
+    ("", "apply"), ("Engineer original", "apply"), ("", "save"),
+])
+def test_confirmed_cr_apply_preserves_manual_report_and_replays_a_specialist_receipt(
+    electrical, lab, manual_result, publish_mode,
+):
+    data = _cr_book(lab)
+    _, signed = prepare(electrical, data)
+    assert ok(electrical.post(BASE + "/confirm", json=signed))["saved"] == 1
+
+    path = _bind_resistance_report(electrical, lab, manual_result)
+    result = recovered(electrical)
+    original_draft, = result["rows"]
+    assert original_draft["decision"] is None
+    request = {"matrix_id": MATRIX, "request_id": str(uuid4()), "token": result["adoption"]["token"]}
+
+    if manual_result:
+        original_bytes = path.read_bytes()
+        original_state = _stored(lab)
+        assert electrical.post(PLAN + "/apply", json=request).status_code == 409
+        assert path.read_bytes() == original_bytes
+        assert _stored(lab) == original_state
+        return
+
+    measurement, = result["measurements"]
+    assert result["adoption"]["ready"] == 1 and not measurement["adopted"]
+    if publish_mode == "save":
+        from tests.integration.test_incremental_report_save import SAVE, snapshot, submit
+        save_request = submit(snapshot(lab))
+        response = ok(electrical.post(SAVE, json=save_request))
+        assert len(response["plan"]["targets"]) == 1
+        assert ok(electrical.post(SAVE, json=save_request))["replayed"]
+    else:
+        assert ok(electrical.post(PLAN + "/apply", json=request))["saved"] == 1
+    saved = recovered(electrical)
+    assert saved["rows"][0]["version"] == original_draft["version"]
+    assert saved["rows"][0]["decision"] is None
+    assert saved["measurements"][0]["adopted"]
+    receipt, = _stored(lab).outputs[-1]["evidence"]["worksheet_rows"]
+    assert receipt["measurement"] == measurement["measurement"]
+    assert receipt["measurement"]["metric"] == "cr"
+    assert receipt["measurement"]["source_id"] == measurement["measurement"]["id"].split(":")[0]
+    assert receipt["result"] == measurement["summary"] and receipt["comment"] == "Pass"
+    repeated = request if publish_mode == "apply" else dict(
+        request, token=saved["adoption"]["token"], request_id=str(uuid4()))
+    assert ok(electrical.post(PLAN + "/apply", json=repeated))["saved"] == 0
+
+    changed = load_workbook(BytesIO(data))
+    changed["CR"]["D6"] = 45
+    upload(electrical, ("readings.xlsx", _bytes(changed)))
+    current = recovered(electrical)["measurements"][0]
+    assert current["status"] == "review" and not current.get("adopted")
+    assert electrical.post(PLAN + "/apply", json=request).status_code == 409
+    assert _stored(lab).outputs[-1]["evidence"]["worksheet_rows"] == [receipt]
 
 
 def test_cr_voltage_and_actual_current_are_traceable_and_rechecked(electrical, lab):

@@ -120,7 +120,8 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
     (entry?.quick?.field==='comment' && !withdraw && !bodyWritten && !signed ?
       'Check Tested and the current evidence before using this Pass.':'') ||
     (retainedPass?'Review the retained Pass against the changed result.':'');
-  const documentState:DocumentState=conflict?'conflict':written?'verified':previous?'previous':bodyWritten?'written':
+  const adopted=fresh && !!measurement.adopted;
+  const documentState:DocumentState=conflict?'conflict':written || adopted?'verified':previous?'previous':bodyWritten?'written':
     fresh?'specialist':manual?'manual':signed?'ready':'none';
   const vacant=(props.word?.status==='none' || props.word?.status==='preparing') && !base.result && !base.comment;
   const closeInline=()=>{
@@ -143,7 +144,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
           quick={!!props.quick} withdraw={withdraw} hint={checkingPass && field==='comment'?'Checking…':candidate?.[field] ?? hints[field]}
           source={hints[field] && !status.temperature && (field==='result' || entry?.quick?.field==='result')?
             quickSource(status,token,field):undefined}/> :
-          field && entry && !unmatched ? value[field] : text}
+          field && entry && !unmatched && !adopted ? value[field] : text}
         {i===4 && props.word && (selected || conflict || previous || manual) &&
           <WordIndicator state={documentState} token={step.token} vacant={vacant}
             open={props.inline==='source'} toggle={()=>props.inline==='source'?closeInline():props.inspect(props.index,'source')}/>}
@@ -155,7 +156,7 @@ export const WorksheetRow=memo(function WorksheetRow(props:Common & {
         {i===4 && unmatched && <span className="c6-difference">Unmatched</span>}
         {i===5 && measurement && <span className="c6-verdict" title={measurement.source_name}
           data-specialist={fresh}>
-          {fresh?<><span className="c6-assist">Measured · {labels[measurement.outcome]}</span>Not adopted</>:'Review data'}
+          {fresh?<><span className="c6-assist">Measured · {labels[measurement.outcome]}</span>{adopted?'Saved in report':'Not adopted'}</>:'Review data'}
         </span>}
         {i===5 && checkMatrix && !unmatched && <span className="c6-verdict" title={step.execution_issue}>Check Matrix</span>}
         {i===5 && entry?.saved?.revocation && !decision && !previous && <span className="c6-verdict">Withdrawn</span>}

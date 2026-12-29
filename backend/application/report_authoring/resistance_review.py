@@ -23,6 +23,20 @@ def same_assignment(initial, delta):
             and set(initial["specimens"]) == set(delta["specimens"]))
 
 
+def report_reference(record):
+    """Retain the exact specialist review and its original imported workbook block."""
+    fields = ("id", "version", "metric", "source_id", "source_sha256", "source_fingerprint",
+              "sheet_name", "anchor", "confirmed_by", "confirmed_at", "suggested")
+    if (record.get("status") != "confirmed" or record.get("metric") not in {"llcr", "cr"}
+            or record.get("suggested") not in {"pass", "fail"}
+            or not all(record.get(field) for field in fields)):
+        return None
+    return dict({field: record[field] for field in fields},
+                draft_version=record["draft_version"], stage=record.get("stage"),
+                baseline=record.get("initial_revision"),
+                retest_completion=record.get("retest_completion"))
+
+
 def baseline_applies(initial, delta):
     """An unchanged file can still have a new initial confirmation or allocation."""
     return (initial and initial["status"] == "confirmed" and delta

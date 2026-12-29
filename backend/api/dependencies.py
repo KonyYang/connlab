@@ -892,8 +892,6 @@ def get_confirmed_matrix_test_record_document_generation_service(
         intake_draft_store=IntakeDraftRepository(session),
         application_form_store=ApplicationFormRepository(session),
         basic_information_reader=get_download_basic_information_reader(session),
-        llcr_results=_llcr_record_results_reader(session, settings),
-        cr_results=_cr_record_results_reader(session, settings),
     )
 
 
@@ -1137,7 +1135,6 @@ def get_matrix_editor_test_record_publication_service(
         ),
         file_gateway=TestRecordPublicationGateway(),
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
-        confirmed_document_generation_service=get_confirmed_matrix_test_record_document_generation_service(session, settings),
     )
 
 
@@ -1960,21 +1957,16 @@ def get_llcr_cr_record_workbook_preview_service(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> LlcrCrRecordWorkbookPreviewService:
-    """Build an output preview from the confirmed Matrix and reviewed contact measurements."""
-    return _llcr_cr_record_workbook_preview_service(
-        session, llcr_results=_llcr_record_results_reader(session, settings),
-        cr_results=_cr_record_results_reader(session, settings),
-    )
+    """Build a data-entry workbook preview from the confirmed Matrix."""
+    return _llcr_cr_record_workbook_preview_service(session)
 
 
-def _llcr_cr_record_workbook_preview_service(session: Session, *, llcr_results=None, cr_results=None):
+def _llcr_cr_record_workbook_preview_service(session: Session):
     return LlcrCrRecordWorkbookPreviewService(
         confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         consumer_adapter=_confirmed_contact_point_profile_consumer_adapter(session),
         basic_information_reader=get_download_basic_information_reader(session),
         ltr_store=LtrRecordRepository(session),
-        llcr_results=llcr_results,
-        cr_results=cr_results,
     )
 
 
@@ -2639,7 +2631,7 @@ def get_project_folder_required_forms_service(
     return _build_project_folder_required_forms_service(session, settings)
 
 
-def _build_project_folder_required_forms_service(session, settings, *, evidence_settings=None):
+def _build_project_folder_required_forms_service(session, settings):
     confirmed_store = ConfirmedMatrixAuthorityRepository(session)
     output_service = ProjectOutputRecordService(
         project_store=ProjectRepository(session),
@@ -2660,8 +2652,6 @@ def _build_project_folder_required_forms_service(session, settings, *, evidence_
         basic_information_reader=ProjectBasicInformationSnapshotReader(
             ProjectBasicInformationRepository(session)
         ),
-        llcr_results=_llcr_record_results_reader(session, evidence_settings or settings),
-        cr_results=_cr_record_results_reader(session, evidence_settings or settings),
     )
     fee_service = ConfirmedMatrixFeeEvaluationExportService(
         fee_draft_service=ConfirmedMatrixFeeDraftService(

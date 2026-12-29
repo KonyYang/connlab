@@ -9,6 +9,7 @@ from zipfile import BadZipFile, ZipFile
 from lxml import etree
 
 from backend.domain.measurement_facts import PROJECT_CODE
+from backend.domain.resistance_import_layout import STAGE_MEASURED_CURRENT, STAGE_SPECIFIED_CURRENT
 from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
 from backend.infrastructure.files.report_submission_materials import is_technical
 from backend.infrastructure.files.windows_io_path import windows_io_path
@@ -80,9 +81,16 @@ def _find_role(text: str, roles: tuple[str, ...], *, filename: bool = False) -> 
         anchor in text for anchor in ("bulk1", "bulk2", "bulk3", "tested by", "test equipment id")
     ):
         # The production LLCR/CR workbook can use category titles rather than a form title.
-        if "current(unit:a)" in text and "voltage" in text:
+        current_fields = (
+            ("specified current (a)", "measured current (a)"),
+            (STAGE_SPECIFIED_CURRENT.casefold(), STAGE_MEASURED_CURRENT.casefold()),
+        )
+        has_cr_current = "current(unit:a)" in text or any(
+            all(field in text for field in pair) for pair in current_fields
+        )
+        if has_cr_current and "voltage" in text:
             return "CR Test Record"
-        if "resistance" in text and "current(unit:a)" not in text:
+        if not has_cr_current and "resistance" in text:
             return "LLCR Test Record"
     return None
 

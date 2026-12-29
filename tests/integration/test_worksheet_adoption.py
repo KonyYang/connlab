@@ -3,6 +3,10 @@ from io import BytesIO
 from uuid import uuid4
 
 from docx import Document
+from openpyxl import load_workbook
+import pytest
+
+from backend.application.report_authoring.delivery_scope import step_key
 
 from tests.integration.test_live_report import lab, BASE, official_report, sync, ok, empty
 from tests.integration.test_report_first_entry import action, begin
@@ -37,6 +41,65 @@ def adopt(client, request):
 
 def coverage(client):
     return ok(client.get(BASE + '/coverage'))['rows'][0]
+
+
+@pytest.mark.parametrize("metric", ["llcr", "cr"])
+def test_internal_report_adopts_the_exact_current_resistance_review(electrical, lab, metric):
+    from tests.integration.test_internal_authoring import enter
+    from tests.integration.test_measurement_resistance import (
+        BASE as IMPORT, _bytes, _cr_book, _plan, choice, command as review_command, readings, review as measurement_review, upload,
+    )
+
+    client = electrical
+    folder, _ = empty(lab)
+    if metric == "llcr":
+        _plan(lab)
+        data = readings(initial=0.417)
+        count, sheet, cell = 2, "P", "E10"
+    else:
+        workbook = load_workbook(BytesIO(_cr_book(lab)))
+        workbook["CR"]["D6"] = 42
+        data = _bytes(workbook)
+        count, sheet, cell = 1, "CR", "D6"
+    enter(client)
+    intake = upload(client, ("readings.xlsx", data))
+    for item in intake["rows"]:
+        current = measurement_review(client)
+        row = next(row for row in current["rows"] if row["id"] == item["id"])
+        edited = choice(row, verify_scope=True, reason="Verified the specimen and recorded raw readings.")
+        checked = ok(client.post(IMPORT + "/preview", json=review_command(current, [edited])))
+        sign = review_command(checked, [edited], [row["id"]])
+        assert ok(client.post(IMPORT + "/confirm", json=sign))["saved"] == 1
+    worksheet = ok(client.get(RECOVER))
+    assert worksheet["adoption"]["ready"] == count
+    assert all(draft["decision"] is None for draft in worksheet["rows"])
+    plan = ok(client.get(PLAN + "/write-preview", params={"matrix_id": "cmv-1",
+                                                        "token": worksheet["adoption"]["token"]}))
+    request = dict(command(client), plan_id=plan["plan_id"])
+    saved = ok(adopt(client, request))
+    assert saved["saved"] == count
+    assert ok(adopt(client, request))["saved"] == 0
+    confirmed = ok(client.get(RECOVER))["measurements"]
+    assert all(row["status"] == "confirmed" and row["adopted"] for row in confirmed)
+    retained = _stored(lab)
+    receipts = retained.outputs[-1]["evidence"]["worksheet_rows"]
+    assert len(receipts) == count and all(row["measurement"]["metric"] == metric for row in receipts)
+    measured = {step_key(item) for item in confirmed}
+    for row in ok(client.get(BASE + "/coverage"))["rows"]:
+        if step_key(row) in measured:
+            assert row["status"] == "ready" and len(row["applied_result_ids"]) == 1
+            assert row["evidence"][0]["component"] == metric
+    assert not list(folder.glob("*.docx"))
+
+    original_report = ok(client.get(WORD))
+    workbook = load_workbook(BytesIO(data))
+    workbook[sheet][cell] = 0.12 if metric == "llcr" else 22
+    upload(client, ("readings.xlsx", _bytes(workbook)))
+    assert adopt(client, request).status_code == 409
+    assert ok(client.get(WORD))["groups"] == original_report["groups"]
+    replaced_step = step_key(confirmed[0])
+    changed = next(row for row in ok(client.get(BASE + "/coverage"))["rows"] if step_key(row) == replaced_step)
+    assert not changed["applied_result_ids"] and changed["measurement_issue"] == "measurement_review"
 
 
 def test_signed_before_word_then_partial_apply_retry_reopen_withdraw(lab):

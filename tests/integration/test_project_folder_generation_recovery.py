@@ -583,7 +583,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
     monkeypatch.setattr(RecoverableContactRecordPublisher, "publish", interrupt_after_publication)
     try:
         if change_during_write:
-            with pytest.raises(ValueError, match=f"{record_type.upper()} measurements changed"):
+            with pytest.raises(ValueError, match=f"{record_type.upper()} record inputs changed"):
                 runner.run_step(state, "llcr_cr_records")
             assert target.read_bytes() == b"operator measurements"
             assert not state["effects"]

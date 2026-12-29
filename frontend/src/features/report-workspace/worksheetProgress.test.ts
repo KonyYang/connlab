@@ -53,6 +53,18 @@ it.each([[2,1],[61,61]])('counts all four groups of %i steps, including Fail and
   expect(groups.get('B')?.counts.signed).toBe(0);
 });
 
+it('counts an adopted resistance result as saved only on the verified report basis',()=>{
+  const {progress,measurements,word}=report(2,1);
+  const measurement=measurements[0];
+  measurement.adopted=true;
+  measurement.outcome='fail';
+  word.groups[3].rows[0].splice(4,2,measurement.summary,'Fail');
+  expect(progress().groups.get('D')?.counts).toMatchObject({signed:1,written:1,specialist:0});
+  expect(progress().groups.get('D')?.hasFailure).toBe(true);
+  word.basis='different';
+  expect(progress().groups.get('D')?.counts).toMatchObject({signed:0,written:0,specialist:0});
+});
+
 it('reserves retested observations for individual review without suppressing another group or step',()=>{
   const {data,progress,plan,word,blocked}=report(2,0);
   const key={group_id:'B',row_id:'row0',step_token:'1'};

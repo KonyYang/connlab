@@ -1,12 +1,12 @@
 """Load the small block index. Only legacy signatures need their workbook rechecked."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from . import cr_retest, llcr_retest, retest_evidence
 from .delivery_scope import step_key
 from .force_evidence import check_components, join_force
-from .resistance_review import baseline_applies
+from .resistance_review import baseline_applies, report_reference
 from .resistance_targets import dataset_steps
 from .measurement_recheck import SourceChecks
 from .measurement_sources import source_index
@@ -24,7 +24,13 @@ def recover_plan(ws, store, plan, overview=False):
     blocked = {step_key(d) for d in result['blocked']}
     rows, _ = measurement_rows(ws, store, plan, drafts, blocked, overview=overview)
     # Keep the existing worksheet contract of one projected row per step.
+    counts = Counter(step_key(item) for item in rows)
+    measured_resistance = {step_key(item) for item in rows if item.get('measurement')}
     measurements = {step_key(item): item for item in rows}
+    for key in measured_resistance:
+        if counts[key] > 1:
+            measurements[key].pop('measurement', None)
+            measurements[key].update(status='review', outcome='pending', basis='')
     if overview:
         result['blocked'].extend(_ident(m) for k, m in measurements.items() if k not in blocked)
     elif measurements:
@@ -129,6 +135,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
                            source_name=source['name'], basis=previous['word_basis'] if valid else '',
                            confirmed_by=previous['confirmed_by'] if valid else '',
                            confirmed_at=previous['confirmed_at'] if valid else '')
+        if valid and (reference := report_reference(previous)):
+            measurement['measurement'] = reference
         if valid and initial:
             measurement['baseline'] = dict(_ident(initial), draft_version=initial['draft_version'])
         measurements.append(measurement)

@@ -179,61 +179,55 @@ def test_required_forms_test_record_uses_settings_template_folder(
     assert test_record_service.command.template_path == template
 
 
-@pytest.mark.parametrize("metric", ["llcr", "cr"])
-def test_required_forms_test_record_context_binds_template_and_evidence_fingerprint(tmp_path: Path, metric: str) -> None:
+def test_required_forms_test_record_context_binds_template_bytes_and_resolved_header(tmp_path: Path) -> None:
     from backend.application.project_file_generation_staging import RequiredFormsInputContextReader
 
     template = tmp_path / "FDQF-E-036 Test Record.docx"
     template.write_bytes(b"template")
-    resources = _TemplateFolderStore(tmp_path)
-    field = f"{metric}_fingerprint"
-    service = SimpleNamespace(preview_inputs=lambda project_id: {field: "a" * 64})
-    reader = RequiredFormsInputContextReader(resources, None, service)
-    reviewed = reader.test_record_input("P1")
+    header = {"project_no": "DL-001"}
+    service = SimpleNamespace(preview_inputs=lambda project_id: header)
+    reader = RequiredFormsInputContextReader(_TemplateFolderStore(tmp_path), None, service)
+    reviewed = reader.context("P1", "test_record")
 
-    assert getattr(reviewed, field) == "a" * 64
-    assert reviewed.context_signature == reader.context("P1", "test_record")
     template.write_bytes(b"changed")
-    template_changed = reader.test_record_input("P1")
-    assert getattr(template_changed, field) == getattr(reviewed, field)
-    assert template_changed.context_signature != reviewed.context_signature
+    assert reader.context("P1", "test_record") != reviewed
+
+    template.write_bytes(b"template")
+    assert reader.context("P1", "test_record") == reviewed
+
+    header["project_no"] = "DL-002"
+    assert reader.context("P1", "test_record") != reviewed
 
 
-@pytest.mark.parametrize("metric", ["llcr", "cr"])
-@pytest.mark.parametrize(("reviewed", "written"), [(None, None), ("signed", "signed"), (None, "signed"), ("signed", None)])
-def test_staged_test_record_must_match_exact_approved_evidence_fingerprint(
-    tmp_path: Path, metric: str, reviewed: str | None, written: str | None,
-) -> None:
-    from backend.application.project_folder_required_forms_service import (
-        RequiredFormsContextMismatchError, RequiredFormsTestRecordInput,
-    )
+def test_staged_test_record_rejects_a_path_outside_its_operation_directory(tmp_path: Path) -> None:
+    from backend.application.project_folder_required_forms_service import RequiredFormsContextMismatchError
 
     template = tmp_path / "FDQF-E-036 Test Record.docx"
     template.write_bytes(b"template")
     stage = tmp_path / "operation-stage"
-    field = f"{metric}_fingerprint"
-    record = _TestRecordService(**{field: written})
+    outside_file = tmp_path / "another Test Record.docx"
+    outside_file.write_bytes(b"engineer edit")
+    service = SimpleNamespace(generate=lambda command: SimpleNamespace(output_path=outside_file))
     generator = _RequiredFormsStagingGenerator(
         settings=SimpleNamespace(data_dir=tmp_path / "data"),
         fee_template_resource_store=_TemplateFolderStore(tmp_path),
-        test_record_service=record,
+        test_record_service=service,
         fee_export_service=SimpleNamespace(),
         customer_feedback_service=SimpleNamespace(),
     )
-    args = dict(project_id="P1", key="test_record", target_name="DL-001 Test Record.docx",
-                basic_information=_basic_information(), confirmed_fee=None, stage_dir=stage,
-                test_record_input=RequiredFormsTestRecordInput(
-                    "reviewed-context", **({"llcr_fingerprint": None} | {field: reviewed}),
-                ))
 
-    if written == reviewed:
-        staged = generator.generate(**args)
-        assert staged.read_bytes() == b"test record"
-        assert staged == stage / args["target_name"]
-    else:
-        with pytest.raises(RequiredFormsContextMismatchError, match=f"{metric.upper()} results changed"):
-            generator.generate(**args)
-        assert not list(stage.iterdir())
+    with pytest.raises(RequiredFormsContextMismatchError, match="left the approved staging directory"):
+        generator.generate(
+            project_id="P1",
+            key="test_record",
+            target_name="DL-001 Test Record.docx",
+            basic_information=_basic_information(),
+            confirmed_fee=None,
+            stage_dir=stage,
+        )
+
+    assert outside_file.read_bytes() == b"engineer edit"
+    assert not list(stage.iterdir())
 
 
 def test_required_forms_test_status_uses_confirmed_matrix_generator(tmp_path: Path) -> None:
@@ -287,19 +281,15 @@ class _FeeExportService:
 
 
 class _TestRecordService:
-    def __init__(self, *, llcr_fingerprint=None, cr_fingerprint=None) -> None:
+    def __init__(self) -> None:
         self.command = None
-        self.llcr_fingerprint = llcr_fingerprint
-        self.cr_fingerprint = cr_fingerprint
 
     def generate(self, command):
         self.command = command
         output = command.output_dir / "generated-test-record.docx"
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b"test record")
-        return SimpleNamespace(
-            output_path=output, llcr_fingerprint=self.llcr_fingerprint, cr_fingerprint=self.cr_fingerprint,
-        )
+        return SimpleNamespace(output_path=output)
 
 
 class _CustomerFeedbackService:
