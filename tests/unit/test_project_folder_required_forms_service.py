@@ -20,6 +20,7 @@ from backend.application.project_folder_required_forms_service import (
     GenerateRequiredFormsCommand,
     ProjectFolderRequiredFormsService,
     RequiredFormsContextMismatchError,
+    RequiredFormsTestRecordInput,
     RequiredFormsGenerateTarget,
 )
 from backend.api.dependencies import _FeeFormTemplateContextReader
@@ -185,6 +186,8 @@ def test_schedule_change_updates_feedback_without_rewriting_test_record(tmp_path
         schedule = "schedule-1"
         def context(self, project_id, key):
             return "record-template-1" if key == "test_record" else "feedback-template-1|" + self.schedule
+        def test_record_input(self, project_id):
+            return RequiredFormsTestRecordInput("record-template-1", None)
     contexts = Contexts()
     service = _service(tmp_path, file_context_reader=contexts)
     service.generate(_ready_command(tmp_path))
@@ -198,6 +201,59 @@ def test_schedule_change_updates_feedback_without_rewriting_test_record(tmp_path
     assert _item(after.items, "customer_feedback_form").action == "update"
     assert _item(after.items, "test_record").action == "generate"
     assert files == {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in files}
+
+
+@pytest.mark.parametrize("drift", ["operator_preview", "before_staging", "after_staging"])
+def test_required_forms_does_not_publish_test_record_after_llcr_authority_changes(
+    tmp_path: Path, drift: str,
+) -> None:
+    class InputContexts(_FileInputContexts):
+        fingerprint = "initial"
+        change_after_preview = False
+
+        def context(self, project_id, key):
+            if key != "test_record":
+                return super().context(project_id, key)
+            signature = self.test_record_input(project_id).context_signature
+            if self.change_after_preview:
+                self.fingerprint = "retest"
+            return signature
+
+        def test_record_input(self, project_id):
+            return RequiredFormsTestRecordInput("llcr:" + self.fingerprint, self.fingerprint)
+
+    contexts = InputContexts()
+
+    class Generator(_Generator):
+        approved = None
+
+        def generate(self, **kwargs):
+            self.approved = kwargs["test_record_input"]
+            source = super().generate(**kwargs)
+            if drift == "after_staging":
+                contexts.fingerprint = "retest"
+            return source
+
+    generator = Generator(tmp_path)
+    service = _service(tmp_path, generator=generator, file_context_reader=contexts)
+    approved = _item(service.preview("P1").items, "test_record")
+    command = _ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_record", approved.target_path, approved.source_context_signature),
+    ))
+
+    if drift == "operator_preview":
+        contexts.fingerprint = "retest"
+    elif drift == "before_staging":
+        contexts.change_after_preview = True
+
+    with pytest.raises(RequiredFormsContextMismatchError, match="Test Record inputs changed"):
+        service.generate(command)
+    assert not approved.target_path.exists()
+    assert not list(generator.root.rglob("*.docx"))
+    if drift == "after_staging":
+        assert generator.approved == RequiredFormsTestRecordInput("llcr:initial", "initial")
+    else:
+        assert generator.approved is None
 
 
 def test_preview_blocks_when_confirmed_basic_information_is_missing(
@@ -1080,6 +1136,7 @@ class _Generator:
         target_name: str,
         basic_information: ConfirmedBasicInformationSnapshot,
         confirmed_fee: object,
+        test_record_input: RequiredFormsTestRecordInput | None = None,
     ) -> Path:
         self.basic_information_by_key[key] = dict(basic_information.values)
         self.confirmed_fee_by_key[key] = confirmed_fee
@@ -1286,6 +1343,9 @@ def _service(
 class _FileInputContexts:
     def context(self, project_id: str, key: str) -> str:
         return f"{key}:template-fixture-v1|schedule-fixture-v1"
+
+    def test_record_input(self, project_id: str) -> RequiredFormsTestRecordInput:
+        return RequiredFormsTestRecordInput(self.context(project_id, "test_record"), None)
 
 
 def _ready_command(

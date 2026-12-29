@@ -36,7 +36,7 @@ def contact_record_preflight(project_id, workspace, session, *, settings=None, r
         if kind not in kinds:
             continue
         form_label = "IR&DWV" if kind == "ir_dwv" else kind.upper()
-        label = f"{form_label} blank record"
+        label = f"{form_label} record" if kind == "llcr" else f"{form_label} blank record"
         dl = "".join(ch if ch.isalnum() or ch in {"-", " "} else " " for ch in workspace.dl_number).strip(" .")
         target = workspace.official_folder_path / "Test results" / f"{dl} {form_label} Record.xlsx"
         entry = {"target": str(target), "prior": None, "preview_fingerprint": None, "action": "skip"}
@@ -56,7 +56,7 @@ def contact_record_preflight(project_id, workspace, session, *, settings=None, r
             projection = (
                 deps.get_matrix_editor_ir_dwv_record_generation_service(session, settings).preview(project_id)
                 if kind == "ir_dwv" else
-                deps.get_llcr_cr_record_workbook_preview_service(session).preview(project_id, kind)
+                deps.get_llcr_cr_record_workbook_preview_service(session, settings or deps.get_settings()).preview(project_id, kind)
             )
             errors = [diagnostic for diagnostic in projection.diagnostics
                       if getattr(diagnostic, "level", "error") == "error"] if projection.status != "ready" else []

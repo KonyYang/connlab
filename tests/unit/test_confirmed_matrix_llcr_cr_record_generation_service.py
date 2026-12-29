@@ -34,6 +34,7 @@ from backend.domain import (
     MatrixStepContactFamily,
     MatrixStepContactPlan,
 )
+from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
 from backend.domain.matrix_contact_measurement_models import MatrixPointCategory, MatrixPointProfile
 from backend.infrastructure.files.llcr_cr_specialized_record_artifact_store import (
     LlcrCrSpecializedRecordArtifactStore,
@@ -71,6 +72,37 @@ def test_formal_contact_preview_fills_registered_ltr_and_confirmed_tester_not_ba
     assert service.preview('project-1').preview_fingerprint == preview.preview_fingerprint
     repository.confirmed.values['project_leader'] = 'Changed confirmed tester'
     assert service.preview('project-1').preview_fingerprint != preview.preview_fingerprint
+
+
+def test_preview_binds_measured_evidence_without_expiring_blank_llcr_or_cr():
+    store = _ConfirmedStore(_snapshot())
+    step = LlcrRecordStep("group-1", "row-1", "1", "Group 1", "not_measured")
+    evidence = LlcrRecordResults("project-1", "cmv-1", 4, "", (step,))
+    seen = []
+
+    def read_results(project_id, matrix_id):
+        seen.append((project_id, matrix_id))
+        return evidence
+
+    baseline = LlcrCrRecordWorkbookPreviewService(confirmed_store=store)
+    with_results = LlcrCrRecordWorkbookPreviewService(confirmed_store=store, llcr_results=read_results)
+    assert with_results.preview("project-1", "llcr") == baseline.preview("project-1", "llcr")
+    assert seen == [("project-1", "cmv-1")]
+    assert with_results.preview("project-1", "cr") == baseline.preview("project-1", "cr")
+    assert seen == [("project-1", "cmv-1")]
+    evidence = replace(evidence, steps=(replace(step, status="missing_data", message="Review source"),))
+    review = with_results.preview("project-1")
+    assert review.llcr_results == evidence
+    assert review.status == "ready"
+    assert any(item.code == "llcr_missing_data" and item.severity == "warning" for item in review.diagnostics)
+    assert review.preview_fingerprint != baseline.preview("project-1").preview_fingerprint
+    evidence = replace(evidence, steps=(replace(step, status="review_required"),),
+                       warnings=("Review an unassigned LLCR source.",))
+    current = with_results.preview("project-1")
+    assert current.preview_fingerprint != review.preview_fingerprint
+    assert [(item.code, item.severity) for item in current.diagnostics] == [
+        ("llcr_unassigned_evidence", "warning"), ("llcr_review_required", "warning"),
+    ]
 
 
 def test_generation_writes_managed_xlsx_only_after_matching_preview_fingerprint(tmp_path: Path) -> None:
@@ -339,6 +371,26 @@ def test_publication_token_expires_if_confirmed_projection_changes(tmp_path: Pat
             draft, preview.preview_token, "archive",
         ))
     assert target.read_bytes() == b"measured values"
+
+
+@pytest.mark.parametrize("queued", [False, True], ids=["new", "pre-effect-recovery"])
+def test_publication_refuses_a_projection_that_changed_after_the_authorized_preview(tmp_path, queued):
+    service, draft, target = _publication_fixture(tmp_path)
+    preview = service.preview(PreviewMatrixEditorLlcrCrPublicationCommand(draft))
+    if queued:
+        service._journal.create(draft.project_id, "archive", preview.preview_token)
+    approved = service._preview_service.preview(draft.project_id, draft.record_type)
+    changed = replace(approved, preview_fingerprint="new-confirmed-llcr")
+    reads = iter([approved])
+    service._preview_service = SimpleNamespace(preview=lambda *_: next(reads, changed))
+
+    with pytest.raises(ValueError, match="changed"):
+        service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, preview.preview_token, "archive"))
+
+    assert target.read_bytes() == b"measured values"
+    assert not (target.parent.parent.parent / "History").exists()
+    state = service._journal.read(draft.project_id)
+    assert (not state["effects"] if queued else state is None)
 
 
 def _publication_fixture(tmp_path: Path):

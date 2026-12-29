@@ -504,7 +504,9 @@ class ProjectFolderGenerationRunner:
                         self.settings,
                         data_dir=self.settings.data_dir / "stage" / state["operation_id"],
                     )
-                    service = deps.get_project_folder_required_forms_service(session, operation_settings)
+                    service = deps._build_project_folder_required_forms_service(
+                        session, operation_settings, evidence_settings=self.settings,
+                    )
                     preview = service.preview(project_id, inspect_ordinary_targets=True)
                     selected = next((item for item in preview.items if item.key == name), None)
                     if selected is None:
@@ -528,7 +530,10 @@ class ProjectFolderGenerationRunner:
                             expected_confirmed_basic_information_version=preview.confirmed_basic_information_version,
                             expected_confirmed_basic_information_source_signature_hash=preview.confirmed_basic_information_source_signature_hash,
                             expected_customer_feedback_template_path=preview.customer_feedback_template_path,
-                            expected_targets=(RequiredFormsGenerateTarget(name, selected.target_path),),
+                            expected_targets=(RequiredFormsGenerateTarget(
+                                name, selected.target_path,
+                                source_context_signature=selected.source_context_signature if name == "test_record" else None,
+                            ),),
                         )
                         try:
                             self._require_result(service.generate(command, recovery=publisher))
@@ -578,7 +583,7 @@ class ProjectFolderGenerationRunner:
             generation = (deps.get_matrix_editor_ir_dwv_record_generation_service(session, self.settings)
                           if kind == "ir_dwv" else None)
             projection = (generation.preview(state["project_id"]) if generation else
-                          deps.get_llcr_cr_record_workbook_preview_service(session).preview(state["project_id"], kind))
+                          deps.get_llcr_cr_record_workbook_preview_service(session, self.settings).preview(state["project_id"], kind))
             if projection.status != "ready" or projection.preview_fingerprint != item["preview_fingerprint"]:
                 raise ValueError("Confirmed Matrix record sources changed. Review the blank forms again.")
             target = Path(item["target"])
@@ -610,6 +615,12 @@ class ProjectFolderGenerationRunner:
                     current = generation.preview(state["project_id"])
                     if current.status != "ready" or current.preview_fingerprint != projection.preview_fingerprint:
                         raise ValueError("IR/DWV sources changed during generation. Review the blank form again.")
+                elif kind == "llcr":
+                    current = deps.get_llcr_cr_record_workbook_preview_service(session, self.settings).preview(
+                        state["project_id"], kind,
+                    )
+                    if current.status != "ready" or current.preview_fingerprint != item["preview_fingerprint"]:
+                        raise ValueError("LLCR measurements changed during generation. Review the contact form again.")
                 publisher.publish(kind, source, target, item["prior"])
             finally:
                 # Only the freshly generated, unchanged source belongs to this runner.

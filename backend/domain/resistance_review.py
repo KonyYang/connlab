@@ -21,7 +21,7 @@ _STAGE_CONFLICT = "The measured stage conflicts with the planned step."
 IDENTITY_CONFLICTS = frozenset((_METRIC_CONFLICT, _GROUP_CONFLICT, _STAGE_CONFLICT))
 
 
-def _point(category, point):
+def resistance_point_key(category, point):
     # A Matrix point may be numeric while the sheet repeats its category
     # prefix. Preserve arbitrary point labels (notably PE) and duplicate rows.
     label = clean(point).casefold()
@@ -44,10 +44,10 @@ def _coverage(block, target, review, issues, notes):
         issues.append("Ambiguous category labels. Review the original point plan.")
     if active != expected or measured != set(block["categories"]):
         issues.append("The recorded categories differ from the required scope. Check missing or extra categories.")
-    pairs = [_point(category_key(key), point) for key, points in planned.items() for point in points]
+    pairs = [resistance_point_key(category_key(key), point) for key, points in planned.items() for point in points]
     # Share the IR/DWV assignment and execution safeguards without rewriting
     # original labels or allowing equal point IDs in different categories to collide.
-    rows = [dict(pair=_point(category_key(row["category"]), row["pair"]), sample_id=row["sample_id"])
+    rows = [dict(pair=resistance_point_key(category_key(row["category"]), row["pair"]), sample_id=row["sample_id"])
             for row in block["records"]]
     return _check_scope(rows, dict(target, pairs=pairs), review, issues, notes)
 
@@ -220,21 +220,21 @@ def _check_limits(block, target, groups, issues, notes):
     phase = _phase(block["stage"])
     limits = resistance_limits(dict(block, stage=phase or block["stage"]), target, groups, issues, notes)
     if not limits:
-        return ""
+        return "", {}
     for category, readings in groups.items():
         _, op, threshold = limits[category_key(category)]
         for row, value in readings:
             if value > threshold or op == "<" and value == threshold:
                 return (f"Outside limit at {row['sheet_name']}!{row['source_cells']['value']} · "
-                        f"{category} {display(value)} mΩ · required {op} {display(threshold)} mΩ")
-    return ""
+                        f"{category} {display(value)} mΩ · required {op} {display(threshold)} mΩ"), limits
+    return "", limits
 
 
 def evaluate_resistance(block, target, review):
     issues, notes = list(block["issues"]), []
     _identity(block, target, review, issues)
     groups = _readings(block, issues)
-    warning = _check_limits(block, target, groups, issues, notes)
+    warning, limits = _check_limits(block, target, groups, issues, notes)
     ids, parts, allocation_issues = _coverage(block, target, review, issues, notes)
     retest = bool(block.get("retest"))
     normal = not issues and not warning and not retest
@@ -248,7 +248,9 @@ def evaluate_resistance(block, target, review):
         issues.append("Verify the specimen scope, test conditions and stated assumptions.")
     preview, statistics = _preview(block, groups, partial=bool(issues))
     outcome = "pending" if issues else ("fail" if warning else "pass")
-    return dict(summary=preview, preview=preview, statistics=statistics, suggested=outcome,
+    criteria = {category: [quantity, operator, display(threshold)]
+                for category, (quantity, operator, threshold) in limits.items()}
+    return dict(summary=preview, preview=preview, statistics=statistics, suggested=outcome, criteria=criteria,
                 issues=list(dict.fromkeys(issues)), notes=notes, observation="", needs_observation=False,
                 needs_scope=bool(notes), sample_ids=ids, allocations=parts, limit_warning=warning, can_share=share,
                 can_verify=normal and verify and not allocation_issues, can_declare=False)

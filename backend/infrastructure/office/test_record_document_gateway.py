@@ -25,6 +25,8 @@ from backend.application.matrix_step_output_fields import (
 from backend.application.confirmed_matrix_test_record_document_generation_service import (
     TestRecordHeaderMetadata,
 )
+from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
+from backend.infrastructure.office.llcr_test_record_appendix import append_llcr_evidence, llcr_remark
 from backend.infrastructure.office.models import TestRecordDocumentWriteResult
 
 
@@ -99,6 +101,7 @@ class TestRecordDocumentGateway:
         confirmed_matrix_id: str,
         groups: tuple,
         header_metadata: TestRecordHeaderMetadata,
+        llcr_results: LlcrRecordResults | None = None,
     ) -> Path:
         """Generate a template-backed Test Record draft from active ConfirmedMatrix data."""
         template = Path(template_path)
@@ -124,12 +127,19 @@ class TestRecordDocumentGateway:
         )
         template_block_clone = [deepcopy(element) for element in template_block]
 
+        llcr_steps = {}
+        if llcr_results is not None and llcr_results.has_content:
+            if (llcr_results.project_id, llcr_results.matrix_id) != (project_id, confirmed_matrix_id):
+                raise ValueError("LLCR evidence does not match the Test Record Matrix.")
+            llcr_steps = {step.key: step for step in llcr_results.steps}
+
         first_group = groups[0]
         self._fill_group_block(
             group_paragraph=template_group_paragraph,
             step_table=template_step_table,
             equipment_table=template_equipment_table,
             group=first_group,
+            llcr_steps=llcr_steps,
         )
 
         insert_after = template_equipment_table._tbl
@@ -162,7 +172,10 @@ class TestRecordDocumentGateway:
                 step_table=step_table,
                 equipment_table=equipment_table,
                 group=group,
+                llcr_steps=llcr_steps,
             )
+        if llcr_results is not None and llcr_results.has_content:
+            append_llcr_evidence(document, llcr_results)
         shutil.copy2(template, target)
         document.save(target)
         return target
@@ -174,6 +187,7 @@ class TestRecordDocumentGateway:
         step_table: Table,
         equipment_table: Table,
         group,
+        llcr_steps: dict[tuple[str, str, str], LlcrRecordStep],
     ) -> None:
         group_label = str(getattr(group, "group_label", "") or "").strip() or "-"
         group_number = _normalize_group_number_label(group_label)
@@ -197,7 +211,13 @@ class TestRecordDocumentGateway:
         for row, step in zip(rows, ordered_steps, strict=True):
             if len(row) < 9:
                 raise ValueError("Template step table must contain at least 9 columns.")
-            for index, value in enumerate(record_step_values(step)):
+            values = list(record_step_values(step))
+            if llcr_steps:
+                key = (getattr(step, "confirmed_group_id", None), getattr(step, "confirmed_row_id", None),
+                       str(step.sequence) + (getattr(step, "suffix_note", None) or ""))
+                if evidence := llcr_steps.get(key):
+                    values[8] = "\n".join(filter(None, (values[8], llcr_remark(evidence))))
+            for index, value in enumerate(values):
                 _set_cell_text_preserve_format(row[index], value)
 
 

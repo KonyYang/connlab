@@ -302,3 +302,43 @@ def test_record_without_matching_steps_is_optional_but_missing_matrix_requires_a
         item = sources.source("P1", key)
         assert item.status == "not_applicable" and item.source_token is None
     assert sources.source("P1", "test_status").status == "ready"
+
+
+@pytest.mark.parametrize("measurements_changed", [False, True], ids=["approved", "changed"])
+def test_create_files_stages_only_the_approved_llcr_projection(tmp_path, measurements_changed):
+    record = linked(tmp_path)
+    matrix = SimpleNamespace(version=SimpleNamespace(
+        confirmed_matrix_id="matrix-1", confirmed_revision=1, point_profile=SimpleNamespace(categories=("P",)),
+    ))
+    sources = adapter(tmp_path, workspace=record, matrix=matrix)
+    projection = SimpleNamespace(status="ready", sections=(object(),), diagnostics=(),
+                                 preview_fingerprint="approved-LLCR", point_profile_fingerprint="points")
+    updated = SimpleNamespace(**(vars(projection) | {"preview_fingerprint": "changed-LLCR"}))
+    requests = []
+    def preview(*_):
+        requests.append(True)
+        return updated if measurements_changed and len(requests) > 1 else projection
+
+    written = []
+    def write(*, output_path, projection):
+        written.append(projection.preview_fingerprint)
+        output_path.write_bytes(b"reviewed measurement record")
+        return output_path
+
+    sources.llcr = SimpleNamespace(preview=preview)
+    sources.llcr_writer = SimpleNamespace(write=write)
+    item = sources.source("P1", "llcr_record")
+    assert item.status == "ready"
+    stage = Path(sources.workspace("P1")["stage_parent"]) / "job"
+    stage.mkdir(parents=True)
+
+    if measurements_changed:
+        with pytest.raises(ValueError, match="changed before staging"):
+            sources.generate("P1", "llcr_record", stage, item.target.name, expected_source_token=item.source_token)
+        assert not written and not list(stage.iterdir())
+    else:
+        generated = sources.generate("P1", "llcr_record", stage, item.target.name,
+                                     expected_source_token=item.source_token)
+        assert generated.read_bytes() == b"reviewed measurement record"
+        assert written == ["approved-LLCR"]
+    assert len(requests) == 2

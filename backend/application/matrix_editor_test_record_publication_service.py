@@ -9,13 +9,20 @@ from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
-from backend.application.matrix_step_text_output import MatrixStepTextOutputOverride
-
+from backend.application.confirmed_matrix_test_record_document_generation_service import (
+    ConfirmedMatrixTestRecordDocumentGenerationError,
+    ConfirmedMatrixTestRecordDocumentGenerationNotFoundError,
+    ConfirmedMatrixTestRecordDocumentGenerationResult,
+    ConfirmedMatrixTestRecordDocumentGenerationService,
+    GenerateConfirmedMatrixTestRecordDocumentCommand,
+)
 from backend.application.matrix_editor_test_record_document_generation_service import (
     GenerateMatrixEditorTestRecordDocumentCommand,
+    MatrixEditorTestRecordDocumentGenerationResult,
     MatrixEditorTestRecordGroupInput,
     MatrixEditorTestRecordRowInput,
 )
+from backend.application.matrix_step_text_output import MatrixStepTextOutputOverride
 from backend.application.project_basic_information_output import (
     ConfirmedBasicInformationReader,
 )
@@ -57,7 +64,7 @@ class MatrixEditorTestRecordAuthorityMatcher(Protocol):
 
 
 class MatrixEditorTestRecordGenerator(Protocol):
-    def generate(self, command: GenerateMatrixEditorTestRecordDocumentCommand):
+    def generate(self, command: GenerateMatrixEditorTestRecordDocumentCommand) -> MatrixEditorTestRecordDocumentGenerationResult:
         """Generate a staged Test Record and return its output path."""
 
 
@@ -117,6 +124,7 @@ class MatrixEditorTestRecordPublicationPreview:
     preview_token: str
     confirmed_basic_information_version: int | None
     confirmed_basic_information_source_signature_hash: str | None
+    llcr_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,11 +147,13 @@ class MatrixEditorTestRecordPublicationService:
         document_generation_service: MatrixEditorTestRecordGenerator,
         file_gateway: TestRecordPublicationFileGateway,
         lifecycle_write_guard: ProjectLifecycleWriteGuard | None = None,
+        confirmed_document_generation_service: ConfirmedMatrixTestRecordDocumentGenerationService | None = None,
     ) -> None:
         self._workspaces = workspace_store
         self._authority_matcher = authority_matcher
         self._basic_information = basic_information_reader
         self._generator = document_generation_service
+        self._confirmed_generator = confirmed_document_generation_service
         self._files = file_gateway
         self._lifecycle_write_guard = lifecycle_write_guard
 
@@ -279,6 +289,28 @@ class MatrixEditorTestRecordPublicationService:
             )
         fingerprint = self._files.fingerprint(target) if target.is_file() else None
         modified_at = _modified_timestamp(target) if target.is_file() else None
+        try:
+            llcr = self._confirmed_generator.llcr_snapshot(command.project_id) if self._confirmed_generator else None
+            if (llcr is not None and llcr.ltr_number
+                    and llcr.ltr_number.casefold() != identity.lab_test_request_number.strip().casefold()):
+                raise ConfirmedMatrixTestRecordDocumentGenerationError(
+                    "The Test Record LTR differs from the confirmed LLCR evidence. Check Basic Information."
+                )
+        except (
+            ConfirmedMatrixTestRecordDocumentGenerationError,
+            ConfirmedMatrixTestRecordDocumentGenerationNotFoundError,
+        ) as exc:
+            return self._preview_result(
+                command=command,
+                mode="official",
+                status="blocked",
+                authority_status=authority_status,
+                target_path=target,
+                target_fingerprint=fingerprint,
+                existing_modified_at=modified_at,
+                blockers=(str(exc),),
+                basic_information=basic_information,
+            )
         return self._preview_result(
             command=command,
             mode="official",
@@ -289,6 +321,7 @@ class MatrixEditorTestRecordPublicationService:
             existing_modified_at=modified_at,
             blockers=(),
             basic_information=basic_information,
+            llcr_fingerprint=llcr.fingerprint if llcr is not None else None,
         )
 
     def validate_download(
@@ -321,12 +354,11 @@ class MatrixEditorTestRecordPublicationService:
                 command.project_id,
                 LifecycleWriteOperation.REQUIRED_FORMS_GENERATE,
             )
-        current = self.preview(
-            PreviewMatrixEditorTestRecordPublicationCommand(
-                project_id=command.project_id,
-                draft_signature=command.draft_signature,
-            )
+        review = PreviewMatrixEditorTestRecordPublicationCommand(
+            project_id=command.project_id,
+            draft_signature=command.draft_signature,
         )
+        current = self.preview(review)
         if current.preview_token != command.preview_token:
             raise MatrixEditorTestRecordPublicationConflictError(
                 "Test Record target or authority changed after preview. Try again."
@@ -350,21 +382,21 @@ class MatrixEditorTestRecordPublicationService:
         operation_dir = Path(command.staging_dir) / uuid4().hex
         staged_path: Path | None = None
         try:
-            generated = self._generator.generate(
-                GenerateMatrixEditorTestRecordDocumentCommand(
-                    step_text_overrides=command.step_text_overrides,
-                    project_id=command.project_id,
-                    output_dir=operation_dir,
-                    template_path=Path(command.template_path),
-                    groups=command.groups,
-                    rows=command.rows,
-                    require_confirmed_header=True,
-                    output_file_name=current.target_path.name,
-                )
+            generated = self._stage_document(
+                command, operation_dir, current.target_path.name, current.llcr_fingerprint
             )
-            staged_path = Path(generated.output_path)
+            candidate = Path(generated.output_path)
+            if candidate.parent != operation_dir:
+                raise MatrixEditorTestRecordPublicationBlockedError("Test Record staging path changed.")
+            staged_path = candidate
+            if (getattr(generated, "llcr_fingerprint", None) != current.llcr_fingerprint
+                    or self.preview(review).preview_token != current.preview_token):
+                raise MatrixEditorTestRecordPublicationConflictError(
+                    "Test Record target or authority changed during generation. Try again."
+                )
             workspace = self._workspaces.get_by_project(command.project_id)
-            if workspace is None:
+            if (workspace is None
+                    or Path(workspace.official_folder_path) / "Submitted Material" != current.target_path.parent):
                 raise MatrixEditorTestRecordPublicationConflictError(
                     "Project workspace changed after preview. Try again."
                 )
@@ -389,6 +421,38 @@ class MatrixEditorTestRecordPublicationService:
             file_name=current.target_path.name,
         )
 
+    def _stage_document(
+        self, command: ExecuteMatrixEditorTestRecordPublicationCommand,
+        operation_dir: Path, file_name: str, llcr_fingerprint: str | None,
+    ) -> ConfirmedMatrixTestRecordDocumentGenerationResult | MatrixEditorTestRecordDocumentGenerationResult:
+        if self._confirmed_generator is not None and llcr_fingerprint is not None:
+            try:
+                return self._confirmed_generator.generate(
+                    GenerateConfirmedMatrixTestRecordDocumentCommand(
+                        project_id=command.project_id,
+                        output_dir=operation_dir,
+                        template_path=Path(command.template_path),
+                        staged_file_name=file_name,
+                    )
+                )
+            except (
+                ConfirmedMatrixTestRecordDocumentGenerationError,
+                ConfirmedMatrixTestRecordDocumentGenerationNotFoundError,
+            ) as exc:
+                raise MatrixEditorTestRecordPublicationBlockedError(str(exc)) from exc
+        return self._generator.generate(
+            GenerateMatrixEditorTestRecordDocumentCommand(
+                step_text_overrides=command.step_text_overrides,
+                project_id=command.project_id,
+                output_dir=operation_dir,
+                template_path=Path(command.template_path),
+                groups=command.groups,
+                rows=command.rows,
+                require_confirmed_header=True,
+                output_file_name=file_name,
+            )
+        )
+
     def _preview_result(
         self,
         *,
@@ -401,6 +465,7 @@ class MatrixEditorTestRecordPublicationService:
         existing_modified_at: str | None,
         blockers: tuple[str, ...],
         basic_information,
+        llcr_fingerprint: str | None = None,
     ) -> MatrixEditorTestRecordPublicationPreview:
         version = getattr(basic_information, "version", None)
         source_hash = getattr(basic_information, "source_signature_hash", None)
@@ -416,6 +481,8 @@ class MatrixEditorTestRecordPublicationService:
             "basic_information_source_hash": source_hash,
             "blockers": list(blockers),
         }
+        if llcr_fingerprint is not None:
+            payload["llcr_fingerprint"] = llcr_fingerprint
         token = sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
@@ -432,6 +499,7 @@ class MatrixEditorTestRecordPublicationService:
             preview_token=token,
             confirmed_basic_information_version=version,
             confirmed_basic_information_source_signature_hash=source_hash,
+            llcr_fingerprint=llcr_fingerprint,
         )
 
 

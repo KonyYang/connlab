@@ -1,11 +1,17 @@
 """Reusable generation inputs and staging, with an explicit operation directory seam."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from tempfile import mkdtemp
 from backend.application.project_basic_information_output import ConfirmedBasicInformationSnapshot
 from backend.domain import ExternalResourceType
 from backend.application.customer_feedback_template_discovery import discover_customer_feedback_template
-from backend.application.project_folder_required_forms_service import compute_sha256
+from backend.application.project_folder_required_forms_service import (
+    RequiredFormsContextMismatchError,
+    RequiredFormsTestRecordInput,
+    compute_sha256,
+)
 from backend.application.test_record_template_resource import resolve_test_record_template_path
 from backend.application.fee_evaluation_template_resource import resolve_fee_evaluation_template_path
 from backend.application.project_basic_information_output_identity import fee_form_identity
@@ -24,11 +30,9 @@ class RequiredFormsInputContextReader:
         self.schedules, self.test_record = schedules, test_record
 
     def context(self, project_id, key):
-        import json
         if key == "test_record":
-            template = resolve_test_record_template_path(self.resources)
-            inputs = self.test_record.preview_inputs(project_id)
-        elif key == "customer_feedback_form":
+            return self.test_record_input(project_id).context_signature
+        if key == "customer_feedback_form":
             resource = self.resources.get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
             if resource is None:
                 raise ValueError("Template folder is not configured.")
@@ -39,7 +43,16 @@ class RequiredFormsInputContextReader:
             inputs = {"schedule": schedule.context_signature}
         else:
             raise ValueError("Unsupported form input context.")
-        return f"template:{template.resolve()}@sha256:{compute_sha256(template)}|{json.dumps(inputs, sort_keys=True)}"
+        return _input_signature(template, inputs)
+
+    def test_record_input(self, project_id: str) -> RequiredFormsTestRecordInput:
+        template = resolve_test_record_template_path(self.resources)
+        inputs = self.test_record.preview_inputs(project_id)
+        return RequiredFormsTestRecordInput(_input_signature(template, inputs), inputs.get("llcr_fingerprint"))
+
+
+def _input_signature(template: Path, inputs: dict) -> str:
+    return f"template:{template.resolve()}@sha256:{compute_sha256(template)}|{json.dumps(inputs, sort_keys=True)}"
 
 
 class RequiredFormsStagingGenerator:
@@ -79,20 +92,15 @@ class RequiredFormsStagingGenerator:
         basic_information: ConfirmedBasicInformationSnapshot | None,
         confirmed_fee: object,
         stage_dir: Path | None = None,
+        test_record_input: RequiredFormsTestRecordInput | None = None,
     ) -> Path:
         """Generate one Required form into staging and return the staged file path."""
         output_dir = stage_dir if stage_dir is not None else self._settings.data_dir / "staged_required_forms" / project_id
         output_dir.mkdir(parents=True, exist_ok=True)
         if key == "test_record":
-            template_path = resolve_test_record_template_path(self._test_record_template_resource_store)
-            result = self._test_record_service.generate(
-                GenerateConfirmedMatrixTestRecordDocumentCommand(
-                    project_id=project_id,
-                    output_dir=output_dir,
-                    template_path=template_path,
-                )
-            )
-            return _rename_staged_file(result.output_path, target_name)
+            if stage_dir is None:
+                output_dir = Path(mkdtemp(prefix="tr-", dir=output_dir))
+            return self._stage_test_record(project_id, output_dir, target_name, test_record_input)
         if key == "test_status":
             if self._test_status_service is None:
                 raise ValueError("Test Status generation is not configured.")
@@ -145,6 +153,27 @@ class RequiredFormsStagingGenerator:
             )
             return _rename_staged_file(result.output_path, target_name)
         raise ValueError(f"Unsupported Required form key: {key}")
+
+    def _stage_test_record(
+        self, project_id: str, output_dir: Path, target_name: str,
+        approved: RequiredFormsTestRecordInput | None,
+    ) -> Path:
+        template_path = resolve_test_record_template_path(self._test_record_template_resource_store)
+        result = self._test_record_service.generate(
+            GenerateConfirmedMatrixTestRecordDocumentCommand(
+                project_id=project_id,
+                output_dir=output_dir,
+                template_path=template_path,
+                staged_file_name=target_name,
+            )
+        )
+        path = Path(result.output_path)
+        if path.parent != output_dir:
+            raise RequiredFormsContextMismatchError("Test Record left the approved staging directory.")
+        if approved is not None and result.llcr_fingerprint != approved.llcr_fingerprint:
+            path.unlink(missing_ok=True)
+            raise RequiredFormsContextMismatchError("LLCR results changed during Test Record generation. Preview again.")
+        return _rename_staged_file(path, target_name)
 
 
 def _rename_staged_file(path: Path, target_name: str) -> Path:

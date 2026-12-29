@@ -11,6 +11,7 @@ import re
 from backend.application.matrix_step_text_output import confirmed_step_text_lookup
 
 from backend.domain import ConfirmedMatrixSnapshot, ConfirmedMatrixStepQuantity
+from backend.domain.llcr_record_results import LlcrRecordResults
 from backend.domain.step_semantics import llcr_requirement
 from backend.application.contact_point_profile_expression import (
     ContactPointExpressionError,
@@ -67,6 +68,7 @@ class LlcrCrRecordStage:
     test_current_ampere: str | None = None
     description_is_override: bool = False
     point_ids: tuple[str, ...] | None = None
+    step_token: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +116,7 @@ class LlcrCrRecordProjection:
     ltr_number: str | None = None
     tested_by: str = ""
     summary_parameter_labels: tuple[str, ...] = ()
+    llcr_results: LlcrRecordResults | None = None
 
     @property
     def row_count(self) -> int:
@@ -486,7 +489,7 @@ def _fingerprint(
     payload = {
         "confirmed_matrix_id": snapshot.version.confirmed_matrix_id,
         "confirmed_revision": snapshot.version.confirmed_revision,
-        "sections": [asdict(section) for section in sections],
+        "sections": [_layout_section(section) for section in sections],
         "diagnostics": [asdict(diagnostic) for diagnostic in diagnostics],
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -591,6 +594,7 @@ def _point_profile_stages(
                 label=label,
                 description_is_override=override is not None and override.description is not None,
                 source_step=_source_step(quantity),
+                step_token=f"{quantity.step_sequence}{_suffix_identity(quantity.step_suffix_note)}",
                 confirmed_row_id=quantity.confirmed_row_id,
                 test_item=str(getattr(row, "test_item", "") or "").strip(),
                 condition=str(getattr(row, "condition", "") or "").strip(),
@@ -668,11 +672,19 @@ def _point_profile_fingerprint(
         "point_profile_revision_id": effective_profile.revision_id,
         "point_profile_fingerprint": effective_profile.fingerprint,
         "delta_r_enabled": bool(effective_profile.delta_r_enabled),
-        "sections": [asdict(section) for section in sections],
+        "sections": [_layout_section(section) for section in sections],
         "diagnostics": [asdict(diagnostic) for diagnostic in diagnostics],
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _layout_section(section: LlcrCrRecordSection) -> dict:
+    # The join token augments the projection without expiring blank-record layout approvals.
+    payload = asdict(section)
+    for stage in payload["stages"]:
+        del stage["step_token"]
+    return payload
 
 
 def _positive_integer(value: str | None) -> int | None:

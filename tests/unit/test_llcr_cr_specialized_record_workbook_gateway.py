@@ -4,12 +4,19 @@ from dataclasses import replace
 from zipfile import ZipFile
 
 from openpyxl import load_workbook
+import pytest
 
 from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
     LlcrCrRecordRow,
     LlcrCrRecordSection,
     LlcrCrRecordStage,
+)
+from backend.domain.llcr_record_results import (
+    LlcrRecordReading,
+    LlcrRecordResults,
+    LlcrRecordRun,
+    LlcrRecordStep,
 )
 from backend.infrastructure.office.llcr_cr_specialized_record_workbook_gateway import (
     LlcrCrSpecializedRecordWorkbookGateway,
@@ -354,6 +361,117 @@ def test_gateway_writes_macro_style_cr_workbook_without_delta_r(tmp_path) -> Non
     assert sheet["D10"].number_format == "0.000"
     assert sheet["J10"].number_format == "0.000"
     assert all("ΔR" not in str(cell.value) for row in sheet.iter_rows() for cell in row if cell.value)
+
+
+def test_confirmed_llcr_grid_keeps_reviewed_values_and_separate_attempt_evidence(tmp_path):
+    initial = _run("current-1", "pass")
+    historical = replace(_run("earlier-1", "fail"), source_file='=HYPERLINK("file", "formula")')
+    final = replace(_run("current-2", "fail", quantity="delta"), baseline_review_id="current-1")
+    results = _results(
+        LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=initial, history=(historical,)),
+        LlcrRecordStep("group-1", "row-2", "2", "Group 1", "fail", current=final),
+        LlcrRecordStep("group-1", "row-3", "3", "Group 1", "missing_data", message="Missing specimen"),
+        LlcrRecordStep("group-1", "row-4", "4", "Group 1", "not_measured"),
+    )
+    path = tmp_path / "confirmed.xlsx"
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=_with_results(results))
+    with path.open("rb") as stream:
+        workbook = load_workbook(stream, data_only=False)
+        try:
+            grid = workbook["SIG"]
+            assert [grid[f"D{row}"].value for row in range(10, 14)] == [0.16, 0.15, 0.34, 0.31]
+            assert [grid[f"J{row}"].value for row in range(10, 14)] == [0.12, 0.11, 0.30, 0.27]
+            assert [grid[f"K{row}"].value for row in range(10, 14)] == [None, None, 0.18, 0.16]
+            assert grid["D14"].value is None and grid["D16"].value is None
+            assert grid["J14"].data_type == "f" and grid["J16"].data_type == "f"
+            evidence = workbook["LLCR Evidence"]
+            assert evidence["B1"].value == results.ltr_number
+            assert evidence["B2"].value == results.matrix_id
+            assert evidence["B4"].value == results.fingerprint
+            records = _evidence_rows(evidence)
+            assert [(row["Step"].value, row["Record"].value, row["Result"].value) for row in records] == [
+                ("1", "Historical", "Fail"), ("1", "Historical", "Fail"),
+                ("1", "Current", "Pass"), ("1", "Current", "Pass"),
+                ("2", "Current", "Fail"), ("2", "Current", "Fail"),
+                ("3", None, None), ("4", None, None),
+            ]
+            assert records[0]["Source file"].value == historical.source_file
+            assert records[0]["Source file"].data_type == "s"
+            assert records[2]["Raw reading"].value == "0.00016"
+            assert records[2]["Source unit"].value == "Ω"
+            assert records[2]["Source cells"].value == "value: D10; bulk: B2:B4"
+            assert records[2]["Criterion"].value == "≤0.25 mΩ"
+            assert records[4]["Confirmed value"].value == "0.18"
+            assert records[4]["Baseline review ID"].value == "current-1"
+            assert records[6]["Step status"].value == "Missing data"
+            assert records[7]["Step status"].value == "Not measured"
+        finally:
+            workbook.close()
+
+
+@pytest.mark.parametrize("sample", ["Serial 123", "Group2-1#"])
+def test_reviewed_llcr_with_unmatched_numbered_specimen_stays_in_evidence_only(tmp_path, sample):
+    original = _run("current", "pass")
+    reviewed = replace(original, readings=(original.readings[0], replace(original.readings[1], sample_id=sample)))
+    results = _results(
+        LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=reviewed),
+    )
+    projection = _with_results(results)
+    projection = replace(projection, sections=(replace(projection.sections[0], record_prefix="llcr evidence"),))
+    path = tmp_path / "reviewed.xlsx"
+    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=projection)
+    workbook = load_workbook(path)
+    try:
+        assert workbook.sheetnames == ["Summary", "llcr evidence_2", "LLCR Evidence"]
+        assert workbook["llcr evidence_2"]["D10"].value is None
+        assert workbook["llcr evidence_2"]["D11"].value is None
+        first, second = _evidence_rows(workbook["LLCR Evidence"])
+        assert first["Numbered grid"].value == second["Numbered grid"].value == "Review sample/point slots"
+        assert second["Sample"].value == sample
+    finally:
+        workbook.close()
+
+
+def _evidence_rows(sheet):
+    rows = iter(sheet)
+    headers = next(row for row in rows if row[0].value == "Group")
+    return [dict(zip((cell.value for cell in headers), row, strict=True)) for row in rows]
+
+
+def _with_results(results):
+    projection = _projection()
+    section, = projection.sections
+    initial, final = (replace(stage, step_token=stage.source_step, point_ids=("SIG1", "SIG2"))
+                      for stage in section.stages)
+    stages = (initial, final, replace(final, confirmed_row_id="row-3", source_step="3", step_token="3"),
+              replace(final, confirmed_row_id="row-4", source_step="4", step_token="4"))
+    return replace(projection, sections=(replace(section, stages=stages),), llcr_results=results)
+
+
+def _results(*steps):
+    return LlcrRecordResults("project-1", "cmv-1", 4, "DL-2025-11-073", steps)
+
+
+def _run(review_id, verdict, *, quantity="absolute"):
+    delta = quantity == "delta"
+    readings = []
+    values = (("0.00034", "0.30", "0.18", "0.12"), ("0.00031", "0.27", "0.16", "0.11")) if delta else (
+        ("0.00016", "0.12", "0.12", None), ("0.00015", "0.11", "0.11", None),
+    )
+    for index, (raw, corrected, observed, baseline) in enumerate(values, start=1):
+        readings.append(LlcrRecordReading(
+            sample_id="Group1-1#", category="SIG", point_id=str(index), value=observed, unit="mΩ",
+            raw_value=raw, source_unit="Ω", corrected_value=corrected, baseline_value=baseline,
+            sheet_name="SIG", source_cells=(("value", f"D{index+9}"), ("bulk", "B2:B4")),
+            criterion="≤0.17 mΩ" if delta else "≤0.25 mΩ", outcome=verdict,
+        ))
+    return LlcrRecordRun(
+        review_id=review_id, request_id="request-" + review_id, version=2, completion_id="completion" if delta else "",
+        source_id="source-" + review_id, source_file=review_id + ".xlsx", source_sha256="a" * 64,
+        stage="Final" if delta else "Initial", quantity=quantity, verdict=verdict,
+        confirmed_by="Engineer", confirmed_at="2026-12-29T09:00:00Z", reason="Reviewed source and scope",
+        readings=tuple(readings),
+    )
 
 
 def _projection() -> LlcrCrRecordProjection:

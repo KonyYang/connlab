@@ -29,7 +29,7 @@ class Components:
                                  key + "-v1" if ready else None, kind,
                                  "ready" if ready else "blocked", "Ready" if ready else "Confirm Fee")
 
-    def generate(self, project_id, key, stage_dir, target_name):
+    def generate(self, project_id, key, stage_dir, target_name, **_):
         self.calls.append(key)
         result = stage_dir / target_name
         result.write_bytes(key.encode())
@@ -423,10 +423,10 @@ def test_application_word_failure_survives_operation_read_and_other_files_genera
         "next_step": "Fill this field in an editable copy.",
     }
 
-    def generate(project_id, key, stage_dir, target_name):
+    def generate(project_id, key, stage_dir, target_name, **options):
         if key == "application_form":
             raise ProjectApplicationFormFieldsError("Word could not fill the requested field", [issue])
-        return original_generate(project_id, key, stage_dir, target_name)
+        return original_generate(project_id, key, stage_dir, target_name, **options)
 
     components.generate = generate
     fn, args = queue.pop()
@@ -768,7 +768,7 @@ def test_overwrite_removes_the_legacy_stage_alias_but_keeps_history(tmp_path, re
 
     components.workspace = workspace
 
-    def generate_with_current_value(project_id, key, stage_dir, target_name):
+    def generate_with_current_value(project_id, key, stage_dir, target_name, **_):
         result = stage_dir / target_name
         result.write_bytes(generated_content)
         return result

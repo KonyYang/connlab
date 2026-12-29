@@ -46,7 +46,7 @@ def _book(lab, monkeypatch, *, delta=True, second_group=False):
                 readings_per_point='1', source='confirmed', review_required=False,
                 confirmed_at='2026-09-29T09:09:00Z'))
         db.commit()
-        projection = dependencies.get_llcr_cr_record_workbook_preview_service(db).preview('P1', 'llcr')
+        projection = dependencies._llcr_cr_record_workbook_preview_service(db).preview('P1', 'llcr')
     path = lab['root'] / 'record.xlsx'
     LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=projection)
     book = load_workbook(path)

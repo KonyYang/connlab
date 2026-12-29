@@ -877,6 +877,7 @@ def get_confirmed_matrix_authority_history_service(
 
 def get_confirmed_matrix_test_record_document_generation_service(
     session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> ConfirmedMatrixTestRecordDocumentGenerationService:
     """Build confirmed-authority Test Record Word generation service."""
     return ConfirmedMatrixTestRecordDocumentGenerationService(
@@ -891,6 +892,7 @@ def get_confirmed_matrix_test_record_document_generation_service(
         intake_draft_store=IntakeDraftRepository(session),
         application_form_store=ApplicationFormRepository(session),
         basic_information_reader=get_download_basic_information_reader(session),
+        llcr_results=_llcr_record_results_reader(session, settings),
     )
 
 
@@ -932,7 +934,7 @@ def get_llcr_result_dataset_service(
 ) -> LlcrResultDatasetService:
     """Build the LLCR inspect -> confirm ResultDataset module."""
     return LlcrResultDatasetService(
-        preview_service=get_llcr_cr_record_workbook_preview_service(session),
+        preview_service=_llcr_cr_record_workbook_preview_service(session),
         workbook_gateway=LlcrResultWorkbookGateway(),
         source_store=LocalLlcrImportSourceStore(
             settings.data_dir / "report_import_previews"
@@ -1118,6 +1120,7 @@ def get_matrix_editor_test_record_document_generation_service(
 
 def get_matrix_editor_test_record_publication_service(
     session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> MatrixEditorTestRecordPublicationService:
     """Build direct publication for a current-state Matrix Test Record."""
     return MatrixEditorTestRecordPublicationService(
@@ -1133,6 +1136,7 @@ def get_matrix_editor_test_record_publication_service(
         ),
         file_gateway=TestRecordPublicationGateway(),
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
+        confirmed_document_generation_service=get_confirmed_matrix_test_record_document_generation_service(session, settings),
     )
 
 
@@ -1927,15 +1931,35 @@ def get_llcr_cr_record_workbook_artifact_store(
     )
 
 
+def _llcr_record_results_reader(session: Session, settings: Settings):
+    from backend.application.report_authoring.llcr_record_results import read_llcr_record_results
+
+    authoring = None
+
+    def read(project_id: str, matrix_id: str):
+        nonlocal authoring
+        if authoring is None:
+            authoring = get_report_authoring_service(session, settings)
+        return read_llcr_record_results(authoring.worksheet(), authoring.measurement_store, project_id, matrix_id)
+
+    return read
+
+
 def get_llcr_cr_record_workbook_preview_service(
     session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> LlcrCrRecordWorkbookPreviewService:
-    """Build no-write preview from confirmed Matrix and Point Profile authority."""
+    """Build an output preview from the confirmed Matrix and reviewed LLCR measurements."""
+    return _llcr_cr_record_workbook_preview_service(session, llcr_results=_llcr_record_results_reader(session, settings))
+
+
+def _llcr_cr_record_workbook_preview_service(session: Session, *, llcr_results=None):
     return LlcrCrRecordWorkbookPreviewService(
         confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         consumer_adapter=_confirmed_contact_point_profile_consumer_adapter(session),
         basic_information_reader=get_download_basic_information_reader(session),
         ltr_store=LtrRecordRepository(session),
+        llcr_results=llcr_results,
     )
 
 
@@ -1945,7 +1969,7 @@ def get_llcr_cr_record_workbook_generation_service(
 ) -> LlcrCrRecordWorkbookGenerationService:
     """Build preview-fingerprint-protected specialized workbook generation."""
     return LlcrCrRecordWorkbookGenerationService(
-        preview_service=get_llcr_cr_record_workbook_preview_service(session),
+        preview_service=get_llcr_cr_record_workbook_preview_service(session, settings),
         workbook_gateway=LlcrCrSpecializedRecordWorkbookGateway(),
         artifact_store=LlcrCrSpecializedRecordArtifactStore(
             settings.data_dir / "generated_llcr_cr_record_files"
@@ -1990,7 +2014,7 @@ def get_matrix_editor_llcr_cr_record_publication_service(
     guard = get_project_lifecycle_write_guard(session)
     return MatrixEditorLlcrCrRecordPublicationService(
         confirmed_store=ConfirmedMatrixAuthorityRepository(session),
-        preview_service=get_llcr_cr_record_workbook_preview_service(session),
+        preview_service=get_llcr_cr_record_workbook_preview_service(session, settings),
         workspace_store=ProjectOfficialWorkspaceRepository(session),
         workspace_verifier=_verify_matrix_editor_record_workspace,
         journal=GenerationJournal(settings.data_dir / "llcr_cr_record_publication"),
@@ -2597,6 +2621,10 @@ def get_project_folder_required_forms_service(
     settings: Settings = Depends(get_settings),
 ) -> ProjectFolderRequiredFormsService:
     """Build the Project Folder Required forms service."""
+    return _build_project_folder_required_forms_service(session, settings)
+
+
+def _build_project_folder_required_forms_service(session, settings, *, evidence_settings=None):
     confirmed_store = ConfirmedMatrixAuthorityRepository(session)
     output_service = ProjectOutputRecordService(
         project_store=ProjectRepository(session),
@@ -2617,6 +2645,7 @@ def get_project_folder_required_forms_service(
         basic_information_reader=ProjectBasicInformationSnapshotReader(
             ProjectBasicInformationRepository(session)
         ),
+        llcr_results=_llcr_record_results_reader(session, evidence_settings or settings),
     )
     fee_service = ConfirmedMatrixFeeEvaluationExportService(
         fee_draft_service=ConfirmedMatrixFeeDraftService(

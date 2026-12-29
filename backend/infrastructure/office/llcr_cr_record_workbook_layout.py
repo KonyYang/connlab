@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from math import isfinite
+import re
+
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from backend.application.matrix_step_output_workbook_fields import (
     is_delta_label, is_llcr_reference, record_stage_label, summary_stage_label as _summary_stage_label,
 )
+from backend.domain.llcr_record_results import LlcrRecordReading, LlcrRecordResults
+from backend.domain.resistance_import_layout import numeric
+from backend.domain.resistance_review import resistance_point_key as reviewed_point_key
+from backend.domain.resistance_review_limits import category_key
 from backend.domain.step_semantics import llcr_quantity
 
 LLCR_CR_RECORD_LAYOUT_V1 = {
@@ -101,7 +109,7 @@ def write_header_row(sheet, row: int, headers: tuple[str, ...]) -> None:
 
 def set_column_widths(sheet, widths: tuple[int, ...]) -> None:
     for index, width in enumerate(widths, start=1):
-        sheet.column_dimensions[chr(64 + index)].width = width
+        sheet.column_dimensions[get_column_letter(index)].width = width
 
 
 def _average_formula(column: str, first_row: int, last_row: int) -> str:
@@ -186,6 +194,86 @@ def write_specialized_category_sheet(
         sheet.column_dimensions[get_column_letter(column)].width = 18
 
 
+# Workbook slots are presentation, matched only after the worksheet approved an actual step.
+LlcrGridKey = tuple[str, str, str, str, str, int]
+LlcrGridValue = tuple[float, float, float | None]
+
+
+def confirmed_llcr_grid(sections, results: LlcrRecordResults) -> dict[LlcrGridKey, LlcrGridValue]:
+    stages = defaultdict(list)
+    for section in sections:
+        for stage in section.stages:
+            stages[(section.confirmed_group_id, stage.confirmed_row_id, stage.step_token)].append((section, stage))
+    approved = {}
+    for step in results.steps:
+        if step.status not in {"pass", "fail"} or step.current is None or step.current.verdict != step.status:
+            continue
+        step_key = step.key
+        run = step.current
+        values = _match_grid_stage(stages.get(step_key, ()), step.group_label, run.readings, run.quantity)
+        approved.update({(*step_key, *slot): value for slot, value in values.items()})
+    return approved
+
+
+def _match_grid_stage(sections, group_label: str, readings, quantity: str):
+    points = defaultdict(set)
+    expected_count = 0
+    for section, stage in sections:
+        if not stage.step_token or not section.category_id:
+            return {}
+        categories = {category_key(name) for name in (section.category_label, section.record_prefix) if name}
+        expected_count += len(stage.point_ids or ()) * section.sample_count
+        for point in stage.point_ids or ():
+            for category in categories:
+                points[reviewed_point_key(category, point)].add((section.category_id, point, section.sample_count))
+    if not expected_count or len(readings) != expected_count:
+        return {}
+
+    values = {}
+    for reading in readings:
+        candidates = points.get(reviewed_point_key(category_key(reading.category), reading.point_id), ())
+        sample = _numbered_sample(reading.sample_id, group_label)
+        if len(candidates) != 1 or sample is None:
+            return {}
+        category_id, point, sample_count = next(iter(candidates))
+        slot = category_id, point, sample
+        value = _grid_value(reading, quantity)
+        if sample > sample_count or slot in values or value is None:
+            return {}
+        values[slot] = value
+    return values
+
+
+def _numbered_sample(label: str, group_label: str) -> int | None:
+    sample = re.sub(r"\s+", "", label).casefold()
+    match = re.fullmatch(r"(?:group([\w.]+)-)?(?:#(\d{1,6})|(\d{1,6})#?)", sample)
+    if match is None:
+        return None
+    group = re.sub(r"^group\s*", "", group_label.strip().casefold())
+    if match[1] and match[1] != group:
+        return None
+    return int(match[2] or match[3]) or None
+
+
+def _grid_value(reading: LlcrRecordReading, quantity: str) -> LlcrGridValue | None:
+    if (quantity not in {"absolute", "delta"} or reading.unit != "mΩ"
+            or reading.source_unit not in {"mΩ", "Ω"}):
+        return None
+    try:
+        raw = numeric(reading.raw_value) * (1000 if reading.source_unit == "Ω" else 1)
+        corrected = numeric(reading.corrected_value)
+        observed = numeric(reading.value)
+    except (ValueError, TypeError):
+        return None
+    converted = tuple(float(value) for value in (raw, corrected, observed))
+    if any(not isfinite(amount) or (not amount and exact)
+           for amount, exact in zip(converted, (raw, corrected, observed), strict=True)):
+        return None
+    raw_mohm, corrected_mohm, measured_mohm = converted
+    # Absolute observations never become a calculated inter-round change.
+    return raw_mohm, corrected_mohm, measured_mohm if quantity == "delta" else None
+
+
 def write_macro_style_contact_resistance_category_sheet(
     sheet,
     sections,
@@ -194,6 +282,7 @@ def write_macro_style_contact_resistance_category_sheet(
     delta_r_enabled: bool,
     ltr_number: str | None,
     tested_by: str = "",
+    confirmed_readings: dict[LlcrGridKey, LlcrGridValue] | None = None,
 ) -> dict[tuple[str, int], tuple[int, int]]:
     """Write the LLCR/CR record shape used by the approved VBA workbook."""
     sections = tuple(sections)
@@ -239,6 +328,8 @@ def write_macro_style_contact_resistance_category_sheet(
         environment_start=environment_start,
     )
 
+    confirmed_readings = confirmed_readings or {}
+    approved_cells = []
     stats_cells: dict[tuple[str, int], tuple[int, int]] = {}
     current_row = 10
     for section in sections:
@@ -270,6 +361,16 @@ def write_macro_style_contact_resistance_category_sheet(
                         sheet.cell(row, corrected_column).fill = _MACRO_UNUSED_FILL
                         if delta_start is not None:
                             sheet.cell(row, delta_start + sample_index - 1).fill = _MACRO_UNUSED_FILL
+                        continue
+                    slot = (section.confirmed_group_id, stage.confirmed_row_id, stage.step_token,
+                            section.category_id, point_id, sample_index)
+                    reviewed = confirmed_readings.get(slot) if record_type == "llcr" else None
+                    if reviewed is not None:
+                        raw_value, corrected_value, delta_value = reviewed
+                        approved_cells.append(sheet.cell(row, raw_column, raw_value))
+                        approved_cells.append(sheet.cell(row, corrected_column, corrected_value))
+                        if delta_start is not None and delta_value is not None:
+                            approved_cells.append(sheet.cell(row, delta_start + sample_index - 1, delta_value))
                         continue
                     raw_address = f"{get_column_letter(raw_column)}{row}"
                     corrected_address = f"{get_column_letter(corrected_column)}{row}"
@@ -347,6 +448,14 @@ def write_macro_style_contact_resistance_category_sheet(
         record_type=record_type,
         number_format="0.000" if record_type == "cr" else "0.0",
     )
+    if approved_cells:
+        for cell in approved_cells:
+            cell.number_format = "0.0###########"
+            cell.fill = PatternFill("solid", fgColor="DCE8F4")
+        sheet.merge_cells("D6:L7")
+        note = sheet["D6"]
+        note.value = "Blue cells use confirmed readings. See LLCR Evidence for source units, correction and review."
+        note.alignment = Alignment(vertical="center", wrap_text=True)
     return stats_cells
 
 
