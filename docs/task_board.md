@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
+    "task_id": "TASK_P1_LLCR_MEASUREMENT_LOOP",
     "tier": "high_risk",
-    "subject": "618f1834bba1dea52f5410b9c8398b9311ae06f4",
-    "summary": "P0 测试记录、费用表与正式提交解除旧普通文件路径依赖",
+    "subject": "6041b4f7a323bfd1140cfdf4692080554f43b380",
+    "summary": "P1 LLCR 经导入审核、结果追溯到普通记录重建",
     "disposition": "completed",
-    "decision_ref": "用户确认仅本地关闭 P0，保留任务工作树和验收记录，不推送。",
-    "closed_at": "2026-12-29T11:49:59.509833Z"
+    "decision_ref": "用户确认仅本地关闭 P1 LLCR，保留工作树和验收记录，不推送。",
+    "closed_at": "2026-12-29T14:31:25.599597Z"
   },
   "retained_history": [
     {
@@ -2010,163 +2010,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认关闭这个微任务，只在本地关闭，不推送。",
       "closed_at": "2026-12-29T08:13:16.173407Z"
+    },
+    {
+      "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
+      "tier": "high_risk",
+      "subject": "618f1834bba1dea52f5410b9c8398b9311ae06f4",
+      "summary": "P0 测试记录、费用表与正式提交解除旧普通文件路径依赖",
+      "disposition": "completed",
+      "decision_ref": "用户确认仅本地关闭 P0，保留任务工作树和验收记录，不推送。",
+      "closed_at": "2026-12-29T11:49:59.509833Z"
     }
   ],
-  "tasks": {
-    "TASK_P1_LLCR_MEASUREMENT_LOOP": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr",
-      "branch": "codex/p1-llcr-measurement-loop",
-      "resources": [
-        "llcr-confirmed-measurement-contract",
-        "project-folder-output-contract"
-      ],
-      "integrated_head": "dfad3060ed091cd5a7d06373b7f9cf9d84311975",
-      "task": {
-        "task_id": "TASK_P1_LLCR_MEASUREMENT_LOOP",
-        "summary": "P1 LLCR 经导入审核、结果追溯到普通记录重建",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "仅 LLCR。复用现有测量导入、Results Worksheet、已确认 Matrix、测点和复测历史。两类普通表单共用已确认 LLCR 实测，保留未测、数据缺失、失败和执行依据，不从普通文件反向读入。隔离 Office 实测并验证正式审批、签发和归档防护。",
-        "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/domain",
-          "backend/infrastructure/office",
-          "backend/infrastructure/storage",
-          "backend/infrastructure/files",
-          "frontend/src/api",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/matrix-editor",
-          "frontend/src/features/report-workspace",
-          "frontend/src/pages",
-          "tests/unit",
-          "tests/integration",
-          "docs/PROJECT_CONTEXT.md"
-        ],
-        "risk_reasons": [
-          "跨正式确认数据、原始依据、复测历史和多输出入口，错误关联会造成业务结论错误",
-          "涉及生成写入保护、跨进程和安装版 Office 回归，需要独立验收与复审"
-        ],
-        "activation_head": "f0728c42627379b185496bdd8749c54ef5b5dac6",
-        "started_at": "2026-12-29T11:53:19.403752Z",
-        "updated_at": "2026-12-29T12:21:47.550400Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_P1_LLCR_MEASUREMENT_LOOP",
-          "subject": "6041b4f7a323bfd1140cfdf4692080554f43b380",
-          "summary": "LLCR 普通 Test Record 与 LLCR Record 使用同一份 Results Worksheet 确认实测、完整步骤和原始证据，保留初测与复测历史。隔离验证可删除普通输出后重启重建，并复核正式保护。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_file_generation_composition.py",
-            "backend/api/project_folder_generation_composition.py",
-            "backend/api/project_folder_preflight.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_generation_service.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_preview_service.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_projection.py",
-            "backend/application/confirmed_matrix_test_record_document_generation_service.py",
-            "backend/application/matrix_editor_test_record_publication_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_sources.py",
-            "backend/application/project_file_generation_staging.py",
-            "backend/application/project_folder_required_forms_service.py",
-            "backend/application/report_authoring/llcr_record_results.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/domain/llcr_record_results.py",
-            "backend/domain/resistance_review.py",
-            "backend/infrastructure/office/llcr_cr_record_workbook_layout.py",
-            "backend/infrastructure/office/llcr_cr_specialized_record_workbook_gateway.py",
-            "backend/infrastructure/office/llcr_test_record_appendix.py",
-            "backend/infrastructure/office/test_record_document_gateway.py",
-            "docs/PROJECT_CONTEXT.md",
-            "tests/integration/test_llcr_ordinary_record_results.py",
-            "tests/integration/test_llcr_retest.py",
-            "tests/integration/test_project_folder_generation_recovery.py",
-            "tests/unit/test_confirmed_matrix_llcr_cr_record_generation_service.py",
-            "tests/unit/test_confirmed_matrix_test_record_document_generation_service.py",
-            "tests/unit/test_llcr_cr_specialized_record_workbook_gateway.py",
-            "tests/unit/test_matrix_editor_test_record_publication_service.py",
-            "tests/unit/test_project_file_generation_service.py",
-            "tests/unit/test_project_file_generation_sources.py",
-            "tests/unit/test_project_folder_required_forms_service.py",
-            "tests/unit/test_required_forms_staging_generator.py",
-            "tests/unit/test_test_record_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "最终候选受影响回归 329 项通过，1 项 Windows 文件符号链接不可用跳过；旧建项完整链 23 项、正式保护定向 5 项通过。",
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\qa\\6041b4f7-final_delta.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\qa\\6041b4f7-legacy-verify-legacy_full.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\qa\\6041b4f7-formal_finish.log"
-              ]
-            },
-            {
-              "status": "passed",
-              "summary": "八个真实 HTTP 及安装版 Word、Excel 链路通过。首次输出与物理删除后新进程重建均回读 18 条对应实测，包括现用 12 条、历史 6 条。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\qa\\P1 LLCR 独立验收.md"
-            },
-            {
-              "status": "passed",
-              "summary": "两轮 Word、Excel 保持同一 LLCR 审核摘要。核对初始及重建产物 4 份与留存原始测量 5 份的文件摘要一致。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\qa\\verified-6041b4f7"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立梳理 LLCR 实测权威，选用现有 Results Worksheet 当前结论、原始证据及复测历史。正式流程沿用现有凭据。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\P1验收.md"
-            },
-            "developer": {
-              "status": "passed",
-              "commits": [
-                "8d9d2e1bf7b6181d27fcc0f6b283788bc20e0c6a",
-                "6041b4f7a323bfd1140cfdf4692080554f43b380"
-              ],
-              "summary": "完成同源 Excel、Word 输出与审核输入绑定、复测状态和竞争写入保护。工作表 66、Word 62、Create Files 81、竞态复测 25 项通过，暂存 85 项通过及 1 项平台跳过。",
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\developer-create-files-6041b4f7.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\developer-final-publication-and-retest.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\word-staging-guard-regression.log"
-              ]
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "对最终候选独立复审，规范和需求均通过；Windows 风险定向 96 项通过。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\review\\P1独立复审结论.md"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立干净检出的最终候选通过后端回归、真实 HTTP、进程重启、原生 Office 回读、文件保护和正式保护。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\qa\\P1 LLCR 独立验收.md"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-llcr-evidence\\P1变更路径.txt",
-              "summary": "两个干净工作树；精确集成范围 35 个预约文件，切分基线即任务启动提交，主仓只改看板，git diff --check 和九份样本摘要检查通过。",
-              "merge_base": "f0728c42627379b185496bdd8749c54ef5b5dac6",
-              "primary_before": "f2db5a12162d484966e1fc579e8bcdf6dba29360"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6041b4f7a323bfd1140cfdf4692080554f43b380",
-            "primary_before": "f2db5a12162d484966e1fc579e8bcdf6dba29360",
-            "integrated_head": "dfad3060ed091cd5a7d06373b7f9cf9d84311975",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
