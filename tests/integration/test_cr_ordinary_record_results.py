@@ -95,3 +95,29 @@ def test_cr_missing_actual_current_or_voltage_cannot_enter_current_record(electr
     assert declined["saved"] == 0
     missing = _results(lab).steps[0]
     assert missing.status == "missing_data" and missing.current is None
+
+
+def test_cr_does_not_approve_evidence_assigned_before_the_retest_request(electrical, lab):
+    initial = _cr_book(lab)
+    upload(electrical, ("measurements.xlsx", initial))
+    _, signed = _sign(electrical)
+    assert signed["saved"] == 1
+    previous = _results(lab).steps[0].current
+    ok(electrical.post(TESTED, json=group_command(electrical, 0)))
+
+    assigned = load_workbook(BytesIO(initial))
+    assigned["CR"]["D6"] = 42
+    upload(electrical, ("measurements.xlsx", _bytes(assigned)))
+    current = review(electrical)
+    row, = current["rows"]
+    edit = choice(row, verify_scope=True, reason="Reviewed the assignment from the original file.")
+    preview = ok(electrical.post(BASE + "/preview", json=command(current, [edit])))
+    receipt = ok(electrical.post(BASE + "/review", json=command(preview, [edit])))
+    assert receipt["saved"] == 1
+
+    finish(electrical, "2")
+    row, denied = _sign(electrical)
+    assert denied["saved"] == 0
+    assert any("saved before the retest request" in issue for issue in row["issues"])
+    assert _results(lab).steps[0].current is None
+    assert _results(lab).steps[0].history == (previous,)

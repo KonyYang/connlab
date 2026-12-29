@@ -91,7 +91,7 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
     claims = claim_counts(r for _, r, _, _ in mapped)
     stale = _retired_inputs(ws, store, plan, limits, reviews, mapped) if identity_ok else set()
     if identity_ok and limits:
-        stale.update(_retired_cr_inputs(store, project, limits, reviews, mapped))
+        stale.update(_retired_cr_inputs(store, project, matrix, limits, reviews, mapped))
     measurements, verified = [], {}
     # Independent of worksheet order, verify initial applicability before a delta.
     mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
@@ -172,7 +172,7 @@ def _retired_inputs(ws, store, plan, limits, reviews, mapped):
     return pending
 
 
-def _retired_cr_inputs(store, project, limits, reviews, mapped):
+def _retired_cr_inputs(store, project, matrix, limits, reviews, mapped):
     candidates = {
         (source["id"], block["block_id"]): (row["id"], step_key(previous))
         for source, row, previous, block in mapped
@@ -181,7 +181,7 @@ def _retired_cr_inputs(store, project, limits, reviews, mapped):
     }
     if not candidates:
         return set()
-    previous_inputs = cr_retest.prior_inputs(store, project, limits, reviews)
+    previous_inputs = cr_retest.prior_inputs(store, project, matrix, limits, reviews)
     if not previous_inputs:
         return set()
     retired = set()
@@ -190,6 +190,6 @@ def _retired_cr_inputs(store, project, limits, reviews, mapped):
             candidate = candidates.get((source["id"], block["block_id"]))
             if candidate is not None:
                 row_id, key = candidate
-                if cr_retest.raw_inputs(block) in previous_inputs.get(key, ()):
+                if cr_retest.raw_signature(block) in previous_inputs.get(key, ()):
                     retired.add(row_id)
     return retired

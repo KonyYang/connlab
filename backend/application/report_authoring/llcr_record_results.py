@@ -86,7 +86,8 @@ def _read_record_results(worksheet, sources, project_id, matrix_id, metric):
     checks = SourceChecks(worksheet, project_id, ltr, originals)
     steps, warnings = [], []
     if claims.unmapped:
-        warnings.append(f"An {label_name} source needs a unique Matrix step assignment in Results Worksheet.")
+        article = "An" if metric == "llcr" else "A"
+        warnings.append(f"{article} {label_name} source needs a unique Matrix step assignment in Results Worksheet.")
         emit(f"{metric}_record_review_required", cause="unassigned_measurement")
     for key, label in step_rows.items():
         history, current, unverified = [], None, False

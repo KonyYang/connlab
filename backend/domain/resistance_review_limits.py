@@ -113,9 +113,6 @@ def _actual_cr(row, value, current):
         return False
     try:
         amperes = number(row.get("current_a"))
-        source_specified = row.get("specified_current_a")
-        if source_specified is not None and number(source_specified) != current:
-            return False
         voltage = number(row["raw_value"])
         bulk = number(row["bulk_value"]) if row.get("bulk_value") is not None else Decimal(0)
     except ValueError:

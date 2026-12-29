@@ -637,8 +637,8 @@ of insertion and withdrawal force. New report result and verdict fields start em
   measured current and agreement with the applicable Matrix condition. A nominal current or a
   precomputed resistance alone cannot establish the raw evidence.
   A new retest confirmation needs observed voltage/current data for that round. Retain the older
-  signed run and reject reuploads of the same physical input set after the retest. Undetermined and
-  incomplete results carry no new verdict. Excel fills only exactly mapped current specimens and
+  signed run and exclude the same physical input set when it was confirmed in a prior round or
+  explicitly assigned before the retest request. Undetermined and incomplete results carry no new verdict. Excel fills only exactly mapped current specimens and
   points, using verified voltage and resistance values. Its evidence sheet and the Word appendix
   identify the same confirmed snapshot and include the historical runs.
 - **Move to Closed** reviews the files currently under the bound Public Open folder. The engineer

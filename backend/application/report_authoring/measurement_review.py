@@ -135,7 +135,7 @@ class Review:
         self.limits = retest_evidence.boundaries(ws.store, project, matrix)
         self.prior_inputs = retest_evidence.measurement_history(
             ws, store, self.plan, self.limits, self.history, self.sources)
-        self.prior_cr_inputs = cr_retest.prior_inputs(store, project, self.limits, self.history, self.sources)
+        self.prior_cr_inputs = cr_retest.prior_inputs(store, project, matrix, self.limits, self.history, self.sources)
         self.inputs = {}
         self.common = _digest([ws._review_token(self.plan, self.limits), self.dl, self.targets, self.word['basis'], self.leader])
         self.checks = SourceChecks(ws, project, self.dl, self.canonical)
@@ -164,8 +164,8 @@ class Review:
                 row.update(retest=True, suggested='pending')
                 return
         if block['metric'] == 'cr' and step in self.prior_cr_inputs:
-            if cr_retest.raw_inputs(block) in self.prior_cr_inputs[step]:
-                row['issues'].append('The measured CR voltage and current repeat the prior round. Check the retest source.')
+            if cr_retest.raw_signature(block) in self.prior_cr_inputs[step]:
+                row['issues'].append('The measured CR voltage and current repeat the prior round or a source saved before the retest request. Check the retest source.')
                 row.update(retest=True, suggested='pending')
                 return
         if retest_evidence.outdated(limit, previous) or previous['status'] != 'confirmed':
