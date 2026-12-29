@@ -260,7 +260,10 @@ def _restored_state(state, plan, location, record, prior_delivery):
     removed_customers = [item for item in state.customer_outputs if item.get('parent_output_id') in removed_ids]
     archived = {'operation_id': record['operation_id'], 'preview_sha256': plan['preview_sha256'],
                 'prior_output_id': plan['prior_output_id'],
-                'outputs': [{key: item[key] for key in ('output_id', 'artifact')} for item in (*removed, *removed_customers)],
+                'outputs': [
+                    {key: item[key] for key in ('output_id', 'artifact', 'content_storage') if key in item}
+                    for item in (*removed, *removed_customers)
+                ],
                 'files': [{'file_name': item['file_name'], 'archive_name': _paths(location, plan, item)[1].name}
                           for item in plan['files']]}
     live = {**state.live, 'archived_revisions': [*(state.live.get('archived_revisions') or ()), archived]}
