@@ -1,4 +1,4 @@
-import {WorkbookTargets,WorkbookUpload} from './StepImportControls';
+import {PriorMeasurements,WorkbookTargets,WorkbookUpload} from './StepImportControls';
 import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from 'react';
 import {previewWhenReady} from '../../api/reportPreviewRead';
@@ -6,7 +6,7 @@ import { requestJson } from '../../api/client';
 import { getReportCoverage, previewReportAssembly, applyReportAssembly } from '../../api/reportAuthoringBatch';
 import { getReportResultTargets, type ResultTargets, uploadReportSource, type ReportAuthoringState, type ReportResult } from '../../api/reportAuthoring';
 
-import {restoreElectricalReview,type Block,type Choice,type Preview} from './electricalReview';
+import {restoreElectricalReview,reviewText,type Block,type Choice,type Preview} from './electricalReview';
 import {useImportRecheck} from './useImportRecheck';
 
 type Props = {
@@ -29,6 +29,7 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
   const base = '/api/projects/' + encodeURIComponent(projectId) + '/report-workspace/authoring/electrical-workbook';
   const sources = state.sources.filter(s => (s.role === 'evidence' || s.role === 'cr') && /\.xlsx$/i.test(s.file_name));
   const [earlier,setEarlier]=useState<string[]>([]);
+  const [reassigned,setReassigned]=useState<string[]>([]);
   const review=preview;
   const stale=!!review && reviewRevision!==state.revision;
   const checked = review?.blocks.filter(b => choices[b.block_id]?.checked) || [];
@@ -70,7 +71,26 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
     ()=>read(source,state.revision),next=>received(next,source,state.revision),
     message=>setError(message+' Earlier entries are kept. Use Read workbook to retry.'));
   function edit(id: string, changes: Partial<Choice>) {
+    const current=choices[id];
+    const moved=changes.target!==undefined && changes.target!==current.target;
+    const differentReading=(changes.observation!==undefined && changes.observation!==current.observation) ||
+      (changes.statistic!==undefined && changes.statistic!==current.statistic);
+    if (moved || differentReading) {
+      const block=preview?.blocks.find(item=>item.block_id===id);
+      if (block && (current.reason || current.outcome!=='pending' || (moved && (current.mapping || current.observation)))) {
+        setReassigned(old=>[...old,reviewText(block,current)]);
+      }
+      changes={...changes,outcome:'pending',reason:''};
+      if (moved) changes={...changes,mapping:'',statistic:'maximum',observation:''};
+    }
     setChoices(prev => ({ ...prev, [id]: { ...prev[id], ...changes, edited:true } }));
+  }
+  function selectSource(id:string) {
+    if (id===source) return;
+    const entries=preview?.blocks.filter(b=>choices[b.block_id]?.edited).map(b=>reviewText(b,choices[b.block_id]));
+    if (entries?.length) setReassigned(old=>[...old,...entries]);
+    setSource(id);
+    setPreview(null);
   }
   async function save() {
     if (!review || stale) return;
@@ -99,7 +119,7 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
   return <details>
     <summary>Import LLCR, CR or IR/DWV workbook</summary>
     <fieldset disabled={busy || disabled}>
-      <label>Electrical workbook <select value={source} onChange={e => { setSource(e.target.value); setPreview(null); }}>
+      <label>Electrical workbook <select value={source} onChange={e => selectSource(e.target.value)}>
         <option value="">Select retained workbook</option>
         {sources.map(s => <option key={s.source_id} value={s.source_id}>{s.file_name} · {s.sha256.slice(0, 8)}</option>)}
       </select></label>
@@ -111,12 +131,11 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
           onChanged(next);
           const item = [...next.sources].reverse().find(s => s.role === 'evidence' && s.file_name.toLowerCase() === file.name.toLowerCase());
           if (!item) throw new Error('The workbook source could not be located.');
-          setSource(item.source_id);
+          selectSource(item.source_id);
           await inspect(item.source_id, next.revision);
         });
       }} />
-      {!!earlier.length && <div role="alert">The evidence or destination changed. Earlier entries are for reference only.
-        <ul>{earlier.map(item=><li key={item}>{item}</li>)}</ul></div>}
+      <PriorMeasurements entries={[...earlier,...reassigned]}/>
       {review?.blocks.length === 0 && <p>No supported measurement blocks found. Use the source-cell import for this layout.</p>}
       {review?.blocks.map(b => {
         const c = choices[b.block_id];

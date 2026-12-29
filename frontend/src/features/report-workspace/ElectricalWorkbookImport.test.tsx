@@ -10,6 +10,35 @@ vi.mock('../../api/client', async importOriginal => ({
 
 beforeEach(()=>{vi.mocked(requestJson).mockReset();});
 
+it('keeps previous evidence readable without attaching a Pass to another target',async()=>{
+  const steps=['2','3'].map(step_token=>({group_label:'1',group_id:'g',row_id:'i',test_item:'IR',step_token}));
+  const state={project_id:'p',revision:1,outputs:[],context:{dl_number:'',matrix_id:'m',steps},
+    sources:[{role:'evidence',file_name:'IR.xlsx',source_id:'s',sha256:'a'.repeat(64)}]} as unknown as ReportAuthoringState;
+  const block={sheet_name:'Group 1',metric:'ir',stage:'Initial',record_count:1,issues:[],summary:'Insulation resistance > 50 MΩ',
+    block_id:'B',anchor:'B8',missing:false,confirmed:[],records:[],candidates:steps,target:null};
+  vi.mocked(requestJson).mockResolvedValueOnce({source_id:'s',preview_sha256:'x',blocks:[block]});
+  render(<ElectricalWorkbookImport projectId="p" state={state} onChanged={vi.fn()}/>);
+  const enter=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
+  fireEvent.click(screen.getByText('Import LLCR, CR or IR/DWV workbook'));
+  enter('Electrical workbook','s');
+  fireEvent.click(screen.getByText('Read workbook'));
+  await screen.findByLabelText('Target step');
+  enter('Target step','0');
+  enter('Basis for this assignment','Stage A only');
+  enter('Project decision','pass');
+  enter('Project acceptance evidence','S2-only reading');
+  enter('Reviewed by','Engineer');
+  expect(screen.getByText('Confirm selected blocks (1)')).toHaveProperty('disabled',false);
+  enter('Target step','1');
+  expect(screen.getByLabelText('Project decision')).toHaveProperty('value','pending');
+  expect(screen.getByText('Confirm selected blocks (1)')).toHaveProperty('disabled',true);
+  expect(screen.getByLabelText('Basis for this assignment')).toHaveProperty('value','');
+  expect(screen.getByText(/S2-only reading/)).toBeTruthy();
+  enter('Project decision','fail');
+  expect(screen.getByLabelText('Project acceptance evidence')).toHaveProperty('value','');
+  expect(requestJson).toHaveBeenCalledTimes(1);
+});
+
 it('keeps typed evidence over saves and failed reads, but a changed block cannot inherit the decision',async()=>{
   const target={group_label:'1',group_id:'g',row_id:'i',test_item:'IR',step_token:'3'};
   const state:ReportAuthoringState={project_id:'p',revision:1,base_source_id:null,outputs:[],mappings:[],

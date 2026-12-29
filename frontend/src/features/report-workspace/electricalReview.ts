@@ -13,6 +13,13 @@ export type Block = {
 export type Preview = { source_id: string; source_sha256?:string; matrix_id?:string; preview_sha256: string; blocks: Block[] };
 export type Choice = { edited?:boolean; target: number; checked: boolean; mapping: string; observation: string; statistic: string; outcome: string; reason: string };
 
+export function reviewText(block:Block, edit:Choice) {
+  const step=block.candidates[edit.target];
+  return [block.sheet_name+'!'+block.anchor,block.stage,block.metric,
+    step && 'Group '+step.group_label+' · Step '+step.step_token,edit.checked?'Selected':'Excluded',
+    edit.statistic,edit.observation,edit.mapping,edit.outcome,edit.reason].filter(Boolean).join(' · ');
+}
+
 export function restoreElectricalReview(previous:Preview|null, values:Record<string,Choice>, next:Preview, saved:string[]) {
   const choices:Record<string,Choice>={};
   const earlier:string[]=[];
@@ -39,10 +46,7 @@ export function restoreElectricalReview(previous:Preview|null, values:Record<str
       choices[id]=edit;
     } else if (edit.edited) {
       if (fresh) choices[id].checked=false;
-      const step=block.candidates[edit.target];
-      earlier.push([block.sheet_name+'!'+block.anchor,block.stage,block.metric,
-        step && 'Group '+step.group_label+' · Step '+step.step_token,edit.checked?'Selected':'Excluded',
-        edit.statistic,edit.observation,edit.mapping,edit.outcome,edit.reason].filter(Boolean).join(' · '));
+      earlier.push(reviewText(block,edit));
     }
   }
   return {choices,earlier};

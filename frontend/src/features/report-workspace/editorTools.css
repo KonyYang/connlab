@@ -198,6 +198,31 @@
 }
 .report-step-import .report-import-section th { background: var(--cl-head); }
 .report-step-import input[hidden] { display: none; }
+.report-step-import .force-import-table td label:has(input[size]) {
+  flex-wrap: nowrap;
+}
+.report-step-import .force-import-table td label > input[size] { flex: 0 1 7em; }
+@media (max-width: 850px) {
+  .report-step-import .force-import-table,
+  .report-step-import .force-import-table tbody { display: block; }
+  .report-step-import .force-import-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .report-step-import .force-import-table tr {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    margin-bottom: 6px;
+    border: 1px solid var(--cl-line);
+  }
+  .report-step-import .force-import-table tr td { border: none; }
+  .report-step-import .force-import-table td:nth-child(n+3) { grid-column: 1/-1; }
+  .report-step-import .force-import-table td:nth-child(3)::before { content: 'Target step'; display: block; }
+  .report-step-import .force-import-table td:nth-child(4)::before { content: 'Project limit'; display: block; }
+}
 @media (max-width: 700px) {
   .report-step-import { scroll-padding-block-start: 104px; }
   .report-step-import-actions strong { flex-basis: 100%; }

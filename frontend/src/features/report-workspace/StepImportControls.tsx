@@ -2,6 +2,11 @@ import {useRef} from 'react';
 import type {ReportMatrixStep} from '../../api/reportAuthoring';
 import {useImportStep} from './ReportStepTools';
 
+export function PriorMeasurements({entries}:{entries:string[]}) {
+  return entries.length ? <div role="alert">The evidence or destination changed. Earlier entries are for reference only.
+    <ul>{[...new Set(entries)].map(item=><li key={item}>{item}</li>)}</ul></div> : null;
+}
+
 export function WorkbookUpload({label,upload}:{label:string;upload:(file:File)=>void}) {
   const input=useRef<HTMLInputElement>(null);
   return <>
