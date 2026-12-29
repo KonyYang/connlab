@@ -19,8 +19,8 @@ def _validate_folder(folder: Path, expected: list[int]) -> None:
 
 
 @contextmanager
-def _pin_save_folder(folder: Path):
-    """Prevent Windows from renaming the destination or an ancestor during publication."""
+def pin_save_folder(folder: Path):
+    """Keep one directory open without granting Windows rename/delete sharing."""
     if os.name != "nt" or folder == folder.parent:
         yield
         return
@@ -120,7 +120,7 @@ class CustomerReportDestination:
 
     def publish(self, staged: Path, *, archive_previous: bool = True) -> tuple[str, str | None]:
         content = staged.read_bytes()
-        with _pin_save_folder(self.path.parent):
+        with pin_save_folder(self.path.parent):
             self.validate()
             history = self.path.parent / "History" / "Customer Reports" / self.path.stem if archive_previous else None
             backup = LiveReportFiles().publish(self.path, content, self.fingerprint, history, allow_nested_history=True)

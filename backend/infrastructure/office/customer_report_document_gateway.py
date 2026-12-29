@@ -70,7 +70,10 @@ _CUSTOMER_HEADINGS = (
     "REVISION RECORD",
 )
 _SOURCE_HEADINGS = (*_CUSTOMER_HEADINGS[:-1], "EQUIPMENTS", "REVISION RECORD")
-_HEADING_ALIASES = {"EQUIPMENTS": ("EQUIPMENT",), "TEST DESCRIPTION": ("TEST SEQUENCES",)}
+_HEADING_ALIASES = {
+    "EQUIPMENTS": ("EQUIPMENT", "TEST EQUIPMENT", "TEST EQUIPMENTS"),
+    "TEST DESCRIPTION": ("TEST SEQUENCES",),
+}
 _REVIEW_TITLE = "Draft review required before use"
 _LEGACY_SAMPLE_NUMBER = re.compile(r"\d+#")
 _LEGACY_MANUFACTURER_MARKER = re.compile(r"\bMFG\*", re.IGNORECASE)
@@ -1141,7 +1144,8 @@ def _find_disclosure_paragraphs(document, content_text: str) -> list[object]:
         if not needle:
             continue
         search = document.Content.Duplicate
-        while True:
+        search_start = int(search.Start)
+        while search_start < content_end:
             finder = search.Find
             finder.ClearFormatting()
             finder.Text = needle
@@ -1152,6 +1156,9 @@ def _find_disclosure_paragraphs(document, content_text: str) -> list[object]:
             finder.MatchWildcards = False
             if not finder.Execute():
                 break
+            next_start = int(search.End)
+            if next_start <= search_start:
+                raise ValueError("Word could not finish checking internal disclosures in the report.")
             paragraph = search.Paragraphs(1).Range.Duplicate
             paragraph_text = _clean_text(paragraph.Text)
             if any(
@@ -1159,9 +1166,9 @@ def _find_disclosure_paragraphs(document, content_text: str) -> list[object]:
                 for pattern in _INTERNAL_DISCLOSURE_PATTERNS
             ):
                 matches[int(paragraph.Start)] = paragraph
-            next_start = int(search.End)
             if next_start >= content_end:
                 break
+            search_start = next_start
             search = document.Range(next_start, content_end)
     return [matches[start] for start in sorted(matches)]
 
@@ -1384,7 +1391,8 @@ def _lookup_heading(document, number: int, heading: str, *, within=None):
     candidates = {}
     for term in dict.fromkeys((*numbered, *names, *fragments)):
         search = scope.Duplicate
-        while True:
+        search_start = int(search.Start)
+        while search_start < content_end:
             finder = search.Find
             finder.ClearFormatting()
             finder.Text = term
@@ -1392,7 +1400,13 @@ def _lookup_heading(document, number: int, heading: str, *, within=None):
             finder.Wrap = 0
             finder.MatchCase = False
             finder.MatchWholeWord = False
+            finder.MatchWildcards = False
             if not finder.Execute():
+                break
+            next_start = int(search.End)
+            # Find can return the previous hit again when the next range starts
+            # at a table or drawing boundary.
+            if next_start <= search_start:
                 break
             paragraph = search.Paragraphs(1).Range
             text = _clean_text(paragraph.Text)
@@ -1402,9 +1416,9 @@ def _lookup_heading(document, number: int, heading: str, *, within=None):
                 if term in numbered or _heading_label(text, number).casefold() in {name.casefold() for name in names}:
                     return found, text
                 candidates[int(found.Start)] = (found, text)
-            next_start = int(search.End)
             if next_start >= content_end:
                 break
+            search_start = next_start
             search = document.Range(next_start, content_end)
     return next(iter(candidates.values())) if len(candidates) == 1 else None
 

@@ -290,9 +290,10 @@ def _conclusion_text(chapter, edits=()):
     return ' '.join(parts)
 
 
-def conclusion_status(service, state, context, output, chapter=None, *, coverage=None, info=None):
+def conclusion_status(service, state, context, output, chapter=None, *, coverage=None, info=None,
+                      chapter_resolved=False):
     review = _review_record(state, output)
-    if chapter is None and output.get('artifact', {}).get('file_name','').lower().endswith('.docx'):
+    if chapter is None and not chapter_resolved and output.get('artifact', {}).get('file_name','').lower().endswith('.docx'):
         source = ReportSource(**output['artifact'])
         service.assets.read(state.project_id, source)
         matches = [c for c in WordChapters().inspect(service.assets.path(state.project_id, source)) if c['number'] == 2]

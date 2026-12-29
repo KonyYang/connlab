@@ -232,7 +232,7 @@ def _edit_table_cells(node, rows, flags):
 
 def edit_report_block(content, chapter_id, block_id, *, text=None, rows=None):
     """Save plain paragraphs and exact existing cells without rendering a Word document."""
-    from .chapters import _id, _plain, _replace
+    from .chapters import _heading, _id, _plain, _replace
 
     blocks = content.get('editable_blocks', content.get('narrative', {}))
     record = blocks.get(block_id)
@@ -245,6 +245,8 @@ def edit_report_block(content, chapter_id, block_id, *, text=None, rows=None):
         if node.tag != f'{{{W}}}p' or not _plain(node):
             raise ValueError('The saved report paragraph has protected formatting.')
         _replace(node, text)
+        if _heading(node):
+            raise ValueError('This change would create a new report heading. Restore the approved template to review the structure.')
     identity = _id(record['index'], node)
     if identity == block_id:
         return content, identity
@@ -336,6 +338,12 @@ def compose_report_content(template, content):
     """Materialize a fresh Word package using the active standard template."""
     try:
         before, entries = _package(template)
+        _container(xml(before['word/document.xml']), 'word/document.xml')
+    except (BadZipFile, KeyError, ValueError, etree.LxmlError) as exc:
+        raise ReportTemplateContentConflict(
+            'The approved report template is damaged or is not a readable DOCX. Restore the approved template.'
+        ) from exc
+    try:
         after = _apply_content(before, content)
         stream = BytesIO()
         with ZipFile(stream, 'w', ZIP_DEFLATED) as output:
@@ -348,4 +356,4 @@ def compose_report_content(template, content):
                 output.writestr(entry, data)
         return stream.getvalue()
     except (BadZipFile, etree.LxmlError) as exc:
-        raise ValueError('The approved report template or saved report content is damaged.') from exc
+        raise ValueError('The saved report content is damaged.') from exc

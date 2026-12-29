@@ -1219,6 +1219,33 @@ it.each([
   } finally {nativeConfirm.mockRestore();}
 });
 
+it.each([undefined,'Earlier Internal Report.docx'])('converts saved content independently of generated internal Word (%s)',async generatedName=>{
+  const ready={...retained,live:{...live,internal:true,structured_content:true,generated_current:false,generated_name:generatedName}};
+  const target={file_name:'Customer Rev A.docx',existing_sha256:generatedName ? 'c'.repeat(64) : null,token:'b'.repeat(64)};
+  vi.mocked(authoring.syncLiveReport).mockResolvedValue(ready);
+  vi.mocked(inspectProjectCustomerSource).mockResolvedValueOnce({
+    source_sha256:'w'.repeat(64),fields:[],samples:[],temperatures:[],decisions:{},customer_destination:target,
+  });
+  vi.mocked(authoring.generateCustomerReviewCopy).mockResolvedValue({...ready,revision:5,customer_outputs:[
+    {...retained.outputs[0],output_id:'C1',parent_output_id:'W1',file_name:target.file_name,download_url:'/customer'},
+  ]});
+  purposeChapter('Saved wording for the customer');
+  render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
+  await screen.findByDisplayValue('Saved wording for the customer');
+  const convert=screen.getByRole('button',{name:'Convert to customer report'});
+  expect(convert).toHaveProperty('disabled',false);
+  expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
+  fireEvent.click(convert);
+  const review=within(await screen.findByRole('dialog',{name:'Generate customer report'}));
+  fireEvent.click(review.getByRole('button',{name:generatedName ? 'Overwrite' : 'Save'}));
+  await waitFor(()=>expect(authoring.generateCustomerReviewCopy).toHaveBeenCalledWith('P1',expect.objectContaining({
+    expected_revision:4,output_id:'W1',customer_destination_token:target.token,
+    ...(generatedName ? {archive_previous:false,replace_customer_sha256:target.existing_sha256} : {}),
+  })));
+  expect(await screen.findByRole('button',{name:`Open customer report in Word: ${target.file_name}`})).toHaveProperty('disabled',false);
+  expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);
+});
+
 it('does not install a late refresh over text entered during discovery',async () => {
   purposeChapter('Previously saved');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);

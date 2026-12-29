@@ -30,7 +30,7 @@ export type BodyConflict = WorksheetIdentity & {group_label:string; reason:strin
 export type DraftReceipt = WorksheetIdentity & {version:number;request_id:string};
 export type Replan = {plan_id:string;guard:string;edits:DraftReceipt[]};
 export type ReportPlan = {
-  save_guard?:string; replaces_plan_id?:string; body_conflicts?:BodyConflict[];
+  save_guard?:string; replaces_plan_id?:string; body_conflicts?:BodyConflict[]; content_only?:boolean;
   project_id?:string; revision?:number; matrix_id?:string|null; output_id?:string|null; document_sha256?:string;
   plan_id:string; input_id:string; status:string; action:'create'|'update'|'none'; word_changed:boolean;
   body_review?:PreviewItem[];

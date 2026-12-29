@@ -4,10 +4,13 @@ from copy import deepcopy
 from dataclasses import asdict, replace
 from uuid import uuid4
 
-from .delivery_scope import STEP_KEYS
+from .delivery_scope import STEP_KEYS, step_key
 from .internal_state import persist
 from .live import latest
 from .project_information import digest
+from .results_worksheet import saved_worksheet_content
+from .worksheet_adoption import _cells, _key, saved_row_index
+from .worksheet_drafts import _target, authored_fields
 
 
 _TEMPLATE_REQUIRED = 'Restore the approved report template to apply this change.'
@@ -30,8 +33,10 @@ def _values(request):
             if len(paragraphs) != 1 or value is not None and value != paragraphs[0]:
                 raise ValueError(_TEMPLATE_REQUIRED)
             value = paragraphs[0]
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(_TEMPLATE_REQUIRED)
+        if not isinstance(value, str):
+            raise ValueError('Choose the existing paragraph and supply its current text.')
+        # Empty text clears a paragraph's contents. Its physical position and
+        # styles stay in the reviewed region, unlike an explicit deletion.
         yield item['id'], 'text', value, item.get('layout')
 
 
@@ -54,6 +59,22 @@ def _edit(assets, storage, chapter, request):
         if new_id != block_id:
             changes.append((block, block_id, new_id, field, value))
     return updated, changes
+
+
+def _pending_worksheet(inputs, state):
+    pending = {step_key(row): row for row in inputs.editor.get('worksheet', ())}
+    matrix = inputs.snapshot[2]
+    if matrix:
+        index = saved_row_index(saved_worksheet_content(state))
+        for draft in inputs.drafts.get('rows', ()):
+            if draft.get('measurement_id') or not authored_fields(draft):
+                continue
+            group, row = _target(matrix, draft)
+            entry = index.get(_key(group, row))
+            if not entry or _cells(draft) != entry[2]:
+                pending.setdefault(step_key(draft), draft)
+    return [dict(zip(STEP_KEYS, key, strict=True), kind='worksheet', status='unavailable', reason=_TEMPLATE_REQUIRED)
+            for key in pending]
 
 
 def save_without_template(service, inputs, request_id, fingerprint, authority, guard):
@@ -84,17 +105,16 @@ def save_without_template(service, inputs, request_id, fingerprint, authority, g
         remap = {}
         for block, old_id, new_id, field, value in changes:
             block.update(id=new_id, source_ids=[new_id], **{field: value})
-            remap[old_id] = new_id
+            remap[old_id] = [new_id]
         applied.append(dict(owner, chapter=chapter['number'], chapter_id=chapter['id'],
                             chapter_title=chapter['title'], block_remap=remap))
         if chapter['number'] in (1, 2):
             evidence[str(chapter['number'])] = dict(origin='manual', text='\n'.join(
                 block['text'] for block in chapter['blocks'] if block['kind'] == 'paragraph'))
-    excluded.extend(dict({key: row[key] for key in STEP_KEYS},
-                         kind='worksheet', status='unavailable', reason=_TEMPLATE_REQUIRED)
-                    for row in inputs.editor.get('worksheet', ()))
+    excluded.extend(_pending_worksheet(inputs, state))
     plan = dict(status=('partial' if excluded else 'ready') if applied else ('pending_only' if excluded else 'unchanged'),
-                action='update', project_id=state.project_id, revision=state.revision, output_id=current.source_id,
+                action='update', content_only=True, project_id=state.project_id, revision=state.revision,
+                output_id=current.source_id,
                 matrix_id=inputs.editor.get('matrix_id'), file_name=current.file_name, input_id=inputs.input_id,
                 plan_id=digest([inputs.input_id, applied, excluded]), targets=[], applied=applied, excluded=excluded,
                 body_review=[], retained=[], measurements=[], warnings=[], issues=[], word_changed=bool(applied))

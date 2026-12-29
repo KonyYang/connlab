@@ -140,7 +140,7 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         }
         // The empty-state API skips the adoption read when there is no
         // project file or no stored row yet. It still returns a scope token.
-        const empty=!drafts.adoption && drafts.review_token && word.basis &&
+        const empty=word.status!=='saved_content' && !drafts.adoption && drafts.review_token && word.basis &&
           (!drafts.rows.length || word.status==='none');
         edits=new WorksheetEdits(empty?{...drafts,adoption:{
           token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,

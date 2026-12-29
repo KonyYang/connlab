@@ -194,6 +194,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const lastWorksheetInput=useRef<HTMLTextAreaElement | null>(null);
   const importPosition=useRef<ImportPosition | undefined>(undefined);
   const state=error?'unavailable':word?.status ?? 'loading';
+  const draftOnly=state==='saved_content';
   const onReadError=reportSave?.onReadError;
   const unreadable=!!error || state==='unavailable' || state==='changed' || state==='unbound';
   useLayoutEffect(()=>{
@@ -287,7 +288,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
   const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
-  const canSign=!!(edits && !readOnly && !pending && !batch && !adoption.stale && !adoption.applied && leader.signer);
+  const canSign=!!(edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale &&
+    !adoption.applied && leader.signer);
   const sign=useCallback((index:number)=>{
     const target=targets?.[index];
     if (!canSign || !edits || !target || target.reason || edits.snapshot!==entries) return;
@@ -422,7 +424,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               <TestedFeedback/>
               {plan.groups.length>1 && <NextUntested activeKey={activeKey} locked={!!photoEditor?.photos.dirty} go={navigate}/>}
               {word && !readOnly && <>
-                {targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
+                {!draftOnly && targets && !leader.signer && <WorksheetLeader leader={leader} locked={pending}/>}
                 {importAvailable && <ActionButton icon="tray-import" size="compact" disabled={pending}
                   onClick={()=>startImport('all')}>Import data</ActionButton>}
                 {last && <ActionButton icon="undo" variant="quiet" size="compact" title={undoTitle}
@@ -433,16 +435,16 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                       void edits.undo(last,entries);
                     }
                   }}>Undo confirmation{last.rows.length>1 ? ' ('+last.rows.length+')' : ''}</ActionButton>}
-                {targets && normal && groupTitle && <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
+                {!draftOnly && targets && normal && groupTitle && <WorksheetConfirm group={groupTitle} items={targets} signer={leader.signer}
                   disabled={!canSign} accept={rows=>{if (canSign && edits && edits.snapshot===entries)
                     void edits.batch('accept',rows,leader.signer,true);}}/>}
-                {normal && <ActionButton size="compact" aria-pressed={quick} variant={quick?'primary':'quiet'}
+                {!draftOnly && normal && <ActionButton size="compact" aria-pressed={quick} variant={quick?'primary':'quiet'}
                   title="Accept one available suggestion with Tab. Press Esc before Tab to skip."
                   onClick={()=>setQuick(!quick)}>Quick fill</ActionButton>}
-                {normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
+                {!draftOnly && normal && <ActionButton icon="more" variant="quiet" className="c6-bulk" size="compact" disabled={pending || !!exception}
                   title="Prepare results across groups" aria-label="Fill normal results" onClick={()=>setBatch('fill')}>
                   <span>Fill normal results</span></ActionButton>}
-                {suggestions && <ActionButton icon="list" size="compact" disabled={pending || !!exception}
+                {!draftOnly && suggestions && <ActionButton icon="list" size="compact" disabled={pending || !!exception}
                   onClick={()=>setBatch('review')}>Review suggestions</ActionButton>}
               </>}
             </div>
@@ -494,7 +496,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                 closeInline={closeInline}
                 inline={key!==activeKey ? undefined : withdraw ? 'withdraw' : open?.mode==='source' ? 'source' : undefined}
                 withdraw={key===activeKey && withdraw && canSign ? cancelConfirmation : undefined}
-                suggest={!!targets?.[index]?.proposal} quick={quick}
+                suggest={!!targets?.[index]?.proposal} quick={quick && !draftOnly}
                 select={select} disabled={disabled || edits?.undoConflict} writeLocked={writeLocked || adoption.applied}/>;
             })}</tbody>
           </table>

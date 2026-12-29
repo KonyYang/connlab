@@ -2,13 +2,15 @@
 from copy import deepcopy
 from functools import lru_cache
 from hashlib import sha256
+import json
 
 from backend.domain.confirmed_matrix_authority_models import ConfirmedMatrixSnapshot
 
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.matrix_step_output_fields import report_results
-from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.application.test_report_template_resource import TestReportTemplateResourceError
+from backend.domain.report_authoring import ReportAuthoringConflict, ReportTemplateContentConflict
 from backend.domain.force_review_mapping import force_kind
 from .resistance_targets import step_metrics
 from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
@@ -161,6 +163,41 @@ def _source(authoring, state):
     return 'changed', path, data, 'Word changed outside ConnLab. Displaying the saved file without syncing.'
 
 
+def saved_worksheet_content(state):
+    """The independently saved result rows must belong to the active content."""
+    from .internal_state import uses_report_content
+
+    content = (state.live or {}).get('content') or {}
+    if uses_report_content(state) and content.get('source_id') == latest(state).source_id:
+        return content
+    return {}
+
+
+def saved_worksheet_basis(state, content):
+    # Stable across a save in another chapter, absent from any verified DOCX receipt.
+    values = ['saved-report-worksheet', state.project_id, content.get('groups'), content.get('contexts')]
+    return sha256(json.dumps(values, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def saved_worksheet_source(state, error):
+    """Expose the bound business rows for drafting when Word cannot be composed."""
+    if not isinstance(error, (ReportTemplateContentConflict, TestReportTemplateResourceError, OSError)):
+        return None
+    content = saved_worksheet_content(state)
+    if not content.get('groups'):
+        return None
+    return dict(status='saved_content', file_name=latest(state).file_name,
+                basis=saved_worksheet_basis(state, content), groups=content['groups'],
+                notice=('You can edit and save worksheet drafts. Restore the approved template '
+                        'to verify results or generate the report.'))
+
+
+def _assert_same_authority(authoring, state, matrix_id):
+    if (authoring.project_context(state.project_id)['matrix_id'] != matrix_id
+            or authoring.repository.get(state.project_id).revision != state.revision):
+        raise ReportAuthoringConflict('The Matrix or report changed while loading. Reopen the step from Workbench.')
+
+
 def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
     word, _, _ = read_word_source(authoring, reader, project_id, matrix_id,
                                   confirming=confirming, include_context=include_context)
@@ -206,12 +243,14 @@ def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=Fal
                 status = 'unavailable'
                 notice = ('Word result rows, symbols or cell contents cannot be read reliably. '
                           'Only the Matrix plan is shown. Review the original Word in Report.')
-    except (ValueError, OSError, CurrentReportFileConflictError):
+    except (ValueError, OSError, CurrentReportFileConflictError) as error:
+        if not confirming and not locate and (saved := saved_worksheet_source(state, error)):
+            _assert_same_authority(authoring, state, matrix_id)
+            return dict(result, **saved), state, None
         notice = 'Cannot verify the current Word or its results tables. Check the original in Report.'
         word = dict(result, basis='', status='unavailable', notice=notice)
         return word, state, None
     # A large, protected document may have taken longer to read than a simultaneous revision.
-    if path is not None and (authoring.project_context(project_id)['matrix_id'] != matrix_id
-                             or authoring.repository.get(project_id).revision != state.revision):
-        raise ReportAuthoringConflict('The Matrix or report changed while loading. Reopen the step from Workbench.')
+    if path is not None:
+        _assert_same_authority(authoring, state, matrix_id)
     return dict(result, status=status, notice=notice), state, source

@@ -1413,6 +1413,33 @@ def test_numbered_section_precedes_unnumbered_subheading_and_ignores_a_contents_
     assert matched.Start == len("6. TEST RESULTS\rContents end\r")
 
 
+def test_heading_lookup_leaves_a_nonadvancing_word_find_and_checks_the_next_heading_term(monkeypatch):
+    document = Document()
+    document.add_paragraph("6. TEST RESULTS")
+    document.add_paragraph("Contents end")
+    document.add_paragraph("6. TEST RESULT")
+    word = _WordDocument(document)
+    toc_end = len("6. TEST RESULTS\r")
+    word.TablesOfContents = _WordCollection([SimpleNamespace(Range=word.Range(0, toc_end))])
+    original_find = _WordRange.find
+    repeated_hits = []
+
+    def find(span):
+        if span.Find.Text == "6. TEST RESULTS" and span.Start > 0:
+            repeated_hits.append(span.Start)
+            assert len(repeated_hits) == 1
+            span.Start, span.End = 0, toc_end - 1
+            return True
+        return original_find(span)
+
+    monkeypatch.setattr(_WordRange, "find", find)
+    matched, text = gateway_module._lookup_heading(word, 6, "TEST RESULTS")
+
+    assert repeated_hits
+    assert text == "6. TEST RESULT"
+    assert matched.Start == len("6. TEST RESULTS\rContents end\r")
+
+
 def test_saved_draft_finds_purpose_in_a_content_control_and_lists_only_missing_sections(tmp_path, monkeypatch):
     from docx.oxml import OxmlElement
     source, template, output = (tmp_path / name for name in ("source.docx", "template.docx", "draft.docx"))
@@ -1439,7 +1466,7 @@ def test_saved_draft_finds_purpose_in_a_content_control_and_lists_only_missing_s
     assert len(lines) == 1 and "CONCLUSIONS" in lines[0]
     assert result.element.body.xpath(".//w:sdtContent//w:t")[0].text == "PURPOSE"
 
-@pytest.mark.parametrize("heading", ["7. EQUIPMENT", "7. EQUIPMENTS"])
+@pytest.mark.parametrize("heading", ["7. EQUIPMENT", "7. EQUIPMENTS", "7. TEST EQUIPMENT"])
 def test_saved_customer_report_rejects_internal_equipment_in_either_spelling(tmp_path, heading):
     report = tmp_path / "draft.docx"
     _minimal_document(report, customer=True)

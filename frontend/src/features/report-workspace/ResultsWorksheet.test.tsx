@@ -56,6 +56,27 @@ it('focuses the exact blank result and needs no Word output', async () => {
   expect(props.onPendingChange).toHaveBeenLastCalledWith(false);
 });
 
+it('saves ordinary worksheet drafts when only the saved report content is available', async () => {
+  const basis='c'.repeat(64);
+  const notice='Restore the approved template to verify results or generate the report.';
+  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:plan.groups.map(group=>({
+    ...group,rows:group.rows.map(row=>({...row,qualitative:true,normal_result:'No damage'})),
+  }))});
+  vi.mocked(getWorksheetWord).mockResolvedValue({...word,basis,notice,status:'saved_content'});
+  render(<ResultsWorksheet {...props}/>);
+  await screen.findByText(notice);
+  const result=textBox('Step 10(b) Result');
+  expect(result.value).toBe('Hand edited');
+  fireEvent.change(result,{target:{value:'Saved observation'}});
+  fireEvent.blur(result);
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',expect.objectContaining({
+    result:'Saved observation',basis,step_token:'10(b)',expected_version:0,
+  })));
+  expect(screen.queryByRole('button',{name:'Quick fill'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Fill normal results'})).toBeNull();
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
 it('preserves manual text, header and the differing Matrix requirement', async () => {
   render(<ResultsWorksheet {...props}/>);
   const cell = await screen.findByDisplayValue('Hand edited');
