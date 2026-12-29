@@ -2003,7 +2003,50 @@
       "closed_at": "2026-12-29T07:12:00.360521Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_P0_OUTPUT_INDEPENDENCE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output",
+      "branch": "codex/p0-output-independence",
+      "resources": [
+        "project-folder-output-contract",
+        "public-folder-workflow-contract"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
+        "summary": "P0 测试记录、费用表与正式提交解除旧普通文件路径依赖",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "正常生成只依赖已确认业务事实和适用模板，正式提交核验本次明确纳入的实际材料，保留现有公共同步、正式签发、归档和恢复保护。覆盖现有公共盘和表单入口，不扩展实测、费用模型和组包。",
+        "scope_paths": [
+          "backend/application",
+          "backend/api",
+          "backend/domain",
+          "backend/infrastructure/files",
+          "backend/infrastructure/storage/repositories",
+          "frontend/src/api",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/matrix-editor",
+          "frontend/src/pages",
+          "tests/unit",
+          "tests/integration",
+          "docs/operational",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "涉及 Public Open 和 Closed 的正式材料发布、文件替换与归档恢复",
+          "跨表单生成和正式提交接口，需独立验收及隔离 Office 实测"
+        ],
+        "activation_head": "7fc4c9ba272f07d01ae548a7eb198c236c8661e9",
+        "started_at": "2026-12-29T08:24:41.843687Z",
+        "updated_at": "2026-12-29T08:24:41.843687Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
