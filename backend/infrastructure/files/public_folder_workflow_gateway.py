@@ -66,7 +66,7 @@ class PublicFolderWorkflowGateway:
         return digest.hexdigest()
 
     def inspect_submit_material(self, path: Path, relative: Path, expected_sha256: str,
-                                project_number: str) -> tuple[str | None, bool]:
+                                project_number: str) -> tuple[str | None, bool, bool]:
         """Classify the exact ordinary form bytes included in this Submit preview."""
         from backend.infrastructure.files.public_submit_material_reader import read_material
 

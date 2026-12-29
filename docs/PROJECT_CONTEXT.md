@@ -622,7 +622,7 @@ of insertion and withdrawal force. New report result and verdict fields start em
   selects identified ordinary materials, uses **Review selection**, and confirms the resulting
   preview. Candidate DOCX/XLSX files must be in the applicable project area and contain the registered
   LTR and recognizable form content. Current required request materials must match the public copies.
-  The root E-036 and E-176 copies can stay in the package without material selection when their
+  Readable root E-036 and E-176 copies without an LTR can stay without material selection when their
   actual bytes match both the bound sync record and the independent registered workspace template
   source at the same relative path. The complete archive manifest includes these copies.
   Extra unreviewed files block the whole-directory move. The move and recovery verify the exact

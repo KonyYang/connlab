@@ -94,8 +94,8 @@ class PublicFolderWorkflowGatewayPort(Protocol):
         """Return all files under a root."""
 
     def inspect_submit_material(self, path: Path, relative: Path, expected_sha256: str,
-                                project_number: str) -> tuple[str | None, bool]:
-        """Return the vetted ordinary form role and whether the file appears to be such a form."""
+                                project_number: str) -> tuple[str | None, bool, bool]:
+        """Return the vetted form role, whether it looks ordinary, and whether readable content lacks an LTR."""
 
     def list_directories(self, root: Path) -> tuple[Path, ...]:
         """Return all directories under a root."""
@@ -1321,7 +1321,9 @@ class PublicFolderWorkflowService:
             record = self._repository.get_file(workspace.project_id, relative)
             if record is not None and not _same_path(record.public_path, public_file):
                 record = None
-            label, ordinary = self._gateway.inspect_submit_material(public_file, relative, digest, workspace.dl_number)
+            label, ordinary, unnumbered = self._gateway.inspect_submit_material(
+                public_file, relative, digest, workspace.dl_number,
+            )
             if label:
                 candidates.append(PublicSubmitMaterialCandidate(relative, label))
                 if name in selected:
@@ -1335,7 +1337,8 @@ class PublicFolderWorkflowService:
                         f"Confirm this {label} for this submission or remove it from Public Open.",
                         public_fingerprint=digest,
                     ))
-            elif (ordinary and record is not None and record.local_fingerprint == record.public_fingerprint == digest
+            elif (ordinary and unnumbered and record is not None
+                  and record.local_fingerprint == record.public_fingerprint == digest
                   and self._matches_workspace_template(workspace, public_open_path, relative, digest)):
                 items.append(PublicFolderWorkflowItem(
                     "file", relative, None, public_file, "skip", "ready",

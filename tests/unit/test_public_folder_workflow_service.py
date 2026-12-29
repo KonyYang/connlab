@@ -1015,7 +1015,15 @@ def test_submit_archives_synchronized_workspace_templates_without_selecting_them
     assert manifest == {name: service._gateway.fingerprint(closed / name) for name in expected}
 
 
-@pytest.mark.parametrize("source_case", ["different bytes", "missing source", "project folder as source", "not synchronized"])
+@pytest.mark.parametrize("source_case", [
+    "different bytes",
+    "missing source",
+    "project folder as source",
+    "not synchronized",
+    "foreign project number",
+    "mixed project numbers",
+    "unreadable package",
+])
 def test_submit_blocks_template_like_files_without_independent_source_and_synchronization(
     tmp_path: Path, source_case: str,
 ) -> None:
@@ -1033,7 +1041,13 @@ def test_submit_blocks_template_like_files_without_independent_source_and_synchr
     local_file = local / name
     word = Document()
     word.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    if source_case in {"foreign project number", "mixed project numbers"}:
+        word.add_paragraph("Lab Test Request Number: DL-2026-06-002A")
+    if source_case == "mixed project numbers":
+        word.add_paragraph("Lab Test Request Number: DL-2026-06-001")
     word.save(local_file)
+    if source_case == "unreadable package":
+        local_file.write_bytes(b"Not an Office package")
     if source_case == "different bytes":
         word.add_paragraph("Standard source remains blank")
         word.save(source / name)
@@ -1041,6 +1055,8 @@ def test_submit_blocks_template_like_files_without_independent_source_and_synchr
         copyfile(local_file, source / name)
         local_file.unlink()
         (local / "managed.txt").write_text("synced file", encoding="utf-8")
+    elif source_case in {"foreign project number", "mixed project numbers", "unreadable package"}:
+        copyfile(local_file, source / name)
     sync = service.preview_sync("P1")
     service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(sync.preview_hash, True, True))
     public = sync.public_open_path
@@ -1072,7 +1088,7 @@ def test_submit_material_rejects_mixed_registered_ltr_numbers(tmp_path, register
         doc.add_paragraph(f"Lab Test Request Number: {code}")
     doc.save(path)
 
-    assert gateway.inspect_submit_material(path, relative, gateway.fingerprint(path), registered) == (role, True)
+    assert gateway.inspect_submit_material(path, relative, gateway.fingerprint(path), registered) == (role, True, False)
 
 
 @pytest.mark.parametrize(("cells", "label"), [
@@ -1091,9 +1107,9 @@ def test_submit_identifies_renamed_specialized_form_in_actual_workbook(tmp_path:
     workbook.active.append(["LTR", "DL-2026-09-002A", *cells])
     workbook.save(file)
     digest = gateway.fingerprint(file)
-    assert gateway.inspect_submit_material(file, relative, digest, "DL-2026-09-002A") == (label, True)
-    assert gateway.inspect_submit_material(file, relative, digest, "DL-2026-09-003A") == (None, True)
-    assert gateway.inspect_submit_material(file, Path("Photos/Measurements.xlsx"), digest, "DL-2026-09-002A") == (None, False)
+    assert gateway.inspect_submit_material(file, relative, digest, "DL-2026-09-002A") == (label, True, False)
+    assert gateway.inspect_submit_material(file, relative, digest, "DL-2026-09-003A") == (None, True, False)
+    assert gateway.inspect_submit_material(file, Path("Photos/Measurements.xlsx"), digest, "DL-2026-09-002A") == (None, False, False)
 
 
 def test_submit_execute_rejects_stale_preview_when_unmanaged_file_appears(tmp_path: Path) -> None:
