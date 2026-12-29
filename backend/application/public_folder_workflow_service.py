@@ -1000,7 +1000,7 @@ class PublicFolderWorkflowService:
                     )
                     candidates, material_items = self._submit_material_items(
                         project_id, base.public_open_path, manifest["files"], workspace.dl_number,
-                        selected_material_paths,
+                        selected_material_paths, {name for name, _ in confirmed_materials},
                     )
                     selected = set(selected_material_paths)
                     available = {candidate.relative_path.as_posix() for candidate in candidates}
@@ -1308,10 +1308,13 @@ class PublicFolderWorkflowService:
         files: dict[str, str],
         project_number: str,
         selected: tuple[str, ...],
+        confirmed_paths: set[str],
     ) -> tuple[tuple[PublicSubmitMaterialCandidate, ...], tuple[PublicFolderWorkflowItem, ...]]:
         candidates = []
         items = []
         for name, digest in sorted(files.items()):
+            if name in confirmed_paths:
+                continue
             relative = Path(name)
             public_file = public_open_path / relative
             record = self._repository.get_file(project_id, relative)

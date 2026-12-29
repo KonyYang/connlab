@@ -274,7 +274,7 @@ def test_confirmed_matrix_fee_evaluation_export_api_maps_timeout_to_structured_5
     assert "Inspect Excel" in detail["manual_cleanup_warning"]
 
 
-def test_confirmed_matrix_fee_evaluation_export_api_registers_output_status(
+def test_confirmed_matrix_fee_evaluation_export_retains_legacy_history_without_file_status(
     tmp_path: Path,
 ) -> None:
     client, engine, _ = _client(tmp_path)
@@ -296,15 +296,20 @@ def test_confirmed_matrix_fee_evaluation_export_api_registers_output_status(
         )
 
         assert response.status_code == 200
+        payload = response.json()
+        output_path = Path(payload["output_path"])
+        original = output_path.read_bytes()
+        assert original == b"generated"
+        history = client.get("/api/projects/P1/output-records")
+        assert history.status_code == 200
+        records = history.json()
+        assert len(records) == 1 and records[0]["output_record_id"] == payload["output_record_id"]
+        assert records[0]["output_kind"] == "fee_evaluation"
+        assert records[0]["draft_id"] == "D1"
+        assert Path(records[0]["output_path"]) == output_path
         summary = client.get("/api/projects/P1/output-records/status")
         assert summary.status_code == 200
-        fee_item = next(
-            item
-            for item in summary.json()["items"]
-            if item["output_kind"] == "fee_evaluation"
-        )
-        assert fee_item["status"] == "current"
-        assert fee_item["draft_id"] == "D1"
+        assert all(item["output_kind"] != "fee_evaluation" for item in summary.json()["items"])
         assert _latest_fee_output_note("P1", tmp_path) is not None
         assert "confirmed_matrix_id=cmv-1" in (_latest_fee_output_note("P1", tmp_path) or "")
         assert "fee_rule_version_id=fee_rules_v2026_09_15" in (
@@ -312,13 +317,13 @@ def test_confirmed_matrix_fee_evaluation_export_api_registers_output_status(
         )
 
         _seed_project_test_plan_draft("P1", tmp_path, draft_id="D2", version=2)
-        stale_summary = client.get("/api/projects/P1/output-records/status")
-        stale_fee_item = next(
-            item
-            for item in stale_summary.json()["items"]
-            if item["output_kind"] == "fee_evaluation"
-        )
-        assert stale_fee_item["status"] == "stale"
+        moved = output_dir / "engineer moved fee.xlsx"
+        output_path.rename(moved)
+        next_summary = client.get("/api/projects/P1/output-records/status")
+        assert next_summary.status_code == 200
+        assert all(item["output_kind"] != "fee_evaluation" for item in next_summary.json()["items"])
+        assert client.get("/api/projects/P1/output-records").json() == records
+        assert moved.read_bytes() == original
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

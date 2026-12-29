@@ -13,8 +13,8 @@ from backend.infrastructure.files.project_folder_required_forms_gateway import (
     _move_without_replace,
     install_new_project_file,
 )
-from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
-from backend.shared.operation_diagnostics import stage
+from backend.infrastructure.files.recoverable_output_publisher import file_hash, require_safe_output_path
+from backend.shared.operation_diagnostics import emit, stage
 
 
 class TestRecordPublicationTargetChangedError(RuntimeError):
@@ -119,16 +119,44 @@ class TestRecordPublicationGateway:
         return archive
 
     def _recycle_and_replace(self, staged: Path, target: Path, expected: str) -> None:
-        rollback = target.with_name(f".connlab-{uuid4().hex}-{target.name}")
+        rollback = target.with_name(f".cl-rollback-{uuid4().hex}-{target.name}")
+        recovery = target.with_name(f".cl-recovery-{uuid4().hex}-{target.name}")
+        recovery_fingerprint = None
         self._move_verified(target, rollback, expected)
         try:
+            # Recycle Bin can consume the original before the new file is
+            # installed. Keep exact, independently recoverable bytes until then.
+            original_hash = file_hash(rollback)
+            install_new_project_file(rollback, recovery, preserve_metadata=True)
+            if (original_hash is None or file_hash(recovery) != original_hash
+                    or self.fingerprint(rollback) != expected):
+                raise TestRecordPublicationTargetChangedError("The reviewed output changed during recovery preparation.")
+            recovery_fingerprint = self.fingerprint(recovery)
             self._recycle_file(rollback)
             if rollback.exists():
                 raise RuntimeError("Recycle Bin operation did not remove the reviewed output.")
             self._place_new_file(staged, target)
-        except Exception:
-            self._restore_if_free(rollback, target)
+        except Exception as exc:
+            if rollback.is_file() and self.fingerprint(rollback) == expected and self._restore_if_free(rollback, target):
+                self._remove_verified_copy(recovery, recovery_fingerprint)
+            elif (recovery_fingerprint is not None and recovery.is_file()
+                  and self.fingerprint(recovery) == recovery_fingerprint):
+                if not self._restore_if_free(recovery, target):
+                    raise TestRecordPublicationTargetChangedError(
+                        f"{exc} The reviewed previous file was kept for recovery at {recovery}."
+                    ) from exc
             raise
+        self._remove_verified_copy(recovery, recovery_fingerprint)
+
+    def _remove_verified_copy(self, path: Path, expected: str | None) -> None:
+        if expected is None:
+            return
+        try:
+            if path.is_file() and self.fingerprint(path) == expected:
+                path.unlink()
+        except (OSError, ValueError, TestRecordPublicationTargetChangedError) as exc:
+            # Cleanup cannot change an already completed installation or rollback.
+            emit("recovery_copy_retained", cause="cleanup_unavailable", error_type=type(exc).__name__)
 
     def _move_verified(self, target: Path, retained: Path, expected: str) -> None:
         require_safe_output_path(target)
@@ -144,16 +172,17 @@ class TestRecordPublicationGateway:
             raise
 
     @staticmethod
-    def _restore_if_free(retained: Path, target: Path) -> None:
+    def _restore_if_free(retained: Path, target: Path) -> bool:
         if not retained.exists():
-            return
+            return False
         require_safe_output_path(retained)
         require_safe_output_path(target)
         try:
             _move_without_replace(retained, target)
         except FileExistsError:
             # Keep both copies for review if an operator already installed a file.
-            pass
+            return False
+        return True
 
     def _place_new_file(self, staged: Path, target: Path) -> None:
         with stage("publish_new_file", staging=staged, target=target):

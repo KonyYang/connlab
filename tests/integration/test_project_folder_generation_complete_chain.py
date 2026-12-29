@@ -67,6 +67,21 @@ def _unexpected_application_writer(*_args, **_kwargs):
     raise AssertionError("Folder generation must not rewrite an already collected Application Form.")
 
 
+def _ordinary_form_paths(workspace):
+    root, dl = workspace.official_folder_path, workspace.dl_number
+    return {
+        "test_record": root / "Submitted Material" / f"{dl} Test Record.docx",
+        "fee_form": root / f"{dl} Fee Form.xlsx",
+        "llcr_record": root / "Test results" / f"{dl} LLCR Record.xlsx",
+        "cr_record": root / "Test results" / f"{dl} CR Record.xlsx",
+        "ir_dwv_record": root / "Test results" / f"{dl} IR&DWV Record.xlsx",
+    }
+
+
+def _file_facts(paths):
+    return {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths}
+
+
 def seed_create_folder_ir_dwv_project(root, monkeypatch, *, pairs="Odd&Even，P1&P2", samples="5+5(d)",
                                      include_contact=False, manual_request=False):
     """Complete isolated Create folder fixture, reusable for browser/recovery checks."""
@@ -177,10 +192,11 @@ def test_create_folder_generates_one_combined_ir_dwv_workbook_and_archives_measu
         assert result["status"] == "completed", result
         with fixture.sessions() as session:
             records = deps.get_project_output_record_service(session).list_records("P1")
-            electrical_records = [record for record in records if record.output_kind.value == "ir_dwv_record_form"]
-            assert len(electrical_records) == 1
-            target = Path(electrical_records[0].output_path)
             workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
+        assert {record.output_kind.value for record in records} == {"customer_feedback_form", "test_status"}
+        forms = _ordinary_form_paths(workspace)
+        target = forms["ir_dwv_record"]
+        ordinary_before = _file_facts((forms["fee_form"], forms["test_record"]))
         assert target.name == "DL-2026-10-IRDWV IR&DWV Record.xlsx"
         workbook = load_workbook(target)
         try:
@@ -216,8 +232,11 @@ def test_create_folder_generates_one_combined_ir_dwv_workbook_and_archives_measu
         fixture.callbacks.pop()()
         updated = _ok(client.get(url))
         assert updated["status"] == "completed"
-        assert [issue["key"] for issue in updated["issues"]] == ["application_form"]
-        assert "Review Application Form differences" in updated["issues"][0]["message"]
+        issues = {issue["key"]: issue["message"] for issue in updated["issues"]}
+        assert set(issues) == {"fee_form", "test_record", "application_form"}
+        assert "Review Application Form differences" in issues["application_form"]
+        assert all("Existing file was kept" in issues[key] for key in ("fee_form", "test_record"))
+        assert _file_facts(ordinary_before) == ordinary_before
         assert (working_request.read_bytes(), working_request.stat().st_mtime_ns) == manual
         archives = list((workspace.local_workspace_path / "History" / "Test results").glob("*IR&DWV Record*.xlsx"))
         assert len(archives) == 1 and archives[0].read_bytes() == b"measurements retained exactly"
@@ -243,8 +262,10 @@ def test_create_folder_completes_with_warning_when_only_explicit_ir_dwv_pairs_ar
         with fixture.sessions() as session:
             workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
             assert {record.output_kind.value for record in deps.get_project_output_record_service(session).list_records("P1")} == {
-                "customer_feedback_form", "fee_evaluation", "test_record_form", "test_status",
+                "customer_feedback_form", "test_status",
             }
+        forms = _ordinary_form_paths(workspace)
+        assert forms["fee_form"].is_file() and forms["test_record"].is_file()
         assert (workspace.official_folder_path / "Submitted Material" / fixture.source.name).read_bytes() == fixture.source.read_bytes()
         assert not list((workspace.official_folder_path / "Test results").glob("*IR&DWV Record.xlsx"))
     finally:
@@ -265,12 +286,12 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
     application_attempts = []
     if failure.startswith("ir_template"):
         fixture.template.unlink()
-        expected_keys, expected_count = ["ir_dwv_record"], 4
+        expected_keys = ["ir_dwv_record"]
     elif failure == "test_record_writer":
         def unavailable(_self, **_kwargs):
             raise RuntimeError("Word could not prepare the Test Record")
         monkeypatch.setattr(deps.TestRecordDocumentGateway, "generate_from_confirmed_matrix", unavailable)
-        expected_keys, expected_count = ["test_record"], 4
+        expected_keys = ["test_record"]
     elif failure == "application_writer":
         def unavailable(_self, path, fields, **kwargs):
             assert path.read_bytes() == (tmp_path / "folder-template" / "E-3718_H Application Form.docx").read_bytes()
@@ -279,7 +300,7 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
             raise OfficeAutomationUnavailable("Word could not prepare the Application Form")
         monkeypatch.setattr(OfficeFacade, "write_word_application_form_fields_with_owned_session", unavailable)
         failure_message = "Word could not prepare the Application Form"
-        expected_keys, expected_count = ["application_form"], 5
+        expected_keys = ["application_form"]
     elif failure == "application_protected_read":
         def protected(_self, path, _keys):
             assert path.read_bytes() == (tmp_path / "folder-template" / "E-3718_H Application Form.docx").read_bytes()
@@ -287,7 +308,7 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
             raise OfficeProtectedDocumentError("The protected Application Form could not be opened")
         monkeypatch.setattr(OfficeFacade, "read_application_form_values", protected)
         failure_message = "The protected Application Form could not be opened"
-        expected_keys, expected_count = ["application_form"], 5
+        expected_keys = ["application_form"]
     elif failure == "missing_application":
         fixture.source.unlink()
         with fixture.sessions() as session:
@@ -298,13 +319,13 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
                 deps.FileAssetRepository(session).create(FileAsset(asset_id, "P1", FileAssetType.ATTACHMENT,
                     path, original_name=filename, source_role=role))
             session.commit()
-        expected_keys, expected_count = ["materials", "application_form"], 5
+        expected_keys = ["materials", "application_form"]
     else:
         with fixture.sessions() as session:
             deps.FileAssetRepository(session).create(FileAsset("missing", "P1", FileAssetType.ATTACHMENT,
                 tmp_path / "missing-spec.pdf", original_name="missing-spec.pdf"))
             session.commit()
-        expected_keys, expected_count = ["materials"], 5
+        expected_keys = ["materials"]
     try:
         url = "/api/projects/P1/project-folder/generation"
         preview = _ok(fixture.client.get(url + "/preview"))
@@ -319,9 +340,10 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
             workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
             records = deps.get_project_output_record_service(session).list_records("P1")
         assert workspace.official_folder_path.is_dir()
-        assert len(records) == expected_count
-        assert any(record.output_kind.value == "test_status" for record in records)
-        assert all(record.output_kind.value != "section2_write_back" for record in records)
+        assert {record.output_kind.value for record in records} == {"customer_feedback_form", "test_status"}
+        forms = _ordinary_form_paths(workspace)
+        expected_forms = {"fee_form", "test_record", "ir_dwv_record"} - set(expected_keys)
+        assert {key for key, form in forms.items() if form.is_file()} == expected_forms
         if manual_failure:
             assert len(application_attempts) == 1
             assert result["issues"][0]["message"] == failure_message
@@ -329,10 +351,11 @@ def test_create_folder_retains_independent_outputs_and_reports_failed_artifact(t
         if failure == "missing_application":
             assert (workspace.official_folder_path / "E-mail" / "request.msg").read_bytes() == b"original request email"
             assert (workspace.official_folder_path / "Submitted Material" / "drawing.pdf").read_bytes() == b"original drawing"
-        before = {str(record.output_path): (Path(record.output_path).read_bytes(), Path(record.output_path).stat().st_mtime_ns) for record in records}
+        before = _file_facts([Path(record.output_path) for record in records]
+                             + [forms[key] for key in expected_forms])
         assert _ok(fixture.client.post(url + "/resume", json={"operation_id": result["operation_id"]}))["issues"] == result["issues"]
         assert not fixture.callbacks
-        assert before == {path: (Path(path).read_bytes(), Path(path).stat().st_mtime_ns) for path in before}
+        assert before == _file_facts(before)
     finally:
         app.dependency_overrides.clear()
         fixture.client.close()
@@ -360,9 +383,12 @@ def test_contact_source_failure_keeps_other_contact_workbooks(tmp_path, monkeypa
         assert [issue["key"] for issue in result["issues"]] == [failed_kind + "_record"]
         with fixture.sessions() as session:
             kinds = {record.output_kind.value for record in deps.get_project_output_record_service(session).list_records("P1")}
-        assert "ir_dwv_record_form" in kinds
-        assert ("cr_record_form" if failed_kind == "llcr" else "llcr_record_form") in kinds
-        assert failed_kind + "_record_form" not in kinds
+            workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
+        assert kinds == {"customer_feedback_form", "test_status"}
+        forms = _ordinary_form_paths(workspace)
+        assert forms["ir_dwv_record"].is_file()
+        assert forms["cr_record" if failed_kind == "llcr" else "llcr_record"].is_file()
+        assert not forms[failed_kind + "_record"].exists()
     finally:
         app.dependency_overrides.clear()
         fixture.client.close()
@@ -388,7 +414,7 @@ def test_contact_resume_clears_only_source_issues_that_later_succeed(tmp_path, m
         publish(self, record_type, *args, **kwargs)
         if record_type == "cr" and not interrupted:
             interrupted = True
-            raise RuntimeError("Interrupted after CR publication before registration")
+            raise RuntimeError("Interrupted after CR publication before recording the step result")
     monkeypatch.setattr(LlcrCrSpecializedRecordWorkbookGateway, "write", prepare)
     monkeypatch.setattr(RecoverableContactRecordPublisher, "publish", publish_then_interrupt)
     try:
@@ -399,15 +425,20 @@ def test_contact_resume_clears_only_source_issues_that_later_succeed(tmp_path, m
         blocked = _ok(fixture.client.get(url))
         assert blocked["status"] == "blocked"
         assert [issue["key"] for issue in blocked["issues"]] == ["llcr_record"]
+        with fixture.sessions() as session:
+            workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
+        forms = _ordinary_form_paths(workspace)
+        completed_cr = _file_facts([forms["cr_record"]])
         _ok(fixture.client.post(url + "/resume", json={"operation_id": blocked["operation_id"]}))
         fixture.callbacks.pop()()
         completed = _ok(fixture.client.get(url))
         assert completed["status"] == "completed", completed
         assert completed["outcome"] == "complete" and completed["issues"] == []
         with fixture.sessions() as session:
-            records = deps.get_project_output_record_service(session).list_records("P1")
-        for kind in ("llcr_record_form", "cr_record_form", "ir_dwv_record_form"):
-            assert len([record for record in records if record.output_kind.value == kind]) == 1
+            kinds = {record.output_kind.value for record in deps.get_project_output_record_service(session).list_records("P1")}
+        assert kinds == {"customer_feedback_form", "test_status"}
+        assert _file_facts([forms["cr_record"]]) == completed_cr
+        assert forms["llcr_record"].is_file() and forms["ir_dwv_record"].is_file()
     finally:
         app.dependency_overrides.clear()
         fixture.client.close()
@@ -468,7 +499,9 @@ def test_source_preparation_does_not_hide_context_or_publication_races(tmp_path,
         assert result["outcome"] is None
         with fixture.sessions() as session:
             kinds = {record.output_kind.value for record in deps.get_project_output_record_service(session).list_records("P1")}
-        assert "test_status" not in kinds and "ir_dwv_record_form" not in kinds
+            workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
+        assert "test_status" not in kinds
+        assert not _ordinary_form_paths(workspace)["ir_dwv_record"].exists()
         if replaced:
             assert replaced[0].read_bytes() == b"operator-created file"
     finally:
@@ -743,15 +776,16 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
         with sessions() as session:
             records = deps.get_project_output_record_service(session).list_records("P1")
             assert {record.output_kind.value for record in records} == {
-                "customer_feedback_form", "fee_evaluation", "test_record_form", "test_status",
+                "customer_feedback_form", "test_status",
             }
-            files = {Path(record.output_path): (Path(record.output_path).read_bytes(), Path(record.output_path).stat().st_mtime_ns)
-                     for record in records}
             workspace = deps.ProjectOfficialWorkspaceRepository(session).get_by_project("P1")
             assert workspace.official_folder_path.is_dir()
             assert workspace.official_folder_path.name == "DL-2026-05-P1 Connector Qualification Testing"
             collected = deps.ProjectRequestMaterialCollectionRepository(session).latest_by_project("P1")
             assert collected is not None
+        form_paths = _ordinary_form_paths(workspace)
+        files = _file_facts([Path(record.output_path) for record in records]
+                            + [form_paths["fee_form"], form_paths["test_record"]])
         working_request = workspace.official_folder_path / "Submitted Material" / source.name
         assert source.read_bytes() == working_request.read_bytes() == received_request
         working_facts = working_request.read_bytes(), working_request.stat().st_mtime_ns
@@ -767,35 +801,31 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
         after_preview = _ok(client.get(url + "/preview"))
         forms_url = "/api/projects/P1/project-folder/required-forms/preview"
         after_items = {item["key"]: item for item in _ok(client.get(forms_url))["items"]}
-        for key in ("customer_feedback_form", "fee_form", "test_record", "test_status"):
+        for key in ("customer_feedback_form", "test_status"):
             assert after_items[key]["status"] == "current", after_items[key]
-        locked_target = next(path for path in files if "Test Record" in path.name)
+        for key in ("fee_form", "test_record"):
+            assert (after_items[key]["status"], after_items[key]["action"]) == ("ready", "generate")
+        locked_target = form_paths["test_record"]
+        reads = []
         original_open = Path.open
         def locked_open(path, *args, **kwargs):
             if path == locked_target:
+                reads.append(path)
                 raise PermissionError("Isolated output lock")
             return original_open(path, *args, **kwargs)
         with monkeypatch.context() as patch:
             patch.setattr(Path, "open", locked_open)
-            blocked_preview = _ok(client.get(url + "/preview"))
-            rejected = client.post(url + "/start", json={
-                "expected_context": blocked_preview["expected_context"],
-                "request_id": "locked-output-restart"})
-            assert rejected.status_code == 409
-            assert (
-                "Test Record: Cannot read Test Record; check file access or locks: "
-                "Isolated output lock"
-            ) in rejected.json()["detail"]
-        blocked_items = {item["key"]: item for item in blocked_preview["workspace_preview"]["file_preflight"]["items"]}
-        assert blocked_items["test_record"]["status"] == "blocked"
-        assert blocked_items["test_status"]["status"] == "current"
-        assert blocked_preview["start_blockers"]
-        assert blocked_preview["workspace_preview"]["file_preflight"]["package_ready"] is False
+            locked_preview = _ok(client.get(url + "/preview"))
+        locked_items = {item["key"]: item for item in locked_preview["workspace_preview"]["file_preflight"]["items"]}
+        assert not reads and locked_preview["start_blockers"] == []
+        assert locked_items["test_record"]["status"] == "ready"
+        assert locked_items["test_status"]["status"] == "current"
         record_template = template / "FDQF-E-036 Test Record.docx"
         record_template.write_bytes(b"controlled template revision 2")
+        assert _ok(client.get(url + "/preview"))["expected_context"] != after_preview["expected_context"]
         template_changed = _ok(client.get(forms_url))
         template_changed_items = {item["key"]: item for item in template_changed["items"]}
-        assert template_changed_items["test_record"]["action"] == "update"
+        assert template_changed_items["test_record"]["action"] == "generate"
         assert template_changed_items["test_status"]["action"] == "skip"
         record_template.write_bytes(b"controlled template")
         revision = _ok(client.post("/api/projects/P1/matrix-revisions"))
@@ -812,7 +842,7 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
         stale_outputs = _ok(client.get(forms_url))
         stale_items = {item["key"]: item for item in stale_outputs["items"]}
         assert stale_items["fee_form"]["action"] == "blocked"
-        assert stale_items["test_record"]["action"] == "update"
+        assert stale_items["test_record"]["action"] == "generate"
         assert stale_items["test_status"]["action"] == "update"
         revised_fee_draft = _ok(client.get("/api/projects/P1/confirmed-matrix/fee-draft"))
         revised_fee_rows = [{
@@ -841,26 +871,24 @@ def test_one_start_completes_all_real_steps_and_reconnect_never_rewrites_outputs
         changed = _ok(client.get(forms_url))
         changed_items = {item["key"]: item for item in changed["items"]}
         assert changed_items["customer_feedback_form"]["action"] == "update"
-        assert changed_items["fee_form"]["action"] == "update", changed_items
-        assert changed_items["test_record"]["action"] == "update"
+        assert changed_items["fee_form"]["action"] == "generate", changed_items
+        assert changed_items["test_record"]["action"] == "generate"
         assert changed_items["test_status"]["action"] == "update"
         assert _ok(client.post(url + "/start", json=request))["operation_id"] == started["operation_id"]
         assert _ok(client.post(url + "/resume", json={"operation_id": started["operation_id"]}))["status"] == "completed"
         assert not callbacks
         assert files == {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in files}
         assert (working_request.read_bytes(), working_request.stat().st_mtime_ns) == working_facts
-        fee_target = next(path for path in files if "Fee Form" in path.name)
+        fee_target = form_paths["fee_form"]
         fee_target.write_bytes(b"operator changes must be retained")
         conflict = _ok(client.get(url + "/preview"))
         assert conflict["workspace_preview"]["status"] == "completed"
         assert conflict["start_blockers"] == []
-        assert conflict["review_conflicts"] == [
-            "Fee Form: Target was changed outside ConnLab."
-        ]
+        assert conflict["review_conflicts"] == []
         rejected = client.post(url + "/start", json={
             "expected_context": conflict["expected_context"], "request_id": "conflicting-update"})
         assert rejected.status_code == 409
-        assert rejected.json()["detail"] == "Fee Form: Target was changed outside ConnLab."
+        assert "already exists" in rejected.json()["detail"]
         assert not callbacks
         assert fee_target.read_bytes() == b"operator changes must be retained"
         rebuild_preview = _ok(client.get(url + "/preview?intent=backup_rebuild"))

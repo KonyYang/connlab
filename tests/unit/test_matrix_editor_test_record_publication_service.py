@@ -370,6 +370,74 @@ def test_recycle_success_places_new_file_after_old_file_is_recycled(
     assert target.read_text(encoding="utf-8") == "new"
 
 
+@pytest.mark.parametrize("competing_arrival", [False, True])
+def test_recycle_keeps_verified_old_bytes_until_install_succeeds(tmp_path, monkeypatch, competing_arrival):
+    target = tmp_path / "DL-001 Test Record.docx"
+    target.write_bytes(b"operator changes")
+    staged = tmp_path / "staged.docx"
+    staged.write_bytes(b"generated output")
+    recycled = tmp_path / "recycled.docx"
+    gateway = PublicationGateway(recycle_file=lambda old: old.rename(recycled))
+
+    def interrupted_install(_staged, destination):
+        if competing_arrival:
+            destination.write_bytes(b"concurrent operator file")
+        raise PermissionError("new file could not be installed")
+
+    monkeypatch.setattr(gateway, "_place_new_file", interrupted_install)
+    expected_error = PublicationTargetChangedError if competing_arrival else PermissionError
+    with pytest.raises(expected_error, match="new file could not be installed"):
+        gateway.publish(
+            staged_path=staged,
+            target_path=target,
+            conflict_action="recycle",
+            history_dir=tmp_path / "History",
+            expected_target_fingerprint=gateway.fingerprint(target),
+        )
+
+    assert recycled.read_bytes() == b"operator changes"
+    if competing_arrival:
+        assert target.read_bytes() == b"concurrent operator file"
+        retained, = tmp_path.glob(".cl-recovery-*")
+        assert retained.read_bytes() == b"operator changes"
+    else:
+        assert target.read_bytes() == b"operator changes"
+        assert list(tmp_path.glob(".cl-recovery-*")) == []
+
+
+@pytest.mark.parametrize("recycle_failed", [False, True])
+def test_recycle_cleanup_failure_keeps_the_publication_outcome(tmp_path, monkeypatch, recycle_failed):
+    target = tmp_path / "Test Record.docx"
+    target.write_bytes(b"operator changes")
+    staged = tmp_path / "staged.docx"
+    staged.write_bytes(b"generated output")
+    original_unlink = Path.unlink
+
+    def locked_recovery(path, *args, **kwargs):
+        if path.name.startswith(".cl-recovery-"):
+            raise PermissionError("recovery file is held open")
+        original_unlink(path, *args, **kwargs)
+
+    def recycle(old):
+        if recycle_failed:
+            raise OSError("recycle failed")
+        old.unlink()
+
+    monkeypatch.setattr(Path, "unlink", locked_recovery)
+    gateway = PublicationGateway(recycle_file=recycle)
+    args = dict(staged_path=staged, target_path=target, conflict_action="recycle",
+                history_dir=tmp_path / "History", expected_target_fingerprint=gateway.fingerprint(target))
+    if recycle_failed:
+        with pytest.raises(OSError, match="recycle failed"):
+            gateway.publish(**args)
+    else:
+        gateway.publish(**args)
+
+    assert target.read_bytes() == (b"operator changes" if recycle_failed else b"generated output")
+    retained, = tmp_path.glob(".cl-recovery-*")
+    assert retained.read_bytes() == b"operator changes"
+
+
 def _workspace(tmp_path: Path):
     local = tmp_path / "DL-001"
     official = local / "DL-001 Connector Qualification test"

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -98,6 +98,33 @@ def test_preview_reports_missing_when_required_request_material_is_missing(
     assert preview.next_action == "none"
     assert _item(preview.required_files, "request_material").status == "missing"
     assert preview.confirmed_submission_files == ()
+
+
+@pytest.mark.parametrize(("missing_status", "form_type", "form_role"), [
+    ("planned", "attachment", "selected_application_form"),
+    ("missing_source", "application_form", None),
+])
+def test_confirmed_submission_paths_include_a_missing_attachment_but_exclude_pending_review(tmp_path, missing_status, form_type, form_role):
+    official = _official_with_required_folders(tmp_path)
+    collected = _request_material_preview(
+        tmp_path, status="partial", item_status="already_present", target_area="submitted_material",
+    )
+    present = collected.items[0]
+    missing = replace(present, source_asset_id="asset-2", status=missing_status,
+                      target_path=present.target_path.with_name("Confirmed missing.pdf"))
+    review = replace(present, source_asset_id="asset-3", status="needs_review", review_required=True,
+                     target_path=present.target_path.with_name("Pending review.pdf"))
+    inline = replace(present, source_asset_id="asset-4", status=missing_status, source_role="inline_image",
+                     target_path=present.target_path.with_name("Optional image.png"))
+    application = replace(present, source_asset_id="asset-5", source_asset_type=form_type, source_role=form_role,
+                          status=missing_status, target_path=present.target_path.with_name("Application Form.docx"))
+    service = _service(tmp_path, workspace=_workspace(tmp_path, official),
+                       request_material_service=_RequestMaterialPreviewer(replace(collected, items=(present, missing, review, inline, application))))
+
+    preview = service.preview("P1")
+
+    assert _item(preview.required_files, "submitted_material").path == present.target_path
+    assert preview.confirmed_submission_files == (present.target_path, missing.target_path, application.target_path)
 
 
 def test_repair_folders_creates_missing_required_folders(tmp_path: Path) -> None:

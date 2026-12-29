@@ -8,6 +8,10 @@ from typing import Protocol, Sequence
 
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
 from backend.application.project_output_record_service import ProjectOutputStatusSummary
+from backend.application.project_request_material_collection_helpers import (
+    application_form_authority_priority,
+    is_confirmed_request_attachment,
+)
 from backend.application.project_request_material_collection_types import RequestMaterialPreview
 from backend.domain import Project, ProjectOutputKind, ProjectOutputStatus
 
@@ -150,8 +154,8 @@ class OfficialProjectFolderCheckService:
         self._require_project(project_id)
         workspace = self._workspaces.get_by_project(project_id)
         request_material = self._request_material_preview(project_id)
-        confirmed_files = _confirmed_submitted_paths(request_material)
-        file_items = self._required_files(project_id, request_material, confirmed_files)
+        present_files = _submitted_material_paths(request_material, present_only=True)
+        file_items = self._required_files(project_id, request_material, present_files)
         if workspace is None or not workspace.official_folder_path.exists():
             return OfficialFolderCheckPreview(
                 project_id=project_id,
@@ -201,7 +205,7 @@ class OfficialProjectFolderCheckService:
             blockers=tuple(blockers),
             warnings=tuple(dict.fromkeys(warnings)),
             next_action=next_action,
-            confirmed_submission_files=confirmed_files,
+            confirmed_submission_files=_submitted_material_paths(request_material),
         )
 
     def repair_folders(self, project_id: str) -> OfficialFolderRepairResult:
@@ -463,13 +467,17 @@ class _DefaultFolderRepairGateway:
         return tuple(created)
 
 
-def _confirmed_submitted_paths(preview: RequestMaterialPreview | None) -> tuple[Path, ...]:
+def _submitted_material_paths(preview: RequestMaterialPreview | None, *, present_only: bool = False) -> tuple[Path, ...]:
     if preview is None:
         return ()
+    # A confirmed material remains required when collection has to copy it again.
     return tuple(dict.fromkeys(
         item.target_path for item in preview.items
         if item.target_area == "submitted_material" and not item.review_required
-        and item.status in {"already_present", "collected"}
+        and (item.status in {"already_present", "collected"} if present_only else (
+            application_form_authority_priority(item.source_asset_type, item.source_role) <= 1
+            or is_confirmed_request_attachment(item.source_role)
+        ))
     ))
 
 

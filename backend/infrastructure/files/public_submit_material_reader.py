@@ -8,6 +8,7 @@ from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
 
+from backend.domain.measurement_facts import PROJECT_CODE
 from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
 from backend.infrastructure.files.report_submission_materials import is_technical
 from backend.infrastructure.files.windows_io_path import windows_io_path
@@ -18,7 +19,7 @@ _TEXT_LIMIT = 24 * 1024 * 1024
 _WORD_TEXT = re.compile(r"word/(?:document|header[^/]*|footer[^/]*)\.xml")
 _EXCEL_TEXT = re.compile(r"xl/(?:sharedStrings|worksheets/sheet\d+)\.xml")
 _UNFINISHED = re.compile(r"(?:^|[\W_])(?:draft|working[\s_-]*copy|backup|recovery)(?:[\W_]|$)|备份|副本|草稿|临时", re.I)
-_LTR = re.compile(r"(?<![a-z0-9-])dl-\d{4}-\d{2}-\d+[a-z]*(?![a-z0-9-])")
+_LTR = re.compile(r"(?<![a-z0-9-])" + PROJECT_CODE.pattern + r"(?!-)", PROJECT_CODE.flags)
 
 _ROLE_TEXT = {
     "Test Record": ("test record", "fdqf-e-036", "测试记录"),

@@ -960,6 +960,25 @@ def test_submit_requires_explicit_current_forms_and_binds_their_exact_bytes(tmp_
     assert json.loads(repository.get_state("P1").binding_json)["approved_manifest"]["files"].keys() == expected.keys()
 
 
+@pytest.mark.parametrize(("registered", "codes", "role"), [
+    ("DL-2026-06-001", ["DL-2026-06-001", "DL-2026-06-001A2"], None),
+    ("DL-2026-06-001A2", ["DL-2026-06-001A2"], "Test Record"),
+])
+def test_submit_material_rejects_mixed_registered_ltr_numbers(tmp_path, registered, codes, role):
+    from docx import Document
+
+    gateway = PublicFolderWorkflowGateway()
+    relative = Path("Reviewed material.docx")
+    path = tmp_path / relative
+    doc = Document()
+    doc.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    for code in codes:
+        doc.add_paragraph(f"Lab Test Request Number: {code}")
+    doc.save(path)
+
+    assert gateway.inspect_submit_material(path, relative, gateway.fingerprint(path), registered) == (role, True)
+
+
 @pytest.mark.parametrize(("cells", "label"), [
     (("Resistance", "bulk1", "bulk2", "bulk3", "Tested By", "Test Equipment ID"), "LLCR Test Record"),
     (("Voltage", "bulk1", "bulk2", "bulk3", "Tested By", "Test Equipment ID", "Current(Unit:A)"), "CR Test Record"),
