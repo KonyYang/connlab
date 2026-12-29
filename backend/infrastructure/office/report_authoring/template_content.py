@@ -10,7 +10,7 @@ import re
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 from lxml import etree
-from backend.domain.report_authoring import ReportTemplateContentConflict
+from backend.domain.report_authoring import ReportContentExtractionError, ReportTemplateContentConflict
 
 from .linked_region import P, W, relationship_target, serialized, xml
 
@@ -25,6 +25,12 @@ _LOCAL_ASSET = re.compile(
     re.IGNORECASE,
 )
 _MAX_UNCOMPRESSED = 150 * 1024 * 1024
+_EXTENDED_PROPERTIES = 'docProps/app.xml'
+_EXTENDED_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties'
+_WORD_STATISTICS = frozenset({'Pages', 'Words', 'Characters', 'CharactersWithSpaces', 'Lines', 'Paragraphs', 'TotalTime'})
+_STATISTIC_TAGS = {f'{{{_EXTENDED_NS}}}{name}': name.lower() for name in _WORD_STATISTICS}
+_WORD_STORY_PART = re.compile(r'word/(?:document|header\d+|footer\d+|footnotes|endnotes|comments)\.xml')
+_DOCUMENT_PROPERTY_FIELD = re.compile(r'\bDOCPROPERTY\s+(?:"([^"]+)"|([^\s\\]+))', re.IGNORECASE)
 _INCOMPATIBLE = 'The current report template has a different structure. Review the saved report regions before generating.'
 _UNANCHORED = 'A saved report change has no template anchors. Review and adopt its source again before generating.'
 
@@ -34,11 +40,13 @@ def _package(data):
         entries = archive.infolist()
         names = [entry.filename for entry in entries]
         if len(set(names)) != len(names) or sum(entry.file_size for entry in entries) > _MAX_UNCOMPRESSED:
-            raise ValueError('The report package contains ambiguous entries or exceeds supported size.')
+            raise ReportContentExtractionError('ambiguous_or_oversized_report_package',
+                                               'The report package contains ambiguous entries or exceeds supported size.')
         for name in names:
             path = PurePosixPath(name)
             if path.is_absolute() or '..' in path.parts or '\\' in name or ':' in name:
-                raise ValueError('The report package has an invalid part location.')
+                raise ReportContentExtractionError('invalid_report_part_location',
+                                                   'The report package has an invalid part location.')
         return {entry.filename: archive.read(entry) for entry in entries}, entries
 
 
@@ -50,11 +58,57 @@ def _fingerprint(node):
     return _hash(etree.tostring(node, method='c14n', exclusive=True, with_comments=True))
 
 
+def _changed_word_statistics(original, current):
+    # Compare the whole extended-properties part after masking only unique numeric Word counters.
+    trees = [xml(original), xml(current)]
+    statistics = []
+    for root in trees:
+        if root.tag != f'{{{_EXTENDED_NS}}}Properties':
+            return None
+        values = {}
+        for child in root:
+            name = _STATISTIC_TAGS.get(child.tag)
+            if name is None:
+                continue
+            if name in values or child.attrib or len(child) or not re.fullmatch('[0-9]+', child.text or ''):
+                return None
+            values[name] = child.text
+            child.text = '0'
+        statistics.append(values)
+    before, after = (etree.tostring(root.getroottree(), method='c14n', exclusive=True, with_comments=True)
+                     for root in trees)
+    if before != after:
+        return None
+    original_values, current_values = statistics
+    return {name for name, value in original_values.items() if value != current_values[name]}
+
+
+def _uses_word_statistics_fields(parts, changed_statistics):
+    if 'totaltime' in changed_statistics:
+        changed_statistics = changed_statistics | {'totaleditingtime', 'editingtime'}
+    for name, data in parts.items():
+        if not _WORD_STORY_PART.fullmatch(name):
+            continue
+        root = xml(data)
+        instructions = root.xpath('.//w:fldSimple/@w:instr', namespaces={'w': W})
+        instructions.extend(
+            ''.join(paragraph.xpath('.//w:instrText/text()', namespaces={'w': W}))
+            for paragraph in root.iter(f'{{{W}}}p')
+        )
+        for instruction in instructions:
+            for quoted, unquoted in _DOCUMENT_PROPERTY_FIELD.findall(instruction):
+                property_name = re.sub(r'[^a-z]', '', (quoted or unquoted).lower()).removeprefix('numberof')
+                if property_name in changed_statistics:
+                    return True
+    return False
+
+
 def _container(root, part):
     if part == 'word/document.xml':
         body = root.find(f'{{{W}}}body')
         if body is None or len(root) != 1:
-            raise ValueError('The report document body has an unsupported structure.')
+            raise ReportContentExtractionError('report_part_structure_changed',
+                                               'The report document body has an unsupported structure.')
         return body
     return root
 
@@ -159,7 +213,8 @@ def _xml_edits(before, after, part):
     base = _container(old, part)
     target = _container(current, part)
     if _properties(old) != _properties(current) or _properties(base) != _properties(target):
-        raise ValueError(f'The report changed the structure of {part}. Review the document before migration.')
+        raise ReportContentExtractionError('report_part_structure_changed',
+                                           f'The report changed the structure of {part}. Review the document before migration.')
     changes = _node_edits(base, target)
     return dict(structure=_structure(base), changes=changes)
 
@@ -179,11 +234,13 @@ def _check_links(original, parts):
             if node.get('TargetMode') == 'External' or relation not in {
                     'image', 'chart', 'package', 'styles', 'numbering', 'settings', 'header', 'footer',
                     'chartStyle', 'chartColorStyle'}:
-                raise ValueError('The edited report depends on an unsupported or external relationship.')
+                raise ReportContentExtractionError('unsupported_report_relationship',
+                                                   'The edited report depends on an unsupported or external relationship.')
             value = node.get('Target', '')
             linked = posixpath.normpath(value.lstrip('/')) if value.startswith('/') else relationship_target(owner, value)
             if linked not in parts:
-                raise ValueError('The edited report has a missing relationship target.')
+                raise ReportContentExtractionError('missing_report_relationship_target',
+                                                   'The edited report has a missing relationship target.')
 
 
 def _editable_blocks(document_xml):
@@ -255,28 +312,41 @@ def edit_report_block(content, chapter_id, block_id, *, text=None, rows=None):
     return dict(content, editable_blocks={**remaining, identity: updated}), identity
 
 
-def capture_report_content(template, report):
+def capture_report_content(template, report, *, allow_legacy_statistics=False):
     """Extract a validated semantic patch, not an editable or portable DOCX copy."""
     try:
         before, _ = _package(template)
         after, _ = _package(report)
         if 'word/document.xml' not in before or 'word/document.xml' not in after:
-            raise ValueError('Choose a valid Word report and approved template.')
+            raise ReportContentExtractionError('missing_report_document', 'Choose a valid Word report and approved template.')
         regions, assets, removed = {}, {}, {}
         for name, data in after.items():
             original = before.get(name)
             if original == data:
                 continue
+            if allow_legacy_statistics and name == _EXTENDED_PROPERTIES and original is not None:
+                changed_statistics = _changed_word_statistics(original, data)
+                if changed_statistics is not None:
+                    if changed_statistics and _uses_word_statistics_fields(after, changed_statistics):
+                        raise ReportContentExtractionError(
+                            'referenced_word_statistics',
+                            'The report reads changed Word statistics through a document property field.'
+                        )
+                    # Use the approved counters for extraction and replay without changing the retained DOCX.
+                    after[name] = original
+                    continue
             if original is not None and _XML_PART.fullmatch(name):
                 regions[name] = _xml_edits(original, data, name)
             elif _LOCAL_ASSET.fullmatch(name):
                 assets[name] = dict(previous=_hash(original) if original else None,
                                     content=b64encode(data).decode())
             else:
-                raise ValueError(f'The report has an unsupported changed package part ({name}).')
+                reason = 'unsupported_word_extended_properties' if name == _EXTENDED_PROPERTIES else 'unsupported_package_part'
+                raise ReportContentExtractionError(reason, f'The report has an unsupported changed package part ({name}).')
         for name in before.keys() - after.keys():
             if not _LOCAL_ASSET.fullmatch(name):
-                raise ValueError(f'The report is missing an approved template part ({name}).')
+                raise ReportContentExtractionError('missing_template_part',
+                                                   f'The report is missing an approved template part ({name}).')
             removed[name] = _hash(before[name])
         _check_links(before, after)
         content = dict(schema=1, regions=regions, assets=assets, removed=removed,
@@ -286,12 +356,15 @@ def capture_report_content(template, report):
             if name in regions:
                 # Namespace declaration placement and XML declaration whitespace do not add business content.
                 if _fingerprint(xml(data)) != _fingerprint(xml(rendered[name])):
-                    raise ValueError(f'The saved report region differs from its source ({name}).')
+                    raise ReportContentExtractionError('report_region_not_reproduced',
+                                                       f'The saved report region differs from its source ({name}).')
             elif rendered[name] != data:
-                raise ValueError(f'The saved report asset differs from its source ({name}).')
+                raise ReportContentExtractionError('report_asset_not_reproduced',
+                                                   f'The saved report asset differs from its source ({name}).')
         return content
     except (BadZipFile, etree.LxmlError) as exc:
-        raise ValueError('The report or approved template is damaged or not readable as DOCX.') from exc
+        raise ReportContentExtractionError('unreadable_report_package',
+                                           'The report or approved template is damaged or not readable as DOCX.') from exc
 
 
 def _apply_content(original, content):

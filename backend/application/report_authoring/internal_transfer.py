@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from backend.domain.report_authoring import (
     ReportAuthoringConflict as Conflict,
+    ReportContentExtractionError,
+    ReportTemplateContentConflict,
 )
 from backend.shared.office_trace import event
 from .internal_state import (
@@ -21,9 +23,11 @@ class SavedDraftUnavailable(Conflict):
     """The exact saved draft cannot become an independent working report."""
 
 
-def _draft_unavailable(live, state):
-    if legacy_template_allowed(state, live.release(state)):
-        action = 'Check the approved template in Settings or start a new editor version from the approved template.'
+def _draft_unavailable(live, state, detail=''):
+    if detail:
+        action = f'{detail} Review the retained report in Recover or import.'
+    elif legacy_template_allowed(state, live.release(state)):
+        action = 'Check the approved template in Settings or review the retained report in Recover or import.'
     else:
         action = 'Check the approved template in Settings or use the report revision workflow.'
     return SavedDraftUnavailable('The saved editor version could not be opened as independent report content. ' + action)
@@ -222,12 +226,17 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
             if not service.assets.supports_content:
                 raise Conflict('The saved content store is unavailable.')
             delivery = _retain_issued_proof(live, state, latest(state))
-            retained_regions = service.assets.capture_report(data)
+            retained_regions = service.assets.capture_report(data, allow_legacy_statistics=True)
         except (ValueError, OSError) as exc:
             if resume:
-                event('report_saved_draft_check', status='failed', reason='independent_content_unavailable',
-                      error_type=type(exc).__name__)
-                raise _draft_unavailable(live, state) from exc
+                reason = 'independent_content_unavailable'
+                detail = ''
+                if isinstance(exc, ReportContentExtractionError):
+                    reason, detail = exc.reason, str(exc)
+                elif isinstance(exc, ReportTemplateContentConflict):
+                    reason, detail = 'report_template_content_conflict', str(exc)
+                event('report_saved_draft_check', status='failed', reason=reason, error_type=type(exc).__name__)
+                raise _draft_unavailable(live, state, detail) from exc
             if is_internal(state):
                 raise
             compatibility_reason = str(exc)
@@ -257,8 +266,10 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
             raise Conflict('The worksheet or project changed. Review the selected content again.')
         if choice == 'project' and _material(live, previous, choice, file_name, sha256, upload)[1] != data:
             raise Conflict('The reviewed project report changed during adoption.')
-        if captured is not None and digest(service.assets.capture_report(data)) != captured:
-            raise Conflict('The approved template changed during adoption. Review the selected content again.')
+        if captured is not None:
+            current_content = service.assets.capture_report(data, allow_legacy_statistics=migrate_retained)
+            if digest(current_content) != captured:
+                raise Conflict('The approved template changed during adoption. Review the selected content again.')
 
     previous = state
     marker = dict(state.live or {})
