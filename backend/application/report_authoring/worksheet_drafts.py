@@ -238,6 +238,13 @@ class WorksheetDrafts:
         from .quick_temperature import temperature_checks
         result['merge_token'] = self.merge_token(plan['project_id'], plan['matrix_id'], result['review_token'])
         if checks := list(temperature_checks(self, plan, result['rows'])):
+            # A new linked reading leaves the ordinary observation review list,
+            # but the operator must still review it individually after a retest.
+            if 'retest_reviews' in result:
+                completed = retest_evidence.boundaries(self.store, plan['project_id'], plan['matrix_id'])
+                for check in checks:
+                    if step_key(check) in completed:
+                        check['after_retest'] = True
             result['temperature_checks'] = checks
         return result
 

@@ -69,16 +69,6 @@ class CustomerReportCopy:
             raise ValueError('Customer report output exists; originals are never overwritten.')
         with TemporaryDirectory(prefix='connlab-customer-') as directory:
             root = Path(directory)
-            template = self.template()
-            if template_sha256 is not None:
-                template_bytes = template.read_bytes()
-                if sha256(template_bytes).hexdigest() != template_sha256:
-                    raise ValueError('The approved customer template changed. Review customer contents again.')
-                template = root / template.name
-                template.write_bytes(template_bytes)
-                if internal_template is not None:
-                    # The converter uses the approved internal headings for chapter labels.
-                    (root / 'E-3707_H Test Report.docx').write_bytes(internal_template)
             with self._project_input(source, temperature_results, directory, source_sha256) as (staged, digest):
                 supplement_choices = {k: v for k, v in decisions.items() if k.startswith('tsupp-')}
                 body_choices = {k: v for k, v in decisions.items() if k not in supplement_choices and not k.startswith(PREFIX)}
@@ -87,6 +77,17 @@ class CustomerReportCopy:
                 reviewed = reviewed_table_notes(reviewed, root / 'notes.docx',
                                                 {k: v for k, v in decisions.items() if k.startswith(PREFIX)})
                 _, sections = project_supplements(temperature_results, supplement_choices)
+                # Check restricted content before requiring any output resources.
+                template = self.template()
+                if template_sha256 is not None:
+                    template_bytes = template.read_bytes()
+                    if sha256(template_bytes).hexdigest() != template_sha256:
+                        raise ValueError('The approved customer template changed. Review customer contents again.')
+                    template = root / template.name
+                    template.write_bytes(template_bytes)
+                    if internal_template is not None:
+                        # The converter uses the approved internal headings for chapter labels.
+                        (root / 'E-3707_H Test Report.docx').write_bytes(internal_template)
                 converted = root / 'customer.docx'
                 try:
                     self.converter.generate_customer_report(source_path=reviewed, template_path=template,

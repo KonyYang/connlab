@@ -39,7 +39,8 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (comment==='n/a' || comment==='not applicable') return 'Add a reason to confirm N/A.';
   if (decisionFor(comment)==='fail' || readback?.reported_fail) return 'Fail · Check observation';
   if (entry?.saved?.revocation) return 'Confirmation withdrawn';
-  if (status.temperature) return reviewReading(value,status.reading);
+  if (status.temperature) return reviewReading(value,status.reading) ||
+    (status.reading?.after_retest?'Review after retest':'');
   if (comment==='pass' && value.result && !props.signed && step.qualitative && !state.candidate) {
     const normalize=(s:string)=>s.trim().toLowerCase().replace(/[.。]+$/,'').trim();
     const known=[step.normal_result,...(step.normal_alternatives??[])].some(item=>item && normalize(item)===normalize(value.result));
@@ -128,7 +129,9 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
         </td>;
       })}
       <td className="c6-sign" data-label="Tested">
-        <div><TestedCell identity={key} token={step.token}/></div>
+        <div><TestedCell identity={key} token={step.token}
+          openReview={status.reading?.after_retest && !status.confirmed?
+            ()=>{if (!detail) toggle();}:undefined}/></div>
       </td>
     </tr>
     {detail && <tr className="c6-detail-row"><td colSpan={full?7:6}>{detail}</td></tr>}

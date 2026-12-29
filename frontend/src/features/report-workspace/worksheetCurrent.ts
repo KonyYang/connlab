@@ -50,7 +50,7 @@ function compare(a:string,b:string) {
   const dx=x+xa.padEnd(width,'0'),dy=y+ya.padEnd(width,'0');
   return x.length-y.length || (dx===dy?0:dx<dy?-1:1);
 }
-function readingMatches(reading:string,check?:TemperatureCheck) {
+export function readingMatches(reading:string,check?:TemperatureCheck) {
   if (!check?.source_token || check.issue || check.unit!=='°C' ||
       !check.max_rise || !check.limit || !decimal.test(check.limit) || !decimal.test(check.max_rise)) return false;
   const value=/^(\d+(?:\.\d+)?)\s*°\s*C$/u.exec(reading.normalize('NFKC').trim());

@@ -102,7 +102,7 @@ def temperature_checks(ws, plan, drafts):
                 peaks = _verified_peaks(ws, plan, key, rating, source_context=source_context)
                 selected = next((p for p, b in peaks if len(peaks) == 1 or b == choices.get(key)), None)
                 if selected:
-                    target.update(max_rise=selected['max_rise'], source_token=selected['source_token'])
+                    target.update(selected)
                 else:
                     target.update(options=[p for p, _ in peaks], issue='Choose the temperature source for this step.')
             except ValueError as exc:

@@ -3,7 +3,7 @@ import {ActionButton,IconButton} from '../../components/common/Actions';
 import type {Outcome,WorksheetMeasurement,WorksheetRow} from '../../api/resultsWorksheet';
 import type {StepLink} from './stepLink';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
-import {decisionFor,type DirectDecision} from './worksheetCurrent';
+import {decisionFor,readingMatches,type DirectDecision} from './worksheetCurrent';
 import {TemperatureSources} from './StepReportEvidence';
 import {useTestedStep} from './TestedProgress';
 
@@ -112,9 +112,8 @@ function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetR
 
 export function WorksheetStepDetails(props:Props) {
   const {step,link,entry,value,edits,measurement,close,basis,sources,openData,openMeasurement,openEvidence,editable}=props;
-  const {record,row,disabled,status,selectSource}=useTestedStep(rowKey(value));
+  const {record,clear,row,disabled,status,selectSource,review}=useTestedStep(rowKey(value));
   const [sourceOpen,showSource]=useState(false);
-  const [correction,showCorrection]=useState<'withdraw'|'clear'>();
   const panel=useRef<HTMLDivElement>(null);
   const prior=edits.previousConfirmation(rowKey(value),entry);
   const signed=props.signed && !entry?.status && !status.roundPending && !status.reviewCurrent;
@@ -154,6 +153,16 @@ export function WorksheetStepDetails(props:Props) {
       {step.method && <> · <strong>Method</strong> {step.method}</>}
       {step.condition_review && <div>{step.condition_review}</div>}
     </div>}
+    {editable && !failed && !signed && !measurement && !status.roundPending &&
+      status.reading?.after_retest && review && readingMatches(value.result,status.reading) &&
+      <div className="c6-direct-actions">
+        <span>Retest · {status.reading.max_rise} °C{status.reading.source && ' · '+status.reading.source}
+          {status.reading.locator && ' · '+status.reading.locator}</span>
+        {value.comment==='Pass' ? <ActionButton icon="check" size="compact" variant="primary"
+          disabled={disabled || !!entry?.needsRefresh || !!entry?.uncertainWrite || !!row?.confirmation_issue}
+          onClick={()=>review('pass')}>Confirm retest · Pass</ActionButton> :
+          <span>Review the reading and Comment before confirming this retest.</span>}
+      </div>}
     {editable && !failed && !signed && !measurement && <ReviewObservation
       key={JSON.stringify([value.result,value.comment])} value={value} step={step} entry={entry} edits={edits} onException={props.onException}/>}
     <div className="c6-direct-actions">
@@ -175,25 +184,37 @@ export function WorksheetStepDetails(props:Props) {
       {prior.requirement && <p>Previous requirement · {prior.requirement}</p>}
     </details>}
     {props.manualReview}
-    {editable && !failed && (props.onWithdraw || tested && record) && <details>
-      <summary>Correct a record</summary>
-      <div className="c6-direct-actions">
-        {props.onWithdraw && <ActionButton size="compact" icon="undo" disabled={disabled}
-          onClick={()=>showCorrection('withdraw')}>Withdraw confirmation</ActionButton>}
-        {tested && record && <ActionButton size="compact" icon="undo" disabled={disabled}
-          onClick={()=>showCorrection('clear')}>Correct execution</ActionButton>}
-      </div>
-      {correction && <div className="c6-correction">
-        <p>Step {step.token} · {correction==='withdraw'?
-          'Keep the text and execution history. Check this step again to confirm it.':
-          'Record Not tested. Use Undo Tested in Group tools to restore the last execution change.'}</p>
-        <div className="c6-direct-actions">
-          <ActionButton icon="close" size="compact" variant="quiet" onClick={()=>showCorrection(undefined)}>Cancel</ActionButton>
-          <ActionButton icon="undo" size="compact" disabled={disabled}
-            onClick={()=>{if(correction==='withdraw') props.onWithdraw?.();else record?.();showCorrection(undefined);}}>
-            {correction==='withdraw'?'Withdraw for step '+step.token:'Record Not tested'}</ActionButton>
-        </div>
-      </div>}
-    </details>}
+    {editable && !failed && (props.onWithdraw || clear) && <CorrectRecord
+      key={JSON.stringify([rowKey(value),status.revision,status.managementRevision,status.scope,row?.state,
+        entry?.saved?.version,entry?.saved?.decision,!!props.onWithdraw,!!clear])}
+      token={step.token} disabled={disabled} withdraw={props.onWithdraw} clear={clear}/>}
   </div>;
+}
+
+// A correction belongs to exactly the snapshot that opened it. An execution
+// change must never turn a pending 'clear' into a new 'test' command.
+function CorrectRecord({token,disabled,withdraw,clear}:{
+  token:string; disabled:boolean; withdraw?:()=>void; clear?:()=>void;
+}) {
+  const [correction,showCorrection]=useState<'withdraw'|'clear'>();
+  return <details>
+    <summary>Correct a record</summary>
+    <div className="c6-direct-actions">
+      {withdraw && <ActionButton size="compact" icon="undo" disabled={disabled}
+        onClick={()=>showCorrection('withdraw')}>Withdraw confirmation</ActionButton>}
+      {clear && <ActionButton size="compact" icon="undo" disabled={disabled}
+        onClick={()=>showCorrection('clear')}>Correct execution</ActionButton>}
+    </div>
+    {correction && <div className="c6-correction">
+      <p>Step {token} · {correction==='withdraw'?
+        'Keep the text and execution history. Check this step again to confirm it.':
+        'Record Not tested. Use Undo Tested in Group tools to restore the last execution change.'}</p>
+      <div className="c6-direct-actions">
+        <ActionButton icon="close" size="compact" variant="quiet" onClick={()=>showCorrection(undefined)}>Cancel</ActionButton>
+        <ActionButton icon="undo" size="compact" disabled={disabled}
+          onClick={()=>{if(correction==='withdraw') withdraw?.();else clear?.();showCorrection(undefined);}}>
+          {correction==='withdraw'?'Withdraw for step '+token:'Record Not tested'}</ActionButton>
+      </div>
+    </div>}
+  </details>;
 }

@@ -289,6 +289,65 @@ def temperature_source(lab, maximum=20, *, name='test.csv', samples=('S1', 'S2',
     return saved['results'][-1]['result_id']
 
 
+@pytest.mark.parametrize('comment', ('', 'Pass'))
+def test_linked_temperature_marks_only_typed_unconfirmed_values_in_private_output(lab, thermal, comment):
+    from tests.integration.test_current_report_output import action, pending_cells, result_cells, reviewed, watermark
+
+    client, folder = thermal
+    temperature_source(lab)
+    info = ok(client.get(PLAN + '/check?matrix_id=cmv-1'))
+    item = typed('1', '20 °C', comment, basis=info['word']['basis'])
+    ok(client.post(DRAFTS, json=item))
+    state = ok(client.get(BASE))
+    target, request = reviewed(client, state)
+    generated = ok(action(client, 'generate', state, **request))
+    content = (folder / target['file_name']).read_bytes()
+    assert generated['live']['generated_working_copy'] and watermark(content)
+    assert result_cells(folder / target['file_name']) == ['20 °C', comment]
+    assert pending_cells(content) == ['20 °C'] + ([comment] if comment else [])
+    assert not step_status(client)['verified_pass']
+    assert not pending_cells(client.get(generated['outputs'][-1]['download_url']).content)
+
+
+
+def test_temperature_retest_requires_one_reviewed_reading_from_the_new_round(lab, thermal):
+    client, _ = thermal
+    temperature_source(lab)
+    initial = ok(client.get(PLAN + '/check?matrix_id=cmv-1'))
+    old = initial['drafts']['temperature_checks'][0]
+    assert not old.get('after_retest')
+    first = typed('1', '20 °C', 'Pass', outcome='pass', basis=initial['word']['basis'],
+                  source_token=old['source_token'])
+    ok(client.post(CONFIRM, json=_request(client, '1') | dict(rows=[first])))
+    assert step_status(client)['verified_pass']
+    manage(client, 'request', ['1'], reason='Repeat measurement')
+    manage(client, 'complete', ['1'])
+    retired = ok(client.get(RECOVER))['temperature_checks'][0]
+    assert retired['after_retest'] and 'source_token' not in retired and not step_status(client)['verified_pass']
+    new_id = temperature_source(lab, 24, name='second.csv')
+    info = ok(client.get(PLAN + '/check?matrix_id=cmv-1'))
+    draft = info['drafts']['rows'][0]
+    item = typed('1', '24 °C', 'Pass', version=draft['version'], basis=info['word']['basis'],
+                 base_result=draft['base_result'], base_comment=draft['base_comment'])
+    ok(client.post(DRAFTS, json=item))
+    refreshed = ok(client.get(RECOVER))
+    check = refreshed['temperature_checks'][0]
+    assert check['after_retest'] and check['source'] == 'second.csv' and check['max_rise'] == '24'
+    proposed = dict(item, expected_version=refreshed['rows'][0]['version'], request_id=str(uuid4()),
+                    source_token=check['source_token'], outcome='pass')
+
+    def attempt(mode='row', **overrides):
+        payload = _request(client, '1') | dict(mode=mode, rows=[dict(proposed, **overrides)])
+        return ok(client.post(CONFIRM, json=payload))
+
+    for blocked in (attempt('group'), attempt(), attempt(reviewed=True, source_token=old['source_token'])):
+        assert blocked['skipped'] and not blocked['confirmed']
+    assert not step_status(client)['verified_pass']
+    confirmed = attempt(reviewed=True)['confirmed']
+    assert len(confirmed) == 1 and confirmed[0]['temperature_basis']['result_id'] == new_id
+    assert step_status(client)['verified_pass']
+
+
 @pytest.mark.parametrize('save_prior', (False, True))
 def test_competing_temperature_sources_bind_the_explicit_choice_to_this_set_and_step(lab, thermal, save_prior):
     from tests.integration.test_worksheet_adoption import coverage

@@ -44,7 +44,7 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
       !saved?.quick_issue && !saved?.retest_review && !fact?.retest_id && !fact?.retest_review &&
       !group?.management?.review && !match.step.execution_issue);
     const currentReading=!!(view.direct && reading?.source_token && !reading.issue);
-    const preview=!!(ready && clean && view.exception!==key && !row?.skip_next && !row?.confirmation_issue && group && fact && group.status!=='on_hold' && group.status!=='stopped' &&
+    const preview=!!(ready && clean && !reading?.after_retest && view.exception!==key && !row?.skip_next && !row?.confirmation_issue && group && fact && group.status!=='on_hold' && group.status!=='stopped' &&
       !fact.reported_fail && !fact.verified_fail && !fact.pending && !fact.body_basis_review &&
       (temperature ? fact.linked && (!fact.evidence_review_required || currentReading) : !fact.linked) && reason!=='Duplicate step');
     const roundPending=!!fact?.retest_id;

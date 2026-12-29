@@ -85,12 +85,12 @@ def _unconfirmed(service, inputs, info, data):
                 and (any(entry[2]) or evidence.get('not_applicable'))):
             continue
         working = True
-        # Colour only traceable, ordinary entries. A retained manual value in
-        # the other cell must keep its original formatting as well as its text.
+        # Mark authored cells only. For professional rows require explicit
+        # provenance, never infer an edit from the projected measurement.
         draft = drafts.get(key)
-        if (draft and key not in read.linked and not step.get('metrics') and _compatible(step, entry)
-                and _cells(draft) == entry[2]):
-            fields = authored_fields(draft)
+        if draft and _compatible(step, entry) and _cells(draft) == entry[2]:
+            professional = key in read.linked or step.get('metrics')
+            fields = draft.get('body_fields', {}) if professional else authored_fields(draft)
             values = {name: draft[name] for name in ('result', 'comment') if name in fields and draft[name]}
             if values:
                 written[_key(group, step)] = values

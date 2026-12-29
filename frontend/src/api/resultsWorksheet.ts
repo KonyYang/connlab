@@ -68,6 +68,7 @@ export type WorksheetAdoption = {
   can_save: boolean; message: string;
 };
 export type TemperatureCheck = WorksheetIdentity & {
+  source?:string; locator?:string; after_retest?:boolean;
   unit?:'°C'; max_rise?:string; limit?:string; source_token?:string; issue?:string;
   options?:{source:string; locator?:string; max_rise:string; source_token:string}[];
 };

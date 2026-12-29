@@ -353,9 +353,9 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const last=lastChange.get(scope);
   const undo=last?.group===group.id && last.revision===data?.revision?last:undefined;
 
-  function recordOnly(row:TestedRow) {
+  function recordOnly(row:TestedRow,action:'test'|'clear') {
     if (!data || busy.current || !progress || pending || problem || data.read_only || !eligibleRow(row)) return;
-    const action=row.state==='tested'?'clear':'test';
+    if ((action==='clear')!==(row.state==='tested') || progress.items.get(rowKey(row))!==row) return;
     void send({matrix_id:matrix,group_id:group.id,revision:data.revision,request_id:crypto.randomUUID(),
       action,row_id:row.row_id,step_token:row.step_token});
   }
@@ -481,7 +481,8 @@ export function useTestedStep(identity:string) {
   const row=progress?.items.get(identity);
   return {row,issue:issues.get(identity),status:status(identity),disabled,checking,
     selectSource:(token:string)=>selectReading(identity,token),
-    record:row && eligibleRow(row)?()=>recordOnly(row):undefined,
+    record:row && row.state!=='tested' && eligibleRow(row)?()=>recordOnly(row,'test'):undefined,
+    clear:row?.state==='tested' && eligibleRow(row)?()=>recordOnly(row,'clear'):undefined,
     review:row && eligibleRow(row)?(decision:DirectDecision)=>reviewed(row,decision):undefined,
     undo:undo?()=>change(undefined,true):undefined};
 }
@@ -539,20 +540,20 @@ export function TestedHeader({title}:{title:string}) {
   </label>;
 }
 
-export function TestedCell({identity,token}:{identity:string;token:string}) {
+export function TestedCell({identity,token,openReview}:{identity:string;token:string;openReview?:()=>void}) {
   const {progress,disabled,change,pending,together,status,direct}=useContext(Progress)!;
   const row=progress?.items.get(identity);
   const checked=row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
     (!together || status(identity).confirmed);
   const blocked=!checked && row && !eligibleRow(row);
-  const label=direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
+  const label=openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
     : checked?'Tested':together?'Confirm actual completion and current results'+
       (row?.state==='tested'?' · Tested · Review pending':''):row?.state==='unknown'?'No execution record':'Not tested';
   const waiting=pending && pending.group_id===row?.group_id &&
     (pending.action==='undo' || (!pending.row_id ? row && eligibleRow(row) : pending.row_id===row?.row_id && pending.step_token===token));
   return <label className="c6-row-check" data-execution={row?.state} title={label} aria-busy={!!waiting}>
     <input type="checkbox" checked={checked} aria-label={'Tested · Step '+token} aria-description={label}
-      disabled={!row || disabled || !!blocked || (direct && checked)} onChange={()=>change(row)}/>
+      disabled={!row || disabled || !!blocked || (direct && checked)} onChange={()=>openReview?openReview():change(row)}/>
     {row?.blocked && <span className={row.restriction==='not_applicable'?'c6-progress-review':'c6-progress-reported'}
       aria-hidden="true">{row.restriction==='not_applicable'?'–':'!'}</span>}
   </label>;

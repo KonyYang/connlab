@@ -76,6 +76,7 @@ beforeEach(()=>{
     const confirmed=request.rows.map(row=>{
       const existing=saved.find(old=>old.row_id===row.row_id);
       return existing?.decision?existing:{...receipt(row),tested_confirmation:true,
+        ...(row.source_token && {temperature_basis:{matrix_id:'plan',source_sha256:'verified',result_id:'reading'}}),
         decision:{...decision,outcome:row.outcome??'pass' as const}};
     });
     saved=confirmed;
@@ -156,6 +157,43 @@ it('freezes accepted results once and never clears execution from a checked grou
 });
 
 const check:ThermalCheck={group_id:'g',row_id:'heat',step_token:'2',unit:'°C',max_rise:'20.0',limit:'30',source_token:'verified'};
+it.each(['clear','withdraw','management'])('invalidates the %s confirmation on a new execution snapshot',async action=>{
+  saved=[{...draft(blank,'No detriment','Pass'),decision,tested_confirmation:true}];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  fireEvent.click(screen.getByText('Correct a record'));
+  const withdraw=action==='withdraw';
+  fireEvent.click(screen.getByRole('button',{name:withdraw?'Withdraw confirmation':'Correct execution'}));
+  const old=screen.getByRole('button',{name:withdraw?'Withdraw for step 1':'Record Not tested'});
+  const remote=progress();
+  if (action==='management') remote.management_revision=4;
+  else {
+    remote.revision++;
+    remote.rows[0]={...remote.rows[0],state:'not_tested',effective_tested:false};
+  }
+  const calls=vi.mocked(getTested).mock.calls.length;
+  vi.mocked(getTested).mockResolvedValue(remote);
+  fireEvent(window,new Event('focus'));
+  await waitFor(()=>expect(vi.mocked(getTested).mock.calls.length).toBeGreaterThan(calls));
+  if (action!=='management') expect(await screen.findByText('Not tested')).toBeTruthy();
+  await waitFor(()=>expect(old.isConnected).toBe(false));
+  fireEvent.click(old);
+  expect(recordTested).not.toHaveBeenCalled();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
+it('records an explicitly reviewed execution correction only as clear',async()=>{
+  await show();
+  vi.mocked(recordTested).mockResolvedValue({...progress(),changed:1,snapshot_failed:false});
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  fireEvent.click(screen.getByText('Correct a record'));
+  fireEvent.click(screen.getByRole('button',{name:'Correct execution'}));
+  fireEvent.click(screen.getByRole('button',{name:'Record Not tested'}));
+  await waitFor(()=>expect(recordTested).toHaveBeenCalledOnce());
+  expect(vi.mocked(recordTested).mock.calls[0][1]).toMatchObject({action:'clear',row_id:'v1',revision:1});
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
 it('formats 20 only from the current source and confirms the exact reading in one group request',async()=>{
   rows=[blank,rise];
   saved=[{...draft(blank,'No detriment','Pass'),decision}];
@@ -180,6 +218,44 @@ it.each([{...check,max_rise:'19'}, {...check,source_token:undefined}, {...check,
   set('2 Result',record.max_rise==='30'?'30':'20');
   expect(field('2 Comment').placeholder).toBe('');
   if(!record.unit) expect(field('2 Result').value).toBe('20');
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('opens a completed retest at the current measurement and confirms only that explicit reading',async()=>{
+  rows=[blank,rise];
+  saved=[draft(rise,'24 °C','Pass')];
+  temperature=[{...check,after_retest:true,source:'retest.csv',max_rise:'24',source_token:'second'}];
+  await show();
+  const confirm=()=>screen.queryByRole('button',{name:'Confirm retest · Pass'});
+  expect(screen.getByText('Review after retest')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox',{name:'Tested · Step 2'}));
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(screen.getByText(/retest.csv/)).toBeTruthy();
+  expect(confirm()).toBeTruthy();
+  set('2 Result','22');
+  expect(confirm()).toBeNull();
+  set('2 Result','24');
+  set('2 Comment','Pending');
+  expect(confirm()).toBeNull();
+  set('2 Comment','Pass');
+  await waitFor(()=>expect(confirm()?.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(confirm()!);
+  await waitFor(()=>expect(confirmExecution).toHaveBeenCalledOnce());
+  expect(vi.mocked(confirmExecution).mock.calls[0][1]).toMatchObject({mode:'row',rows:[{
+    reviewed:true,source_token:'second',step_token:'2',outcome:'pass',comment:'Pass',result:'24 °C',
+  }]});
+  await waitFor(()=>expect(confirm()).toBeNull());
+});
+
+it('withholds ordinary suggestions and confirmation when a completed retest lacks a new source',async()=>{
+  rows=[blank,rise];
+  saved=[draft(rise,'20 °C','Pass')];
+  temperature=[{...check,source_token:undefined,issue:'Import the retest measurements.',after_retest:true}];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(screen.queryByRole('button',{name:'Confirm retest · Pass'})).toBeNull();
+  set('2 Comment','');
+  expect(field('2 Comment').placeholder).toBe('');
   expect(confirmExecution).not.toHaveBeenCalled();
 });
 
