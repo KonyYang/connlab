@@ -82,28 +82,50 @@ button.cl-action {
   padding: 0;
 }
 
-.cl-action > .ui-icon, .cl-action > .cl-action-spinner, .cl-search > .ui-icon {
+.cl-action > .ui-icon, .cl-search > .ui-icon {
   width: var(--action-icon, 18px);
   height: var(--action-icon, 18px);
   flex: none;
 }
 
-.cl-action-spinner { display: grid; place-items: center; }
-.cl-action-spinner::before {
-  content: "";
-  box-sizing: border-box;
-  width: calc(var(--action-icon) - 3px);
-  aspect-ratio: 1;
-  border: 2px solid var(--cl-line);
-  border-top-color: var(--cl-accent);
-  border-right-color: var(--cl-accent);
-  border-radius: 50%;
-  animation: cl-action-spin 850ms linear infinite;
+.cl-hourglass-sand { color: var(--cl-accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cl-action[aria-busy="true"] .cl-hourglass {
+    --hourglass-cycle: 2.6s;
+    transform-origin: center;
+    animation: cl-hourglass-turn var(--hourglass-cycle) ease-in-out infinite;
+  }
+
+  .cl-action[aria-busy="true"] :is(.cl-hourglass-upper, .cl-hourglass-lower) {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation-duration: var(--hourglass-cycle);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+
+  .cl-action[aria-busy="true"] .cl-hourglass-upper { animation-name: cl-hourglass-drain; }
+  .cl-action[aria-busy="true"] .cl-hourglass-lower { animation-name: cl-hourglass-fill; }
+  .cl-action[aria-busy="true"] .cl-hourglass-grain { animation: cl-hourglass-fall var(--hourglass-cycle) linear infinite; }
 }
 
-@keyframes cl-action-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .cl-action-spinner::before { animation: none; }
+@keyframes cl-hourglass-turn {
+  0%, 73% { transform: rotate(0); }
+  92%, 100% { transform: rotate(180deg); }
+}
+@keyframes cl-hourglass-drain {
+  0%, 8% { transform: scaleY(1); }
+  70%, 100% { transform: scaleY(.18); }
+}
+@keyframes cl-hourglass-fill {
+  0%, 8% { transform: scaleY(.18); }
+  70%, 100% { transform: scaleY(1); }
+}
+@keyframes cl-hourglass-fall {
+  0%, 12% { opacity: 0; transform: translateY(-1.3px); }
+  24%, 45% { opacity: 1; }
+  65%, 100% { opacity: 0; transform: translateY(2.4px); }
 }
 
 .cl-action[data-variant="primary"] {

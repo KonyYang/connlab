@@ -23,6 +23,7 @@ export type UiIconName =
   | "folder-move"
   | "grid"
   | "help"
+  | "hourglass"
   | "lock"
   | "list"
   | "new-project"
@@ -194,6 +195,16 @@ const PATHS: Record<UiIconName, ReactElement> = {
       <path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 2-2.2 2.2-2.2 4" />
       <path d="M12 17h.01" />
     </>
+  ),
+  hourglass: (
+    <g className="cl-hourglass" strokeWidth="1.5">
+      <path d="M5.5 3.5h13m-13 17h13M7 3.5v2.3c0 2.3 1.2 3.5 3.2 5.1a1.4 1.4 0 0 1 0 2.2C8.2 14.7 7 15.9 7 18.2v2.3m10-17v2.3c0 2.3-1.2 3.5-3.2 5.1a1.4 1.4 0 0 0 0 2.2c2 1.6 3.2 2.8 3.2 5.1v2.3" />
+      <g className="cl-hourglass-sand" fill="currentColor" stroke="none">
+        <path className="cl-hourglass-upper" d="M8.8 6.3h6.4c-.2 1-1.3 2.2-3.2 3.5-1.9-1.3-3-2.5-3.2-3.5Z" />
+        <circle className="cl-hourglass-grain" cx="12" cy="14.3" r=".85" />
+        <path className="cl-hourglass-lower" d="M8.8 18.7c.3-.9 1.3-1.6 3.2-2.8 1.9 1.2 2.9 1.9 3.2 2.8Z" />
+      </g>
+    </g>
   ),
   lock: (
     <>
