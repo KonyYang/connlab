@@ -373,6 +373,26 @@ def test_publication_token_expires_if_confirmed_projection_changes(tmp_path: Pat
     assert target.read_bytes() == b"measured values"
 
 
+@pytest.mark.parametrize("queued", [False, True], ids=["new", "pre-effect-recovery"])
+def test_publication_refuses_a_projection_that_changed_after_the_authorized_preview(tmp_path, queued):
+    service, draft, target = _publication_fixture(tmp_path)
+    preview = service.preview(PreviewMatrixEditorLlcrCrPublicationCommand(draft))
+    if queued:
+        service._journal.create(draft.project_id, "archive", preview.preview_token)
+    approved = service._preview_service.preview(draft.project_id, draft.record_type)
+    changed = replace(approved, preview_fingerprint="new-confirmed-llcr")
+    reads = iter([approved])
+    service._preview_service = SimpleNamespace(preview=lambda *_: next(reads, changed))
+
+    with pytest.raises(ValueError, match="changed"):
+        service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, preview.preview_token, "archive"))
+
+    assert target.read_bytes() == b"measured values"
+    assert not (target.parent.parent.parent / "History").exists()
+    state = service._journal.read(draft.project_id)
+    assert (not state["effects"] if queued else state is None)
+
+
 def _publication_fixture(tmp_path: Path):
     profile = MatrixPointProfile((MatrixPointCategory("SIG", "1-2", True),))
     base = _snapshot()

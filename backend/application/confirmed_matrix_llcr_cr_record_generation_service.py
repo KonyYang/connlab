@@ -142,6 +142,7 @@ class MatrixEditorLlcrCrPublicationPreview:
     preview_token: str
     target_facts: dict | None = None
     information: tuple[str, ...] = ()
+    projection_fingerprint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +283,7 @@ class MatrixEditorLlcrCrRecordPublicationService:
             authority_status="confirmed" if matches else "unconfirmed",
             target_path=target, existing_file=facts is not None,
             blockers=blockers, preview_token=token, target_facts=facts, information=information,
+            projection_fingerprint=projection_fingerprint,
         )
 
     def validate_download(
@@ -333,7 +335,7 @@ class MatrixEditorLlcrCrRecordPublicationService:
                 if not previous["effects"]:
                     current = self._require_current_publication_preview(command)
                     workspace = self._workspaces.get_by_project(project_id)
-                    projection = self._preview_service.preview(project_id, command.draft.record_type)
+                    projection = self._approved_projection(command, current)
                     if "authority" in previous:
                         self._verify_authority(previous)
                     elif previous["status"] == "queued":
@@ -353,9 +355,7 @@ class MatrixEditorLlcrCrRecordPublicationService:
                 return result
             current = self._require_current_publication_preview(command)
             workspace = self._workspaces.get_by_project(project_id)
-            projection = self._preview_service.preview(project_id, command.draft.record_type)
-            if projection.status != "ready" or not projection.preview_fingerprint:
-                raise ValueError("Confirmed Matrix contact form changed; preview again.")
+            projection = self._approved_projection(command, current)
             authority = self._authority_facts(workspace, projection)
             self._staging_root.mkdir(parents=True, exist_ok=True)
             state = self._journal.create(project_id, command.conflict_action, command.preview_token)
@@ -396,6 +396,13 @@ class MatrixEditorLlcrCrRecordPublicationService:
         if not current.existing_file and command.conflict_action != "none":
             raise ValueError("Archive was requested, but no existing LLCR/CR form remains.")
         return current
+
+    def _approved_projection(self, command, current):
+        projection = self._preview_service.preview(command.draft.project_id, command.draft.record_type)
+        if (projection.status != "ready" or not projection.preview_fingerprint
+                or projection.preview_fingerprint != current.projection_fingerprint):
+            raise ValueError("Confirmed Matrix contact form changed; preview again.")
+        return projection
 
     @staticmethod
     def _request_signature(command: PublishMatrixEditorLlcrCrPublicationCommand) -> str:

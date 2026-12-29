@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from backend.application.matrix_record_sample_quantity import resolve_matrix_record_sample_count
+from backend.domain.group_management import active_events
 from backend.domain.llcr_record_results import LlcrRecordReading, LlcrRecordResults, LlcrRecordRun, LlcrRecordStep
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.report_result_semantics import number
@@ -37,7 +38,14 @@ def read_llcr_record_results(worksheet, sources, project_id: str, matrix_id: str
 
     registry = worksheet.store
     drafts = {step_key(draft): draft for draft in registry.rows(project_id, matrix_id)}
-    limits = retest_evidence.boundaries(registry, project_id, matrix_id)
+    events = registry.management_events(project_id)
+    limits = retest_evidence.completed_steps(events, matrix_id)
+    pending = {
+        (event['group_id'], step['row_id'], step['step_token'])
+        for retest_id, event in active_events(events).items()
+        if event['action'] == 'request' and event['matrix_id'] == matrix_id
+        for step in event['steps'] if step['retest_id'] == retest_id
+    }
     execution = validate_history(registry.progress_history(project_id, matrix_id))
     targets = electrical_targets(snapshot, plan, worksheet.read_points)
     llcr_targets = {step_key(target): target for target in targets.values() if "llcr" in target["metrics"]}
@@ -76,6 +84,7 @@ def read_llcr_record_results(worksheet, sources, project_id: str, matrix_id: str
                 unverified = True
             elif ((run.review_id, run.version) == claims.confirmed.get(key)
                   and _agrees_with_signed_verdict(run)
+                  and (key not in pending or run.verdict == "fail")
                   and execution.get(key) != "not_tested"):
                 current = run
             else:
@@ -85,7 +94,7 @@ def read_llcr_record_results(worksheet, sources, project_id: str, matrix_id: str
             emit("llcr_record_review_required", cause="original_or_receipt_unavailable")
         status, message = _step_status(
             current, history, unverified, claims, key, blocks, llcr_targets[key],
-            execution.get(key), key in limits, key in linked,
+            execution.get(key), key in limits, key in pending, key in linked,
         )
         steps.append(LlcrRecordStep(*key, label, status, message, current, tuple(history)))
     return LlcrRecordResults(project_id, matrix_id, plan["revision"], ltr, tuple(steps), tuple(warnings))
@@ -96,7 +105,10 @@ def _agrees_with_signed_verdict(run: LlcrRecordRun) -> bool:
     return bool(outcomes and "" not in outcomes and run.verdict == ("fail" if "fail" in outcomes else "pass"))
 
 
-def _step_status(current, history, unverified, claims, key, blocks, target, execution, retest, linked):
+def _step_status(current, history, unverified, claims, key, blocks, target, execution, retest, pending, linked):
+    if pending:
+        verdict = current.verdict if current else "review_required"
+        return verdict, "Retest requested. Confirm the applicable readings after the new round."
     if current:
         return current.verdict, ""
     mapped = claims.mapped.get(key, ())
@@ -109,7 +121,6 @@ def _step_status(current, history, unverified, claims, key, blocks, target, exec
     if execution == "tested":
         return "missing_data", "The step is marked Tested. Confirm the LLCR measurements in Results Worksheet."
     return "not_measured", ""
-
 
 
 def _missing_readings(block, target):
@@ -129,6 +140,7 @@ def _missing_readings(block, target):
     if samples is not None and len(measured) < samples:
         return True
     return False
+
 
 def _signed_run(request_id, receipt, source, block, target, checks, ltr):
     if (not source or not block or not ltr or receipt.get("project_dl") != ltr

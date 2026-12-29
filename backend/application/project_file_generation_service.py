@@ -325,7 +325,8 @@ class ProjectFileGenerationService:
             event("prepare_stage", stage=stage, target=snapshot(target))
         try:
             with self._components() as component:
-                output = component.generate(project_id, key, stage, target.name, **options)
+                approval = {"expected_source_token": item["source_token"]} if key in {"test_record", "llcr_record"} else {}
+                output = component.generate(project_id, key, stage, target.name, **approval, **options)
                 generated = Path(output)
                 item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
         except Exception as exc:

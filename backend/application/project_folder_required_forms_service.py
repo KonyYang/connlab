@@ -130,11 +130,22 @@ class FeeFormTemplateContextReader(Protocol):
         """Return a stable Fee Form template context token."""
 
 
+@dataclass(frozen=True, slots=True)
+class RequiredFormsTestRecordInput:
+    """The inputs and approved measurement snapshot for one staged Test Record."""
+
+    context_signature: str
+    llcr_fingerprint: str | None
+
+
 class RequiredFormInputContextReader(Protocol):
     """Resolve actual document inputs and template content before reuse."""
 
     def context(self, project_id: str, key: str) -> str:
         """Return a stable token, or raise when this file cannot be generated."""
+
+    def test_record_input(self, project_id: str) -> RequiredFormsTestRecordInput:
+        """Resolve the shared Test Record inputs and exact LLCR fingerprint together."""
 
 
 class ApplicationFormReader(Protocol):
@@ -155,6 +166,7 @@ class RequiredFormsStagingGenerator(Protocol):
         target_name: str,
         basic_information: ConfirmedBasicInformationSnapshot | None,
         confirmed_fee: object,
+        test_record_input: RequiredFormsTestRecordInput | None = None,
     ) -> Path:
         """Generate one form into ConnLab-controlled staging."""
 
@@ -232,6 +244,7 @@ class RequiredFormsGenerateTarget:
 
     key: str
     target_path: Path
+    source_context_signature: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,15 +389,18 @@ class ProjectFolderRequiredFormsService:
         contexts = {
             "fee_form": source_context,
             "test_status": _test_status_source_context_signature(matrix) if matrix else None,
-            "test_record": (f"test-record:v2|matrix:{_matrix_id(matrix)}@{_matrix_revision(matrix)}|{basic_information.context_signature}"
-                            if matrix and basic_information else None),
+            "test_record": None,
             "customer_feedback_form": (f"customer-feedback:v2|{basic_information.context_signature}"
                                        if basic_information else None),
         }
         for key in ("test_record", "customer_feedback_form"):
             if key not in errors:
                 try:
-                    contexts[key] += "|" + self._file_context_reader.context(project_id, key)
+                    input_context = self._file_context_reader.context(project_id, key)
+                    if key == "test_record":
+                        contexts[key] = _test_record_context_signature(matrix, basic_information, input_context)
+                    else:
+                        contexts[key] += "|" + input_context
                 except (ValueError, LookupError, OSError, CustomerFeedbackTemplateDiscoveryError) as exc:
                     errors[key] = str(exc)
         summary = self._outputs.get_status_summary(project_id)
@@ -597,6 +613,8 @@ class ProjectFolderRequiredFormsService:
                         confirmed_fee=confirmed_fee,
                         timings=timings,
                     )
+                except RequiredFormsContextMismatchError:
+                    raise
                 except Exception as exc:
                     if recovery is not None:
                         # Only preparing the source is eligible for partial completion.
@@ -778,6 +796,15 @@ class ProjectFolderRequiredFormsService:
         }
         all_current_targets = {item.key: item.target_path for item in preview.items}
         expected_keys = set(expected_targets)
+        test_record_context = next(
+            (target.source_context_signature for target in command.expected_targets if target.key == "test_record"),
+            None,
+        )
+        if test_record_context is not None and not any(
+            item.key == "test_record" and item.source_context_signature == test_record_context
+            for item in preview.items
+        ):
+            raise RequiredFormsContextMismatchError("Test Record inputs changed after preview. Refresh Required Forms.")
         expected_paths_match = all(
             all_current_targets.get(key) == path for key, path in expected_targets.items()
         )
@@ -904,15 +931,42 @@ class ProjectFolderRequiredFormsService:
     ) -> Path:
         """Generate a staging source from this operation's confirmed inputs."""
         generate_start = perf_counter()
+        test_record_input = (
+            self._test_record_input(command.project_id, item) if item.key == "test_record" else None
+        )
         source = self._generator.generate(
             project_id=command.project_id,
             key=item.key,
             target_name=item.target_path.name if item.target_path else item.key,
             basic_information=basic_information,
             confirmed_fee=confirmed_fee,
+            test_record_input=test_record_input,
         )
+        if test_record_input is not None:
+            try:
+                self._test_record_input(command.project_id, item, approved=test_record_input)
+            except RequiredFormsContextMismatchError:
+                source.unlink(missing_ok=True)
+                raise
         _append_timing(timings, f"{item.key}.generate", generate_start)
         return source
+
+    def _test_record_input(
+        self, project_id: str, item: RequiredFormPreviewItem, *, approved: RequiredFormsTestRecordInput | None = None,
+    ) -> RequiredFormsTestRecordInput:
+        message = "Test Record inputs changed after preview. Refresh Required Forms."
+        try:
+            matrix = self._matrices.get_active_snapshot(project_id)
+            basic = self._basic_information.get_latest_confirmed(project_id)
+            inputs = self._file_context_reader.test_record_input(project_id)
+        except (ValueError, LookupError, OSError) as exc:
+            raise RequiredFormsContextMismatchError(message) from exc
+        if matrix is None or basic is None:
+            raise RequiredFormsContextMismatchError(message)
+        current = _test_record_context_signature(matrix, basic, inputs.context_signature)
+        if current != item.source_context_signature or (approved is not None and inputs != approved):
+            raise RequiredFormsContextMismatchError(message)
+        return inputs
 
 
 def compute_sha256(path: Path) -> str:
@@ -1028,6 +1082,12 @@ def _source_context_signature(
         f"|{fee_template_context}"
         "|fee-output:matrix_basic_with_basic_information"
     )
+
+
+def _test_record_context_signature(
+    matrix: object, basic: ConfirmedBasicInformationSnapshot, input_context: str,
+) -> str:
+    return f"test-record:v2|matrix:{_matrix_id(matrix)}@{_matrix_revision(matrix)}|{basic.context_signature}|{input_context}"
 
 
 def _test_status_source_context_signature(matrix: object) -> str:

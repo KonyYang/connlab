@@ -621,8 +621,9 @@ of insertion and withdrawal force. New report result and verdict fields start em
 - **LLCR actual results** in ordinary LLCR Record and Test Record come from the same Results Worksheet
   review for the active Matrix. Every result retains its confirmed group, row and full step token,
   sample and point IDs, exact readings and units, applied limits, source checksum and cell references.
-  The initial and later signed reviews remain separate. A completed retest requires an applicable
-  new confirmation before a verdict becomes current. Pending or incomplete data carries no verdict.
+  The initial and later signed reviews remain separate. A retest request suspends the previous pass,
+  while an existing failure stays visible. A completed retest requires a new applicable confirmation.
+  Pending or incomplete data cannot supply a new verdict.
   The workbook fills an existing grid only when its planned specimens and points can be matched exactly.
   Its LLCR Evidence sheet and the Word appendix retain the source identities and review history.
   Legacy datasets without a verifiable Worksheet review remain available for review in Report.

@@ -2621,6 +2621,10 @@ def get_project_folder_required_forms_service(
     settings: Settings = Depends(get_settings),
 ) -> ProjectFolderRequiredFormsService:
     """Build the Project Folder Required forms service."""
+    return _build_project_folder_required_forms_service(session, settings)
+
+
+def _build_project_folder_required_forms_service(session, settings, *, evidence_settings=None):
     confirmed_store = ConfirmedMatrixAuthorityRepository(session)
     output_service = ProjectOutputRecordService(
         project_store=ProjectRepository(session),
@@ -2641,7 +2645,7 @@ def get_project_folder_required_forms_service(
         basic_information_reader=ProjectBasicInformationSnapshotReader(
             ProjectBasicInformationRepository(session)
         ),
-        llcr_results=_llcr_record_results_reader(session, settings),
+        llcr_results=_llcr_record_results_reader(session, evidence_settings or settings),
     )
     fee_service = ConfirmedMatrixFeeEvaluationExportService(
         fee_draft_service=ConfirmedMatrixFeeDraftService(

@@ -56,7 +56,8 @@ class ProjectFileGenerationSources:
         return {"token": token, "official": str(official), "local": str(local), "manifest": str(manifest),
                 "stage_parent": str(local.parent / ".connlab-file-staging")}
 
-    def source(self, project_id, key, *, raise_on_field_issue=False, application_review=None):
+    def source(self, project_id, key, *, raise_on_field_issue=False, application_review=None,
+               test_record_input=None, llcr_projection=None):
         definition = next((item for item in FILE_DEFINITIONS if item[0] == key), None)
         if definition is None:
             raise ValueError("Unsupported project file.")
@@ -72,7 +73,9 @@ class ProjectFileGenerationSources:
             if not self.files.is_dir(target.parent):
                 raise ValueError(f"Restore the {target.parent.name} folder in this project, then choose Refresh files.")
             if key != "application_form":
-                target, token, warnings = self._source(project_id, key, record)
+                target, token, warnings = self._source(
+                    project_id, key, record, test_record_input=test_record_input, llcr_projection=llcr_projection,
+                )
             token = self.files.fingerprint({"source": token, "parent": str(target.parent),
                                             "parent_identity": self.files.identity(target.parent)})
             return ProjectFileSource(key, label, target, token, kind, "ready", "Ready to generate.", warnings)
@@ -104,7 +107,8 @@ class ProjectFileGenerationSources:
         label = {"llcr_record": "LLCR", "cr_record": "CR", "ir_dwv_record": "IR&DWV"}[key]
         return root / "Test results" / f"{dl} {label} Record.xlsx"
 
-    def _source(self, project_id, key, record, *, application_review=None):
+    def _source(self, project_id, key, record, *, application_review=None,
+                test_record_input=None, llcr_projection=None):
         if key == "test_status":
             matrix = self._matrix(project_id)
             token = self.files.fingerprint({"matrix": _matrix_context(matrix), "layout": "test-status-v1"})
@@ -128,7 +132,8 @@ class ProjectFileGenerationSources:
             matrix = self._matrix(project_id)
             if key == "test_record":
                 _template_context(resolve_test_record_template_path(self.resources), self.files)
-                context = self.input_context.context(project_id, key)
+                context = (test_record_input.context_signature if test_record_input is not None
+                           else self.input_context.context(project_id, key))
                 target = record.official_folder_path / "Submitted Material" / f"{record.dl_number} Test Record.docx"
                 return target, self.files.fingerprint({"matrix": _matrix_context(matrix), "basic": _basic_context(basic), "inputs": context}), ()
             fee = self._fee(project_id)
@@ -150,7 +155,9 @@ class ProjectFileGenerationSources:
                 profile = getattr(matrix.version, "point_profile", None)
                 if profile is None or not profile.categories:
                     raise ValueError(f"In Matrix Editor, open Test points, enter the {record_type.upper()} point IDs in the Point Profile, then confirm the Matrix.")
-            projection = (self.ir if record_type == "ir_dwv" else self.llcr).preview(project_id, record_type)
+            projection = llcr_projection if llcr_projection is not None else (
+                self.ir if record_type == "ir_dwv" else self.llcr
+            ).preview(project_id, record_type)
             diagnostics = tuple(getattr(projection, "diagnostics", ()))
             warnings = tuple(item.message for item in diagnostics
                 if getattr(item, "level", getattr(item, "severity", "info")) not in {"error", "blocker", "blocked", "review_required"})
@@ -179,7 +186,8 @@ class ProjectFileGenerationSources:
             raise ValueError("Open Matrix Editor, check the test steps and confirm the Matrix.")
         return matrix
 
-    def generate(self, project_id, key, stage_dir: Path, target_name: str, *, application_review=None) -> Path | StagedApplicationForm:
+    def generate(self, project_id, key, stage_dir: Path, target_name: str, *, application_review=None,
+                 expected_source_token=None) -> Path | StagedApplicationForm:
         """Use the assigned operation stage; never publish or register here."""
         workspace = self.workspace(project_id)
         self.files.require_safe(stage_dir)
@@ -187,9 +195,16 @@ class ProjectFileGenerationSources:
         if (not stage_dir.is_absolute() or not stage_dir.is_relative_to(stage_parent)
                 or stage_dir == stage_parent or not self.files.is_dir(stage_dir) or not self.files.is_empty(stage_dir)):
             raise ValueError("Generation requires an empty owned operation staging directory.")
-        item = self.source(project_id, key, raise_on_field_issue=True, application_review=application_review)
+        test_record_input = self.input_context.test_record_input(project_id) if key == "test_record" else None
+        llcr_projection = self.llcr.preview(project_id, "llcr") if key == "llcr_record" else None
+        item = self.source(
+            project_id, key, raise_on_field_issue=True, application_review=application_review,
+            test_record_input=test_record_input, llcr_projection=llcr_projection,
+        )
         if item.status != "ready" or item.target is None:
             raise ValueError(item.message)
+        if expected_source_token is not None and item.source_token != expected_source_token:
+            raise ValueError("File sources changed before staging. Review the current LLCR evidence and generate again.")
         if target_name != item.target.name or Path(target_name).name != target_name:
             raise ValueError("Staged filename does not match the reviewed target.")
         if key == "application_form":
@@ -200,15 +215,18 @@ class ProjectFileGenerationSources:
                 stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe, **options)
         elif key in {"llcr_record", "cr_record", "ir_dwv_record"}:
             record_type = key.removesuffix("_record")
-            projection = (self.ir if record_type == "ir_dwv" else self.llcr).preview(project_id, record_type)
+            projection = llcr_projection if llcr_projection is not None else (
+                self.ir if record_type == "ir_dwv" else self.llcr
+            ).preview(project_id, record_type)
             if record_type == "ir_dwv":
                 result = self.ir.write(output_path=stage_dir / target_name, projection=projection)
             else:
                 result = self.llcr_writer.write(output_path=stage_dir / target_name, projection=projection)
         else:
+            approval = {"test_record_input": test_record_input} if test_record_input is not None else {}
             result = self.staging.generate(project_id=project_id, key=key, target_name=target_name,
                 basic_information=self._basic(project_id) if key != "test_status" else None,
-                confirmed_fee=self._fee(project_id) if key == "fee_form" else None, stage_dir=stage_dir)
+                confirmed_fee=self._fee(project_id) if key == "fee_form" else None, stage_dir=stage_dir, **approval)
         path = Path(result)
         self.files.require_safe(path)
         if path.parent != stage_dir or not self.files.is_file(path):

@@ -516,7 +516,10 @@ def test_contact_record_recovery_after_archive_never_overwrites_new_manual_targe
     assert archive.read_bytes() == b"old measured data"
 
 
-def test_runner_contact_form_step_archives_old_measurements_and_recovers_registration(tmp_path, monkeypatch):
+@pytest.mark.parametrize("change_during_write", [False, True], ids=["approved", "measurements-changed"])
+def test_runner_contact_form_step_archives_old_measurements_and_recovers_installation(
+    tmp_path, monkeypatch, change_during_write,
+):
     settings = _settings(tmp_path)
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
     Base.metadata.create_all(engine)
@@ -565,35 +568,39 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_registr
     def write(_self, *, output_path, projection):
         written.append(output_path)
         output_path.write_bytes(b"new blank form")
+        if change_during_write:
+            projection.preview_fingerprint = "newly-reviewed-llcr"
         return output_path
 
     monkeypatch.setattr("backend.api.project_folder_generation_composition.LlcrCrSpecializedRecordWorkbookGateway.write", write)
-    from backend.application.project_output_record_service import ProjectOutputRecordService
-    register = ProjectOutputRecordService.register_output
-    fail = [True]
+    publish = RecoverableContactRecordPublisher.publish
 
-    def interrupt_after_publication(self, command):
-        if fail[0]:
-            raise OSError("simulated crash before output registration")
-        return register(self, command)
+    def interrupt_after_publication(self, *args):
+        publish(self, *args)
+        raise OSError("simulated crash after workbook installation")
 
-    monkeypatch.setattr(ProjectOutputRecordService, "register_output", interrupt_after_publication)
+    monkeypatch.setattr(RecoverableContactRecordPublisher, "publish", interrupt_after_publication)
     try:
+        if change_during_write:
+            with pytest.raises(ValueError, match="LLCR measurements changed"):
+                runner.run_step(state, "llcr_cr_records")
+            assert target.read_bytes() == b"operator measurements"
+            assert not state["effects"]
+            assert not (workspace / "History").exists()
+            assert not list((settings.data_dir / "stage" / state["operation_id"]).glob("*.xlsx"))
+            return
         with pytest.raises(OSError, match="simulated crash"):
             runner.run_step(state, "llcr_cr_records")
         assert target.read_bytes() == b"new blank form"
         assert not list((settings.data_dir / "stage" / state["operation_id"]).glob("*.xlsx"))
         archive = workspace / "History" / "Test results" / f"DL-001 LLCR Record {state['operation_id']}.xlsx"
         assert archive.read_bytes() == b"operator measurements"
-        fail[0] = False
         runner.run_step(state, "llcr_cr_records")
         assert len(written) == 1
+        assert target.read_bytes() == b"new blank form"
+        assert archive.read_bytes() == b"operator measurements"
         with sessions() as session:
-            records = deps.get_project_output_record_service(session).list_records("P1")
-            assert len(records) == 1
-            assert records[0].output_path == str(target)
-            assert records[0].output_sha256 == sha256(b"new blank form").hexdigest()
-            assert str(archive) in records[0].note
+            assert deps.get_project_output_record_service(session).list_records("P1") == []
         assert not Path(state["effects"]["llcr_cr_records:llcr"]["stage"]).exists()
         old_target = target.read_bytes()
         legacy = runner.journal.create("P1", "update_in_place", "confirmed-matrix")
@@ -1508,7 +1515,7 @@ def _child(root, mode):
         def reject_repeat(**kwargs):
             raise AssertionError("Recovery regenerated a published form")
         generator.generate = reject_repeat
-    deps.get_project_folder_required_forms_service = lambda session, settings: fixtures["_service"](
+    deps._build_project_folder_required_forms_service = lambda session, settings, **_: fixtures["_service"](
         root, output_service=deps.get_project_output_record_service(session), generator=generator)
     if mode == "before_db":
         from backend.application.project_output_record_service import ProjectOutputRecordService

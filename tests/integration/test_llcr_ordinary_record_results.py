@@ -1,7 +1,7 @@
 """Ordinary outputs use the same checked authority as the real Worksheet routes."""
 
 from backend.api.dependencies import _llcr_record_results_reader
-from tests.integration.test_llcr_retest import TESTED, _edit, finish, group_command
+from tests.integration.test_llcr_retest import TESTED, _edit, finish, group_command, manage
 from tests.integration.test_measurement_resistance import (
     BASE, MATRIX, _plan, choice, command, electrical, lab, ok, readings, review, upload,
 )
@@ -44,6 +44,13 @@ def test_ordinary_llcr_records_use_the_verified_current_run_and_keep_initial_fai
     assert first.fingerprint != planned.fingerprint
 
     ok(electrical.post(TESTED, json=group_command(electrical, 0)))
+    manage(electrical, "request", ["2", "6"], reason="Check the next execution round.")
+    failed, passing = _results(lab).steps
+    assert failed.status == "fail" and failed.current == initial.current
+    assert passing.status == "review_required" and passing.current is None
+    assert passing.history == (final.current,)
+    manage(electrical, "cancel", ["2", "6"], reason="Keep the recorded execution.")
+    assert _results(lab).fingerprint == first.fingerprint
     finish(electrical, "2")
     pending = _results(lab).steps[0]
     assert pending.status == "review_required" and pending.current is None
