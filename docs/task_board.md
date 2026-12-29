@@ -2021,7 +2021,46 @@
       "closed_at": "2026-12-29T11:49:59.509833Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_P1_CR_MEASUREMENT_LOOP": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr",
+      "branch": "codex/p1-cr-measurement-loop",
+      "resources": [
+        "cr-confirmed-measurement-contract",
+        "project-folder-output-contract"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_P1_CR_MEASUREMENT_LOOP",
+        "summary": "P1 CR 已审核实测、复测与普通表单重建",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "仅 CR 实测。复用现有导入、Results Worksheet 与复测历史，保留指定和实测电流、原始压降与电阻依据，用同一确认版本生成 CR Excel 和通用 Test Record Word，保留普通输出安全替换与正式签发、归档保护。",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure/office",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/files",
+          "tests/unit",
+          "tests/integration",
+          "docs/PROJECT_CONTEXT.md"
+        ],
+        "risk_reasons": [
+          "同时涉及实测事实、判据、复测、归档与报告，错误可能产生错误的工程结论",
+          "需在隔离项目和安装版 Office 独立复核普通文档的重建和正式保护"
+        ],
+        "activation_head": "7bcf0a4f2e638c3d78f7630f99d4001b11b3a66d",
+        "started_at": "2026-12-29T14:32:54.022876Z",
+        "updated_at": "2026-12-29T14:32:54.022876Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
