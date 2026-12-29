@@ -244,12 +244,18 @@ export class WorksheetEdits {
     } catch { /* The leave guard still protects live input when storage is disabled. */ }
     for (const notify of this.listeners) notify();
   }
+  get composingInput(){return this.composing.size>0;}
   compose(key:string,active:boolean) {
+    // A composition can start and be cancelled without a single change event.
+    // Keep the live editor mounted until that interval has ended.
     if (active) {
+      const first=!this.composingInput;
       this.composing.add(key);
-      if (this.history.cancel(key)) this.publish();
+      if (this.history.cancel(key) || first) this.publish();
+    } else if (this.composing.delete(key)) {
+      if (this.entries.get(key)?.status==='pending') this.schedule();
+      if (!this.composingInput) this.publish();
     }
-    else if (this.composing.delete(key) && this.entries.get(key)?.status==='pending') this.schedule();
   }
   progressEpoch=0;
   get checking(){return this.history.checking();}

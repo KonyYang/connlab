@@ -1,4 +1,6 @@
 import '../../api/runtime.testHelpers';
+import {runtimeLocalStorage,storageNamespace} from '../../runtimeEnvironment';
+import {draftIdentity} from './reportDrafts';
 import {saveReport} from '../../api/reportSave';
 import {savedReport} from './reportSave.testHelpers';
 vi.mock('../../api/reportSave',()=>({saveReport:vi.fn()}));
@@ -1161,6 +1163,75 @@ it('refreshes an open worksheet without re-preparing a missing template after an
     expect(liveReportAction).toHaveBeenCalledOnce();
   } finally {vi.unstubAllGlobals();}
 });
+
+it.each(['chapter release','composition start','composition during refresh','round change'])(
+  'retains a focused cell during peer publication, checking the final scope · %s',async phase=>{
+    const listeners=new Set<Channel>();
+    class Channel {
+      onmessage?:(event:{data:{tab:string;project:string;chapterRevision:number}})=>void;
+      constructor(name:string){if(name.includes('connlab-results')) listeners.add(this);}
+      close(){listeners.delete(this);}
+    }
+    vi.stubGlobal('BroadcastChannel',Channel);
+    const step={group_id:'b',row_id:'v',step_token:'3(a)',group_label:'B',test_item:'Visual inspection'};
+    const state=(revision:number)=>({...report,revision,live:{...report.live!,internal:true,structured_content:true},
+      context:{...report.context,steps:[step]},outputs:[{...report.outputs[0],output_id:'W'+revision,artifact:{sha256:String(revision).repeat(64)}}]});
+    let revision=7;
+    const basis=()=>String(revision).repeat(64);
+    vi.mocked(syncLiveReport).mockImplementation(async()=>state(revision));
+    vi.mocked(getLiveStatus).mockImplementation(async()=>({status:'current',message:'',revision}));
+    vi.mocked(getReportChapters).mockImplementation(async()=>({output_id:'W'+revision,revision,chapters}));
+    vi.mocked(worksheet.getWorksheetWord).mockImplementation(async()=>publishedWorksheet(basis()));
+    vi.mocked(worksheet.getWorksheetDrafts).mockImplementation(async()=>({
+      project_id:'P',matrix_id:'M',editable:true,reason:'',review_token:'scope',
+      merge_token:revision===8 && phase==='round change'?'new round':'original',
+      rows:[{...liveDraft,basis:basis(),decision:null,comment:'Failed'}],adoption:{...adoption,basis:basis(),ready:0,can_save:false},
+    }));
+    render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+    const field=()=>screen.getByRole('textbox',{name:'Step 3(a) Comment'}) as HTMLTextAreaElement;
+    await screen.findByRole('textbox',{name:'Step 3(a) Comment'});
+    const before=field();
+    act(()=>{before.focus();before.setSelectionRange(1,4,'backward');});
+    const copy='report-drafts:P';
+    if (phase==='chapter release') {
+      runtimeLocalStorage.setItem(copy,JSON.stringify({identity:draftIdentity(state(7)),entries:{purpose:{title:'Peer only'}}}));
+    }
+    if (phase==='composition start') fireEvent.compositionStart(before);
+    let release:(()=>void)|undefined;
+    if (phase==='composition during refresh') vi.mocked(getReportChapters).mockImplementationOnce(async()=>{
+      await new Promise<void>(done=>{release=done;});
+      return {output_id:'W8',revision:8,chapters};
+    });
+    revision=8;
+    await act(async()=>{
+      for(const listener of [...listeners]) listener.onmessage?.({data:{tab:'other',project:'P',chapterRevision:8}});
+    });
+    if (phase==='composition during refresh') {
+      await waitFor(()=>expect(release).toBeDefined());
+      fireEvent.compositionStart(before);
+      await act(async()=>{release!();});
+    }
+    expect(saveReport).not.toHaveBeenCalled();
+    if (phase==='round change') {
+      await screen.findByText(/Another window saved the report/);
+      return;
+    }
+    expect(document.activeElement).toBe(before);
+    if (phase==='chapter release') {
+      expect(runtimeLocalStorage.getItem(copy)).toContain('Peer only');
+      runtimeLocalStorage.removeItem(copy);
+      act(()=>{window.dispatchEvent(new StorageEvent('storage',{key:storageNamespace(copy)}));});
+    } else fireEvent.compositionEnd(before);
+    await waitFor(()=>expect(field()).not.toBe(before));
+    const current=field();
+    expect(current.disabled).toBe(false);
+    expect(document.activeElement).toBe(current);
+    expect([current.selectionStart,current.selectionEnd,current.selectionDirection]).toEqual([1,4,'backward']);
+    expect(current.value).toBe('Failed');
+    expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+    expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+  },
+);
 
 it('never presents a mismatched write receipt as a successful save',async()=>{
   vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({

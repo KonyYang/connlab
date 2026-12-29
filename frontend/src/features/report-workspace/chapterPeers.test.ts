@@ -12,7 +12,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {PreviewRequest} from '../../api/reportPreview';
 import {WorksheetEdits} from './worksheetEdits';
 import {bindIndependentText,retainedSheet} from './chapterPeers';
-import {ReportDrafts} from './reportDrafts';
+import {draftIdentity,ReportDrafts,waitForChapterRelease} from './reportDrafts';
 import {runtimeLocalStorage,storageNamespace} from '../../runtimeEnvironment';
 
 vi.mock('../../api/reportSave',()=>({saveReport:vi.fn()}));
@@ -121,6 +121,26 @@ it('does not repeat a request when the rejected row versions are still current o
   vi.mocked(getWorksheetDrafts).mockResolvedValueOnce(report()).mockResolvedValueOnce(report({merge_token:'new round'}));
   expect(await storePurpose()).toMatch(/save failed/i);
   expect(saveReport).toHaveBeenCalledOnce();
+});
+
+it.each(['aborted','abandoned','foreign'])('does not adopt a peer backup when the read is %s',async mode=>{
+  vi.useFakeTimers();
+  try {
+    const key='report-drafts:A';
+    const entry=JSON.stringify({identity:draftIdentity({...state,revision:mode==='foreign'?1:2}),
+      entries:{purpose:{title:'Another local edit'}}});
+    runtimeLocalStorage.setItem(key,entry);
+    // jsdom schedules its own zero-delay storage event on setItem.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    const controller=new AbortController();
+    const released=waitForChapterRelease(state,controller.signal);
+    if (mode==='aborted') controller.abort();
+    if (mode==='abandoned') await vi.runAllTimersAsync();
+    await expect(released).resolves.toBe(false);
+    expect(runtimeLocalStorage.getItem(key)).toBe(entry);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {vi.useRealTimers();}
 });
 
 it('a temporary chapter recovery copy does not lock an empty grid or permit overriding the other window',()=>{

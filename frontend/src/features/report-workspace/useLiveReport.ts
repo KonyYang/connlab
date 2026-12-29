@@ -1,6 +1,7 @@
 import {flushSync} from 'react-dom';
 import type {PreviewInputs} from './previewInputs';
 import {stageOtherChapter} from './chapterPeers';
+import {waitForChapterRelease} from './reportDrafts';
 import {readBeforeDiscard} from './verifiedRead';
 import {reportAccess} from './reportAccess';
 import {watchResultChanges} from '../../api/reportEvidenceChanges';
@@ -164,11 +165,15 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
     if (busy) return;
     const current=inputs.worksheet().peer;
     if (!current?.edits.canRefreshRows) {fail();return;}
-    let cancelled=false;
+    const stop=new AbortController();
     const epoch=guard.epoch;
-    const valid=()=>!cancelled && guard.active && !guard.busy && guard.epoch===epoch &&
+    const valid=()=>!stop.signal.aborted && guard.active && !guard.busy && guard.epoch===epoch &&
       sheetOnly.current && peerRevision.current===peer;
-    void readOnEntry(projectId).then(next=>valid()?stageOtherChapter(state,next,peer):undefined).then(stage=>{
+    void waitForChapterRelease(state,stop.signal).then(async released=>{
+      if (!released || !valid()) return;
+      const next=await readOnEntry(projectId);
+      if (valid()) return stageOtherChapter(state,next,peer);
+    }).then(stage=>{
       if (!valid()) return;
       const latest=inputs.worksheet?.().peer;
       const snapshot=latest && latest.edits===current.edits && stage?.(latest);
@@ -180,7 +185,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
         accept(snapshot.state);
       });
     }).catch(()=>{if (valid()) fail();});
-    return ()=>{cancelled=true;};
+    return ()=>stop.abort();
   },[peer,state,onlySheet,inputs,busy,external,notice,guard,projectId,accept]);
 
   const check = useCallback(async (mode:'entry'|'focus'|'poll'|'reload') => {

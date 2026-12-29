@@ -166,7 +166,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const targets=useMemo(()=>!exception ? available : available?.map(item=>
     item.key===exception && item.proposal ? {...item,proposal:undefined,reason:'Review individually'} : item
   ),[available,exception]);
-  const pending=unsaved || writeLocked || adoption.refresh;
+  const pending=unsaved || writeLocked || adoption.refresh || !!edits?.composingInput;
   const writing=writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
   const flush=useWorksheetFlush(edits,entries,adoption.refresh);
   const onAuthored=reportSave?.onAuthored;

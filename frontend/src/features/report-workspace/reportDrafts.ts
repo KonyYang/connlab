@@ -34,6 +34,38 @@ function serializable(draft:Draft) {
 const conflict='Another window changed the report draft. Copy your changes before reloading the report.';
 const failed='This browser cannot retain edits. Save the report or copy your changes before leaving.';
 
+const draftKey=(project:string)=>'report-drafts:'+encodeURIComponent(project);
+
+// /save may commit while the author is still reading the saved chapters.
+// Ignore that window's temporary recovery copy. Start our own verified read
+// only after its release. A stuck/foreign copy must never be adopted here.
+export function waitForChapterRelease(state:ReportAuthoringState,signal:AbortSignal) {
+  const key=draftKey(state.project_id),namespace=storageNamespace(key);
+  return new Promise<boolean>(resolve=>{
+    const stop=()=>finish(false);
+    const timeout=window.setTimeout(stop,15000);
+    function finish(ok:boolean) {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort',stop);
+      window.removeEventListener('storage',check);
+      resolve(ok);
+    }
+    function check(event?:StorageEvent) {
+      if (event?.key && event.key!==namespace) return;
+      try {
+        if (signal.aborted || storageNamespace(key)!==namespace) return stop();
+        const raw=storage.getItem(key);
+        if (raw===null) return finish(true);
+        const stored:StoredDraft=JSON.parse(raw);
+        if (stored.identity!==draftIdentity(state) || stored.earlier?.length || !Object.keys(stored.entries).length) stop();
+      } catch {stop();}
+    }
+    signal.addEventListener('abort',stop);
+    window.addEventListener('storage',check);
+    check();
+  });
+}
+
 // The in-memory copy keeps File objects across chapter and group switches. Never
 // reuse a recovered output's revision, image position or authority in another report.
 export class ReportDrafts {
@@ -44,7 +76,7 @@ export class ReportDrafts {
   private earlier:Snapshot[]=[];
   private legacy?:string;
   constructor(readonly state:ReportAuthoringState,private notify:()=>void) {
-    this.key='report-drafts:'+encodeURIComponent(state.project_id);
+    this.key=draftKey(state.project_id);
     try {
       this.raw=storage.getItem(this.key);
       const stored:StoredDraft|null=this.raw && JSON.parse(this.raw);
