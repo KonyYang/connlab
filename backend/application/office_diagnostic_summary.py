@@ -22,7 +22,9 @@ _CASE_LABELS = {
     "P5": "换目录导出", "P6": "退出后等待",
 }
 _DAILY_LIMIT = 12
-_PHASES = {"generation", "write_back", "api_response"}
+OFFICE_TRACE_CHANNELS = ("application_form", "report_preview", "report_migration", "report_generation")
+_PHASES = {"generation", "write_back", "api_response", "report_content_transfer", "report_output_generation"}
+_START_PHASES = _PHASES - {"api_response"}
 _DISK_CHECKS = {"after_save", "after_close", "after_quit", "header_post_normalize"}
 
 
@@ -32,7 +34,7 @@ def _latest_call(rows):
     for i in range(len(rows) - 1, 0, -1):
         row = rows[i]
         if row["phase"] in ("request_received", "case_start") or (
-                row["phase"] in ("generation", "write_back") and row.get("status") == "started"):
+                row["phase"] in _START_PHASES and row.get("status") == "started"):
             return rows[i:]
     return rows
 
@@ -111,6 +113,10 @@ def _business_summary(history):
     head = rows[0]
     if head["channel"] == "application_form":
         title = "申请单"
+    elif head["channel"] == "report_migration":
+        title = "报告迁移"
+    elif head["channel"] == "report_generation":
+        title = "报告生成"
     else:
         title = {"report_save": "报告保存", "validate_preview": "预览复核"}.get(
             str(head.get("operation")), "报告预览")
@@ -226,7 +232,7 @@ def write_office_views(archive, records, warnings):
     cases, fingerprints, groups = [], [], OrderedDict()
     words = {}
     latest_run = None
-    channels = {"application_form": [], "report_preview": []}
+    channels = {name: [] for name in OFFICE_TRACE_CHANNELS}
     for row in records:
         if row.get("word_version"):
             words[row["word_version"]] = {k: v for k, v in row.items() if k in (
@@ -258,7 +264,7 @@ def write_office_views(archive, records, warnings):
     lines = [
         "ConnLab Office 诊断附录 · 同一操作内按日志顺序列出尝试和 Word 会话。",
         "未标明尝试的事件属于操作级，未记录的步骤不能视为通过。",
-        "完整指纹和耗时见 application-form-trace.jsonl 和 report-preview-trace.jsonl。",
+        "各操作的完整指纹和耗时见对应的 trace.jsonl 文件。",
         "A1 空白保存。A2、A6 只写收样日期并比较双密码与简化参数。A3 写五个字段。",
         "A4、A5 比较历史与当前打开方式。A7 切换目录。A8 先退出再处理页眉。",
         "P1 空白 PDF。P2 已有报告。P3 统一保存计划。P4 重放。P5 切换目录。P6 退出后等待。",

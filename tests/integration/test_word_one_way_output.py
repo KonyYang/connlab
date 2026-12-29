@@ -3,6 +3,8 @@
 from base64 import b64decode
 from hashlib import sha256
 from io import BytesIO
+import json
+import logging
 from pathlib import Path
 import subprocess
 import sys
@@ -156,7 +158,8 @@ def verify_measurements(path):
                 book.close()
 
 
-def test_migrated_measurements_no_longer_use_earlier_assets(lab):
+def test_migrated_measurements_no_longer_use_earlier_assets(lab, caplog, monkeypatch):
+    caplog.set_level(logging.INFO, logger='connlab.office')
     folder, state = migrate_report_with_measurements(lab)
     assets = lab['settings'].data_dir / 'report_authoring_assets'
     assert list(assets.rglob('*.docx'))
@@ -164,6 +167,29 @@ def test_migrated_measurements_no_longer_use_earlier_assets(lab):
     output = folder / publish(lab['client'], state)
     verify_measurements(output)
     assert not list(assets.rglob('*.docx'))
+
+    blocked = action(lab['client'], 'migration-preview', state, choice='project',
+                     file_name='Sensitive historical filename.docx', sha256='1' * 64)
+    assert blocked.status_code == 409
+    logs = lab['root'] / 'support-logs'
+    logs.mkdir()
+    (logs / 'connlab.log').write_text(caplog.text, encoding='utf-8')
+    monkeypatch.setattr('backend.api.routes_diagnostics.log_destination', lambda: (logs, None))
+    result = lab['client'].get('/api/support/diagnostics')
+    assert result.is_success
+    with ZipFile(BytesIO(result.content)) as archive:
+        def read_trace(name):
+            raw = archive.read(f'{name}-trace.jsonl').decode()
+            assert APPENDIX not in raw and RESULT not in raw and 'Sensitive historical filename' not in raw
+            return [json.loads(line) for line in raw.splitlines()]
+
+        migration = read_trace('report-migration')
+        assert any(row['phase'] == 'report_content_extraction' and row['status'] == 'passed' for row in migration)
+        failure = next(row for row in migration if row['phase'] == 'report_content_transfer' and row['status'] == 'failed')
+        assert failure['operation_id'] and failure['source_mode'] == 'project' and failure.get('error')
+        generation = read_trace('report-generation')
+        assert any(row['phase'] == 'report_output_generation' and row['status'] == 'passed' and row['operation_id']
+                   for row in generation)
 
 
 @pytest.mark.office_integration

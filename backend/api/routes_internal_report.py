@@ -1,6 +1,6 @@
 """Explicit transfer and output operations for the independent report editor."""
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,6 +10,7 @@ from backend.api.project_folder_write_guard import require_project_folder_write_
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring import internal_output, internal_state, internal_transfer
 from backend.application.report_authoring.live import ReceiptPending
+from backend.shared.office_trace import phase, trace_scope
 
 router = APIRouter(prefix='/live', dependencies=[Depends(require_project_folder_write_slot)])
 Service = Annotated[object, Depends(get_report_authoring_service)]
@@ -62,11 +63,14 @@ def inspect_output(project_id: str, request: Version, service: Service):
 
 @router.post('/generate')
 def generate(project_id: str, request: Generation, service: Service):
-    from backend.shared.office_trace import trace_scope
-    with trace_scope(channel='report_generation', operation_id=str(request.request_id)):
-        state = _run(service, project_id, lambda:internal_output.generate(service.live, project_id,
-            request.expected_revision, str(request.request_id), request.replace_sha256, request.receipt_only,
-            request.target_review, request.existing_file_action))
+    def publish():
+        with trace_scope(channel='report_generation', operation_id=str(request.request_id)):
+            with phase('report_output_generation'):
+                return internal_output.generate(service.live, project_id, request.expected_revision,
+                    str(request.request_id), request.replace_sha256, request.receipt_only,
+                    request.target_review, request.existing_file_action)
+
+    state = _run(service, project_id, publish)
     state['live']['checked_generation_id'] = str(request.request_id)
     return state
 
@@ -79,8 +83,16 @@ def restore(project_id: str, request: Restore, service: Service):
 
 def _transfer(service, project, preview, **values):
     from .routes_report_authoring import get_working_report_preparation
-    return _run(service, project, lambda:internal_transfer.transfer(
-        get_working_report_preparation(service), project, preview=preview, **values), read=preview)
+
+    def transfer():
+        mode = 'review' if preview else 'confirm'
+        with trace_scope(channel='report_migration', operation_id=uuid4().hex,
+                         source_mode=values['choice'], mode=mode):
+            with phase('report_content_transfer'):
+                return internal_transfer.transfer(get_working_report_preparation(service), project,
+                                                  preview=preview, **values)
+
+    return _run(service, project, transfer, read=preview)
 
 
 @router.post('/migration-preview')

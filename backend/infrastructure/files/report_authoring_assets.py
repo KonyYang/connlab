@@ -17,6 +17,7 @@ from threading import Lock
 from time import monotonic, time
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway, OfficeProtectedDocumentError
 from backend.infrastructure.files.windows_shell_open import open_associated_file
+from backend.shared.office_trace import phase, policy, trace_scope
 
 
 REFERENCE_REVIEW_PREFIX = "reference-review-"
@@ -73,12 +74,19 @@ class ReportAuthoringAssets:
 
     def capture_report(self, data):
         from backend.infrastructure.office.report_authoring.template_content import capture_report_content
-        return capture_report_content(self.approved_template(), data)
+        with trace_scope(channel=policy('channel', 'report_preview')):
+            with phase('report_template_resolution'):
+                template = self.approved_template()
+            with phase('report_content_extraction'):
+                return capture_report_content(template, data)
 
     def compose_report(self, stored, *, template_bytes=None):
         from backend.infrastructure.office.report_authoring.template_content import compose_report_content
-        template = self.approved_template() if template_bytes is None else template_bytes
-        return compose_report_content(template, stored['regions'])
+        with trace_scope(channel=policy('channel', 'report_preview')):
+            with phase('report_template_resolution'):
+                template = self.approved_template() if template_bytes is None else template_bytes
+            with phase('report_content_materialization'):
+                return compose_report_content(template, stored['regions'])
 
     @staticmethod
     def edit_report_block(content, chapter_id, block_id, **change):
