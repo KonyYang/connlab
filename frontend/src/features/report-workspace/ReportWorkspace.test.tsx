@@ -146,7 +146,7 @@ describe("ReportWorkspace", () => {
     const onBack = vi.fn();
     render(<ReportWorkspace projectId="project-1" identityLabel="DL-001 Connector Testing" onBack={onBack} />);
     await screen.findByText(currentReport.file_name!);
-    expect(screen.getByRole("heading", { name: "Report", exact: true })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Report Editor", exact: true })).toBeTruthy();
     const actions = screen.getByLabelText("Report Workspace actions");
     const back = within(actions).getByRole("button", { name: "Back To Workspace", exact: true });
     expect(back.textContent?.trim()).toBe("Back");
@@ -202,12 +202,12 @@ describe("ReportWorkspace", () => {
       field_suggestions: {}, changed_source_fields: [], missing_required_fields: [],
       missing_required_labels: [], blockers: [], warnings: [],
     });
-    render(<AppShell activeRoute="workbench" topBarTitle="Report">
+    render(<AppShell activeRoute="workbench" topBarTitle="Report Editor">
       <ProjectReportWorkspacePage projectId="project-1" onBackToWorkbench={vi.fn()} />
     </AppShell>);
     expect(await screen.findByText("DL-001 Confirmed connector Qualification Testing")).toBeTruthy();
     expect(screen.queryByText(/Unconfirmed edit|Stale description/)).toBeNull();
-    expect(screen.getAllByRole("heading", { name: "Report" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "Report Editor" })).toHaveLength(1);
   });
 
   it("keeps report operations available when optional identity lookups fail", async () => {
@@ -270,7 +270,7 @@ describe("ReportWorkspace", () => {
     const onBack = vi.fn();
     render(<ReportWorkspace projectId="project-1" onBack={onBack} />);
 
-    expect(await screen.findByRole("heading", { name: "Report" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Report Editor" })).toBeTruthy();
     expect(screen.queryByText("Project project-1")).toBeNull();
     await screen.findByLabelText("LLCR result workbook");
     expect(screen.getAllByText(currentReport.file_name!).length).toBe(1);
@@ -301,7 +301,7 @@ describe("ReportWorkspace", () => {
   it("blocks an outcome override until a reason is supplied", async () => {
     const user = userEvent.setup();
     render(<ReportWorkspace projectId="project-1" onBack={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Report" });
+    await screen.findByRole("heading", { name: "Report Editor" });
     fireEvent.click(await screen.findByRole("button",{name:"LLCR results"}));
     fireEvent.change(await screen.findByLabelText("LLCR result workbook"), {
       target: { files: [new File(["xlsx"], "LLCR.xlsx")] },
@@ -317,7 +317,7 @@ describe("ReportWorkspace", () => {
     const user = userEvent.setup();
     vi.mocked(api.cancelLlcrResultPreview).mockResolvedValue(undefined);
     render(<ReportWorkspace projectId="project-1" onBack={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Report" });
+    await screen.findByRole("heading", { name: "Report Editor" });
     fireEvent.click(await screen.findByRole("button",{name:"LLCR results"}));
     fireEvent.change(await screen.findByLabelText("LLCR result workbook"), {
       target: { files: [new File(["xlsx"], "LLCR.xlsx")] },

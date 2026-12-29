@@ -17,12 +17,16 @@ from .project_information import digest
 from .submission import formal_report_asset
 
 
+class SavedDraftUnavailable(Conflict):
+    """The exact saved draft cannot become an independent working report."""
+
+
 def _draft_unavailable(live, state):
     if legacy_template_allowed(state, live.release(state)):
-        action = 'Check the approved template in Settings or start a new draft from the approved template.'
+        action = 'Check the approved template in Settings or start a new editor version from the approved template.'
     else:
         action = 'Check the approved template in Settings or use the report revision workflow.'
-    return Conflict('The saved draft could not be opened as independent report content. ' + action)
+    return SavedDraftUnavailable('The saved editor version could not be opened as independent report content. ' + action)
 
 
 def _summary(data):
@@ -127,7 +131,7 @@ def _review(live, state, choice, name, data, replacing, inputs):
             if changed:
                 details.append('Changed sections: ' + ', '.join(changed))
     else:
-        details.append('Start a new draft from the approved template and current ConnLab project information and Matrix.')
+        details.append('Start a new editor version from the approved template and current ConnLab project information and Matrix.')
     if rows:
         label = 'entry' if len(rows) == 1 else 'entries'
         details.append(f'{len(rows)} worksheet {label} kept separately. Tested and previous decisions are retained.')
@@ -154,7 +158,7 @@ def _start_from_template(preparation, state, review, preview):
     live.require_write(state, migrating_content=True)
     if not legacy_template_allowed(state, live.release(state)):
         raise Conflict('This report has an existing revision or published source. '
-                       'Open the saved draft or use the report revision workflow.')
+                       'Open the saved editor version or use the report revision workflow.')
     project, revision = state.project_id, state.revision
     facts = _inputs(service, project)
     prepared = preparation._initial_inputs(project, revision, preserve_legacy=state)
@@ -165,13 +169,13 @@ def _start_from_template(preparation, state, review, preview):
     if preview:
         return result
     if not review or review != result['review']:
-        raise Conflict('The approved template, project or worksheet changed. Review the new draft again.')
+        raise Conflict('The approved template, project or worksheet changed. Review the new editor version again.')
 
     def check():
         live.require_write(state, migrating_content=True)
         current = preparation._initial_inputs(project, revision, preserve_legacy=state)
         if current.identity != prepared.identity or _inputs(service, project)[2] != facts[2]:
-            raise Conflict('The approved template, project or worksheet changed. Review the new draft again.')
+            raise Conflict('The approved template, project or worksheet changed. Review the new editor version again.')
 
     return initial(preparation, state, inputs=prepared, check=check, review=review)
 

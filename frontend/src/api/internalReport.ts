@@ -16,6 +16,10 @@ export type ExistingReportAction='overwrite'|'archive';
 export type GenerationRequest={expected_revision:number;request_id:string;replace_sha256:string;target_review?:string;receipt_only?:boolean;existing_file_action?:ExistingReportAction};
 export type ReportReview={review:string;details:string[];warnings:string[]};
 export type ReportChoice={choice:'project'} & ReportCandidateFile | {choice:'template'|'retained'};
+export type WorkingVersionComparison={
+  current_revision:number; revision:number; other_changes:boolean;
+  sections:{id:string;title:string;change:'added'|'removed'|'changed';before:string;after:string}[];
+};
 
 export function inspectReportOutput(project:string,expected_revision:number) {
   return requestJson<OutputInspection>(path(project,'inspect-output'),post({expected_revision}));
@@ -62,4 +66,9 @@ export function importPublishedReport(project:string,revision:number,file:File,r
 
 export function restoreInternalVersion(project:string,expected_revision:number,revision:number) {
   return changeReport(project,'restore-draft',{expected_revision,revision});
+}
+
+export function compareWorkingVersion(project:string,expected_revision:number,revision:number) {
+  const query=new URLSearchParams({expected_revision:String(expected_revision),revision:String(revision)});
+  return requestJson<WorkingVersionComparison>(path(project,'compare-version')+'?'+query);
 }

@@ -213,7 +213,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
     </ActionButton>
     {viewActive && trigger && <ReportDialog title="Preview report" busy={false} focusHeading returnFocusTarget={null} onClose={returnToEditor}>
       <ActionBar label="Report preview controls" className="report-preview-controls">
-        <strong>{sourceOnly?state.live?.internal?'Read-only report · Unsaved changes excluded':'Read-only Word original · Unsaved changes excluded':'Draft preview · Not for release'}</strong>
+        <strong>{sourceOnly?state.live?.internal?'Read-only report · Unsaved changes excluded':'Read-only Word original · Unsaved changes excluded':'Editor preview · Not for release'}</strong>
         <ActionButton ref={back} size="compact" icon="close" onClick={returnToEditor}>Back to editor</ActionButton>
         {canSubmit && <ActionButton size="compact" variant="primary" icon="save"
           onClick={()=>{if(!session.current?.document)return;

@@ -143,10 +143,11 @@ it('previews the exact interim steps and opens both recorded files independently
   vi.mocked(api.getReportDelivery).mockResolvedValue({ ...preview, can_save: false });
   vi.mocked(api.previewInterimDelivery).mockImplementation(async (_id, req) => ({ ...preview, can_save: req.delivery_scope.conclusions_checked,
     scope: { kind: 'interim', matrix_id: 'matrix', scope_id: 'safe-scope', steps: [row] }, revision_id: 'R0001' }));
-  vi.mocked(api.getReportDeliveryHistory).mockResolvedValue([{ operation_id: 'done', status: 'completed',
+  vi.mocked(api.getReportDeliveryHistory).mockResolvedValue([{ operation_id: 'done', status: 'completed', formal_release:true,
     scope: { kind: 'interim', matrix_id: 'matrix', scope_id: 'safe-scope', steps: [row] }, revision_id: 'R0001',
     items: [{ role: 'internal', file_name: 'Interim Internal.docx', status: 'committed', download_url: '/api/internal' },
-      { role: 'customer', file_name: 'Interim Customer.docx', status: 'committed', download_url: '/api/customer' }] }]);
+      { role: 'customer', file_name: 'Interim Customer.docx', status: 'committed', download_url: '/api/customer' }] },
+    {operation_id:'old-pair',status:'completed',formal_release:false,items:[]}]);
   render(<><ReportDelivery projectId="P1" state={{ ...state, context: { matrix_id: 'matrix', dl_number: 'DL', steps: [row] } }}
     disabled={false} onChanged={vi.fn()} /><DeliveryHistory projectId="P1" revision={7} /></>);
   fireEvent.change(screen.getByLabelText('Report type'), { target: { value: 'interim' } });
@@ -160,6 +161,8 @@ it('previews the exact interim steps and opens both recorded files independently
     matrix_id: 'matrix', steps: [{ group_id: 'g6', row_id: 'r1', step_token: '2' }], conclusions_checked: true } }));
   fireEvent.click(screen.getByText('Delivery history'));
   expect((await screen.findByRole('link', { name: 'Interim Internal.docx' })).getAttribute('href')).toBe('/api/internal?connlab_instance=qa&connlab_environment=development');
+  expect(screen.getByRole('heading',{name:'Issued Interim report R0001'})).toBeTruthy();
+  expect(screen.getByRole('heading',{name:'Recorded delivery'})).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Interim Customer.docx' }).getAttribute('href')).toBe('/api/customer?connlab_instance=qa&connlab_environment=development');
   invalidateRuntimeBinding();
 });

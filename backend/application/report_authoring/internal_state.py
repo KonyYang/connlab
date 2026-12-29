@@ -118,6 +118,8 @@ def name_draft(service, state, title):
 
 
 def describe(live, state):
+    from .version_comparison import comparable_outputs
+
     release = live.release(state)
     marker = state.live
     current = latest(state)
@@ -131,13 +133,15 @@ def describe(live, state):
                 if not structured or v.get('content_storage') or v['output_id'] == current.source_id}
     withdrawn = {v['output_id'] for archive in marker.get('archived_revisions', ())
                  for v in archive['outputs'] if v.get('content_storage')}
+    comparable = comparable_outputs(live, state, release)
     for version in reversed(marker.get('history', [])):
         if (structured and version['output_id'] not in retained | withdrawn
                 and version['output_id'] != earlier_template_draft and not version['issued']):
             continue
         # Re-importing can change the name. Restores remain within the same draft branch.
         same = version.get('revision_branch') == marker.get('revision_branch')
-        history.append(dict(version, can_restore=bool(same and version['output_id'] in retained and not release['protected']
+        history.append(dict(version, can_compare=bool(version['output_id'] in comparable and not version['issued']),
+            can_restore=bool(same and version['output_id'] in retained and not release['protected']
             and not needs_migration and not version['issued'] and version['output_id'] != current.source_id)))
     naming = filename_review(state) or {}
     compatibility_reason = migration.get('compatibility_reason', '')

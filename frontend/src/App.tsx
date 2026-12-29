@@ -336,7 +336,7 @@ export default function App(): ReactElement {
       : route.name === "projectBasicInformation"
         ? "Project Information"
       : route.name === "projectReportWorkspace"
-        ? "Report"
+        ? "Report Editor"
       : route.name === "temperatureRise"
         ? "Temperature Rise"
       : route.name === "legacyProjectDetail"

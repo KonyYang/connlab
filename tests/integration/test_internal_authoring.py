@@ -23,6 +23,10 @@ def action(client, name, state, **fields):
     return client.post(LIVE + '/' + name, json=dict(expected_revision=state['revision'], **fields))
 
 
+def compare_version(client, state, revision):
+    return client.get(LIVE + '/compare-version', params=dict(expected_revision=state['revision'], revision=revision))
+
+
 def adopt(lab):
     client = lab['client']
     previous = enter(client)
@@ -44,6 +48,107 @@ def test_without_a_project_file_or_office(lab):
     assert state['live']['internal'] and state['live']['status'] == 'current'
     assert not state['live']['generated_current'] and not list(folder.iterdir())
     assert enter(client)['revision'] == state['revision']
+
+
+def test_compare_working_history_from_saved_chapters_without_words_or_template(lab, monkeypatch):
+    from backend.api.main import app
+    from backend.api.project_registry_access_guard import require_registry_write_access
+    from backend.application.report_authoring.live import LiveReports
+    from backend.infrastructure.files.generation_journal import GenerationJournal
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+    from tests.integration.test_live_report import edit as chapter_edit
+
+    empty(lab)
+    doc = Document(lab['template'])
+    doc.add_heading('Appendix Local Observations', level=1)
+    table = doc.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = 'Observation'
+    table.cell(0, 1).text = 'Earlier table text'
+    doc.save(lab['template'])
+    client = lab['client']
+    earlier = ok(chapter_edit(client, enter(client), 'Earlier purpose text'))
+
+    lab['template'].unlink()
+    path, purpose = chapter_edit(client, earlier, 'Current purpose text', send=False)
+    chapters = ok(client.get(path, params={'expected_revision': earlier['revision']}))['chapters']
+    appendix = next(chapter for chapter in chapters if chapter['title'] == 'Appendix Local Observations')
+    table = next(block for block in appendix['blocks'] if block['kind'] == 'table')
+    edited_table = dict(expected_revision=earlier['revision'], chapter_id=appendix['id'],
+                        edits=[dict(id=table['id'], rows=[['Observation', 'Current table text']])])
+    frozen = snapshot(lab, dict(kind='chapter', request=purpose), dict(kind='chapter', request=edited_table))
+    current = ok(client.post(SAVE, json=submit(frozen)))['state']
+    assert current['revision'] > earlier['revision']
+
+    def no_word(*args, **kwargs):
+        pytest.fail('A working-history comparison must not read or render Word files.')
+
+    release = LiveReports.release
+
+    def protected(live, state, **options):
+        return dict(release(live, state, **options), protected=True, protection_reason='Project is protected.')
+
+    stored = _stored(lab)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(ReportAuthoringAssets, 'read', no_word)
+        scoped.setattr(ReportAuthoringAssets, 'compose_report', no_word)
+        scoped.setattr(LiveReportFiles, 'read', no_word)
+        scoped.setattr(GenerationJournal, 'lock', no_word)
+        scoped.setitem(app.dependency_overrides, require_registry_write_access, no_word)
+        scoped.setattr(LiveReports, 'release', protected)
+        review = ok(compare_version(client, current, earlier['revision']))
+    assert (review['current_revision'], review['revision']) == (current['revision'], earlier['revision'])
+    changed = review['sections']
+    assert len(changed) == 2
+    purpose_change = next(section for section in changed if 'purpose' in section['title'].lower())
+    table_change = next(section for section in changed if section['title'] == 'Appendix Local Observations')
+    assert purpose_change['change'] == table_change['change'] == 'changed'
+    assert 'Earlier purpose text' in purpose_change['before'] and 'Current purpose text' in purpose_change['after']
+    assert 'Earlier table text' in table_change['before'] and 'Current table text' in table_change['after']
+    assert not review['other_changes']
+    history = next(row for row in current['live']['history'] if row['revision'] == earlier['revision'])
+    assert history['can_compare']
+    assert compare_version(client, earlier, earlier['revision'] - 1).status_code == 409
+    assert compare_version(client, current, current['revision'] + 1).status_code == 409
+    monkeypatch.setattr(LiveReports, 'release', protected)
+    assert action(client, 'restore-draft', current, revision=earlier['revision']).status_code == 409
+    assert _stored(lab) == stored
+
+
+def test_compare_working_history_reports_formatting_and_routes_issued_content_to_delivery(lab):
+    from dataclasses import replace
+
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    earlier = enter(client)
+    first = earlier['outputs'][-1]
+    original = client.get(first['download_url'])
+    assert original.is_success
+    word = Document(BytesIO(original.content))
+    word.styles['Normal'].font.bold = True
+    path = folder / first['file_name']
+    word.save(path)
+    choice = dict(choice='project', file_name=path.name, sha256=sha256(path.read_bytes()).hexdigest())
+    preview = ok(action(client, 'migration-preview', earlier, **choice))
+    current = ok(action(client, 'adopt-internal', earlier, **choice, review=preview['review']))
+    review = ok(compare_version(client, current, earlier['revision']))
+    assert review['sections'] == [] and review['other_changes']
+
+    working = current['outputs'][-1]
+    issue = dict(status='completed', formal_release=True, scope={'kind': 'final'},
+                 output_id=working['output_id'], output_sha256=working['artifact']['sha256'])
+    with lab['factory']() as session:
+        repository = ReportAuthoringRepository(session)
+        row = repository.get('P1')
+        repository.save_durable(replace(row, delivery=issue), row.revision)
+    locked = enter(client)
+    assert locked['live']['issued']
+    assert not any(version['can_compare'] for version in locked['live']['history'])
+    rejected = compare_version(client, locked, earlier['revision'])
+    assert rejected.status_code == 409 and 'Delivery history' in rejected.json()['detail']
+    assert _stored(lab).delivery == issue
 
 
 def test_new_standard_report_rebuilds_after_word_outputs_and_old_asset_storage_are_unavailable(lab):
@@ -318,6 +423,7 @@ def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(
     assert any('compatibility mode' in warning for warning in review['warnings'])
     unavailable = action(client, 'resume-saved-draft', before)
     assert unavailable.status_code == 409
+    assert unavailable.json()['detail']['code'] == 'saved_draft_unavailable'
     assert enter(client)['revision'] == before['revision']
     adopted = ok(action(client, 'adopt-internal', before, choice='retained', review=review['review']))
     assert not adopted['live']['structured_content']
@@ -408,8 +514,12 @@ def test_unavailable_legacy_draft_can_start_from_current_template_without_old_wo
     assert any('History' in detail for detail in review['details'])
     unavailable = action(client, 'resume-saved-draft', entrance)
     assert unavailable.status_code == 409
-    assert 'template' in unavailable.json()['detail'].lower()
-    assert str(lab['root']) not in unavailable.json()['detail']
+    assert unavailable.json()['detail']['code'] == 'saved_draft_unavailable'
+    message = unavailable.json()['detail']['message']
+    assert 'template' in message.lower()
+    assert str(lab['root']) not in message
+    stale_resume = action(client, 'resume-saved-draft', {'revision': entrance['revision'] - 1})
+    assert stale_resume.status_code == 409 and isinstance(stale_resume.json()['detail'], str)
     assert enter(client)['revision'] == entrance['revision']
     template = Document(template_path)
     template.core_properties.author = 'Updated approved template'
@@ -724,11 +834,14 @@ def test_independent_published_draft_can_return_to_prior_edition(lab):
     imported = ok(client.post(LIVE + '/import-report', data=dict(data, review=review['review']), files=files))
     assert imported['live']['file_name'] != name
     assert prior.live['draft_id'] != _stored(lab).live['draft_id']
+    assert not any(version['can_compare'] for version in imported['live']['history'])
+    assert compare_version(client, imported, state['revision']).status_code == 409
     restored = ok(action(client, 'restore-draft', imported, revision=state['revision']))
     current = _stored(lab)
     assert current.live['draft_id'] == prior.live['draft_id'] and current.base_source_id == prior.base_source_id
     assert restored['live']['file_name'] == name and not restored['live']['imported_revision']
     assert not restored['live']['generated_current']
+    assert compare_version(client, restored, imported['revision']).status_code == 409
     assert ok(action(client, 'restore-draft', restored, revision=imported['revision']))['live']['imported_revision']
 
 

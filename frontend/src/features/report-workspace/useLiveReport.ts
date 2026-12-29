@@ -3,15 +3,54 @@ import {reportAccess} from './reportAccess';
 import {watchResultChanges} from '../../api/reportEvidenceChanges';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {getLiveStatus, liveReportAction, syncLiveReport, type ReportAuthoringState} from '../../api/reportAuthoring';
+import {resumeSavedReportDraft} from '../../api/internalReport';
+import {ApiRequestError} from '../../api/client';
 
 type Notice = {message:string; syncFailed?:boolean};
 const changed = 'The project report changed. Review your local edits before reloading Word content.';
 
 // StrictMode may remount while discovery still holds the project lock.
-type Entry = ReportAuthoringState & {beginError?:string};
+type Entry = ReportAuthoringState & {beginError?:string; workingRecovery?:string};
 const inFlight = new Map<string,Promise<Entry>>();
+function canResume(state:ReportAuthoringState) {
+  const live=state.live;
+  return !!live && !live.structured_content && !reportAccess(live).locked &&
+    Boolean(live.migration_required && live.has_retained || live.internal && live.content_migration_available);
+}
+
+function verifiedEditorVersion(state:ReportAuthoringState,projectId:string,minimumRevision:number) {
+  return state.project_id===projectId && state.revision>=minimumRevision &&
+    !!state.live?.structured_content && !!state.outputs.at(-1);
+}
+
 async function discover(projectId:string):Promise<Entry> {
   const state = await syncLiveReport(projectId);
+  if (canResume(state)) {
+    try {
+      const opened=await resumeSavedReportDraft(projectId,state.revision);
+      if (!verifiedEditorVersion(opened,projectId,state.revision)) {
+        throw new Error('Check the current editor version and try opening it again.');
+      }
+      if (opened.context.matrix_id!==state.context.matrix_id) {
+        const current=await syncLiveReport(projectId);
+        if (!verifiedEditorVersion(current,projectId,opened.revision)) {
+          throw new Error('The Matrix changed while opening Report Editor. Retry opening the report.');
+        }
+        return current;
+      }
+      return opened;
+    } catch (cause) {
+      // Another window can finish the same conversion before this request.
+      if (cause instanceof ApiRequestError && cause.status===409 &&
+          (cause.detail as {code?:string}|null)?.code!=='saved_draft_unavailable') {
+        try {
+          const current=await syncLiveReport(projectId);
+          if (verifiedEditorVersion(current,projectId,state.revision)) return current;
+        } catch { /* Keep the first read and its recovery options. */ }
+      }
+      return {...state,workingRecovery:cause instanceof Error?cause.message:'The saved editor version could not be opened.'};
+    }
+  }
   if (state.live?.internal!==undefined || state.live?.status !== 'new' || reportAccess(state.live).locked || state.live.legacy_source) return state;
   try {
     const prepared = await liveReportAction(projectId,'begin',state.revision);
