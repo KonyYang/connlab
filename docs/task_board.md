@@ -2030,7 +2030,38 @@
       "closed_at": "2026-12-29T14:31:25.599597Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_LEGACY_REPORT_RESUME_METADATA": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2c276-5b28-7363-b6e2-881aedd39a8b\\legacy-report-resume",
+      "branch": "codex/legacy-report-resume",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_LEGACY_REPORT_RESUME_METADATA",
+        "summary": "Resume verified legacy reports across harmless Word statistics changes",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Allow validated Word statistics differences on retained report migration, expose specific conflicts, and verify preservation of edited reports.",
+        "scope_paths": [
+          "backend/application/report_authoring/internal_transfer.py",
+          "backend/domain/report_authoring.py",
+          "backend/infrastructure/files/report_authoring_assets.py",
+          "backend/infrastructure/office/report_authoring/template_content.py",
+          "docs/operational/word_one_way_output.md",
+          "tests/integration/test_internal_authoring.py",
+          "tests/unit/report_authoring/test_template_content.py"
+        ],
+        "risk_reasons": [],
+        "activation_head": "66f42202bbd0bba42092e328eca276f7a5b99047",
+        "started_at": "2026-12-29T16:00:57.161891Z",
+        "updated_at": "2026-12-29T16:00:57.161891Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
