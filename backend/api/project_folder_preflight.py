@@ -40,6 +40,8 @@ def contact_record_preflight(project_id, workspace, session, *, settings=None, r
         dl = "".join(ch if ch.isalnum() or ch in {"-", " "} else " " for ch in workspace.dl_number).strip(" .")
         target = workspace.official_folder_path / "Test results" / f"{dl} {form_label} Record.xlsx"
         entry = {"target": str(target), "prior": None, "preview_fingerprint": None, "action": "skip"}
+        if kind in {"llcr", "cr"}:
+            entry["plan_only"] = True
         template = getattr(workspace, "template_path", None)
         template_form = Path(template) / "Test results" / target.name if template else None
         if (template_form is not None and (rebuilding or getattr(workspace, "status", None) == "ready")

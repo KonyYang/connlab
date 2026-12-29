@@ -325,12 +325,7 @@ class MatrixEditorLlcrCrRecordPublicationService:
                 if folder_state is not None and folder_state["status"] != "completed":
                     raise ValueError("Project folder generation is unfinished; recover it before publishing a contact form.")
             previous = self._journal.read(project_id)
-            if previous is not None and previous["status"] != "completed" and not previous["effects"]:
-                authority = previous.get("authority")
-                if authority and authority["record_type"] in {"llcr", "cr"} and not authority.get("plan_only"):
-                    self._verify_workspace(previous)
-                    previous["status"] = "completed"
-                    self._journal.save(previous)
+            self._recover_legacy_publication(previous, command)
             if previous is not None and previous["status"] != "completed":
                 if previous["context"] != command.preview_token:
                     raise ValueError("Previous contact form publication is unfinished; retry its original preview or recover it first.")
@@ -369,6 +364,41 @@ class MatrixEditorLlcrCrRecordPublicationService:
                          request_signature=self._request_signature(command))
             self._journal.save(state)
             return self._write_and_recover(state, command, current, projection)
+
+    def _recover_legacy_publication(self, state, command) -> None:
+        """Finish the earlier receipt before a fresh preview can authorize another write."""
+        kind = command.draft.record_type
+        if not state or state["status"] == "completed" or kind not in {"llcr", "cr"}:
+            return
+        authority = state.get("authority")
+        effects = state["effects"]
+        if authority:
+            if authority["record_type"] != kind or authority.get("plan_only"):
+                return
+        elif effects or state["status"] != "queued" or command.preview_token == state["context"]:
+            return
+        if command.preview_token != state["context"]:
+            self._require_current_publication_preview(command)
+
+        if authority:
+            self._verify_workspace(state)
+        if effects:
+            effect_key = f"llcr_cr_records:{kind}"
+            effect = effects.get(effect_key)
+            if (set(effects) != {effect_key} or not effect or effect.get("record_type") != kind
+                    or effect.get("plan_only")
+                    or Path(effect["target"]).parent != Path(authority["official_path"]) / "Test results"):
+                raise ValueError("The earlier contact form receipt could not be verified. Retain it for review.")
+            publisher = self._publisher(state)
+            publisher.recover(self._register_once)
+            if self._commit is not None:
+                self._commit()
+            if not effect.get("retired") and "llcr_cr_records" not in state["completed_steps"]:
+                state["completed_steps"].append("llcr_cr_records")
+            publisher.verify_completed()
+        state["status"] = "completed"
+        self._journal.save(state)
+        raise ValueError("The earlier contact form operation was recovered without publishing a new workbook. Preview a new blank form.")
 
     @staticmethod
     def _still_installed(state, command):

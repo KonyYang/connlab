@@ -286,8 +286,10 @@ def test_legacy_contact_candidate_is_retained_and_archived_original_goes_back(tm
     assert not target.exists()
     assert Path(effect["archive"]).read_bytes() == b"measured values"
 
+    current = service.preview(PreviewMatrixEditorLlcrCrPublicationCommand(draft))
+    assert current.preview_token != command.preview_token and not current.existing_file
     with pytest.raises(ValueError, match="Preview a new blank form"):
-        service.publish(command)
+        service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, current.preview_token, "none"))
     assert target.read_bytes() == b"measured values"
     assert stage.read_bytes() == candidate
     assert service._journal.read(draft.project_id)["status"] == "completed"
@@ -295,6 +297,30 @@ def test_legacy_contact_candidate_is_retained_and_archived_original_goes_back(tm
     generated = service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, current.preview_token, "archive"))
     assert generated.archive_path.read_bytes() == b"measured values"
     assert stage.read_bytes() == candidate
+
+
+@pytest.mark.parametrize("installed", [False, True], ids=["old-queued", "old-installed"])
+def test_legacy_publication_is_recovered_using_a_current_preview(tmp_path, installed):
+    service, draft, target = _publication_fixture(tmp_path)
+    request = PreviewMatrixEditorLlcrCrPublicationCommand(draft)
+    if installed:
+        service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, service.preview(request).preview_token, "archive"))
+        state = service._journal.read(draft.project_id)
+        state.update(status="running", completed_steps=[], context="old preview")
+        state["authority"].pop("plan_only")
+        effect = state["effects"]["llcr_cr_records:llcr"]
+        effect.pop("plan_only")
+        service._journal.save(state)
+    else:
+        state = service._journal.create(draft.project_id, "archive", "old preview")
+
+    existing = target.read_bytes()
+    current = service.preview(request)
+    assert current.preview_token != state["context"]
+    with pytest.raises(ValueError, match="Preview a new blank form"):
+        service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, current.preview_token, "archive"))
+    assert target.read_bytes() == existing
+    assert service._journal.read(draft.project_id)["status"] == "completed"
 
 
 def test_publication_recreates_a_moved_output_with_original_missing_target_preview(tmp_path: Path) -> None:
