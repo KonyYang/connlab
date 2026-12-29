@@ -12,7 +12,7 @@ from backend.domain.report_result_semantics import display, number
 from backend.domain.resistance_import import resistance_metric_conflict, resistance_stage
 from backend.domain.resistance_import_layout import numeric
 from backend.domain.resistance_import_statistics import statistics_for
-from backend.domain.resistance_review_limits import category_key, resistance_limits
+from backend.domain.resistance_review_limits import category_key, cr_specified_currents, resistance_limits
 from backend.domain.results_worksheet import _execution_issue
 
 _METRIC_CONFLICT = "The Matrix test does not match this measurement."
@@ -250,7 +250,9 @@ def evaluate_resistance(block, target, review):
     outcome = "pending" if issues else ("fail" if warning else "pass")
     criteria = {category: [quantity, operator, display(threshold)]
                 for category, (quantity, operator, threshold) in limits.items()}
+    specified = cr_specified_currents(target, groups) if block["metric"] == "cr" else {}
     return dict(summary=preview, preview=preview, statistics=statistics, suggested=outcome, criteria=criteria,
+                specified_currents={category: display(amperes) for category, amperes in specified.items()},
                 issues=list(dict.fromkeys(issues)), notes=notes, observation="", needs_observation=False,
                 needs_scope=bool(notes), sample_ids=ids, allocations=parts, limit_warning=warning, can_share=share,
                 can_verify=normal and verify and not allocation_issues, can_declare=False)

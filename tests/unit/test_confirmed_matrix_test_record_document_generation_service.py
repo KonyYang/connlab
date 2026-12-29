@@ -58,12 +58,14 @@ def test_generation_service_writes_preview_groups_to_controlled_output(tmp_path:
     assert writer.calls[0]["groups"][0].steps[0].raw_token == "1"
 
 
-def test_confirmed_llcr_preview_and_staged_document_use_same_evidence_snapshot(tmp_path: Path) -> None:
-    from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
+@pytest.mark.parametrize("metric", ["llcr", "cr"])
+def test_confirmed_resistance_preview_and_staged_document_use_same_evidence_snapshot(tmp_path: Path, metric: str) -> None:
+    from backend.domain.llcr_record_results import CrRecordResults, LlcrRecordResults, LlcrRecordStep
 
-    evidence = LlcrRecordResults(
+    snapshot_type = CrRecordResults if metric == "cr" else LlcrRecordResults
+    evidence = snapshot_type(
         "P1", "cmv-1", 3, "DL-2026-05-003",
-        (LlcrRecordStep("g1", "llcr1", "1", "Group 1", "missing_data"),),
+        (LlcrRecordStep("g1", "resistance1", "1", "Group 1", "missing_data"),),
     )
     existing_folder = tmp_path / "project-folder"
     existing_record = existing_folder / "Submitted Material" / "DL-2026-05-003 Test Record.docx"
@@ -78,7 +80,7 @@ def test_confirmed_llcr_preview_and_staged_document_use_same_evidence_snapshot(t
     service = ConfirmedMatrixTestRecordDocumentGenerationService(
         preview_service=_PreviewService(_preview()), project_store=_ProjectStore(),
         writer=writer, folder_store=_FolderStore(existing_folder), ltr_store=_LtrStore(),
-        llcr_results=read_evidence,
+        **{f"{metric}_results": read_evidence},
     )
     stage = tmp_path / "operation"
     inputs = service.preview_inputs("P1")
@@ -86,9 +88,10 @@ def test_confirmed_llcr_preview_and_staged_document_use_same_evidence_snapshot(t
         "P1", stage, _template(tmp_path), staged_file_name=existing_record.name,
     ))
 
-    assert inputs["llcr_fingerprint"] == result.llcr_fingerprint == evidence.fingerprint
-    assert service.llcr_snapshot("P1") == evidence
-    assert writer.calls[-1]["llcr_results"] == evidence
+    fingerprint_key = f"{metric}_fingerprint"
+    assert inputs[fingerprint_key] == getattr(result, fingerprint_key) == evidence.fingerprint
+    assert service.resistance_snapshots("P1") == ((evidence, None) if metric == "llcr" else (None, evidence))
+    assert writer.calls[-1][f"{metric}_results"] == evidence
     assert result.output_path == stage / existing_record.name
     assert existing_record.read_bytes() == b"engineer edited"
 

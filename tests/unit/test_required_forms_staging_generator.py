@@ -179,27 +179,30 @@ def test_required_forms_test_record_uses_settings_template_folder(
     assert test_record_service.command.template_path == template
 
 
-def test_required_forms_test_record_context_binds_template_and_llcr_fingerprint(tmp_path: Path) -> None:
+@pytest.mark.parametrize("metric", ["llcr", "cr"])
+def test_required_forms_test_record_context_binds_template_and_evidence_fingerprint(tmp_path: Path, metric: str) -> None:
     from backend.application.project_file_generation_staging import RequiredFormsInputContextReader
 
     template = tmp_path / "FDQF-E-036 Test Record.docx"
     template.write_bytes(b"template")
     resources = _TemplateFolderStore(tmp_path)
-    service = SimpleNamespace(preview_inputs=lambda project_id: {"llcr_fingerprint": "a" * 64})
+    field = f"{metric}_fingerprint"
+    service = SimpleNamespace(preview_inputs=lambda project_id: {field: "a" * 64})
     reader = RequiredFormsInputContextReader(resources, None, service)
     reviewed = reader.test_record_input("P1")
 
-    assert reviewed.llcr_fingerprint == "a" * 64
+    assert getattr(reviewed, field) == "a" * 64
     assert reviewed.context_signature == reader.context("P1", "test_record")
     template.write_bytes(b"changed")
     template_changed = reader.test_record_input("P1")
-    assert template_changed.llcr_fingerprint == reviewed.llcr_fingerprint
+    assert getattr(template_changed, field) == getattr(reviewed, field)
     assert template_changed.context_signature != reviewed.context_signature
 
 
+@pytest.mark.parametrize("metric", ["llcr", "cr"])
 @pytest.mark.parametrize(("reviewed", "written"), [(None, None), ("signed", "signed"), (None, "signed"), ("signed", None)])
-def test_staged_test_record_must_match_exact_approved_llcr_fingerprint(
-    tmp_path: Path, reviewed: str | None, written: str | None,
+def test_staged_test_record_must_match_exact_approved_evidence_fingerprint(
+    tmp_path: Path, metric: str, reviewed: str | None, written: str | None,
 ) -> None:
     from backend.application.project_folder_required_forms_service import (
         RequiredFormsContextMismatchError, RequiredFormsTestRecordInput,
@@ -208,7 +211,8 @@ def test_staged_test_record_must_match_exact_approved_llcr_fingerprint(
     template = tmp_path / "FDQF-E-036 Test Record.docx"
     template.write_bytes(b"template")
     stage = tmp_path / "operation-stage"
-    record = _TestRecordService(llcr_fingerprint=written)
+    field = f"{metric}_fingerprint"
+    record = _TestRecordService(**{field: written})
     generator = _RequiredFormsStagingGenerator(
         settings=SimpleNamespace(data_dir=tmp_path / "data"),
         fee_template_resource_store=_TemplateFolderStore(tmp_path),
@@ -218,14 +222,16 @@ def test_staged_test_record_must_match_exact_approved_llcr_fingerprint(
     )
     args = dict(project_id="P1", key="test_record", target_name="DL-001 Test Record.docx",
                 basic_information=_basic_information(), confirmed_fee=None, stage_dir=stage,
-                test_record_input=RequiredFormsTestRecordInput("reviewed-context", reviewed))
+                test_record_input=RequiredFormsTestRecordInput(
+                    "reviewed-context", **({"llcr_fingerprint": None} | {field: reviewed}),
+                ))
 
     if written == reviewed:
         staged = generator.generate(**args)
         assert staged.read_bytes() == b"test record"
         assert staged == stage / args["target_name"]
     else:
-        with pytest.raises(RequiredFormsContextMismatchError, match="LLCR results changed"):
+        with pytest.raises(RequiredFormsContextMismatchError, match=f"{metric.upper()} results changed"):
             generator.generate(**args)
         assert not list(stage.iterdir())
 
@@ -281,16 +287,19 @@ class _FeeExportService:
 
 
 class _TestRecordService:
-    def __init__(self, *, llcr_fingerprint=None) -> None:
+    def __init__(self, *, llcr_fingerprint=None, cr_fingerprint=None) -> None:
         self.command = None
         self.llcr_fingerprint = llcr_fingerprint
+        self.cr_fingerprint = cr_fingerprint
 
     def generate(self, command):
         self.command = command
         output = command.output_dir / "generated-test-record.docx"
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b"test record")
-        return SimpleNamespace(output_path=output, llcr_fingerprint=self.llcr_fingerprint)
+        return SimpleNamespace(
+            output_path=output, llcr_fingerprint=self.llcr_fingerprint, cr_fingerprint=self.cr_fingerprint,
+        )
 
 
 class _CustomerFeedbackService:

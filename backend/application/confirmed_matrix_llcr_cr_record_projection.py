@@ -11,7 +11,7 @@ import re
 from backend.application.matrix_step_text_output import confirmed_step_text_lookup
 
 from backend.domain import ConfirmedMatrixSnapshot, ConfirmedMatrixStepQuantity
-from backend.domain.llcr_record_results import LlcrRecordResults
+from backend.domain.llcr_record_results import CrRecordResults, LlcrRecordResults
 from backend.domain.step_semantics import llcr_requirement
 from backend.application.contact_point_profile_expression import (
     ContactPointExpressionError,
@@ -117,6 +117,7 @@ class LlcrCrRecordProjection:
     tested_by: str = ""
     summary_parameter_labels: tuple[str, ...] = ()
     llcr_results: LlcrRecordResults | None = None
+    cr_results: CrRecordResults | None = None
 
     @property
     def row_count(self) -> int:

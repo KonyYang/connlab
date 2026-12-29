@@ -34,7 +34,7 @@ from backend.domain import (
     MatrixStepContactFamily,
     MatrixStepContactPlan,
 )
-from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
+from backend.domain.llcr_record_results import CrRecordResults, LlcrRecordResults, LlcrRecordStep
 from backend.domain.matrix_contact_measurement_models import MatrixPointCategory, MatrixPointProfile
 from backend.infrastructure.files.llcr_cr_specialized_record_artifact_store import (
     LlcrCrSpecializedRecordArtifactStore,
@@ -103,6 +103,45 @@ def test_preview_binds_measured_evidence_without_expiring_blank_llcr_or_cr():
     assert [(item.code, item.severity) for item in current.diagnostics] == [
         ("llcr_unassigned_evidence", "warning"), ("llcr_review_required", "warning"),
     ]
+
+
+def test_cr_preview_binds_reviewed_evidence_without_changing_llcr_or_blank_cr_projection():
+    before = _snapshot()
+    row, = before.rows
+    quantity, = before.step_quantities
+    cr_row = replace(row, confirmed_row_id="row-2", draft_row_id="draft-row-2", test_item="CR", condition="2 A")
+    cr_quantity = replace(quantity, confirmed_step_quantity_id="quantity-2", confirmed_row_id="row-2",
+                          draft_row_id="draft-row-2", step_sequence=3, raw_token="3")
+    store = _ConfirmedStore(replace(
+        before,
+        version=replace(before.version, point_profile=MatrixPointProfile((MatrixPointCategory("SIG", "1", True),))),
+        rows=(row, cr_row), step_quantities=(quantity, cr_quantity),
+    ))
+    step = LlcrRecordStep("group-1", "row-2", "3", "Group 1", "not_measured")
+    evidence = CrRecordResults("project-1", "cmv-1", 4, "", (step,))
+    seen = []
+
+    def read_results(project_id, matrix_id):
+        seen.append((project_id, matrix_id))
+        return evidence
+
+    baseline = LlcrCrRecordWorkbookPreviewService(confirmed_store=store)
+    previewer = LlcrCrRecordWorkbookPreviewService(confirmed_store=store, cr_results=read_results)
+    cr_plan = baseline.preview("project-1", "cr")
+    assert cr_plan.status == "ready"
+    assert previewer.preview("project-1", "cr") == cr_plan
+    assert previewer.preview("project-1", "llcr") == baseline.preview("project-1", "llcr")
+    assert seen == [("project-1", "cmv-1")]
+
+    evidence = replace(evidence, steps=(replace(step, status="missing_data", message="Actual current missing"),))
+    missing = previewer.preview("project-1", "cr")
+    assert (missing.cr_results, missing.llcr_results) == (evidence, None)
+    assert [(item.code, item.severity) for item in missing.diagnostics] == [("cr_missing_data", "warning")]
+    assert missing.preview_fingerprint != cr_plan.preview_fingerprint
+
+    evidence = replace(evidence, matrix_revision=5)
+    with pytest.raises(ValueError, match="CR measurement Matrix changed"):
+        previewer.preview("project-1", "cr")
 
 
 def test_generation_writes_managed_xlsx_only_after_matching_preview_fingerprint(tmp_path: Path) -> None:

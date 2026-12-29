@@ -16,15 +16,12 @@ from backend.application.confirmed_matrix_llcr_cr_record_projection import (
 )
 from backend.domain.llcr_record_results import LlcrRecordResults
 from backend.infrastructure.office.llcr_cr_record_workbook_layout import (
-    confirmed_llcr_grid,
+    confirmed_resistance_grid,
     set_column_widths,
     write_header_row,
     write_macro_style_contact_resistance_category_sheet,
     write_macro_style_contact_resistance_summary,
 )
-
-
-_LLCR_EVIDENCE_SHEET = "LLCR Evidence"
 
 
 class LlcrCrSpecializedRecordWorkbookGateway:
@@ -62,9 +59,13 @@ class LlcrCrSpecializedRecordWorkbookGateway:
                 raise ValueError("Record projection mixes LLCR and CR sections.")
             key = section.category_id or section.record_prefix or section.category_label or "Points"
             grouped.setdefault(key, []).append(section)
-        results = projection.llcr_results if projection.record_type == "llcr" else None
-        confirmed_readings = confirmed_llcr_grid(projection.sections, results) if results else {}
-        used_names = {"Summary", _LLCR_EVIDENCE_SHEET} if results else {"Summary"}
+        record_type = projection.record_type
+        results = projection.llcr_results if record_type == "llcr" else projection.cr_results
+        confirmed_readings = (
+            confirmed_resistance_grid(projection.sections, results, record_type=record_type) if results else {}
+        )
+        evidence_name = f"{record_type.upper()} Evidence"
+        used_names = {"Summary", evidence_name} if results else {"Summary"}
         category_outputs = []
         for sections in grouped.values():
             sheet_name = _sheet_name(
@@ -96,10 +97,11 @@ class LlcrCrSpecializedRecordWorkbookGateway:
         )
 
         if results:
-            _write_llcr_evidence(
-                workbook.create_sheet(_LLCR_EVIDENCE_SHEET),
+            _write_record_evidence(
+                workbook.create_sheet(evidence_name),
                 results,
                 {slot[:3] for slot in confirmed_readings},
+                record_type=record_type,
             )
 
 
@@ -110,17 +112,28 @@ _STATUS_LABELS = {
     "pass": "Pass",
     "fail": "Fail",
 }
-_EVIDENCE_HEADERS = (
+_EVIDENCE_READING_HEADERS = (
     "Group", "Step", "Step status", "Numbered grid", "Record", "Execution", "Stage",
     "Result", "Confirmed by", "Confirmed at", "Review basis",
     "Sample", "Category", "Point", "Quantity", "Confirmed value", "Unit",
-    "Raw reading", "Source unit", "Corrected (mΩ)", "Baseline (mΩ)", "Criterion", "Reading result",
-    "Source file", "Source sheet", "Source cells", "Source SHA-256",
+    "Raw reading", "Source unit", "Corrected (mΩ)",
+)
+_CR_EVIDENCE_HEADERS = (
+    "Specified current (A)", "Measured current (A)", "Source specified current (A)",
+    "Bulk voltage (source unit)", "Calculation",
+)
+_EVIDENCE_AUDIT_HEADERS = (
+    "Criterion", "Reading result", "Source file", "Source sheet", "Source cells", "Source SHA-256",
     "Review ID", "Review version", "Request ID", "Source ID", "Baseline review ID", "Completion ID",
 )
 
 
-def _write_llcr_evidence(sheet, results: LlcrRecordResults, mapped_steps: set[tuple[str, str, str]]) -> None:
+def _write_record_evidence(
+    sheet, results: LlcrRecordResults, mapped_steps: set[tuple[str, str, str]], *, record_type: str,
+) -> None:
+    is_cr = record_type == "cr"
+    detail_headers = _CR_EVIDENCE_HEADERS if is_cr else ("Baseline (mΩ)",)
+    headers = (*_EVIDENCE_READING_HEADERS, *detail_headers, *_EVIDENCE_AUDIT_HEADERS)
     for label, value in (
         ("LTR", results.ltr_number),
         ("Confirmed Matrix", results.matrix_id),
@@ -132,7 +145,7 @@ def _write_llcr_evidence(sheet, results: LlcrRecordResults, mapped_steps: set[tu
     for warning in results.warnings:
         _append_evidence_text(sheet, ("Review note", warning))
     header_row = sheet.max_row + 2
-    write_header_row(sheet, header_row, _EVIDENCE_HEADERS)
+    write_header_row(sheet, header_row, headers)
     for step in results.steps:
         key = step.key
         grid = ""
@@ -152,10 +165,15 @@ def _write_llcr_evidence(sheet, results: LlcrRecordResults, mapped_steps: set[tu
                 run.confirmed_by, run.confirmed_at, run.reason or step.message,
             )
             for reading in run.readings:
+                detail_fields = (
+                    (reading.specified_current_a, reading.actual_current_a, reading.source_specified_current_a,
+                     reading.bulk_voltage, reading.calculation)
+                    if is_cr else (reading.baseline_value,)
+                )
                 reading_fields = (
                     reading.sample_id, reading.category, reading.point_id, run.quantity,
                     reading.value, reading.unit, reading.raw_value, reading.source_unit,
-                    reading.corrected_value, reading.baseline_value, reading.criterion,
+                    reading.corrected_value, *detail_fields, reading.criterion,
                     _STATUS_LABELS.get(reading.outcome, reading.outcome),
                     run.source_file, reading.sheet_name,
                     "; ".join(f"{role}: {address}" for role, address in reading.source_cells if address),
@@ -164,10 +182,11 @@ def _write_llcr_evidence(sheet, results: LlcrRecordResults, mapped_steps: set[tu
                 )
                 _append_evidence_text(sheet, (*step_fields, *run_fields, *reading_fields))
     sheet.freeze_panes = f"E{header_row + 1}"
-    sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(_EVIDENCE_HEADERS))}{sheet.max_row}"
+    sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(headers))}{sheet.max_row}"
+    detail_widths = (19, 19, 23, 24, 52) if is_cr else (18,)
     set_column_widths(sheet, (18, 12, 20, 26, 13, 18, 21, 14, 22, 24, 36,
-                              15, 17, 13, 13, 18, 12, 17, 13, 19, 18, 26, 18,
-                              28, 18, 32, 35, 30, 16, 30, 30, 30, 30))
+                              15, 17, 13, 13, 18, 12, 17, 13, 19, *detail_widths,
+                              26, 18, 28, 18, 32, 35, 30, 16, 30, 30, 30, 30))
     sheet.sheet_view.showGridLines = False
     for row in sheet.iter_rows(min_row=header_row + 1):
         for cell in row:

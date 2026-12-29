@@ -136,6 +136,7 @@ class RequiredFormsTestRecordInput:
 
     context_signature: str
     llcr_fingerprint: str | None
+    cr_fingerprint: str | None = None
 
 
 class RequiredFormInputContextReader(Protocol):
