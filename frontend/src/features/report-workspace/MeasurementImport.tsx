@@ -11,6 +11,7 @@ import './measurementImport.css';
 
 type Props={
   project:string;matrix:string;step:StepLink;stepOnly:boolean;
+  minimize?:(reload:boolean)=>void;changed?:boolean;onWrite?:(writing:boolean)=>void;
   close:(reload:boolean)=>void;snapshot:(failed:boolean)=>void;disabled:boolean;
 };
 type Session=ReturnType<typeof useMeasurementReview>;
@@ -141,7 +142,7 @@ function ReviewRows({data,step,stepOnly,session,locked}:{
     </ActionBar>
   </>;
 }
-export function MeasurementImport({project,matrix,step,stepOnly,close,snapshot,disabled}:Props) {
+export function MeasurementImport({project,matrix,step,stepOnly,close,snapshot,disabled,minimize,changed,onWrite}:Props) {
   const session=useMeasurementReview(project,matrix,snapshot);
   const {data,busy,error,dirty,conflict,checking,reset,receipt,retry,wrote}=session;
   const [selected,pending]=useState(false);
@@ -150,13 +151,27 @@ export function MeasurementImport({project,matrix,step,stepOnly,close,snapshot,d
     panel.current?.focus({preventScroll:true});
     panel.current?.scrollIntoView?.({block:'nearest'});
   },[]);
+  const working=!!busy && busy!=='Loading measurements…';
+  const pendingInput=!!(selected || dirty || retry || working);
+  useLayoutEffect(()=>{onWrite?.(working || !!retry);},[working,!!retry,onWrite]);
+  useLayoutEffect(()=>{
+    if (!pendingInput || !minimize) return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true;};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[pendingInput,!!minimize]);
   const locked=!!busy || !!retry || conflict || disabled;
   const messages=[...new Set([...(data?.warnings ?? []),...session.skipped,
     ...(data?.sources.filter(s=>s.current).flatMap(s=>s.warnings.map(w=>s.name+' · '+w)) ?? [])])];
   return <section className="c6m" tabIndex={-1} ref={panel} aria-label="Import data">
     <ActionBar label="Import actions">
-      <ActionButton size="compact" icon="arrow-left" disabled={!!busy || dirty || !!retry || selected}
-        onClick={()=>close(wrote || conflict)}>Back to results</ActionButton>
+      {minimize && !retry ? <>
+        <ActionButton size="compact" icon="arrow-left" disabled={working}
+          onClick={()=>minimize(wrote || conflict)}>Minimize import</ActionButton>
+        <ActionButton size="compact" icon="close" disabled={working}
+          onClick={()=>close(wrote || conflict)}>{selected || dirty?'Cancel import':'Back to results'}</ActionButton>
+      </>:<ActionButton size="compact" icon="arrow-left" disabled={!!busy || dirty || !!retry || selected}
+        onClick={()=>close(wrote || conflict)}>Back to results</ActionButton>}
       <strong>Measurements</strong>
       <span role="status">{busy || (checking?'Checking changes…':receipt)}</span>
       {receipt && data && (data.saved>0 || session.skipped.length>0) &&
@@ -167,6 +182,9 @@ export function MeasurementImport({project,matrix,step,stepOnly,close,snapshot,d
         <ActionButton icon="refresh" size="compact" variant="quiet" onClick={()=>{pending(false);reset();}}>
           {retry?'Reload saved state':dirty?'Discard changes and reload':'Reload'}</ActionButton>}
     </ActionBar>
+    {changed && <div role="alert" className="c6-warning">
+      This import belongs to an earlier Matrix. Check your input before closing it.
+    </div>}
     {error && <div role="alert" className="c6-warning">{error}
       {conflict && ' Review the latest project version before continuing.'}
       {retry && ' The request may have been saved. Retry with the same ID or reload saved data.'}

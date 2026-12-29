@@ -31,9 +31,10 @@ type Props = {
   disabled: boolean;
   onPendingChange: (pending: boolean) => void;
   evidence?: EvidenceActions & {onLocate: LocateEvidence; position?:EvidencePosition};
+  onDataTools?:(step:StepLink)=>void;
 };
 
-export function ReportResultsChapter({projectId, state, step, startAtTarget, onStepChange, disabled, onPendingChange, evidence, reportSave, coverageToken, photoEditor}: Props) {
+export function ReportResultsChapter({projectId, state, step, startAtTarget, onStepChange, disabled, onPendingChange, evidence, reportSave, coverageToken, photoEditor,onDataTools}: Props) {
   // A deep link is consumed by the chapter navigator once. Hold that initial
   // destination for this visit while the worksheet owns subsequent focus.
   const [target] = useState(step ?? null);
@@ -50,11 +51,18 @@ export function ReportResultsChapter({projectId, state, step, startAtTarget, onS
   return <>
     <div className="report-results-worksheet">
       <ResultsWorksheet projectId={projectId} target={target} startAtTarget={startAtTarget}
-        openEvidence={state?openEvidence:undefined}
-        matrixId={state?.context.matrix_id} reportRevision={state?.revision} reportSave={reportSave} photoEditor={photoEditor} disabled={disabled}
+        openEvidence={state && !state.live?.internal?openEvidence:undefined}
+        onDataTools={onDataTools}
+        sources={state?.live?.internal ? selected=><ReportGroupSteps key={JSON.stringify(selected)} inline
+          coverageToken={coverageToken} projectId={projectId} state={state} {...evidence} step={selected}/> : undefined}
+        matrixId={state?.context.matrix_id} reportRevision={state?.live?.structured_content ?
+          JSON.stringify([state.outputs.at(-1)?.output_id,state.outputs.at(-1)?.artifact?.sha256,
+            state.results?.map(r=>[r.result_id,r.source_id,r.source_sha256,r.matrix_id,r.preview_sha256,r.outcome]) ?? [],
+            state.applied_result_ids ?? []]):state?.revision}
+        reportSave={reportSave} photoEditor={photoEditor} disabled={disabled}
         onPendingChange={onPendingChange} onStepChange={(next,group)=>{ setCurrent(next); onStepChange?.(next,group); }} />
     </div>
-    {state && <ResultTool label={state.live?.internal?'Step evidence and report differences':'Step evidence and Word differences'} element={evidencePanel}>
+    {state && !state.live?.internal && <ResultTool label="Step evidence and Word differences" element={evidencePanel}>
       <ReportGroupSteps coverageToken={coverageToken} projectId={projectId} state={state} step={current} {...evidence} />
     </ResultTool>}
   </>;

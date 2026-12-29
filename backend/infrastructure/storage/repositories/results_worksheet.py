@@ -59,6 +59,32 @@ class WorksheetRepository:
             targets.update(tuple(row) for row in self.session.execute(query) if all(row))
         return targets
 
+    def merge_facts(self, project_id, matrix_id):
+        """Read execution and source boundaries, excluding unrelated text and output revisions."""
+        from backend.infrastructure.storage.models_group_completion import (
+            GroupCompletionEventModel, ManagementEvent,
+        )
+        from backend.infrastructure.storage.models_report_authoring import (
+            MeasurementReviewRevisionModel as Review, MeasurementSourceRevisionModel as Source,
+        )
+        from backend.infrastructure.storage.models_result_dataset import ResultDatasetRevisionModel as Dataset
+
+        def counter(model, field, *scope):
+            return select(field).where(model.project_id == project_id, *scope).scalar_subquery()
+
+        # One consistent read. An immutable source/review revision or a retest
+        # (even a later cancellation) invalidates a pending automatic merge.
+        report = self._latest_report(project_id)
+        return list(self.session.execute(select(
+            counter(Execution, func.max(Execution.revision), Execution.matrix_id == matrix_id),
+            counter(ManagementEvent, func.max(ManagementEvent.sequence)),
+            counter(GroupCompletionEventModel, func.count()),
+            counter(Review, func.max(Review.revision), Review.matrix_id == matrix_id),
+            counter(Source, func.max(Source.version)),
+            counter(Dataset, func.count(), Dataset.confirmed_matrix_id == matrix_id),
+            func.json_extract(report, '$.results', '$.mappings'),
+        )).one())
+
     def latest(self, project_id, matrix_id):
         scope = (Revision.project_id == project_id, Revision.matrix_id == matrix_id)
         keys = (Revision.group_id, Revision.row_id, Revision.step_token)

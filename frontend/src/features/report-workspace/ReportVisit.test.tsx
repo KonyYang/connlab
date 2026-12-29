@@ -50,6 +50,18 @@ it('returns to the column at Save while Last edit records only the actual change
   expect(onActivity.mock.lastCall?.[0].label).toBe('Group 8 · Step 3a · Result');
 });
 
+it('keeps the range of the last edit when browsing the same step number in another group',()=>{
+  const {result}=renderHook(()=>useEditorHandoff({matrix:'M',steps,revision:1,entries:{},
+    dirty:false,saving:false,inResults:true,readFailed:false}));
+  const selection={text:'Pending',start:1,end:4,direction:'backward' as const};
+  act(()=>{
+    result.current.onCellEdit(comment.step,comment.field);
+    result.current.onCellLeave({...comment,selection});
+    result.current.onCellLeave({...comment,step:{...step,group:'other'}});
+  });
+  expect(result.current.editing).toEqual({...comment,selection});
+});
+
 it('rejects an incomplete cross-chapter read, even when the latest group is present',()=>{
   const chapters=[{id:'orig',number:6,title:'6. Test results',blocks:[]}];
   const entries={notes:{chapter:'orig',edits:{},title:'Notes',notes:{group_id:'A',items:[]}},

@@ -298,7 +298,7 @@ function ChapterContents({ drafts, projectId, state, chapter, disabled, onChange
       {renderChapterActions(undoRestoresSaved)}
     </>;
   }
-  return <section className="report-word-chapter" aria-label={chapter.title + ' content'}>
+  return <section className="report-word-chapter" data-chapter-id={chapter.id} aria-label={chapter.title + ' content'}>
     {(storageError || failed) && <p role="alert">This browser cannot retain edits. Save or copy your changes before leaving.</p>}
     {hasLocalFiles && <p>Save before leaving. Local photo files cannot be restored by the browser.</p>}
     {!!missingPhotos.length && <p role="alert">Reselect these local photos and check their captions: {missingPhotos.join(', ')}.{' '}

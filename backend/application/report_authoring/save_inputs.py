@@ -29,6 +29,7 @@ class Inputs:
     input_id: str
     file_name: str
     authority: str
+    result_stamp: str = ''
 
 
 def _check_recovery(service, state):
@@ -176,14 +177,19 @@ def capture(preparation, project, editor):
             if editor['token'] != adoption.get('token'):
                 raise Conflict('The worksheet changed. Refresh the current results before saving.')
     base = authority(service, snapshot, conclusions, drafts, destination, editor, sources)
-    return Inputs(snapshot, editor, drafts, chapters, excluded, conclusions,
-                  digest([identity, sources, excluded, drafts, state.live, destination, base]), name, base)
+    proof = [identity, sources, excluded, drafts, state.live, destination, base]
+    result_stamp = ''
+    if editor.get('current_content'):
+        from .current_projection import result_identity
+        result_stamp = result_identity(service, state)
+        proof.append(result_stamp)
+    return Inputs(snapshot, editor, drafts, chapters, excluded, conclusions, digest(proof), name, base, result_stamp)
 
 
-def verify_input(preparation, project, editor, input_id):
+def verify_input(preparation, project, editor, input_id, *, changed='Editor or report changed. Discard the previous projection.'):
     current = capture(preparation, project, editor)
     if current.input_id != input_id:
-        raise Conflict('Editor or report changed. Discard the previous projection.')
+        raise Conflict(changed)
     state, live, _, _, _ = current.snapshot
     if live['status'] != 'new':
         from .live import latest

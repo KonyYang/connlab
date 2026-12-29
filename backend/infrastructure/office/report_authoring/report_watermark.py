@@ -1,5 +1,6 @@
 """Apply the laboratory report type as an editable Word background watermark."""
 from itertools import count
+from io import BytesIO
 from pathlib import Path
 from posixpath import join, normpath
 import re
@@ -215,6 +216,21 @@ def _write_package(archive, target, changes):
 class WordReportWatermark:
     def __init__(self, protected=None):
         self.protected = protected or ProtectedWordPackageGateway()
+
+    @staticmethod
+    def working_copy(package: bytes, *, unconfirmed) -> bytes:
+        """Mark only a private, already checked, unencrypted preview or work copy."""
+        from .worksheet_writer import shade_pending_entries
+        target = BytesIO()
+        with ZipFile(BytesIO(package)) as archive:
+            headers = _HeaderParts(archive)
+            changes = headers.updates(_LABELS['draft'])
+            if unconfirmed and shade_pending_entries(headers.document, unconfirmed):
+                changes[DOCUMENT] = _xml_bytes(headers.document)
+            if not changes:
+                return package
+            _write_package(archive, target, changes)
+        return target.getvalue()
 
     def apply(self, source: Path, target: Path, kind: str) -> Path:
         """Create a new report file preserving the source package's password protection."""

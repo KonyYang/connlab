@@ -1,3 +1,5 @@
+import {previewWhenReady} from './reportPreviewRead';
+import {resultChanged} from './reportEvidenceChanges';
 import type { ChapterEdit, ReportChapter } from './reportChapters';
 import { appendPhotoPlan, type PhotoPlan } from './sampleGallery';
 import { requestJson, requestBlobResponse, type EquipmentListOneClickResult } from "./client";
@@ -56,6 +58,7 @@ type ReleaseAccess = {
 };
 export type LiveReport = ReleaseAccess & {
   internal?:boolean; structured_content?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
+  generated_working_copy?:boolean;
   migration_required?:boolean; has_retained?:boolean; can_rollback?:boolean; legacy_adoptable?:boolean; template_unavailable?:boolean;
   content_migration_available?:boolean; legacy_template_allowed?:boolean;
   checked_generation_id?:string; imported_revision?:boolean; filename_review?:boolean;
@@ -459,9 +462,10 @@ export const getReportToolsPackage = (projectId: string, sourceId: string) =>
 export const getReportSourceTable = (projectId: string, sourceId: string, sheetName = "") =>
   requestJson<ReportTable>(base(projectId) + `/sources/${encodeURIComponent(sourceId)}/table?sheet_name=${encodeURIComponent(sheetName)}`);
 export const previewReportResult = (projectId: string, request: ResultImportRequest | ToolsPackageImportRequest | SemanticResultImportRequest | RelatedResultImportRequest) =>
-  requestJson<ReportResult>(base(projectId) + "/results/preview", { method: "POST", body: JSON.stringify(request) });
+  previewWhenReady(()=>requestJson<ReportResult>(base(projectId) + "/results/preview", { method: "POST", body: JSON.stringify(request) }));
 export const confirmReportResult = (projectId: string, request: ResultImportRequest | ToolsPackageImportRequest | SemanticResultImportRequest | RelatedResultImportRequest) =>
-  requestJson<ReportAuthoringState>(base(projectId) + "/results/confirm", { method: "POST", body: JSON.stringify(request) });
+  requestJson<ReportAuthoringState>(base(projectId) + "/results/confirm", { method: "POST", body: JSON.stringify(request) })
+    .then(state=>{resultChanged(projectId); return state;});
 
 export type ResultTargets = { output_sha256: string; result_id: string;
   result_rows: { table_index: number; row_index: number; step: string; test_item: string }[];

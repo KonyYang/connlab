@@ -1,3 +1,4 @@
+import {useImportApplied,useImportStep} from "./ReportStepTools";
 import { useEffect, useRef, useState } from 'react';
 import { confirmReportResult, getReportSourceTable, getReportSourceRegion, previewReportResult, type ReportAuthoringState,
   type ReportResult, type ReportTable, type SemanticRecord, type SemanticResultImportRequest,
@@ -18,7 +19,10 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
   const [sourceId, setSourceId] = useState('');
   const [table, setTable] = useState<ReportTable | null>(null);
   const [sheet, setSheet] = useState('');
-  const [stepIndex, setStepIndex] = useState(-1);
+  const pinned=useImportStep();
+  const applied=useImportApplied('multistage');
+  const [selection, setStepIndex] = useState(-1);
+  const stepIndex=pinned ?? selection;
   const [records, setRecords] = useState<SemanticRecord[]>([record('electrical')]);
   const [selectionConfirmed, setSelectionConfirmed] = useState(false);
   const [outcome, setOutcome] = useState<SemanticResultImportRequest['outcome']>('pending');
@@ -57,7 +61,7 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
     try {
       if (confirm && preview && checked) {
         const next = await confirmReportResult(projectId, { ...request, preview_sha256: preview.preview_sha256 });
-        if (token === epoch.current) { onChanged(next); setPreview(null); }
+        if (token === epoch.current) { onChanged(next); setPreview(null); applied(); }
       } else {
         const next = await previewReportResult(projectId, request);
         if (token === epoch.current) { setPreview(next); setChecked(false); }
@@ -66,7 +70,7 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
     finally { release(); setBusy(false); }
   }
   return <><RelatedReportEvidence projectId={projectId} state={state} disabled={disabled} beginOperation={beginOperation} onChanged={onChanged} />
-  {sources.length > 0 && <section aria-label="Electrical and multistage evidence" className="report-evidence-results">
+  {sources.length > 0 && <section data-import-part="multistage" aria-label="Electrical and multistage evidence" className="report-evidence-results">
     <h3>Electrical and multi-stage measurements</h3>
     <p>Read retained source cells. Add all samples, pairs and stages for one report Step together. Blank cells stay blank; no automatic Pass is assigned.</p>
     <fieldset disabled={disabled || busy}>
@@ -84,7 +88,7 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
         <details><summary>Source cell preview</summary><div className="report-evidence-source-table"><table><thead><tr><th>Row</th>{Array.from({ length: Math.max(0, ...table.rows.map(row => row.length)) }, (_, col) => <th key={col}>{columnLabel(col)}</th>)}</tr></thead><tbody>
           {table.rows.slice(0, 80).map((row, index) => <tr key={index}><th>{index + 1}</th>{row.map((value, col) => <td key={col} title={`${columnLabel(col)}${index + 1}`}>{String(value ?? '')}</td>)}</tr>)}
         </tbody></table></div><p>Preview shows the first 80 rows; selected addresses are checked against the complete retained sheet.</p></details>
-        <label>Evidence Group / Step<select value={stepIndex} onChange={event => setStepIndex(Number(event.target.value))}>
+        <label>Evidence Group / Step<select disabled={pinned!==undefined} value={stepIndex} onChange={event => setStepIndex(Number(event.target.value))}>
           <option value={-1}>Choose confirmed Matrix step</option>{state.context.steps.map((step, index) => <option key={index} value={index}>Group {step.group_label} / {step.step_token} / {step.test_item}</option>)}
         </select></label>
         {records.map((row, index) => <fieldset key={index}><legend>Measurement {index + 1}</legend>
@@ -131,7 +135,10 @@ function RelatedReportEvidence({ projectId, state, disabled, beginOperation, onC
 }) {
   const [kind, setKind] = useState<'external_reference' | 'linked_temperature'>('external_reference');
   const [sourceId, setSourceId] = useState('');
-  const [step, setStep] = useState(-1);
+  const pinned=useImportStep();
+  const applied=useImportApplied('related');
+  const [selection, setStep] = useState(-1);
+  const step=pinned ?? selection;
   const [blocks, setBlocks] = useState<ReportSourceBlock[]>([]);
   const [start, setStart] = useState(-1); const [end, setEnd] = useState(-1);
   const [freeze, setFreeze] = useState(false);
@@ -164,7 +171,7 @@ function RelatedReportEvidence({ projectId, state, disabled, beginOperation, onC
           ...(kind === 'linked_temperature' ? { linked_region: { start, end, freeze_external_charts: freeze } } : {}) };
         if (action === 'confirm' && checked && preview) {
           const next = await confirmReportResult(projectId, { ...request, preview_sha256: preview.preview_sha256 });
-          if (token === epoch.current) { onChanged(next); setPreview(null); }
+          if (token === epoch.current) { onChanged(next); setPreview(null); applied(); }
         } else {
           const next = await previewReportResult(projectId, request);
           if (token === epoch.current) { setPreview(next); setChecked(false); }
@@ -174,14 +181,14 @@ function RelatedReportEvidence({ projectId, state, disabled, beginOperation, onC
     finally { release(); setBusy(false); }
   }
   if (!state.sources.some(source => source.role === 'evidence')) return null;
-  return <section aria-label="Related report adoption" className="report-evidence-results">
+  return <section data-import-part="related" aria-label="Related report adoption" className="report-evidence-results">
     <h3>Related report evidence</h3><p>Adopt only a defined source scope. Its observations are not this project's Pass decision. Acceptance starts pending and requires separate project evidence.</p>
     <fieldset disabled={disabled || busy}>
       <label>Adoption mode<select value={kind} onChange={event => { setKind(event.target.value as typeof kind); setSourceId(''); setBlocks([]); }}>
         <option value="external_reference">Scoped reference and observations</option><option value="linked_temperature">Native temperature table and curve from DOCX</option></select></label>
       <label>Related evidence source<select value={sourceId} onChange={event => { setSourceId(event.target.value); setBlocks([]); setStart(-1); setEnd(-1); }}>
         <option value="">Choose retained evidence</option>{sources.map(source => <option key={source.source_id} value={source.source_id}>{source.file_name}</option>)}</select></label>
-      <label>Related evidence Group / Step<select value={step} onChange={event => setStep(Number(event.target.value))}>
+      <label>Related evidence Group / Step<select disabled={pinned!==undefined} value={step} onChange={event => setStep(Number(event.target.value))}>
         <option value={-1}>Choose confirmed Matrix step</option>{state.context.steps.map((target, index) => <option key={index} value={index}>Group {target.group_label} / {target.step_token} / {target.test_item}</option>)}</select></label>
       {([['report_identity', 'Source report number'], ['source_version', 'Source report version'], ['source_locator', 'Source page / table / section'],
         ['adopted_scope', 'Exact scope adopted for this project'], ['applicability_reason', 'Why this evidence applies to this project'],

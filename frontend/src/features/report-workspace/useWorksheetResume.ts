@@ -60,7 +60,9 @@ export function useWorksheetResume({grid,plan,group,activeKey,requested,canResum
     }
     field.focus({preventScroll:true});
     if (document.activeElement===field) {
-      field.setSelectionRange(field.value.length,field.value.length);
+      const selection=!onResume && requested.selection;
+      if (selection && field.value===selection.text) field.setSelectionRange(selection.start,selection.end,selection.direction);
+      else field.setSelectionRange(field.value.length,field.value.length);
       const bar=onResume && field.closest('.report-editor')?.querySelector('.report-save-bar');
       if (bar && getComputedStyle(bar).position==='sticky') compactField.current=field;
       else field.scrollIntoView?.({block:'nearest',inline:'nearest'});
@@ -79,28 +81,33 @@ function useEditorVisibility(grid:Props['grid'],group?:WorksheetGroup) {
     let frame:number|undefined;
     let width=table.clientWidth;
     let height=chapter?.clientHeight;
-    const reveal=()=>{
+    const reveal=(beforePaint=false)=>{
       const field=document.activeElement;
       if (!(field instanceof HTMLTextAreaElement) || !table.contains(field) || !field.dataset.field) return;
       if (frame!==undefined) cancelAnimationFrame(frame);
-      frame=requestAnimationFrame(()=>{
+      const align=()=>{
         frame=undefined;
         if (document.activeElement!==field || !table.contains(field) || table.closest('[hidden],[inert]') ||
             document.querySelector('dialog[open],[aria-modal="true"]')) return;
         revealWorksheetField(field,chapter);
-      });
+      };
+      // The resize observer already runs after layout. Align in that frame,
+      // then allow sticky column headings to settle after the scroll.
+      if (beforePaint) align();
+      frame=requestAnimationFrame(align);
     };
     const observer=typeof ResizeObserver==='undefined' ? undefined : new ResizeObserver(()=>{
       if (width===table.clientWidth && height===chapter?.clientHeight) return;
       width=table.clientWidth;
       height=chapter?.clientHeight;
-      reveal();
+      reveal(true);
     });
     observer?.observe(table);
     if (chapter) observer?.observe(chapter);
-    window.addEventListener('resize',reveal);
+    const onResize=()=>reveal();
+    window.addEventListener('resize',onResize);
     return ()=>{
-      window.removeEventListener('resize',reveal);
+      window.removeEventListener('resize',onResize);
       observer?.disconnect();
       if (frame!==undefined) cancelAnimationFrame(frame);
     };

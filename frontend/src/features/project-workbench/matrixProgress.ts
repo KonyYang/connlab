@@ -45,6 +45,33 @@ export function stepMarkers({execution,facts,group}:StepProgress):StepMarker[] {
   if(facts.retest_id || facts.retest_review) markers.push(facts.retest_id?"retest":"recheck");
   return markers;
 }
+// Keep independent facts in the detailed labels and filters. A typed word is
+// never a decision, and a prior pass must not turn a new round green.
+export function stepCaption(step:StepProgress) {
+  const {facts,execution}=step;
+  if (!facts) return "Unable to verify";
+  const markers=stepMarkers(step);
+  const state=execution==="unknown"?"Not recorded":executionLabels[execution];
+  const review=execution==="conflict"?"Conflict":facts.body_basis_review?"Check basis":
+    facts.word_state==="conflict"?"Conflict":facts.linked && facts.evidence_review_required && !facts.pending_only?"Check source":
+    execution==="incomplete"?"Incomplete":markers.includes("review")?"Review":"";
+  const retest=markers.includes("retest")?"Retest":markers.includes("recheck")?"Check retest":"";
+  const risk=retest || review;
+  const failure=facts.verified_fail?"× Fail":facts.reported_fail?"Fail reported":"";
+  if (failure) return [failure,risk].filter(Boolean).join(" · ");
+  if (facts.pending) return risk?"Pending · "+risk:execution==="tested"?"Tested · Pending":"Pending · "+state;
+  if (execution==="not_applicable") return "N/A";
+  if (risk) return risk;
+  if (markers.includes("pass")) return execution==="tested"?"✓ Pass":"Pass · "+state;
+  const comment=facts.saved_comment?.trim();
+  if (comment && comment.toLowerCase()!=="pass") {
+    if (comment.toLowerCase()==="n/a") return "N/A · Review";
+    // A full free-text comment is always available in step details.
+    return comment.length<=12 && !comment.includes("\n")?comment+" · To decide":"To decide";
+  }
+  return execution==="tested"?"Tested · To confirm":state;
+}
+
 export function executionSummary(summary:TestSummary,applicableGroups?:number|null) {
   // An unresolved Matrix can also yield zero applicable steps, with no exclusions.
   const excluded=applicableGroups===0 && summary.na_groups>0 && summary.total>0 && summary.not_applicable===summary.total;
@@ -160,7 +187,7 @@ export function reportLabel(step:StepProgress) {
   const result=facts.verified_fail ? "Verified Fail" : facts.reported_fail ? "Fail reported" :
     stepMarkers(step).includes("pass") ? "Verified Pass" : facts.previous_fail ? "Previous Fail" : undefined;
   const word=facts.word_state==="outdated" ? "Review again · Previous result in report" :
-    facts.word_state==="conflict" ? "Check report · Conflicting result" :
+    facts.word_state==="conflict" ? (facts.body_basis_review ? "Check basis" : "Check report · Conflicting result") :
     written ? "Saved in report" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);

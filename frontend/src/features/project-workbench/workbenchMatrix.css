@@ -1,7 +1,7 @@
 /* Only the confirmed Workbench table owns these scroll and control rules. */
 .wb-progress {
   --wb-test: clamp(196px, 16vw, 284px);
-  --wb-group: clamp(84px, 6.25vw, 108px);
+  --wb-group: clamp(100px, 7.5vw, 122px);
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   font-size: var(--cl-data);
@@ -141,11 +141,23 @@
   color: var(--cl-paper); background: var(--cl-accent); border-color: var(--cl-paper);
 }
 .wb-progress .wb-step button[data-report] {
-  white-space: nowrap;
-  min-width: max-content;
-  max-width: none;
-  flex: none;
+  white-space: normal;
+  min-width: min-content;
+  max-width: 100%;
+  width: 100%;
+  flex-direction: column;
+  height: auto;
+  padding: 3px 4px;
   color: var(--step-ink, #172033);
+}
+.wb-progress .wb-step .wb-step-number { white-space: nowrap; font-weight: 650; }
+.wb-progress .wb-step .wb-step-caption {
+  font-size: var(--cl-label);
+  font-weight: 500;
+  line-height: 1.22;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .wb-progress .wb-step button[data-report] > span { color: inherit; }
 .wb-progress .runtime-console-matrix-token-stack:has(.wb-step) { min-width: min-content; }
@@ -158,7 +170,7 @@
 .wb-progress .wb-step :is([data-report="fail"], [data-report="reported"]) {
   background:var(--cl-danger-bg); border-color:#efc4c2;
 }
-.wb-progress :is([data-marker="reported"], [data-report="reported"] > span:first-child) {
+.wb-progress :is([data-marker="reported"], [data-report="reported"] > .wb-step-caption) {
   text-decoration:underline; text-underline-offset:2px;
 }
 .wb-progress :is([data-report="unknown"], [data-report="unavailable"], [data-report="not_applicable"],
@@ -181,7 +193,9 @@
   line-height: 1.4;
 }
 .wb-key span:last-child { margin-left: auto; }
-.wb-key span:first-child { padding-right: 12px; border-right: 1px solid var(--cl-line); }
+.wb-key summary { cursor: pointer; color: var(--cl-accent); }
+.wb-key details div { display: flex; flex-wrap: wrap; gap: 2px 12px; padding-block: 3px; }
+.wb-key details span:last-child { margin-left: 0; }
 .wb-step-hint, dialog.wb-evidence {
   box-sizing: border-box;
   width: min(390px, calc(100vw - 16px));

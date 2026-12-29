@@ -46,6 +46,80 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
 
+function parallelEditor(latest:WorksheetDraft,token='same-basis') {
+  const initial={...row(1),observation:'Test 1',version:1,decision:null};
+  const edits=new WorksheetEdits({...empty,merge_token:'same-basis',rows:[initial]});
+  edits.subscribe(()=>{});
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new ApiRequestError('Newer edit',409,null));
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,merge_token:token,rows:[latest]});
+  edits.editCell(initial,'result','New observation');
+  return edits;
+}
+
+it('combines independent fields once against the rechecked draft without accepting a decision',async()=>{
+  const remote={...row(1),observation:'Test 1',comment:'Pending',version:2,decision:null};
+  const edits=parallelEditor(remote);
+  await next();
+  expect(saveWorksheetDraft).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({
+    result:'New observation',observation:'New observation',comment:'Pending',expected_version:2,merge_token:'same-basis',
+  });
+  expect(edits.snapshot.get(rowKey(remote))?.saved).toMatchObject({comment:'Pending',version:3,decision:null});
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
+it('keeps both competing values and does not overwrite the other column on Keep my input',async()=>{
+  const remote={...row(1),result:'Other',observation:'Other',comment:'Pending',version:2,decision:null};
+  const edits=parallelEditor(remote);
+  await next();
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+  expect(edits.snapshot.get(rowKey(remote))).toMatchObject({status:'conflict',latest:remote,value:{result:'New observation'}});
+  edits.keepMine(rowKey(remote));
+  await next();
+  expect(edits.snapshot.get(rowKey(remote))?.saved).toMatchObject({result:'New observation',comment:'Pending',version:3});
+});
+
+it('uses the saved result for a collision and keeps my independent comment',async()=>{
+  const remote={...row(1),result:'Other',observation:'Other',version:2,decision:null};
+  const edits=parallelEditor(remote);
+  const key=rowKey(remote);
+  edits.editCell(edits.snapshot.get(key)!.value,'comment','Pending');
+  await next();
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+  expect(edits.snapshot.get(key)?.status).toBe('conflict');
+  edits.discard(key);
+  await next();
+  expect(edits.snapshot.get(key)?.saved).toMatchObject({result:'Other',comment:'Pending',version:3,decision:null});
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({merge_token:'same-basis',expected_version:2});
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
+it('resolves a first-draft collision without clearing a comment entered in the other window',async()=>{
+  const edits=new WorksheetEdits({...empty,merge_token:'same-basis'});
+  edits.subscribe(()=>{});
+  const remote={...row(1),result:'Other',observation:'Other',comment:'Pending',version:1,decision:null};
+  vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new ApiRequestError('Newer edit',409,null));
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,merge_token:'same-basis',rows:[remote]});
+  edits.editCell({...row(1),result:''},'result','Local');
+  await next();
+  expect(edits.snapshot.get(rowKey(remote))?.status).toBe('conflict');
+  edits.keepMine(rowKey(remote));
+  await next();
+  expect(edits.snapshot.get(rowKey(remote))?.saved).toMatchObject({result:'Local',comment:'Pending',version:2});
+});
+
+it.each(['basis','decision','withdrawal','missing','clear'])('does not automatically merge across %s',async cause=>{
+  const remote={...row(1),observation:'Test 1',comment:'Pending',version:2,decision:null};
+  const edits=parallelEditor({...remote,
+    ...(cause==='decision'?{decision:{outcome:'pass' as const,confirmed_by:'Leader',confirmed_at:'yesterday'}}:{}),
+    ...(cause==='withdrawal'?{revocation:{confirmed_by:'Leader',confirmed_at:'yesterday',version:1}}:{}),
+    ...(cause==='clear'?{result:'',observation:''}:{}),
+  },cause==='basis'?'retest':cause==='missing'?'':'same-basis');
+  await next();
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+  expect(edits.snapshot.get(rowKey(remote))?.status).toBe('conflict');
+});
+
 it('binds Undo to successful rows and retries a partial receipt with identical request IDs',async()=>{
   const edits=store();
   const api=vi.mocked(submitWorksheetBatch);

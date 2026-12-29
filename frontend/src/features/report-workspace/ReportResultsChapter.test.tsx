@@ -1,4 +1,6 @@
 import '../../api/runtime.testHelpers';
+import {runtimeLocalStorage,storageNamespace} from '../../runtimeEnvironment';
+import {draftIdentity} from './reportDrafts';
 import {saveReport} from '../../api/reportSave';
 import {savedReport} from './reportSave.testHelpers';
 vi.mock('../../api/reportSave',()=>({saveReport:vi.fn()}));
@@ -159,7 +161,11 @@ it('keeps table and photo inputs across groups and chapters, then submits the sa
   fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['img'],'setup.png')]}});
   edit('Figure 3:','Current setup');
   edit('Current group','a');
+  expect(screen.getAllByRole('region',{name:'Group test results'})).toHaveLength(1);
+  expect(screen.queryByRole('table',{name:'Test results for B'})).toBeNull();
   edit('Current group','b');
+  expect(screen.getAllByRole('region',{name:'Group test results'})).toHaveLength(1);
+  expect(screen.getByRole('table',{name:'Test results for B'})).toBeTruthy();
   expect(screen.getByLabelText('Figure 3:')).toHaveProperty('value','Current setup');
   edit('Report section','methods');
   const field=screen.getByLabelText('DWV · Condition');
@@ -236,6 +242,71 @@ it('keeps an unsent worksheet clear in scope after reopening directly in a diffe
   await waitFor(()=>expect(saveReport).toHaveBeenCalledWith('P',expect.objectContaining({worksheet:[{...value,version:9}]})));
   expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
 });
+
+it('persists focused internal cells on Ctrl+S without dropping the next character or remounting the group',async()=>{
+  photosChapter();
+  vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,internal:true,structured_content:true}});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  act(()=>field.focus());
+  fireEvent.change(field,{target:{value:'Reading '}});
+  fireEvent.keyDown(field,{key:'s',ctrlKey:true});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field,{target:{value:'Reading 123456'}});
+  fireEvent.keyDown(field,{key:'s',ctrlKey:true});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledTimes(2));
+  expect(worksheet.saveWorksheetDraft).toHaveBeenLastCalledWith('P',expect.objectContaining({
+    group_id:'b',step_token:'3(a)',result:'Reading 123456',expected_version:1,
+  }));
+  expect(document.activeElement).toBe(field);
+  expect(saveReport).not.toHaveBeenCalled();
+  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
+it.each(['New wording 123','Initial wording'])('prepares the latest paragraph during a photo read after a worksheet edit (%s)',async(text)=>{
+  const result_photos=photosChapter();
+  const state={...report,live:{...report.live!,internal:true,structured_content:true}};
+  const parts:ReportChapter[]=[{...chapters[2],result_photos},{id:'a1',number:null,title:'Appendix A',
+    blocks:[{id:'par',kind:'paragraph',editable:true,text:'Initial wording'}]}];
+  vi.mocked(syncLiveReport).mockResolvedValue(state);
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,chapters:parts});
+  vi.mocked(saveReport).mockImplementation(async(project,body)=>{
+    parts[1].blocks[0]={...parts[1].blocks[0],text};
+    vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:8,chapters:parts});
+    return savedReport({...state,revision:8})(project,body);
+  });
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const cell=await result();
+  fireEvent.change(cell,{target:{value:'Observation before photo'}});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce(),{timeout:3500});
+  fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['img'],'setup.png')]}});
+  edit('Figure 3:','Retained caption');
+  fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+  const field=await screen.findByDisplayValue('Initial wording');
+  const original=FileReader.prototype.readAsDataURL;
+  let release:(()=>void)|undefined;
+  const read=vi.spyOn(FileReader.prototype,'readAsDataURL').mockImplementationOnce(function(this:FileReader,file){
+    release=()=>original.call(this,file);
+  });
+  try {
+    act(()=>field.focus());
+    fireEvent.change(field,{target:{value:'New wording'}});
+    await waitFor(()=>expect(release).toBeDefined(),{timeout:3500});
+    expect(saveReport).not.toHaveBeenCalled();
+    fireEvent.change(field,{target:{value:text}});
+    await act(async()=>{release!();});
+    await waitFor(()=>expect(saveReport).toHaveBeenCalledOnce(),{timeout:3500});
+    const sent=vi.mocked(saveReport).mock.calls[0][1].chapters;
+    expect(sent.find(part=>part.kind==='group')?.request).toMatchObject({group_id:'b',
+      photo_plan:{groups:[{caption:'Retained caption'}]}});
+    if (text==='Initial wording') expect(sent).toHaveLength(1);
+    else expect(sent.find(part=>part.kind==='chapter')?.request).toMatchObject({chapter_id:'a1',edits:[{text}]});
+    await waitFor(()=>expect(document.activeElement).toBe(screen.getByDisplayValue(text)));
+    expect(screen.queryByText('Retry save')).toBeNull();
+    expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+  } finally {read.mockRestore();}
+},12500);
 
 it('routes one deliberate Ctrl+S from a worksheet input through the guarded report save',async()=>{
   photosChapter();
@@ -1092,6 +1163,81 @@ it('refreshes an open worksheet without re-preparing a missing template after an
     expect(liveReportAction).toHaveBeenCalledOnce();
   } finally {vi.unstubAllGlobals();}
 });
+
+it.each(['chapter release','continued text','text during refresh','composition start','composition during refresh','round change'])(
+  'retains a focused cell during peer publication, checking the final scope · %s',async phase=>{
+    const listeners=new Set<Channel>();
+    class Channel {
+      onmessage?:(event:{data:{tab:string;project:string;chapterRevision:number}})=>void;
+      constructor(name:string){if(name.includes('connlab-results')) listeners.add(this);}
+      close(){listeners.delete(this);}
+    }
+    vi.stubGlobal('BroadcastChannel',Channel);
+    const step={group_id:'b',row_id:'v',step_token:'3(a)',group_label:'B',test_item:'Visual inspection'};
+    const state=(revision:number)=>({...report,revision,live:{...report.live!,internal:true,structured_content:true},
+      context:{...report.context,steps:[step]},outputs:[{...report.outputs[0],output_id:'W'+revision,artifact:{sha256:String(revision).repeat(64)}}]});
+    let revision=7;
+    const basis=()=>String(revision).repeat(64);
+    vi.mocked(syncLiveReport).mockImplementation(async()=>state(revision));
+    vi.mocked(getLiveStatus).mockImplementation(async()=>({status:'current',message:'',revision}));
+    vi.mocked(getReportChapters).mockImplementation(async()=>({output_id:'W'+revision,revision,chapters}));
+    vi.mocked(worksheet.getWorksheetWord).mockImplementation(async()=>publishedWorksheet(basis()));
+    vi.mocked(worksheet.getWorksheetDrafts).mockImplementation(async()=>({
+      project_id:'P',matrix_id:'M',editable:true,reason:'',review_token:'scope',
+      merge_token:revision===8 && phase==='round change'?'new round':'original',
+      rows:[{...liveDraft,basis:basis(),decision:null,comment:'Failed'}],adoption:{...adoption,basis:basis(),ready:0,can_save:false},
+    }));
+    render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+    const field=()=>screen.getByRole('textbox',{name:'Step 3(a) Comment'}) as HTMLTextAreaElement;
+    await screen.findByRole('textbox',{name:'Step 3(a) Comment'});
+    const before=field();
+    act(()=>{before.focus();before.setSelectionRange(1,4,'backward');});
+    const copy='report-drafts:P';
+    const backup=(n:number)=>runtimeLocalStorage.setItem(copy,
+      JSON.stringify({identity:draftIdentity(state(n)),entries:{purpose:{title:'Peer only'}}}));
+    const signalStorage=()=>act(()=>{window.dispatchEvent(new StorageEvent('storage',{key:storageNamespace(copy)}));});
+    if (phase==='chapter release' || phase==='continued text') backup(7);
+    if (phase==='composition start') fireEvent.compositionStart(before);
+    let release:(()=>void)|undefined;
+    if (phase.endsWith('during refresh')) vi.mocked(getReportChapters).mockImplementationOnce(async()=>{
+      await new Promise<void>(done=>{release=done;});
+      return {output_id:'W8',revision:8,chapters};
+    });
+    const announce=async(n:number)=>act(async()=>{
+      revision=n;
+      for(const listener of [...listeners]) listener.onmessage?.({data:{tab:'other',project:'P',chapterRevision:n}});
+    });
+    await announce(8);
+    if (phase.endsWith('during refresh')) await waitFor(()=>expect(release).toBeDefined());
+    if (phase==='composition during refresh') fireEvent.compositionStart(before);
+    if (phase==='continued text' || phase==='text during refresh') {
+      backup(8);
+      signalStorage();
+    }
+    if (release) await act(async()=>{release!();});
+    expect(saveReport).not.toHaveBeenCalled();
+    if (phase==='round change') {
+      await screen.findByText(/Another window saved the report/);
+      return;
+    }
+    expect(document.activeElement).toBe(before);
+    if (phase.startsWith('composition')) fireEvent.compositionEnd(before);
+    else {
+      if (phase!=='chapter release') await announce(9);
+      expect(runtimeLocalStorage.getItem(copy)).toContain('Peer only');
+      runtimeLocalStorage.removeItem(copy);
+      signalStorage();
+    }
+    await waitFor(()=>expect(field()).not.toBe(before));
+    const current=field();
+    expect(current.disabled).toBe(false);
+    expect(document.activeElement).toBe(current);
+    expect([current.selectionStart,current.selectionEnd,current.selectionDirection]).toEqual([1,4,'backward']);
+    expect(current.value).toBe('Failed');
+    expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+    expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+  },
+);
 
 it('never presents a mismatched write receipt as a successful save',async()=>{
   vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({

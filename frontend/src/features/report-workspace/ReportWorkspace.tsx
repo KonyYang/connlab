@@ -1,7 +1,8 @@
 import {LocalEdits} from './LocalEdits';
 import {useReportVisit,type ReportActivity} from './ReportVisit';
 import {VerifiedReadContext} from './verifiedRead';
-import {InternalReportMode} from './reportContentMode';
+import {DraftListener,InternalReportMode,ReadingPeerChapter} from './reportContentMode';
+import {WorksheetImportHost} from './WorksheetImportHost';
 import {reportAccess} from './reportAccess';
 import {ReportHeader} from "./ReportLayout";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
@@ -84,6 +85,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     equipmentDraftRaw.current=raw;
     setDirty(value);setRetained(kept);setEquipmentEdited(value && raw!==undefined);
   },[]);
+  const [stepToolPending,setStepToolPending]=useState(false);
   const [toolEdited,setToolEdited] = useState(false);
   const [worksheetPending,setWorksheetPending] = useState(false);
   const [showWorksheet,setShowWorksheet] = useState(initialChapter === 6);
@@ -98,9 +100,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   }
   const [history,setHistory] = useState(false);
   const [internalDialog,setInternalDialog]=useState<InternalDialog>();
-  function showInternal(action:InternalAction,trigger:HTMLElement){
+  function showInternal(action:InternalAction,trigger:HTMLElement,content?:InternalDialog['content']){
     setError(null);setMessage(null);
-    setInternalDialog({action,trigger});
+    setInternalDialog({action,trigger,content});
   }
   const [formatting,setFormatting] = useState<TableFormatReview>();
   const [collision,setCollision]=useState<{trigger:HTMLButtonElement;revision:number;outputId:string;name:string;hash:string;review?:string;externalChange?:boolean}>();
@@ -133,7 +135,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
 
   const modal = !!(internalDialog || equipmentSourceOpen || equipmentResult || preview || history || formatting || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
-  const unsaved = dirty || toolEdited || revisionEditing || worksheetPending || !!activity.dirty || unresolved;
+  const unsaved = dirty || !!preview || stepToolPending || toolEdited || revisionEditing || worksheetPending || !!activity.dirty || unresolved;
   const saveRef=useRef<ChapterHandle>(null);
   const discardInputs=useRef<(()=>void)|undefined>(undefined);
   const discardPending=useCallback(()=>{
@@ -147,10 +149,17 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   },[projectId,onHeldPurpose]);
   // A result save owns its own version. Avoid replacing the working output
   // during input or a failed save, without creating a Word chapter edit.
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending || previewing || unresolved,unsaved,discardPending,activity.review);
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending || previewing || unresolved,unsaved,discardPending,activity.review,
+    previewInputs,viewActive && !dirty && !stepToolPending && !toolEdited && !revisionEditing &&
+      !activity.readFailed && !modal && !busyAction && !previewing && !unresolved);
   const authoringState = session.state;
   const live = authoringState?.live;
   const internal=!!live?.internal;
+  const generating=internalDialog?.action==='generate';
+  // Once this version has been captured, file generation cannot replace
+  // the worksheet. Edits made while waiting belong to the next output.
+  const outputOnly=generating && !!internalDialog.content && !!live?.structured_content &&
+    !pageBusyAction && !collision && !session.loading;
   const migrating=!!live?.migration_required;
   const retainIssued=migrating && !!live?.issued && !!live.has_retained;
   const recovering=migrating || !!authoringState?.workingRecovery;
@@ -200,15 +209,15 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const holdTarget=worksheetPending || toolEdited || revisionEditing || finderError || !!busyAction || modal ||
     !!activity.pending || !!activity.saving || !!problem;
   useLayoutEffect(()=>{
-    publish?.({...activity,problem,dirty:unsaved,holdTarget});
-  },[publish,activity,problem,unsaved,holdTarget]);
-  const leave = useReportLeaveGuard(unresolved || worksheetPending || finderError || revisionEditing || toolEdited ||
+    publish?.({...activity,quiet:internal,problem,dirty:unsaved,holdTarget});
+  },[publish,activity,problem,unsaved,holdTarget,internal]);
+  const leave = useReportLeaveGuard(unresolved || !!preview || stepToolPending || worksheetPending || finderError || revisionEditing || toolEdited ||
     (activeDirty && !retained),visit?projectId:undefined,unresolved);
   useEffect(() => {
     mounted.current=true;
     return () => {mounted.current=false;equipmentSequence.current++;};
   },[]);
-  useEffect(() => {setToolEdited(false);onDraftChanged(false);},[session.reset]);
+  useEffect(() => {setToolEdited(false);setStepToolPending(false);onDraftChanged(false);},[session.reset]);
 
   const refresh = useCallback(async () => {
     try {
@@ -498,7 +507,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   }
   return <PreviewContext.Provider value={previewInputs}><section className="report-workspace-page" aria-busy={session.loading}>
     {viewActive && <ReportHeader identity={identityLabel} back={()=>leave(onBack)}/>}
-    {unresolved && !liveMessage && activity.review && <LocalEdits review={activity.review}/>}
+    {unresolved && (!internal || !!activity.pending) && !liveMessage && activity.review && <LocalEdits review={activity.review}/>}
     {session.loading && <p className={workingCopy ? "report-refresh" : "report-loading"} role="status">Checking project report…</p>}
     {error && !importing && error !== liveMessage && <ErrorMessage message={error} />}
     {message && <p role="status">{message}</p>}
@@ -536,11 +545,13 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     {workingCopy && authoringState && <div className="report-live-editor" onChangeCapture={event => {
       const field=event.target as HTMLElement;
       if (field.matches('input:not([type="search"]),textarea,.wm-fields select')
-        && !field.closest('.report-results-worksheet,.rt-editor,.rt-notes,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog,.report-draft-name')
+        && !field.closest('.report-step-import,.report-results-worksheet,.rt-editor,.rt-notes,.report-word-chapter,.report-equipment-editor,.report-editor-picker,.report-workspace-dialog,.customer-content-dialog,.report-draft-name')
         && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
       <InternalReportMode.Provider value={internal}><VerifiedReadContext.Provider value={session.verified}>
-      <ReportContentEditor onActivity={setActivity} externalNotice={session.notice?.message} readOutline={preparation.readOutline} initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
+      <ReadingPeerChapter.Provider value={session.readingPeer}><DraftListener.Provider value={internal?session.draftListener:null}>
+      <WorksheetImportHost project={projectId} matrix={authoringState.context.matrix_id || undefined}>
+      <ReportContentEditor onStepToolPending={setStepToolPending} onActivity={setActivity} externalNotice={session.notice?.message} readOutline={preparation.readOutline} initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
         officialCustomerToCheck={officialCustomerForHeaderReview(live?.customer_target ? {
           project_id:projectId,mode:'official',file_name:live.customer_target.file_name,
@@ -554,9 +565,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         }}
         clearToolEdits={()=>setToolEdited(false)}
         revisionEditing={revisionEditing} onRevisionEditingChange={setRevisionEditing}
-        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending}
-        worksheetDisabled={blocked || navigationBusy || interruptedSave || !!activity.pending || !!activity.readFailed} onWorksheetPendingChange={setWorksheetPending}
-        disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending || session.readingPeer}
+        worksheetDisabled={blocked || navigationBusy && !outputOnly || interruptedSave || !!activity.pending || !!activity.readFailed} onWorksheetPendingChange={setWorksheetPending}
+        disabled={locked || !!collision || session.readingPeer} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         discardInputs={discardInputs}
         onCreationConflict={async(current,trigger)=>{
           const refreshed=await syncLiveReport(projectId);
@@ -570,7 +581,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         reloadReport={session.reload} protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision} versions={live?.history}/>}
-        internalAction={internal?showInternal:undefined}
+        internalAction={internal?showInternal:undefined} generating={generating} previewing={previewing || !!internalDialog}
         importActions={hasStaleEdits=>internal ? <ActionButton icon="folder" size="compact" disabled={!canChange || hasStaleEdits}
           onClick={e=>showInternal('recovery',e.currentTarget)}>Recover or import…</ActionButton> :
           <ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
@@ -620,7 +631,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           })}>Export a copy</ActionButton>}
           </>}
         </>} />
-      </VerifiedReadContext.Provider></InternalReportMode.Provider>
+      </WorksheetImportHost>
+      </DraftListener.Provider></ReadingPeerChapter.Provider></VerifiedReadContext.Provider></InternalReportMode.Provider>
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
       {live.status==='new' && <ReportPreview state={authoringState} disabled={navigationBusy || modal}/>}
@@ -654,7 +666,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     </details>}
     {llcrPreview}
     {internalDialog && authoringState && <InternalReportDialog dialog={internalDialog} state={authoringState}
-      locked={(blocked && !retainIssued) || interruptedSave || unsaved} begin={acquireOperation} close={()=>setInternalDialog(undefined)}
+      locked={(blocked && !retainIssued) || interruptedSave || (generating ? dirty || revisionEditing || worksheetPending ||
+        !!activity.pending || !!activity.readFailed : unsaved)} begin={acquireOperation} close={()=>setInternalDialog(undefined)}
       openHistorical={workingCopy && !access.locked ? ()=>{
         setError(null);
         setImporting({trigger:internalDialog.trigger});

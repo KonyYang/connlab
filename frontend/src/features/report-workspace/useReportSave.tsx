@@ -1,4 +1,5 @@
 import {useCallback,useContext,useLayoutEffect,useRef,useState} from 'react';
+import {bindIndependentText,changedWorksheet} from './chapterPeers';
 import {getLiveStatus,type ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportChapters,type ReportChapter} from '../../api/reportChapters';
 import type {DraftReceipt,PreviewRequest,ReportPlan} from '../../api/reportPreview';
@@ -9,21 +10,23 @@ import {finishEquipmentDraftImport,readEquipmentDraftForTemplate} from './Report
 import {draftIdentity,type ReportDrafts} from './reportDrafts';
 import type {ReceiptNavigate} from './useReceiptNavigation';
 import {relocateDrafts,retainedDrafts} from './reportReceipt';
+import {continueTyping,resumeText,sameTypingScope,type ContinuedText} from './chapterTyping';
 
 import {receiptModel,receiptSummary} from './receiptModel';
 import {ReportReceiptFeedback,type Receipt} from './ReportReceiptFeedback';
 
 type SaveOptions={
-  viewActive?:boolean; expired?:boolean; chaptersReady?:boolean; reloadReport?:()=>void; navigationBusy?:boolean;
+  independentText?:string; worksheetScope?:string;
+  editorLocked?:boolean; viewActive?:boolean; expired?:boolean; chaptersReady?:boolean; reloadReport?:()=>void; navigationBusy?:boolean;
   state:ReportAuthoringState; scope:ScopeReader; chapters:ReportChapter[]; drafts:ReportDrafts;
-  begin:(receiptOnly?:boolean)=>null|(()=>void); onChanged:(next:ReportAuthoringState,header:boolean)=>void;
+  begin:(receiptOnly?:boolean)=>null|(()=>void); onChanged:(next:ReportAuthoringState,header:boolean,fresh?:ReportChapter[])=>void;
   onCreationConflict?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>Promise<boolean>;
   refreshHeader?:()=>Promise<boolean>;
   navigate:ReceiptNavigate;
 };
 type Origin={entries:ReportDrafts['entries']; equipmentRaw?:string};
 type Readback={next:ReportAuthoringState; request:PreviewRequest; verified:ReportPlan;
-  origin:Origin; previous:ReportChapter[]};
+  origin:Origin; previous:ReportChapter[]; typing?:ContinuedText};
 
 function partialKey(data:Receipt['data']) {
   return JSON.stringify(data.excluded.map(row=>[row.chapter,row.target,row.title,row.description,row.input,row.before,row.content]));
@@ -60,7 +63,7 @@ function sameDisplayedInputs(a:Origin['entries'],b:Origin['entries']) {
   });
 }
 
-export function useReportSave({viewActive=true,expired=false,chaptersReady=true,reloadReport,navigationBusy=false,state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
+export function useReportSave({independentText,worksheetScope,editorLocked=false,viewActive=true,expired=false,chaptersReady=true,reloadReport,navigationBusy=false,state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
   const channels=useContext(PreviewContext);
   const [history,setHistory]=useState<Receipt[]>([]);
   const lastReceipt=history[0];
@@ -79,6 +82,16 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
   const [error,setError]=useState('');
   const [detail,setDetail]=useState('');
   const [busy,setBusy]=useState(false);
+  const [automatic,setAutomatic]=useState<'idle'|'typing'>();
+  const resumeTyping=useRef<ReturnType<typeof resumeText>>(undefined);
+  const activeTyping=useRef<ContinuedText>(undefined);
+  useLayoutEffect(()=>{
+    if (!busy && !editorLocked && resumeTyping.current) {
+      resumeTyping.current();
+      resumeTyping.current=undefined;
+    }
+  },[busy,editorLocked]);
+  useLayoutEffect(()=>()=>activeTyping.current?.release(),[]);
   const plan=useRef<{id:string;guard?:string;chapters:string;edits:DraftReceipt[]}|undefined>(undefined);
   const recordAuthored=useCallback((receipt:DraftReceipt)=>{plan.current?.edits.push(receipt);},[]);
   const retriedEntries=useRef<ReportDrafts['entries']|undefined>(undefined);
@@ -90,26 +103,27 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
   const project=state.project_id;
   const internal=!!state.live?.internal;
 
-  function unchanged(origin:Origin){
-    return origin.entries===drafts.entries && !newWorksheetInput.current &&
+  function unchanged(origin:Origin,typing?:ContinuedText){
+    return (!!typing || origin.entries===drafts.entries) && !newWorksheetInput.current &&
       origin.equipmentRaw===readEquipmentDraftForTemplate(project,state)?.raw && drafts.check();
   }
 
   // Never issue another save to repair a successful reply. Keep the previous editor
   // and its File handles until the matching version can take over the excluded inputs.
   async function install(task:Readback,again=false) {
-    const {next,request,verified,origin,previous}=task;
+    const {next,request,verified,origin,previous,typing}=task;
+    let refreshed:ReportChapter[]|undefined;
     const changed=draftIdentity(next)!==draftIdentity(state);
     const conflict='Earlier save verified. New edits are still here. Copy them before reloading the updated report.';
     function hold(message:string){
       if(active.current){waitForRead(task);setError(message);setDetail('');}
     }
-    if(!unchanged(origin))return hold(conflict);
+    if(!unchanged(origin,typing))return hold(conflict);
     if(changed){
       try {
-        const remaining=retainedDrafts(origin.entries,request,verified);
+        let remaining=retainedDrafts(origin.entries,request,verified);
         let moved=remaining;
-        if (again || Object.keys(remaining).length) {
+        if (typing || again || Object.keys(remaining).length) {
           const output=next.outputs.at(-1)!;
           const fresh=await getReportChapters(project,output.output_id,next.revision);
           if (!active.current)return;
@@ -122,9 +136,18 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
               return hold('Report saved. The report changed during reload. Check the current version before continuing.');
             }
           }
+          if (typing) {
+            await typing.waitForInput();
+            if (!active.current) return;
+            const continued=continueTyping(typing,origin.entries,drafts.entries,previous,remaining);
+            if (!continued) return hold(conflict);
+            remaining=continued;
+            refreshed=fresh.chapters;
+          }
           moved=relocateDrafts(remaining,next,previous,fresh.chapters,verified);
         }
-        if(!unchanged(origin) || !drafts.advance(next,moved))return hold(conflict);
+        if(!unchanged(origin,typing) || !drafts.advance(next,moved))return hold(conflict);
+        if (typing) resumeTyping.current=resumeText(typing);
       } catch {
         return hold('Report saved. Check the earlier draft. Some edits could not be matched safely to the new report version.');
       }
@@ -138,11 +161,12 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
     setError('');
     setDetail('');
     setWorksheetChange(undefined);
-    bind({identity:draftIdentity(next),entries:(drafts.next ?? drafts).entries,
+    bind(typing && origin.entries!==drafts.entries ? undefined : {identity:draftIdentity(next),entries:(drafts.next ?? drafts).entries,
       equipmentRaw:readEquipmentDraftForTemplate(project,next)?.raw});
     if (changed)onChanged(next,verified.applied.some(item=>item.chapter===0 ||
       (item.index!==undefined && request.chapters[item.index]?.request.chapter_id===previous.find(c=>c.number===0)?.id &&
-        request.chapters[item.index]?.kind==='chapter')));
+        request.chapters[item.index]?.kind==='chapter')),refreshed);
+    return task;
   }
   async function retryRead(){
     if(!readback || running.current || !viewActive)return;
@@ -154,13 +178,16 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
     finally {finish();running.current=false;if(active.current)setBusy(false);}
   }
 
-  async function save(trigger:HTMLButtonElement,receiptOnly=false) {
+  async function save(trigger:HTMLButtonElement,receiptOnly=false,background?:ContinuedText|'idle') {
     if (!viewActive || readback || running.current || !channels || channels.worksheet?.().busy || (retry.current && !receiptOnly)) return;
     if (!receiptOnly && state.live?.creation_review && state.live.status==='preparing' &&
         !window.confirm('Project details or the template changed. Create with the content shown here? Cancel to compare and update first.')) return;
     const finish=begin(receiptOnly);
     if (!finish) return;
     const resume=channels.worksheet?.().pause?.();
+    const typing=background && background!=='idle' ? background : undefined;
+    activeTyping.current=typing;
+    setAutomatic(typing?'typing':background?'idle':undefined);
     const captured=drafts.entries;
     const ids=receiptOnly ? priorEquipment.current : readEquipmentDraftForTemplate(project,state);
     running.current=true;
@@ -175,9 +202,22 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
       if (!active.current) return;
       const prior=plan.current;
       const request=receiptOnly && retry.current ? retry.current : await previewRequest(state,'save',channels,scope,signal);
+      const freshText=!!(background && !prior && !receiptOnly && independentText && !worksheetEdited);
+      if (active.current && freshText) {
+        await bindIndependentText(state,request,independentText,worksheetScope,signal);
+      }
       if (!active.current) return;
-      if (!receiptOnly && (captured!==drafts.entries || ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw))
-        throw new Error('Input changed. Review your edits and save again.');
+      if (!receiptOnly) {
+        const sameIds=ids?.raw===readEquipmentDraftForTemplate(project,state)?.raw;
+        if (!sameIds || captured!==drafts.entries) {
+          // Reading photos can outlive the debounce. Nothing was sent yet.
+          // Discard just this stale preparation and let the next input settle.
+          // A queued worksheet edit may already have been flushed. It still
+          // belongs to the next snapshot and cannot make this one a receipt.
+          if (typing && sameIds && sameTypingScope(typing,captured,drafts.entries) && drafts.check()) return;
+          throw new Error('Input changed. Review your edits and save again.');
+        }
+      }
       let body:SaveRequest;
       if (receiptOnly) {
         if (!retry.current) return;
@@ -185,7 +225,7 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
       } else {
         body={...request,request_id:crypto.randomUUID()};
         // A navigation, poll or lookup never supplies an edit receipt. Unchanged
-        // inputs still require the exact reviewed plan. Never retry a 409 here.
+        // inputs still require the exact reviewed plan.
         if (prior?.guard && (prior.edits.length || prior.chapters!==chapterIntent(request))) {
           body.replan={guard:prior.guard,plan_id:prior.id,edits:[...prior.edits]};
         } else if (prior) body.plan_id=prior.id;
@@ -194,8 +234,29 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
         retriedEntries.current=captured;
         priorEquipment.current=ids;
       }
-      const reply=await saveReport(project,receiptOnly?{...body,receipt_only:true}:body);
-      if (!active.current) return;
+      const send=()=>saveReport(project,receiptOnly?{...body,receipt_only:true}:body).catch(cause=>{
+        // A missing or truncated response only permits an original-request lookup.
+        if (!internal || !active.current || receiptOnly || !(cause instanceof TypeError || cause instanceof SyntaxError)) throw cause;
+        receiptOnly=true;
+        return saveReport(project,{...body,receipt_only:true});
+      });
+      const reply=await send().catch(async cause=>{
+        if (!active.current || !freshText || receiptOnly || !changedWorksheet(cause)) throw cause;
+        // A row advanced in the gap after the read. The rejected request
+        // cannot have written. Prepare at most one new guarded text save.
+        retry.current=undefined;
+        if (!await bindIndependentText(state,request,independentText,worksheetScope,signal) || !active.current) throw cause;
+        if (!unchanged({entries:captured,equipmentRaw:ids?.raw})) {
+          // Never submit an older paragraph over an ongoing edit or undo.
+          if (typing && captured!==drafts.entries && sameTypingScope(typing,captured,drafts.entries) &&
+              drafts.check() && !newWorksheetInput.current) return 'superseded' as const;
+          throw cause;
+        }
+        body={...request,request_id:crypto.randomUUID()};
+        retry.current=body;
+        return send();
+      });
+      if (!active.current || reply==='superseded') return;
       const next=reply?.state;
       const verified=reply?.plan;
       if ((receiptOnly && !reply?.replayed) || reply?.request_id!==body.request_id || next?.project_id!==project || next.revision<state.revision ||
@@ -218,13 +279,13 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
       const receipt={plan:verified,data,status,stats,summary:[status,stats].filter(Boolean).join(' '),
         revision:next.revision,requestId};
       setHistory(previous=>[receipt,...previous.slice(0,9)]);
-      if (data.missing && (!lastReceipt || partialKey(data)!==partialKey(lastReceipt.data)))setAutoOpen(requestId);
+      if (!internal && data.missing && (!lastReceipt || partialKey(data)!==partialKey(lastReceipt.data)))setAutoOpen(requestId);
       retry.current=undefined;
       plan.current=undefined;
       bind(undefined);
       setError('');
       const origin={entries:retriedEntries.current ?? captured,equipmentRaw:ids?.raw};
-      await install({next,request,verified,origin,previous:chapters});
+      return await install({next,request,verified,origin,previous:chapters,typing});
     } catch (cause) {
       const code=cause instanceof ApiRequestError ? (cause.detail as {code?:string}|null)?.code : undefined;
       const pending=code==='report_receipt_pending';
@@ -267,6 +328,8 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
       setDetail(message);
     } finally {
       resume?.();
+      activeTyping.current=undefined;
+      if(active.current)setAutomatic(undefined);
       finish();
       running.current=false;
       if (active.current) setBusy(false);
@@ -303,6 +366,8 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
     {!!error && <div className="report-save-feedback" role="alert">
       <span>{error}</span>
       {pendingRequestId && <small>Revision {retry.current?.expected_revision} · Request {pendingRequestId}</small>}
+      {internal && !pendingRequestId && !rereadRequired && <button type="button" className="report-editor-link"
+        disabled={busy || navigationBusy} onClick={e=>void save(e.currentTarget)}>Retry save</button>}
       {detail && <details><summary>Details</summary><span>{detail}</span></details>}
       {pendingRequestId && <button type="button" className="report-editor-link" disabled={busy || navigationBusy}
         onClick={event=>void save(event.currentTarget,true)}>Check receipt</button>}
@@ -312,10 +377,13 @@ export function useReportSave({viewActive=true,expired=false,chaptersReady=true,
       {rereadRequired && <button type="button" className="report-editor-link" disabled={busy || navigationBusy}
         onClick={()=>void retryRead()}>Reload report</button>}
     </div>}
-    <ReportReceiptFeedback current={currentReceipt} state={state} chapters={chapters} navigate={navigate}
-      history={history} active={viewActive} ready={chaptersReady} autoOpen={autoOpen} dismiss={()=>setAutoOpen(undefined)}/>
+    {currentReceipt && internal && lastReceipt.plan.excluded.some(item=>item.kind!=='worksheet') &&
+      <button type="button" className="report-editor-link" onClick={()=>setAutoOpen(lastReceipt.requestId)}>
+        Some edits could not be applied. Review edits</button>}
   </>;
-  return {busy,save,feedback,conflictNotice,needsReview,currentReceipt,markWorksheetEdit,worksheetEdited,recordAuthored,
+  const receiptFeedback=<ReportReceiptFeedback current={currentReceipt} state={state} chapters={chapters} navigate={navigate}
+    history={history} active={viewActive} ready={chaptersReady} autoOpen={autoOpen} dismiss={()=>setAutoOpen(undefined)}/>;
+  return {busy,automatic,save,feedback,receiptFeedback,error,conflictNotice,needsReview,currentReceipt,markWorksheetEdit,worksheetEdited,recordAuthored,
     checkReceipt:!!retry.current && !!error,lastReceipt,pendingRequestId,rereadRequired,retryRead,
     onPlan:(value:ReportPlan,request:PreviewRequest)=>{
       if (!retry.current && !readback) {

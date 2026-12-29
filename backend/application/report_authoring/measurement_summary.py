@@ -15,7 +15,9 @@ from .measurement_review import _digest, _ident, _latest, _prior_versions
 
 
 def recover(ws, store, project, matrix, overview=False):
-    return recover_plan(ws, store, ws._plan(project, matrix), overview)
+    plan = ws._plan(project, matrix)
+    result = recover_plan(ws, store, plan, overview)
+    return result if overview else ws.editing_context(plan, result)
 
 
 def recover_plan(ws, store, plan, overview=False):

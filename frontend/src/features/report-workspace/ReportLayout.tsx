@@ -20,11 +20,11 @@ export function ReportHeader({identity, back, pending}: {identity:string; back:(
 type Option = {id:string; label:string; name:string; number?:string};
 type Layout = {
   options:Option[]; activeId:string; title:string; disabled:boolean; choose:(value:string)=>void;
-  desktopOptions:Option[]; tools?:ReactNode; currentTool?:string; children:ReactNode;
+  desktopOptions:Option[]; tools?:ReactNode; toolbarPicker?:boolean; currentTool?:string; children:ReactNode;
 };
 
 const pref='report-chapters-collapsed';
-export function ReportLayout({options,desktopOptions,activeId,title,disabled,choose,tools,currentTool,children}:Layout) {
+export function ReportLayout({options,desktopOptions,activeId,title,disabled,choose,tools,currentTool,toolbarPicker,children}:Layout) {
   const [collapsed,setCollapsed]=useState(()=>{
     try { return runtimeLocalStorage.getItem(pref)==='1'; } catch { return false; }
   });
@@ -48,14 +48,20 @@ export function ReportLayout({options,desktopOptions,activeId,title,disabled,cho
         </button>)}
       </nav>
       <div className="report-editor-controls">
-        <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId}
-          disabled={disabled} onChange={e=>choose(e.target.value)}>
-          <optgroup label="Report content">{options.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
-          {currentTool && <option hidden value={activeId}>{currentTool}</option>}
-        </select></label>
+        {!toolbarPicker && <ReportSectionPicker options={options} disabled={disabled} activeId={activeId}
+          choose={choose} currentTool={currentTool}/>}
         {tools}
       </div>
     </aside>
     {children}
   </div>;
+}
+
+export function ReportSectionPicker({options,disabled,activeId,choose,currentTool}:
+  Pick<Layout,'options'|'disabled'|'activeId'|'choose'|'currentTool'>) {
+  return <label className="report-editor-picker">Report section<select aria-label="Report section" value={activeId}
+          disabled={disabled} onChange={e=>choose(e.target.value)}>
+          <optgroup label="Report content">{options.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
+          {currentTool && <option hidden value={activeId}>{currentTool}</option>}
+        </select></label>;
 }

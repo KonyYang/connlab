@@ -6,6 +6,20 @@ from backend.application.report_authoring.coverage_evidence import evidence_row,
 from backend.domain.electrical_workbook_blocks import step_families
 
 
+def temperature_choice(row, basis):
+    """Resolve only an explicit, still-current same-component choice, never a delivery receipt."""
+    if not basis or not basis.get('alternatives') or row.get('word_differences'):
+        return None
+    source = basis['result_id']
+    if (basis['alternatives'] != sorted(row['usable_result_ids']) or source not in row['usable_result_ids']
+            or row['applied_result_ids'] not in ([], [source])):
+        return None
+    if row.get('temperature_selection_required'):
+        return source
+    if row['status'] == 'ready' and row['applied_result_ids'] == [source]:
+        return source
+
+
 def report_coverage(state, context, *, applied_result_ids, result_errors, projected_results=(),
                     dataset_issues=None, stale_projected=()):
     from backend.application.report_authoring.force_adoption import current_differences
@@ -29,6 +43,7 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
         # remain available, but do not make a valid applied choice ambiguous again.
         relevant = active or valid
         reasons = []
+        temperature_selection = False
         status = "missing"
         if results:
             if not active:
@@ -38,6 +53,7 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
                 status = "needs_review"
             elif len(relevant) > 1:
                 status = "needs_review"
+                temperature_selection = not reasons and all(r['kind'] == 'temperature' for r in relevant)
                 reasons.append("Multiple confirmed results address this step. Choose the applicable evidence before assembly.")
             else:
                 result = relevant[0]
@@ -120,6 +136,8 @@ def report_coverage(state, context, *, applied_result_ids, result_errors, projec
                      "word_differences": word_differences,
                      "usable_result_ids": [item["result_id"] for item in valid],
                      "applied_result_ids": [item["result_id"] for item in active]})
+        if temperature_selection and not risks and not word_differences:
+            rows[-1]['temperature_selection_required'] = True
     pending = [asdict(item) for item in state.mappings if item.status != "confirmed"]
     # Ready is an assembly state, not Pass. Even a checked Fail can be reported.
     complete = bool(rows) and not pending and not dataset_issues and all(

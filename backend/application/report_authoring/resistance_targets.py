@@ -3,12 +3,11 @@ from collections import Counter
 import re
 
 from backend.application.confirmed_matrix_llcr_cr_record_projection import matrix_record_type
-from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item
 from backend.application.contact_point_profile_expression import parse_point_expression
 from backend.application.matrix_test_points_authority import effective_matrix_point_profile
-from backend.domain.electrical_workbook_blocks import explicit_step, step_families
+from backend.domain.electrical_workbook_blocks import explicit_step
 from backend.domain.resistance_import import resistance_stage
-from .electrical_workbooks import group_key, target_options
+from .electrical_workbooks import group_key, matrix_families, target_options
 
 RESISTANCE = frozenset(("llcr", "cr"))
 
@@ -20,12 +19,9 @@ def step_metrics(snapshot):
     rows = {r.confirmed_row_id: r for r in snapshot.rows}
 
     def metrics(step):
-        kinds = step_families({"test_item": step.test_item})
+        kinds = matrix_families(step.test_item)
         quantity = plans.get((step.confirmed_group_id, step.confirmed_row_id, step.sequence, step.suffix_note or ""))
-        if is_llcr_test_item(step.test_item):
-            kinds.discard("cr")
-            kinds.add("llcr")
-        elif quantity and (metric := matrix_record_type(rows.get(step.confirmed_row_id), quantity)):
+        if "llcr" not in kinds and quantity and (metric := matrix_record_type(rows.get(step.confirmed_row_id), quantity)):
             kinds.add(metric)
         return sorted(kinds)
     return metrics

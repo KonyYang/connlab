@@ -1,6 +1,8 @@
 function lowerEdge(chapter:HTMLElement) {
-  const bar=chapter.closest('.report-editor')?.querySelector('.report-save-bar');
-  return Math.min(innerHeight,chapter.getBoundingClientRect().bottom,bar?.getBoundingClientRect().top ?? Infinity);
+  const bar=chapter.closest('.report-editor')?.querySelector('.report-save-bar')?.getBoundingClientRect();
+  // A collapsed status row has an all-zero rect. Treating its top as an
+  // obstruction scrolls the active step above the header on compact screens.
+  return Math.min(innerHeight,chapter.getBoundingClientRect().bottom,bar?.height ? bar.top : Infinity);
 }
 
 export function fieldVisible(field:HTMLTextAreaElement,chapter?:HTMLElement|null) {

@@ -43,12 +43,13 @@ function outcome(entry?:Entry) {
   if (entry?.status) return entry.saved?.decision ? 'Review again' : '';
   return entry?.saved?.decision ? labels[entry.saved.decision.outcome] : '';
 }
-type Common = {
+export type WorksheetContext = {
   match:Match; group:string; word?:WorksheetWord; edits?:WorksheetEdits; disabled?:boolean;
   measurements?:WorksheetMeasurement; entry?:Entry; blocked:boolean; writeLocked?:boolean;
   readback?:WorksheetBodyReceipt;
 };
-function context({match,group,word,edits,disabled,entry,blocked,writeLocked,readback}:Common) {
+type Common=WorksheetContext;
+export function context({match,group,word,edits,disabled,entry,blocked,writeLocked,readback}:Common) {
   const base=original(group,match,word);
   const raw=entry?.value ?? base;
   // Legacy independent observations stay independent even if the wording happens to match.

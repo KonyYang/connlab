@@ -54,6 +54,13 @@ class DraftEdit(BaseModel):
     base_comment: Original
     quick_fill: QuickFill | None = None
     comment_edited: Literal[True] | None = None
+    merge_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+
+
+class TestedObservation(DraftEdit):
+    outcome: Literal['pass', 'fail', 'not_applicable'] | None = None
+    reviewed: bool | None = Field(default=None, strict=True)
+    source_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
 class ConfirmObservation(DraftEdit):
@@ -95,7 +102,7 @@ class ConfirmTested(BaseModel):
     scope: str = Field(pattern=r'^[0-9a-f]{64}$')
     review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
     confirmed_by: str = Field(min_length=1, max_length=120)
-    rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
+    rows: list[TestedObservation] = Field(min_length=1, max_length=1000)
 
 
 class TestedCommand(BaseModel):

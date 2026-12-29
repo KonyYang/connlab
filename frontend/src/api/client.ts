@@ -104,7 +104,7 @@ export type StepStatus = import("./tested").TestedRow & {
   verified_pass:boolean; verified_fail:boolean; reported_fail:boolean; review_required:boolean;
   evidence_review_required:boolean;
   previous_pass?:boolean; previous_fail:boolean; linked:boolean; written:boolean; reasons:string[];
-  pending:boolean; pending_only?:boolean; suggestion:boolean; draft:boolean; has_entry:boolean; saved_result:string;
+  pending:boolean; pending_only?:boolean; suggestion:boolean; draft:boolean; has_entry:boolean; saved_result:string; saved_comment?:string;
   decision:import("./resultsWorksheet").Outcome|null;
   word_state:import("./resultsWorksheet").WorksheetDraft["word_state"]|null; body_basis_review:boolean;
 };

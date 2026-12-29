@@ -2,6 +2,7 @@ import type {ReportAuthoringState} from './reportAuthoring';
 import {requestJson} from './client';
 import {reportWrite} from './reportWriteQueue';
 import {resultChanged} from './reportEvidenceChanges';
+import type {PreviewRequest} from './reportPreview';
 
 const path=(project:string,action:string)=>
   '/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/live/'+action;
@@ -9,11 +10,13 @@ const post=(data:object)=>({method:'POST',body:data instanceof FormData ? data :
 
 export type ReportCandidateFile={file_name:string;sha256:string};
 export type OutputInspection={
+  working_copy?:boolean;
   file_name:string;exists:boolean;sha256:string;replace_allowed:boolean;reason:string;target_review:string;
   candidates:ReportCandidateFile[];
 };
 export type ExistingReportAction='overwrite'|'archive';
-export type GenerationRequest={expected_revision:number;request_id:string;replace_sha256:string;target_review?:string;receipt_only?:boolean;existing_file_action?:ExistingReportAction};
+export type CurrentContent={current_content:true;worksheet_versions?:PreviewRequest['worksheet_versions']};
+export type GenerationRequest=Partial<CurrentContent>&{expected_revision:number;request_id:string;replace_sha256:string;target_review?:string;receipt_only?:boolean;existing_file_action?:ExistingReportAction};
 export type ReportReview={review:string;details:string[];warnings:string[]};
 export type ReportChoice={choice:'project'} & ReportCandidateFile | {choice:'template'|'retained'};
 export type WorkingVersionComparison={
@@ -21,8 +24,8 @@ export type WorkingVersionComparison={
   sections:{id:string;title:string;change:'added'|'removed'|'changed';before:string;after:string}[];
 };
 
-export function inspectReportOutput(project:string,expected_revision:number) {
-  return requestJson<OutputInspection>(path(project,'inspect-output'),post({expected_revision}));
+export function inspectReportOutput(project:string,expected_revision:number,content?:CurrentContent) {
+  return requestJson<OutputInspection>(path(project,'inspect-output'),post({expected_revision,...content}));
 }
 
 export function generateReport(project:string,request:GenerationRequest) {

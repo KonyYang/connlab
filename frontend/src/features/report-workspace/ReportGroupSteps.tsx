@@ -21,7 +21,8 @@ function statusText(row: Row,internal?:boolean) {
 
 export type EvidencePosition = RefObject<{scope:string; destination?:string; selection:string} | null>;
 
-export function ReportGroupSteps({ projectId, state, step, coverageToken, position, ...actions }: EvidenceActions & {
+export function ReportGroupSteps({ projectId, state, step, coverageToken, position, inline, ...actions }: EvidenceActions & {
+  inline?:boolean;
   position?: EvidencePosition;
   projectId: string; state: ReportAuthoringState; coverageToken?:string; step?: StepLink | null; onLocate?: LocateEvidence;
 }) {
@@ -40,18 +41,18 @@ export function ReportGroupSteps({ projectId, state, step, coverageToken, positi
       setSelected(saved.selection);
       return;
     }
-    if (position) position.current = null;
+    if (position && !inline) position.current = null;
     if (destination) { setSelected(undefined); return; }
     try { setSelected(runtimeLocalStorage.getItem(storageKey) || undefined); }
     catch { setSelected(undefined); }
-  },[destination,storageKey,position]);
+  },[destination,storageKey,position,inline]);
   useEffect(()=>{
-    if (!step || step.projectId!==projectId || step.matrix!==state.context.matrix_id) return;
+    if (inline || !step || step.projectId!==projectId || step.matrix!==state.context.matrix_id) return;
     if (reading?.data?.matrix_id!==step.matrix || selected || !destination) return;
     if (reading.data.rows.filter(item=>rowKey(item)===destination).length===1) {
       try {runtimeLocalStorage.setItem(storageKey,destination);} catch { /* Navigation remains available. */ }
     }
-  },[destination,projectId,reading,selected,state.context.matrix_id,step,storageKey]);
+  },[destination,projectId,reading,selected,state.context.matrix_id,step,storageKey,inline]);
   function choose(value:string) {
     if (position) position.current = {scope:storageKey,destination,selection:value};
     setSelected(value);
@@ -80,6 +81,8 @@ export function ReportGroupSteps({ projectId, state, step, coverageToken, positi
     ? data.rows.filter(row => row.group_id === step.group && row.row_id === step.row && row.step_token === step.token)
     : [];
   const linked = matches.length === 1 ? matches[0] : undefined;
+  if (inline) return linked ? <StepEvidenceDetail projectId={projectId} report={state} coverage={data} entry={linked} {...actions}/>
+    : <p role="alert">Cannot uniquely locate this step. Check the confirmed Matrix.</p>;
   const current = selected || (linked && rowKey(linked));
   return <section aria-label="Group and Step results" className="report-group-steps">
     <h3>Group and Step results</h3>

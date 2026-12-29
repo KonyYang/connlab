@@ -1,4 +1,8 @@
 import {useContext} from 'react';
+import {ReportStepTools,useStepTools} from './ReportStepTools';
+import {EditorTools} from './EditorTools';
+import {type CurrentOutput} from './InternalReportDialog';
+import {useCurrentDraft} from './useCurrentDraft';
 import {VerifiedReadContext} from './verifiedRead';
 import {useReportVisit,type ReportActivity} from './ReportVisit';
 import {useEditorHandoff} from './useEditorHandoff';
@@ -44,7 +48,7 @@ import { ReportPreview } from "./ReportPreview";
 import { editorPreviewScope } from "./previewScope";
 import { usePreviewInvalidation } from "./previewInputs";
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
-import { ReportLayout } from "./ReportLayout";
+import { ReportLayout, ReportSectionPicker } from "./ReportLayout";
 import { ConclusionIssues } from "./ChapterFacts";
 import { useResultPhotos } from './ResultPhotos';
 import { ReportResultsChapter, ResultTool } from "./ReportResultsChapter";
@@ -112,7 +116,10 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 }
 
 type Props = {
-  internalAction?:(action:InternalAction,trigger:HTMLElement)=>void;
+  onStepToolPending?:(pending:boolean)=>void;
+  internalAction?:(action:InternalAction,trigger:HTMLElement,content?:CurrentOutput)=>void;
+  generating?:boolean;
+  previewing?:boolean;
   onActivity?:(activity:ReportActivity)=>void;
   externalNotice?:string;
   onCreationConflict?:(current:ReportAuthoringState,trigger:HTMLButtonElement)=>Promise<boolean>;
@@ -148,7 +155,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ internalAction, onActivity, externalNotice, onCreationConflict, discardInputs, beginSave, resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ onStepToolPending,internalAction, generating=false, previewing=false, onActivity, externalNotice, onCreationConflict, discardInputs, beginSave, resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const internal=!!state.live?.internal;
   const access = reportAccess(state.live);
@@ -187,7 +194,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
-  const [requested, setRequested] = useState(initialChapter);
+  const [requested, setRequested] = useState(verified?.position ? 6 : initialChapter);
   const [selected, setSelection] = useState<string>(() => {
     if (pending && !pending.purposeKey && !stale) return pending.chapter;
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
@@ -244,7 +251,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
-  const lastStep = useRef(step);
+  const lastStep = useRef(verified?.position?.step ?? step);
   const [issueTarget, setIssueTarget] = useState<StepLink>();
   const evidencePosition: EvidencePosition = useRef(null);
   const [group, setGroup] = useState<WorksheetGroup>();
@@ -296,6 +303,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   },[currentChapters,requested,requestedChapter,showHeader,onHeaderShown,equipmentJump,onEquipmentShown,customer,fromStep,chapter,ambiguousResults,resultsFallback,storageKey,linkKey,setHandledLink]);
   const section: Section = resultsFallback ? "results" : isSection(selection) ? selection : "llcr";
   const activeId = ambiguousResults ? "" : chapter?.id ?? section;
+  const currentTool=!chapter && moreTools.includes(section) ? sections[section] : undefined;
   const chapterViewportRef = useReportChapterViewport(customer ? undefined : activeId);
   const appendicesInTools = !internal && chapters.some(item => item.number !== null && item.number >= 3 && item.number <= 7);
   const desktopOptions = appendicesInTools ? options.filter(option => option.number) : options;
@@ -339,11 +347,11 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [progressSlot,setProgressSlot]=useState<HTMLDivElement|null>(null);
-  const worksheetReview=useRef<{revision:number;epoch:number;token:string;coverage?:string;
+  const worksheetReview=useRef<{revision:number;epoch:number;token:string;coverage?:string;merge?:string;
     versions?:PreviewRequest['worksheet_versions']}|null>(null);
   const outdatedConclusion = useRef<number | null>(null);
   const [coverageToken,setCoverageToken]=useState('');
-  const recordReview=useCallback((token:string,coverage?:string,rechecking=false,versions?:PreviewRequest['worksheet_versions'])=>{
+  const recordReview=useCallback((token:string,coverage?:string,rechecking=false,versions?:PreviewRequest['worksheet_versions'],merge?:string)=>{
     // Signatures can change independently of Word. Refresh Chapter 2 on its
     // next visit, not for every edit or loading transition in the worksheet.
     const previous = worksheetReview.current;
@@ -352,7 +360,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       outdatedConclusion.current=state.revision;
     }
     if (coverage!==undefined) setCoverageToken(coverage);
-    worksheetReview.current={revision:state.revision,epoch:resultEpoch,token,coverage:coverage ?? lastCoverage,versions};
+    worksheetReview.current={revision:state.revision,epoch:resultEpoch,token,coverage:coverage ?? lastCoverage,versions,merge};
   },[state.revision,resultEpoch]);
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
@@ -430,6 +438,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       setPrepareError('');
       setPending(saved);
     } else if (!shared && dirty && !held && !tables.dirty && !await flush()) return;
+    if (stepTools.session?.expanded) stepTools.close(!stepTools.session.changed);
     setCustomer(false);
     setImportNotice(false);
     setSavedHeaderOutput(undefined);
@@ -447,6 +456,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
     try { runtimeLocalStorage.setItem(storageKey, value); } catch { /* Storage is optional. */ }
   }
   const props = { projectId, state, disabled, beginOperation, onChanged };
+  const stepTools=useStepTools(onStepToolPending);
   const evidenceTools = useRef<HTMLDivElement>(null);
   const [locateResult,setLocateResult] = useState<{id:string}>();
   const toolProps = { ...props, disabled: disabled || dirty };
@@ -494,7 +504,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       case "notes": return <><h3>Report notes</h3><ul>{[...new Set(output.issues)].map(issue => <li key={issue}>{issue}</li>)}</ul></>;
       case "results": return <>
         <ReportEvidenceResults {...props} />
-        <details><summary>Import measurements</summary><ReportResultsImport {...props} /></details>
+        {!internal && <details><summary>Import measurements</summary><ReportResultsImport {...props} /></details>}
         <ResultTool label="Import Tools result package"><ReportToolsPackageImport {...props} /></ResultTool>
         <ReportResultUpdate {...props} locate={locateResult} />
       </>;
@@ -503,6 +513,11 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   const [allWorkbooks,setAllWorkbooks] = useState(false);
   function locateEvidence(tool:'force'|'electrical'|'llcr'|'results'|'sources',resultId?:string) {
     if (tool === 'sources') { choose(tool); return; }
+    if (internal && lastStep.current) {
+      stepTools.open(lastStep.current,group,tool);
+      if (resultId) setLocateResult({id:resultId});
+      return;
+    }
     setAllWorkbooks(true);
     const section = evidenceTools.current?.querySelector<HTMLElement>('[data-tool="' + tool + '"]');
     const details = section?.matches('details') ? section : section?.querySelector('details');
@@ -511,8 +526,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
     if (resultId) setLocateResult({id:resultId});
   }
   function resultsContent() {
-    // Keep previously opened tools mounted. Changing groups must not discard
-    // a selected file. A linked source can also point outside this group.
+    // The older Word editor keeps its workbook tools inside this chapter.
     const metrics = new Set(group?.rows.flatMap(row => row.metrics ?? []));
     const all = allWorkbooks || toolEdited;
     const electrical = ['llcr','cr','ir','dwv'].some(metric=>metrics.has(metric));
@@ -521,6 +535,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       <ReportResultsChapter key={JSON.stringify([linkKey,resultEpoch,worksheetRetry,issueTarget])} projectId={projectId} state={state} step={fromStep ? step : handoff.resumeCell?.step ?? issueTarget ?? lastStep.current}
         startAtTarget={!fromStep && !!(issueTarget || handoff.resumeCell)}
         onStepChange={(selected,next)=>{ lastStep.current=selected; setGroup(next); }}
+        onDataTools={internal?selected=>stepTools.open(selected,group):undefined}
         disabled={worksheetDisabled} onPendingChange={onWorksheetPendingChange}
         photoEditor={chapter?.number===6 && (chapter.result_photos || chapter.result_photos_warning) ? {
           chapter,state,photos,product:information?.fields.find(item=>item.label==='Product')?.value,
@@ -528,8 +543,10 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
-          onCellFocus:handoff.onCellFocus,recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
+          canInstallPeer:shared?.canInstallPeer,onCellFocus:handoff.onCellFocus,onCellLeave:internal?handoff.onCellLeave:undefined,
+          recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
           onResume:restoring ? handoff.onResume : undefined,
+          generating,
           expectedWord:afterWrite && !contentOnlySave && state.live?.status==='current' && output.artifact ?
             {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
@@ -541,7 +558,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       {chapter?.number===6 && <ReportNotes chapter={chapter} caption="Chapter 6" drafts={shared}
         disabled={disabled || tableLocked || !!stale || interruptedSave || !!toolEdited ||
           !chapterReady || numberCounts.get(6)!==1}/>}
-      <div hidden={!all && !metrics.has('force')}>
+      {!internal && <><div hidden={!all && !metrics.has('force')}>
         <ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...toolProps} /></ResultTool>
       </div>
       <div hidden={!all && !electrical} data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...toolProps} /></div>
@@ -549,7 +566,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
         <fieldset className="report-context-actions" disabled={dirty}>{content("llcr")}</fieldset></details>
       <details data-tool="results" open={selection === "results" || undefined}><summary>Other test results and evidence</summary>
         {!all && <ActionButton icon="tools" size="compact" onClick={()=>setAllWorkbooks(true)}>Show all workbook tools</ActionButton>}
-        <fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details>
+        <fieldset className="report-context-actions" disabled={dirty}>{content("results")}</fieldset></details></>}
     </div>;
   }
   async function refreshHeaderSources(item: ReportChapter) {
@@ -579,7 +596,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       readOnly={numberCounts.get(7) !== 1} onLocalRows={setEquipmentRows}
       disabled={disabled || tableLocked || interruptedSave || !!stale} onDirtyChange={updateDirty} />
       <ReportNotes chapter={item} drafts={shared} disabled={disabled || tableLocked || interruptedSave || !!stale || numberCounts.get(7)!==1}/></>;
-    const editor = <WordChapterEditor key={item.id} {...props} drafts={shared} disabled={disabled || tableLocked || !!stale || photos.dirty} saveRef={tables.dirty || photos.dirty ? inactiveEditor : saveRef} chapter={item} onDirtyChange={updateDirty}
+    const editor = <WordChapterEditor key={item.id} {...props} drafts={shared} disabled={(disabled && saving.automatic!=='typing') || tableLocked || !!stale || photos.dirty} saveRef={tables.dirty || photos.dirty ? inactiveEditor : saveRef} chapter={item} onDirtyChange={updateDirty}
       compareSamples={item.number === 3 ? () => onCompareProject(3) : undefined}
       onFinderError={item.number===1 ? reportFinderError : undefined}
       checkBasis={item.number === 1 && canCheckChapters ? () => choose("consistency") : undefined}
@@ -600,7 +617,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
             })}/>}
       {item.number === 6 && resultsContent()}
       {item.number === 6 ? <details><summary>{internal?'Report chapter text':'Word chapter text'}</summary>{editor}</details> : editor}
-      {item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
+      {!internal && item.number === 0 && savedHeaderOutput === output.output_id && <p role="status">Header saved.</p>}
       {item.number === 0 && officialCustomerToCheck && <p role="status">
         The report header changed. Check the header in {officialCustomerToCheck} before delivery.
       </p>}
@@ -641,11 +658,22 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       ? worksheetReview.current.versions : undefined,
   });
   const navigateReceipt=useReceiptNavigation(activeId,chapterViewportRef,choose,cell=>handoff.setResumeCell(cell));
-  const saving=useReportSave({viewActive,expired:!!externalNotice,chaptersReady:chapterReady && outline?.photoRevision===state.revision,
+  const independentText=internal && chapter?.number===1 && numberCounts.get(1)===1 && !headerPending &&
+    !stale && !held && !toolEdited && !revisionEditing && !drafts.stale && !drafts.problem &&
+    Object.keys(drafts.entries).length===1 && drafts.chapter(chapter.id) ? chapter.id : undefined;
+  const saving=useReportSave({independentText,worksheetScope:worksheetReview.current?.revision===state.revision &&
+    worksheetReview.current.epoch===resultEpoch ? worksheetReview.current.merge : undefined,editorLocked:!!disabled,viewActive,expired:!!externalNotice,chaptersReady:chapterReady && outline?.photoRevision===state.revision,
     state,scope:previewScope,chapters,drafts,begin:beginSave ?? beginOperation,navigate:navigateReceipt,reloadReport,navigationBusy,
     onCreationConflict,refreshHeader:header?()=>refreshHeaderSources(header):undefined,
-    onChanged:(next,changedHeader)=>{
+    onChanged:(next,changedHeader,fresh)=>{
       const saved=next.outputs.at(-1);
+      if (saved && fresh) {
+        setOutline({output:saved.output_id,photoRevision:next.revision,preferredTitle,attempt,chapters:fresh});
+        if (chapter?.number===null) {
+          const found=fresh.filter(item=>item.number===null && item.title===chapter.title);
+          if (found.length===1) setSelection(found[0].id);
+        }
+      }
       if (saved) written.current={revision:next.revision,output:saved.output_id,
         chapter:chapter?.number!=null && numberCounts.get(chapter.number)===1 ? chapter.number : undefined};
       // Photo insertions can change Word block IDs. Resolve the same unique
@@ -686,16 +714,21 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
   });
   const restoring=handoff.restoring && saving.currentReceipt && !!saving.lastReceipt?.plan.word_changed &&
     !saving.lastReceipt.data.missing;
-  const saveBlocked=restoring || readFailed || saving.checkReceipt || worksheetDisabled || sourceOnly || !!toolEdited || !!revisionEditing || !!stale ||
+  const saveBlocked=restoring || readFailed || saving.checkReceipt || worksheetDisabled || sourceOnly || (!internal && !!toolEdited) || !!revisionEditing || !!stale ||
     interruptedSave || composing || !chapterReady || worksheetBusy || (preparing && !canWriteDraft);
   const needsSave=dirty || saving.worksheetEdited || headerPending;
   const customerBlocked = disabled || dirty || revisionEditing || headerPending || !!stale || !!toolEdited ||
     (internal && (needsSave || saving.busy || saving.checkReceipt || readFailed ||
       !!state.live?.content_migration_available && !state.live?.structured_content));
-  const releaseBlocked = customerBlocked || (internal && !state.live?.generated_current);
+  const releaseBlocked = customerBlocked || (internal && (!state.live?.generated_current || state.live.generated_working_copy));
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const filenameReview=internal && state.live?.filename_review;
-  const generateBlocked=filenameReview || needsSave || saveBlocked || !!shared?.stale || !!shared?.problem || saving.busy || state.live?.imported_revision;
+  const current=useCurrentDraft({state,drafts,saving,independentText,active:internal && !!shared && viewActive && !customer && !previewing,
+    saveButton:worksheetSave,blocked:!!saveBlocked,dirty,needsSave,equipment:rawEquipment.current,generating,
+    generate:(trigger,content)=>internalAction?.('generate',trigger,content)});
+  const generatingNow=generating || current.preparing;
+  const generateBlocked=filenameReview || (!saving.automatic && (saveBlocked || saving.busy)) ||
+    !!shared?.stale || !!shared?.problem || state.live?.imported_revision || generatingNow;
   usePreviewInvalidation([activeId,held,photos.draft,tables.draft,drafts.entries,drafts.problem,chapterDirty,chapterBlocked,photoBlocked,
     resultEpoch,header,revisionEditing,toolEdited]);
   const importButton=importActions(!!stale || !!shared?.stale);
@@ -703,27 +736,29 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
     ? state.sources.find(source=>source.source_id===output.base_source_id)?.file_name
     : origin?.template?.file_name);
   const templateDirectory=origin?.template_origin?.directory;
-  return <section className="report-editor" aria-label="Internal report editor"
-    onKeyDown={event=>{
-      const input=event.target;
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.key.toLowerCase()!=='s' ||
-          !(input instanceof HTMLElement) || (!internal && (!(input instanceof HTMLTextAreaElement) ||
-          !input.dataset.field || !input.closest('.c6-grid')))) return;
-      event.preventDefault();
-      // Route through the same visible command. Do not turn an IME, menu or
-      // dialog action into a second save, or bypass a disabled footer.
-      if (!viewActive || customer || event.repeat || event.nativeEvent.isComposing || event.keyCode===229 ||
-          composing || saving.busy || input.hasAttribute('aria-activedescendant') ||
-          document.querySelector('[aria-modal="true"],dialog[open]')) return;
-      worksheetSave.current?.click();
-    }}
-    data-report-viewport={viewActive && !customer || undefined}
-    data-chapter-viewport={customer ? undefined : chapter?.number ?? (section==='results' ? 6 : undefined)}
-    onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
-    <header className="report-editor-file" data-internal={internal || undefined}>
-      <div className="report-editor-filename">
-        <div className="report-editor-template">
-          <div className="report-editor-import">{importButton}</div>
+  const customerActions=!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={!customerBlocked && !interruptedSave && !hasCustomerCopy}
+        disabled={customerBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
+        source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
+          output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
+            r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
+        renderActions={generate => <ActionBar label="Customer report and release" className="report-release-actions">
+          {generate}
+          {savedCustomer && <ReportCustomerCopy key={JSON.stringify([savedCustomer.output_id,coverageToken,resultEpoch])}
+            checkOnly projectId={projectId} state={state} disabled={customerBlocked || interruptedSave}
+            beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
+          <ActionButton icon="reports" type="button" variant={emphasizeRelease && hasCustomerCopy ? 'primary' : 'secondary'}
+            disabled={releaseBlocked} title={access.label || (internal && !state.live?.generated_current?'Generate Report before reviewing for release.':undefined)} onClick={reviewDelivery}>Review for release…</ActionButton>
+        </ActionBar>}/>;
+  const saveAction=<ActionBar label="Report changes" className="report-save-controls">
+        <ActionButton ref={worksheetSave} icon={creating?'file':'save'} variant={internal?'secondary':creating || dirty || headerPending || chapter?.number===6?'primary':'secondary'}
+          aria-keyshortcuts={internal || chapter?.number===6 || section==='results'?'Control+S':undefined}
+          title={internal?'Save in ConnLab · Ctrl+S':undefined}
+          disabled={saveBlocked} busy={saving.busy} onClick={event=>void saving.save(event.currentTarget)}>
+          {saving.busy?'Saving report…':creating?'Create report':'Save report'}
+        </ActionButton>
+      </ActionBar>;
+  const templateSource=<div className="report-editor-template">
+          <div className="report-editor-import">{!internal && importButton}</div>
           {templateName && <div className="report-editor-template-source" aria-label="Template source">
             <small>Template</small>
             <span title={templateName}>{templateName}</span>
@@ -733,41 +768,15 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
               </details>
               : <small>Original path not recorded</small>}
           </div>}
-        </div>
-        <div className="report-editor-documents">
-          <div className="report-editor-document">
-            <div className="report-editor-document-name">
+        </div>;
+  const documentName=<div className="report-editor-document-name">
               <small>{internal?(state.live?.issued?`Issued report · Version ${state.revision}`:`Editor version ${state.revision}`):'Internal report'}
                 {access.label && <> · <b>{access.label}</b></>}{preparing && <> · <b>{replacing?'Changes not saved to Word':'Not created yet'}</b></>}
                 {internal && <> · {state.live?.generated_current?'Word output generated':state.live?.generated_name?'Previous Word output':'Word output not generated'}</>}
               </small>
               <span title={reportFileName}>{reportFileName}</span>
-            </div>
-            <ActionBar label={internal?'Report actions':'Internal Word actions'}>
-            {!customer && (replacement ? retainedPreview :
-              <ReportPreview state={state} navigate={navigateReceipt} viewActive={viewActive}
-              onSave={shared && !saveBlocked ? saving.save : undefined} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
-              disabled={interruptedSave || composing || revisionEditing ||
-                (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || !!toolEdited || worksheetDisabled || worksheetBusy))}/>)}
-            {(creating || filenameReview) && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
-              disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady ||
-                !!filenameReview && (saving.worksheetEdited || saving.busy || saving.checkReceipt || worksheetBusy)}
-              beginOperation={beginOperation} onChanged={onChanged} />}
-            {internal ? <>
-              <ActionButton icon="file-export" size="compact" disabled={generateBlocked || !internalAction}
-                title={filenameReview?'Edit the proposed filename before generating Word.':needsSave?'Save report before generating a Word copy.':'Generate a Word copy from the saved editor version.'}
-                onClick={e=>internalAction?.('generate',e.currentTarget)}>Generate Report</ActionButton>
-              <ActionButton icon="file" size="compact" disabled={navigationBusy || !state.live?.generated_current}
-                title={state.live?.generated_current?state.live.generated_name:'Generate this version first.'}
-                onClick={()=>onOpenReportInWord(output.output_id)}>Open Word output</ActionButton>
-              <ActionButton icon="clock" size="compact" disabled={navigationBusy || !internalAction}
-                onClick={e=>internalAction?.('history',e.currentTarget)}>Editor versions</ActionButton>
-            </> : <ActionButton type="button" icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
-              aria-label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
-              onClick={() => onOpenReportInWord(output.output_id)}>Open report in Word</ActionButton>}
-            </ActionBar>
-          </div>
-          {savedCustomer && <section className="report-editor-document" aria-label="Saved customer report">
+            </div>;
+  const savedFile=savedCustomer && <section className="report-editor-document" aria-label="Saved customer report">
             <div className="report-editor-document-name">
               <small>Customer report</small>
               <span title={savedCustomer.file_name}>{savedCustomer.file_name}</span>
@@ -775,9 +784,96 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
             <IconButton icon="file" size="standard"
               label={'Open customer report in Word: ' + savedCustomer.file_name} title="Open customer report in Word"
               disabled={customerBlocked || interruptedSave} onClick={() => onOpenReportInWord(savedCustomer.output_id)} />
-          </section>}
+          </section>;
+  const editorVersions=<ActionButton icon="clock" size="compact" disabled={navigationBusy || !internalAction}
+                onClick={e=>internalAction?.('history',e.currentTarget)}>Editor versions</ActionButton>;
+  const toolList=<>{fileActions}
+              {extraChapters.length > 0 && <div className="report-section-tools report-extra-chapters">
+                {extraChapters.map(option => sectionButton(option.id, option.name))}
+              </div>}
+              <div className="report-section-tools">{moreTools.map(id =>
+                id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
+                  ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div></>;
+  const tools=<ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
+{toolList}</ReportActionMenu>;
+  const reportActions=<ActionBar label={internal?'Report actions':'Internal Word actions'}>
+            {!customer && (replacement ? retainedPreview :
+              <ReportPreview state={state} navigate={navigateReceipt} viewActive={viewActive}
+              onSave={shared && !saveBlocked && !internal ? saving.save : undefined} scope={previewScope} chapters={chapters} onPlan={saving.onPlan} sourceOnly={sourceOnly}
+              disabled={interruptedSave || composing || revisionEditing ||
+                (!sourceOnly && (!!stale || !!tables.stale || !chapterReady || (!internal && !!toolEdited) || worksheetDisabled || worksheetBusy))}/>)}
+            {(creating || filenameReview) && <DraftReportName key={'name:' + output.output_id + ':' + state.revision} state={state} header={header}
+              disabled={disabled || !!stale || !!toolEdited || dirty || interruptedSave || revisionEditing || !chapterReady ||
+                !!filenameReview && (saving.worksheetEdited || saving.busy || saving.checkReceipt || worksheetBusy)}
+              beginOperation={beginOperation} onChanged={onChanged} />}
+            {internal ? <>
+              <ActionButton icon="file-export" variant="primary" size="compact" disabled={generateBlocked || !internalAction}
+                title={filenameReview?'Edit the proposed filename before generating Word.':'Generate a Word copy from the current content.'}
+                onClick={e=>void current.output(e.currentTarget)}>{generatingNow?'Generating…':'Generate Report'}</ActionButton>
+              {state.live?.generated_current && !needsSave && <ActionButton icon="file" size="compact" disabled={navigationBusy}
+                title={state.live.generated_name}
+                aria-label="Open Word output"
+                aria-description={state.live.generated_working_copy?'Draft · Not for release':undefined}
+                onClick={()=>onOpenReportInWord(output.output_id)}>
+                Open Word output{state.live.generated_working_copy && <span className="current-output-kind">Draft</span>}
+              </ActionButton>}
+            </> : <ActionButton type="button" icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
+              aria-label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
+              onClick={() => onOpenReportInWord(output.output_id)}>Open report in Word</ActionButton>}
+            </ActionBar>;
+  return <section className="report-editor" data-current-report={internal || undefined} aria-label="Internal report editor"
+    onKeyDown={event=>{
+      const input=event.target;
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.key.toLowerCase()!=='s' ||
+          !(input instanceof HTMLElement) || (!internal && (!(input instanceof HTMLTextAreaElement) ||
+          !input.dataset.field || !input.closest('.c6-grid')))) return;
+      event.preventDefault();
+      // Do not turn an IME, menu or dialog action into a second save.
+      if (!viewActive || customer || event.repeat || event.nativeEvent.isComposing || event.keyCode===229 ||
+          composing || saving.busy || input.hasAttribute('aria-activedescendant') ||
+          document.querySelector('[aria-modal="true"],dialog[open]')) return;
+      if (internal && !headerPending && input.matches('.c6-grid textarea[data-field]') && current.persistCells()) return;
+      worksheetSave.current?.click();
+    }}
+    data-report-viewport={viewActive && !customer || undefined}
+    data-chapter-viewport={customer ? undefined : chapter?.number ?? (section==='results' ? 6 : undefined)}
+    onCompositionStartCapture={()=>setComposing(true)} onCompositionEndCapture={()=>setComposing(false)}>
+    <header className="report-editor-file" data-internal={internal || undefined}>
+      {internal ? <div className="current-report-toolbar">
+        {!customer && chapter?.number===6 && <strong className="current-editor-title">{chapterTitle}</strong>}
+        {!customer && <ReportSectionPicker options={options} activeId={activeId} disabled={!canNavigate} choose={choose} currentTool={currentTool}/>}
+        {reportActions}
+        {!customer && <EditorTools>
+          <div className="current-tool-group" aria-label="File and history">
+            <strong>File and history</strong>
+            {importButton}
+            {editorVersions}
+            {saveAction}
+            {saving.receiptFeedback}
+            {deliveryHistory}
+            <details><summary>Report details</summary>{templateSource}{documentName}</details>
+          </div>
+          <div className="current-tool-group" aria-label="Output and delivery">
+            <strong>Output and delivery</strong>
+            {customerActions}
+            {savedFile}
+          </div>
+          <div className="current-tool-group" aria-label="Report tools">
+            <strong>Report tools</strong>
+            {toolList}
+          </div>
+        </EditorTools>}
+      </div> :
+      <div className="report-editor-filename">
+        {templateSource}
+        <div className="report-editor-documents">
+          <div className="report-editor-document">
+            {documentName}
+            {reportActions}
+          </div>
+          {savedFile}
         </div>
-      </div>
+      </div>}
     </header>
     {internal && (access.successorOnly || state.live?.imported_revision) && <div className="report-live-notice">
       {state.live?.imported_revision && <span>Imported published report · Save your edits, then add a revision in Chapter 8 before generating Word.</span>}
@@ -808,16 +904,8 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
       : outline?.output !== output.output_id ? <div className="report-editor-detail report-outline-loading"><p role="status">{internal?'Reading report chapters…':'Reading Word chapters…'}</p>{deliveryHistory}</div>
       : <ReportLayout title={chapters.length ? internal ? "Report chapters" : "Word chapters" : "Report content"}
           options={options} desktopOptions={desktopOptions} activeId={activeId} disabled={!canNavigate} choose={choose}
-          currentTool={!chapter && moreTools.includes(section) ? sections[section] : undefined}
-          tools={<ReportActionMenu label="More tools" trigger={<><UiIcon name="tools" />More tools <UiIcon name="chevron-down" /></>}>
-              {fileActions}
-              {extraChapters.length > 0 && <div className="report-section-tools report-extra-chapters">
-                {extraChapters.map(option => sectionButton(option.id, option.name))}
-              </div>}
-              <div className="report-section-tools">{moreTools.map(id =>
-                id==="archivedPurpose" && (chapter?.number===2 || section==="archivedConclusions")
-                  ? sectionButton("archivedConclusions",sections.archivedConclusions) : sectionButton(id, sections[id]))}</div>
-            </ReportActionMenu>}>
+          currentTool={currentTool} toolbarPicker={internal}
+          tools={internal ? undefined : tools}>
         <section className="report-editor-detail" ref={chapterViewportRef} tabIndex={0}
           aria-label={chapterTitle ?? (section === "progress" || section === "consistency" ? undefined : sections[section])}>
           {chapter && <header className="report-section-heading">
@@ -830,7 +918,7 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
                 disabled={disabled || dirty || interruptedSave} onClick={() => onCompareProject(chapter.number!)}>Compare with Matrix</ActionButton>}
             </ActionBar>}
           </header>}
-          {deliveryHistory && <div key={'delivery-history-' + activeId} className="report-chapter-history">{deliveryHistory}</div>}
+          {!internal && deliveryHistory && <div key={'delivery-history-' + activeId} className="report-chapter-history">{deliveryHistory}</div>}
           {outline?.output === output.output_id && outline.error && <p role="status">{internal?'Report':'Word'} outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry {internal?'report':'Word'} outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this {internal?'report':'Word report'}. Its report tools are available below.</p>}
           {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the {internal?'report':'Word'} headings and select a chapter.</p>
@@ -839,56 +927,52 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
             : chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
       </ReportLayout>}
+    {internal && stepTools.session && <ReportStepTools tools={stepTools} state={state}
+      disabled={disabled || customer || !!stale || interruptedSave} addSource={()=>{
+        stepTools.close(); void choose('sources');
+      }} contents={{
+        force:<ResultTool tool="force" label="Mating and unmating force workbook"><StepForceImport {...props}/></ResultTool>,
+        electrical:<div data-tool="electrical" className="report-measurements"><ElectricalWorkbookImport {...props}/></div>,
+        llcr:<ResultTool tool="llcr" label="LLCR dataset and readings">{llcr}</ResultTool>,
+        measurements:<ResultTool tool="measurements" label="Import measurements"><ReportResultsImport {...props}/></ResultTool>,
+        results:<ResultTool tool="results" label="Reference a report or import selected results">
+          {!state.sources.some(source=>source.role==='evidence') && <p>Add the related report as a source before selecting its scope.</p>}
+          {content("results")}
+        </ResultTool>,
+      }}/>}
     <footer className="report-save-bar" hidden={customer}>
       <div ref={setProgressSlot} className="c6-progress-slot"/>
-      {!preparing && <CustomerReportDownload key={output.output_id} live={state.live} primary={!customerBlocked && !interruptedSave && !hasCustomerCopy}
-        disabled={customerBlocked || interruptedSave || !output.artifact} begin={beginOperation} changed={onChanged}
-        source={output.artifact ? {kind:'working',project:projectId,name:reportFileName, identity:{expected_revision:state.revision,
-          output_id:output.output_id,output_sha256:output.artifact.sha256,temperature_result_ids:(state.results || []).filter(r =>
-            r.kind === 'temperature' && r.result_id && state.applied_result_ids?.includes(r.result_id)).map(r => r.result_id!)}} : undefined}
-        renderActions={generate => <ActionBar label="Customer report and release" className="report-release-actions">
-          {generate}
-          {savedCustomer && <ReportCustomerCopy key={JSON.stringify([savedCustomer.output_id,coverageToken,resultEpoch])}
-            checkOnly projectId={projectId} state={state} disabled={customerBlocked || interruptedSave}
-            beginOperation={beginOperation} onChanged={onChanged} onOpenSection={openReviewSection} />}
-          <ActionButton icon="reports" type="button" variant={emphasizeRelease && hasCustomerCopy ? 'primary' : 'secondary'}
-            disabled={releaseBlocked} title={access.label || (internal && !state.live?.generated_current?'Generate Report before reviewing for release.':undefined)} onClick={reviewDelivery}>Review for release…</ActionButton>
-        </ActionBar>}/>}
+      {!internal && customerActions}
       {held && <button type="button" className="report-editor-link" disabled={!canNavigate}
         onClick={()=>choose(held.chapter)}>Return to unsaved {parkedTitle}</button>}
       {tables.error && <span role="alert">{tables.error}</span>}
       {photos.problem && <span role="alert">{photos.problem}</span>}
       {photos.storageError && <span role="alert">Photo recovery is unavailable. Save before leaving.</span>}
-      {photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
-      {shared && !saving.busy && !saving.checkReceipt && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
+      {!internal && photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
+      {!internal && shared && !saving.busy && !saving.checkReceipt && (dirty || saving.worksheetEdited) && !saving.currentReceipt &&
         <span role="status">Unsaved changes</span>}
-      {!customer && !saving.busy && (restoring
-        ? <span role="status">{internal?'Saved in report':'Written to Word'} · Restoring worksheet…</span>
+      {!customer && !saving.busy && (!internal && restoring
+        ? <span role="status">Written to Word · Restoring worksheet…</span>
         : saving.feedback)}
+      {current.issue && !saving.needsReview && <span role="alert">{current.issue}</span>}
+      {!internal && !customer && !restoring && !saving.busy && saving.receiptFeedback}
       {readFailed && !saving.rereadRequired && <span role="alert">Report saved. Check the current content.
         {outline?.error && <span> {outline.error}</span>}
         <button type="button" className="report-editor-link" disabled={navigationBusy}
           onClick={()=>{if (outline?.error) setAttempt(value=>value+1); else setWorksheetRetry(value=>value+1);}}>Reload report</button>
       </span>}
       {!customer && !saving.busy && !saving.checkReceipt && saving.conflictNotice}
-      {shared?.localFiles && <span role="status">Reselect local photos after reopening.</span>}
+      {!internal && shared?.localFiles && <span role="status">Reselect local photos after reopening.</span>}
       {!shared && dirty && !photos.dirty && <span role="status">{tables.dirty ? 'Unsaved report tables' : equipmentChapter ? 'Update equipment info before continuing.' :
         editingPurpose && retained ? 'Unsaved '+wordingTitle+' in this tab' : preparing ? 'Unsaved changes' : 'Save the internal report before continuing.'}</span>}
       {!dirty && equipmentPending && <span role="status">Review the equipment IDs in Chapter 7.</span>}
       {prepareError && <span role="alert">{prepareError}</span>}
-      {!dirty && !preparing && headerPending && (chapter?.number === 0
+      {!internal && !dirty && !preparing && headerPending && (chapter?.number === 0
         ? <span role="status">{internal?'Save report to update the header.':'Save report to update the Word header.'}</span>
         : <button type="button" className="report-editor-link" disabled={!canNavigate} onClick={() => choose(header!.id)}>Review updated header</button>)}
       {!held && !dirty && !prepareError && creating && !equipmentPending && <span className="report-wide-only">Create the Word file in the project folder.</span>}
-      {!dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
-      {shared ? <ActionBar label="Report changes" className="report-save-controls">
-        <ActionButton ref={worksheetSave} icon={creating?'file':'save'} variant={creating || dirty || headerPending || chapter?.number===6?'primary':'secondary'}
-          aria-keyshortcuts={internal || chapter?.number===6 || section==='results'?'Control+S':undefined}
-          title={internal?'Save in ConnLab · Ctrl+S':undefined}
-          disabled={saveBlocked} busy={saving.busy} onClick={event=>void saving.save(event.currentTarget)}>
-          {saving.busy?'Saving report…':creating?'Create report':'Save report'}
-        </ActionButton>
-      </ActionBar> : photos.dirty ? <ActionBar label="Photo changes" className="report-save-controls">
+      {!internal && !dirty && !preparing && toolEdited && <span role="status">Finish editing this tool before continuing.</span>}
+      {shared ? !internal && saveAction : photos.dirty ? <ActionBar label="Photo changes" className="report-save-controls">
         <ActionButton variant="quiet" size="compact" icon="undo" disabled={photos.busy}
           onClick={()=>{if (window.confirm('Discard the unsaved photo changes in this group?')) photos.discard();}}>
           Discard photos…

@@ -2,8 +2,8 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {VerifiedReadContext} from './verifiedRead';
 import {useContext,useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {ApiRequestError} from '../../api/client';
-import {useInternalReport} from './reportContentMode';
-import {getWorksheet, checkWorksheet, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
+import {DraftListener,useInternalReport} from './reportContentMode';
+import {getWorksheet, checkWorksheet,getWorksheetDrafts, type WorksheetPlan, type WorksheetWord} from '../../api/resultsWorksheet';
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
 import type {StepLink} from './stepLink';
 import {compareGroup,locateTarget} from './worksheetComparison';
@@ -12,6 +12,31 @@ import {WorksheetEdits, type Entry} from './worksheetEdits';
 type Read = {plan?: WorksheetPlan; word?: WorksheetWord; edits?: WorksheetEdits; error?: string};
 const empty=new Map<string,Entry>();
 const idle=()=>()=>{};
+
+function useRemoteDrafts(edits:WorksheetEdits|undefined,entries:Map<string,Entry>) {
+  const listener=useContext(DraftListener);
+  const [change,signal]=useState(0);
+  const [unverified,mark]=useState(false);
+  const applied=useRef(0);
+  useLayoutEffect(()=>{
+    if (!listener || !edits) return;
+    const receive=()=>signal(n=>n+1);
+    listener.current=receive;
+    return ()=>{if (listener.current===receive) listener.current=undefined;};
+  },[listener,edits]);
+  useEffect(()=>{
+    if (!edits?.canRefreshRows || !listener || change===applied.current) return;
+    const stop=new AbortController();
+    const {project_id,matrix_id}=edits.data;
+    const done=(verified:boolean)=>{applied.current=change;mark(!verified);};
+    void getWorksheetDrafts(project_id,matrix_id,stop.signal).then(remote=>{
+      if (stop.signal.aborted || edits.snapshot!==entries || !edits.canRefreshRows) return;
+      done(edits.refreshRows(remote));
+    }).catch(()=>{if (!stop.signal.aborted && edits.snapshot===entries) done(false);});
+    return ()=>stop.abort();
+  },[change,entries,listener,edits]);
+  return unverified;
+}
 // Wait for the *rendered* acknowledgement too. If the edit superseded a
 // decision, adoption may need a fresh ticket after the draft response.
 export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<string,Entry>, refreshing:boolean) {
@@ -98,9 +123,11 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
   const internal=useInternalReport();
   const basis=expected?.basis, file=expected?.file;
   const [read,setRead]=useState<Read>({});
-  // Only this mount can adopt the snapshot accepted by an explicit reload.
+  // Only this mount may adopt the exact snapshot from the verified read.
   const verified=useContext(VerifiedReadContext)?.worksheet;
-  useEffect(()=>{
+  // A staged peer update has already been read and verified. Install it in
+  // the same layout pass so a character cannot fall into a transient body.
+  useLayoutEffect(()=>{
     const controller=new AbortController();
     const {signal}=controller;
     let edits:WorksheetEdits|undefined;
@@ -109,11 +136,11 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
       try {
         // The full report has already synchronized and resolved its Word headings.
         // Both reads can start now. Neither response by itself authorizes editing.
-        const reading=verified ? Promise.resolve(verified.plan) : getWorksheet(projectId,signal);
-        const checking=verified ? {value:verified} : matrixId && (!target || target.matrix===matrixId)
+        const reading=verified ? undefined : getWorksheet(projectId,signal);
+        const checking=!verified && matrixId && (!target || target.matrix===matrixId)
           ? checkWorksheet(projectId,matrixId,signal).then(value=>({value}),error=>({error}))
           : undefined;
-        plan=await reading;
+        plan=verified?.plan ?? await reading!;
         if (signal.aborted) return;
         if (matrixId && plan.matrix_id!==matrixId) {
           setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
@@ -125,7 +152,7 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
           return;
         }
         setRead({plan});
-        const checked=await checking;
+        const checked=verified ? {value:verified} : await checking;
         if (checked && 'error' in checked) throw checked.error;
         const {word,drafts}=checked?.value ?? await checkWorksheet(projectId,plan.matrix_id,signal);
         if (signal.aborted) return;
@@ -161,5 +188,6 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
     return ()=>{controller.abort();edits?.stop();};
   },[projectId,target,matrixId,basis,file,internal]);
   const entries=useSyncExternalStore(read.edits?.subscribe ?? idle,()=>read.edits?.snapshot ?? empty);
-  return {...read,entries};
+  const peerIssue=useRemoteDrafts(read.edits,entries);
+  return {...read,entries,peerIssue};
 }

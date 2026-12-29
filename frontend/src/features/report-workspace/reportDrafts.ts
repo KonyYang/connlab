@@ -34,6 +34,54 @@ function serializable(draft:Draft) {
 const conflict='Another window changed the report draft. Copy your changes before reloading the report.';
 const failed='This browser cannot retain edits. Save the report or copy your changes before leaving.';
 
+const draftKey=(project:string)=>'report-drafts:'+encodeURIComponent(project);
+
+// A writer can go directly from one temporary backup to the next while
+// still typing. Matching this envelope only permits waiting. No chapter
+// text, identity or write authority is taken from the other window.
+function peerBackup(state:ReportAuthoringState,through=state.revision) {
+  try {
+    const raw=storage.getItem(draftKey(state.project_id));
+    if (raw===null) return 'clear';
+    const stored:StoredDraft=JSON.parse(raw);
+    if (stored.earlier?.length || !Object.keys(stored.entries).length) return 'conflict';
+    if (stored.identity===draftIdentity(state)) return 'pending';
+    const [project,matrix,version,output,source,hash,status]=JSON.parse(stored.identity);
+    return project===state.project_id && matrix===(state.context.matrix_id ?? null) &&
+      Number.isSafeInteger(version) && version>state.revision && version<=through &&
+      source===(state.outputs.at(-1)?.base_source_id ?? null) && status===state.live?.status &&
+      typeof output==='string' && output && typeof hash==='string' && hash ? 'pending' : 'conflict';
+  } catch {return 'conflict';}
+}
+
+export function awaitingPeerInput(state:ReportAuthoringState) {
+  return peerBackup(state)==='pending';
+}
+
+export function waitForChapterRelease(state:ReportAuthoringState,signal:AbortSignal,
+    through=state.revision,deadline=performance.now()+15000) {
+  const key=draftKey(state.project_id),namespace=storageNamespace(key);
+  return new Promise<boolean>(resolve=>{
+    const stop=()=>finish(false);
+    const timeout=window.setTimeout(stop,Math.max(0,deadline-performance.now()));
+    function finish(ok:boolean) {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort',stop);
+      window.removeEventListener('storage',check);
+      resolve(ok);
+    }
+    function check(event?:StorageEvent) {
+      if (event?.key && event.key!==namespace) return;
+      if (signal.aborted || storageNamespace(key)!==namespace || performance.now()>=deadline) return stop();
+      const backup=peerBackup(state,through);
+      if (backup!=='pending') finish(backup==='clear');
+    }
+    signal.addEventListener('abort',stop);
+    window.addEventListener('storage',check);
+    check();
+  });
+}
+
 // The in-memory copy keeps File objects across chapter and group switches. Never
 // reuse a recovered output's revision, image position or authority in another report.
 export class ReportDrafts {
@@ -44,7 +92,7 @@ export class ReportDrafts {
   private earlier:Snapshot[]=[];
   private legacy?:string;
   constructor(readonly state:ReportAuthoringState,private notify:()=>void) {
-    this.key='report-drafts:'+encodeURIComponent(state.project_id);
+    this.key=draftKey(state.project_id);
     try {
       this.raw=storage.getItem(this.key);
       const stored:StoredDraft|null=this.raw && JSON.parse(this.raw);
@@ -97,9 +145,24 @@ export class ReportDrafts {
     } catch {this.problem=failed;this.notify();return false;}
     return true;
   };
+  // A staged update must not import a different tab's still-local draft
+  // into a freshly mounted editor. No writes or recovery actions here.
+  canInstallPeer=()=>{
+    if (this.dirty || this.problem || this.legacy || this.earlier.length || this.raw) return false;
+    try {
+      return !storage.getItem(this.key) && !tab.getItem(this.key) &&
+        !readPending(this.state.project_id,undefined,-1);
+    } catch {return false;}
+  };
   watch=()=>{
     const listen=(event:StorageEvent)=>{
-      if (event.key===null || event.key===storageNamespace(this.key)) this.check();
+      if (event.key!==null && event.key!==storageNamespace(this.key)) return;
+      // The result grid saves independently. Another tab's temporary chapter
+      // backup cannot conflict with an empty local store. check() still guards
+      // every local mutation, including the first edit while that backup exists.
+      if (this.state.live?.structured_content && !this.raw && !this.dirty && !this.problem &&
+          !this.legacy && !this.earlier.length) return;
+      this.check();
     };
     window.addEventListener('storage',listen);
     return ()=>window.removeEventListener('storage',listen);

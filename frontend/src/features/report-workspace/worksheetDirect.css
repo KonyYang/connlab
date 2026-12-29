@@ -1,0 +1,200 @@
+.c6-page[data-direct=true] .c6-label { color: var(--cl-ink); }
+.c6-group-tools { min-width: 0; max-width: 100%; }
+.c6-group-tools[open] { flex: 1 0 100%; }
+.c6-group-tools summary {
+  margin-left: auto;
+  padding: 5px 4px;
+  width: fit-content;
+  color: var(--cl-accent);
+  font-size: var(--cl-data);
+}
+.c6-label .c6-group-tools .c6-group-actions {
+  display: flex;
+  gap: 4px 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--cl-muted);
+}
+.c6-page[data-direct=true] .c6-grid[data-full=true] table { min-width: 890px; }
+@container worksheet (width > 690px) {
+  .c6-page[data-direct=true] .c6-grid tr > :first-child { width: 64px; }
+  .c6-page[data-direct=true] .c6-grid th { height: 42px; padding-block: 2px; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(2) { width: 25%; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(3) { width: 18%; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(4) { width: auto; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(5) { width: 17%; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] th:last-child { width: 68px; }
+}
+.c6-step-open {
+  display: block;
+  margin-inline: auto;
+  border: none;
+  min-height: 24px;
+  padding: 1px 3px;
+  color: var(--cl-accent);
+  font: inherit;
+  font-size: var(--cl-label);
+  line-height: 1.3;
+  background: transparent;
+  cursor: pointer;
+}
+.c6-step-open:hover { text-decoration: underline; }
+.c6-step-open:focus-visible { outline: 2px solid var(--cl-accent); }
+.c6-step-condition, .c6-step-description {
+  display: block;
+  margin-top: 2px;
+  color: var(--cl-muted);
+  line-height: 1.32;
+}
+.c6-step-condition { font-size: var(--cl-label); }
+.c6-page[data-direct=true] .c6-grid tr[data-outcome=Pass] td[data-column=comment] textarea {
+  color: #126343;
+  font-weight: var(--cl-emphasis);
+}
+.c6-page[data-direct=true] .c6-grid tr[data-outcome=Fail] td[data-column=comment] textarea {
+  color: var(--cl-danger);
+  background: #fff4f3;
+  font-weight: var(--cl-emphasis);
+}
+.c6-page[data-direct=true] .c6-direct-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: start;
+  gap: 0 5px;
+  font-size: var(--cl-label);
+  line-height: 1.35;
+  margin-top: 3px;
+  padding-inline: 4px;
+  color: #79410b;
+}
+.c6-direct-problem .c6-step-open { margin: 0; text-align: left; font-weight: var(--cl-emphasis); }
+.c6-page[data-direct=true] :is([data-outcome=Fail] .c6-direct-problem, .c6-direct-problem[data-error=true]) {
+  color: var(--cl-danger);
+}
+.c6-page[data-direct=true] .c6-grid tbody tr.c6-detail-row > td {
+  text-align: left;
+  font-weight: normal;
+  background: #f6f9fd;
+  white-space: normal;
+  border-left: 3px solid var(--cl-accent);
+  border-bottom: 2px solid var(--cl-control-border);
+  padding: 8px 12px;
+  width: auto;
+  height: auto;
+  position: static;
+  box-sizing: border-box;
+}
+.c6-step-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  scroll-margin-block: 56px 44px;
+}
+.c6-step-details > :first-child { justify-content: space-between; }
+.c6-step-details :is(p,dl,dd) { margin: 0; white-space: pre-wrap; }
+.c6-step-details :is(summary,dt) { color: var(--cl-accent); }
+.c6-step-details summary { padding-block: 4px; }
+.c6-step-details .c6-review, .c6-direct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  white-space: normal;
+}
+.c6-step-details .c6-observation { flex: 1 1 280px; }
+.c6-step-details .c6-observation textarea { width: 100%; }
+.c6-step-details .c6-correction { border-left: 2px solid var(--cl-danger); padding-left: 8px; }
+.c6-compare-fields > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0,1fr) minmax(0,1fr);
+  gap: 4px 12px;
+  padding: 4px;
+  color: var(--cl-ink);
+  background: var(--cl-paper);
+}
+.c6-compare-fields span { display: block; font-size: var(--cl-label); color: var(--cl-muted); }
+@container worksheet (max-width: 690px) {
+  .c6-page[data-direct=true] .c6-grid[data-full=false] tr[data-step-row] {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 66px;
+    gap: 4px 8px;
+    padding: 6px 8px;
+  }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] tr > td:first-child:not(:only-child) {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    color: var(--cl-accent);
+    font-weight: var(--cl-emphasis);
+  }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] td:nth-child(3) { grid-column: 2/-1; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] td.c6-sign {
+    grid-column: auto;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+  }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] td.c6-sign::before { margin: 0; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] .c6-step-open { margin-inline: auto 0; }
+  .c6-compare-fields > div { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .c6-compare-fields dt { grid-column: 1/-1; }
+}
+@container worksheet (max-width: 360px) {
+  .c6-page[data-direct=true] .c6-grid[data-full=false] tr[data-step-row] { grid-template-columns: minmax(0,1fr) 60px; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] td:nth-child(-n+4) { grid-column: 1/-1; }
+}
+.c6-reading-sources {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  border: 1px solid var(--cl-control-border);
+  border-radius: var(--cl-radius);
+  padding: 4px 8px;
+  gap: 4px 18px;
+}
+.c6-reading-sources label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  min-height: 32px;
+}
+.c6-reading-sources legend { padding-inline: 4px; font-weight: var(--cl-emphasis); }
+.c6-attachments {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 5px;
+}
+.c6-attachments > .rt-notes, .c6-attachments > .sample-gallery {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 0;
+  padding-top: 0;
+}
+.c6-attachments > :is(.rt-notes:has(.rt-note), .sample-gallery:has(.sample-gallery-group)) { flex: 1 0 100%; }
+@media (forced-colors: none) {
+  /* A completed record cannot be toggled off. Keep its check as legible as
+     an available control without suggesting a verified pass. */
+  .c6-page[data-direct=true] .c6-grid input[type=checkbox]:disabled:checked {
+    display: grid;
+    place-content: center;
+    appearance: none;
+    background: var(--cl-accent);
+    opacity: 1;
+    border: 0;
+    border-radius: 4px;
+    padding: 0;
+  }
+  .c6-page[data-direct=true] .c6-row-check input:disabled:checked::after {
+    content: '';
+    width: 5px;
+    height: 9px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+}

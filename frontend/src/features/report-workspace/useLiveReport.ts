@@ -1,3 +1,7 @@
+import {flushSync} from 'react-dom';
+import type {PreviewInputs} from './previewInputs';
+import {stageOtherChapter} from './chapterPeers';
+import {awaitingPeerInput,waitForChapterRelease} from './reportDrafts';
 import {readBeforeDiscard} from './verifiedRead';
 import {reportAccess} from './reportAccess';
 import {watchResultChanges} from '../../api/reportEvidenceChanges';
@@ -23,8 +27,22 @@ function verifiedEditorVersion(state:ReportAuthoringState,projectId:string,minim
     !!state.live?.structured_content && !!state.outputs.at(-1);
 }
 
+async function readOnEntry(projectId:string) {
+  // An editor reopened just as a background draft commits can briefly meet
+  // its own project lock. Only repeat this refused read, never a conversion.
+  const delays=[150,350,700,1200];
+  for (let attempt=0;;attempt++) {
+    try {return await syncLiveReport(projectId);}
+    catch (cause) {
+      if (attempt>=delays.length || !(cause instanceof ApiRequestError) || cause.status!==409 ||
+          (cause.detail!=='Project folder generation is already running.' &&
+          (cause.detail as {code?:string}|null)?.code!=='project_registry_busy')) throw cause;
+      await new Promise<void>(resolve=>window.setTimeout(resolve,delays[attempt]));
+    }
+  }
+}
 async function discover(projectId:string):Promise<Entry> {
-  const state = await syncLiveReport(projectId);
+  const state = await readOnEntry(projectId);
   if (canResume(state)) {
     try {
       const opened=await resumeSavedReportDraft(projectId,state.revision);
@@ -69,15 +87,21 @@ function syncOnce(projectId:string) {
 }
 
 // Never install an asynchronous snapshot over a newer save or an edit begun during the read.
-export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, discardPending?:()=>void, review?:import('./LocalEdits').LocalReview) {
+export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, discardPending?:()=>void, review?:import('./LocalEdits').LocalReview,
+    inputs?:PreviewInputs,onlySheet=false) {
   const [state,setState] = useState<Entry | null>(null);
   const [notice,setNotice] = useState<Notice>();
   const [advisory,setAdvisory] = useState<string>();
   const [loading,setLoading] = useState(true);
   const [reset,setReset] = useState(0);
   const [resultEpoch,setResultEpoch] = useState(0);
+  const draftListener=useRef<(()=>void)|undefined>(undefined);
   const [verified,setVerified]=useState<Awaited<ReturnType<typeof readBeforeDiscard>>>();
   const [external,setExternal] = useState<Notice>();
+  const [peer,setPeer]=useState<number>();
+  const peerRevision=useRef<number>(undefined);
+  const sheetOnly=useRef(onlySheet);
+  sheetOnly.current=onlySheet;
   const current = useRef({busy,dirty,request:0,epoch:0,revision:-1,active:false,pending:false,live:undefined as ReportAuthoringState["live"]});
   const local=useRef(review);
   local.current=review;
@@ -93,10 +117,25 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
     } else {
       setResultEpoch(value=>value+1);
     }
-  }),[guard,projectId]);
+  },false,undefined,()=>{
+    if (!draftListener.current && !(inputs?.independentText && guard.live?.structured_content)) return false;
+    // A draft notice invalidates the output but is not a report replacement.
+    // Let the mounted row queue settle competing inputs before refreshing.
+    draftListener.current?.();
+    setState(previous=>previous?.live?.generated_current
+      ?{...previous,live:{...previous.live,generated_current:false}}:previous);
+    return true;
+  },revision=>{
+    if (!guard.live?.structured_content || !inputs?.worksheet || !sheetOnly.current) return false;
+    if (revision<=Math.max(guard.revision,peerRevision.current ?? -1)) return true;
+    if (!inputs.worksheet().peer) return false;
+    peerRevision.current=revision;
+    setPeer(revision);
+    return true;
+  }),[guard,projectId,inputs]);
 
   useEffect(()=>{
-    // This snapshot may seed only the mount following a verified discard.
+    // Only the mount following the verified read may use this snapshot.
     if (verified) setVerified(undefined);
   },[verified]);
 
@@ -110,6 +149,52 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
     setState(next);
     setNotice(undefined);
   },[guard,projectId]);
+
+  // Only a committed, independent report edit may advance the worksheet.
+  // A notification is never an authority to discard a draft. Wait for the
+  // active row queue and restore the exact selection at the time of install.
+  useEffect(()=>{
+    if (!peer || !state) return;
+    const completed=()=>{peerRevision.current=undefined;setPeer(undefined);};
+    const fail=()=>{
+      completed();
+      setExternal({message:'Another window saved the report. Review your local edits before reloading.'});
+    };
+    if (external || notice || state.revision>=peer) {completed();return;}
+    if (!onlySheet || !inputs?.worksheet) {fail();return;}
+    if (busy) return;
+    const current=inputs.worksheet().peer;
+    if (!current?.edits.canRefreshRows) {fail();return;}
+    const stop=new AbortController();
+    const epoch=guard.epoch;
+    const valid=()=>!stop.signal.aborted && guard.active && !guard.busy && guard.epoch===epoch &&
+      sheetOnly.current && peerRevision.current===peer;
+    const refresh=async()=>{
+      const deadline=performance.now()+15000;
+      while (valid() && await waitForChapterRelease(state,stop.signal,peer,deadline)) {
+        if (!valid()) return;
+        const next=await readOnEntry(projectId);
+        if (!valid()) return;
+        const stage=await stageOtherChapter(state,next,peer);
+        // An edit started during the read. Wait only for a backup of this
+        // exact verified revision, then get fresh facts within the same budget.
+        if (!stage || !valid() || !awaitingPeerInput(next)) return stage;
+      }
+    };
+    void refresh().then(stage=>{
+      if (!valid()) return;
+      const latest=inputs.worksheet?.().peer;
+      const snapshot=latest && latest.edits===current.edits && stage?.(latest);
+      if (!snapshot) {fail();return;}
+      flushSync(()=>{
+        completed();
+        setVerified(snapshot);
+        setReset(value=>value+1);
+        accept(snapshot.state);
+      });
+    }).catch(()=>{if (valid()) fail();});
+    return ()=>stop.abort();
+  },[peer,state,onlySheet,inputs,busy,external,notice,guard,projectId,accept]);
 
   const check = useCallback(async (mode:'entry'|'focus'|'poll'|'reload') => {
     const explicit = mode === 'reload';
@@ -234,5 +319,5 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       document.removeEventListener('visibilitychange',focus);
     };
   },[legacyWatcher,check,guard]);
-  return {state,verified,notice:notice?.syncFailed?notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,reload:() => void check('reload')};
+  return {state,verified,readingPeer:!!peer,notice:notice?.syncFailed?notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,draftListener,reload:() => void check('reload')};
 }

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as api from '../../api/reportAuthoring';
 import { ReportResultsImport } from './ReportResultsImport';
+import { ReportStepTools, useStepTools } from './ReportStepTools';
 import { ReportResultUpdate } from './ReportResultUpdate';
 import { ReportPhotoSlots } from './ReportPhotoSlots';
 import { ReportCustomerCopy } from './ReportCustomerCopy';
@@ -23,6 +24,64 @@ const result: api.ReportResult = { result_id: 'result1', kind: 'cr', source_id: 
 
 beforeEach(() => { vi.resetAllMocks(); });
 
+function TemperatureTools({count}:{count:number}) {
+  const tools=useStepTools();
+  const state={...initial,context:{...initial.context,steps:[{...step,test_item:'T-rise'}]},
+    sources:[...initial.sources,...Array.from({length:count},(_,i)=>({...initial.sources[0],
+      role:'temperature',source_id:'temp'+i,file_name:'Readings'+i+'.xlsx'}))]};
+  return <>
+    <button onClick={()=>tools.open({projectId:'P1',matrix:'matrix1',group:'g1',row:'r1',token:'2'})}>Open tools</button>
+    <ReportStepTools state={state} tools={tools} disabled={false} addSource={vi.fn()}
+      contents={{force:null,llcr:null,electrical:null,results:<input aria-label="Independent reference"/>,
+        measurements:<details data-tool="measurements"><summary>Import measurements</summary>
+          <ReportResultsImport projectId="P1" state={state} disabled={false} onChanged={vi.fn()}/>
+        </details>}}/>
+  </>;
+}
+it('opens the relevant workbook at the exact step without adopting it or losing a pending selection',async()=>{
+  vi.mocked(api.getReportSourceTable).mockResolvedValue({file_name:'Readings0.xlsx',sheet_name:'Sheet1',
+    sheet_names:['Sheet1'],rows:[['Sample','Peak'],['A',20],['B',19]]});
+  render(<TemperatureTools count={1}/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  expect(screen.getByText('Import measurements').parentElement).toHaveProperty('open',true);
+  await screen.findByText('Source preview (first 20 rows)');
+  expect(screen.getByLabelText('Measurement source')).toHaveProperty('value','temp0');
+  expect(screen.getByLabelText('Result Group / Step')).toHaveProperty('disabled',true);
+  fireEvent.change(screen.getByLabelText('First measurement row'),{target:{value:'3'}});
+  fireEvent.click(screen.getByText('Minimize import'));
+  fireEvent.click(screen.getByText('Resume import'));
+  expect(screen.getByLabelText('First measurement row')).toHaveProperty('value','3');
+  fireEvent.click(screen.getByText('Cancel import'));
+  expect(screen.queryByText('Import measurements')).toBeNull();
+  expect(api.getReportSourceTable).toHaveBeenCalledOnce();
+  expect(api.confirmReportResult).not.toHaveBeenCalled();
+});
+it.each([true,false])('releases completed measurements and respects a separate pending reference (%s)',async other=>{
+  vi.mocked(api.getReportSourceTable).mockResolvedValue({file_name:'Readings0.xlsx',sheet_name:'Sheet1',
+    sheet_names:['Sheet1'],rows:[['Sample','Peak'],['A',20],['B',19]]});
+  vi.mocked(api.previewReportResult).mockResolvedValue(result);
+  vi.mocked(api.confirmReportResult).mockResolvedValue({...initial,revision:3,results:[result]});
+  render(<TemperatureTools count={1}/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  await screen.findByText('Source preview (first 20 rows)');
+  if (other) fireEvent.change(screen.getByLabelText('Independent reference'),{target:{value:'Evidence A'}});
+  fireEvent.click(screen.getByText('Preview mapped results'));
+  fireEvent.click(await screen.findByLabelText('I verified the source columns, samples, units and Matrix target'));
+  fireEvent.click(screen.getByText('Confirm result mapping'));
+  await waitFor(()=>expect(screen.queryByText('Confirm result mapping')).toBeNull());
+  expect(api.confirmReportResult).toHaveBeenCalledOnce();
+  expect(!!screen.queryByText('Cancel import')).toBe(other);
+  if (other) expect(screen.getByLabelText('Independent reference')).toHaveProperty('value','Evidence A');
+});
+
+it('leaves the workbook choice to the engineer when two temperature sources are available',()=>{
+  render(<TemperatureTools count={2}/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  expect(screen.getByLabelText('Measurement source')).toHaveProperty('value','');
+  expect(api.getReportSourceTable).not.toHaveBeenCalled();
+  expect(api.confirmReportResult).not.toHaveBeenCalled();
+});
+
 it('requires explicit CR columns and Matrix mapping, preserving pending outcomes', async () => {
   vi.mocked(api.getReportSourceTable).mockResolvedValue({ file_name: 'CR.csv', sheet_name: 'Sheet1', sheet_names: ['Sheet1'], rows: [['SN', 'V', 'I'], ['SN1', 38.48, 450]] });
   vi.mocked(api.previewReportResult).mockResolvedValue(result);
@@ -43,6 +102,37 @@ it('requires explicit CR columns and Matrix mapping, preserving pending outcomes
   fireEvent.click(screen.getByLabelText('I verified the source columns, samples, units and Matrix target'));
   fireEvent.click(screen.getByText('Confirm result mapping'));
   await waitFor(() => expect(api.confirmReportResult).toHaveBeenCalledWith('P1', expect.objectContaining({ preview_sha256: 'c'.repeat(64) })));
+});
+
+it('retains an appendix entry through automatic rechecks without carrying approval into another destination',async()=>{
+  const targets={output_sha256:'b'.repeat(64),result_id:'result1',
+    result_rows:[{table_index:3,row_index:4,step:'2',test_item:'Contact resistance'}],appendix_tables:[]};
+  const read=vi.mocked(api.getReportResultTargets);
+  read.mockResolvedValueOnce(targets).mockResolvedValueOnce(targets)
+    .mockRejectedValueOnce(new Error('Read failed.')).mockResolvedValueOnce({...targets,output_sha256:'c'.repeat(64),
+      result_rows:[{...targets.result_rows[0],row_index:9}]});
+  const view=(revision:number)=><ReportResultUpdate projectId="P1" state={{...initial,revision,results:[result]}} disabled={false} onChanged={vi.fn()}/>;
+  const {rerender}=render(view(2));
+  fireEvent.change(screen.getByLabelText('Confirmed measurements'),{target:{value:'result1'}});
+  fireEvent.click(screen.getByText('Inspect report destinations'));
+  fireEvent.change(await screen.findByLabelText('Appendix destination'),{target:{value:'new'}});
+  const input=screen.getByLabelText(/Appendix identifier/) as HTMLInputElement;
+  fireEvent.change(input,{target:{value:'Appendix Z'}});
+  fireEvent.click(screen.getByLabelText(/I checked the result row/));
+  rerender(view(3));
+  await waitFor(()=>expect(read).toHaveBeenCalledTimes(2));
+  expect(screen.getByLabelText(/Appendix identifier/)).toBe(input);
+  expect(input.value).toBe('Appendix Z');
+  expect(screen.getByLabelText('Appendix destination')).toHaveProperty('value','new');
+  expect(screen.getByLabelText(/I checked the result row/)).toHaveProperty('checked',false);
+  rerender(view(4));
+  await screen.findByText(/Read failed/);
+  expect(screen.getByText('Update report')).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByText('Inspect report destinations'));
+  await waitFor(()=>expect(screen.getByLabelText('Report result row')).toHaveProperty('value','-1'));
+  expect(screen.getByLabelText(/Appendix identifier/)).toHaveProperty('value','Appendix Z');
+  expect(screen.getByText('Update report')).toHaveProperty('disabled',true);
+  expect(api.applyReportResult).not.toHaveBeenCalled();
 });
 
 it('updates only explicitly chosen report destinations with the inspected exact hash', async () => {

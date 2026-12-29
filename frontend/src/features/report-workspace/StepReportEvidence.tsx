@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { WordVerdictDifference, type EvidenceActions } from './WordVerdictDifference';
 import { getReportCoverage, type ReportCoverage } from '../../api/reportAuthoringBatch';
+import type { TemperatureCheck } from '../../api/resultsWorksheet';
 import type { ReportAuthoringState } from '../../api/reportAuthoring';
 
 import {stepQuery, type StepLink} from './stepLink';
@@ -9,6 +10,26 @@ export {readStepLink, type StepLink} from './stepLink';
 
 const labels = { missing: 'No confirmed evidence linked', ready: 'Evidence ready for reporting',
   needs_review: 'Evidence needs review', not_applicable: 'Not applicable' };
+
+// Only sources explicitly returned for the same measurement and current round
+// compete. Attachments and the other components in coverage remain independent.
+export function TemperatureSources({check,disabled,choose}:{
+  check:TemperatureCheck;disabled:boolean;choose:(token:string)=>void;
+}) {
+  if (!check.options?.length) return null;
+  const tokens=check.options.map(item=>item.source_token);
+  const unknown=tokens.some(token=>!token) || new Set(tokens).size!==tokens.length;
+  return <fieldset className="c6-reading-sources" disabled={disabled || unknown}>
+    <legend>Temperature rise · Step {check.step_token}</legend>
+    {unknown && <div role="alert">Check the source identities before confirming this step.</div>}
+    {check.options.map((source,index)=><label key={index}>
+      <input type="radio" name={'temperature-source-'+check.group_id+'-'+check.row_id}
+        checked={!unknown && check.source_token===source.source_token} onChange={()=>choose(source.source_token)}/>
+      <strong>{source.max_rise}{check.unit && ' '+check.unit}</strong>
+      <span>{[source.source,source.locator].filter(Boolean).join(' · ')}</span>
+    </label>)}
+  </fieldset>;
+}
 
 export function StepReportEvidence({ projectId, step, report }: {
   projectId: string; step: StepLink; report?: ReportAuthoringState;
@@ -59,7 +80,7 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
         const result = report?.results?.find(value => value.result_id === item.result_id);
         const llcr = dataset?.entries.some(value => value.entry_id === item.result_id);
         return <li key={index}>
-          <strong>{item.component} · {{applied:internal?'In report':'In Word',available:'Pending write',stale:'Stale'}[item.status]}</strong>
+          <strong>{item.component} · {{applied:internal?'In report':'In Word',available:internal?'Available':'Pending write',stale:internal?'Review required':'Stale'}[item.status]}</strong>
           <span>{item.source || 'Source unavailable'}</span><span>{item.locator}</span>
           {item.outcome && <span>Outcome · {item.outcome}</span>}
           {item.reason && <span>{item.reason}</span>}
@@ -69,7 +90,7 @@ export function StepEvidenceDetail({ coverage, entry, projectId, report, onLocat
         </li>;
       })}
     </ul>}
-    {onLocate && <details className="step-tools"><summary>Import or review evidence</summary>
+    {onLocate && !internal && <details className="step-tools"><summary>Import or review evidence</summary>
       <div className="report-workspace-action-row">
         {([['force','Force workbook'],['electrical','Electrical workbook'],['llcr','LLCR readings'],
           ['results','Other results'],['sources','Sources and decisions']] as const).map(([tool,label]) =>

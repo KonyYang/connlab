@@ -12,6 +12,7 @@ export type PreviewChapter = {
 };
 export type PreviewRow = WorksheetIdentity & WorksheetText & WorksheetBase & {version:number};
 export type PreviewRequest = {
+  current_content?:true;
   expected_revision:number; output_id:string|null; output_sha256:string|null; matrix_id:string|null;
   mode:PreviewMode; action:PreviewAction; reason:string; chapters:PreviewChapter[]; worksheet:PreviewRow[];
   worksheet_versions?:(WorksheetIdentity & {version:number})[];
@@ -38,7 +39,7 @@ export type ReportPlan = {
   targets:PreviewItem[]; excluded:PreviewItem[]; warnings:string[]; reason?:string; edits?:string[];
 };
 
-export type ReportPreviewResult = ReportPlan & {content_base64:string;page_count:number;mode:PreviewMode};
+export type ReportPreviewResult = ReportPlan & {content_base64:string;page_count:number;mode:PreviewMode;working_copy?:boolean};
 
 const path = (project:string) => '/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/preview';
 export const previewReport = (project:string, request:PreviewRequest, signal:AbortSignal) =>

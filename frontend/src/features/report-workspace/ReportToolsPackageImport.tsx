@@ -1,3 +1,4 @@
+import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from 'react';
 import { confirmReportResult, getReportToolsPackage, previewReportResult,
   type ReportAuthoringState, type ReportResult, type ReportToolsPackage, type ToolsPackageImportRequest } from '../../api/reportAuthoring';
@@ -8,6 +9,7 @@ export function ReportToolsPackageImport({ projectId, state, disabled, beginOper
 }) {
   const sources = state.sources.filter(source => source.role === 'tools_result_package');
   const [sourceId, setSourceId] = useState('');
+  const applied=useImportApplied('package');
   const [packet, setPacket] = useState<ReportToolsPackage | null>(null);
   const [entryId, setEntryId] = useState('');
   const [stepIndex, setStepIndex] = useState(-1);
@@ -64,7 +66,7 @@ export function ReportToolsPackageImport({ projectId, state, disabled, beginOper
     try {
       if (confirm && preview && checked) {
         const next = await confirmReportResult(projectId, { ...request(), preview_sha256: preview.preview_sha256 });
-        if (token === epoch.current) { onChanged(next); setPreview(null); }
+        if (token === epoch.current) { onChanged(next); setPreview(null); applied(); }
       } else {
         const next = await previewReportResult(projectId, request());
         if (token === epoch.current) { setPreview(next); setChecked(false); }
@@ -78,7 +80,7 @@ export function ReportToolsPackageImport({ projectId, state, disabled, beginOper
   const hasPart = mechanicalRows.some(row => row.part !== undefined && row.part !== '');
   const hasHold = mechanicalRows.some(row => row.hold_seconds !== undefined);
   const hasSignedValue = mechanicalRows.some(row => row.raw_value !== undefined && String(row.raw_value) !== String(row.value));
-  return <section className="report-tools-package" aria-label="Tools results for report">
+  return <section data-import-part="package" className="report-tools-package" aria-label="Tools results for report">
     <h3>Use reviewed Tools results</h3>
     <p>Reuse the retained data, calculations and source evidence. Choose the report target and project decision; no column remapping is needed.</p>
     <fieldset disabled={locked}>

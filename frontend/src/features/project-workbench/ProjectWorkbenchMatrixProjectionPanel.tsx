@@ -95,7 +95,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   },[]);
   useGroupEditGuard(guard);
 
-  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement) => {
+  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,inspect=false) => {
     stopRestore();
     select(cell);
     const step = cell.evidenceStep;
@@ -107,8 +107,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (guard()) return;
     rememberPosition({step},button,view);
     const facts=progress.steps.get(cell)?.facts;
-    const review=facts && (facts.review_required || facts.evidence_review_required || facts.reported_fail ||
-      facts.previous_fail || facts.verified_fail || facts.retest_review || facts.retest_id);
+    // Opening a cell means edit here. Open a comparison only from a review
+    // action or when the destination must verify an explicit retest round.
+    const review=facts && (facts.retest_id || inspect && (facts.review_required || facts.evidence_review_required ||
+      facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
     launch(review ? {...step,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : step);
   },[guard,launch,progress,projectId,view]);
 
@@ -150,7 +152,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     {detail && detailGroup && <GroupDetails item={detailGroup} project={projectId} reads={reads}
       dirty={dirty} saving={saving} close={()=>setDetail(undefined)}
       steps={steps.filter(step=>step.cell.groupKey===detailGroup.group_key).sort((a,b)=>a.cell.sequence-b.cell.sequence)}
-      open={step=>{setDetail(undefined);activate(step.cell,detail.button);}}/>}
+      open={step=>{setDetail(undefined);activate(step.cell,detail.button,true);}}/>}
     {blocked && <p role="alert" className="error">{blocked}</p>}
     {!detail && completionError && <p role="alert" className="error">{completionError}</p>}
     {origin?.step && !target && <p role="status">The previous step is no longer unique in this Matrix. Choose a current step.</p>}
@@ -259,7 +261,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         </table>
       </div>
       <div className="wb-key">
-        {Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark].join(" ")}</span>)}
+        {markers.size>0 && <details>
+          <summary>Step status</summary>
+          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark][1]}</span>)}</div>
+        </details>}
         <span>F2 / right-click for details</span>
       </div>
     </>}

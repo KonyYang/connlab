@@ -5,6 +5,7 @@ import json
 import re
 from uuid import uuid4
 
+from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item
 from . import retest_evidence
 from .submission import save_metadata
 from backend.domain.electrical_workbook_blocks import (
@@ -23,8 +24,18 @@ def group_key(value):
     return re.sub(r'^group\s+', '', value.strip(), flags=re.I).casefold()
 
 
+def matrix_families(test_item):
+    # The report context may have only the Matrix wording. Use the same
+    # low-level classification as the worksheet, including "(Low Level)".
+    kinds = step_families({'test_item': test_item})
+    if is_llcr_test_item(test_item):
+        kinds.discard('cr')
+        kinds.add('llcr')
+    return kinds
+
+
 def target_options(item, steps):
-    candidates = [s for s in steps if item['metric'] in (s.get('metrics') or step_families(s))]
+    candidates = [s for s in steps if item['metric'] in (s.get('metrics') or matrix_families(s['test_item']))]
     # An IR-only Matrix cannot receive a DWV result even by explicit override.
     if not candidates:
         return [], None, 'No confirmed Matrix step for this measurement.'

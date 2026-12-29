@@ -3,9 +3,11 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 
-from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_draft_file_name
 from backend.shared.office_trace import event, phase
-from .internal_state import filename_review, is_internal, legacy_adoptable, require_revision, uses_report_content
+from .internal_state import (
+    filename_review, generated_current, is_internal, legacy_adoptable, require_revision, uses_report_content,
+)
 from .live import latest, ReceiptPending
 from .submission import guard_issued_target
 
@@ -22,13 +24,17 @@ def _hash(data):
     return sha256(data).hexdigest()
 
 
-def _target(live, state):
+def _name(filename, working):
+    return report_draft_file_name(filename) if working else filename
+
+
+def _target(live, state, working=False):
     if not is_internal(state):
         raise Conflict('Save an internal report before generating Word.')
     if filename_review(state):
         raise Conflict('Edit the proposed filename before generating Word.')
     location = live._location(state)
-    path = location.path(latest(state).file_name)
+    path = location.path(_name(latest(state).file_name, working))
     guard_issued_target(state, live.repo.completed_deliveries(state.project_id), path.name)
     return location, path
 
@@ -40,11 +46,14 @@ def _read(live, path):
         return None
 
 
-def _destination_review(project, revision, location, path, previous, identity):
+def _destination_review(project, revision, location, path, previous, identity, view_id=None):
     from .project_information import digest
     # A folder may be rebound to a different directory with identical files
     # between the operator's inspection and the actual replacement.
-    return digest([project, revision, str(path), location.binding(path), previous, identity])
+    inputs = [project, revision, str(path), location.binding(path), previous, identity]
+    if view_id:
+        inputs.append(view_id)
+    return digest(inputs)
 
 
 def _target_identity(live, path, expected):
@@ -59,18 +68,23 @@ def _target_identity(live, path, expected):
     return facts['identity']
 
 
-def inspect(live, project, expected):
+def inspect(live, project, expected, *, view=None):
     state = require_revision(live, project, expected)
     live.require_migrated_content(state)
     candidates = []
-    if not is_internal(state) or legacy_adoptable(state):
+    if view:
+        live.require_write(state)
+        if not is_internal(state):
+            raise Conflict('Open the current draft in Report Editor first.')
+    elif not is_internal(state) or legacy_adoptable(state):
         found, uncertain = live._discover(live._location(state))
         candidates = [dict(file_name=p.name, sha256=_hash(data)) for p, data in found]
     if not is_internal(state):
         return dict(file_name='', exists=False, replace_allowed=False, sha256='',
                     candidates=candidates,
                     reason='Check unreadable or ambiguous files: ' + ', '.join(uncertain) if uncertain else '')
-    location, path = _target(live, state)
+    info = view.render(project, expected)[1] if view else {}
+    location, path = _target(live, state, info.get('working_copy'))
     data = _read(live, path)
     reason = ''
     identity = None
@@ -87,17 +101,24 @@ def inspect(live, project, expected):
         except ValueError:
             reason = 'Cannot identify this existing file as a report for this project. Keep it and review the destination.'
     return dict(file_name=path.name, exists=data is not None, replace_allowed=not reason,
-                target_review=_destination_review(project, expected, location, path, checksum, identity),
-                sha256=checksum, reason=reason, candidates=candidates)
+                target_review=_destination_review(project, expected, location, path, checksum, identity, info.get('input_id')),
+                sha256=checksum, reason=reason, candidates=candidates,
+                **({'working_copy': info['working_copy']} if view else {}))
 
 
-def verify_output(live, state):
+def verify_output(live, state, *, allow_working_copy=False):
     """Only delivery and explicit file actions may validate a generated copy."""
     receipt = state.live.get('generation') or {}
-    current = latest(state)
-    if (receipt.get('output_id') != current.source_id
-            or receipt.get('source_sha256', receipt.get('sha256')) != current.sha256):
+    if receipt.get('working_copy') and not allow_working_copy:
+        raise Conflict('The working copy cannot be released. Check the outstanding results and generate the report again.')
+    if receipt.get('projection_only') and not allow_working_copy:
+        raise Conflict('Save the current results in Report Editor and generate the report before delivery.')
+    if not generated_current(live, state):
         raise Conflict('Generate Report from the saved version before using its output.')
+    return _verify_file(live, state, receipt)
+
+
+def _verify_file(live, state, receipt):
     path = live._location(state).bound(receipt['binding'])
     data = _read(live, path)
     if data is None or _hash(data) != receipt.get('sha256'):
@@ -119,17 +140,17 @@ def _expire_overwrite_backups(assets, project, completed):
             event('recovery_cleanup', status='failed')
 
 
-def _historical_receipt(live, state, journal, expected, request_id, replaced, existing_file_action):
+def _historical_receipt(live, state, journal, expected, request_id, replaced, existing_file_action, content_request):
     proof = journal.read()
     if not proof:
         raise GenerationReview('The saved version changed. No installation was recorded. Review the destination.')
     record = proof['output']
-    if (record['id'], record['expected_revision'], record['replaced'], record.get('existing_file_action')) != (
-            request_id, expected, replaced, existing_file_action):
+    if (record['id'], record['expected_revision'], record['replaced'], record.get('existing_file_action'),
+            record.get('content_request')) != (request_id, expected, replaced, existing_file_action, content_request):
         raise Conflict('The saved generation request does not match the pending receipt.')
     artifact = next((o['artifact'] for o in state.outputs if o['output_id'] == record['output_id']), None)
     if (not artifact or record.get('source_sha256', record['sha256']) != artifact['sha256']
-            or record['file_name'] != artifact['file_name']):
+            or record['file_name'] != _name(artifact['file_name'], record.get('working_copy'))):
         raise Conflict('Cannot verify the original generation. Keep both files for review.')
 
     def verify():
@@ -147,35 +168,97 @@ def _historical_receipt(live, state, journal, expected, request_id, replaced, ex
     return record
 
 
+def _review_destination(live, state, location, path, current, record, target_review, input_id, receipt_only):
+    previous = record['replaced']
+    if ('' if current is None else _hash(current)) != previous:
+        if receipt_only:
+            raise GenerationReview('The destination changed. No installation was recorded. Check the existing file.')
+        raise Conflict('The destination changed. Review the existing file before replacing it.')
+    identity = _target_identity(live, path, previous)
+    review = _destination_review(state.project_id, state.revision, location, path, previous, identity, input_id)
+    if target_review != review:
+        raise GenerationReview('The report or destination changed. Review the current content and destination again.'
+                               if input_id else 'The output location changed. Review the destination again.')
+    if receipt_only:
+        raise GenerationMissing('No generation was recorded. The destination is unchanged.')
+    if current is not None:
+        if input_id and not record.get('existing_file_action'):
+            raise GenerationReview('Choose how to preserve the current file before replacing it.')
+        live.service.inspect_upload(path.name, current, 'original', location.number)
+    return identity
+
+
+def _publish(live, project, location, path, record, content, journal, identity):
+    intent = {key: value for key, value in record.items() if key != 'created_at'}
+    action = record.get('existing_file_action')
+    history = (live.service.assets.generation_recovery(project, record['id'])
+               if action == 'overwrite' else location.history)
+    options = {'preserve_history_name': True} if action == 'archive' else {}
+    if identity is not None:
+        options['expected_target_identity'] = identity
+    with phase('publish'):
+        live.files.publish(path, content, record['replaced'] or None, history,
+                           on_staged=lambda stage: journal.stage(stage, dict(output=intent)), **options)
+
+
+def _current_content(view, project, expected, proof, receipt_only):
+    if not view:
+        return None, {}
+    if proof:
+        # Reconcile the original installation, not a newly rendered candidate.
+        return None, proof['output']
+    try:
+        with phase('compose'):
+            return view.render(project, expected)
+    except (ValueError, LookupError, OSError) as exc:
+        # No journal and no committed receipt. A changed worksheet or missing
+        # template cannot require the user to keep querying the same request.
+        if receipt_only:
+            raise GenerationReview('No installation was recorded. Check the current report and destination.') from exc
+        raise
+
+
 def generate(live, project, expected, request_id, replace_sha256='', receipt_only=False, target_review='',
-             existing_file_action=None):
+             existing_file_action=None, *, view=None):
     state = live.repo.get(project)
     if not is_internal(state):
         raise Conflict('Save an internal report first.')
+    content_request = view.request(target_review) if view else None
     for record in reversed(state.live.get('generations', [])):
         if record['id'] != request_id:
             continue
         if (record['expected_revision'] != expected or record['replaced'] != replace_sha256 or
-                record.get('existing_file_action') != existing_file_action or
+                record.get('existing_file_action') != existing_file_action or record.get('content_request') != content_request or
                 (not receipt_only and state.live.get('generation') != record)):
             raise Conflict('This request belongs to a different generation. Review History.')
         return record
     journal = live.service.assets.worksheet_publication(project, 'generation:' + request_id)
     if state.revision != expected:
         if receipt_only:
-            return _historical_receipt(live, state, journal, expected, request_id, replace_sha256, existing_file_action)
+            return _historical_receipt(live, state, journal, expected, request_id, replace_sha256,
+                                       existing_file_action, content_request)
         raise Conflict('This internal version changed. Verify the original request in History.')
     live.require_write(state)
-    location, path = _target(live, state)
     source = latest(state)
     # An installation can succeed before the SQL commit. Never infer its identity
     # from identical bytes, or treat a receipt query as permission to publish.
     proof = journal.read()
+    content, info = _current_content(view, project, expected, proof, receipt_only)
+    working = bool(info.get('working_copy'))
+    location, path = _target(live, state, working)
     record = dict(id=request_id, expected_revision=expected, replaced=replace_sha256,
                   output_id=source.source_id, file_name=path.name, sha256=source.sha256,
                   binding=location.binding(path))
-    if uses_report_content(state):
+    if view or uses_report_content(state):
         record['source_sha256'] = source.sha256
+    if view:
+        if not info.get('result_stamp'):
+            raise Conflict('This request belongs to another output. Check the original generation receipt.')
+        record.update(content_request=content_request, working_copy=working, result_stamp=info['result_stamp'])
+        # The direct editor can preview saved worksheet rows before the body
+        # receipt is complete. An output is not an internal adoption receipt.
+        if info.get('word_changed') or info.get('projection_only'):
+            record['projection_only'] = True
     if existing_file_action:
         if not replace_sha256:
             raise GenerationReview('Check the current file before choosing how to replace it.')
@@ -184,54 +267,42 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
     identity = None
     approved_template_sha = None
     if proof:
-        if uses_report_content(state) and current is not None:
+        if (view or uses_report_content(state)) and current is not None:
             record['sha256'] = _hash(current)
         if (proof.get('output') != record or not journal.installed(path, proof)
                 or current is None or _hash(current) != record['sha256']):
             raise Conflict('Cannot verify the original generation. Keep the current file and download the internal version from History. Review both before any replacement.')
     else:
-        if ('' if current is None else _hash(current)) != replace_sha256:
-            if receipt_only:
-                raise GenerationReview('The destination changed. No installation was recorded. Check the existing file.')
-            raise Conflict('The destination changed. Review the existing file before replacing it.')
-        identity = _target_identity(live, path, replace_sha256)
-        if target_review != _destination_review(project, expected, location, path, replace_sha256, identity):
-            raise GenerationReview('The output location changed. Review the destination again.')
-        if receipt_only:
-            raise GenerationMissing('No generation was recorded. The destination is unchanged.')
-        if current is not None:
-            live.service.inspect_upload(path.name, current, 'original', location.number)
-        with phase('compose'):
-            if uses_report_content(state):
-                template = live.service.assets.approved_template()
-                approved_template_sha = _hash(template)
-                content = live.service.assets.compose_report(state.live['document_content'], template_bytes=template)
-            else:
-                content = live.service.assets.read(project, source)
-            live.service.inspect_upload(path.name, content, 'original', location.number)
-            record['sha256'] = _hash(content)
+        identity = _review_destination(live, state, location, path, current, record, target_review,
+                                       info.get('input_id'), receipt_only)
+        if view:
+            if _hash(content) != info['document_sha256']:
+                raise GenerationReview('The current report could not be verified. Check the results before generating.')
+        else:
+            with phase('compose'):
+                if uses_report_content(state):
+                    template = live.service.assets.approved_template()
+                    approved_template_sha = _hash(template)
+                    content = live.service.assets.compose_report(state.live['document_content'], template_bytes=template)
+                else:
+                    content = live.service.assets.read(project, source)
+        live.service.inspect_upload(path.name, content, 'original', location.number)
+        record['sha256'] = _hash(content)
     record = dict(record, created_at=live.service._now())
     marker = dict(state.live, generation=record, generations=[*state.live.get('generations', []), record])
     updated = replace(state, live=marker)
     def write():
         live.require_write(state)
-        if _target(live, state) != (location, path):
+        if _target(live, state, working) != (location, path):
             raise Conflict('The output folder changed. Check the destination.')
         if not proof:
+            if view:
+                view.verify(project, expected, info['input_id'])
             if approved_template_sha is not None and _hash(live.service.assets.approved_template()) != approved_template_sha:
                 raise GenerationReview('The approved template changed. Check the report and generate it again.')
-            intent = {k:v for k, v in record.items() if k != 'created_at'}
-            history = location.history
-            if existing_file_action == 'overwrite':
-                history = live.service.assets.generation_recovery(project, request_id)
-            options = {'preserve_history_name': True} if existing_file_action == 'archive' else {}
-            if identity is not None:
-                options['expected_target_identity'] = identity
-            with phase('publish'):
-                live.files.publish(path, content, replace_sha256 or None, history,
-                                   on_staged=lambda stage: journal.stage(stage, dict(output=intent)), **options)
+            _publish(live, project, location, path, record, content, journal, identity)
         with phase('published_verify'):
-            verify_output(live, updated)
+            _verify_file(live, updated, record)
     try:
         live.repo.save_with_file(updated, expected, write)
     except (ValueError, OSError) as exc:
