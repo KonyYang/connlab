@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_ACTION_BUTTON_SPINNER",
-    "tier": "micro",
-    "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
-    "summary": "美化保存和创建文件等按钮的等待图标",
+    "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
+    "tier": "high_risk",
+    "subject": "618f1834bba1dea52f5410b9c8398b9311ae06f4",
+    "summary": "P0 测试记录、费用表与正式提交解除旧普通文件路径依赖",
     "disposition": "completed",
-    "decision_ref": "用户确认关闭这个微任务，只在本地关闭，不推送。",
-    "closed_at": "2026-12-29T08:13:16.173407Z"
+    "decision_ref": "用户确认仅本地关闭 P0，保留任务工作树和验收记录，不推送。",
+    "closed_at": "2026-12-29T11:49:59.509833Z"
   },
   "retained_history": [
     {
@@ -2001,145 +2001,18 @@
       "disposition": "completed",
       "decision_ref": "用户在侧窗口确认验收通过并授权仅本地关闭，保留工作树和全部验收记录，不推送（侧窗口 01a2bfd7-b941-70a2-9537-c99ad8208235）。",
       "closed_at": "2026-12-29T07:12:00.360521Z"
+    },
+    {
+      "task_id": "TASK_ACTION_BUTTON_SPINNER",
+      "tier": "micro",
+      "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
+      "summary": "美化保存和创建文件等按钮的等待图标",
+      "disposition": "completed",
+      "decision_ref": "用户确认关闭这个微任务，只在本地关闭，不推送。",
+      "closed_at": "2026-12-29T08:13:16.173407Z"
     }
   ],
-  "tasks": {
-    "TASK_P0_OUTPUT_INDEPENDENCE": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output",
-      "branch": "codex/p0-output-independence",
-      "resources": [
-        "project-folder-output-contract",
-        "public-folder-workflow-contract"
-      ],
-      "integrated_head": "80d37d4033bc14ddfbf94040d0e9ee2a2ae42717",
-      "task": {
-        "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
-        "summary": "P0 测试记录、费用表与正式提交解除旧普通文件路径依赖",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "正常生成只依赖已确认业务事实和适用模板，正式提交核验本次明确纳入的实际材料，保留现有公共同步、正式签发、归档和恢复保护。覆盖现有公共盘和表单入口，不扩展实测、费用模型和组包。",
-        "scope_paths": [
-          "backend/application",
-          "backend/api",
-          "backend/domain",
-          "backend/infrastructure/files",
-          "backend/infrastructure/storage/repositories",
-          "frontend/src/api",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/matrix-editor",
-          "frontend/src/pages",
-          "tests/unit",
-          "tests/integration",
-          "docs/operational",
-          "docs/PROJECT_CONTEXT.md"
-        ],
-        "risk_reasons": [
-          "涉及 Public Open 和 Closed 的正式材料发布、文件替换与归档恢复",
-          "跨表单生成和正式提交接口，需独立验收及隔离 Office 实测"
-        ],
-        "activation_head": "7fc4c9ba272f07d01ae548a7eb198c236c8661e9",
-        "started_at": "2026-12-29T08:24:41.843687Z",
-        "updated_at": "2026-12-29T11:40:48.416675Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户验收授权修订：默认建项随附的标准模板副本造成 Move to Closed 误拦截；保留模板和正式材料保护，隔离复验后本地交付。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_P0_OUTPUT_INDEPENDENCE",
-          "subject": "618f1834bba1dea52f5410b9c8398b9311ae06f4",
-          "summary": "修复 Move to Closed 对默认 E-036、E-176 模板副本的误拦截。验证独立标准源、正常同步摘要、本次实际摘要及模板内容后随项目正式归档，实际表单按本次明确选择办理。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/public_folder_workflow_service.py",
-            "backend/infrastructure/files/public_folder_workflow_gateway.py",
-            "backend/infrastructure/files/public_submit_material_reader.py",
-            "docs/PROJECT_CONTEXT.md",
-            "tests/unit/test_public_folder_workflow_service.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "默认项目正常建项、生成、同步及提交，明确选择五类实际产物，批准清单的 15 个文件与 Closed、Pull、损坏保护后的恢复逐项一致。",
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\qa\\618f1834-normal-submit.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\qa\\verified-closed-618f1834\\approved-manifest.json"
-              ]
-            },
-            {
-              "status": "passed",
-              "summary": "五个隔离场景通过，范围覆盖不可用或变化的模板源、错位、未同步、内容变化及外项目或混合 LTR。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\qa\\P0模板提交独立验收.md"
-            },
-            {
-              "status": "passed",
-              "summary": "受影响后端回归 234 项通过，签发、续作、归档和防覆盖定向 5 项通过，其中 2 项与广组重叠。两组均无失败或跳过。",
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\qa\\submission-618f1834.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\qa\\signed-618f1834.log"
-              ]
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立核对默认建项至正式提交的路径，确定独立登记源、同一相对路径、绑定 Public Open 的同步摘要与实际摘要核验，并按既有正式清单管理。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\P0模板修订验收.md"
-            },
-            "developer": {
-              "commits": [
-                "1f550281e6f53ee9390315d408983088fa451f7a",
-                "618f1834bba1dea52f5410b9c8398b9311ae06f4"
-              ],
-              "status": "passed",
-              "summary": "实现模板的来源、路径、字节与内容核验并保持正式材料保护。新候选拒绝无法读取或含具体 LTR 的模板名文件，最终定向 12 项通过。",
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\developer-red.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\developer-identity-red.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\developer-identity-green.log"
-              ]
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审最终候选的需求、规范、正式归档保护和回归对照，Windows 定向 19 项通过，无阻断。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\reviewer\\focused-618f1834.log"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立干净检出复现旧版正常建项误拦截，验证最终提交五个隔离场景、实际批准和归档文件、回读与恢复；保留七个文件样本。",
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\template-revision\\qa\\P0模板提交独立验收.md",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\P0验收.md"
-              ]
-            },
-            "integrator": {
-              "merge_base": "703ca776899caf06ef80744eb738e869b6e88d4e",
-              "primary_before": "5c408f7dda43d578b1462cdb7aa99a2f62cc31c3",
-              "status": "passed",
-              "summary": "核对两个干净工作树、上次集成共同祖先和本次 5 个变更文件；主仓相对共同祖先只变更看板，git diff --check 通过，原验收记录可读取。",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p0-output-evidence\\P0本地集成结果.json"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "618f1834bba1dea52f5410b9c8398b9311ae06f4",
-            "primary_before": "5c408f7dda43d578b1462cdb7aa99a2f62cc31c3",
-            "integrated_head": "80d37d4033bc14ddfbf94040d0e9ee2a2ae42717",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
