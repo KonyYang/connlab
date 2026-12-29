@@ -13,6 +13,7 @@ from typing import Literal, Protocol
 from uuid import uuid4
 import hashlib
 
+from backend.application.generation_template_names import matches_generation_template
 from backend.application.official_project_folder_check_service import (
     OfficialFolderCheckPreview,
 )
@@ -26,6 +27,7 @@ from backend.application.public_closed_archive import (
 from backend.infrastructure.files.generation_journal import fingerprint
 from backend.infrastructure.files.recoverable_output_publisher import file_identity, require_safe_output_path
 from backend.infrastructure.files.windows_io_path import ordinary_io_path, public_path_error, windows_io_path
+from backend.infrastructure.official_workspace_manifest import workspace_locations_overlap
 from backend.application.public_folder_path_resolver import (
     PublicFolderPathError,
     PublicFolderPathResolver,
@@ -92,8 +94,8 @@ class PublicFolderWorkflowGatewayPort(Protocol):
         """Return all files under a root."""
 
     def inspect_submit_material(self, path: Path, relative: Path, expected_sha256: str,
-                                project_number: str) -> tuple[str | None, bool]:
-        """Return the vetted ordinary form role and whether the file appears to be such a form."""
+                                project_number: str) -> tuple[str | None, bool, bool]:
+        """Return the vetted form role, whether it looks ordinary, and whether readable content lacks an LTR."""
 
     def list_directories(self, root: Path) -> tuple[Path, ...]:
         """Return all directories under a root."""
@@ -999,7 +1001,7 @@ class PublicFolderWorkflowService:
                         folder_check, base.local_official_folder_path, manifest["files"],
                     )
                     candidates, material_items = self._submit_material_items(
-                        project_id, base.public_open_path, manifest["files"], workspace.dl_number,
+                        workspace, base.public_open_path, manifest["files"],
                         selected_material_paths, {name for name, _ in confirmed_materials},
                     )
                     selected = set(selected_material_paths)
@@ -1303,10 +1305,9 @@ class PublicFolderWorkflowService:
 
     def _submit_material_items(
         self,
-        project_id: str,
+        workspace: OfficialWorkspaceRecord,
         public_open_path: Path,
         files: dict[str, str],
-        project_number: str,
         selected: tuple[str, ...],
         confirmed_paths: set[str],
     ) -> tuple[tuple[PublicSubmitMaterialCandidate, ...], tuple[PublicFolderWorkflowItem, ...]]:
@@ -1317,9 +1318,12 @@ class PublicFolderWorkflowService:
                 continue
             relative = Path(name)
             public_file = public_open_path / relative
-            record = self._repository.get_file(project_id, relative)
-            managed = record is not None and _same_path(record.public_path, public_file)
-            label, ordinary = self._gateway.inspect_submit_material(public_file, relative, digest, project_number)
+            record = self._repository.get_file(workspace.project_id, relative)
+            if record is not None and not _same_path(record.public_path, public_file):
+                record = None
+            label, ordinary, unnumbered = self._gateway.inspect_submit_material(
+                public_file, relative, digest, workspace.dl_number,
+            )
             if label:
                 candidates.append(PublicSubmitMaterialCandidate(relative, label))
                 if name in selected:
@@ -1333,7 +1337,14 @@ class PublicFolderWorkflowService:
                         f"Confirm this {label} for this submission or remove it from Public Open.",
                         public_fingerprint=digest,
                     ))
-            elif ordinary or not managed:
+            elif (ordinary and unnumbered and record is not None
+                  and record.local_fingerprint == record.public_fingerprint == digest
+                  and self._matches_workspace_template(workspace, public_open_path, relative, digest)):
+                items.append(PublicFolderWorkflowItem(
+                    "file", relative, None, public_file, "skip", "ready",
+                    "Verified project folder template is included with the directory.", public_fingerprint=digest,
+                ))
+            elif ordinary or record is None:
                 message = ("The ordinary form cannot be verified for this project. Check the required material."
                            if ordinary else "Public Open file is not managed by ConnLab; remove or sync through ConnLab before Submit.")
                 items.append(PublicFolderWorkflowItem(
@@ -1341,6 +1352,25 @@ class PublicFolderWorkflowService:
                     public_fingerprint=digest,
                 ))
         return tuple(candidates), tuple(items)
+
+    def _matches_workspace_template(
+        self, workspace: OfficialWorkspaceRecord, public_open_path: Path, relative: Path, digest: str,
+    ) -> bool:
+        source = workspace.template_source_path
+        if (workspace.creation_kind != "template" or source is None or not source.is_absolute()
+                or ".." in source.parts or relative.parent != Path(".")
+                or not any(matches_generation_template(relative, kind) for kind in ("test_record", "fee_evaluation"))):
+            return False
+        template_file = source / relative
+        try:
+            require_safe_output_path(template_file)
+            # Adopted legacy folders may point back to their own business directory.
+            if (workspace_locations_overlap(source, workspace.local_workspace_path)
+                    or workspace_locations_overlap(source, public_open_path)):
+                return False
+            return windows_io_path(template_file).is_file() and self._gateway.fingerprint(template_file) == digest
+        except (OSError, ValueError, RuntimeError):
+            return False
 
     def _validate_execute_preview(
         self,

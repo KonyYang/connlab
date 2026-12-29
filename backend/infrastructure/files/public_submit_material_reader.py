@@ -42,29 +42,32 @@ def _allowed_roles(relative: Path) -> tuple[str, ...]:
     return ()
 
 
-def read_material(path: Path, relative: Path, expected_sha256: str, project_number: str) -> tuple[str | None, bool]:
-    """Return a vetted role, and whether a failed candidate looks like an ordinary form."""
+def read_material(
+    path: Path, relative: Path, expected_sha256: str, project_number: str,
+) -> tuple[str | None, bool, bool]:
+    """Return the vetted role, whether it looks like a form, and whether it is readable without an LTR."""
     roles = _allowed_roles(relative)
     if not roles or is_technical(relative) or _UNFINISHED.search(relative.stem):
-        return None, False
+        return None, False, False
     name = relative.stem.casefold()
     named = bool(_find_role(name, roles, filename=True))
     require_safe_output_path(path)
     with windows_io_path(path).open("rb") as stream:
         package_bytes = stream.read(_PACKAGE_LIMIT + 1)
     if len(package_bytes) > _PACKAGE_LIMIT:
-        return None, named
+        return None, named, False
     if sha256(package_bytes).hexdigest() != expected_sha256:
         raise ValueError("A Public Open material changed while being reviewed. Preview again.")
     try:
         text = _package_text(package_bytes, word=relative.suffix.casefold() == ".docx")
     except (BadZipFile, KeyError, ValueError, etree.XMLSyntaxError):
-        return None, named
+        return None, named, False
     role = _find_role(text, roles)
     number = project_number.casefold()
     embedded_numbers = set(_LTR.findall(text))
     matches = bool(number and re.search(rf"(?<![a-z0-9-]){re.escape(number)}(?![a-z0-9-])", text))
-    return (role if matches and not (embedded_numbers - {number}) else None), (named or bool(role))
+    vetted_role = role if matches and not (embedded_numbers - {number}) else None
+    return vetted_role, named or bool(role), not (embedded_numbers or matches)
 
 
 def _find_role(text: str, roles: tuple[str, ...], *, filename: bool = False) -> str | None:
