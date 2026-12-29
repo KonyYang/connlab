@@ -29,8 +29,6 @@ from backend.application.project_lifecycle_write_guard import (
     LifecycleWriteOperation,
     ProjectLifecycleWriteGuard,
 )
-from backend.application.project_output_record_service import RegisterProjectOutputCommand
-from backend.domain import ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
 from backend.shared.operation_diagnostics import operation, stage, context_payload
 
 
@@ -78,10 +76,6 @@ class PublicationFileGateway(Protocol):
         history_dir: Path,
         expected_target_fingerprint: str | None,
     ) -> Path | None: ...
-
-
-class OutputService(Protocol):
-    def register_output(self, command: RegisterProjectOutputCommand): ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +135,6 @@ class FeeFormPublicationService:
         basic_information_reader: ConfirmedBasicInformationReader,
         generator: FeeFormGenerator,
         file_gateway: PublicationFileGateway,
-        output_service: OutputService,
         lifecycle_write_guard: ProjectLifecycleWriteGuard | None = None,
     ) -> None:
         self._workspaces = workspace_store
@@ -149,7 +142,6 @@ class FeeFormPublicationService:
         self._basic_information = basic_information_reader
         self._generator = generator
         self._files = file_gateway
-        self._outputs = output_service
         self._lifecycle_write_guard = lifecycle_write_guard
 
     def preview(self, command: PreviewFeeFormPublicationCommand) -> FeeFormPublicationPreview:
@@ -309,8 +301,6 @@ class FeeFormPublicationService:
                     confirmed_fee=fee,
                     basic_information=basic,
                 )
-            with stage("inspect_generated_fee", staging=staged):
-                output_hash = self._files.fingerprint(staged)
             with stage("publish_fee_form", target=current.target_path):
                 archive = self._files.publish(
                     staged_path=staged,
@@ -327,19 +317,6 @@ class FeeFormPublicationService:
                     staged.unlink()
                 if operation_dir.is_dir() and not any(operation_dir.iterdir()):
                     operation_dir.rmdir()
-        with stage("register_fee_output", target=current.target_path):
-            self._outputs.register_output(RegisterProjectOutputCommand(
-                project_id=command.project_id,
-                output_kind=ProjectOutputKind.FEE_EVALUATION,
-                status=ProjectOutputStatus.CURRENT,
-                source=ProjectOutputSource.SYSTEM_GENERATED,
-                output_path=str(current.target_path),
-                draft_id=None,
-                output_sha256=output_hash,
-                output_size_bytes=current.target_path.stat().st_size,
-                source_context_signature=_source_context(fee, basic),
-                note="Published from current confirmed Fee authority.",
-            ))
         return FeeFormPublicationResult(
             command.project_id, current.target_path, archive, current.target_path.name
         )
@@ -409,12 +386,3 @@ def _same_fee_values(
 
 def _safe_file_stem(value: str) -> str:
     return re.sub(r'[<>:"/\\|?*]+', "_", value).strip(" .") or "Fee"
-
-
-def _source_context(fee: object, basic: object) -> str:
-    return (
-        f"confirmed-fee:{getattr(fee, 'confirmed_fee_id', '')}:"
-        f"r{getattr(fee, 'confirmed_fee_revision', '')}|"
-        f"basic-information:v{getattr(basic, 'version', '')}:"
-        f"{getattr(basic, 'source_signature_hash', '')}"
-    )

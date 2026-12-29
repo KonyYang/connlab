@@ -12,6 +12,7 @@ from backend.application.project_application_form_write_back_service import (
     ProjectApplicationFormFieldsError, confirmed_lab_fields_from_receipt,
 )
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileTargetLockedError, StagedApplicationForm
+from backend.application.project_output_record_service import ENGINEER_MANAGED_OUTPUT_KINDS
 
 
 from backend.shared.office_trace import environment, event, phase, snapshot, trace_scope
@@ -306,9 +307,10 @@ class ProjectFileGenerationService:
                     raise ValueError("File sources changed. Preview a new operation after this batch completes.")
                 if self.files.facts(source.target) != item["prior"]:
                     raise ValueError("The reviewed target changed before generation.")
-                item["registration"] = component.registration(project_id, key, **options)
-                if item["registration"]["adapter_token"] != source.source_token:
-                    raise ValueError("File sources changed while freezing output registration.")
+                if item["output_kind"] not in ENGINEER_MANAGED_OUTPUT_KINDS:
+                    item["registration"] = component.registration(project_id, key, **options)
+                    if item["registration"]["adapter_token"] != source.source_token:
+                        raise ValueError("File sources changed while freezing output registration.")
         except ProjectApplicationFormFieldsError as exc:
             item.update(status="needs_input", message=str(exc), application_issues=list(exc.issues))
             self.journal.save(state)
@@ -448,8 +450,9 @@ class ProjectFileGenerationService:
         if effect.get("application_cleanup") != "pending":
             item["status"] = "published"
             self.journal.save(state)
-            with self._components() as component:
-                item["output_record_id"] = component.register(state, item, effect)
+            if item.get("registration"):
+                with self._components() as component:
+                    item["output_record_id"] = component.register(state, item, effect)
             if item["key"] == "application_form":
                 if effect.get("overwrite_original"):
                     prior_operations = self.journal.completed_operations(state["project_id"])
@@ -463,8 +466,9 @@ class ProjectFileGenerationService:
             with phase("cleanup", resource="publication"):
                 self.files.complete_application_publication(self.journal, state, effect, verify_workspace)
             effect["application_cleanup"] = "complete"
-        message = ("Application Form saved with items to review."
-                   if item.get("application_backfill", {}).get("needs_review") else "File generated and registered.")
+        message = "File generated and registered." if item.get("registration") else "File generated."
+        if item.get("application_backfill", {}).get("needs_review"):
+            message = "Application Form saved with items to review."
         item.update(status="completed", outcome="replaced" if effect["backup"] else "generated", message=message)
         self.journal.save(state)
 

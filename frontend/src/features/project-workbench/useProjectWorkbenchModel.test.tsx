@@ -644,6 +644,31 @@ describe("useProjectWorkbenchModel", () => {
     expect(apiMocks.openClosedProjectFolder).toHaveBeenCalledExactlyOnceWith("project-1");
   });
 
+  it("submits only the material selection reviewed by the server", async () => {
+    const path = "Submitted Material/Renamed test record.docx";
+    const candidate = {relative_path: path, label: "Test Record"};
+    apiMocks.previewPublicFolderWorkflowSubmit
+      .mockResolvedValueOnce(publicFolderWorkflowPreview("submit", {
+        status: "conflict", conflicts: ["Review materials for this submission."], material_candidates: [candidate],
+      }))
+      .mockResolvedValueOnce(publicFolderWorkflowPreview("submit", {
+        preview_hash: "selected-materials-hash", material_candidates: [candidate], selected_material_paths: [path],
+      }));
+    const {result} = renderHook(() => useProjectWorkbenchModel("project-1"));
+    await waitFor(() => expect(apiMocks.getProject).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("submit"));
+    expect(result.current.publicFolderWorkflowConfirmingOperation).toBeNull();
+    await act(() => result.current.onPreviewPublicFolderWorkflowOperation("submit", {selectedMaterialPaths: [path]}));
+    expect(apiMocks.previewPublicFolderWorkflowSubmit).toHaveBeenLastCalledWith("project-1", [path]);
+    expect(apiMocks.executePublicFolderWorkflowSubmit).not.toHaveBeenCalled();
+
+    await act(() => result.current.onConfirmPublicFolderWorkflowOperation("submit"));
+    expect(apiMocks.executePublicFolderWorkflowSubmit).toHaveBeenCalledWith("project-1", expect.objectContaining({
+      preview_hash: "selected-materials-hash", selected_material_paths: [path], confirmed: true,
+    }));
+  });
+
   it("allows a partial sync only after explicit existing-folder confirmation and allows cancel", async () => {
     apiMocks.previewPublicFolderWorkflowSync.mockResolvedValue(publicFolderWorkflowPreview("sync", {
       status: "partial", conflicts: ["conflict"], required_confirmations: ["confirm_existing_public_folder"],

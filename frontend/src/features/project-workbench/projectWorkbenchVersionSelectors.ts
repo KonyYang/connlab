@@ -47,26 +47,12 @@ export function deriveWorkbenchVersionStatus(
     source: input.approvalInputSources.completed_application_form_path,
     staleByDraft
   });
-  const testRecord = classifyPathStatus({
-    key: "test_record",
-    label: "Test record",
-    path: input.approvalInput.test_record_output_path,
-    source: input.approvalInputSources.test_record_output_path,
-    staleByDraft
-  });
-  const fee = classifyPathStatus({
-    key: "fee_evaluation",
-    label: "Fee evaluation",
-    path: input.approvalInput.fee_evaluation_output_path ?? "",
-    source: input.approvalInputSources.fee_evaluation_output_path,
-    staleByDraft
-  });
   const approvalPackage = classifyApprovalPackageStatus(
     staleByDraft,
     input.approvalPreview,
     input.approvalResult
   );
-  const downstream = [section2, testRecord, fee, approvalPackage];
+  const downstream = [section2, approvalPackage];
 
   return {
     activeDraftVersion: input.activeDraftVersion,
@@ -79,8 +65,6 @@ export function deriveWorkbenchVersionStatus(
 function fromPersistedSummary(summary: ProjectOutputStatusSummary): WorkbenchVersionStatus {
   const keyMap: Record<string, WorkbenchDocumentStatus["key"]> = {
     section2_write_back: "section2",
-    test_record_form: "test_record",
-    fee_evaluation: "fee_evaluation",
     approval_package: "approval_package"
   };
   const labelMap: Record<WorkbenchDocumentStatus["key"], string> = {

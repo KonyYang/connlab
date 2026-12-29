@@ -240,6 +240,24 @@
 .folder-action-feedback > .cl-action { justify-self: start; }
 .folder-action-feedback .runtime-console-folder-operation-controls { justify-self: start; }
 .folder-action-feedback small { display: block; }
+.folder-submit-materials {
+  display: grid;
+  gap: var(--cl-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius);
+}
+.folder-submit-materials label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.folder-submit-materials label small { display: block; color: var(--cl-muted); }
+.folder-submit-materials > .cl-action { justify-self: start; }
 .wb-management .runtime-console-folder-operation {
   align-items: start;
   align-content: start;

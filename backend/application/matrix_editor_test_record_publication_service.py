@@ -22,17 +22,9 @@ from backend.application.project_basic_information_output import (
 from backend.application.project_basic_information_output_identity import (
     test_record_header_identity,
 )
-from backend.application.project_output_record_service import (
-    RegisterProjectOutputCommand,
-)
 from backend.application.project_lifecycle_write_guard import (
     LifecycleWriteOperation,
     ProjectLifecycleWriteGuard,
-)
-from backend.domain import (
-    ProjectOutputKind,
-    ProjectOutputSource,
-    ProjectOutputStatus,
 )
 
 
@@ -83,11 +75,6 @@ class TestRecordPublicationFileGateway(Protocol):
         expected_target_fingerprint: str | None,
     ) -> Path | None:
         """Place the staged file and return an archive path when one was created."""
-
-
-class ProjectOutputService(Protocol):
-    def register_output(self, command: RegisterProjectOutputCommand):
-        """Persist one output lineage record."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +138,6 @@ class MatrixEditorTestRecordPublicationService:
         basic_information_reader: ConfirmedBasicInformationReader,
         document_generation_service: MatrixEditorTestRecordGenerator,
         file_gateway: TestRecordPublicationFileGateway,
-        output_service: ProjectOutputService,
         lifecycle_write_guard: ProjectLifecycleWriteGuard | None = None,
     ) -> None:
         self._workspaces = workspace_store
@@ -159,7 +145,6 @@ class MatrixEditorTestRecordPublicationService:
         self._basic_information = basic_information_reader
         self._generator = document_generation_service
         self._files = file_gateway
-        self._outputs = output_service
         self._lifecycle_write_guard = lifecycle_write_guard
 
     def preview(
@@ -383,25 +368,6 @@ class MatrixEditorTestRecordPublicationService:
                 raise MatrixEditorTestRecordPublicationConflictError(
                     "Project workspace changed after preview. Try again."
                 )
-            output_hash = self._files.fingerprint(staged_path)
-            self._outputs.register_output(
-                RegisterProjectOutputCommand(
-                    project_id=command.project_id,
-                    output_kind=ProjectOutputKind.TEST_RECORD_FORM,
-                    status=ProjectOutputStatus.CURRENT,
-                    source=ProjectOutputSource.SYSTEM_GENERATED,
-                    output_path=str(current.target_path),
-                    draft_id=None,
-                    output_sha256=output_hash,
-                    output_size_bytes=staged_path.stat().st_size,
-                    source_context_signature=_source_context_signature(
-                        command.draft_signature,
-                        current.confirmed_basic_information_version,
-                        current.confirmed_basic_information_source_signature_hash,
-                    ),
-                    note="Published from current Matrix Editor UI state.",
-                )
-            )
             archive_path = self._files.publish(
                 staged_path=staged_path,
                 target_path=current.target_path,
@@ -477,14 +443,3 @@ def _modified_timestamp(path: Path) -> str:
     from datetime import datetime
 
     return datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat()
-
-
-def _source_context_signature(
-    draft_signature: str,
-    basic_information_version: int | None,
-    basic_information_source_hash: str | None,
-) -> str:
-    return (
-        f"matrix-editor:{draft_signature}|basic-information:"
-        f"v{basic_information_version or 0}:{basic_information_source_hash or '-'}"
-    )

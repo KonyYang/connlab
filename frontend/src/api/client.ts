@@ -789,6 +789,8 @@ export type PublicFolderWorkflowPreview = {
   warnings: string[];
   conflicts: string[];
   required_confirmations: string[];
+  material_candidates?: { relative_path: string; label: string }[];
+  selected_material_paths?: string[];
   counts: Record<string, number>;
   preview_hash: string | null;
   next_action: string | null;
@@ -846,6 +848,7 @@ export type PublicFolderWorkflowExecuteInput = {
   confirm_directory_creation?: boolean;
   confirm_existing_public_folder?: boolean;
   replace_paths?: string[];
+  selected_material_paths?: string[];
   operator?: string | null;
 };
 
@@ -919,14 +922,14 @@ export type ProjectFolderRequiredFormsGenerateTarget = {
 
 export type ProjectFolderRequiredFormsGenerateRequest = {
   expected_official_project_folder_path: string;
-  expected_confirmed_matrix_id: string;
-  expected_confirmed_revision: number;
-  expected_confirmed_fee_id: string;
-  expected_confirmed_fee_revision: number;
-  expected_confirmed_fee_pricing_draft_edit_id: string;
-  expected_confirmed_basic_information_version: number;
-  expected_confirmed_basic_information_source_signature_hash: string;
-  expected_customer_feedback_template_path: string;
+  expected_confirmed_matrix_id: string | null;
+  expected_confirmed_revision: number | null;
+  expected_confirmed_fee_id: string | null;
+  expected_confirmed_fee_revision: number | null;
+  expected_confirmed_fee_pricing_draft_edit_id: string | null;
+  expected_confirmed_basic_information_version: number | null;
+  expected_confirmed_basic_information_source_signature_hash: string | null;
+  expected_customer_feedback_template_path: string | null;
   expected_targets: ProjectFolderRequiredFormsGenerateTarget[];
 };
 
@@ -4866,11 +4869,14 @@ export function inspectPublicSyncConflict(
 }
 
 export function previewPublicFolderWorkflowSubmit(
-  projectId: string
+  projectId: string, selectedMaterialPaths?: string[]
 ): Promise<PublicFolderWorkflowPreview> {
   return requestJson<PublicFolderWorkflowPreview>(
     publicFolderWorkflowPath(projectId, "/submit/preview"),
-    { method: "POST" }
+    {
+      method: "POST",
+      ...(selectedMaterialPaths && {body: JSON.stringify({selected_material_paths: selectedMaterialPaths})}),
+    }
   );
 }
 

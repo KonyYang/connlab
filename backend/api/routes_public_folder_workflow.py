@@ -11,6 +11,7 @@ from backend.api.project_folder_write_guard import require_project_folder_write_
 
 from backend.api.dependencies import get_public_folder_conflict_service, get_public_folder_context_service, get_public_folder_workflow_service
 from backend.infrastructure.files.sync_conflict_inspection import open_sync_conflict_target
+from backend.shared.operation_diagnostics import attach_failure, context_payload, emit, operation
 from backend.application.public_folder_workflow_service import (
     PublicFolderAutoSyncCommand,
     PublicFolderWorkflowBlockedError,
@@ -53,6 +54,11 @@ class PublicFolderWorkflowItemResponse(BaseModel):
     change_kind: SyncChangeKind | None = None
 
 
+class PublicSubmitMaterialCandidateResponse(BaseModel):
+    relative_path: str
+    label: str
+
+
 class PublicFolderWorkflowPreviewResponse(BaseModel):
     """Response DTO for public folder workflow previews."""
 
@@ -78,6 +84,8 @@ class PublicFolderWorkflowPreviewResponse(BaseModel):
     next_action: str
     auto_sync_enabled: bool
     sync_locked: bool
+    material_candidates: list[PublicSubmitMaterialCandidateResponse] = Field(default_factory=list)
+    selected_material_paths: list[str] = Field(default_factory=list)
 
 
 class PublicFolderWorkflowContextResponse(BaseModel):
@@ -104,7 +112,11 @@ class PublicFolderWorkflowContextResponse(BaseModel):
     submit_resume_available: bool = False
 
 
-class PublicFolderWorkflowExecuteRequest(BaseModel):
+class PublicSubmitMaterialSelection(BaseModel):
+    selected_material_paths: list[StrictStr] = Field(default_factory=list, max_length=128)
+
+
+class PublicFolderWorkflowExecuteRequest(PublicSubmitMaterialSelection):
     """Request DTO for explicit execute operations."""
 
     preview_hash: str
@@ -341,10 +353,13 @@ def recover_closed_archive(project_id: str, request: ClosedArchiveRecoveryReques
 @router.post("/submit/preview", response_model=PublicFolderWorkflowPreviewResponse)
 def preview_submit(
     project_id: str,
+    request: PublicSubmitMaterialSelection | None = None,
     service: PublicFolderWorkflowService = Depends(get_public_folder_workflow_service),
 ) -> PublicFolderWorkflowPreviewResponse:
     """Return a read-only Submit preview."""
-    return _preview_route(lambda: service.preview_submit(project_id))
+    selected = tuple(request.selected_material_paths) if request is not None else ()
+    return _preview_route(lambda: _diagnose_submit("public_submit_preview", project_id, lambda:
+        service.preview_submit(project_id, selected) if selected else service.preview_submit(project_id)))
 
 
 @router.post("/submit/execute", response_model=PublicFolderWorkflowResultResponse, dependencies=[Depends(require_project_folder_write_slot)])
@@ -354,7 +369,22 @@ def execute_submit(
     service: PublicFolderWorkflowService = Depends(get_public_folder_workflow_service),
 ) -> PublicFolderWorkflowResultResponse:
     """Execute Submit and persist backend sync lock."""
-    return _result_route(lambda: service.execute_submit(project_id, _execute_command(request)))
+    return _result_route(lambda: _diagnose_submit("public_submit_execute", project_id, lambda:
+        service.execute_submit(project_id, _execute_command(request))))
+
+
+def _diagnose_submit(name, project_id, callback):
+    with operation(name, project_id=project_id) as diagnostic:
+        try:
+            result = callback()
+        except Exception as exc:
+            # Operator errors can name real files. Export only bounded stage and cause codes.
+            attach_failure(exc, {**context_payload(), "exceptions": [{"type": type(exc).__name__}]})
+            raise
+        if result.status in {"blocked", "conflict", "failed"}:
+            diagnostic["failed"] = True
+            emit("public_submit_result", status=result.status)
+        return result
 
 
 @router.post("/pull/preview", response_model=PublicFolderWorkflowPreviewResponse)
@@ -408,6 +438,7 @@ def _execute_command(request: PublicFolderWorkflowExecuteRequest) -> PublicFolde
         confirm_existing_public_folder=request.confirm_existing_public_folder,
         confirm_updates=request.confirm_updates,
         replace_paths=tuple(request.replace_paths),
+        selected_material_paths=tuple(request.selected_material_paths),
         operator=request.operator,
     )
 
@@ -487,6 +518,9 @@ def _preview_response(preview: PublicFolderWorkflowPreview) -> PublicFolderWorkf
         next_action=preview.next_action,
         auto_sync_enabled=preview.auto_sync_enabled,
         sync_locked=preview.sync_locked,
+        material_candidates=[PublicSubmitMaterialCandidateResponse(relative_path=item.relative_path.as_posix(), label=item.label)
+                             for item in preview.material_candidates],
+        selected_material_paths=list(preview.selected_material_paths),
     )
 
 

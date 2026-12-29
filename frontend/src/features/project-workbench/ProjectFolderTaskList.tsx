@@ -151,7 +151,8 @@ type FolderDialogControls = {
 };
 
 export function WorkspaceFolderActions({
-  tasks, dialogOperation, dialogSuspended, onOpenDialog, onCloseDialog, onTaskAction, onTaskConfirm, onArchiveChange, readonlyReason, children,
+  tasks, dialogOperation, dialogSuspended, onOpenDialog, onCloseDialog, onTaskAction, onTaskConfirm,
+  onReviewSubmitMaterials, onArchiveChange, readonlyReason, children,
 }: {
   tasks: ProjectFolderTaskRow[];
   dialogOperation: PublicFolderWorkflowOperationType | null;
@@ -160,6 +161,7 @@ export function WorkspaceFolderActions({
   onCloseDialog: (operation: PublicFolderWorkflowOperationType) => void;
   onTaskAction: (target: ProjectFolderTaskActionTarget) => void;
   onTaskConfirm: (operation: PublicFolderWorkflowOperationType, replacePaths?: string[]) => void;
+  onReviewSubmitMaterials?: (selectedPaths: string[]) => void;
   readonlyReason?: string;
   onArchiveChange?: () => void;
   children?: ReactNode;
@@ -174,6 +176,7 @@ export function WorkspaceFolderActions({
         return (
           <FolderOperation key={task.key} task={task} readonlyReason={readonlyReason}
             onTaskAction={onTaskAction} onTaskConfirm={onTaskConfirm} onTaskCancel={close}
+            onReviewSubmitMaterials={onReviewSubmitMaterials}
             onArchiveChange={onArchiveChange} dialog={{
               visible: selected && !dialogSuspended,
               selected,
@@ -302,6 +305,7 @@ function FolderOperation({
   onTaskAction,
   onTaskConfirm,
   onTaskCancel,
+  onReviewSubmitMaterials,
   readonlyReason,
   onArchiveChange,
   dialog,
@@ -310,12 +314,17 @@ function FolderOperation({
   onTaskAction?: (actionTarget: ProjectFolderTaskActionTarget) => void;
   onTaskConfirm?: (operation: PublicFolderWorkflowOperationType, replacePaths?: string[]) => void;
   onTaskCancel?: (operation: PublicFolderWorkflowOperationType) => void;
+  onReviewSubmitMaterials?: (selectedPaths: string[]) => void;
 
   readonlyReason?: string;
   dialog?: FolderDialogControls;
   onArchiveChange?: () => void;
 }): ReactElement {
   const [archiveProjectId, setArchiveProjectId] = useState<string | null>(null);
+  const [materialDraft, setMaterialDraft] = useState<{
+    candidates: NonNullable<ProjectFolderTaskRow["submitMaterials"]>["candidates"];
+    paths: string[];
+  } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const dialogBody = useRef<HTMLDivElement>(null);
@@ -336,6 +345,7 @@ function FolderOperation({
   }, [dialog?.selected]);
   function closeDialog() {
     if (!dialog) return;
+    setMaterialDraft(null);
     dialog.close();
   }
   const blocker = readonlyReason || task.blockers[0] || null;
@@ -348,13 +358,35 @@ function FolderOperation({
   }
 
   const plan = task.syncPlan;
+  const materials = task.submitMaterials;
+  const selectedPaths = materialDraft && materialDraft.candidates === materials?.candidates
+    ? materialDraft.paths : materials?.selectedPaths ?? [];
+  const selectionChanged = Boolean(materials && (selectedPaths.length !== materials.selectedPaths.length
+    || selectedPaths.some(path => !materials.selectedPaths.includes(path))));
+  const materialReview = materials && onReviewSubmitMaterials && (
+    <fieldset className="folder-submit-materials" disabled={task.confirmationBusy || !!readonlyReason}>
+      <legend>Materials for this submission</legend>
+      {materials.candidates.map(candidate => (
+        <label key={candidate.relative_path}>
+          <input type="checkbox" checked={selectedPaths.includes(candidate.relative_path)} onChange={event => {
+            const path = candidate.relative_path;
+            const paths = event.target.checked ? [...selectedPaths, path] : selectedPaths.filter(selected => selected !== path);
+            setMaterialDraft({candidates: materials.candidates, paths});
+          }} />
+          <span>{candidate.label}<small>{candidate.relative_path}</small></span>
+        </label>
+      ))}
+      <ActionButton size="compact" icon="refresh" disabled={!selectionChanged}
+        onClick={() => onReviewSubmitMaterials(selectedPaths)}>Review selection</ActionButton>
+    </fieldset>
+  );
   const controls = (
       <div className="runtime-console-folder-operation-controls">
         {task.confirming && task.operation ? (
           <div className="runtime-console-folder-operation-confirmation">
             <button
               type="button"
-              disabled={task.confirmationBusy}
+              disabled={task.confirmationBusy || selectionChanged || !!readonlyReason}
               onClick={() => onTaskConfirm?.(task.operation as PublicFolderWorkflowOperationType)}
             >
               {task.confirmLabel ?? "Confirm"}
@@ -445,6 +477,7 @@ function FolderOperation({
                 <p role="status">{task.completedWithoutIssues ? "Completed." : "No changes are needed."}</p>
               )}
             </div>
+            {materialReview}
             {task.syncHistoryProjectId && !busy && <PublicSyncBackupHistory projectId={task.syncHistoryProjectId} />}
             {task.confirming ? controls : (
               <ActionButton size="compact" onClick={closeDialog} disabled={busy} data-folder-dialog-dismiss>

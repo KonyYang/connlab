@@ -161,7 +161,7 @@ def test_preview_offers_official_target_for_current_confirmed_fee(
     assert preview.target_path == workspace.official_folder_path / "DL-001 Fee Form.xlsx"
 
 
-def test_execute_publishes_confirmed_fee_form_and_registers_final_path(
+def test_execute_publishes_confirmed_fee_form_without_registering_a_path(
     tmp_path: Path,
 ) -> None:
     workspace = _workspace(tmp_path)
@@ -179,7 +179,6 @@ def test_execute_publishes_confirmed_fee_form_and_registers_final_path(
     )
 
     assert result.target_path.read_text(encoding="utf-8") == "confirmed fee"
-    assert service._outputs.commands[-1].output_path == str(result.target_path)
     assert list((tmp_path / "staging").iterdir()) == []
 
 
@@ -204,13 +203,12 @@ def test_failed_generation_releases_empty_stage_and_preserves_official_file(tmp_
             "P1", _values(), preview.preview_token, "archive", tmp_path / "staging"
         ))
     assert target.read_text(encoding="utf-8") == "operator original"
-    assert service._outputs.commands == []
     assert list((tmp_path / "staging").iterdir()) == []
     assert failure_details(caught.value)["stage"] == "generate_fee_workbook"
     assert "operation_failed" in caplog.text
 
 
-def test_official_fee_archive_keeps_previous_file_and_registers_new_output(tmp_path):
+def test_official_fee_archive_keeps_previous_file_without_registering_a_path(tmp_path):
     workspace = _workspace(tmp_path)
     target = workspace.official_folder_path / "DL-001 Fee Form.xlsx"
     target.write_text("operator original", encoding="utf-8")
@@ -221,7 +219,6 @@ def test_official_fee_archive_keeps_previous_file_and_registers_new_output(tmp_p
     ))
     assert result.archive_path.read_text(encoding="utf-8") == "operator original"
     assert target.read_text(encoding="utf-8") == "confirmed fee"
-    assert service._outputs.commands[-1].output_path == str(target)
     assert list((tmp_path / "staging").iterdir()) == []
 
 
@@ -256,16 +253,13 @@ def _service(
         pricing_draft_edit_id="draft-1",
         pricing_snapshot_json=edited_values_to_json(values or _values()),
     )
-    outputs = _Outputs()
     service = FeeFormPublicationService(
         workspace_store=_WorkspaceStore(workspace),
         confirmed_fee_reader=_FeeReader(fee),
         basic_information_reader=basic_reader or _BasicInformationReader(),
         generator=_Generator(),
         file_gateway=PublicationGateway(resource_label="Fee Form"),
-        output_service=outputs,
     )
-    service._outputs = outputs
     return service
 
 
@@ -305,12 +299,3 @@ class _Generator:
         path = output_dir / output_file_name
         path.write_text("confirmed fee", encoding="utf-8")
         return path
-
-
-class _Outputs:
-    def __init__(self) -> None:
-        self.commands = []
-
-    def register_output(self, command):
-        self.commands.append(command)
-        return command

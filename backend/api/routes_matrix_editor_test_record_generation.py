@@ -129,12 +129,15 @@ def preview_matrix_editor_test_record_publication(
 ) -> MatrixEditorTestRecordPublicationPreviewResponse:
     """Route the current draft to download or a previewed official-folder write."""
     _require_current_ui_source(request.source)
-    preview = service.preview(
-        PreviewMatrixEditorTestRecordPublicationCommand(
-            project_id=project_id,
-            draft_signature=_draft_signature(request),
+    try:
+        preview = service.preview(
+            PreviewMatrixEditorTestRecordPublicationCommand(
+                project_id=project_id,
+                draft_signature=_draft_signature(request),
+            )
         )
-    )
+    except (TestRecordPublicationTargetChangedError, OSError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return MatrixEditorTestRecordPublicationPreviewResponse(
         project_id=preview.project_id,
         mode=preview.mode,

@@ -6,9 +6,14 @@ from datetime import datetime
 import hashlib
 import os
 from pathlib import Path
-import shutil
 from typing import Callable
 from uuid import uuid4
+
+from backend.infrastructure.files.project_folder_required_forms_gateway import (
+    _move_without_replace,
+    install_new_project_file,
+)
+from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
 from backend.shared.operation_diagnostics import stage
 
 
@@ -29,10 +34,19 @@ class TestRecordPublicationGateway:
         self._resource_label = resource_label
 
     def fingerprint(self, path: Path) -> str:
+        require_safe_output_path(path)
         digest = hashlib.sha256()
         with path.open("rb") as handle:
+            before = os.fstat(handle.fileno())
+            identity = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+            if not before.st_ino:
+                raise TestRecordPublicationTargetChangedError("The output file identity is unavailable.")
+            digest.update(repr(identity).encode("ascii"))
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)
+            after = path.stat()
+            if identity != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
+                raise TestRecordPublicationTargetChangedError("The output file changed during review.")
         return digest.hexdigest()
 
     def stage_bytes(
@@ -60,6 +74,8 @@ class TestRecordPublicationGateway:
     ) -> Path | None:
         staged = Path(staged_path)
         target = Path(target_path)
+        require_safe_output_path(staged)
+        require_safe_output_path(target)
         if not staged.is_file():
             raise FileNotFoundError(f"Staged {self._resource_label} is missing: {staged}")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -75,69 +91,76 @@ class TestRecordPublicationGateway:
                 f"{self._resource_label} target changed after preview: {target}"
             )
         if conflict_action == "archive":
-            return self._archive_and_replace(staged, target, history_dir)
+            return self._archive_and_replace(staged, target, history_dir, expected_target_fingerprint)
         if conflict_action == "recycle":
-            self._recycle_and_replace(staged, target)
+            self._recycle_and_replace(staged, target, expected_target_fingerprint)
             return None
         raise ValueError(
             f"Unsupported {self._resource_label} conflict action: {conflict_action}"
         )
 
     def _archive_and_replace(
-        self, staged: Path, target: Path, history_dir: Path
+        self, staged: Path, target: Path, history_dir: Path, expected: str,
     ) -> Path:
         with stage("archive_old_file", target=target, history=history_dir):
+            require_safe_output_path(history_dir)
             history_dir.mkdir(parents=True, exist_ok=True)
             archive = _unique_archive_path(
                 target,
                 history_dir,
                 resource_label=self._resource_label,
             )
-            os.replace(target, archive)
+            self._move_verified(target, archive, expected)
         try:
             self._place_new_file(staged, target)
         except Exception:
-            if not target.exists() and archive.exists():
-                os.replace(archive, target)
+            self._restore_if_free(archive, target)
             raise
         return archive
 
-    def _recycle_and_replace(self, staged: Path, target: Path) -> None:
-        rollback = target.with_name(f".{target.name}.connlab-rollback-{uuid4().hex}.tmp")
-        shutil.copy2(target, rollback)
+    def _recycle_and_replace(self, staged: Path, target: Path, expected: str) -> None:
+        rollback = target.with_name(f".connlab-{uuid4().hex}-{target.name}")
+        self._move_verified(target, rollback, expected)
         try:
-            self._recycle_file(target)
-            if target.exists():
-                raise RuntimeError(f"Recycle Bin operation did not remove: {target}")
+            self._recycle_file(rollback)
+            if rollback.exists():
+                raise RuntimeError("Recycle Bin operation did not remove the reviewed output.")
             self._place_new_file(staged, target)
         except Exception:
-            if not target.exists() and rollback.exists():
-                os.replace(rollback, target)
+            self._restore_if_free(rollback, target)
             raise
-        finally:
-            if rollback.exists():
-                rollback.unlink()
+
+    def _move_verified(self, target: Path, retained: Path, expected: str) -> None:
+        require_safe_output_path(target)
+        require_safe_output_path(retained)
+        if self.fingerprint(target) != expected:
+            raise TestRecordPublicationTargetChangedError("The output file changed after preview.")
+        _move_without_replace(target, retained)
+        try:
+            if self.fingerprint(retained) != expected:
+                raise TestRecordPublicationTargetChangedError("The output file changed before archival.")
+        except Exception:
+            self._restore_if_free(retained, target)
+            raise
+
+    @staticmethod
+    def _restore_if_free(retained: Path, target: Path) -> None:
+        if not retained.exists():
+            return
+        require_safe_output_path(retained)
+        require_safe_output_path(target)
+        try:
+            _move_without_replace(retained, target)
+        except FileExistsError:
+            # Keep both copies for review if an operator already installed a file.
+            pass
 
     def _place_new_file(self, staged: Path, target: Path) -> None:
         with stage("publish_new_file", staging=staged, target=target):
             self._copy_new_file(staged, target)
 
     def _copy_new_file(self, staged: Path, target: Path) -> None:
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        if hasattr(os, "O_BINARY"):
-            flags |= os.O_BINARY
-        descriptor = os.open(target, flags)
-        try:
-            with staged.open("rb") as source, os.fdopen(descriptor, "wb") as destination:
-                shutil.copyfileobj(source, destination)
-            shutil.copystat(staged, target)
-        except Exception:
-            if target.exists():
-                target.unlink()
-            raise
-        finally:
-            if staged.exists():
-                staged.unlink()
+        install_new_project_file(staged, target, preserve_metadata=True)
 
 
 def _unique_archive_path(

@@ -83,6 +83,7 @@ def test_preview_reports_ready_when_required_folders_exist(tmp_path: Path) -> No
     assert preview.status == "ready"
     assert preview.next_action == "none"
     assert all(item.status == "ready" for item in preview.required_folders)
+    assert preview.confirmed_submission_files == (request_preview.items[0].target_path,)
 
 
 def test_preview_reports_missing_when_required_request_material_is_missing(
@@ -96,6 +97,7 @@ def test_preview_reports_missing_when_required_request_material_is_missing(
     assert preview.status == "missing"
     assert preview.next_action == "none"
     assert _item(preview.required_files, "request_material").status == "missing"
+    assert preview.confirmed_submission_files == ()
 
 
 def test_repair_folders_creates_missing_required_folders(tmp_path: Path) -> None:
@@ -207,7 +209,7 @@ def test_preview_defers_generated_forms_without_existing_output_records(tmp_path
     }
 
 
-def test_preview_maps_current_output_records_and_keeps_customer_feedback_deferred_without_output(
+def test_ordinary_form_rows_do_not_track_existing_word_paths(
     tmp_path: Path,
 ) -> None:
     official = _official_with_required_folders(tmp_path)
@@ -234,11 +236,12 @@ def test_preview_maps_current_output_records_and_keeps_customer_feedback_deferre
 
     preview = service.preview("P1")
 
-    assert _item(preview.required_files, "test_record").status == "ready"
+    assert _item(preview.required_files, "test_record").status == "deferred"
+    assert _item(preview.required_files, "test_record").path is None
     assert _item(preview.required_files, "customer_feedback_form").status == "deferred"
 
 
-def test_current_test_record_and_fee_outputs_are_missing_when_files_are_absent(
+def test_missing_historical_test_record_and_fee_paths_do_not_block_ordinary_folder_check(
     tmp_path: Path,
 ) -> None:
     official = _official_with_required_folders(tmp_path)
@@ -273,8 +276,10 @@ def test_current_test_record_and_fee_outputs_are_missing_when_files_are_absent(
 
     preview = service.preview("P1")
 
-    assert _item(preview.required_files, "test_record").status == "missing"
-    assert _item(preview.required_files, "fee_form").status == "missing"
+    for key in ("test_record", "fee_form"):
+        item = _item(preview.required_files, key)
+        assert item.status == "deferred" and item.path is None
+    assert _item(preview.required_files, "request_material").status == "missing"
 
 
 def test_customer_feedback_ready_when_current_output_exists(tmp_path: Path) -> None:

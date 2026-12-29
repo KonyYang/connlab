@@ -209,6 +209,76 @@ def test_submit_restart_recovers_only_proven_closed_directory_metadata(tmp_path,
         assert not (public / "Open" / "2026" / local.name).exists()
 
 
+def test_submit_reviews_actual_replacement_and_checks_confirmed_public_attachment(tmp_path, monkeypatch, caplog):
+    from docx import Document
+    import logging
+
+    caplog.set_level(logging.INFO, logger="connlab.operations")
+    with fixture["prepared"](tmp_path) as (client, sessions, _, public):
+        local = Path(fixture["create"](client)["official_project_folder_path"])
+        (public / "Closed" / "2026").mkdir(parents=True)
+        required_relative = "Submitted Material/Confirmed request.pdf"
+        old_relative = "Submitted Material/DL-2026-09-002A Test Record.docx"
+        replacement_relative = "Submitted Material/Measured results.docx"
+        (local / required_relative).write_bytes(b"confirmed source attachment")
+        record = Document()
+        record.add_paragraph("Laboratory Test Record · FDQF-E-036")
+        record.add_paragraph("Lab Test Request Number: DL-2026-09-002A")
+        record.save(local / old_relative)
+        monkeypatch.setattr(deps, "get_official_project_folder_check_service", lambda *_: SimpleNamespace(
+            preview=lambda _: SimpleNamespace(status="ready", blockers=(),
+                confirmed_submission_files=(local / required_relative,))))
+        prefix = "/api/projects/P1/public-folder-workflow"
+        sync = client.post(prefix + "/sync/preview").json()
+        synced = client.post(prefix + "/sync/execute", json={
+            "preview_hash": sync["preview_hash"], "confirmed": True, "confirm_directory_creation": True,
+        })
+        assert synced.status_code == 200 and synced.json()["status"] == "completed", synced.text
+        opened = Path(sync["public_open_path"])
+        first = client.post(prefix + "/submit/preview").json()
+        assert first["material_candidates"] == [{"relative_path": old_relative, "label": "Test Record"}]
+        assert first["status"] == "conflict"
+
+        (opened / old_relative).rename(opened / replacement_relative)
+        (local / old_relative).unlink()
+        required = opened / required_relative
+        required.unlink()
+        selection = {"selected_material_paths": [replacement_relative]}
+        absent = client.post(prefix + "/submit/preview", json=selection).json()
+        assert absent["status"] == "blocked" and "Required Submitted Material is missing" in absent["blockers"][0]
+        required.write_bytes(b"changed source attachment")
+        changed = client.post(prefix + "/submit/preview", json=selection).json()
+        assert changed["status"] == "blocked" and "differs" in changed["blockers"][0]
+        required.write_bytes((local / required_relative).read_bytes())
+
+        extra = opened / "Unknown notes.txt"
+        extra.write_bytes(b"must never be part of the approval")
+        assert client.post(prefix + "/submit/preview", json=selection).json()["status"] == "conflict"
+        extra.unlink()
+        reviewed = client.post(prefix + "/submit/preview", json=selection).json()
+        assert reviewed["status"] == "ready" and reviewed["selected_material_paths"] == [replacement_relative]
+        assert reviewed["material_candidates"] == [{"relative_path": replacement_relative, "label": "Test Record"}]
+        rejected = client.post(prefix + "/submit/execute", json={"preview_hash": reviewed["preview_hash"], "confirmed": True})
+        assert rejected.status_code == 409
+        original = (opened / replacement_relative).read_bytes()
+        completed = client.post(prefix + "/submit/execute", json={
+            **selection, "preview_hash": reviewed["preview_hash"], "confirmed": True,
+        })
+        assert completed.status_code == 200 and completed.json()["status"] == "completed", completed.text
+        closed = Path(reviewed["public_closed_path"])
+        assert (closed / replacement_relative).read_bytes() == original
+        assert (closed / required_relative).read_bytes() == b"confirmed source attachment"
+        assert not opened.exists() and not (closed / old_relative).exists()
+        with sessions() as session:
+            binding = json.loads(deps.PublicFolderWorkflowRepository(session).get_state("P1").binding_json)
+        assert set(binding["approved_manifest"]["files"]) == {required_relative, replacement_relative}
+
+    diagnostics = [record.message for record in caplog.records if record.name == "connlab.operations"]
+    assert any('"stage": "review_materials"' in row and '"event": "public_submit_blocked"' in row for row in diagnostics)
+    assert any('"stage": "validate_consent"' in row and '"event": "public_submit_rejected"' in row for row in diagnostics)
+    assert all(required_relative not in row and replacement_relative not in row and str(tmp_path) not in row for row in diagnostics)
+
+
 def test_invalid_saved_association_keeps_rebinding_reachable_without_open_authority(tmp_path):
     with fixture["prepared"](tmp_path) as (client, sessions, _, public):
         local = Path(fixture["create"](client)["official_project_folder_path"])

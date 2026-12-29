@@ -145,15 +145,17 @@ def test_other_location_record_does_not_hide_managed_target_history(tmp_path: Pa
     from dataclasses import replace
     outputs = _OutputStatusService()
     service = _service(tmp_path, output_service=outputs)
-    service.generate(_ready_command(tmp_path))
-    original = next(item for item in outputs.items if item.output_kind is ProjectOutputKind.TEST_RECORD_FORM)
+    service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_status", _final_path(tmp_path, "test_status")),
+    )))
+    original = next(item for item in outputs.items if item.output_kind is ProjectOutputKind.TEST_STATUS)
     outputs.items[outputs.items.index(original)] = replace(original, output_path=original.output_path.replace("\\", "\\\\"))
     outputs.items.append(replace(original, output_path=str(tmp_path / "other" / "record.docx")))
     result = service.preview("P1")
-    assert _item(result.items, "test_record").action == "skip"
-    target = _item(result.items, "test_record").target_path
+    assert _item(result.items, "test_status").action == "skip"
+    target = _item(result.items, "test_status").target_path
     target.write_bytes(b"operator edit")
-    assert _item(service.preview("P1").items, "test_record").status == "conflict"
+    assert _item(service.preview("P1").items, "test_status").status == "conflict"
 
 
 def test_unreadable_output_preserves_other_file_preflight(tmp_path: Path, monkeypatch) -> None:
@@ -171,9 +173,8 @@ def test_unreadable_output_preserves_other_file_preflight(tmp_path: Path, monkey
     with monkeypatch.context() as patch:
         patch.setattr(Path, "open", guarded_open)
         result = service.preview("P1")
-    assert result.status == "blocked"
-    assert _item(result.items, "test_record").action == "blocked"
-    assert "locked" in _item(result.items, "test_record").message
+    assert result.status == "ready"
+    assert _item(result.items, "test_record").action == "generate"
     for key in ("test_status", "fee_form", "customer_feedback_form"):
         assert _item(result.items, key) == _item(before.items, key)
     assert service.preview("P1") == before
@@ -191,11 +192,11 @@ def test_schedule_change_updates_feedback_without_rewriting_test_record(tmp_path
     files = {item.target_path: (item.target_path.read_bytes(), item.target_path.stat().st_mtime_ns)
              for item in before.items if item.target_path.exists()}
     assert _item(before.items, "customer_feedback_form").action == "skip"
-    assert _item(before.items, "test_record").action == "skip"
+    assert _item(before.items, "test_record").action == "generate"
     contexts.schedule = "schedule-2"
     after = service.preview("P1")
     assert _item(after.items, "customer_feedback_form").action == "update"
-    assert _item(after.items, "test_record").action == "skip"
+    assert _item(after.items, "test_record").action == "generate"
     assert files == {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in files}
 
 
@@ -300,7 +301,8 @@ def test_preview_places_fee_and_customer_feedback_at_official_root(tmp_path: Pat
 def test_preview_conflicts_untracked_existing_business_form_target(tmp_path: Path) -> None:
     service = _service(tmp_path, existing_targets={"fee_form"})
 
-    preview = service.preview("P1")
+    assert _item(service.preview("P1").items, "fee_form").action == "generate"
+    preview = service.preview("P1", inspect_ordinary_targets=True)
 
     assert preview.status == "conflict"
     assert _item(preview.items, "fee_form").action == "conflict"
@@ -341,7 +343,8 @@ def test_preview_conflicts_existing_business_form_when_record_path_differs(
         output_service=output_store,
     )
 
-    preview = service.preview("P1")
+    assert _item(service.preview("P1").items, "fee_form").action == "generate"
+    preview = service.preview("P1", inspect_ordinary_targets=True)
 
     assert preview.status == "conflict"
     assert _item(preview.items, "fee_form").action == "conflict"
@@ -352,14 +355,14 @@ def test_preview_conflicts_existing_business_form_when_record_path_differs(
 def test_preview_marks_same_context_unchanged_managed_target_current(tmp_path: Path) -> None:
     service = _service(
         tmp_path,
-        managed_targets={"fee_form": "same_context_unchanged_fingerprint"},
+        managed_targets={"test_status": "same_context_unchanged_fingerprint"},
     )
 
     preview = service.preview("P1")
 
     assert preview.status == "ready"
-    assert _item(preview.items, "fee_form").action == "skip"
-    assert _item(preview.items, "fee_form").status == "current"
+    assert _item(preview.items, "test_status").action == "skip"
+    assert _item(preview.items, "test_status").status == "current"
 
 
 def test_preview_allows_controlled_refresh_for_changed_context_when_target_is_unmodified(
@@ -367,13 +370,13 @@ def test_preview_allows_controlled_refresh_for_changed_context_when_target_is_un
 ) -> None:
     service = _service(
         tmp_path,
-        managed_targets={"fee_form": "changed_context_unchanged_fingerprint"},
+        managed_targets={"test_status": "changed_context_unchanged_fingerprint"},
     )
 
     preview = service.preview("P1")
 
     assert preview.status == "ready"
-    assert _item(preview.items, "fee_form").action == "update"
+    assert _item(preview.items, "test_status").action == "update"
 
 
 def test_preview_conflicts_when_managed_target_was_manually_changed(
@@ -381,13 +384,13 @@ def test_preview_conflicts_when_managed_target_was_manually_changed(
 ) -> None:
     service = _service(
         tmp_path,
-        managed_targets={"fee_form": "same_context_changed_fingerprint"},
+        managed_targets={"test_status": "same_context_changed_fingerprint"},
     )
 
     preview = service.preview("P1")
 
     assert preview.status == "conflict"
-    assert _item(preview.items, "fee_form").action == "conflict"
+    assert _item(preview.items, "test_status").action == "conflict"
 
 
 def test_generate_rejects_stale_preview_context(tmp_path: Path) -> None:
@@ -459,47 +462,38 @@ def test_generate_passes_basic_information_to_staging_generator(tmp_path: Path) 
     )
 
 
-def test_generate_reuses_safe_fee_form_artifact_without_calling_generator(
-    tmp_path: Path,
-) -> None:
-    reusable = _write_text(tmp_path / "generated_fee" / "current.xls", "reusable fee")
+def test_generate_rebuilds_fee_form_from_confirmed_inputs_instead_of_legacy_artifact(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    outputs = _OutputStatusService()
     generator = _Generator(tmp_path)
-    service = _service(
-        tmp_path,
-        generator=generator,
-        reusable_fee_form_reader=_ReusableFeeFormReader(reusable),
-    )
+    service = _service(tmp_path, output_service=outputs, generator=generator,
+                       managed_targets={"fee_form": "same_context_unchanged_fingerprint"})
+    target = _final_path(tmp_path, "fee_form")
+    legacy = tmp_path / "operator moved Fee Form.xlsx"
+    target.rename(legacy)
+    original = replace(outputs.items[0], output_path=str(legacy))
+    outputs.items[0] = original
 
-    result = service.generate(_ready_command(tmp_path))
+    outcome = service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("fee_form", target),
+    )))
 
-    assert result.status == "generated"
-    assert _item(result.items, "fee_form").source_path == reusable
-    assert _final_path(tmp_path, "fee_form").read_text(encoding="utf-8") == "reusable fee"
-    assert "fee_form" not in generator.basic_information_by_key
-    assert _timing_labels(result) == [
-        "required_forms.preview",
-        "required_forms.validate_context",
-        "customer_feedback_form.generate",
-        "customer_feedback_form.place",
-        "customer_feedback_form.register_output",
-        "fee_form.reuse_lookup",
-        "fee_form.place",
-        "fee_form.register_output",
-        "test_record.generate",
-        "test_record.place",
-        "test_record.register_output",
-        "required_forms.total",
-    ]
+    assert outcome.status == "generated"
+    assert target.read_text(encoding="utf-8").startswith("fee_form:")
+    assert legacy.read_text(encoding="utf-8") == "managed old"
+    assert generator.confirmed_fee_by_key["fee_form"].confirmed_fee_id == "CF1"
+    assert outputs.items == [original]
+    assert _item(outcome.items, "fee_form").output_record_id is None
 
 
-def test_generate_falls_back_to_fee_form_generator_when_reuse_is_unavailable(
+def test_generate_fee_form_without_any_existing_output_record(
     tmp_path: Path,
 ) -> None:
     generator = _Generator(tmp_path)
     service = _service(
         tmp_path,
         generator=generator,
-        reusable_fee_form_reader=_ReusableFeeFormReader(None),
     )
 
     result = service.generate(_ready_command(tmp_path))
@@ -516,15 +510,17 @@ def test_generate_registers_context_bound_outputs_as_current_without_active_draf
     output_store = _OutputStatusService(active_draft_id=None)
     service = _service(tmp_path, output_service=output_store)
 
-    result = service.generate(_ready_command(tmp_path))
+    result = service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_status", _final_path(tmp_path, "test_status")),
+    )))
 
     assert result.status == "generated"
-    fee = output_store.latest(ProjectOutputKind.FEE_EVALUATION)
+    fee = output_store.latest(ProjectOutputKind.TEST_STATUS)
     assert fee is not None
     assert fee.status is ProjectOutputStatus.CURRENT
     assert fee.source is ProjectOutputSource.SYSTEM_GENERATED
     assert fee.draft_id is None
-    assert fee.source_context_signature == _same_context()
+    assert fee.source_context_signature == "test-status:matrix:CM1@1|layout:v1"
 
 
 def test_generate_blocks_before_copy_when_target_exists(tmp_path: Path) -> None:
@@ -544,13 +540,15 @@ def test_generate_skips_same_context_unchanged_managed_target(tmp_path: Path) ->
     service = _service(
         tmp_path,
         output_service=output_store,
-        managed_targets={"fee_form": "same_context_unchanged_fingerprint"},
+        managed_targets={"test_status": "same_context_unchanged_fingerprint"},
     )
 
-    result = service.generate(_ready_command(tmp_path))
+    result = service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_status", _final_path(tmp_path, "test_status")),
+    )))
 
-    assert _item(result.items, "fee_form").status == "skipped"
-    latest = output_store.latest(ProjectOutputKind.FEE_EVALUATION)
+    assert _item(result.items, "test_status").status == "skipped"
+    latest = output_store.latest(ProjectOutputKind.TEST_STATUS)
     assert latest is not None
     assert latest.status is ProjectOutputStatus.CURRENT
 
@@ -562,24 +560,24 @@ def test_unique_legacy_output_path_is_relinked_only_after_target_hash_verificati
 
     outputs = _OutputStatusService()
     service = _service(tmp_path, output_service=outputs, managed_targets={
-        "fee_form": "same_context_unchanged_fingerprint",
+        "test_status": "same_context_unchanged_fingerprint",
     })
-    original = outputs.latest(ProjectOutputKind.FEE_EVALUATION)
+    original = outputs.latest(ProjectOutputKind.TEST_STATUS)
     assert original is not None
     outputs.items[outputs.items.index(original)] = replace(
-        original, output_path=str(tmp_path / "old-machine" / "Fee Form.xlsx")
+        original, output_path=str(tmp_path / "old-machine" / "test status.xlsx")
     )
-    target = _final_path(tmp_path, "fee_form")
+    target = _final_path(tmp_path, "test_status")
     before = (target.read_bytes(), target.stat().st_mtime_ns)
 
     preview = service.preview("P1")
-    assert _item(preview.items, "fee_form").action == "relink"
+    assert _item(preview.items, "test_status").action == "relink"
     result = service.generate(_ready_command(tmp_path, expected_targets=(
-        RequiredFormsGenerateTarget("fee_form", target),
+        RequiredFormsGenerateTarget("test_status", target),
     )))
-    assert _item(result.items, "fee_form").status == "linked"
+    assert _item(result.items, "test_status").status == "linked"
     assert (target.read_bytes(), target.stat().st_mtime_ns) == before
-    assert outputs.latest(ProjectOutputKind.FEE_EVALUATION).output_path == str(target)
+    assert outputs.latest(ProjectOutputKind.TEST_STATUS).output_path == str(target)
 
 
 def test_legacy_output_relink_rejects_target_changed_at_registration(
@@ -589,15 +587,15 @@ def test_legacy_output_relink_rejects_target_changed_at_registration(
 
     outputs = _OutputStatusService()
     service = _service(tmp_path, output_service=outputs, managed_targets={
-        "fee_form": "same_context_unchanged_fingerprint",
+        "test_status": "same_context_unchanged_fingerprint",
     })
-    original = outputs.latest(ProjectOutputKind.FEE_EVALUATION)
+    original = outputs.latest(ProjectOutputKind.TEST_STATUS)
     assert original is not None
     outputs.items[outputs.items.index(original)] = replace(
-        original, output_path=str(tmp_path / "old-machine" / "Fee Form.xlsx")
+        original, output_path=str(tmp_path / "old-machine" / "test status.xlsx")
     )
-    target = _final_path(tmp_path, "fee_form")
-    assert _item(service.preview("P1").items, "fee_form").action == "relink"
+    target = _final_path(tmp_path, "test_status")
+    assert _item(service.preview("P1").items, "test_status").action == "relink"
     register = service._register_output
 
     def changed_before_registration(project_id, item, source_context, **kwargs):
@@ -606,10 +604,10 @@ def test_legacy_output_relink_rejects_target_changed_at_registration(
 
     monkeypatch.setattr(service, "_register_output", changed_before_registration)
     result = service.generate(_ready_command(tmp_path, expected_targets=(
-        RequiredFormsGenerateTarget("fee_form", target),
+        RequiredFormsGenerateTarget("test_status", target),
     )))
-    assert _item(result.items, "fee_form").status == "conflict"
-    assert outputs.latest(ProjectOutputKind.FEE_EVALUATION).output_path != str(target)
+    assert _item(result.items, "test_status").status == "conflict"
+    assert outputs.latest(ProjectOutputKind.TEST_STATUS).output_path != str(target)
 
 
 def test_legacy_output_relink_rejects_symbolic_target(tmp_path: Path) -> None:
@@ -617,21 +615,21 @@ def test_legacy_output_relink_rejects_symbolic_target(tmp_path: Path) -> None:
 
     outputs = _OutputStatusService()
     service = _service(tmp_path, output_service=outputs, managed_targets={
-        "fee_form": "same_context_unchanged_fingerprint",
+        "test_status": "same_context_unchanged_fingerprint",
     })
-    original = outputs.latest(ProjectOutputKind.FEE_EVALUATION)
+    original = outputs.latest(ProjectOutputKind.TEST_STATUS)
     assert original is not None
     outputs.items[outputs.items.index(original)] = replace(
-        original, output_path=str(tmp_path / "old-machine" / "Fee Form.xlsx")
+        original, output_path=str(tmp_path / "old-machine" / "test status.xlsx")
     )
-    target = _final_path(tmp_path, "fee_form")
+    target = _final_path(tmp_path, "test_status")
     external = tmp_path / "operator-file.xlsx"
     target.replace(external)
     try:
         target.symlink_to(external)
     except OSError as exc:
         pytest.skip(f"File symlinks unavailable on this host: {exc}")
-    assert _item(service.preview("P1").items, "fee_form").action != "relink"
+    assert _item(service.preview("P1").items, "test_status").action != "relink"
     assert external.read_bytes() == b"managed old"
 
 
@@ -642,28 +640,28 @@ def test_legacy_output_path_mismatch_or_ambiguous_lineage_remains_conflict(
 
     outputs = _OutputStatusService()
     service = _service(tmp_path, output_service=outputs, managed_targets={
-        "fee_form": "same_context_unchanged_fingerprint",
+        "test_status": "same_context_unchanged_fingerprint",
     })
-    original = outputs.latest(ProjectOutputKind.FEE_EVALUATION)
+    original = outputs.latest(ProjectOutputKind.TEST_STATUS)
     assert original is not None
     outputs.items[outputs.items.index(original)] = replace(
-        original, output_path=str(tmp_path / "old-machine" / "Fee Form.xlsx")
+        original, output_path=str(tmp_path / "old-machine" / "test status.xlsx")
     )
     outputs.items.append(replace(
-        original, output_path=str(tmp_path / "second-old-machine" / "Fee Form.xlsx")
+        original, output_path=str(tmp_path / "second-old-machine" / "test status.xlsx")
     ))
-    assert _item(service.preview("P1").items, "fee_form").status == "conflict"
+    assert _item(service.preview("P1").items, "test_status").status == "conflict"
     outputs.items.pop()
-    _final_path(tmp_path, "fee_form").write_bytes(b"operator revision")
-    assert _item(service.preview("P1").items, "fee_form").status == "conflict"
-    _final_path(tmp_path, "fee_form").write_bytes(b"managed old")
+    _final_path(tmp_path, "test_status").write_bytes(b"operator revision")
+    assert _item(service.preview("P1").items, "test_status").status == "conflict"
+    _final_path(tmp_path, "test_status").write_bytes(b"managed old")
     old_path = Path(outputs.items[0].output_path)
     old_path.parent.mkdir()
     old_path.write_bytes(b"another existing output")
-    assert _item(service.preview("P1").items, "fee_form").status == "conflict"
+    assert _item(service.preview("P1").items, "test_status").status == "conflict"
 
 
-def test_generate_recreates_deleted_form_files_from_existing_output_records(
+def test_generate_recreates_deleted_forms_without_relinking_legacy_fee_record(
     tmp_path: Path,
 ) -> None:
     output_store = _OutputStatusService()
@@ -679,6 +677,7 @@ def test_generate_recreates_deleted_form_files_from_existing_output_records(
     _final_path(tmp_path, "fee_form").unlink()
     _final_path(tmp_path, "customer_feedback_form").unlink()
 
+    old_fee_record = output_store.latest(ProjectOutputKind.FEE_EVALUATION)
     preview = service.preview("P1")
     assert preview.status == "ready"
     assert _item(preview.items, "fee_form").action == "generate"
@@ -702,7 +701,7 @@ def test_generate_recreates_deleted_form_files_from_existing_output_records(
     assert _item(result.items, "customer_feedback_form").status == "generated"
     assert _final_path(tmp_path, "fee_form").is_file()
     assert _final_path(tmp_path, "customer_feedback_form").is_file()
-    assert output_store.latest(ProjectOutputKind.FEE_EVALUATION).status is ProjectOutputStatus.CURRENT
+    assert output_store.latest(ProjectOutputKind.FEE_EVALUATION) == old_fee_record
     assert (
         output_store.latest(ProjectOutputKind.CUSTOMER_FEEDBACK_FORM).status
         is ProjectOutputStatus.CURRENT
@@ -742,8 +741,7 @@ def test_generate_recreates_business_forms_when_legacy_underscore_records_exist(
 
     preview = service.preview("P1")
     assert preview.status == "ready"
-    # A legacy shared Fee signature cannot prove the new per-file dependencies.
-    assert _item(preview.items, "test_record").action == "update"
+    assert _item(preview.items, "test_record").action == "generate"
     assert _item(preview.items, "fee_form").action == "generate"
     assert _item(preview.items, "customer_feedback_form").action == "generate"
 
@@ -768,7 +766,7 @@ def test_generate_recreates_business_forms_when_legacy_underscore_records_exist(
 def test_generate_continues_when_output_tracking_registration_fails(
     tmp_path: Path,
 ) -> None:
-    output_store = _OutputStatusService(fail_register_for={"test_record"})
+    output_store = _OutputStatusService(fail_register_for={"customer_feedback_form"})
     service = _service(tmp_path, output_service=output_store)
 
     result = service.generate(_ready_command(tmp_path))
@@ -777,7 +775,7 @@ def test_generate_continues_when_output_tracking_registration_fails(
     assert _item(result.items, "test_record").status == "generated"
     assert _item(result.items, "fee_form").status == "generated"
     assert _item(result.items, "customer_feedback_form").status == "generated"
-    assert _item(result.items, "test_record").output_record_id is None
+    assert _item(result.items, "customer_feedback_form").output_record_id is None
     assert _final_path(tmp_path, "fee_form").is_file()
     assert _final_path(tmp_path, "customer_feedback_form").is_file()
     assert any("output tracking was not updated" in warning for warning in result.warnings)
@@ -790,7 +788,7 @@ def test_generate_accepts_command_with_only_writable_targets_when_some_items_are
     service = _service(
         tmp_path,
         output_service=output_store,
-        managed_targets={"fee_form": "same_context_unchanged_fingerprint"},
+        managed_targets={"test_status": "same_context_unchanged_fingerprint"},
     )
     command = _ready_command(
         tmp_path,
@@ -821,30 +819,33 @@ def test_generate_refreshes_changed_context_when_managed_target_is_unmodified(
     service = _service(
         tmp_path,
         output_service=output_store,
-        managed_targets={"fee_form": "changed_context_unchanged_fingerprint"},
+        managed_targets={"test_status": "changed_context_unchanged_fingerprint"},
     )
 
-    result = service.generate(_ready_command(tmp_path))
+    result = service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_status", _final_path(tmp_path, "test_status")),
+    )))
 
-    assert _item(result.items, "fee_form").status == "updated"
-    latest = output_store.latest(ProjectOutputKind.FEE_EVALUATION)
+    assert _item(result.items, "test_status").status == "updated"
+    latest = output_store.latest(ProjectOutputKind.TEST_STATUS)
     assert latest is not None
-    assert latest.source_context_signature == _same_context()
+    assert latest.source_context_signature == "test-status:matrix:CM1@1|layout:v1"
 
 
-def test_generate_rejects_fee_form_reuse_when_template_context_changes(
-    tmp_path: Path,
-) -> None:
-    service = _service(
-        tmp_path,
-        managed_targets={"fee_form": "same_context_unchanged_fingerprint"},
-        fee_template_reader=_FeeTemplateReader("fee-template:changed@sha256:new"),
-    )
+def test_missing_fee_template_does_not_block_test_record(tmp_path: Path) -> None:
+    class MissingTemplate:
+        def preview_template_context(self, project_id):
+            raise OSError("Fee template is unavailable")
 
+    service = _service(tmp_path, fee_template_reader=MissingTemplate())
     preview = service.preview("P1")
-
-    assert preview.status == "ready"
-    assert _item(preview.items, "fee_form").action == "update"
+    assert _item(preview.items, "fee_form").status == "blocked"
+    assert _item(preview.items, "test_record").action == "generate"
+    result = service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_record", _final_path(tmp_path, "test_record")),
+    )))
+    assert result.status == "generated"
+    assert not _final_path(tmp_path, "fee_form").exists()
 
 
 def test_generate_conflicts_when_managed_target_changes_between_preview_and_write(
@@ -853,14 +854,16 @@ def test_generate_conflicts_when_managed_target_changes_between_preview_and_writ
     gateway = _FileGateway(mutate_before_update=True)
     service = _service(
         tmp_path,
-        managed_targets={"fee_form": "changed_context_unchanged_fingerprint"},
+        managed_targets={"test_status": "changed_context_unchanged_fingerprint"},
         file_gateway=gateway,
     )
 
-    result = service.generate(_ready_command(tmp_path))
+    result = service.generate(_ready_command(tmp_path, expected_targets=(
+        RequiredFormsGenerateTarget("test_status", _final_path(tmp_path, "test_status")),
+    )))
 
     assert result.status == "conflict"
-    assert _item(result.items, "fee_form").status == "conflict"
+    assert _item(result.items, "test_status").status == "conflict"
 
 
 def test_generate_places_required_files_and_registers_outputs(tmp_path: Path) -> None:
@@ -875,8 +878,8 @@ def test_generate_places_required_files_and_registers_outputs(tmp_path: Path) ->
     assert _item(result.items, "customer_feedback_form").target_path.parent == _official_root(
         tmp_path
     )
-    assert output_store.latest(ProjectOutputKind.TEST_RECORD_FORM).status is ProjectOutputStatus.CURRENT
-    assert output_store.latest(ProjectOutputKind.FEE_EVALUATION).status is ProjectOutputStatus.CURRENT
+    assert output_store.latest(ProjectOutputKind.TEST_RECORD_FORM) is None
+    assert output_store.latest(ProjectOutputKind.FEE_EVALUATION) is None
     assert (
         output_store.latest(ProjectOutputKind.CUSTOMER_FEEDBACK_FORM).status
         is ProjectOutputStatus.CURRENT
@@ -1086,22 +1089,6 @@ class _Generator:
         return path
 
 
-class _ReusableFeeFormReader:
-    def __init__(self, path: Path | None) -> None:
-        self.path = path
-        self.calls: list[tuple[str, str, Path]] = []
-
-    def find_current_artifact(
-        self,
-        *,
-        project_id: str,
-        source_context_signature: str,
-        final_target_path: Path,
-    ) -> Path | None:
-        self.calls.append((project_id, source_context_signature, final_target_path))
-        return self.path
-
-
 class _FileGateway:
     def __init__(
         self,
@@ -1235,7 +1222,6 @@ def _service(
         | str
     ) = "default",
     generator: _Generator | None = None,
-    reusable_fee_form_reader: _ReusableFeeFormReader | None = None,
     fee_template_reader: _FeeTemplateReader | None = None,
     file_context_reader=None,
 ) -> ProjectFolderRequiredFormsService:
@@ -1269,7 +1255,7 @@ def _service(
                 source_context_signature=(
                     "old-context"
                     if scenario.startswith("changed_context")
-                    else _same_context()
+                    else ("test-status:matrix:CM1@1|layout:v1" if key == "test_status" else _same_context())
                 ),
             )
         )
@@ -1291,9 +1277,6 @@ def _service(
         fee_form_template_context_reader=fee_template_reader or _FeeTemplateReader(),
         application_form_reader=_ApplicationFormReader(),
         generator=generator or _Generator(tmp_path),
-        reusable_fee_form_reader=(
-            reusable_fee_form_reader or _ReusableFeeFormReader(None)
-        ),
         file_gateway=file_gateway or _FileGateway(),
         output_status_service=output_service,
         file_context_reader=file_context_reader or _FileInputContexts(),

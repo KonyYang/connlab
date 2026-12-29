@@ -71,7 +71,7 @@ def test_independent_readiness_partial_failure_and_idempotent_replay(tmp_path):
     assert next(item for item in result["items"] if item["key"] == "fee_form")["status"] == "needs_input"
     assert service.start("p1", request)["operation_id"] == first["operation_id"]
     assert queue == []
-    assert len(components.records) == 7
+    assert set(components.records) == {"application_form", "customer_feedback_form", "test_status"}
     changed = {**request, "items": request["items"][:-1]}
     with pytest.raises(ValueError, match="request"):
         service.start("p1", changed)
@@ -92,6 +92,35 @@ def test_existing_targets_default_skip_even_when_source_unavailable(tmp_path):
     assert components.calls == []
     assert not (tmp_path / "History").exists()
     assert service.preview("p1")["backup_available"] is False
+
+
+def test_missing_ordinary_output_can_be_rebuilt_without_output_registration(tmp_path):
+    service, components, queue = build(tmp_path)
+    target = tmp_path / "official" / "test_record.xlsx"
+
+    def generate(request_id):
+        preview = service.preview("p1")
+        current = next(item for item in preview["items"] if item["key"] == "test_record")
+        opened = service.start("p1", {
+            "request_id": request_id, "workspace_token": preview["workspace_token"],
+            "items": [{"key": current["key"], "source_token": current["source_token"],
+                       "action": current["default_action"]}],
+        })
+        fn, args = queue.pop()
+        fn(*args)
+        item = service.read("p1", opened["operation_id"])["items"][0]
+        assert item["status"] == "completed" and item["output_record_id"] is None
+
+    generate("first")
+    target.write_bytes(b"operator modifications")
+    moved = target.with_name("operator record.xlsx")
+    target.rename(moved)
+
+    generate("again")
+
+    assert target.read_bytes() == b"test_record"
+    assert moved.read_bytes() == b"operator modifications"
+    assert components.records == []
 
 
 def test_published_but_unregistered_recovery_does_not_read_sources_or_regenerate(tmp_path):

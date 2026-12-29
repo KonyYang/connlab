@@ -94,6 +94,10 @@ export type ProjectFolderTaskRow = {
   confirmLabel?: string;
   syncPlan?: PublicSyncPlan;
   syncHistoryProjectId?: string;
+  submitMaterials?: {
+    candidates: NonNullable<PublicFolderWorkflowPreview["material_candidates"]>;
+    selectedPaths: string[];
+  };
   detailMessages?: string[];
   technicalMessages?: string[];
   folderShortcut?: ProjectFolderShortcut;
@@ -227,9 +231,15 @@ function deriveWorkflowTask(
       (item.action === "update" || item.reason === "content_differs")),
   } : undefined;
   const syncReview = operation === "sync" ? selectConflictReview(input, preview, result, Boolean(syncPlan)) : undefined;
+  const submitMaterials = operation === "submit" && preview?.project_id === input.publicFolderWorkflowContext?.project_id
+    && preview?.material_candidates?.length ? {
+      candidates: preview.material_candidates,
+      selectedPaths: preview.selected_material_paths ?? [],
+    } : undefined;
   const displayedConflicts = new Set([
     ...syncReview?.items.map(item => item.relative_path) ?? [],
     ...syncPlan?.replacements.map(item => item.relative_path) ?? [],
+    ...submitMaterials?.candidates.map(item => item.relative_path) ?? [],
   ]);
   const detailMessages = [...new Set([
     ...(preview && !result ? selectPreviewDetailMessages(preview, displayedConflicts, Boolean(syncPlan)) : []),
@@ -290,6 +300,7 @@ function deriveWorkflowTask(
     detailMessages,
     technicalMessages,
     syncReview,
+    submitMaterials,
     folderShortcut: workflowFolderShortcut(operation, input.publicFolderWorkflowContext),
     dockFolderShortcut: workflowDockFolderShortcut(operation, input.publicFolderWorkflowContext),
     dockActionDisabledReason: operation !== "pull" && !submitResume && input.publicFolderWorkflowContext?.sync_locked
@@ -490,10 +501,13 @@ function selectPreviewDetailMessages(preview: PublicFolderWorkflowPreview, displ
     ])];
   }
   if (preview.status === "ready") {
-    return [];
+    return preview.operation_type === "submit"
+      ? preview.items.filter(item => item.kind === "file" && item.status === "ready" && !displayedConflicts.has(item.relative_path))
+        .map(item => `Included · ${item.relative_path}`)
+      : [];
   }
   const conflictingFiles = preview.operation_type === "submit"
-    ? preview.items.filter(item => item.kind === "file" && item.status === "conflict")
+    ? preview.items.filter(item => item.kind === "file" && item.status === "conflict" && !displayedConflicts.has(item.relative_path))
     : [];
   return [
     ...preview.blockers.slice(0, 1),

@@ -295,6 +295,45 @@ describe("ProjectFolderTaskList", () => {
     expect(onTaskCancel).toHaveBeenCalledWith("submit");
   });
 
+  it("reviews replacement materials before enabling the Closed move", async () => {
+    const user = userEvent.setup();
+    const onReviewSubmitMaterials = vi.fn();
+    const onTaskConfirm = vi.fn();
+    const path = "Submitted Material/Renamed test record.docx";
+    const row = {
+      ...tasks[2],
+      operation: "submit" as const,
+      confirmLabel: "Move to Closed",
+      submitMaterials: {candidates: [{relative_path: path, label: "Test Record"}], selectedPaths: []},
+    };
+    function view(ready: boolean) {
+      return (
+        <WorkspaceFolderActions
+          tasks={[ready ? {...row, confirming: true, submitMaterials: {candidates: [...row.submitMaterials.candidates], selectedPaths: [path]}} : row]}
+          dialogOperation="submit" dialogSuspended={false} onOpenDialog={vi.fn()} onCloseDialog={vi.fn()}
+          onTaskAction={vi.fn()} onTaskConfirm={onTaskConfirm} onReviewSubmitMaterials={onReviewSubmitMaterials}
+        />
+      );
+    }
+    const {rerender} = render(view(false));
+    const checkbox = () => within(screen.getByRole("dialog")).getByRole("checkbox", {name: /Test Record.*Renamed test record/});
+    expect(checkbox()).toHaveProperty("checked", false);
+    await user.click(checkbox());
+    await user.click(screen.getByRole("button", {name: "Review selection"}));
+    expect(onReviewSubmitMaterials).toHaveBeenCalledExactlyOnceWith([path]);
+    expect(checkbox()).toHaveProperty("checked", true);
+    expect(onTaskConfirm).not.toHaveBeenCalled();
+
+    rerender(view(true));
+    const move = screen.getByRole("button", {name: "Move to Closed"});
+    expect(checkbox()).toHaveProperty("checked", true);
+    await user.click(checkbox());
+    expect(move).toHaveProperty("disabled", true);
+    await user.click(checkbox());
+    await user.click(move);
+    expect(onTaskConfirm).toHaveBeenCalledExactlyOnceWith("submit");
+  });
+
   it("applies readonly reasons to the shared surface", () => {
     render(
       <ProjectFolderActionsSurface

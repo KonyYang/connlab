@@ -65,6 +65,13 @@ class PublicFolderWorkflowGateway:
                 digest.update(chunk)
         return digest.hexdigest()
 
+    def inspect_submit_material(self, path: Path, relative: Path, expected_sha256: str,
+                                project_number: str) -> tuple[str | None, bool]:
+        """Classify the exact ordinary form bytes included in this Submit preview."""
+        from backend.infrastructure.files.public_submit_material_reader import read_material
+
+        return read_material(path, relative, expected_sha256, project_number)
+
     def list_files(self, root: Path) -> tuple[Path, ...]:
         """Return files under a root in deterministic order."""
         native = windows_io_path(root)
