@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY",
-    "tier": "high_risk",
-    "subject": "e7e9dd8374f6c66dace88acf19ff5e7047fa9e95",
-    "summary": "Word 工作目录兼容性修复，限申请单回填及报告 PDF 预览与对应目录对照",
+    "task_id": "TASK_FORM_IMPORT_ACTION",
+    "tier": "micro",
+    "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
+    "summary": "在生成文件列表直接显示缺失申请单底稿的导入操作",
     "disposition": "completed",
     "decision_ref": "用户明确确认仅本地关闭已集成的旧任务，保留工作树和验收记录，不推送；随后启动申请单与报告单向输出新专项。",
-    "closed_at": "2026-12-29T01:04:06.210362Z"
+    "closed_at": "2026-12-29T01:04:15.834569Z"
   },
   "retained_history": [
     {
@@ -1965,84 +1965,18 @@
       "disposition": "completed",
       "decision_ref": "用户确认 RPT-01 独立复验通过，批准仅本地正式关闭，释放主任务名额，不推送。保留全部验收资料及工作树（tmp/rpt01、rpt01rev、rp1side、rp1rv、rp1x）。保留两项非阻断跟踪：Office RPC/COM 异常根因待查（tmp/rpt01/revise1/Office-follow-up-CN.md）；旧上传入口拒绝错号文件后 assets 残留未登记副本，跟踪暂存及失败清理（RPT-FR-002，tmp/rp1x/verification.json、tmp/rp1x/material2/proof.json），未见错误登记或材料误采。",
       "closed_at": "2026-12-28T11:57:50.608137Z"
+    },
+    {
+      "task_id": "TASK_WORD_WORK_DIRECTORY_COMPATIBILITY",
+      "tier": "high_risk",
+      "subject": "e7e9dd8374f6c66dace88acf19ff5e7047fa9e95",
+      "summary": "Word 工作目录兼容性修复，限申请单回填及报告 PDF 预览与对应目录对照",
+      "disposition": "completed",
+      "decision_ref": "用户明确确认仅本地关闭已集成的旧任务，保留工作树和验收记录，不推送；随后启动申请单与报告单向输出新专项。",
+      "closed_at": "2026-12-29T01:04:06.210362Z"
     }
   ],
-  "tasks": {
-    "TASK_FORM_IMPORT_ACTION": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\form-import-1228",
-      "branch": "codex/form-import-1228",
-      "resources": [
-        "form-import-row-ui"
-      ],
-      "integrated_head": "0b296c84cbff1990c7f640fb4b2464131bb13010",
-      "task": {
-        "task_id": "TASK_FORM_IMPORT_ACTION",
-        "summary": "在生成文件列表直接显示缺失申请单底稿的导入操作",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "仅改前端缺稿时的入口与说明，沿用原有选稿预演、明确确认后刷新与服务端可选性。与 Word 工作目录任务独立，不改后端、导入与覆盖规则、真实项目、发行包或系统设置。",
-        "scope_paths": [
-          "frontend/src/features/project-workbench/ApplicationOriginal.tsx",
-          "frontend/src/features/project-workbench/ApplicationOriginal.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-          "frontend/src/features/project-workbench/ProjectFilesDialog.css"
-        ],
-        "risk_reasons": [],
-        "activation_head": "073d4768e022aeb6f647db26d2089e92377c9751",
-        "started_at": "2026-12-28T13:24:30.520036Z",
-        "updated_at": "2026-12-28T13:36:04.801655Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_FORM_IMPORT_ACTION",
-          "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
-          "summary": "Show the existing Import Application Form action inline when a Word original is missing. Keep explicit review, server eligibility and replacement protections. Frontend only.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/ApplicationOriginal.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.test.tsx",
-            "frontend/src/features/project-workbench/ProjectFilesDialog.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "check": "ProjectFilesDialog and ApplicationOriginal tests",
-              "evidence": "The new missing-original case failed before the change. Both affected suites passed all 40 tests after the change."
-            },
-            {
-              "status": "passed",
-              "check": "Frontend production build and diff check",
-              "evidence": "TypeScript and Vite passed with a bundle size warning. git diff --cached --check passed."
-            },
-            {
-              "status": "passed",
-              "check": "Isolated application services and browser",
-              "evidence": "Manual edits did not clear an imported original. At standard width and 630x821 the action was visible. Preview kept generation blocked. Confirmation refreshed to selectable and unchecked. Stored bytes matched and the external copy remained unchanged."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "evidence": "Self-reviewed the three frontend paths. No changes to original retention, file writes, server checks, confirmation or automatic selection.",
-              "limitations": "Inline presentation uses the existing missing-original message. Existing Web packages still use the disclosure. No new package built for this UI change."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
-            "primary_before": "510fd11d450ad08dc8131ed5bad2d1681c2a2cba",
-            "integrated_head": "0b296c84cbff1990c7f640fb4b2464131bb13010",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
