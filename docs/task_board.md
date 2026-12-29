@@ -1997,11 +1997,11 @@
   "tasks": {
     "TASK_ACTION_BUTTON_SPINNER": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\action-spinner",
       "branch": "codex/action-button-spinner",
       "resources": [],
-      "integrated_head": "534be286ec8d2bcc1f1ef1f95d9a7ddca578e1b0",
+      "integrated_head": "f65135c905cf129b7defa7dd8c8b822e66dd6c4d",
       "task": {
         "task_id": "TASK_ACTION_BUTTON_SPINNER",
         "summary": "美化保存和创建文件等按钮的等待图标",
@@ -2016,7 +2016,7 @@
         "risk_reasons": [],
         "activation_head": "db25b8105fd28f346d92e140998730a95f233826",
         "started_at": "2026-12-29T07:59:41.268600Z",
-        "updated_at": "2026-12-29T08:06:30.145398Z",
+        "updated_at": "2026-12-29T08:08:54.881266Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2026,7 +2026,51 @@
           "summary": "用户明确保留动态沙漏，仅美化沙漏图形和动效，修订同一微任务。",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/components/common/Actions.tsx",
+            "frontend/src/components/common/UiIcon.tsx",
+            "frontend/src/components/common/actions.css"
+          ],
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
+            "primary_before": "9850e1e77cd802440732b74c6c4be621bac5fbdb",
+            "integrated_head": "f65135c905cf129b7defa7dd8c8b822e66dd6c4d",
+            "recovered": false
+          },
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "实现、自审、定向测试与浏览器验证"
+            }
+          },
+          "task_id": "TASK_ACTION_BUTTON_SPINNER",
+          "summary": "遵循用户修订，保留动态沙漏，优化细线轮廓、蓝色落砂与轻缓翻转，减弱动效时显示静止沙漏",
+          "subject": "f35965ec8e3b8d6ea06f71289fea7a0feb09d775",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "组件、客户转换、创建文件对话框及工作台 156 项前端测试通过"
+            },
+            {
+              "status": "passed",
+              "summary": "tsc -b 与 Vite 生产构建通过"
+            },
+            {
+              "status": "passed",
+              "summary": "隔离浏览器核对真实按钮组件，36px 和 32px 规格等待状态呈现落砂与翻转，尺寸稳定，仍禁用点击"
+            },
+            {
+              "status": "passed",
+              "summary": "git diff --check 通过，三处差异完成自审"
+            }
+          ],
+          "version": 1
+        }
       }
     }
   }
