@@ -66,13 +66,16 @@ class LiveReports:
             raise Conflict('The registered report number changed. Check the project folder and LTR.')
         return location
 
-    def release(self, state, *, recovering=False):
-        # Immutable delivery metadata is shared within one request/revision.
-        # Public submission and project guards are always checked afresh.
+    def completed_deliveries(self, state):
         key = (state.project_id, state.revision)
         if key not in self._release_history:
             self._release_history[key] = self.repo.completed_deliveries(state.project_id) if state.outputs else ()
-        issued = current_issue(state, self._release_history[key])
+        return self._release_history[key]
+
+    def release(self, state, *, recovering=False):
+        # Immutable delivery metadata is shared within one request/revision.
+        # Public submission and project guards are always checked afresh.
+        issued = current_issue(state, self.completed_deliveries(state))
         reason = self._project_protection(state.project_id)
         if not recovering and state.delivery and state.delivery.get('status') != 'completed':
             reason = reason or 'Finish the interrupted delivery before editing the report.'

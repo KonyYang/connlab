@@ -2,17 +2,18 @@
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
-from backend.application.report_authoring import internal_output, internal_state, internal_transfer
+from backend.application.report_authoring import internal_output, internal_state, internal_transfer, version_comparison
 from backend.application.report_authoring.live import ReceiptPending
 from backend.shared.office_trace import phase, trace_scope
 
-router = APIRouter(prefix='/live', dependencies=[Depends(require_project_folder_write_slot)])
+router = APIRouter(prefix='/live')
+write = [Depends(require_project_folder_write_slot)]
 Service = Annotated[object, Depends(get_report_authoring_service)]
 
 
@@ -49,19 +50,21 @@ def _run(service, project, operation, *, read=False):
         raise HTTPException(409, dict(code='report_generation_review', message=str(exc))) from exc
     except internal_output.GenerationMissing as exc:
         raise HTTPException(409, dict(code='report_generation_missing', message=str(exc))) from exc
+    except internal_transfer.SavedDraftUnavailable as exc:
+        raise HTTPException(409, dict(code='saved_draft_unavailable', message=str(exc))) from exc
     except ReceiptPending as exc:
         raise HTTPException(503, str(exc)) from exc
     except (LookupError, ValueError, OSError, CurrentReportFileConflictError) as exc:
         raise _error(exc) from exc
 
 
-@router.post('/inspect-output')
+@router.post('/inspect-output', dependencies=write)
 def inspect_output(project_id: str, request: Version, service: Service):
     return _run(service, project_id, lambda:internal_output.inspect(
         service.live, project_id, request.expected_revision), read=True)
 
 
-@router.post('/generate')
+@router.post('/generate', dependencies=write)
 def generate(project_id: str, request: Generation, service: Service):
     def publish():
         with trace_scope(channel='report_generation', operation_id=str(request.request_id)):
@@ -75,10 +78,17 @@ def generate(project_id: str, request: Generation, service: Service):
     return state
 
 
-@router.post('/restore-draft')
+@router.post('/restore-draft', dependencies=write)
 def restore(project_id: str, request: Restore, service: Service):
     return _run(service, project_id, lambda:internal_state.restore(
         service.live, project_id, request.expected_revision, request.revision))
+
+
+@router.get('/compare-version')
+def compare_version(project_id: str, service: Service, expected_revision: Annotated[int, Query(ge=0)],
+                    revision: Annotated[int, Query(ge=0)]):
+    return _run(service, project_id, lambda:version_comparison.compare(
+        service.live, project_id, expected_revision, revision), read=True)
 
 
 def _transfer(service, project, preview, *, resume=False, **values):
@@ -95,17 +105,17 @@ def _transfer(service, project, preview, *, resume=False, **values):
     return _run(service, project, transfer, read=preview)
 
 
-@router.post('/migration-preview')
+@router.post('/migration-preview', dependencies=write)
 def preview_transfer(project_id: str, request: Selection, service: Service):
     return _transfer(service, project_id, True, **request.model_dump())
 
 
-@router.post('/adopt-internal')
+@router.post('/adopt-internal', dependencies=write)
 def adopt(project_id: str, request: Selection, service: Service):
     return _transfer(service, project_id, False, **request.model_dump())
 
 
-@router.post('/resume-saved-draft')
+@router.post('/resume-saved-draft', dependencies=write)
 def resume_saved_draft(project_id: str, request: Version, service: Service):
     return _transfer(service, project_id, False, resume=True, choice='retained', **request.model_dump())
 
@@ -119,13 +129,13 @@ def _upload(service, project, revision, file, replacing, preview, review=''):
                      upload=data, file_name=file.filename or '', replacing=replacing, review=review)
 
 
-@router.post('/import-preview')
+@router.post('/import-preview', dependencies=write)
 def import_preview(project_id: str, service: Service, expected_revision: int = Form(...),
                    file: UploadFile = File(...), replace: bool = Form(False)):
     return _upload(service, project_id, expected_revision, file, replace, True)
 
 
-@router.post('/import-report')
+@router.post('/import-report', dependencies=write)
 def import_report(project_id: str, service: Service, expected_revision: int = Form(...),
                   file: UploadFile = File(...), replace: bool = Form(False), review: str = Form(...)):
     return _upload(service, project_id, expected_revision, file, replace, False, review)

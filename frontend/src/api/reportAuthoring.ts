@@ -47,6 +47,10 @@ export type ReportAuthoringOutput = {
 };
 export type ReportMatrixStep = { group_id: string; row_id: string; group_label: string; test_item: string; step_token: string };
 export type LiveVersion = {output_id:string;created_at:string;reason:string;sha256:string;file_name?:string;can_restore?:boolean;archive_name?:string};
+export type InternalReportVersion = {
+  revision:number; output_id?:string; label:string; source:string; created_at?:string; file_name:string;
+  sha256:string; can_restore:boolean; can_compare?:boolean; issued:boolean;
+};
 type ReleaseAccess = {
   issued?:boolean; protection_reason?:string; can_revise?:boolean;
 };
@@ -55,7 +59,7 @@ export type LiveReport = ReleaseAccess & {
   migration_required?:boolean; has_retained?:boolean; can_rollback?:boolean; legacy_adoptable?:boolean; template_unavailable?:boolean;
   content_migration_available?:boolean; legacy_template_allowed?:boolean;
   checked_generation_id?:string; imported_revision?:boolean; filename_review?:boolean;
-  history?:{revision:number;output_id?:string;label:string;source:string;created_at?:string;file_name:string;sha256:string;can_restore:boolean;issued:boolean}[];
+  history?:InternalReportVersion[];
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
   message:string; file_name:string; protected:boolean; versions:LiveVersion[]; legacy_purpose:string;
   can_create?:boolean; creation_review?:string; worksheet_review?:string; creation_replace_sha256?:string; replacement_pending?:boolean; replacement_changed?:boolean;

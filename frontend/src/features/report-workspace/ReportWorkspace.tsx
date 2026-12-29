@@ -39,7 +39,6 @@ import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateW
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
 import {InternalReportDialog,type InternalAction,type InternalDialog} from './InternalReportDialog';
-import {resumeSavedReportDraft} from '../../api/internalReport';
 import {ReportTableFormat, type TableFormatReview} from "./ReportTableFormat";
 import {
   buildLlcrConfirmationDecisions, buildEquipmentSelectionInput, createLlcrDecisionDrafts,
@@ -154,15 +153,11 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const internal=!!live?.internal;
   const migrating=!!live?.migration_required;
   const retainIssued=migrating && !!live?.issued && !!live.has_retained;
-  const legacyEntry=migrating || !!live?.content_migration_available;
-  const hasSavedDraft=!!live?.has_retained || internal && !!live?.content_migration_available;
-  const canResumeSavedDraft=hasSavedDraft && !live?.issued && !live?.protected;
-  const canStartFromTemplate=legacyEntry && !live?.issued && !live?.protected &&
-    !live?.template_unavailable && live?.legacy_template_allowed!==false;
+  const recovering=migrating || !!authoringState?.workingRecovery;
   const access = reportAccess(live);
   const blocked = !!session.notice || !live || access.locked || ['blocked','changed','folder'].includes(live.status);
   const preparing = live?.status==='preparing';
-  const workingCopy = preparing || live?.status === 'current' ? authoringState?.outputs.at(-1) : undefined;
+  const workingCopy = !recovering && (preparing || live?.status === 'current') ? authoringState?.outputs.at(-1) : undefined;
   const navigationBusy = !!busyAction || session.loading || !!collision;
   const locked = blocked || !!busyAction || session.loading || worksheetPending || unresolved || !!activity.readFailed;
   const readiness = state && deriveReportWorkspaceReadiness(state);
@@ -307,20 +302,6 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     } finally {
       if (mounted.current && activeProject.current === projectId) setBusyAction(null);
     }
-  }
-
-  function openSavedDraft() {
-    if (!authoringState || locked || unsaved) return;
-    void runAction('authoring',async()=>{
-      const next=await resumeSavedReportDraft(projectId,authoringState.revision);
-      if (next.project_id!==projectId || next.revision<authoringState.revision ||
-          next.context.matrix_id!==authoringState.context.matrix_id || !next.live?.structured_content ||
-          !next.outputs.at(-1)) {
-        throw new Error('Unable to verify the saved draft. Reopen the project to check the current version.');
-      }
-      if (mounted.current && activeProject.current===projectId) acceptAuthoringState(next);
-      return null;
-    });
   }
 
   async function handleInspect(file: File): Promise<void> {
@@ -474,7 +455,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
             </div>);
 
   const unavailableTarget = preparing && live?.replacement_pending && (!live.can_create || !live.creation_replace_sha256);
-  const liveMessage = session.notice?.message || (session.advisory ?? live?.message) || access.reason ||
+  const liveMessage = session.notice?.message || authoringState?.workingRecovery || (session.advisory ?? live?.message) || access.reason ||
     (unavailableTarget ? 'Check the original Word file before saving this draft.' : '');
   const canStart = live && !migrating && !internal && ['new','choose','legacy'].includes(live.status) && !access.locked;
   const canChange = !preparationLocked && !unsaved;
@@ -530,17 +511,14 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     </div>}
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
-    {(migrating || legacyEntry && (canResumeSavedDraft || canStartFromTemplate)) && <section className="report-entry report-migration">
-      <h2>{hasSavedDraft?'Saved report draft':'Choose a report source'}</h2>
-      {canResumeSavedDraft && <ActionButton icon="file" variant="primary" disabled={locked || unsaved || interruptedSave}
-        onClick={openSavedDraft}>Open saved draft</ActionButton>}
-      {canStartFromTemplate && <ActionButton icon="file" variant={canResumeSavedDraft?'secondary':'primary'}
-        disabled={locked || unsaved || interruptedSave} onClick={e=>showInternal('startTemplate',e.currentTarget)}>
-        Start from approved template…</ActionButton>}
-      {migrating && <ActionButton icon="folder" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
-        onClick={e=>showInternal('migration',e.currentTarget)}>Review previous report…</ActionButton>}
-      {migrating && !live?.has_retained && <ActionButton icon="upload" disabled={locked || unsaved || interruptedSave}
-        onClick={e=>showInternal('import',e.currentTarget)}>Import published report…</ActionButton>}
+    {recovering && <section className="report-entry report-migration">
+      <h2>Report recovery</h2>
+      <ActionButton icon="folder" variant="primary" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
+        onClick={e=>showInternal('recovery',e.currentTarget)}>Recover or import…</ActionButton>
+      {!!authoringState?.workingRecovery && !access.locked &&
+        <ActionButton icon="refresh" disabled={locked} onClick={session.reload}>Retry opening</ActionButton>}
+      {authoringState && (live?.issued || authoringState.delivery?.status==='completed') &&
+        <DeliveryHistory projectId={projectId} revision={authoringState.revision} versions={live?.history}/>}
     </section>}
     {!internal && !migrating && live?.status==='blocked' && live.versions.length > 0 && <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>}
     {!migrating && live?.status==='legacy' && <section className="report-entry">
@@ -591,10 +569,10 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         beginSave={receiptOnly=>((blocked || activity.readFailed || activity.pending) && !receiptOnly) || navigationBusy || modal ? null : acquireOperation()}
         reloadReport={session.reload} protectedOperation={protectedOperation} resultEpoch={session.resultEpoch}
         llcr={llcrControls} equipment={equipmentControls}
-        deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision}/>}
+        deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision} versions={live?.history}/>}
         internalAction={internal?showInternal:undefined}
-        importActions={hasStaleEdits=>internal ? <ActionButton icon="upload" size="compact" disabled={!canChange || hasStaleEdits}
-          onClick={e=>showInternal('import',e.currentTarget)}>{live?.imported_revision?'Re-import Report…':'Import published report…'}</ActionButton> :
+        importActions={hasStaleEdits=>internal ? <ActionButton icon="folder" size="compact" disabled={!canChange || hasStaleEdits}
+          onClick={e=>showInternal('recovery',e.currentTarget)}>Recover or import…</ActionButton> :
           <ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
           onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import Word template…</ActionButton>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
@@ -620,9 +598,6 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         </>}
         onOpenReportInWord={outputId => void runAction('open-word',async () => {await openReportOutput(projectId,outputId);return null;})}
         fileActions={<>
-          {internal && (live?.legacy_adoptable || live?.content_migration_available) && <ActionButton icon="folder" variant="quiet" size="compact"
-            disabled={!canChange} onClick={e=>showInternal('migration',e.currentTarget.closest('details')?.querySelector('summary') ?? e.currentTarget)}>
-            {live?.content_migration_available?'Migrate saved report…':'Review legacy reports…'}</ActionButton>}
           {internal ? <ActionButton icon="refresh" variant="quiet" size="compact" disabled={!!busyAction || unresolved || worksheetPending}
             onClick={session.reload}>{unsaved?'Reload and discard edits…':'Reload report'}</ActionButton> : <>
           <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</ActionButton>
@@ -660,7 +635,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         })}
         chooseExisting={() => wordPicker.current?.click()} begin={()=>void fileAction('begin')}/>
     </section>}
-    {!migrating && !workingCopy && !session.loading && (evidenceStep || authoringState?.context.matrix_id) && (
+    {!recovering && !workingCopy && !session.loading && (evidenceStep || authoringState?.context.matrix_id) && (
       evidenceStep || showWorksheet
         ? <section className="report-entry" aria-label="Test results">
             <ReportResultsChapter key={JSON.stringify([evidenceStep,session.resultEpoch])} projectId={projectId}
@@ -680,6 +655,11 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     {llcrPreview}
     {internalDialog && authoringState && <InternalReportDialog dialog={internalDialog} state={authoringState}
       locked={(blocked && !retainIssued) || interruptedSave || unsaved} begin={acquireOperation} close={()=>setInternalDialog(undefined)}
+      openHistorical={workingCopy && !access.locked ? ()=>{
+        setError(null);
+        setImporting({trigger:internalDialog.trigger});
+        setInternalDialog(undefined);
+      } : undefined}
       commit={next=>{
         acceptAuthoringState(next);
         setInternalDialog(undefined);

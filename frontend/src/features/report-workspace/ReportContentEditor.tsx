@@ -737,8 +737,9 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
         <div className="report-editor-documents">
           <div className="report-editor-document">
             <div className="report-editor-document-name">
-              <small>Internal report{access.label && <> · <b>{access.label}</b></>}{preparing && <> · <b>{replacing?'Draft not saved to Word':'Not created yet'}</b></>}
-                {internal && <> · Version {state.revision} · {state.live?.generated_current?'Generated':state.live?.generated_name?'Previous output':'Not generated'}</>}
+              <small>{internal?(state.live?.issued?`Issued report · Version ${state.revision}`:`Editor version ${state.revision}`):'Internal report'}
+                {access.label && <> · <b>{access.label}</b></>}{preparing && <> · <b>{replacing?'Changes not saved to Word':'Not created yet'}</b></>}
+                {internal && <> · {state.live?.generated_current?'Word output generated':state.live?.generated_name?'Previous Word output':'Word output not generated'}</>}
               </small>
               <span title={reportFileName}>{reportFileName}</span>
             </div>
@@ -754,13 +755,13 @@ export function ReportContentEditor({ internalAction, onActivity, externalNotice
               beginOperation={beginOperation} onChanged={onChanged} />}
             {internal ? <>
               <ActionButton icon="file-export" size="compact" disabled={generateBlocked || !internalAction}
-                title={filenameReview?'Edit draft filename before generating Word.':needsSave?'Save report before generating a Word copy.':'Generate a Word copy from the saved internal version.'}
+                title={filenameReview?'Edit the proposed filename before generating Word.':needsSave?'Save report before generating a Word copy.':'Generate a Word copy from the saved editor version.'}
                 onClick={e=>internalAction?.('generate',e.currentTarget)}>Generate Report</ActionButton>
               <ActionButton icon="file" size="compact" disabled={navigationBusy || !state.live?.generated_current}
                 title={state.live?.generated_current?state.live.generated_name:'Generate this version first.'}
-                onClick={()=>onOpenReportInWord(output.output_id)}>Open Report</ActionButton>
+                onClick={()=>onOpenReportInWord(output.output_id)}>Open Word output</ActionButton>
               <ActionButton icon="clock" size="compact" disabled={navigationBusy || !internalAction}
-                onClick={e=>internalAction?.('history',e.currentTarget)}>History</ActionButton>
+                onClick={e=>internalAction?.('history',e.currentTarget)}>Editor versions</ActionButton>
             </> : <ActionButton type="button" icon="file" size="standard" disabled={preparing || disabled || !!stale || !!toolEdited || dirty}
               aria-label="Open report in Word" title={access.locked ? access.label : replacing?'Use Preview retained draft to view the last saved draft in Word':preparing?'Create the report before opening it in Word':'Edit the project report in Word'}
               onClick={() => onOpenReportInWord(output.output_id)}>Open report in Word</ActionButton>}

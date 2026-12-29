@@ -667,7 +667,7 @@ it.each([
       await screen.findByDisplayValue('DG-Q-0030');
       expect(screen.queryByDisplayValue('DG-Q-0020')).toBeNull();
     } else {
-      await screen.findByText('Draft not saved to Word');
+      await screen.findByText('Changes not saved to Word');
       expect(confirm).toHaveBeenCalledTimes(1);
       expect(await screen.findByDisplayValue('DG-L-0002')).toBeTruthy();
     }
@@ -1361,7 +1361,7 @@ it('stages reviewed changes from Advanced import and defers Word replacement to 
     await waitFor(()=>expect(authoring.applyReportPreparation).toHaveBeenCalledWith('P1',{
       mode:'standard',output_id:'W1',expected_revision:4,preview_sha256:'reviewed',selected:['dl'],confirm_replace:true,
     }));
-    await screen.findByText('Draft not saved to Word');
+    await screen.findByText('Changes not saved to Word');
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Save report'}));
     fireEvent.click((await replacement()).getByRole('button',{name:'Cancel'}));
@@ -1873,7 +1873,7 @@ it('keeps a staged draft after cancel, previews the latest edits and asks only o
   page.unmount();
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   await screen.findByDisplayValue('Edited draft');
-  expect(screen.getByText('Draft not saved to Word')).toBeTruthy();
+  expect(screen.getByText('Changes not saved to Word')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   const resumed=await replacement();
   const preview=resumed.getByRole('button',{name:'Preview in Word'});
@@ -1884,7 +1884,7 @@ it('keeps a staged draft after cancel, previews the latest edits and asks only o
   expect(resumed.queryByText('Word is unavailable.')).toBeNull();
   expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','preview',5,'W2');
   fireEvent.click(resumed.getByRole('button',{name:replaceLabel}));
-  await waitFor(()=>expect(screen.queryByText('Draft not saved to Word')).toBeNull());
+  await waitFor(()=>expect(screen.queryByText('Changes not saved to Word')).toBeNull());
   expect(authoring.liveReportAction).toHaveBeenLastCalledWith('P1','create',5,undefined,undefined,'b'.repeat(64));
   fireEvent.change(screen.getByDisplayValue('Edited draft'),{target:{value:'Daily edit'}});
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
@@ -2009,7 +2009,7 @@ it.each([
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(authoring.liveReportAction).not.toHaveBeenCalled();
-    if (!preparing) expect(screen.getByText('Draft not saved to Word')).toBeTruthy();
+    if (!preparing) expect(screen.getByText('Changes not saved to Word')).toBeTruthy();
     if (preparing) {
       expect(await openReadOnly()).toMatchObject({expected_revision:6,output_id:'W2'});
       expect(authoring.liveReportAction).not.toHaveBeenCalled();
@@ -2054,7 +2054,7 @@ it('restores the previous report from Version history after importing a template
   await screen.findByDisplayValue('Imported wording');
   fireEvent.click(screen.getByRole('button',{name:'Save report'}));
   fireEvent.click((await replacement()).getByRole('button',{name:replaceLabel}));
-  await waitFor(()=>expect(screen.queryByText('Draft not saved to Word')).toBeNull());
+  await waitFor(()=>expect(screen.queryByText('Changes not saved to Word')).toBeNull());
   fireEvent.click(await screen.findByLabelText('More tools'));
   fireEvent.click(screen.getByRole('button',{name:'Version history'}));
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);

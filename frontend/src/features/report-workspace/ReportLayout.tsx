@@ -14,7 +14,7 @@ export function ReportHeader({identity, back, pending}: {identity:string; back:(
     <span className="report-workspace-identity" title={identity}>{identity}</span>
     <PageBack to="Workspace" label="Back To Workspace" onBack={back} pending={pending}/>
   </ActionBar>;
-  return root ? createPortal(bar,root) : <header className="report-workspace-header"><h1>Report</h1>{bar}</header>;
+  return root ? createPortal(bar,root) : <header className="report-workspace-header"><h1>Report Editor</h1>{bar}</header>;
 }
 
 type Option = {id:string; label:string; name:string; number?:string};
