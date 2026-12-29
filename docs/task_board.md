@@ -2034,8 +2034,16 @@
         ],
         "activation_head": "eff38e4debef54c2e026ec81424a4da3e915970e",
         "started_at": "2026-12-29T01:05:26.512617Z",
-        "updated_at": "2026-12-29T01:05:26.512617Z",
-        "checkpoint": null,
+        "updated_at": "2026-12-29T01:39:50.382847Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
+          "version": 1,
+          "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
+          "stage": "verification",
+          "status": "running",
+          "summary": "隔离工作树已实现申请单差异回填与报告结构化核心。已验证安装版 Word 回填与跨进程报告重建，已进行独立复审及浏览器验收。当前补修正式交付、复杂内容保存与诊断证据，完整非 Office Python 门禁在运行。未本地集成。",
+          "requires_user": false
+        },
         "report": null
       }
     }
