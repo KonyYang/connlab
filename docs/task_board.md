@@ -2024,7 +2024,7 @@
   "tasks": {
     "TASK_P1_CR_MEASUREMENT_LOOP": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr",
       "branch": "codex/p1-cr-measurement-loop",
       "resources": [
@@ -2055,132 +2055,17 @@
         ],
         "activation_head": "7bcf0a4f2e638c3d78f7630f99d4001b11b3a66d",
         "started_at": "2026-12-29T14:32:54.022876Z",
-        "updated_at": "2026-12-29T14:50:46.789333Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-29T15:04:16.332292Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_P1_CR_MEASUREMENT_LOOP",
-          "subject": "6c40487e15b23faaa16ed464c0bc7f5896820c34",
-          "summary": "CR Record 和 Test Record 使用同一份已签认 Worksheet 实测，保留指定电流、实测电流、压降及电阻和复测依据。普通输出可删除后重建，保留实际文件和正式签发归档保护。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/project_file_generation_composition.py",
-            "backend/api/project_folder_generation_composition.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_preview_service.py",
-            "backend/application/confirmed_matrix_llcr_cr_record_projection.py",
-            "backend/application/confirmed_matrix_test_record_document_generation_service.py",
-            "backend/application/matrix_editor_test_record_publication_service.py",
-            "backend/application/project_file_generation_service.py",
-            "backend/application/project_file_generation_sources.py",
-            "backend/application/project_file_generation_staging.py",
-            "backend/application/project_folder_required_forms_service.py",
-            "backend/application/report_authoring/cr_retest.py",
-            "backend/application/report_authoring/llcr_assignments.py",
-            "backend/application/report_authoring/llcr_record_results.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/measurement_targets.py",
-            "backend/application/report_authoring/retest_evidence.py",
-            "backend/domain/llcr_record_results.py",
-            "backend/domain/resistance_review.py",
-            "backend/domain/resistance_review_limits.py",
-            "backend/infrastructure/office/llcr_cr_record_workbook_layout.py",
-            "backend/infrastructure/office/llcr_cr_specialized_record_workbook_gateway.py",
-            "backend/infrastructure/office/llcr_test_record_appendix.py",
-            "backend/infrastructure/office/test_record_document_gateway.py",
-            "docs/PROJECT_CONTEXT.md",
-            "tests/integration/test_cr_ordinary_record_results.py",
-            "tests/integration/test_project_folder_generation_recovery.py",
-            "tests/unit/test_confirmed_matrix_llcr_cr_record_generation_service.py",
-            "tests/unit/test_confirmed_matrix_test_record_document_generation_service.py",
-            "tests/unit/test_llcr_cr_specialized_record_workbook_gateway.py",
-            "tests/unit/test_matrix_editor_test_record_publication_service.py",
-            "tests/unit/test_project_file_generation_sources.py",
-            "tests/unit/test_required_forms_staging_generator.py",
-            "tests/unit/test_test_record_document_gateway.py"
-          ],
-          "validation": [
-            {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-measurements.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-verified-formal_finish.log"
-              ],
-              "summary": "最终候选独立测量及复测回归 362 项通过，正式签发、提交与 Closed 恢复定向 5 项通过。",
-              "status": "passed"
-            },
-            {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-office-rebuilt.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-native-grid.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-reopen.log"
-              ],
-              "summary": "八个隔离 HTTP 和原生 Office 阶段通过。初次与新进程重建的 Word、Excel 各回读现用 12 条、历史 6 条，Excel 的 24 个主表测量单元格精确对应。",
-              "status": "passed"
-            },
-            {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-preassigned-verified.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-replays-verified.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\verified-6c40487e"
-              ],
-              "summary": "预分配、重存、等值换单位的旧读数复用对照均被拦截，真正新实测通过。四份生成文件及七份留存原始文件字节与验收摘要一致。",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\P1 CR验收.md",
-              "summary": "独立梳理 Worksheet 原始来源、确切 Matrix 步骤，区分指定与实测电流及绝对压降计算，复用现有复测生命周期。",
-              "status": "passed"
-            },
-            "developer": {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\developer-authority.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\developer-cr-word.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\excel-developer-regression.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\developer-cr-publication.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\developer-cr-retest.log"
-              ],
-              "commits": [
-                "f348a46d331ecda4a9778643b0b5ed06fdf26df5",
-                "6c40487e15b23faaa16ed464c0bc7f5896820c34"
-              ],
-              "summary": "实现 Word 与 Excel 同源审核、原始压降电流及复测证据。导入与判据 230、Word 139、Excel 47、发布 13、复测 56 项通过；Word 有 1 项平台跳过。",
-              "status": "passed"
-            },
-            "reviewer": {
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\review\\P1 CR 独立复审.md",
-              "summary": "对最终候选独立复审，规范与需求通过。100 项风险定向与 10 项补充复验通过，含 1 项重叠。",
-              "status": "passed"
-            },
-            "qa": {
-              "evidence": [
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\P1 CR验收.md",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-measurements.log",
-                "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\qa\\6c40487e-evidence-sha.log"
-              ],
-              "summary": "最终候选独立验证删除重建、实际 HTTP、原生 Word 和 Excel、人工文件保护、预分配及复测、归档与正式保护。",
-              "status": "passed"
-            },
-            "integrator": {
-              "merge_base": "7bcf0a4f2e638c3d78f7630f99d4001b11b3a66d",
-              "primary_before": "27e84e710b4098a68b3389f197f53bcb417c3201",
-              "evidence": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\p1-cr-evidence\\P1 CR变更路径.txt",
-              "summary": "两个工作树干净；35 个变更文件均在预留目录、与记录一致。启动基线就是集成共同祖先，主仓只改看板，git diff --check、四次回读指纹及 11 个文件摘要核对通过。",
-              "status": "passed"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6c40487e15b23faaa16ed464c0bc7f5896820c34",
-            "primary_before": "27e84e710b4098a68b3389f197f53bcb417c3201",
-            "integrated_head": "9f870acc74c76da8ab1d8df641d5b9068d6979e1",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户授权在原 CR 任务内修订已集成的 LLCR、CR 和通用 Test Record：记录表只生成待填写内容，确认实测用于报告，隔离验证后仅本地集成。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
