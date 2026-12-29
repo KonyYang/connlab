@@ -1985,7 +1985,43 @@
       "closed_at": "2026-12-29T01:04:15.834569Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_LEGACY_DRAFT_ENTRY": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\report-entry",
+      "branch": "codex/report-legacy-draft-entry",
+      "resources": [
+        "report-entry-migration"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
+        "summary": "恢复旧项目报告入口与独立草稿初始化",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "按用户浏览器批注修复旧项目两类报告入口。优先接续可验证的 ConnLab 已存草稿，明确从现用标准模板和项目数据另起草稿，普通项目 Word 与报告打开/保存独立。保留历史、Matrix/工作表和正式凭据；使用隔离数据完成复审、QA、本地集成。",
+        "scope_paths": [
+          "backend/api/routes_internal_report.py",
+          "backend/application/report_authoring",
+          "frontend/src/api/internalReport.ts",
+          "frontend/src/api/reportAuthoring.ts",
+          "frontend/src/features/report-workspace",
+          "tests/integration/test_internal_authoring.py",
+          "docs/operational/word_one_way_output.md"
+        ],
+        "risk_reasons": [
+          "历史报告工作数据的保全与可恢复转换",
+          "旧草稿与当前模板的数据来源边界"
+        ],
+        "activation_head": "7a5da5eb383afcdd6ebc34c91a28c1f14510f9fe",
+        "started_at": "2026-12-29T05:56:23.577304Z",
+        "updated_at": "2026-12-29T05:56:23.577304Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
