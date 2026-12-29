@@ -91,6 +91,30 @@ def _compatible(row, entry):
     return matches_table(row, entry) and _same_facts(row, entry[1])
 
 
+def _observation_compatible(row, entry):
+    # A controlled measurement can prove which component of a combined
+    # Chapter 5 limit it used. Free text cannot establish that on its own.
+    return (_compatible(row, entry) and (entry[1].get('requirement') is None
+            or _text(entry[1]['requirement']) == _text(row['requirement'])))
+
+
+def _basis_reason(row, entry):
+    # An observed difference alone does not establish which side was edited.
+    # Label both values rather than claiming a chronological change.
+    if not matches_table(row, entry):
+        return 'Check the test, requirement and Step Description against the Matrix.'
+    for field, label in (('condition', 'Test condition'), ('samples', 'Samples'),
+                         ('method', 'Test method'), ('requirement', 'Requirement')):
+        original = entry[1].get(field)
+        current = _text(row.get(field))
+        if original is None or _text(original) == current:
+            continue
+        if max(len(original), len(current)) > 48:
+            return f'{label} differs. Compare the report and Matrix before confirming.'
+        return f'{label} · Report {original or "(blank)"} · Matrix {current or "(blank)"}. Check this step.'
+    return 'Compare the report and Matrix before confirming this step.'
+
+
 def _same_facts(row, facts):
     # Chapter 5 groups repeated LLCR steps with the same method and condition,
     # while Chapter 6 displays each step's criterion. Require the exact Matrix wording.
@@ -187,6 +211,26 @@ class Comparison:
             return False
         return not any(current[2]) if basis == 'none' else current == self._previous(basis, key)
 
+    def reviewed_cells(self, item, previous):
+        """Same-time autosave may change the internal revision, never the engineer's selection."""
+        group, row = _target(self.plan, item)
+        key = _key(group, row)
+        before = self._previous(item['basis'], key)
+        current = self.cache[self.basis].get(key)
+        if (self.labels[key[0]] != 1 or not _compatible(row, current) or not before
+                or before[:2] != current[:2] or before[2] != (item['base_result'], item['base_comment'])):
+            raise Conflict('Check the current result, samples and conditions before confirming.')
+        if current[2] != before[2]:
+            # A body change is safe only if this exact row version was
+            # incorporated, not merely because the visible text is similar.
+            if not previous or previous['version'] != item['expected_version']:
+                raise Conflict('This result changed. Compare the latest input before confirming.')
+            checked = self.check(previous)
+            if ((not checked.get('body_written') and checked.get('word_state') != 'written')
+                    or checked.get('body_basis_review') or current[2] != _cells(previous)):
+                raise Conflict('Check the current observation before confirming this step.')
+        return dict(item, basis=self.basis, base_result=current[2][0], base_comment=current[2][1])
+
     def owns_text(self, body, key, entry):
         """Check the Word receipt independently of any newer, unsaved draft."""
         return (body and body['matrix_id'] == self.plan['matrix_id']
@@ -242,7 +286,7 @@ class Comparison:
         if (self.state.live or {}).get('internal'):
             reason = ('The internal result or its basis changed. Review both before confirming.'
                       if compatible else
-                      'The internal report and Matrix differ. Review the engineering basis before confirming.')
+                      draft.get('word_reason') or 'Check the current engineering basis before confirming.')
         return dict(draft, decision=None, word_state='conflict', word_reason=reason)
 
     def check(self, draft):
@@ -251,14 +295,18 @@ class Comparison:
         receipt = self.records.get(step_key(draft))
         body = self.text.get(step_key(draft))
         entry = self.cache[self.basis].get(key)
+        internal = (self.state.live or {}).get('internal')
         if self.labels[key[0]] != 1 or not entry or not self.basis:
-            return dict(draft, decision=None, word_state='conflict', word_reason=_UNAVAILABLE)
+            reason = 'Check which group and step this result belongs to.' if internal else _UNAVAILABLE
+            return dict(draft, decision=None, word_state='conflict', word_reason=reason)
         original = (draft['base_result'], draft['base_comment'])
         values = entry[2]
         owned = (receipt and receipt['matrix_id'] == self.plan['matrix_id']
                  and values == _cells(receipt) and receipt['context'] == _digest(entry[:2]))
         text_owned = self.owns_text(body, key, entry)
-        compatible = _compatible(row, entry)
+        compatible = (_compatible if draft.get('measurement_id') else _observation_compatible)(row, entry)
+        if internal and not compatible:
+            draft = dict(draft, word_reason=_basis_reason(row, entry))
         if text_owned and matches_table(row, entry) and (
                 (draft['version'] == body['version'] and body['draft_hash'] == _digest(_cells(draft)))
                 or (draft['version'] > body['version'] and original == values == _cells(draft)
@@ -299,6 +347,15 @@ class Comparison:
             # Verifying a matching human result grants credit, never future write ownership.
             manual = not owned or receipt.get('verified_manual')
             if manual and any(values) and values != _cells(draft):
+                # The current editor may sign exactly the fields it has just
+                # edited. Unchanged imported text stays protected. Never grant
+                # this permission to a legacy file, old signature or projection.
+                if (internal and draft.get('internal_confirmation')
+                        and original == values and previous == entry
+                        and all(value.strip() for value in _cells(draft))
+                        and all(draft.get('body_fields', {}).get(name) == 'set'
+                                for name in ('result', 'comment') if draft[name] != draft['base_' + name])):
+                    return dict(updated, word_state='ready', verified_manual=True)
                 # Only a fresh, individual engineering decision on this exact original
                 # can be offered for a separate, explicit manual replacement.
                 return dict(updated, word_state='conflict', body_editable=True,
@@ -410,6 +467,7 @@ def worksheet_check(service, store, project, matrix):
 
     plan = service._plan(project, matrix)
     snapshot = result = recover_plan(service, store, plan)
+    service.editing_context(plan, result)
     word, state, source = read_word_source(service.authoring, service.reader, project, matrix,
                                            include_context=True)
     if word['status'] == 'saved_content':

@@ -8,6 +8,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.results_worksheet import _ACCEPT, _CURRENT_VERDICT
 from . import retest_evidence
 from .conclusion_body import explicit_fail
+from .coverage import temperature_choice
 from .coverage_evidence import measurement
 from .delivery_scope import step_key
 from .first_report import preparing
@@ -16,11 +17,11 @@ from .live import latest
 from .measurement_summary import measurement_rows
 from .results_worksheet import _source
 from .worksheet_adoption import (
-    Comparison, _ERRORS, _cells, _compatible, _key, _professional, _same_facts, matches_table,
+    Comparison, _ERRORS, _cells, _compatible, _key, _observation_compatible, _professional, _same_facts, matches_table,
 )
 from .worksheet_drafts import authored_fields, current_decision
 
-_COMPARE = 'Check the current Word row and its Matrix conditions in Report.'
+_COMPARE = 'Check the current result and its Matrix conditions in Report.'
 _SOURCE = 'Check the measurement source and step mapping.'
 _INITIAL = 'Check the initial LLCR reading and specimen assignment for this ΔR.'
 _PENDING = 'Review the pending or withdrawn engineering decision.'
@@ -38,7 +39,7 @@ def _empty(draft, linked):
                 previous_fail=False, reasons=[], not_applicable=False, written=False,
                 linked=linked or bool(draft and draft.get('measurement_id')),
                 has_entry=bool(draft), draft=False, pending=False, suggestion=False,
-                saved_result='', decision=None, word_state=None, body_basis_review=False)
+                saved_result='', saved_comment='', decision=None, word_state=None, body_basis_review=False)
 
 
 def _verdict(text):
@@ -86,7 +87,8 @@ def _word_cells(result, comparison, group, step, key, former):
     entry = comparison.cache[comparison.basis].get(location)
     unique = comparison.labels[location[0]] == 1
     body = None
-    if not unique or not _compatible(step, entry):
+    measurement = comparison.records.get(key, {}).get('measurement')
+    if not unique or not (_compatible if measurement else _observation_compatible)(step, entry):
         # A historical table can differ from the Matrix wording even before any
         # engineering work. Ordinary blanks and unsigned Pass are still pending.
         if (key in comparison.records or key in comparison.text or location in former
@@ -160,7 +162,10 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
         return ()
     # Pending is an explicit observation. Preserve its identity when a
     # separate document conflict makes the decision unusable as evidence.
-    if decision == 'pending':
+    pending = decision == 'pending' or (
+        not decision and bool(fields) and not draft.get('revocation')
+        and normalize('NFKC', draft['comment']).strip().casefold().rstrip('.。') in ('pending', 'pending*'))
+    if pending:
         result['pending'] = True
     conflict = (result['word_state'] == 'conflict' or checked.get('body_incomplete')
                 or (not has_word and draft['basis'] != 'none'))
@@ -174,13 +179,15 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
         _review(result, _SIGNATURE)
         return ()
     revoked = draft.get('revocation')
-    if decision == 'pending' or revoked:
+    if pending or revoked:
         _review(result, _PENDING)
     if conflict:
         return ()
-    result.update(decision=decision, pending=decision == 'pending', saved_result=checked['result'],
+    result.update(decision=decision, pending=pending, saved_result=checked['result'],
                   suggestion=bool(draft.get('suggestion_id') and not decision),
                   verified_pass=decision == 'pass', verified_fail=decision == 'fail')
+    if not revoked and (decision or not result['suggestion'] and fields):
+        result['saved_comment'] = checked['comment']
     result['draft'] = bool(not decision and not checked.get('body_written') and
                            (fields or draft.get('observation') or draft.get('suggestion_id')))
     if revoked and revoked['version'] == draft['version'] - 1:
@@ -348,7 +355,7 @@ def _dataset(rows, service, plan):
     return dataset
 
 
-def _retained(rows, service, state, plan, comparison, *, only_keys=None):
+def _retained(rows, service, state, plan, comparison, *, only_keys=None, drafts=None):
     dataset = _dataset(rows, service, plan)
     if not state.results and not dataset and not applied_dataset_evidence(state.outputs):
         return
@@ -362,6 +369,13 @@ def _retained(rows, service, state, plan, comparison, *, only_keys=None):
     for item in coverage['rows']:
         key = step_key(item)
         if key in rows and item['evidence']:
+            if drafts and key in drafts and rows[key]['decision'] == 'pass' and rows[key]['verified_pass']:
+                temperature = drafts[key].get('temperature_basis') or {}
+                if selected := temperature_choice(item, temperature):
+                    item = dict(item, status='ready', reasons=[],
+                                evidence=[e for e in item['evidence'] if e['result_id'] == selected])
+                elif temperature.get('alternatives'):
+                    _review(rows[key], 'Check the current temperature source and its use in the report.')
             _retained_row(rows[key], item, comparison, basis, scoped, adopted)
 
 
@@ -427,6 +441,8 @@ def _retire_decisions(rows, drafts, limits):
             continue
         row = rows[key]
         draft = drafts.get(key)
+        if draft and draft['version'] <= limit['version']:
+            row['saved_comment'] = ''
         if draft and draft.get('decision') and draft['version'] <= limit['version']:
             # This text was authored as part of the former decision, not a
             # separate manual failure reported after the retest.
@@ -476,7 +492,14 @@ def step_evidence(ws, store, plan, *, drafts=None, linked=None, previous_failure
     by_key = {step_key(d): d for d in drafts}
     _retire_decisions(rows, by_key, limits)
     _measurements(rows, ws, store, plan, by_key, linked, comparison, limits)
-    _retained(rows, ws.authoring, state, plan, comparison)
+    _retained(rows, ws.authoring, state, plan, comparison, drafts=by_key)
+    for key, draft in by_key.items():
+        row = rows.get(key)
+        # A verified measurement is evidence for the calculation. It cannot
+        # sign an unconfirmed, possibly different observation in this cell.
+        if (row and row['verified_pass'] and not row['decision'] and not draft.get('measurement_id')
+                and ('body_fields' in draft or authored_fields(draft) or draft.get('revocation'))):
+            _review(row, 'Check the current result against the measurement before confirming.')
     _retest_review(rows, limits)
     _prior_llcr_failures(rows, limits, ws.authoring, plan)
     unverified = comparison is not None and not comparison.cache[comparison.basis]

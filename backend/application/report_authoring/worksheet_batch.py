@@ -205,6 +205,9 @@ def save_batch(service, project_id, command):
     timestamp = service.authoring._now()
     changes, accepted, skipped = [], [], []
     testing = command.get('testing')
+    merge_token = None
+    if action == 'save' and not history and any(r.get('merge_token') for r in command['rows']):
+        merge_token = service.merge_token(project_id, matrix_id, command['review_token'])
     if testing and action not in ('suggest', 'accept', 'confirm'):
         raise ValueError('Check execution only for a normal suggestion or confirmation.')
     baseline = draft_baseline(service, plan)
@@ -226,6 +229,8 @@ def save_batch(service, project_id, command):
                     raise Conflict('This step was skipped or has a newer version. Review it separately.')
                 saved, changed = current_decision(prior[2], row, linked), False
             else:
+                if item.get('merge_token'):
+                    service.check_merge(item, merge_token)
                 if action in ('accept', 'confirm', 'suggest'):
                     if key in limits:
                         raise Conflict('Check and confirm this retested step individually.')

@@ -30,15 +30,21 @@ def _selection(command):
         raise ValueError('Each step and request must appear only once.')
 
 
-def _prior(check, item, previous, group, row):
+def _prior(check, item, previous, group, row, reviewed):
     if item['expected_version'] != (previous['version'] if previous else 0):
         raise Conflict('A different edit was saved. Compare the latest draft.')
-    if any(item['base_' + name] and item['base_' + name] != item[name] for name in ('result', 'comment')):
-        raise Conflict('Keep the existing Word values. Review this step individually.')
+    # A saved edit to the current internal copy can be signed without comparing
+    # old prose. A shortcut may not change existing values behind the user's back.
+    for field in ('result', 'comment'):
+        original = item['base_' + field]
+        if original and original != item[field] and not (
+                check.internal and previous and previous[field] == item[field]):
+            raise Conflict('Save the current edit before confirming this step.')
     if previous is None:
         return
-    if (previous.get('revocation') or previous.get('measurement_id') or previous.get('word_state') == 'conflict'
-            or 'clear' in previous.get('body_fields', {}).values()
+    if ((previous.get('revocation') and not reviewed) or previous.get('measurement_id')
+            or previous.get('word_state') == 'conflict'
+            or ('clear' in previous.get('body_fields', {}).values() and not reviewed)
             or previous['basis'] != item['basis']
             or any(previous[name] != item[name] for name in ('base_result', 'base_comment'))
             or any(previous[name] and previous[name] != item[name] for name in ('result', 'comment'))):
@@ -46,29 +52,68 @@ def _prior(check, item, previous, group, row):
     if (previous.get('quick_fill') or previous.get('fill_scope')) and (issue := check.issue(previous)):
         raise Conflict(issue)
     if previous['decision']:
-        checked = current_temperature(check.ws, check.plan, group, row, previous)
+        if item.get('source_token') and previous.get('temperature_basis'):
+            # Another confirmed reading may have arrived since the old
+            # choice. Only a fresh explicit selection can bind this set.
+            chosen = validate_temperature(check.ws, check.plan, group, row, item)
+            if chosen != previous['temperature_basis']:
+                if previous.get('reviewed_scope') != reviewed_scope(row):
+                    raise Conflict('Check the changed temperature conditions before confirming.')
+                return
+            checked = True
+        else:
+            checked = current_temperature(check.ws, check.plan, group, row, previous)
         current = current_decision(previous, row, check.linked, temperature_checked=checked)
-        if (not current['decision'] or current['decision']['outcome'] != 'pass'
+        if (not current['decision'] or current['decision']['outcome'] not in ('pass', 'fail', 'not_applicable')
+                or item.get('outcome', current['decision']['outcome']) != current['decision']['outcome']
                 or any(previous[name] != item[name] for name in ('result', 'comment'))):
             raise Conflict('Review the existing decision and evidence individually.')
         return previous
-    if (previous.get('observation_mode') == 'separate'
-            or previous['observation'] and previous.get('observation_mode') != 'result'):
+    if not reviewed and (previous.get('observation_mode') == 'separate'
+                         or previous['observation'] and previous.get('observation_mode') != 'result'):
         raise Conflict('Check the independent observation individually.')
 
 
-def _observation(check, group, row, item, previous, mode):
+def _outcome(item, reviewed):
+    comment = item['comment'].strip().casefold().rstrip('.。')
+    outcome = item.get('outcome')
+    if comment in ('pending', 'pending*') or not comment:
+        raise Conflict('Decision pending. Record testing separately or complete this step.')
+    if comment in ('n/a', 'not applicable') or outcome == 'not_applicable':
+        if (comment not in ('n/a', 'not applicable') or outcome != 'not_applicable' or not reviewed
+                or item.get('observation_mode') != 'separate'
+                or item['observation'].strip().casefold() in ('n/a', 'not applicable')):
+            raise Conflict('Check the reason before excluding this step.')
+        return outcome
+    if comment in ('fail', 'failed'):
+        if outcome != 'fail':
+            raise Conflict('Check the reported failure and observation.')
+    elif comment == 'pass':
+        # Older clients submit only the approved normal Pass pair.
+        if outcome and outcome != 'pass':
+            raise Conflict('Check Comment against the selected decision.')
+        return 'pass'
+    elif not reviewed or not outcome:
+        raise Conflict('Check the actual observation and choose a decision for this Comment.')
+    return outcome
+
+
+def _observation(check, group, row, item, previous, mode, decision, reviewed):
     values = _values(item)
     if is_temperature(row):
-        values['temperature_basis'] = validate_temperature(check.ws, check.plan, group, row, values)
+        if decision['outcome'] != 'pass' or (check.internal and not item.get('source_token')):
+            raise Conflict('Check the actual temperature and current measurement source.')
+        values['temperature_basis'] = validate_temperature(check.ws, check.plan, group, row, item)
         return values
     if step_key(item) in check.linked:
         raise Conflict('Review the professional evidence for this step.')
-    if previous and previous['result'] and not previous['comment'] and not previous.get('quick_fill'):
-        raise Conflict('Review the manual result and enter Comment explicitly.')
+    if reviewed:
+        values['reviewed_individually'] = True
+        return values
     if not previous and (item['base_result'] or item['base_comment']):
-        prior = continuity(check.ws, check.plan, group, row, check.word)
-        if prior and (prior['result'], prior['comment']) == (item['result'], item['comment']):
+        prior, known = continuity(check.ws, check.plan, group, row, check.word)
+        if (prior and prior['decision']['outcome'] == decision['outcome']
+                and (prior['result'], prior['comment']) == (item['result'], item['comment'])):
             # Reuse only the verified historical observation, with attribution.
             # The new decision belongs to the current engineer and Matrix.
             values['continued_from'] = {key: prior[key] for key in ('matrix_id', *STEP_KEYS, 'version')}
@@ -77,30 +122,58 @@ def _observation(check, group, row, item, previous, mode):
             if prior.get('observation_mode'):
                 values['observation_mode'] = prior['observation_mode']
             return values
-        if mode == 'group':
-            raise Conflict('Check the original result and observation individually.')
+        # A previous signature is never inferred from matching text. The
+        # current engineer can explicitly accept a normal internal observation
+        # only when the original group and row are verifiable.
+        if mode == 'group' and (not check.internal or not known):
+            raise Conflict('Check whether this observation applies to the current test.')
+    if decision['outcome'] == 'fail':
+        if values.get('observation_mode') != 'result' or values['observation'] != values['result']:
+            raise Conflict('Check the actual failure observation for this step.')
+        return values
+    if previous and previous['result'] and not previous['comment'] and not previous.get('quick_fill'):
+        raise Conflict('Review the manual result and enter Comment explicitly.')
     check_normal_observation(row, values)
     return values
 
 
-def _approved(check, item, previous, decision, command):
+def _approved(check, item, previous, attribution, command, baseline):
     key = step_key(item)
-    if key in check.limits:
+    if item.get('merge_token'):
+        raise Conflict('Check the merged result before confirming it.')
+    reviewed = item.get('reviewed') is True and command['mode'] == 'row'
+    if item.get('reviewed') and not reviewed:
+        raise Conflict('Review this step individually.')
+    if key in check.limits and not reviewed:
         raise Conflict('Review this retested step individually.')
     group, row = _target(check.plan, item)
-    if issue := execution_issue(check.progress[1].get(key), require_tested=False):
+    if item.get('source_token') and not is_temperature(row):
+        raise Conflict('Check which step this temperature reading belongs to.')
+    progress = check.progress[1].get(key)
+    excluded = (previous or {}).get('decision') or {}
+    if (issue := execution_issue(progress, require_tested=False)) and not (
+            excluded.get('outcome') == 'not_applicable' and progress and progress['restriction'] == 'not_applicable'):
         raise Conflict(issue)
     if issue := confirmation_issue(check.ws, check.plan, group, row, check.word):
         raise Conflict(issue)
-    _check_original(check.plan, group, row, check.word, item, normal=True)
-    if retained := _prior(check, item, previous, group, row):
+    if check.internal and item['basis'] != check.word['basis']:
+        item = check.comparison.reviewed_cells(item, previous)
+    _check_original(check.plan, group, row, check.word, item, normal=True, internal=check.internal)
+    previous = retest_evidence.observation(baseline(previous, item), check.limits)
+    if retained := _prior(check, item, previous, group, row, reviewed):
         return retained, False
-    values = _observation(check, group, row, item, previous, command['mode'])
+    decision = dict(attribution, outcome=_outcome(item, reviewed))
+    values = _observation(check, group, row, item, previous, command['mode'], decision, reviewed)
     if not values.get('temperature_basis'):
         _validate({**values, **decision}, row)
     record_body(values, previous)
-    return dict(values, tested_confirmation=True, confirmation_scope=check.scope(item),
-                batch_id=command['request_id'], decision=decision,
+    if check.internal:
+        values['internal_confirmation'] = True
+    if decision['outcome'] != 'not_applicable':
+        values.update(tested_confirmation=True, confirmation_scope=check.scope(item))
+    if key in check.limits:
+        values['retest_completion'] = check.limits[key]['completion']
+    return dict(values, batch_id=command['request_id'], decision=decision,
                 version=item['expected_version'] + 1, reviewed_scope=reviewed_scope(row)), True
 
 
@@ -126,9 +199,12 @@ def _review(service, command, check, saved, digest):
         expected = _execution(command, [], command['confirmed_by'].strip(), None)
         if not prior or prior['command'] != expected['command'] or prior['actor'] != expected['actor']:
             raise Conflict('This execution request was already used. Reload the worksheet.')
+    # Excluding one step changes the denominator and therefore the scope in
+    # the original receipt. A bound replay cannot append a second decision.
+    replay_exclusion = saved and command['mode'] == 'row' and command['rows'][0].get('outcome') == 'not_applicable'
     if (current['revision'] != command['revision'] + int(recorded)
             or command['management_revision'] != current['management_revision']
-            or command['scope'] != current['scopes'].get(command['group_id'])
+            or (command['scope'] != current['scopes'].get(command['group_id']) and not replay_exclusion)
             or command['review_token'] != check.review_token):
         raise Conflict('Testing, project or Matrix changed. Review the current group.')
     return service._leader(command['confirmed_by']), recorded
@@ -149,9 +225,9 @@ def confirm_tested(service, project_id, command):
         digest = _digest(command)
         signer, recorded = _review(service, command, check, saved, digest)
     with stage('check_confirmation_basis'):
-        baseline = draft_baseline(service, plan)
+        baseline = draft_baseline(service, plan, confirming_internal=check.internal)
         now = service.authoring._now()
-        decision = dict(outcome='pass', confirmed_by=signer, confirmed_at=now)
+        attribution = dict(confirmed_by=signer, confirmed_at=now)
         confirmed, skipped, writes, changes = [], [], [], []
         for item in command['rows']:
             key = step_key(item)
@@ -162,14 +238,17 @@ def confirm_tested(service, project_id, command):
                     raise Conflict('This confirmation was superseded. Reload the latest result.')
                 # A replay cannot claim a stale confirmation after a source
                 # was replaced without changing the project-wide counters.
-                matched, _ = _approved(check, dict(item, expected_version=previous['version']),
-                                       previous, decision, command)
+                matched, changed = _approved(check, dict(item, expected_version=previous['version']),
+                                             previous, attribution, command, baseline)
+                if changed:
+                    raise Conflict('The current evidence changed. Check this step before confirming again.')
                 confirmed.append(matched)
                 continue
             try:
-                row, changed = _approved(check, item, baseline(previous, item), decision, command)
+                row, changed = _approved(check, item, previous, attribution, command, baseline)
                 before = check.progress[1][key]['state']
-                if (saved or recorded) and (changed or before != 'tested'):
+                marks_tested = row['decision']['outcome'] != 'not_applicable' and before != 'tested'
+                if (saved or recorded) and (changed or marks_tested):
                     raise Conflict('This step was skipped in the original confirmation.')
             except (ValueError, Conflict) as exc:
                 skipped.append(dict(identity, reason=str(exc)))
@@ -177,13 +256,15 @@ def confirm_tested(service, project_id, command):
             confirmed.append(row)
             if changed:
                 writes.append((row, item['request_id'], digest))
-            if before != 'tested':
+            if marks_tested:
                 changes.append(dict(identity, before=before, after='tested'))
     if recorded and not {step_key(c) for c in events[-1]['changes']} <= set(map(step_key, confirmed)):
         raise Conflict('The original results changed. Reload the current worksheet.')
     with stage('append_confirmation'):
         if writes:
             store.append_many(project_id, matrix_id, writes, now)
+            if any(row['decision']['outcome'] == 'not_applicable' for row, _, _ in writes):
+                snapshot, _, _ = _read(service, project_id, matrix_id)
         if changes:
             event = _execution(command, changes, signer, now)
             snapshot = dict(project([*events, event]), read_only=None)

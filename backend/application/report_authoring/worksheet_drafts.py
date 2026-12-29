@@ -93,8 +93,11 @@ def _target(plan, request):
     raise Conflict('This step is missing or ambiguous. Reopen the exact step from Workbench.')
 
 
-def _check_original(plan, group, row, word, request, *, normal=False):
+def _check_original(plan, group, row, word, request, *, normal=False, internal=False):
+    label = 'current report' if internal else 'original Word'
     if not word['basis'] or word['basis'] != request['basis']:
+        if internal:
+            raise Conflict('Check this step in the current report before confirming.')
         raise Conflict('Word changed or could not be checked. Compare the original before confirming.')
     original = ['', '']
     if word['basis'] != 'none':
@@ -105,17 +108,17 @@ def _check_original(plan, group, row, word, request, *, normal=False):
         label = _label(group)
         sources = [g for g in word['groups'] if _label(g) == label]
         if len(sources) != 1 or sum(_label(g) == label for g in plan['groups']) != 1:
-            raise Conflict('The original Word group is missing or ambiguous. Review it in Report.')
+            raise Conflict(f'The {label} group is missing or ambiguous. Review it in Report.')
         matches = [cells for cells in sources[0]['rows'] if cells[0].strip() == row['token']]
         if (len(matches) != 1 or len(matches[0]) != 6
                 or _normalized(matches[0][1]) != _normalized(row['test'])
                 or matches[0][2].strip() != row['requirement'].strip()):
-            raise Conflict('The original Word step or requirement differs. Review it in Report.')
+            raise Conflict(f'The {label} step or requirement differs. Review it in Report.')
         if normal and matches[0][3] != row['description']:
             raise Conflict('Check the original Step Description separately.')
         original = matches[0][4:6]
     if [request['base_result'], request['base_comment']] != list(original):
-        raise Conflict('The original Word values differ. Review Result and Comment before confirming.')
+        raise Conflict(f'The {label} values differ. Review Result and Comment before confirming.')
 
 
 def _validate(request, row):
@@ -152,7 +155,8 @@ def current_decision(draft, row, linked, *, temperature_checked=False):
             return dict(draft, decision=None)
         if draft.get('temperature_basis'):
             return draft
-        if scope and draft.get('batch_id') and not draft.get('continued_from') and not row.get('normal_result'):
+        if (scope and draft.get('batch_id') and not draft.get('continued_from') and not row.get('normal_result')
+                and not draft.get('reviewed_individually') and draft['decision']['outcome'] == 'pass'):
             return dict(draft, decision=None)
         try:
             _validate({**draft, **draft['decision']}, row)
@@ -164,7 +168,7 @@ def current_decision(draft, row, linked, *, temperature_checked=False):
 _current_decision = current_decision
 
 
-def draft_baseline(service, plan):
+def draft_baseline(service, plan, *, confirming_internal=False):
     """Resolve unchanged content against a newer Word only on demand, once per request."""
     @cache
     def projected():
@@ -176,13 +180,27 @@ def draft_baseline(service, plan):
         # A new Word fingerprint alone is neither an edit nor a new signature.
         # Ordinary typing and same-basis retries never trigger a document read.
         if (not previous or previous['version'] != request['expected_version']
-                or previous['basis'] == request['basis']
-                or any(previous.get(k) != request.get(k) for k in
-                       ('result', 'comment', 'observation', 'observation_mode'))):
+                or previous['basis'] == request['basis']):
+            return previous
+        # Autosave may publish a typed Result just before an explicit click
+        # accepts the proposed Comment. Verify the same physical draft and its
+        # exact stored cells first. The confirmation still checks the proposal.
+        proposal = (confirming_internal and not previous.get('decision') and previous['result'] == request['result']
+                    and (previous['comment'] == request['comment']
+                         or not previous['comment'] and request['comment'] == 'Pass'))
+        same_input = all(previous.get(k) == request.get(k)
+                         for k in ('result', 'comment', 'observation', 'observation_mode'))
+        if not (proposal or same_input):
             return previous
         checked = projected().get(step_key(previous))
-        if (checked and checked['version'] == previous['version'] and checked.get('word_state') != 'conflict'
-                and _values(checked) == _values(request)):
+        if (not checked or checked['version'] != previous['version']
+                or checked.get('word_state') == 'conflict'):
+            return previous
+        if same_input and _values(checked) == _values(request):
+            return checked
+        if (proposal and checked.get('body_written') and not checked.get('body_basis_review')
+                and all(checked[name] == previous[name] for name in ('result', 'comment'))
+                and all(checked[name] == request[name] for name in ('basis', 'base_result', 'base_comment'))):
             return checked
         return previous
 
@@ -212,6 +230,23 @@ class WorksheetDrafts:
         if limits:
             facts.append(sorted((key, limit['completion']) for key, limit in limits.items()))
         return _digest(facts)
+
+    def merge_token(self, project_id, matrix_id, review_token):
+        return _digest([review_token, self.store.merge_facts(project_id, matrix_id)])
+
+    def editing_context(self, plan, result):
+        from .quick_temperature import temperature_checks
+        result['merge_token'] = self.merge_token(plan['project_id'], plan['matrix_id'], result['review_token'])
+        if checks := list(temperature_checks(self, plan, result['rows'])):
+            result['temperature_checks'] = checks
+        return result
+
+    def check_merge(self, request, token):
+        # The version still guards the actual text. A merge of disjoint edits
+        # also needs the exact source, execution and retest context inspected.
+        if request.get('merge_token') and (
+                request['merge_token'] != token or request.get('quick_fill')):
+            raise Conflict('Testing or evidence changed. Compare both inputs before saving.')
 
     def _plan(self, project_id, matrix_id):
         try:
@@ -277,6 +312,10 @@ class WorksheetDrafts:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
 
         limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
+        if not retry and request.get('merge_token'):
+            if confirm:
+                raise Conflict('Check the merged result before confirming it.')
+            self.check_merge(request, self.merge_token(project_id, matrix_id, self._review_token(plan, limits)))
         if confirm:
             if key in limits and request.get('review_token') != self._review_token(plan, limits):
                 raise Conflict('A retest was completed. Reload the step and verify the current observation.')

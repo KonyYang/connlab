@@ -86,8 +86,24 @@ class SuggestionCheck:
         return snapshot, facts, history
 
     @cached_property
+    def reference(self):
+        return read_word_source(self.ws.authoring, self.ws.reader, *self.ids, confirming=True)
+
+    @property
     def word(self):
-        return read_word_source(self.ws.authoring, self.ws.reader, *self.ids, confirming=True)[0]
+        return self.reference[0]
+
+    @property
+    def internal(self):
+        return bool((self.reference[1].live or {}).get('internal'))
+
+    @cached_property
+    def comparison(self):
+        from .worksheet_adoption import Comparison
+        word, state, source = self.reference
+        if word['status'] != 'current' or not word['basis'] or not source:
+            raise Conflict('The current report is unavailable. Check this step before confirming.')
+        return Comparison(self.ws, state, self.plan, source[2], word['basis'])
 
     @cached_property
     def project(self):
@@ -195,7 +211,8 @@ class SuggestionCheck:
                 return 'Review this result after the latest change to testing or evidence.'
             return ''
         if draft.get('tested_confirmation'):
-            if (key in self.limits or draft.get('confirmation_scope') != self.scope(draft)
+            completion = self.limits.get(key, {}).get('completion')
+            if (completion != draft.get('retest_completion') or draft.get('confirmation_scope') != self.scope(draft)
                     or (key in self.linked and not draft.get('temperature_basis'))):
                 return 'Review the current test scope and evidence before saving.'
             return ''

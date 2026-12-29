@@ -160,16 +160,28 @@ def _continue(ws, plan, group, step, word, prior, events):
 
 
 def continuity(ws, plan, group, step, word):
-    """Return a verified earlier observation for reuse, never a new Matrix signature."""
+    """Return the proven observation and whether unsigned text has an intact physical lineage."""
     project = plan['project_id']
     key = group['id'], step['row_id'], step['token']
     if ws.store.current(project, plan['matrix_id'], key)[2]:
-        return None
+        return None, False
     history = ws.matrices.list_by_project(project)
     if not history or history[-1].version.confirmed_matrix_id != plan['matrix_id']:
-        return None
+        return None, False
+    if len(history) == 1:
+        return None, history[0].version.confirmed_revision == 1
     prior = _prior_matrix(ws, plan, group, step, history)
-    return _continue(ws, plan, group, step, word, prior, ws.store.management_events(project))
+    if not prior or not prior['stable']:
+        return None, False
+    events = ws.store.management_events(project)
+    if not prior['saved']:
+        # Never infer an unseen predecessor's approval. With a complete
+        # chain of unedited steps the group gesture is a new attestation.
+        known = (prior['revision'] == 1 and prior['key'] not in ws.store.associated_steps(project, prior['matrix_id'])
+                 and not any(e['lineage'] == prior['lineage'] and e['action'] == 'complete'
+                             and any(s['step_token'] == step['token'] for s in e['steps']) for e in events))
+        return None, known
+    return _continue(ws, plan, group, step, word, prior, events), False
 
 
 def _prior_word(ws, state, word, group, step):

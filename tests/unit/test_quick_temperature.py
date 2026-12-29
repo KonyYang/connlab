@@ -16,12 +16,13 @@ def check(*, result='21.5 °C', peak=41.5, samples=3, condition='450A', method='
                   raw_rows=[dict(source_row=i,values=[20,current,37,38,peak]) for i in (2,3)],
                   analysis=dict(thermocouples_per_sample=1, points=[dict(source_row=3,current=current,
                                 rises=[17,18,peak-20],sample_maxima=[17,18,peak-20],maximum=peak-20)]))
-    retained = dict(kind='temperature',matrix_id='m',target=target,result_id='result',
+    retained = dict(kind='temperature',matrix_id='m',target=target,result_id='result',source_id='csv',
                     source_sha256='a'*64, data=source,outcome=outcome,confirmed_by='Engineer')
-    state = SimpleNamespace(project_id='p',results=[retained]*copies,mappings=[])
+    state = SimpleNamespace(project_id='p',results=[retained]*copies,mappings=[],
+                            sources=[SimpleNamespace(source_id='csv', file_name='Measured.csv')])
     author = SimpleNamespace(repository=SimpleNamespace(get=lambda p: state),
         project_context=lambda p, **kw:dict(matrix_id='m',steps=[target]),
-        _confirmed_result=lambda *args:retained)
+        _confirmed_result=lambda *args, retired: retained)
     return validate_temperature(SimpleNamespace(authoring=author),dict(matrix_id='m',project_id='p'),
         dict(id='g'),dict(test='T-rise',method=method,condition=condition,samples='3',
         requirement='＜30°C',token='2',row_id='r'),dict(**target,result=result,comment=comment))

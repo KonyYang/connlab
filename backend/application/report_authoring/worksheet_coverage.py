@@ -6,6 +6,7 @@ or legacy measurement record. A Word receipt identifies an exact immutable versi
 from collections import Counter
 
 from backend.domain.report_authoring import ReportSource
+from .coverage import temperature_choice
 from .delivery_scope import step_key
 from .worksheet_adoption import Comparison, _active, _digest, _label, _professional, _signature, current_receipts
 
@@ -79,9 +80,13 @@ def _entry(row, draft, receipt):
         # This is a transcription of the same measured result, not another
         # observation. Only professional adoption can grant delivery credit.
         source = draft['temperature_basis']['result_id']
+        if (valid and not draft.get('quick_issue') and (not receipt or adopted)
+                and temperature_choice(row, draft['temperature_basis'])):
+            row.update(status='ready', reasons=[], usable_result_ids=[source])
+            row.pop('temperature_selection_required', None)
         if (not valid or draft.get('quick_issue') or row['usable_result_ids'] != [source]
                 or row.get('word_differences') or (receipt and not adopted)):
-            reason = reason or 'Recheck the temperature source and the current Word result.'
+            reason = reason or 'Recheck the temperature source and the current result.'
             row.update(status='needs_review', reasons=[reason, *row['reasons']], applied_result_ids=[])
         return
     if row['result_ids'] or row.get('word_differences') or row.get('evidence'):
