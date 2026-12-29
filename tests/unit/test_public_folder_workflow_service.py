@@ -960,6 +960,102 @@ def test_submit_requires_explicit_current_forms_and_binds_their_exact_bytes(tmp_
     assert json.loads(repository.get_state("P1").binding_json)["approved_manifest"]["files"].keys() == expected.keys()
 
 
+def test_submit_archives_synchronized_workspace_templates_without_selecting_them(tmp_path: Path) -> None:
+    from shutil import copyfile
+
+    from docx import Document
+    from openpyxl import Workbook
+
+    source = tmp_path / "standard templates"
+    source.mkdir()
+    service, repository, paths = _service(tmp_path, template_source=source)
+    local = paths["local"]
+    record_template = "FDQF-E-036 Test Record.docx"
+    fee_template = "FDQF-E-176 Testing Fee Evaluation.xlsx"
+    word = Document()
+    word.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    word.save(source / record_template)
+    workbook = Workbook()
+    workbook.active.append(["Testing Fee Evaluation · FDQF-E-176"])
+    workbook.save(source / fee_template)
+    for name in (record_template, fee_template):
+        copyfile(source / name, local / name)
+    report = "DL-2026-06-001 Test Record.docx"
+    word.add_paragraph("Lab Test Request Number: DL-2026-06-001")
+    word.save(local / report)
+    synced = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(synced.preview_hash, True, True))
+    public = synced.public_open_path
+
+    preview = service.preview_submit("P1", (report,))
+    assert preview.status == "ready"
+    assert {row.relative_path for row in preview.material_candidates} == {Path(report)}
+    assert preview.selected_material_paths == (report,)
+
+    original = (public / record_template).read_bytes()
+    word.save(public / record_template)
+    changed = service.preview_submit("P1", (report,))
+    assert changed.status == "conflict"
+    assert any(item.relative_path == Path(record_template) and item.status == "conflict" for item in changed.items)
+    with pytest.raises(PublicFolderWorkflowConflictError):
+        service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(
+            preview.preview_hash, True, selected_material_paths=(report,),
+        ))
+    (public / record_template).write_bytes(original)
+
+    expected = {name: (public / name).read_bytes() for name in (record_template, fee_template, report)}
+    reviewed = service.preview_submit("P1", (report,))
+    result = service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(
+        reviewed.preview_hash, True, selected_material_paths=(report,),
+    ))
+    closed = result.preview.public_closed_path
+    assert result.status == "completed" and not public.exists()
+    assert {name: (closed / name).read_bytes() for name in expected} == expected
+    manifest = json.loads(repository.get_state("P1").binding_json)["approved_manifest"]["files"]
+    assert manifest == {name: service._gateway.fingerprint(closed / name) for name in expected}
+
+
+@pytest.mark.parametrize("source_case", ["different bytes", "missing source", "project folder as source", "not synchronized"])
+def test_submit_blocks_template_like_files_without_independent_source_and_synchronization(
+    tmp_path: Path, source_case: str,
+) -> None:
+    from shutil import copyfile
+
+    from docx import Document
+
+    source = tmp_path / "standard templates"
+    source.mkdir()
+    if source_case == "project folder as source":
+        source = tmp_path / "local" / "DL-2026-06-001 Product"
+    service, repository, paths = _service(tmp_path, template_source=source)
+    name = "FDQF-E-036 Test Record.docx"
+    local = paths["local"]
+    local_file = local / name
+    word = Document()
+    word.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    word.save(local_file)
+    if source_case == "different bytes":
+        word.add_paragraph("Standard source remains blank")
+        word.save(source / name)
+    elif source_case == "not synchronized":
+        copyfile(local_file, source / name)
+        local_file.unlink()
+        (local / "managed.txt").write_text("synced file", encoding="utf-8")
+    sync = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(sync.preview_hash, True, True))
+    public = sync.public_open_path
+    if source_case == "not synchronized":
+        copyfile(source / name, public / name)
+        assert repository.get_file("P1", Path(name)) is None
+    else:
+        assert repository.get_file("P1", Path(name)) is not None
+
+    preview = service.preview_submit("P1")
+    assert preview.status == "conflict"
+    assert any(item.relative_path == Path(name) and item.status == "conflict" for item in preview.items)
+    assert not preview.material_candidates
+
+
 @pytest.mark.parametrize(("registered", "codes", "role"), [
     ("DL-2026-06-001", ["DL-2026-06-001", "DL-2026-06-001A2"], None),
     ("DL-2026-06-001A2", ["DL-2026-06-001A2"], "Test Record"),
@@ -1175,7 +1271,8 @@ def _bind(service):
     service.confirm_binding("P1", preview["expected_context"], choice)
 
 
-def _service(tmp_path: Path, *, existing_years: bool = True, public_name: str = "PublicProject"):
+def _service(tmp_path: Path, *, existing_years: bool = True, public_name: str = "PublicProject",
+             template_source: Path | None = None):
     local = tmp_path / "local" / "DL-2026-06-001 Product"
     public = tmp_path / public_name
     local.mkdir(parents=True)
@@ -1188,7 +1285,7 @@ def _service(tmp_path: Path, *, existing_years: bool = True, public_name: str = 
     repository = _WorkflowRepository()
     service = PublicFolderWorkflowService(
         project_repository=project_repository,
-        workspace_repository=_Workspaces(local),
+        workspace_repository=_Workspaces(local, template_source),
         year_resolver=PublicFolderYearResolver(
             project_repository=project_repository,
             ltr_repository=ltr_repository,
@@ -1221,8 +1318,9 @@ class _Ltrs:
 
 
 class _Workspaces:
-    def __init__(self, official_folder: Path) -> None:
+    def __init__(self, official_folder: Path, template_source: Path | None = None) -> None:
         self._official_folder = official_folder
+        self._template_source = template_source
 
     def get_by_project(self, project_id: str) -> OfficialWorkspaceRecord | None:
         return OfficialWorkspaceRecord(
@@ -1233,7 +1331,7 @@ class _Workspaces:
             source_book_path=self._official_folder.parent / "Source Book",
             official_folder_path=self._official_folder,
             manifest_path=self._official_folder.parent / ".connlab" / "manifest.json",
-            template_source_path=Path("template"),
+            template_source_path=self._template_source,
             created_at="2026-06-30T00:00:00+00:00",
         )
 
