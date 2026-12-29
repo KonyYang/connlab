@@ -329,11 +329,15 @@ def _review_status(service, state, context, chapter, review, coverage, info):
 
 
 def directory(service, project_id, output_id, revision):
-    state, context, output, path, data = _checked_output(service, project_id, output_id, revision)
+    state, context = service.state(project_id)
+    if state.revision != revision:
+        raise ReportAuthoringConflict('Report sources changed. Reload the current chapters.')
+    output = service._current_output(state, output_id)
     if (state.live or {}).get('internal'):
         from .internal_content import chapters as internal_chapters
         chapters, numbers = internal_chapters(state)
     else:
+        _, _, _, path, data = _checked_output(service, project_id, output_id, revision)
         chapters, numbers = WordChapters().report_outline(path, data)
     information = (service.read_information(project_id, context) if service.read_information
                    and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)

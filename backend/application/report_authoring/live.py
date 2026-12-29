@@ -116,7 +116,8 @@ class LiveReports:
         if not bound(state):
             return
         path, data = self._disk(state)
-        if sha256(data).hexdigest() != latest(state).sha256:
+        from .internal_state import uses_report_content
+        if not uses_report_content(state) and sha256(data).hexdigest() != latest(state).sha256:
             raise Conflict(_CHANGED)
         return path
 
@@ -229,12 +230,16 @@ class LiveReports:
             result['customer_target'] = self.service.delivery.customer_target(state)
         return result
 
-    def _artifact(self, state, path, data):
+    def _artifact(self, state, path, data, *, content_storage=False):
         number = self.service.project_context(state.project_id)['dl_number']
         self.service.inspect_upload(path.name, data, 'original', number)
         artifact = ReportSource(uuid4().hex, 'working_copy', path.name, sha256(data).hexdigest(),
                                 len(data), self.service._now(), number)
-        self.service.assets.retain(state.project_id, artifact, data)
+        from .internal_state import uses_report_content
+        if content_storage or uses_report_content(state):
+            self.service.assets.stage_report(state.project_id, artifact, data)
+        else:
+            self.service.assets.retain(state.project_id, artifact, data)
         return artifact
 
     def _external(self, state, path, data, reason):
@@ -520,8 +525,8 @@ class LiveReports:
         if (state.live or {}).get('internal'):
             from .internal_output import verify_output
             if self.release(state)['protected']:
-                item = latest(state)
-                return self.service.assets.open_preview(state.project_id,item,self.service.assets.read(state.project_id,item))
+                item, data = self.service.output_content(state.project_id, latest(state).source_id)
+                return self.service.assets.open_preview(state.project_id, item, data)
             path = verify_output(self,state)
             return self.files.open_editable(path)
         self.require_write(state)

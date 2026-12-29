@@ -31,12 +31,12 @@ def _replay(service, state, request_id, fingerprint):
                 or record is not state.outputs[-1] or receipt['authority'] != _authority(service, state)):
             raise Conflict('That save has changed or been superseded. Reopen the current report.')
         service.live.require_write(state)
-        if not service.live.ensure_current(state):
+        if not receipt.get('content_only') and not service.live.ensure_current(state):
             raise Conflict('Check the previously saved file before continuing.')
         return receipt['plan']
 
 
-def _initial_origin(preparation, state, artifact, evidence):
+def _initial_origin(preparation, state, artifact, evidence, *, content_storage=False):
     """The direct, unprepared case has no prepare_base output to carry template provenance."""
     from .wording_workflow import first_origins
     inputs = preparation._initial_inputs(state.project_id, state.revision)
@@ -45,9 +45,13 @@ def _initial_origin(preparation, state, artifact, evidence):
     service = preparation.authoring
     source = ReportSource(uuid4().hex, 'template', info.template.name, sha256(data).hexdigest(),
                           len(data), service._now())
-    service.assets.retain(state.project_id, source, data)
+    if content_storage:
+        template = dict(file_name=source.file_name, sha256=source.sha256)
+    else:
+        service.assets.retain(state.project_id, source, data)
+        template = asdict(source)
     evidence['project_information'] = dict(
-        signature=info.signature, selected=sorted(selected), mode='standard', template=asdict(source),
+        signature=info.signature, selected=sorted(selected), mode='standard', template=template,
         matrix_id=inputs.context['matrix_id'], preview_sha256=preview['preview_sha256'],
         template_origin=dict(file_name=info.template.name, directory=str(info.template.parent)),
         standard_initialization=preparation._standard_initialization_key(inputs, preview, selected))
@@ -107,6 +111,20 @@ def _publish(preparation, state, publication, data, plan, editor, guard):
     live._publish(state, updated, path, location, review=editor['creation_review'], before_commit=guard)
 
 
+def _save_independent_content(preparation, open_preparation, project_id, editor, state, request_id, fingerprint):
+    from .saved_content_editing import save_without_template
+
+    service = preparation.authoring
+    inputs = capture(preparation, project_id, editor)
+
+    def guard():
+        with open_preparation() as reader:
+            if capture(reader, project_id, editor).input_id != inputs.input_id:
+                raise Conflict('Editor or report changed. Refresh before saving.')
+
+    return save_without_template(service, inputs, request_id, fingerprint, _authority(service, state), guard)
+
+
 def save(preparation, open_preparation, project_id, editor, request_id, plan_id, *, receipt_only=False, replan=None):
     service = preparation.authoring
     state = service.live.recover_worksheet(service.repository.get(project_id))
@@ -119,10 +137,22 @@ def save(preparation, open_preparation, project_id, editor, request_id, plan_id,
         capture(preparation, project_id, editor)
         raise ReceiptMissing('No matching save receipt. Check the current report before saving again.')
 
+    from .internal_state import uses_report_content
+    if uses_report_content(state):
+        information = preparation.read_information(project_id, service.project_context(project_id))
+        if not information.template or not information.template.is_file():
+            if plan_id or replan:
+                raise Conflict('The approved template is unavailable. Discard the earlier preview before saving current edits.')
+            return _save_independent_content(preparation, open_preparation, project_id, editor, state,
+                                             request_id, fingerprint)
+
     publication = Publication()
     data, plan = plan_report(preparation, project_id, editor, expected_plan_id=plan_id or None,
                              publication=publication, replan=replan)
     if data is None:
+        if uses_report_content(state) and not replan and plan['status'] == 'template_incompatible':
+            return _save_independent_content(preparation, open_preparation, project_id, editor, state,
+                                             request_id, fingerprint)
         raise Conflict(plan['reason'])
 
     def guard():

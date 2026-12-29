@@ -115,7 +115,7 @@ def _verify_deliveries(service, project_id, records):
 
 
 def _plan(service, state, requested_level):
-    from .internal_state import is_internal
+    from .internal_state import is_internal, uses_report_content
 
     index, level, previous_level, previous, current, customers = _branch(service, state)
     if requested_level != level:
@@ -123,15 +123,24 @@ def _plan(service, state, requested_level):
     live = service.live
     project_id = state.project_id
     artifact = latest(state)
-    service.assets.read(project_id, artifact)
-    chapters = WordChapters().inspect(service.assets.path(project_id, artifact), header_reader=WordHeaders())
+    if uses_report_content(state):
+        from .internal_content import chapters as read_chapters
+        chapters, _ = read_chapters(state)
+    else:
+        service.assets.read(project_id, artifact)
+        chapters = WordChapters().inspect(service.assets.path(project_id, artifact), header_reader=WordHeaders())
     _row(chapters, level, previous_level)
 
     prior_snapshot = service.repository.before_output(project_id, current[0]['output_id'])
     if not prior_snapshot or not prior_snapshot['outputs'] or prior_snapshot['outputs'][-1]['output_id'] != previous['output_id']:
         raise ReportAuthoringConflict('The preceding saved report record could not be verified. Keep both revisions for review.')
     before = ReportSource(**previous['artifact'])
-    service.assets.read(project_id, before)
+    predecessor_content = (prior_snapshot.get('live') or {}).get('document_content')
+    if predecessor_content is None:
+        service.assets.read(project_id, before)
+    elif (predecessor_content.get('source_sha256') != before.sha256
+          or predecessor_content.get('source_id') != before.source_id):
+        raise ReportAuthoringConflict('The preceding report content does not match its saved revision.')
     if is_internal(state):
         if before.sha256 != prior_snapshot['outputs'][-1]['artifact']['sha256']:
             raise ReportAuthoringConflict('Check the retained predecessor before switching revisions.')
@@ -284,8 +293,12 @@ def archive(service, project_id, request):
     if plan.get('internal'):
         from .internal_state import persist
         retained = _restored_state(state, plan, None, {'operation_id': plan['preview_sha256'][:32]}, prior_delivery)
+        prior_snapshot = service.repository.before_output(project_id, state.outputs[plan['index']]['output_id'])
+        prior_live = (prior_snapshot or {}).get('live') or {}
+        document_content = prior_live.get('document_content')
+        prior_projection = (prior_live['content'], document_content) if document_content else None
         return persist(live, state, retained, f"Withdrew revision {plan['revision_level']}",
-                       check=lambda: live.require_write(state))
+                       check=lambda: live.require_write(state), saved_projection=prior_projection)
 
     location = live._location(state)
     record = {'version': 1, 'project_id': project_id, 'operation_id': plan['preview_sha256'][:32],

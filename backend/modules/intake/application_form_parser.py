@@ -10,6 +10,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from lxml import etree
 
+from backend.modules.intake.application_transfer_hint import transfer_time_hint
 from backend.modules.intake.application_form_parser_patterns import (
     LABEL_ALIASES,
     SAMPLE_ALIASES,
@@ -79,6 +80,7 @@ class ParsedApplicationForm:
     lab_section: ParsedLabSection = field(default_factory=ParsedLabSection)
     samples: tuple[ParsedSampleInfo, ...] = field(default_factory=tuple)
     requested_testing_rows: tuple[ParsedRequestedTestingRow, ...] = field(default_factory=tuple)
+    transfer_time_hint: str | None = None
 
 
 class ConflictingRequestNumbers(ValueError):
@@ -118,6 +120,7 @@ class ApplicationFormParser:
             if not label_values.get("requested_testing_description"):
                 _merge_legacy_requested_testing(label_values, document)
             _merge_additional_information_block(label_values, document)
+            transfer_hint = transfer_time_hint(document.element) or None
         return ParsedApplicationForm(
             form_no=_get(label_values, "form_no"),
             form_rev=_get(label_values, "form_rev"),
@@ -153,6 +156,7 @@ class ApplicationFormParser:
             ),
             samples=tuple(samples),
             requested_testing_rows=requested_testing_rows,
+            transfer_time_hint=transfer_hint,
         )
 
     def read_form_identity(self, path: Path) -> tuple[str | None, str | None]:

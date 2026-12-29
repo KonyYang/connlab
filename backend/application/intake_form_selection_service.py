@@ -493,6 +493,7 @@ class IntakeFormSelectionService:
             "form_no": self._clean(parsed.form_no),
             "revision": self._clean(parsed.form_rev),
             "reference_doc": self._clean(parsed.reference_doc),
+            "transfer_time_hint": self._clean(parsed.transfer_time_hint),
             "lab_test_request_number": self._clean(parsed.lab_test_request_number),
             "requester": self._clean(parsed.requested_by),
             "phone": self._clean(parsed.phone),

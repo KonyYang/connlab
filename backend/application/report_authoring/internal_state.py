@@ -11,6 +11,22 @@ def is_internal(state):
     return bool((state.live or {}).get('internal'))
 
 
+def uses_report_content(state):
+    return bool((state.live or {}).get('document_content'))
+
+
+def migrated_layout_origin(state):
+    """An adopted layout is provenance. Its source identity still records the old Word exactly."""
+    if not uses_report_content(state):
+        return None
+    layout = (state.live.get('migration') or {}).get('layout_origin') or {}
+    source = next((item for item in state.sources if item.source_id == state.base_source_id), None)
+    if (source and source.role in {'original', 'layout_reference'}
+            and source.source_id == layout.get('source_id') and source.sha256 == layout.get('sha256')):
+        return source.source_id
+    return None
+
+
 def _name(state):
     return latest(state).file_name
 
@@ -94,20 +110,32 @@ def describe(live, state):
     current = latest(state)
     generation = marker.get('generation', {})
     history = []
-    retained = {v['output_id'] for v in state.outputs}
+    structured = uses_report_content(state)
+    retained = {v['output_id'] for v in state.outputs
+                if not structured or v.get('content_storage') or v['output_id'] == current.source_id}
+    withdrawn = {v['output_id'] for archive in marker.get('archived_revisions', ())
+                 for v in archive['outputs'] if v.get('content_storage')}
     for version in reversed(marker.get('history', [])):
+        if structured and version['output_id'] not in retained | withdrawn and not version['issued']:
+            continue
         # Re-importing a different source may change its name or revision level.
         # Only a real Add revision / withdrawal separates approval branches.
         same = version.get('revision_branch') == marker.get('revision_branch')
         history.append(dict(version, can_restore=bool(same and version['output_id'] in retained and not release['protected']
             and not version['issued'] and version['output_id'] != current.source_id)))
     naming = filename_review(state) or {}
-    return dict(revision=state.revision, status='current', message=release['protection_reason'] or naming.get('message', ''),
-                internal=True, filename_review=bool(naming), file_name=naming.get('proposed', current.file_name), busy=False, can_restore_missing=False,
+    compatibility_reason = (marker.get('migration') or {}).get('compatibility_reason')
+    compatibility = ('Compatibility mode uses the existing retained Word copy. ' + compatibility_reason
+                     if compatibility_reason and not structured else '')
+    return dict(revision=state.revision, status='current',
+                message=release['protection_reason'] or naming.get('message') or compatibility,
+                internal=True, structured_content=uses_report_content(state), filename_review=bool(naming),
+                file_name=naming.get('proposed', current.file_name), busy=False, can_restore_missing=False,
                 legacy_adoptable=legacy_adoptable(state),
+                content_migration_available=live.service.assets.supports_content and not uses_report_content(state),
                 imported_revision=imported_revision(state),
                 generated_current=(generation.get('output_id') == current.source_id and
-                                   generation.get('sha256') == current.sha256),
+                                   generation.get('source_sha256', generation.get('sha256')) == current.sha256),
                 generated_name=generation.get('file_name', ''), generation_id=generation.get('id', ''),
                 history=history, can_rollback=any(v['can_restore'] for v in history),
                 versions=[dict(v, reason=v['label'], can_restore=False) for v in history],
@@ -122,7 +150,8 @@ def require_revision(live, project, expected):
     return state
 
 
-def persist(live, previous, updated, label, *, check=None, new_revision=False, adoption=False):
+def persist(live, previous, updated, label, *, check=None, new_revision=False, adoption=False, content_storage=False,
+            saved_projection=None, accepted_content_source_id=None):
     """Append a report version and its structured projection under one optimistic reservation."""
     from .internal_content import project_content
     if updated.project_id != previous.project_id or not updated.outputs:
@@ -137,9 +166,33 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, a
     number = service.project_context(previous.project_id)['dl_number']
     if not number or item.report_dl and item.report_dl.upper() != number.upper():
         raise Conflict('The report and registered project must match.')
-    data = service.assets.read(previous.project_id, item)
-    content = project_content(service, updated, item, data)
     old = previous.live or {}
+    stored = old.get('document_content')
+    # Only a standard initialization uses an alias for its own working content.
+    # An imported original or issued package keeps its independent evidence role.
+    template_origin = (stored or {}).get('template_origin_source_id')
+    if template_origin != updated.base_source_id:
+        template_origin = None
+    if (not previous.outputs or content_storage) and updated.outputs[-1].get('evidence', {}).get('initial_template'):
+        template_origin = updated.base_source_id
+    if accepted_content_source_id is None and stored and stored.get('accepted_content_source_id') == updated.base_source_id:
+        accepted_content_source_id = updated.base_source_id
+    if saved_projection is not None:
+        content, stored = saved_projection
+        template_origin = stored.get('template_origin_source_id', template_origin)
+        accepted_content_source_id = stored.get('accepted_content_source_id')
+    elif stored and stored['source_sha256'] == item.sha256:
+        content = dict(old['content'], source_id=item.source_id)
+        stored = dict(stored, source_id=item.source_id)
+    else:
+        data = service.assets.read(previous.project_id, item)
+        content = project_content(service, updated, item, data)
+        if stored or content_storage:
+            stored = dict(source_id=item.source_id, source_sha256=item.sha256,
+                          regions=service.assets.capture_report(data))
+    if stored:
+        stored = dict(stored, template_origin_source_id=template_origin,
+                      accepted_content_source_id=accepted_content_source_id)
     marker = {key: old[key] for key in ('history', 'generation', 'generations', 'imported_issued',
               'archived_revisions', 'backups', 'origin', 'migration', 'draft_id', 'revision_branch') if key in old}
     for key in ('imported_issued', 'origin', 'migration', 'draft_id', 'archived_revisions'):
@@ -170,6 +223,10 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, a
     history.append(current)
     marker.update(internal=True, format_version=1, dl_number=number, relative_path=item.file_name,
                   history=history, content=content)
+    if stored:
+        marker['document_content'] = stored
+        output = dict(updated.outputs[-1], content_storage=True)
+        updated = replace(updated, outputs=(*updated.outputs[:-1], output))
     # The external folder identity exists only in an explicit generation receipt.
     final = replace(updated, live=marker)
     if check:
@@ -194,13 +251,15 @@ def initial(preparation, state, *, check=None):
     except FileNameReview as exc:
         name = f'{report.report_number} Report_Rev_A.docx'
         evidence['filename_review'] = dict(proposed=exc.proposed, message=str(exc))
-    artifact = live._artifact(state, Path(name), data)
-    updated = _initial_origin(preparation, state, artifact, evidence)
+    content_storage = service.assets.supports_content
+    artifact = live._artifact(state, Path(name), data, content_storage=content_storage)
+    updated = _initial_origin(preparation, state, artifact, evidence, content_storage=content_storage)
     if identity != preparation.initial_identity(project, state.revision):
         raise Conflict('Project facts changed while starting the report. Try again.')
     record = dict(output_id=artifact.source_id, artifact=asdict(artifact), operation='prepare_base',
                   base_source_id=updated.base_source_id, status='needs_review', issues=[], evidence=evidence)
-    return persist(live, state, replace(updated, outputs=(record,)), 'Created from the approved template', check=check)
+    return persist(live, state, replace(updated, outputs=(record,)), 'Created from the approved template',
+                   check=check, content_storage=content_storage)
 
 
 def open_internal(preparation, project):

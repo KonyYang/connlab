@@ -123,6 +123,7 @@ def test_manual_intake_api_creates_review_case(tmp_path: Path) -> None:
         assert response.status_code == 201
         payload = response.json()
         assert payload["package_status"] == "ready_for_review"
+        assert payload["selected_form_asset_id"] is None
         assert payload["missing_required_fields"] == []
         assert payload["next_action"] == "review_manual_intake"
 
@@ -132,7 +133,8 @@ def test_manual_intake_api_creates_review_case(tmp_path: Path) -> None:
         assert detail["source_type"] == "manual"
         assert detail["source_stored"] is True
         assert detail["case_count"] == 1
-        assert detail["candidate_count"] == 1
+        assert detail["candidate_count"] == 0
+        assert detail["asset_count"] == 0
 
         review_response = client.get(
             f"/api/intake-packages/{payload['package_id']}/case-review"
@@ -409,7 +411,7 @@ def test_unsaved_creation_draft_discard_removes_records_and_files(tmp_path: Path
         payload = discard_response.json()
         assert payload["action"] == "discard_unsaved"
         assert payload["deleted_package"] is True
-        assert payload["deleted_assets"] == 1
+        assert payload["deleted_assets"] == 0
         assert payload["deleted_cases"] == 1
         assert payload["deleted_drafts"] == 1
         assert payload["deleted_files"] is True
@@ -638,6 +640,7 @@ def test_review_fields_persists_requested_testing_rows(tmp_path: Path) -> None:
     test_app.include_router(intake_router)
     test_app.include_router(intake_review_router)
     test_app.dependency_overrides[get_session] = _override_session(session_factory)
+    test_app.dependency_overrides[get_settings] = lambda: settings
 
     client = TestClient(test_app)
 

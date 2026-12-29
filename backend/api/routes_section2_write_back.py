@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from backend.api.dependencies import get_section2_write_back_service, get_project_lifecycle_write_guard
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
+from backend.api.routes_project_application_form_write_back import ApproveWorkingRequest
 from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
 from backend.application.section2_write_back_service import (
     Section2WriteBackCommand,
@@ -40,6 +41,7 @@ class Section2WriteBackRequest(BaseModel):
     report_drafting_days: int = Field(default=3, ge=0)
     review_days: int = Field(default=1, ge=0)
     operator: str | None = None
+    application_review: ApproveWorkingRequest | None = None
 
 
 class Section2ChangedFieldResponse(BaseModel):
@@ -58,7 +60,7 @@ class Section2WriteBackResponse(BaseModel):
     project_id: str
     draft_id: str
     target_application_form_path: str
-    backup_path: str
+    backup_path: str | None
     changed_fields: list[Section2ChangedFieldResponse]
     unchanged_fields: list[Section2ChangedFieldResponse]
     status: str
@@ -99,6 +101,7 @@ def write_back_section2(
                 report_drafting_days=request.report_drafting_days,
                 review_days=request.review_days,
                 operator=request.operator,
+                review_approval=request.application_review.model_dump() if request.application_review else None,
             )
         )
     except (Section2WriteBackNotFoundError, LookupError) as exc:
@@ -114,7 +117,7 @@ def _to_response(result: Section2WriteBackResult) -> Section2WriteBackResponse:
         project_id=result.project_id,
         draft_id=result.draft_id,
         target_application_form_path=str(result.target_application_form_path),
-        backup_path=str(result.backup_path),
+        backup_path=str(result.backup_path) if result.backup_path is not None else None,
         changed_fields=[_field_response(item) for item in result.changed_fields],
         unchanged_fields=[_field_response(item) for item in result.unchanged_fields],
         status=result.status,

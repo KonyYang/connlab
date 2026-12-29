@@ -74,6 +74,38 @@ class ReportDraftWorkspace:
             raise ValueError("The draft download does not belong to this project.")
         return folder, metadata
 
+    def portable_redundancies(self, project_id, reconstructable):
+        """Find cache files already covered by verified independent report content."""
+        if not reconstructable:
+            return set()
+        project = self._project(project_id)
+        if not project.is_dir():
+            return set()
+        omitted, revisions = set(), set()
+        for entry in project.iterdir():
+            if not re.fullmatch(r"[a-f0-9]{32}", entry.name):
+                continue
+            try:
+                folder, record = self._record(project_id, entry.name)
+                if record["sha256"] not in reconstructable or record.get("operation_id"):
+                    continue
+                draft = self._verified_artifact(folder, record, entry.name)
+            except (LookupError, OSError, ValueError):
+                continue
+            omitted.add(draft.file_path.relative_to(project).as_posix())
+            omitted.add(f"{entry.name}/revision.json")
+            revisions.add(entry.name)
+        pointer = project / "current.json"
+        if revisions and pointer.is_file():
+            try:
+                _safe_path(pointer)
+                current = json.loads(pointer.read_text(encoding="utf-8"))
+                if isinstance(current, dict) and current.get("revision") in revisions:
+                    omitted.add(pointer.name)
+            except (OSError, ValueError):
+                pass
+        return omitted
+
     def read_revision(self, project_id, revision):
         folder, metadata = self._record(project_id, revision)
         if metadata["expires_at"] <= self._clock():

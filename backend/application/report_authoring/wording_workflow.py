@@ -293,7 +293,11 @@ def refresh_after_evidence(service, state, context):
             raise ReportAuthoringConflict('The generated conclusion changed during Word verification.')
         data = target.read_bytes()
     artifact = replace(original,sha256=sha256(data).hexdigest(),size_bytes=len(data))
-    service.assets.retain(state.project_id,artifact,data)
+    from .internal_state import uses_report_content
+    if uses_report_content(state):
+        service.assets.stage_report(state.project_id, artifact, data)
+    else:
+        service.assets.retain(state.project_id, artifact, data)
     previous = current if current!=DRAFT else ''
     evidence = {**output['evidence'],**remap,'wording':{**output['evidence'].get('wording',{}),
         '2':dict(text=suggested,origin='placeholder' if suggested==DRAFT else 'system',

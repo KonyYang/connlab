@@ -262,14 +262,16 @@ class ReportDocumentReview:
     def render(self, project_id, request):
         service = self.authoring
         state, context, output, review = self.current(project_id, request)
+        artifact = ReportSource(**output['artifact'])
+        content = service.assets.read(project_id, artifact)
+        document_sha256 = sha256(content).hexdigest()
         existing = output.get('visual_preview')
-        if existing and existing['output_sha256'] == output['artifact']['sha256']:
+        if (existing and existing['output_sha256'] == artifact.sha256
+                and existing.get('document_sha256', artifact.sha256) == document_sha256):
             service.assets.read(project_id, ReportSource(**existing['artifact']))
             return state
         if self.renderer is None:
             raise ValueError('Microsoft Word preview is not configured on this computer.')
-        artifact = ReportSource(**output['artifact'])
-        content = service.assets.read(project_id, artifact)
         plan = output.get('evidence', {}).get('document_plan', {})
         anchors = [item['new'] for item in plan.get('facts', [])]
         anchors += [item['new'] for item in (plan.get('figure_numbering') or {}).get('replacements', [])]
@@ -286,7 +288,7 @@ class ReportDocumentReview:
         service.assets.retain(project_id, pdf, rendered['content'])
         record = {key: value for key, value in rendered.items() if key != 'content'}
         record.update(artifact=asdict(pdf), output_sha256=artifact.sha256, created_at=service._now(),
-                      status='rendered_not_reviewed')
+                      status='rendered_not_reviewed', document_sha256=document_sha256)
         return self._save_output(current, output, visual_preview=record)
 
     def preview_content(self, project_id, output_id):
@@ -304,6 +306,10 @@ class ReportDocumentReview:
         preview = output.get('visual_preview')
         if not preview or preview['artifact']['sha256'] != request['preview_sha256']:
             raise ReportAuthoringConflict('The Word preview changed; review this version again.')
+        artifact = ReportSource(**output['artifact'])
+        current = self.authoring.assets.read(project_id, artifact)
+        if sha256(current).hexdigest() != preview.get('document_sha256', artifact.sha256):
+            raise ReportAuthoringConflict('The current document or template changed. Render a fresh Word preview.')
         pages = sorted(set(request['pages']))
         if pages != list(range(1, preview['page_count'] + 1)):
             raise ValueError('Review every page of this exact Word preview; do not assume a fixed page count.')

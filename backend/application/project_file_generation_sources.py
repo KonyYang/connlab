@@ -13,6 +13,7 @@ from backend.application.customer_feedback_template_discovery import CustomerFee
 from backend.application.test_record_template_resource import resolve_test_record_template_path
 from backend.domain import ExternalResourceType
 from backend.application.project_application_form_write_back_service import ProjectApplicationFormFieldsError
+from backend.application.project_application_form_review import selected_fields
 from backend.application.project_file_generation_types import FILE_DEFINITIONS, ProjectFileSource, StagedApplicationForm
 
 
@@ -55,7 +56,7 @@ class ProjectFileGenerationSources:
         return {"token": token, "official": str(official), "local": str(local), "manifest": str(manifest),
                 "stage_parent": str(local.parent / ".connlab-file-staging")}
 
-    def source(self, project_id, key, *, raise_on_field_issue=False):
+    def source(self, project_id, key, *, raise_on_field_issue=False, application_review=None):
         definition = next((item for item in FILE_DEFINITIONS if item[0] == key), None)
         if definition is None:
             raise ValueError("Unsupported project file.")
@@ -64,7 +65,7 @@ class ProjectFileGenerationSources:
         try:
             record = self._workspace(project_id)
             if key == "application_form":
-                target, token, warnings = self._source(project_id, key, record)
+                target, token, warnings = self._source(project_id, key, record, application_review=application_review)
             else:
                 target = self._target(project_id, key, record)
             self.files.require_safe(target.parent)
@@ -103,7 +104,7 @@ class ProjectFileGenerationSources:
         label = {"llcr_record": "LLCR", "cr_record": "CR", "ir_dwv_record": "IR&DWV"}[key]
         return root / "Test results" / f"{dl} {label} Record.xlsx"
 
-    def _source(self, project_id, key, record):
+    def _source(self, project_id, key, record, *, application_review=None):
         if key == "test_status":
             matrix = self._matrix(project_id)
             token = self.files.fingerprint({"matrix": _matrix_context(matrix), "layout": "test-status-v1"})
@@ -166,7 +167,8 @@ class ProjectFileGenerationSources:
             return (record.official_folder_path / "Test results" / f"{record.dl_number} {label} Record.xlsx",
                     self.files.fingerprint({"projection": projection.preview_fingerprint, "layout": "record-v1"}), warnings)
         if key == "application_form":
-            context = self.application.prepare_staging(project_id, path_guard=self.files.require_safe)
+            options = _application_options(application_review)
+            context = self.application.prepare_staging(project_id, path_guard=self.files.require_safe, **options)
             warnings = self.application.unconfirmed_input_warnings(project_id)
             return context["target"], self.files.fingerprint(context), warnings
         raise ValueError("Unsupported project file.")
@@ -177,7 +179,7 @@ class ProjectFileGenerationSources:
             raise ValueError("Open Matrix Editor, check the test steps and confirm the Matrix.")
         return matrix
 
-    def generate(self, project_id, key, stage_dir: Path, target_name: str) -> Path | StagedApplicationForm:
+    def generate(self, project_id, key, stage_dir: Path, target_name: str, *, application_review=None) -> Path | StagedApplicationForm:
         """Use the assigned operation stage; never publish or register here."""
         workspace = self.workspace(project_id)
         self.files.require_safe(stage_dir)
@@ -185,14 +187,17 @@ class ProjectFileGenerationSources:
         if (not stage_dir.is_absolute() or not stage_dir.is_relative_to(stage_parent)
                 or stage_dir == stage_parent or not self.files.is_dir(stage_dir) or not self.files.is_empty(stage_dir)):
             raise ValueError("Generation requires an empty owned operation staging directory.")
-        item = self.source(project_id, key, raise_on_field_issue=True)
+        item = self.source(project_id, key, raise_on_field_issue=True, application_review=application_review)
         if item.status != "ready" or item.target is None:
             raise ValueError(item.message)
         if target_name != item.target.name or Path(target_name).name != target_name:
             raise ValueError("Staged filename does not match the reviewed target.")
         if key == "application_form":
-            result = self.application.generate_staged(self.application.prepare_staging(project_id, path_guard=self.files.require_safe),
-                stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe)
+            context = self.application.prepare_staging(project_id, path_guard=self.files.require_safe,
+                                                       **_application_options(application_review))
+            options = {"review_approval": application_review} if application_review is not None else {}
+            result = self.application.generate_staged(context,
+                stage_dir=stage_dir, target_name=target_name, path_guard=self.files.require_safe, **options)
         elif key in {"llcr_record", "cr_record", "ir_dwv_record"}:
             record_type = key.removesuffix("_record")
             projection = (self.ir if record_type == "ir_dwv" else self.llcr).preview(project_id, record_type)
@@ -210,15 +215,22 @@ class ProjectFileGenerationSources:
             raise ValueError("Generator returned a file outside its operation staging directory.")
         return result
 
-    def registration(self, project_id, key):
+    def registration(self, project_id, key, *, application_review=None):
         """Freeze lineage before publication, independent of later source availability."""
-        item = self.source(project_id, key, raise_on_field_issue=True)
+        item = self.source(project_id, key, raise_on_field_issue=True, application_review=application_review)
         if item.status != "ready" or not item.source_token:
             raise ValueError(item.message)
         summary = self.outputs.get_status_summary(project_id)
         return {"draft_id": getattr(summary, "active_draft_id", None), "output_kind": item.output_kind,
                 "source_context_signature": f"project-file-generation:{key}:{item.source_token}",
                 "adapter_token": item.source_token}
+
+    def validate_application_review(self, project_id, review):
+        proposal = self.application.review_working_request(project_id, **_application_options(review))
+        if proposal.get("candidates") or proposal.get("can_rebuild"):
+            raise ValueError(proposal["message"])
+        fields, unmet = selected_fields(proposal, review)
+        return bool(fields or proposal["can_create"]), bool(unmet)
 
     def register(self, state, item, effect):
         """Commit a published output exactly once using its frozen lineage."""
@@ -233,7 +245,7 @@ class ProjectFileGenerationSources:
         size = self.files.size(target)
         command = RegisterProjectOutputCommand(project_id=state["project_id"],
             output_kind=ProjectOutputKind(frozen["output_kind"]),
-            status=ProjectOutputStatus.CURRENT, source=ProjectOutputSource.SYSTEM_GENERATED,
+            status=_registered_status(item), source=ProjectOutputSource.SYSTEM_GENERATED,
             output_path=str(target), draft_id=frozen.get("draft_id"),
             output_sha256=effect["sha"], output_size_bytes=size,
             source_context_signature=frozen["source_context_signature"])
@@ -252,7 +264,7 @@ class ProjectFileGenerationSources:
         frozen = item["registration"]
         for record in self.outputs.list_records(state["project_id"]):
             if (record.output_kind == ProjectOutputKind(frozen["output_kind"])
-                    and record.status == ProjectOutputStatus.CURRENT and record.source == ProjectOutputSource.SYSTEM_GENERATED
+                    and record.status == _registered_status(item) and record.source == ProjectOutputSource.SYSTEM_GENERATED
                     and record.output_path == effect["target"] and record.output_sha256 == effect["sha"]
                     and record.draft_id == frozen.get("draft_id")
                     and record.output_size_bytes == self.files.size(Path(effect["target"]))
@@ -274,6 +286,18 @@ class ProjectFileGenerationSources:
         if getattr(result, "status", None) != "current" or fee is None:
             raise ValueError("Open Fee Evaluation and confirm the fee for the current Matrix.")
         return fee
+
+
+def _registered_status(item):
+    if item.get("application_review") and item.get("application_backfill", {}).get("needs_review"):
+        return ProjectOutputStatus.STALE
+    return ProjectOutputStatus.CURRENT
+
+
+def _application_options(review):
+    if review is None:
+        return {}
+    return {"candidate": review.get("candidate"), "rebuild": review.get("rebuild", False)}
 
 
 def _has_relevant_steps(matrix, record_type):

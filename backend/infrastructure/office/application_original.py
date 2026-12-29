@@ -10,7 +10,7 @@ from backend.modules.intake.application_form_parser import ConflictingRequestNum
 
 def parse_original(data: bytes, digest: str):
     if not data or sha256(data).hexdigest() != digest:
-        raise ValueError("The Application Form original is damaged. Restore a verified version or re-import it.")
+        raise ValueError("The Application Form does not match the verified source.")
     with TemporaryDirectory(prefix="connlab-request-") as folder:
         copy = Path(folder) / "request.docx"
         copy.write_bytes(data)

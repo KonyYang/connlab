@@ -34,6 +34,21 @@ def current_issue(state, history):
     return next(_current_issues(state, history), None) is not None
 
 
+def formal_report_asset(service, state, output_id, *, role='internal'):
+    """Resolve the original bytes actually reviewed for an issued output, if recorded."""
+    for issue in (state.delivery or {}, *service.repository.completed_deliveries(state.project_id)):
+        id_field = 'output_id' if role == 'internal' else 'customer_output_id'
+        reviewed = issue.get(f'reviewed_{role}_asset')
+        if not _formal(issue) or issue.get(id_field) != output_id or not reviewed:
+            continue
+        asset = ReportSource(**reviewed)
+        item = next((item for item in issue.get('items', ()) if item['role'] == role), {})
+        if asset.role != 'delivery_evidence' or asset.sha256 != item.get('sha256'):
+            raise ReportAuthoringConflict('The verified report no longer matches the issue archive.')
+        return asset
+    return None
+
+
 def guard_issued_target(state, history, file_name):
     """A new working version may never reuse an issued destination, even with overwrite consent."""
     names = {item.get(key) for item in (state.live or {}).get('imported_issued', ())
@@ -66,9 +81,20 @@ def issued_predecessor(service, state):
                  authoring_revision=state.revision)
     for issue in issues:
         checksums = {item['role']: item['sha256'] for item in issue.get('items', ()) if item.get('sha256')}
+        reviewed = issue.get('reviewed_internal_asset')
+        issued_sha = artifact['sha256']
+        if reviewed:
+            evidence = ReportSource(**reviewed)
+            if evidence.role != 'delivery_evidence' or evidence.file_name != artifact['file_name']:
+                raise ReportAuthoringConflict('The verified report does not match the issued revision.')
+            service.assets.read(state.project_id, evidence)
+            issued_sha = evidence.sha256
+            if proof.get('output_sha256') and proof['sha256'] != issued_sha:
+                raise ReportAuthoringConflict('The issue archive records different copies of this report.')
+            proof.update(sha256=issued_sha, output_sha256=artifact['sha256'])
         if ((issue.get('output_id') and issue['output_id'] != proof['output_id'])
-                or any(value and value != proof['sha256']
-                       for value in (issue.get('output_sha256'), checksums.get('internal')))):
+                or (issue.get('output_sha256') and issue['output_sha256'] != artifact['sha256'])
+                or (checksums.get('internal') and checksums['internal'] != issued_sha)):
             raise ReportAuthoringConflict('The retained report does not match the issued version. Check the issue archive.')
         if issue.get('customer_output_id') or issue.get('customer_sha256') or checksums.get('customer'):
             customer = next((entry for entry in state.customer_outputs
@@ -77,7 +103,8 @@ def issued_predecessor(service, state):
             if not customer or any(value and value != customer['artifact']['sha256']
                                    for value in (issue.get('customer_sha256'), checksums.get('customer'))):
                 raise ReportAuthoringConflict('The retained customer report does not match the issue archive.')
-            service.assets.read(state.project_id, ReportSource(**customer['artifact']))
+            evidence = formal_report_asset(service, state, customer['output_id'], role='customer')
+            service.assets.read(state.project_id, evidence or ReportSource(**customer['artifact']))
             proof.update(customer_output_id=customer['output_id'], customer_sha256=customer['artifact']['sha256'],
                          customer_file_name=customer['artifact']['file_name'])
     # Only carry actual issue metadata. Local delivery checks never supply a signing identity.

@@ -5,6 +5,7 @@ import json
 import shutil
 import re
 from backend.domain.project_library import ProjectLibraryError, ProjectLibraryConflict
+from backend.infrastructure.files.report_draft_workspace import ReportDraftWorkspace
 from backend.infrastructure.project_library.files import checked_path, file_hash, inventory
 from backend.infrastructure.project_library.ownership import transform_paths
 
@@ -26,6 +27,47 @@ def project_inventory(root):
     if any(Path(entry["relative_path"]).name.casefold() in FORBIDDEN_NAMES for entry in entries):
         raise ProjectLibraryError("This project contains machine-local database or administrator configuration files. Remove those from the travelling project copy before preparing it.")
     return [entry for entry in entries if entry["relative_path"] not in IDENTITY_FILES]
+
+
+def _reconstructable_report_files(rows):
+    payloads = [json.loads(row["payload_json"]) for row in rows.get("report_authoring_revisions", ())]
+    managed = set()
+    managed_origins = set()
+    protected = set()
+    for payload in payloads:
+        live = payload.get("live") or {}
+        stored = live.get("document_content") or {}
+        digest = stored.get("source_sha256")
+        outputs = payload.get("outputs", ())
+        if isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest):
+            artifacts = (item.get("artifact") or {} for item in outputs)
+            if any(artifact.get("sha256") == digest
+                   and artifact.get("source_id") == stored.get("source_id")
+                   and artifact.get("role") == "working_copy" for artifact in artifacts):
+                managed.add(digest)
+                managed_origins.update(source_id for key in ("template_origin_source_id", "accepted_content_source_id")
+                                       if isinstance(source_id := stored.get(key), str) and source_id)
+        protected.update(item.get("sha256") for item in live.get("imported_issued", ()))
+        protected.update(item.get("sha256") for item in live.get("history", ()) if item.get("issued"))
+        for customer in payload.get("customer_outputs", ()):
+            artifact = customer.get("artifact") or {}
+            digest = artifact.get("sha256")
+            if isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest):
+                (managed if customer.get("external_word") else protected).add(digest)
+        delivery = payload.get("delivery") or {}
+        for key in ("reviewed_customer_asset", "reviewed_internal_asset"):
+            protected.add((delivery.get(key) or {}).get("sha256"))
+        if delivery.get("formal_release"):
+            output_id = delivery.get("output_id")
+            formal_outputs = [item for item in outputs if item.get("output_id") == output_id] if output_id else outputs[-1:]
+            protected.update((item.get("artifact") or {}).get("sha256") for item in formal_outputs)
+            protected.update(item.get("sha256") for item in delivery.get("items", ()))
+        for archive in live.get("archived_revisions", ()):
+            protected.update((item.get("artifact") or {}).get("sha256") for item in archive.get("outputs", ()))
+    for payload in payloads:
+        protected.update(item.get("sha256") for item in payload.get("sources", ())
+                         if item.get("source_id") not in managed_origins)
+    return {digest + ".docx" for digest in managed - protected}
 
 
 class PortableAssets:
@@ -80,10 +122,17 @@ class PortableAssets:
             if row.get("creation_kind", "template") != "basic":
                 row["template_source_path"] = "@resource/project_folder_template"
         project_hash = sha256(self.member["project_id"].encode()).hexdigest()
+        reconstructed = _reconstructable_report_files(rows)
         for name in SPECIAL_DATA_ROOTS:
-            folder = self.settings.data_dir / name / project_hash
+            root = self.settings.data_dir / name
+            folder = root / project_hash
             if folder.is_dir():
-                for entry in inventory(folder):
+                excluded = reconstructed
+                if name == "report_working_drafts":
+                    excluded = ReportDraftWorkspace(root).portable_redundancies(
+                        self.member["project_id"], {Path(item).stem for item in reconstructed},
+                    )
+                for entry in inventory(folder, excluded_files=excluded):
                     if not entry["directory"]:
                         self._retain_description(folder / entry["relative_path"], force_data=True)
         return transformed

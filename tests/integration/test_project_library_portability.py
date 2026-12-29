@@ -234,7 +234,11 @@ def test_identity_conflict_takes_precedence_when_ltr_authority_is_unavailable(tm
         engine.dispose()
 
 
-def test_project_travels_without_source_database_and_preserves_report_evidence(tmp_path):
+@pytest.mark.parametrize("issued", [False, True])
+def test_project_travels_without_source_database_and_preserves_report_evidence(tmp_path, issued):
+    from docx import Document
+    from backend.infrastructure.files.report_draft_workspace import ReportDraftWorkspace
+
     a, settings_a, engine_a = app_at(tmp_path / "A")
     b, settings_b, engine_b = app_at(tmp_path / "B")
     source = tmp_path / "old" / "DL-2026-09-032 Manual project"
@@ -251,10 +255,29 @@ def test_project_travels_without_source_database_and_preserves_report_evidence(t
     evidence = settings_a.data_dir / "report_authoring_assets" / sha256(project_id.encode()).hexdigest() / (content_hash + ".txt")
     evidence.parent.mkdir(parents=True)
     evidence.write_bytes(content)
+    document = Document()
+    document.add_paragraph("Report retained by the old mechanism")
+    report_copy = tmp_path / "report.docx"
+    document.save(report_copy)
+    report_data = report_copy.read_bytes()
+    report_digest = sha256(report_data).hexdigest()
+    retained_copy = evidence.parent / (report_digest + ".docx")
+    retained_copy.write_bytes(report_data)
+    cache = ReportDraftWorkspace(settings_a.data_dir / "report_working_drafts").update(
+        project_id, "DL-2026-09-032", report_copy, shutil.copyfile, lambda: None,
+    )
+    artifact = {"source_id": "report-A", "role": "working_copy", "file_name": "report.docx",
+                "sha256": report_digest, "size_bytes": len(report_data), "created_at": "2026-10-27T00:00:00Z"}
+    origin = {**artifact, "source_id": "template-A", "role": "original"}
+    stored = {"source_id": "report-A", "source_sha256": report_digest, "template_origin_source_id": "template-A",
+              "regions": {"body": []}}
     payload = {"project_id": project_id, "revision": 1, "sources": [{"source_id": "source-A", "role": "evidence", "file_name": "evidence.txt", "sha256": content_hash, "size_bytes": len(content), "created_at": "2026-10-27T00:00:00Z", "report_dl": ""}], "mappings": [], "base_source_id": None, "outputs": [], "results": [], "customer_outputs": []}
     with Session(engine_a) as session:
         session.add(ReportAuthoringRevisionModel(project_id=project_id, revision=1, payload_json=json.dumps(payload)))
-        second = {**payload, "revision": 2, "base_source_id": "source-A"}
+        second = {**payload, "revision": 2, "base_source_id": "template-A",
+                  "sources": [*payload["sources"], origin],
+                  "outputs": [{"output_id": "report-A", "artifact": artifact}],
+                  "live": {"document_content": stored, "history": [{"issued": issued, "sha256": report_digest}]}}
         session.add(ReportAuthoringRevisionModel(project_id=project_id, revision=2, payload_json=json.dumps(second)))
         session.commit()
     with Session(engine_b) as session:
@@ -281,10 +304,19 @@ def test_project_travels_without_source_database_and_preserves_report_evidence(t
     assert (Path(restored["member"]["folder_path"]) / source.name / "result.csv").read_text() == "P1,12.34"
     restored_evidence = settings_b.data_dir / "report_authoring_assets" / sha256(project_id.encode()).hexdigest() / (content_hash + ".txt")
     assert restored_evidence.read_bytes() == content
+    restored_copy = restored_evidence.parent / retained_copy.name
+    assert restored_copy.exists() == issued
+    restored_cache = settings_b.data_dir / cache.file_path.relative_to(settings_a.data_dir)
+    assert restored_cache.exists() == issued
+    assert cache.file_path.read_bytes() == report_data
+    assert retained_copy.read_bytes() == report_data
     with Session(engine_b) as session:
-        rows = list(session.scalars(select(ReportAuthoringRevisionModel).where(ReportAuthoringRevisionModel.project_id == project_id)))
+        rows = list(session.scalars(select(ReportAuthoringRevisionModel)
+                                   .where(ReportAuthoringRevisionModel.project_id == project_id)
+                                   .order_by(ReportAuthoringRevisionModel.revision)))
         assert len(rows) == 2
         assert json.loads(rows[0].payload_json)["sources"][0]["source_id"] == "source-A"
+        assert json.loads(rows[1].payload_json)["live"]["document_content"] == stored
         assert rows[0].id != 1
     repeated = b.post("/api/project-library/restore-plan", json={"folder": str(travelling)}).json()
     assert repeated["status"] == "already_added", repeated
@@ -305,6 +337,68 @@ def prepared_manual_project(client, root, ltr="DL-2026-09-032"):
     response = client.post(f"/api/project-library/members/{member_id}/prepare", json={"fingerprint": info["fingerprint"]})
     assert response.status_code == 200, response.text
     return member
+
+
+@pytest.mark.parametrize("hint_state", ["absent", "needs_review", "migrated"])
+def test_portable_application_receipt_deduplicates_only_verified_source_bytes(tmp_path, hint_state):
+    from docx import Document
+
+    from backend.domain import ApplicationForm, FileAsset, FileAssetType
+    from backend.infrastructure.storage.repositories import ApplicationFormRepository, FileAssetRepository
+    from tests.fixtures.real_style_application_forms import build_real_style_application_form
+
+    a, settings_a, engine_a = app_at(tmp_path / "A")
+    b, _, engine_b = app_at(tmp_path / "B")
+    try:
+        member = prepared_manual_project(a, tmp_path / "old")
+        project_id = member["project_id"]
+        received = build_real_style_application_form(settings_a.data_dir / "request.docx")
+        legacy = build_real_style_application_form(tmp_path / "legacy.docx", tester_modified=True)
+        if hint_state != "absent":
+            document = Document(received)
+            document.add_paragraph("Transfer time ≤ 45 s")
+            document.save(received)
+        data = received.read_bytes()
+        with Session(engine_a) as session:
+            forms = ApplicationFormRepository(session)
+            form = forms.create(ApplicationForm(
+                "form-1", project_id, "E-3718", "H", "Requester",
+                transfer_time_hint="≤45 s" if hint_state == "migrated" else None,
+            ))
+            FileAssetRepository(session).create(FileAsset(
+                "asset-1", project_id, FileAssetType.APPLICATION_FORM, received,
+                original_name=received.name, sha256=sha256(data).hexdigest(),
+            ))
+            forms.retain_original(form, data=data, source_name=received.name, output_name=received.name,
+                                  source_asset_id="asset-1", values={}, expected_revision=0)
+            forms.retain_original(form, data=legacy.read_bytes(), source_name=legacy.name, output_name=legacy.name,
+                                  source_asset_id=None, values={}, expected_revision=1)
+            session.commit()
+
+        endpoint = f"/api/project-library/members/{member['member_id']}"
+        info = a.get(endpoint + "/portable").json()
+        prepared = a.post(endpoint + "/prepare", json={"fingerprint": info["fingerprint"]})
+        assert prepared.is_success, prepared.text
+        pending_hint = hint_state == "needs_review"
+        assert prepared.json()["record_counts"]["application_form_originals"] == (2 if pending_hint else 1)
+        folder = Path(member["folder_path"])
+        review = b.post("/api/project-library/restore-plan", json={"folder": str(folder)}).json()
+        assert review["status"] == "ready", review
+        confirm(b, "/api/project-library/restore", review)
+        with Session(engine_b) as session:
+            forms = ApplicationFormRepository(session)
+            older = forms.current_original(project_id, 1)
+            if pending_hint:
+                assert older.data == data
+            else:
+                assert older is None
+            preserved = forms.current_original(project_id, 2)
+            assert preserved.data == legacy.read_bytes()
+            copied, = FileAssetRepository(session).list_by_project(project_id)
+            assert copied.path.read_bytes() == data
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
 
 
 def test_unreadable_report_archive_fences_portable_prepare_and_project_relink(tmp_path):

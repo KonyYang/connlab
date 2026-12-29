@@ -38,6 +38,92 @@ def test_without_a_project_file_or_office(lab):
     assert enter(client)['revision'] == state['revision']
 
 
+def test_new_standard_report_rebuilds_after_word_outputs_and_old_asset_storage_are_unavailable(lab):
+    from fastapi.testclient import TestClient
+    from backend.api.main import app
+    from tests.integration.test_live_report import edit as chapter_edit
+
+    folder, _ = empty(lab)
+    standard = Document(lab['template'])
+    standard.add_heading('Appendix Local Observations', level=1)
+    standard.add_paragraph('Saved independent observation')
+    standard.add_table(rows=1, cols=2).cell(0, 0).text = 'Observation'
+    standard.save(lab['template'])
+    client = lab['client']
+    state = enter(client)
+    saved = ok(chapter_edit(client, state, 'Saved while no report existed'))
+    authority = lab['settings'].data_dir / 'report_authoring_assets'
+    assert not list(authority.rglob('*.docx'))
+    target = ok(action(client, 'inspect-output', saved))
+    first = ok(action(client, 'generate', saved, request_id=str(uuid4()), target_review=target['target_review']))
+    output = folder / target['file_name']
+    output.unlink()
+    if authority.exists():
+        authority.rename(authority.with_name('disabled_report_authoring_assets'))
+
+    lab['client'].close()
+    with TestClient(app, raise_server_exceptions=False) as restarted:
+        active = enter(restarted)
+        assert active['revision'] == first['revision']
+        chapters = LIVE.removesuffix('/live') + '/outputs/' + active['outputs'][-1]['output_id'] + '/chapters'
+        assert 'Saved while no report existed' in str(ok(restarted.get(chapters, params={'expected_revision': active['revision']})))
+        standard = Document(lab['template'])
+        standard.styles['Normal'].font.name = 'Calibri'
+        standard.save(lab['template'])
+        new = ok(chapter_edit(restarted, active, 'Saved after restart'))
+        target = ok(action(restarted, 'inspect-output', new))
+        ok(action(restarted, 'generate', new, request_id=str(uuid4()), target_review=target['target_review']))
+        rebuilt = Document(output)
+        assert 'Saved after restart' in rebuilt._element.xml
+        assert rebuilt.styles['Normal'].font.name == 'Calibri'
+        assert not list(authority.rglob('*.docx'))
+        latest_template = lab['template'].read_bytes()
+        lab['template'].unlink()
+        active = enter(restarted)
+        view = active['outputs'][-1]['output_id']
+        chapters = LIVE.removesuffix('/live') + '/outputs/' + view + '/chapters'
+        directory = ok(restarted.get(chapters, params={'expected_revision': active['revision']}))
+        assert 'Saved after restart' in str(directory)
+        _, chapter_request = chapter_edit(restarted, active, 'Saved with no template', send=False)
+        appendix = next(item for item in directory['chapters'] if item['title'] == 'Appendix Local Observations')
+        table = next(block for block in appendix['blocks'] if block['kind'] == 'table')
+        appendix_request = dict(expected_revision=active['revision'], chapter_id=appendix['id'],
+                                edits=[dict(id=table['id'], rows=[['Observation', 'Saved table cell without template']])])
+        body = snapshot({**lab, 'client': restarted}, {'kind': 'chapter', 'request': chapter_request},
+                        {'kind': 'chapter', 'request': appendix_request})
+        save_request = submit(body)
+        saved = ok(restarted.post(SAVE, json=save_request))
+        assert saved['plan']['status'] == 'ready'
+        assert ok(restarted.post(SAVE, json=save_request))['replayed']
+        active = saved['state']
+        view = active['outputs'][-1]['output_id']
+        chapters = LIVE.removesuffix('/live') + '/outputs/' + view + '/chapters'
+        directory = ok(restarted.get(chapters, params={'expected_revision': active['revision']}))
+        assert 'Saved with no template' in str(directory)
+        assert 'Saved table cell without template' in str(directory)
+        lab['template'].write_bytes(latest_template)
+        output.unlink()
+        target = ok(action(restarted, 'inspect-output', active))
+        active = ok(action(restarted, 'generate', active, request_id=str(uuid4()), target_review=target['target_review']))
+        rebuilt = Document(output)
+        assert 'Saved with no template' in rebuilt._element.xml
+        assert rebuilt.tables[-1].cell(0, 1).text == 'Saved table cell without template'
+        incompatible = Document(lab['template'])
+        incompatible.paragraphs[0].insert_paragraph_before('Incompatible template structure')
+        incompatible.save(lab['template'])
+        _, chapter_request = chapter_edit(restarted, active, 'Saved before template reconciliation', send=False)
+        body = snapshot({**lab, 'client': restarted}, {'kind': 'chapter', 'request': chapter_request})
+        saved = ok(restarted.post(SAVE, json=submit(body)))
+        assert saved['plan']['status'] == 'ready'
+        prior_output = output.read_bytes()
+        active = saved['state']
+        target = ok(action(restarted, 'inspect-output', active))
+        blocked = action(restarted, 'generate', active, request_id=str(uuid4()), target_review=target['target_review'],
+                         replace_sha256=target['sha256'], existing_file_action='overwrite')
+        assert blocked.status_code == 409 and 'different structure' in str(blocked.json())
+        assert output.read_bytes() == prior_output
+
+
 def test_external_output_cannot_change_an_internal_edit_or_restore_a_signature(lab, render):
     client = lab['client']
     path = original(lab)
@@ -66,7 +152,8 @@ def test_external_output_cannot_change_an_internal_edit_or_restore_a_signature(l
     assert not path.exists()
 
 
-def test_save_without_target_and_explicit_generation_receipt_and_conflict(lab):
+def test_save_without_target_and_explicit_generation_receipt_and_conflict(lab, monkeypatch):
+    from backend.application.report_authoring.service import ReportAuthoringService
     from tests.integration.test_live_report import edit as chapter_edit
     client = lab['client']
     folder, _ = empty(lab)
@@ -108,9 +195,30 @@ def test_save_without_target_and_explicit_generation_receipt_and_conflict(lab):
     assert unknown.status_code == 409 and unknown.json()['detail']['code'] == 'report_generation_review'
     actual = ok(action(client, 'inspect-output', updated))
     regenerated = ok(action(client, 'generate', updated, request_id=str(uuid4()), target_review=actual['target_review'],
-                            replace_sha256=sha256(latest).hexdigest()))
+                            replace_sha256=sha256(latest).hexdigest(), existing_file_action='archive'))
     assert path.read_bytes() == client.get(regenerated['outputs'][-1]['download_url']).content
-    assert any(p.read_bytes() == latest for p in (folder.parent/'History').rglob('*') if p.is_file())
+    history = folder.parent/'History'/'Report'
+    assert (history / path.name).read_bytes() == latest
+    updated = ok(chapter_edit(client, regenerated, 'Overwrite separate from History'))
+    document = Document(path)
+    document.add_paragraph('Retain this in recovery')
+    document.save(path)
+    overwrite = path.read_bytes()
+    actual = ok(action(client, 'inspect-output', updated))
+    with monkeypatch.context() as clock:
+        clock.setattr(ReportAuthoringService, '_now', staticmethod(lambda: '2020-01-01T00:00:00+00:00'))
+        overwritten = ok(action(client, 'generate', updated, request_id=str(uuid4()), target_review=actual['target_review'],
+                                replace_sha256=sha256(overwrite).hexdigest(), existing_file_action='overwrite'))
+    assert list(history.iterdir()) == [history / path.name]
+    recovery, = list((lab['settings'].data_dir / 'report_output_recovery').rglob('*.docx'))
+    assert recovery.read_bytes() == overwrite
+    unrecorded = recovery.with_name('keep-unresolved.docx')
+    unrecorded.write_bytes(b'Other recovery evidence')
+    actual = ok(action(client, 'inspect-output', overwritten))
+    ok(action(client, 'generate', overwritten, request_id=str(uuid4()), target_review=actual['target_review'],
+              replace_sha256=actual['sha256'], existing_file_action='archive'))
+    assert not recovery.exists() and unrecorded.read_bytes() == b'Other recovery evidence'
+    assert {item.name for item in history.iterdir()} == {path.name, path.stem + ' (1).docx'}
     assert ok(action(client, 'generate', state, **command, receipt_only=True))['live']['checked_generation_id'] == command['request_id']
 
 
@@ -124,10 +232,11 @@ def _body_bytes(content):
         return archive.read('word/document.xml')
 
 
-def test_migration_project_difference_review_rollback_and_no_resync(lab):
+def test_migration_project_difference_review_avoids_ordinary_word_restore_and_no_resync(lab):
     client = lab['client']
     path = original(lab)
     initial = path.read_bytes()
+    lab['template'].write_bytes(initial)
     before = enter(client)
     document = Document(path)
     document.add_paragraph('Manual legacy addition')
@@ -139,15 +248,77 @@ def test_migration_project_difference_review_rollback_and_no_resync(lab):
     assert action(client, 'adopt-internal', before, **choice, review='wrong').status_code == 409
     assert _stored(lab).revision == before['revision']
     state = ok(action(client, 'adopt-internal', before, **choice, review=preview['review']))
-    assert client.get(state['outputs'][-1]['download_url']).content == chosen
+    migrated = client.get(state['outputs'][-1]['download_url']).content
+    assert 'Manual legacy addition' in Document(BytesIO(migrated))._element.xml
+    assert not list((lab['settings'].data_dir / 'report_authoring_assets').rglob(sha256(chosen).hexdigest()+'.docx'))
     assert path.read_bytes() == chosen
     assert action(client, 'adopt-internal', before, **choice, review=preview['review']).status_code == 409
     path.unlink()
-    restored = ok(action(client, 'restore-draft', state, revision=before['revision']))
-    assert restored['revision']>state['revision'] and not path.exists()
-    assert client.get(restored['outputs'][-1]['download_url']).content == initial
-    assert client.get(state['outputs'][-1]['download_url']).content == chosen
-    assert enter(client)['revision'] == restored['revision']
+    assert action(client, 'restore-draft', state, revision=before['revision']).status_code == 409
+    assert not path.exists()
+    assert client.get(state['outputs'][-1]['download_url']).content == migrated
+    assert enter(client)['revision'] == state['revision']
+
+
+def test_first_retained_adoption_migrates_and_rebuilds_without_legacy_assets(lab):
+    from tests.integration.test_live_report import sync
+
+    client = lab['client']
+    path = original(lab)
+    source = Document(path)
+    source.add_paragraph('Retained business text from before migration')
+    source.save(path)
+    sync(client)
+    template = path.read_bytes()
+    lab['template'].write_bytes(template)
+    before = enter(client)
+    assert before['live']['migration_required']
+    choice = {'choice': 'retained'}
+    review = ok(action(client, 'migration-preview', before, **choice))
+    assert any('independently' in detail for detail in review['details'])
+
+    lab['template'].unlink()
+    rejected = action(client, 'adopt-internal', before, **choice, review=review['review'])
+    assert rejected.status_code == 409
+    assert _stored(lab).revision == before['revision']
+    lab['template'].write_bytes(template)
+    migrated = ok(action(client, 'adopt-internal', before, **choice, review=review['review']))
+    assert migrated['live']['structured_content']
+    assert not migrated['live']['content_migration_available']
+    assert path.read_bytes() == template
+
+    path.unlink()
+    retained = lab['settings'].data_dir / 'report_authoring_assets'
+    retained.rename(retained.with_name('offline-legacy-report-assets'))
+    output = migrated['outputs'][-1]
+    chapters = ok(client.get(BASE + '/outputs/' + output['output_id'] + '/chapters',
+                             params={'expected_revision': migrated['revision']}))
+    assert 'Retained business text from before migration' in str(chapters)
+    target = ok(action(client, 'inspect-output', migrated))
+    ok(action(client, 'generate', migrated, request_id=str(uuid4()), target_review=target['target_review']))
+    assert 'Retained business text from before migration' in Document(path)._element.xml
+    assert not list(retained.rglob('*.docx'))
+
+
+def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(lab):
+    client = lab['client']
+    path = original(lab)
+    original_bytes = path.read_bytes()
+    lab['template'].unlink()
+    before = enter(client)
+    review = ok(action(client, 'migration-preview', before, choice='retained'))
+    assert any('compatibility mode' in warning for warning in review['warnings'])
+    adopted = ok(action(client, 'adopt-internal', before, choice='retained', review=review['review']))
+    assert not adopted['live']['structured_content']
+    assert 'Compatibility mode' in adopted['live']['message']
+    assert path.read_bytes() == original_bytes
+    assert client.get(adopted['outputs'][-1]['download_url']).content == original_bytes
+
+    lab['template'].write_bytes(original_bytes)
+    retry = ok(action(client, 'migration-preview', adopted, choice='retained'))
+    migrated = ok(action(client, 'adopt-internal', adopted, choice='retained', review=retry['review']))
+    assert migrated['live']['structured_content']
+    assert 'Compatibility mode' not in migrated['live']['message']
 
 
 def test_issued_import_reimport_preserves_full_package_and_no_implicit_approval(lab):
@@ -180,6 +351,7 @@ def test_appendix_text_works_without_flattening_protected_content(lab, render):
     from zipfile import ZipFile
     client = lab['client']
     path = original(lab)
+    lab['template'].write_bytes(path.read_bytes())
     doc = Document(path)
     doc.add_paragraph('Appendix A: observations', style='Heading 1')
     doc.add_paragraph('Original observations')
@@ -354,7 +526,7 @@ def test_internal_basis_review_points_to_the_matrix_without_a_word_dependency(la
     assert not path.exists()
 
 
-def test_missing_template_still_allows_explicit_import(lab):
+def test_missing_template_preserves_external_report_until_migration_is_available(lab):
     from tests.integration.test_live_report import official_report
     client = lab['client']
     from tests.integration.test_worksheet_adoption import _source
@@ -364,9 +536,12 @@ def test_missing_template_still_allows_explicit_import(lab):
     previous = enter(client)
     assert previous['live']['template_unavailable'] and previous['live']['migration_required']
     choice = dict(choice='project', file_name=path.name, sha256=sha256(path.read_bytes()).hexdigest())
-    preview = ok(action(client, 'migration-preview', previous, **choice))
-    result = ok(action(client, 'adopt-internal', previous, **choice, review=preview['review']))
-    assert result['live']['internal'] and client.get(result['outputs'][-1]['download_url']).content == path.read_bytes()
+    original = path.read_bytes()
+    blocked = action(client, 'migration-preview', previous, **choice)
+    assert blocked.status_code == 422 and 'template' in str(blocked.json()).lower()
+    assert path.read_bytes() == original
+    assert _stored(lab).revision == previous['revision']
+    assert not list((lab['settings'].data_dir / 'report_authoring_assets').rglob('*.docx'))
 
 
 def test_empty_equipment_does_not_discover_the_project_output(lab, monkeypatch):

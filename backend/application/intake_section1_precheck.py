@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from backend.application.intake_mappers import parse_application_request_date
+
 
 @dataclass(frozen=True, slots=True)
 class DraftPrecheckIssue:
@@ -44,11 +46,13 @@ SAMPLE_REQUIRED_FIELDS: tuple[tuple[str, str], ...] = (
 
 
 def evaluate_section1_precheck(
-    data: dict[str, Any], *, revision_warning: str | None = None
+    data: dict[str, Any], *, revision_warning: str | None = None, received_form: bool = True
 ) -> tuple[DraftPrecheckIssue, ...]:
     """Return deterministic SECTION 1 blockers and warnings."""
     issues: list[DraftPrecheckIssue] = []
     for key, label in REQUIRED_SECTION1_FIELDS:
+        if not received_form and key in {"form_no", "revision"}:
+            continue
         if not _text(data.get(key)):
             issues.append(
                 DraftPrecheckIssue(
@@ -58,7 +62,12 @@ def evaluate_section1_precheck(
                 )
             )
 
-    _append_expected_value_issue(issues, data, "form_no", "Form No.", "E-3718")
+    if received_form:
+        _append_expected_value_issue(issues, data, "form_no", "Form No.", "E-3718")
+    else:
+        request_date = _text(data.get("request_date"))
+        if request_date and parse_application_request_date(request_date) is None:
+            issues.append(DraftPrecheckIssue("error", "request_date", "Enter a valid request date."))
     if revision_warning:
         issues.append(DraftPrecheckIssue("warning", "revision", revision_warning))
 

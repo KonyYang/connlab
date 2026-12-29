@@ -23,6 +23,17 @@ from backend.application.project_folder_required_forms_service import (
 class ProjectFolderRequiredFormsFileGateway:
     """Safely place generated Required forms into the Official project folder."""
 
+    @staticmethod
+    def require_working_form_writable(path: Path) -> None:
+        require_safe_output_path(path)
+        info = path.stat()
+        if (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_READONLY
+                or not info.st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH)):
+            raise PermissionError("The Application Form file is read-only. Review its permissions before updating.")
+        markers = {path.with_name("~$" + path.name), path.with_name("~$" + path.name[2:])}
+        if any(marker.exists() for marker in markers):
+            raise PermissionError("The Application Form appears to be open in Word. Close it before updating.")
+
     def create_new(self, source: Path, target: Path, *, key: str) -> None:
         """Copy a new file to target and fail if the target already exists."""
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +119,11 @@ class ProjectFolderRequiredFormsFileGateway:
             else:
                 if file_hash(target) != prior or file_identity(target) != identity:
                     raise ValueError("Application Form target changed before replacement.")
-                os.replace(stage, target)
+                from backend.infrastructure.office.report_authoring.live_files import replace_verified_word_stage
+
+                replace_verified_word_stage(
+                    target, stage, expected_sha256=prior, expected_identity=identity, candidate_sha256=verified_sha256,
+                )
             return stage_identity
         except BaseException:
             try:

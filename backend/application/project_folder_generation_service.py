@@ -65,7 +65,7 @@ class ProjectFolderGenerationService:
             self.prepare_start(project_id, strategy, current_preview)
             state = self.journal.create(project_id, strategy, context)
             state.update(
-                input_context_version=2,
+                input_context_version=3,
                 request_id=request_id,
                 owner=self.owner,
                 preview_context=expected_context,

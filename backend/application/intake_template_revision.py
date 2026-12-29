@@ -12,20 +12,31 @@ logger = logging.getLogger(__name__)
 _FORM_NUMBER = re.compile(r"(?<![a-z0-9])E-3718(?![a-z0-9])", re.IGNORECASE)
 
 
+def discover_application_form_template(folder: Path) -> Path:
+    candidates = _request_templates(folder)
+    if not candidates:
+        raise ValueError("Place the approved E-3718 DOCX in the Template folder in Settings.")
+    if len(candidates) != 1:
+        raise ValueError("Several E-3718 templates were found. Leave only the applicable template in Settings.")
+    return candidates[0]
+
+
+def _request_templates(folder: Path):
+    return sorted(
+        (file for file in folder.iterdir()
+         if file.suffix.lower() == ".docx" and not file.name.startswith("~$")
+         and _FORM_NUMBER.search(file.stem) and file.is_file()),
+        key=lambda file: file.name.casefold(),
+    )
+
+
 def request_revision_warning(
     folder: Path | None, received_number: str | None, received_revision: str | None,
 ) -> str | None:
     if folder is None:
         return "Cannot check the request revision. Set Template folder in Settings and place the approved E-3718 Word template there."
     try:
-        candidates = sorted(
-            (
-                file for file in folder.iterdir()
-                if file.suffix.lower() == ".docx" and not file.name.startswith("~$")
-                and _FORM_NUMBER.search(file.stem) and file.is_file()
-            ),
-            key=lambda file: file.name.casefold(),
-        )
+        candidates = _request_templates(folder)
     except OSError:
         return f"Cannot read Template folder {folder} to check the E-3718 revision. Check the folder path and access in Settings."
     if not candidates:

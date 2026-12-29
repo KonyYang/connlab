@@ -10,11 +10,12 @@ const roles: [ReportSourceRole, string][] = [
   ['specification', 'Specification'], ['evidence', 'Supporting evidence'],
 ];
 
-export function ReportBatchPreparationInventory({ inventory, coverage, selected, onSelect, onRetain, disabled }: {
+export function ReportBatchPreparationInventory({ inventory, coverage, selected, onSelect, onRetain, disabled, structured }: {
   inventory: ReportInventory | null; coverage: ReportCoverage | null;
   selected: Record<string, ReportSourceRole>; onSelect: (path: string, role: ReportSourceRole | null) => void;
-  onRetain: () => void; disabled: boolean;
+  onRetain: () => void; disabled: boolean; structured?:boolean;
 }) {
+  const availableRoles = structured ? roles.filter(([role]) => role !== 'layout_reference' && role !== 'original') : roles;
   return <>
     {inventory && <details open className="report-batch-section">
       <summary>Project materials — {inventoryStatus(inventory)==='complete' ? inventory.items.length+' files inspected' :
@@ -25,17 +26,18 @@ export function ReportBatchPreparationInventory({ inventory, coverage, selected,
       {inventory.items.length > 0 && <div className="report-batch-table-wrap"><table>
         <thead><tr><th>Material / relative path</th><th>Role to retain</th><th>Inspection</th></tr></thead>
         <tbody>{inventory.items.map(item => {
-          const selectable = item.status === 'candidate' && !!item.file_token && !!item.suggested_role;
+          const selectable = item.status === 'candidate' && !!item.file_token &&
+            availableRoles.some(([role]) => role === item.suggested_role);
           return <tr key={item.relative_path}>
             <td><label className="report-batch-check"><input type="checkbox" disabled={disabled || !selectable}
               aria-label={`Retain ${item.relative_path}`} checked={!!selected[item.relative_path]}
               onChange={event => onSelect(item.relative_path, event.target.checked ? item.suggested_role : null)} />
               <span>{item.relative_path}{item.duplicate_name && <small>Same filename elsewhere — check the full relative path.</small>}</span></label></td>
-            <td>{item.status === 'candidate' ? <label><span className="report-batch-sr-only">Role for {item.relative_path}</span>
+            <td>{selectable ? <label><span className="report-batch-sr-only">Role for {item.relative_path}</span>
               <select disabled={disabled || !selected[item.relative_path]} value={selected[item.relative_path] || item.suggested_role || ''}
                 onChange={event => onSelect(item.relative_path, event.target.value as ReportSourceRole)}>
                 {!item.suggested_role && <option value="">Choose role</option>}
-                {roles.map(([role, label]) => <option key={role} value={role}>{label}</option>)}
+                {availableRoles.map(([role, label]) => <option key={role} value={role}>{label}</option>)}
               </select></label> : '—'}</td>
             <td>{item.status}{item.reason && <small>{item.reason}</small>}</td>
           </tr>;

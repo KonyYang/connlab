@@ -15,6 +15,7 @@ from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office.application_form_header_ltr_xml import (
     normalize_header_ltr_layout,
 )
+from backend.infrastructure.office.application_form_review_tables import review_table_cells, write_reviewed_table_values
 from backend.infrastructure.office.application_form_word_session import (
     ApplicationFormWordSession,
 )
@@ -67,6 +68,7 @@ def write_application_form_fields_with_com(
     sample_rows: tuple[dict[str, str], ...] | None = None,
     skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
+    table_fields: dict[str, str] | None = None,
 ) -> WordSection2WriteResult:
     """Write Application Form fields through Word COM and verify visible values."""
     gateway_started = perf_counter()
@@ -118,6 +120,10 @@ def write_application_form_fields_with_com(
             tables = com_iter(document.Tables)
             rows = [com_application_form_rows(table) for table in tables]
             sections, titled_samples = _form_sections(document, tables, rows, exclude_samples=partial)
+            if table_fields:
+                targets = review_table_cells(rows, read=_review_com_text, identify=_com_cell_identity,
+                    excluded=sections.non_request_tables())
+                changed.extend(write_reviewed_table_values(targets, table_fields, _update_paired_com_cell))
             update_partial_cell = _update_partial_com_cell if partial else None
             if partial and test_requirement_rows is not None:
                 update_partial_cell = _update_paired_com_cell
@@ -392,6 +398,19 @@ def read_saved_lab_values_with_com(path: Path, keys: set[str]) -> dict[str, str]
                 if owners[_com_cell_identity(target.cell)] == 1}
 
 
+def read_saved_table_values_with_com(path: Path) -> dict[str, str]:
+    with ApplicationFormWordSession() as session:
+        document = session.open_document(path, read_only=True)
+        if Path(str(document.FullName)).resolve() != path.resolve():
+            raise ValueError("Word opened a different document during table verification.")
+        tables = com_iter(document.Tables)
+        rows = [com_application_form_rows(table) for table in tables]
+        sections, _ = _form_sections(document, tables, rows, exclude_samples=True)
+        targets = review_table_cells(rows, read=_review_com_text, identify=_com_cell_identity,
+                                     excluded=sections.non_request_tables())
+        return {key: target.value for key, target in targets.items()}
+
+
 def drop_duplicate_application_form_aliases(fields: dict[str, str]) -> None:
     """Remove duplicate alias keys once the canonical write key is present."""
     for canonical, aliases in {
@@ -449,6 +468,10 @@ def _visible_com_text(cell) -> str:
                 return "Yes" if bool(control.CheckBox.Value) else "No"
             return str(getattr(control, method, "") or "")
     return str(cell.Range.Text or "")
+
+
+def _review_com_text(cell) -> str:
+    return _visible_com_text(cell).removesuffix("\r\x07")
 
 
 def _location_issue(field_key: str, *, ambiguous: bool) -> WordApplicationFormIssue:

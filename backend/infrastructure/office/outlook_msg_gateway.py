@@ -67,6 +67,26 @@ class _ParsedAttachment:
 class OutlookMsgGateway:
     """Boundary for reading Outlook `.msg` files without automating Outlook."""
 
+    def read_registered_attachment(self, source_path: Path, name: str, digest: str) -> bytes:
+        """Recover the exact selected attachment without modifying receipt storage."""
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory(prefix="connlab-msg-attachment-") as directory:
+            imported = self.import_outlook_msg(source_path, Path(directory))
+            matches = [item for item in imported.attachments
+                       if item.original_name.casefold() == name.casefold() and item.sha256 == digest]
+            if len(matches) != 1:
+                raise OutlookMsgAttachmentError(
+                    "Cannot identify the single registered request attachment in the original message.",
+                    stored_path=imported.source_stored_path,
+                )
+            data = matches[0].stored_path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise OutlookMsgAttachmentError(
+                    "The recovered attachment does not match the registered request.", stored_path=imported.source_stored_path,
+                )
+            return data
+
     def import_outlook_msg(
         self,
         source_path: Path,

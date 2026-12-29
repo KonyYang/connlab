@@ -166,8 +166,10 @@ class ReportCandidates:
             warnings.append(f'{skipped} Word file(s) could not be verified as available internal reports.')
         return dict(items=items, warnings=warnings, total=len(rows), next_offset=cursor if cursor < len(rows) else None)
 
-    def retain(self, project_id, scope, candidate_id, expected_revision):
-        _, context = self.authoring._editable(project_id, expected_revision)
+    def retain(self, project_id, scope, candidate_id, expected_revision, for_content_review=False):
+        from .internal_state import uses_report_content
+
+        current, context = self.authoring._editable(project_id, expected_revision)
         rows, _ = self._entries(project_id, scope)
         row = next((row for row in rows if row['id'] == candidate_id.partition('.')[0]), None)
         if row is None:
@@ -178,6 +180,10 @@ class ReportCandidates:
             raise ReportAuthoringConflict(_CHANGED) from exc
         if item['candidate_id'] != candidate_id:
             raise ReportAuthoringConflict(_CHANGED)
+        if for_content_review or (scope == 'library' and uses_report_content(current)):
+            source = self.authoring.review_reference(project_id, file_name=item['file_name'], content=content,
+                                                     expected_revision=expected_revision)
+            return dict(source_id=source.source_id, revision=expected_revision)
         if scope == 'project':
             if item['report_number'].casefold() != context['dl_number'].casefold():
                 raise ReportAuthoringConflict(_CHANGED)

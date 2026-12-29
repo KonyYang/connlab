@@ -22,12 +22,21 @@ _REPLACEMENT_ACTIONS = {"replace_with_backup", "overwrite"}
 _ACTIONS = {"skip", "generate_missing", *_REPLACEMENT_ACTIONS}
 
 
+class _ReviewedApplicationInputsChanged(ValueError):
+    """The frozen selection can no longer authorize installation."""
+
+
+def _requires_application_review(component):
+    return bool(getattr(getattr(component, "application", None), "requires_working_request_review", False))
+
+
 @contextmanager
 def _trace_form_item(state, item):
     if item["key"] != "application_form":
         yield
         return
-    with trace_scope(channel="application_form", operation_id=state["operation_id"]):
+    reviewed_id = (item.get("application_review") or {}).get("review_operation_id")
+    with trace_scope(channel="application_form", operation_id=state["operation_id"], preview_id=reviewed_id):
         event("generation", status="started", action=item["action"], **environment())
         try:
             yield
@@ -66,6 +75,8 @@ class ProjectFileGenerationService:
         for key, label, _kind in FILE_DEFINITIONS:
             item = {"key": key, "label": label, "target_path": None, "status": "blocked",
                     "default_action": "skip", "source_token": None, "message": "Create or review the project folder first.", "warnings": []}
+            if key == "application_form" and _requires_application_review(component):
+                item["application_review_required"] = True
             if workspace:
                 try:
                     source = component.source(project_id, key)
@@ -73,7 +84,8 @@ class ProjectFileGenerationService:
                     facts = self.files.facts(source.target)
                     status = "exists" if facts and source.status != "not_applicable" else source.status
                     item.update(status=status,
-                        default_action="skip" if facts or source.status == "not_applicable" else "generate_missing",
+                        default_action="skip" if facts or source.status == "not_applicable"
+                        or item.get("application_review_required") else "generate_missing",
                         source_token=self._review_token(source, facts), message=source.message,
                         warnings=list(source.warnings))
                     if source.application_issues:
@@ -142,6 +154,10 @@ class ProjectFileGenerationService:
                     raise ValueError("Project folder identity changed. Refresh the file preview.")
                 items = []
                 for choice in choices:
+                    if (choice["key"] == "application_form" and choice["action"] != "skip"
+                            and _requires_application_review(component)):
+                        items.append(self._reviewed_application(project_id, component, choice))
+                        continue
                     source = component.source(project_id, choice["key"])
                     facts = None if choice["action"] == "skip" else self.files.facts(source.target)
                     review_token = self._review_token(source, facts)
@@ -169,6 +185,39 @@ class ProjectFileGenerationService:
                                         workspace=workspace, owner=self.owner)
         self._enqueue(project_id, state["operation_id"])
         return self.read(project_id, state["operation_id"])
+
+    def _reviewed_application(self, project_id, component, choice):
+        approval = choice.get("application_review")
+        item = {
+            "key": "application_form", "label": "Application Form", "output_kind": "section2_write_back",
+            "action": choice["action"], "target": None, "source_token": None, "prior": None,
+            "review_token": None, "status": "needs_input", "message": None, "warnings": [],
+            "outcome": None, "output_record_id": None,
+        }
+        if not approval:
+            item["message"] = "Review Application Form differences before updating this file."
+            return item
+        try:
+            source = component.source(project_id, "application_form", application_review=approval)
+            if source.status != "ready" or not source.target or not source.source_token:
+                raise ValueError(source.message)
+            facts = self.files.facts(source.target)
+            has_changes, unmet = component.validate_application_review(project_id, approval)
+            item.update(target=str(source.target), source_token=source.source_token, prior=facts,
+                        review_token=approval["token"], application_review=approval, warnings=list(source.warnings))
+            if not has_changes:
+                item.update(status="needs_input" if unmet else "skipped", message=(
+                    "No changes were selected. Some required Application Form fields still need review."
+                    if unmet else "No Application Form updates were selected."
+                ))
+                return item
+            if bool(facts) != (choice["action"] in _REPLACEMENT_ACTIONS):
+                raise ValueError("The Application Form destination changed. Review the file again.")
+            item.update(status="pending", action="replace_with_backup" if facts else "generate_missing",
+                        message="Ready to apply the selected Application Form changes.")
+        except (ValueError, OSError, LookupError) as exc:
+            item["message"] = str(exc)
+        return item
 
     def read(self, project_id, operation_id):
         current = self.journal.read(project_id)
@@ -242,10 +291,11 @@ class ProjectFileGenerationService:
 
     def _generate(self, state, item):
         project_id, key = state["project_id"], item["key"]
+        options = ({"application_review": item["application_review"]} if item.get("application_review") else {})
         self._verify_workspace(state)
         try:
             with self._components() as component:
-                source = component.source(project_id, key)
+                source = component.source(project_id, key, **options)
                 if source.status != "ready" or not source.source_token:
                     item.update(status="needs_input", message=source.message)
                     if source.application_issues:
@@ -256,7 +306,7 @@ class ProjectFileGenerationService:
                     raise ValueError("File sources changed. Preview a new operation after this batch completes.")
                 if self.files.facts(source.target) != item["prior"]:
                     raise ValueError("The reviewed target changed before generation.")
-                item["registration"] = component.registration(project_id, key)
+                item["registration"] = component.registration(project_id, key, **options)
                 if item["registration"]["adapter_token"] != source.source_token:
                     raise ValueError("File sources changed while freezing output registration.")
         except ProjectApplicationFormFieldsError as exc:
@@ -273,7 +323,7 @@ class ProjectFileGenerationService:
             event("prepare_stage", stage=stage, target=snapshot(target))
         try:
             with self._components() as component:
-                output = component.generate(project_id, key, stage, target.name)
+                output = component.generate(project_id, key, stage, target.name, **options)
                 generated = Path(output)
                 item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
         except Exception as exc:
@@ -292,7 +342,7 @@ class ProjectFileGenerationService:
         self.files.verify_generated(item, generated)
         item.pop("unverified_generated_path")
         with self._components() as component:
-            current_source = component.source(project_id, key)
+            current_source = component.source(project_id, key, **options)
         if current_source.source_token != item["source_token"]:
             item.update(status="failed", message="File sources changed during generation; staged output retained.")
             if current_source.application_issues:
@@ -308,6 +358,9 @@ class ProjectFileGenerationService:
                         raise ValueError("The staged Application Form differs from the verified Word file. The project file was kept.")
                 item["verified_package_sha256"] = output.verified_sha256
                 effect["confirmed_lab_fields"] = output.confirmed_lab_fields
+                if output.selected_fields is not None:
+                    effect["selected_fields"] = output.selected_fields
+                    effect["business_token"] = output.business_token
                 item["application_backfill"] = output.summary
                 item["application_details"] = output.details
                 if output.issues:
@@ -324,16 +377,21 @@ class ProjectFileGenerationService:
         effect = state["effects"][item["key"]]
         try:
             self._recover(state, item)
-        except (ProjectFileTargetLockedError, ValueError, OSError) as exc:
+        except Exception as exc:
             # A failed final journal flush does not undo a durable restoration or
             # registration. Preserve that terminal state for the outer retry.
             if item["status"] in {"completed", "failed"}:
                 raise
-            if not isinstance(exc, ProjectFileTargetLockedError) and "confirmed_lab_fields" not in effect:
+            form_effect = "confirmed_lab_fields" in effect
+            if not (isinstance(exc, ProjectFileTargetLockedError)
+                    or form_effect and isinstance(exc, (ValueError, OSError))
+                    or form_effect and item.get("application_review") and item["status"] == "published"):
                 raise
             message = str(exc)
             if effect.get("application_verification") == "rollback_pending":
                 message = f"Application Form verification failed. Recovery is pending: {exc}"
+            if effect.get("application_cancel_pending"):
+                message = f"The earlier Application Form review expired. Recovery is pending: {exc}"
             if item["key"] == "application_form":
                 event("recovery_pending", status="failed", failure=exc, publication=effect["phase"])
             else:
@@ -347,6 +405,9 @@ class ProjectFileGenerationService:
     def _recover(self, state, item):
         effect = state["effects"][item["key"]]
         verify_workspace = lambda: self._verify_workspace(state)
+        if effect.get("application_cancel_pending"):
+            self._cancel_expired_application(state, item, effect, verify_workspace)
+            return
         if (item["key"] == "application_form" and "confirmed_lab_fields" not in effect
                 and ("application_backfill" in item or Path(effect["target"]).suffix.lower() == ".docx")):
             # Older receipts froze the display rows only. Never substitute current
@@ -368,7 +429,13 @@ class ProjectFileGenerationService:
             if "confirmed_lab_fields" in effect:
                 with phase("publish", verified_sha256=effect["sha"]):
                     event("before_publish", stage=snapshot(effect["stage"]), target=snapshot(effect["target"]))
-                    self.files.publish(self.journal, state, effect, verify_workspace)
+                    try:
+                        self._publish_application_effect(state, item, effect, verify_workspace)
+                    except _ReviewedApplicationInputsChanged:
+                        effect["application_cancel_pending"] = True
+                        self.journal.save(state)
+                        self._cancel_expired_application(state, item, effect, verify_workspace)
+                        return
                     event("after_publish", target=snapshot(effect["target"]),
                           backup=snapshot(effect["backup"]) if effect["backup"] else None)
             else:
@@ -401,6 +468,43 @@ class ProjectFileGenerationService:
         item.update(status="completed", outcome="replaced" if effect["backup"] else "generated", message=message)
         self.journal.save(state)
 
+    def _publish_application_effect(self, state, item, effect, verify_workspace):
+        options = {}
+        if item.get("application_review") and effect["phase"] != "published":
+            facts = self.files.facts(Path(effect["target"]))
+            installed = {"sha": effect["sha"], "identity": effect["identity"]}
+            if facts != installed:
+                self._require_approved_application_inputs(state, item, effect, facts)
+                options["before_install"] = lambda: self._require_approved_application_inputs(
+                    state, item, effect, self.files.facts(Path(effect["target"])),
+                )
+        self.files.publish(self.journal, state, effect, verify_workspace, **options)
+
+    def _require_approved_application_inputs(self, state, item, effect, facts):
+        prior = {"sha": effect["prior"], "identity": effect["prior_identity"]}
+        with self._components() as component:
+            if not effect["prior"] or effect["phase"] == "ready" or facts == prior:
+                current = component.source(state["project_id"], item["key"], application_review=item["application_review"])
+                if current.source_token == item["source_token"]:
+                    return
+            elif effect.get("business_token"):
+                try:
+                    current = component.application.publication_business_token(state["project_id"], effect["prior"])
+                except (ValueError, LookupError):
+                    current = None
+                if current == effect["business_token"]:
+                    return
+        raise _ReviewedApplicationInputsChanged("The Application Form or project inputs changed before publication.")
+
+    def _cancel_expired_application(self, state, item, effect, verify_workspace):
+        restored = self.files.cancel_uninstalled_application(self.journal, state, effect, verify_workspace)
+        effect["application_cancel_pending"] = False
+        message = "The Application Form or project inputs changed before publication. Review again."
+        if restored:
+            message += " The previous Application Form was restored."
+        item.update(status="failed", outcome=None, message=message)
+        self.journal.save(state)
+
     def _verify_published_form(self, state, item, effect):
         target = Path(effect["target"])
         try:
@@ -408,7 +512,10 @@ class ProjectFileGenerationService:
                 if effect["confirmed_lab_fields"] is None:
                     raise ProjectApplicationFormFieldsError("The earlier operation has no confirmed Section 2 values.", [])
                 with self._components() as component:
-                    rows = component.application.verify_published_lab_fields(target, effect["confirmed_lab_fields"])
+                    if "selected_fields" in effect:
+                        rows = component.application.verify_published_selected_fields(target, effect["selected_fields"])
+                    else:
+                        rows = component.application.verify_published_lab_fields(target, effect["confirmed_lab_fields"])
                 if self.files.facts(target) != {"sha": effect["sha"], "identity": effect["identity"]}:
                     raise ValueError("The published Application Form changed during Section 2 verification. Retain it for review.")
         except ProjectApplicationFormFieldsError as exc:

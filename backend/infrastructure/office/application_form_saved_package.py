@@ -9,7 +9,9 @@ from typing import BinaryIO
 from docx import Document
 from docx.oxml.ns import qn
 
-from backend.infrastructure.office.application_form_word_mapping import APPLICATION_FORM_FIELD_LABELS
+from backend.infrastructure.office.application_form_word_mapping import (
+    APPLICATION_FORM_FIELD_LABELS, APPLICATION_FORM_LAB_FIELDS,
+)
 from backend.infrastructure.office.application_form_word_targets import (
     application_form_section_number, clean_word_text, is_application_form_label, normalize_label,
 )
@@ -115,9 +117,9 @@ def saved_control_lab_values(path: Path | BinaryIO, keys: set[str], *, controls:
                         continue
                 if value is not None:
                     found[section, key].append((value.strip(), node))
-    wanted_section = 2 if has_headings else None
     result = {}
     for (number, key), values in found.items():
+        wanted_section = (2 if key in APPLICATION_FORM_LAB_FIELDS else 1) if has_headings else None
         if number != wanted_section or len(values) != 1:
             continue
         result[key], cell = values[0]

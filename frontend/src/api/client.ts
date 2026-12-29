@@ -1155,6 +1155,8 @@ export type ManualIntakeInput = {
   product_name?: string | null;
   requester?: string | null;
   email?: string | null;
+  phone?: string | null;
+  request_date?: string | null;
   business_unit?: string | null;
   project_no?: string | null;
   form_no?: string | null;
@@ -1178,7 +1180,7 @@ export type ManualIntake = {
   case_id: string;
   draft_id: string;
   package_status: string;
-  selected_form_asset_id: string;
+  selected_form_asset_id: string | null;
   missing_required_fields: string[];
   next_action: string;
 };
@@ -4985,12 +4987,32 @@ export function syncProjectSection2FromConfirmedMatrix(
 }
 
 export function writeBackProjectApplicationForm(
-  projectId: string
+  projectId: string,
+  approval: ApplicationFormReviewApproval,
 ): Promise<ApplicationFormWriteBackResponse> {
   return requestJson<ApplicationFormWriteBackResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/project-folder/application-form/write-back`,
-    { method: "POST" }
+    { method: "POST", body: JSON.stringify(approval) }
   );
+}
+
+export type ApplicationFormReviewOptions = { candidate?: string; rebuild?: boolean };
+export type ApplicationFormReviewApproval = ApplicationFormReviewOptions & {
+  token: string; fields: string[]; create: boolean; review_operation_id?: string;
+};
+export type ApplicationFormComparison = {
+  token: string; source: "current" | "recovery" | "template"; file_name: string; can_create: boolean; operation_id?: string;
+  rows: {key: string; label: string; word: string | null; connlab: string | null;
+    state: "same" | "different" | "unreadable" | "no_confirmed_value";
+    selectable: boolean; recommended: boolean}[];
+  tables: {label: string; word: string[]; connlab: string[]}[];
+};
+export type ApplicationFormReview = ApplicationFormComparison |
+  {message: string; candidates?: string[]; can_rebuild?: boolean};
+
+export function reviewProjectApplicationForm(projectId: string, options: ApplicationFormReviewOptions = {}): Promise<ApplicationFormReview> {
+  return requestJson(`/api/projects/${encodeURIComponent(projectId)}/project-folder/application-form/write-back/review`,
+    {method: "POST", body: JSON.stringify(options)});
 }
 
 export function getRuntimeProjectionReadOnlySnapshot(
@@ -6275,7 +6297,10 @@ export function confirmPublicProjectFolderBinding(projectId: string, input: { ex
 
 export type ProjectFileKey = "customer_feedback_form" | "fee_form" | "test_record" | "test_status" | "application_form" | "llcr_record" | "cr_record" | "ir_dwv_record";
 export type ProjectFileAction = "generate_missing" | "skip" | "replace_with_backup" | "overwrite";
-export type ProjectFileSelection = { key: ProjectFileKey; source_token: string | null; action: ProjectFileAction };
+export type ProjectFileSelection = {
+  key: ProjectFileKey; source_token: string | null; action: ProjectFileAction;
+  application_review?: ApplicationFormReviewApproval;
+};
 type ApplicationFormIssue = {
   field: string; reason: string; expected_value?: string | null; next_step: string; section?: string; row?: number;
 };
@@ -6307,6 +6332,7 @@ export type ProjectFilesPreview = {
   backup_available?: boolean;
   items: {key: ProjectFileKey; label: string; target_path: string | null; status: "ready" | "blocked" | "exists" | "not_applicable";
     application_issues?: ApplicationFormIssue[];
+    application_review_required?: boolean;
     default_action: "generate_missing" | "skip"; source_token: string | null; message: string | null; warnings: string[]}[];
 };
 export function previewProjectFiles(projectId: string): Promise<ProjectFilesPreview> {

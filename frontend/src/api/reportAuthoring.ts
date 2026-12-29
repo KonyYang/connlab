@@ -51,8 +51,9 @@ type ReleaseAccess = {
   issued?:boolean; protection_reason?:string; can_revise?:boolean;
 };
 export type LiveReport = ReleaseAccess & {
-  internal?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
+  internal?:boolean; structured_content?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
   migration_required?:boolean; has_retained?:boolean; can_rollback?:boolean; legacy_adoptable?:boolean; template_unavailable?:boolean;
+  content_migration_available?:boolean;
   checked_generation_id?:string; imported_revision?:boolean; filename_review?:boolean;
   history?:{revision:number;output_id?:string;label:string;source:string;created_at?:string;file_name:string;sha256:string;can_restore:boolean;issued:boolean}[];
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';
@@ -90,7 +91,7 @@ export function findReportCandidates(projectId:string,scope:CandidateScope,filte
   return requestJson<CandidatePage>(base(projectId) + '/report-candidates?' + query);
 }
 
-export function retainReportCandidate(projectId:string,request:{scope:CandidateScope;candidate_id:string;expected_revision:number}) {
+export function retainReportCandidate(projectId:string,request:{scope:CandidateScope;candidate_id:string;expected_revision:number;for_content_review?:boolean}) {
   return requestJson<{source_id:string;revision:number}>(base(projectId) + '/report-candidates/retain',{
     method:'POST',body:JSON.stringify(request),
   });
@@ -252,6 +253,21 @@ export const downloadReportDraft = (projectId: string, request: Pick<ReportRevis
   });
 
 export const getReportAuthoring = (projectId: string) => requestJson<ReportAuthoringState>(base(projectId));
+export function reviewHistoricalReport(projectId: string, file: File, revision: number) {
+  const body = new FormData();
+  body.set("file", file);
+  body.set("expected_revision", String(revision));
+  return requestJson<{source_id: string; revision: number}>(base(projectId) + "/reference-review", {
+    method: "POST", body,
+  });
+}
+
+export function cancelHistoricalReportReview(projectId: string, sourceId: string) {
+  return requestJson<{cancelled: boolean}>(base(projectId) + "/reference-review/" + encodeURIComponent(sourceId), {
+    method: "DELETE",
+  });
+}
+
 export function uploadReportSource(projectId: string, file: File, role: ReportSourceRole, revision: number) {
   const body = new FormData(); body.set("file", file); body.set("role", role); body.set("expected_revision", String(revision));
   return requestJson<ReportAuthoringState>(base(projectId) + "/sources", { method: "POST", body });

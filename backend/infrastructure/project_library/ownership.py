@@ -168,6 +168,9 @@ def capture(session, project_id, *, validate_history=True):
         events = table("ltr_association_events")
         result["ltr_association_events"] = rows_where(session, "ltr_association_events",
             or_(events.c.old_project_id == project_id, events.c.new_project_id == project_id))
+        for row in result["application_forms"]:
+            if row.get("transfer_time_hint") is None:
+                row.pop("transfer_time_hint", None)
         for row in result["report_authoring_revisions"]:
             row.pop("id", None)  # Storage-local autoincrement identity is not a report revision.
         issues = validate_relations(result) if validate_history else []

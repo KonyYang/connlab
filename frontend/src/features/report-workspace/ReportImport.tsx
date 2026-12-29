@@ -9,9 +9,10 @@ export type ImportSource = {kind:'standard'} | {kind:'local';file:File} |
   {kind:'library'|'project';candidate:ReportCandidate} | {kind:'retained';source:ReportSource};
 export type ImportMode = 'fields'|'replace'|'original';
 
-export function ReportImport({projectId,template,sources,busy,close,proceed,error,trigger}:{
+export function ReportImport({projectId,template,sources,busy,close,proceed,error,trigger,structured}:{
   projectId:string;template?:string|null;sources:ReportSource[];busy:boolean;close:()=>void;
   proceed:(source:ImportSource,mode:ImportMode)=>void;error:string|null;trigger:HTMLElement|null;
+  structured?:boolean;
 }) {
   const [source,setSource]=useState<ImportSource>();
   const [mode,setMode]=useState<ImportMode>('fields');
@@ -53,7 +54,7 @@ export function ReportImport({projectId,template,sources,busy,close,proceed,erro
         <label><input type="radio" name="report-import" checked={mode==='fields'} onChange={()=>setMode('fields')}/>Update selected content</label>
         {!isOriginal && <label><input type="radio" name="report-import" checked={mode==='replace'}
           onChange={()=>setMode('replace')}/>Rebuild the draft</label>}
-        {(isOriginal || source?.kind==='local') && <label><input type="radio" name="report-import" checked={mode==='original'}
+        {!structured && (isOriginal || source?.kind==='local') && <label><input type="radio" name="report-import" checked={mode==='original'}
           onChange={()=>setMode('original')}/>Use the complete report for this project</label>}
       </fieldset>}
       {source && <p>{mode==='fields'?'Compare supported chapters and choose the fields to update. Other content stays in place.':

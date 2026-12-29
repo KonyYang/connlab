@@ -129,6 +129,8 @@ export function IntakeSourcePanel({
             <UiIcon name="upload" />
             <span>Drop a .msg email file here</span>
           </div>
+        ) : packageImport?.source_type === "manual" ? (
+          <div className="email-drop-zone-prompt">Manual application</div>
         ) : (
           <dl className="email-info-list">
             <div>

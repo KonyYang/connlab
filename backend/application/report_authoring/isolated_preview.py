@@ -7,6 +7,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.shared.office_trace import event, phase, policy, trace_scope
 
 from . import worksheet_publish
+from .internal_state import uses_report_content
 from .live import latest
 from .project_information import digest
 from .worksheet_adoption import creation_ticket
@@ -52,6 +53,12 @@ def _snapshot(preparation, project_id):
     else:
         source = latest(state)
         identity = (source.source_id, source.sha256)
+        if uses_report_content(state):
+            try:
+                template_sha = sha256(service.assets.approved_template()).hexdigest()
+            except (ValueError, OSError):
+                template_sha = None
+            identity = (*identity, template_sha)
     return state, live, plan, identity, digest([facts, identity])
 
 
@@ -152,10 +159,11 @@ class IsolatedReportPreview:
                 source = latest(state)
                 data = preparation.authoring.assets.read(project_id, source)
                 fingerprint = sha256(data).hexdigest()
-                if fingerprint != source.sha256:
+                structured = uses_report_content(state)
+                if not structured and fingerprint != source.sha256:
                     raise Conflict('The retained report does not match the current document.')
                 event('candidate_docx', input_id=digest([source.source_id, fingerprint]),
-                      candidate_source='current', builder='retained_document',
+                      candidate_source='current', builder='saved_content' if structured else 'retained_document',
                       source_document_sha256=fingerprint, candidate_document_sha256=fingerprint)
                 return data
 

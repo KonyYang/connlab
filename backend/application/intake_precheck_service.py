@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import shutil
+import logging
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from hashlib import sha256
 from datetime import date
 from pathlib import Path
@@ -15,6 +15,7 @@ from backend.domain import (
     ApplicationForm,
     FileAsset,
     FileAssetType,
+    LtrStatus,
     PrecheckIssue,
     PrecheckResult,
     Project,
@@ -26,9 +27,15 @@ from backend.application.intake_mappers import (
     to_sample_infos,
     with_persistent_ids,
 )
+from backend.infrastructure.files.recoverable_output_publisher import require_safe_output_path
+from backend.infrastructure.office.application_original import parse_original
 from backend.modules.intake import ParsedApplicationForm
 from backend.modules.precheck import PrecheckEngine
 from backend.shared.config import Settings
+
+
+_MAX_REQUEST_BYTES = 64 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 class IntakeNotFoundError(LookupError):
@@ -44,10 +51,6 @@ class ProjectRepositoryPort(Protocol):
 
 class ApplicationFormRepositoryPort(Protocol):
     """Application form repository operations required by the intake service."""
-
-    def retain_original(self, form, **kwargs): ...
-
-    def current_original(self, project_id: str): ...
 
     def list_by_project(self, project_id: str) -> list[ApplicationForm]: ...
 
@@ -137,17 +140,15 @@ class IntakePrecheckService:
     ) -> ParsedFormRecord:
         """Save, parse, and persist an uploaded application form."""
         project = self._get_project(project_id)
-        current = self._forms.current_original(project_id)
-        if current is not None or self._forms.list_by_project(project_id):
-            raise ValueError("Use Import Application Form to review a replacement for this project.")
+        if self._forms.list_by_project(project_id):
+            raise ValueError("This project already has application data. Use the project Application Form review to update its working file.")
         if Path(filename).suffix.casefold() != ".docx":
             raise ValueError("Choose a DOCX Application Form.")
-        form_id = uuid4().hex
-        target_path = self._save_upload(project.project_id, form_id, filename, source)
-        data = target_path.read_bytes()
-        from backend.domain import LtrStatus
-        from backend.infrastructure.office.application_original import parse_original
-        parsed = parse_original(data, sha256(data).hexdigest())
+        data = source.read(_MAX_REQUEST_BYTES + 1)
+        if len(data) > _MAX_REQUEST_BYTES:
+            raise ValueError("The Application Form exceeds the 64 MB import limit.")
+        digest = sha256(data).hexdigest()
+        parsed = parse_original(data, digest)
         if (parsed.form_no or "").strip().upper() != "E-3718":
             raise ValueError("Choose an E-3718 Application Form.")
         number = (parsed.lab_test_request_number or "").strip().upper()
@@ -155,23 +156,34 @@ class IntakePrecheckService:
                    if row.is_current_owner and row.status == LtrStatus.REGISTERED} if self._ltrs else set()
         if len(numbers) > 1 or (number and numbers and number not in numbers):
             raise ValueError("The LTR in the selected document does not match this project.")
+        form_id = uuid4().hex
         form = to_application_form(form_id, project.project_id, parsed)
-        samples = to_sample_infos(project.project_id, parsed.samples)
+        samples = to_sample_infos(project.project_id, parsed.samples, source_form_id=form_id)
+        target_path = self._upload_path(project.project_id, form_id, filename)
         asset = FileAsset(
             asset_id=form_id,
             project_id=project.project_id,
             asset_type=FileAssetType.APPLICATION_FORM,
             path=target_path,
-            original_name=filename,
-            sha256=sha256(data).hexdigest(),
+            original_name=_safe_filename(filename),
+            source_role="selected_application_form",
+            sha256=digest,
             registered_on=date.today(),
         )
-        self._forms.create_with_samples(form, samples)
-        self._assets.create(asset)
-        from backend.application.project_request_material_collection_helpers import safe_material_filename
-        self._forms.retain_original(form, data=data, source_name=filename,
-            output_name=safe_material_filename(filename, form_id), source_asset_id=form_id,
-            values=asdict(parsed), expected_revision=0)
+        created = False
+        try:
+            with target_path.open("xb") as target:
+                created = True
+                target.write(data)
+            self._forms.create_with_samples(form, samples)
+            self._assets.create(asset)
+        except Exception:
+            if created:
+                try:
+                    target_path.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning("Could not clean up a rejected Application Form upload (%s).", type(exc).__name__)
+            raise
         return ParsedFormRecord(form=form, samples=samples, asset=asset)
 
     def run_precheck(self, application_form_id: str) -> PrecheckResult:
@@ -210,23 +222,18 @@ class IntakePrecheckService:
             raise IntakeNotFoundError(f"Project not found: {project_id}")
         return project
 
-    def _save_upload(self, project_id: str, form_id: str, filename: str, source) -> Path:
-        """Save an uploaded file under the controlled data directory."""
+    def _upload_path(self, project_id: str, form_id: str, filename: str) -> Path:
+        """Return an owned path for the uploaded original once it has been validated."""
         safe_name = _safe_filename(filename)
-        target_dir = self._settings.data_dir / "projects" / project_id / "assets"
-        target_dir.mkdir(parents=True, exist_ok=True)
-        target_path = target_dir / f"{form_id}_{safe_name}"
-        with target_path.open("wb") as target:
-            shutil.copyfileobj(source, target)
+        target_path = self._settings.data_dir / "projects" / project_id / "assets" / f"{form_id}_{safe_name}"
+        require_safe_output_path(target_path)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
         return target_path
 
     def _load_parsed_form(self, form: ApplicationForm) -> ParsedApplicationForm:
-        """Precheck uses the retained version even if an output or intake file changes."""
-        original = self._forms.current_original(form.project_id)
-        if original and original.form_id == form.form_id:
-            from backend.infrastructure.office.application_original import parse_original
-            return parse_original(original.data, original.sha256)
-        return from_application_form(form, self._samples.list_by_project(form.project_id))
+        """Evaluate the saved application data without reopening a Word file."""
+        samples = self._samples.list_by_project(form.project_id)
+        return from_application_form(form, [row for row in samples if row.source_form_id in (None, form.form_id)])
 
     def _registered_supporting_attachments(self, project_id: str) -> tuple[str, ...]:
         """Return project attachments that can satisfy attachment references."""

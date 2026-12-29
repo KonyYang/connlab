@@ -1,7 +1,6 @@
 from pathlib import Path
 from dataclasses import replace
 from hashlib import sha256
-import json
 
 from sqlalchemy import create_engine, inspect
 
@@ -395,15 +394,14 @@ def test_confirmation_service_creates_project_records_with_repositories(tmp_path
         assert len(assets) == 2
         selected, = [asset for asset in assets if asset.source_role == "selected_application_form"]
         assert selected.source_intake_asset_id == "asset-5a"
+        assert selected.path == source and selected.sha256 == digest
+        assert selected.original_name == source.name
         assert case_repository.get("case-5").confirmed_project_id == result.project.project_id
         source.unlink()
         session.expire_all()
-        retained = form_repository.current_original(result.project.project_id)
-        assert retained.revision == 1 and retained.form_id == result.application_form.form_id
-        assert retained.source_asset_id == selected.asset_id
-        assert retained.data == contents and retained.sha256 == digest
-        assert retained.source_name == retained.output_name == source.name
-        assert json.loads(retained.fields_json)["requested_testing"] == "Bend testing"
+        assert form_repository.current_original(result.project.project_id) is None
+        assert form_repository.get(result.application_form.form_id).requested_testing == "Bend testing"
+        assert sample_repository.list_by_project(result.project.project_id)[0].quantity == 3
     finally:
         session.close()
 

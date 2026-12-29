@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getReportChapters } from '../../api/reportChapters';
 import {
   applyReportPreparation, getReportAuthoring, pickReportSource, retainReportCandidate, selectReportBase, getReportProjectInformation, previewReportPreparation, uploadReportSource,
+  cancelHistoricalReportReview, reviewHistoricalReport,
   type ReportAuthoringState, type ReportPreparationRequest, type ReportPreparationPreview, type ReportProjectInformation,
 } from '../../api/reportAuthoring';
 
@@ -30,6 +31,10 @@ export const preparationFields = (group:ReportPreparationPreview['changes'][numb
 type Review = { chapter?: number; request: ReportPreparationRequest; preview: ReportPreparationPreview; trigger: HTMLElement | null };
 type Selection = {mode:'update';output_id:string} | {mode:'import';source:ImportSource;action:ImportMode};
 
+function transientReference(sourceId: string | null | undefined): sourceId is string {
+  return sourceId?.startsWith("reference-review-") ?? false;
+}
+
 export function useReportPreparation(
   projectId: string, state: ReportAuthoringState | null, disabled: boolean,
   begin: () => (() => void) | null, changed: (state: ReportAuthoringState) => void,
@@ -45,6 +50,13 @@ export function useReportPreparation(
   const [applyError, setApplyError] = useState('');
   const outputId = state?.outputs.at(-1)?.output_id;
   const available = state?.project_id === projectId;
+  const reviewRequest = review?.request;
+  const referenceId = reviewRequest && 'source_id' in reviewRequest ? reviewRequest.source_id : undefined;
+  useEffect(() => {
+    if (transientReference(referenceId)) {
+      return () => { void cancelHistoricalReportReview(projectId, referenceId).catch(() => undefined); };
+    }
+  }, [projectId, referenceId]);
   // The chapter editor owns every outline request, including explicit reloads
   // on the same revision. Its parent can consume the accompanying summary once.
   const matrixId = state?.context.matrix_id;
@@ -93,9 +105,16 @@ export function useReportPreparation(
     return () => { current = false; };
   }, [projectId, available, outputId, revision, matrixId, attempt]);
 
-  async function retainCandidate(scope:'library'|'project',candidate_id:string,revision:number,isCurrent:()=>boolean) {
-    const retained = await retainReportCandidate(projectId,{scope,candidate_id,expected_revision:revision});
+  async function retainCandidate(scope:'library'|'project',candidate_id:string,revision:number,isCurrent:()=>boolean,
+    forContentReview = false) {
+    const retained = await retainReportCandidate(projectId,{
+      scope,candidate_id,expected_revision:revision,...(forContentReview ? {for_content_review:true} : {}),
+    });
     if (!isCurrent()) return;
+    if (transientReference(retained.source_id)) {
+      if (retained.revision !== revision) throw new Error('The report changed. Select the historical report again.');
+      return retained;
+    }
     const next = await getReportAuthoring(projectId);
     if (!isCurrent()) return;
     changed(next);
@@ -146,15 +165,17 @@ export function useReportPreparation(
     if (!release) return;
     const token=owner.current;
     reportError(null);
+    let reference: string | null = null;
     try {
       const picked=await pickReportSource(projectId,state.revision);
+      reference=picked?.source_id ?? null;
       if (owner.current!==token) return;
       if (!picked) {
         window.setTimeout(()=>{if (trigger.isConnected) trigger.focus();},0);
         return;
       }
-      const validSource=picked.mode==='standard' || (picked.mode==='similar' &&
-        picked.state.sources.some(item=>item.source_id===picked.source_id && item.role==='layout_reference'));
+      const validSource=picked.mode==='standard' || transientReference(picked.source_id) ||
+        picked.state.sources.some(item=>item.source_id===picked.source_id && item.role==='layout_reference');
       if (!validSource || picked.state.project_id!==projectId || picked.state.outputs.at(-1)?.output_id!==outputId) {
         throw new Error('The report changed during selection. Reload and choose the file again.');
       }
@@ -191,7 +212,10 @@ export function useReportPreparation(
       }
     } catch (cause) {
       if (owner.current===token) reportError(cause instanceof Error ? cause.message : 'Unable to import this template. Retry or choose More tools → Advanced import.');
-    } finally {release();}
+    } finally {
+      if (transientReference(reference)) void cancelHistoricalReportReview(projectId, reference).catch(() => undefined);
+      release();
+    }
   }
 
   async function preview(selection: Selection, chapter?: number) {
@@ -207,6 +231,8 @@ export function useReportPreparation(
     setPreviewing(true);
     if (selection.mode === 'update') setAttempt(n => n + 1);
     setApplyError('');
+    let referenceId: string | undefined;
+    let keepReference = false;
     try {
       let request: ReportPreparationRequest;
       if (selection.mode==='update') {
@@ -217,9 +243,12 @@ export function useReportPreparation(
         if (action==='original' && !window.confirm('Use the complete selected project report, including its results? The previous version will remain in Version history.')) return;
         const retained = source.kind==='standard' ? undefined :
           source.kind==='retained' ? {source_id:source.source.source_id,revision:state.revision} :
-          source.kind==='local' ? await retainWordSource(projectId,source.file,action==='original'?'original':'layout_reference',
-            state.revision,isCurrent,changed) :
-          await retainCandidate(source.kind,source.candidate.candidate_id,state.revision,isCurrent);
+          source.kind==='local' ? (action === 'original'
+            ? await retainWordSource(projectId,source.file,'original',state.revision,isCurrent,changed)
+            : await reviewHistoricalReport(projectId, source.file, state.revision)) :
+          await retainCandidate(source.kind,source.candidate.candidate_id,state.revision,isCurrent,
+            action !== 'original' && !!state.live?.structured_content);
+        referenceId=retained?.source_id;
         if (!isCurrent() || (source.kind!=='standard' && !retained)) return;
         if (action==='original' && retained) {
           const next=await selectReportBase(projectId,retained.source_id,retained.revision,true);
@@ -231,10 +260,16 @@ export function useReportPreparation(
           retained ? {...common,mode:'similar',source_id:retained.source_id} : {...common,mode:'standard'};
       }
       const preview = await previewReportPreparation(projectId,request);
-      if (isCurrent()) setReview({request,preview,trigger,chapter});
+      if (isCurrent()) {
+        keepReference = true;
+        setReview({request,preview,trigger,chapter});
+      }
     } catch (cause) {
       if (isCurrent()) reportError(cause instanceof Error ? cause.message : 'Unable to preview this report. Check the source and retry.');
     } finally {
+      if (!keepReference && transientReference(referenceId)) {
+        void cancelHistoricalReportReview(projectId, referenceId).catch(() => undefined);
+      }
       if (isCurrent()) setPreviewing(false);
       release();
     }

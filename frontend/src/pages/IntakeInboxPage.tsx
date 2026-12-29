@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ApiRequestError,
+  createManualIntake,
   ensureNewProjectApplicationDraft,
   getIntakeCaseReview,
   getIntakePackageDetail,
@@ -737,9 +738,30 @@ export function IntakeInboxPage({
       selectedAssetId: draft.selected_form_asset_id ?? refreshed.assets[0]?.asset_id ?? null,
       selectedWordAssetId: draft.selected_form_asset_id ?? null,
       selectedPrecheckCaseId: draft.case_id,
-      sourceMode: refreshed.source_type === "outlook_msg" ? "msg" : "word",
+      sourceMode: refreshed.source_type === "direct_application_form" ? "word" : "msg",
       directWordName: null
     });
+  }
+
+  async function handleManualApplication(): Promise<void> {
+    if (preparingSource || intakeInteractionLocked || importing) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const draft = packageImport
+        ? await ensureNewProjectApplicationDraft(packageImport.package_id)
+        : await createManualIntake({});
+      await applyPreparedDraft(draft);
+    } catch (error) {
+      const duplicate = draftDuplicateConflictFromError(error);
+      if (duplicate && packageImport) {
+        setDuplicateDraft({ check: duplicate, packageId: packageImport.package_id });
+      } else {
+        setImportError(error instanceof Error ? error.message : "Unable to start a manual application.");
+      }
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function applySelectedDraft(
@@ -959,6 +981,13 @@ export function IntakeInboxPage({
                 disabled={intakeInteractionLocked || preparingSource} onClick={() => wordInputRef.current?.click()}>
                 Choose request form…
               </button>
+              {!activeCase && unmatchedEmail.unreadable.length === 0 ? (
+                <button className="secondary-action ui-secondary-action" type="button"
+                  disabled={intakeInteractionLocked || preparingSource || importing}
+                  onClick={() => void handleManualApplication()}>
+                  Fill in application manually
+                </button>
+              ) : null}
             </div>
           ) : null}
           {packageImport && activeCase != null ? (
@@ -1001,7 +1030,17 @@ export function IntakeInboxPage({
             />
           ) : !packageImport ? (
             <section className="new-project-editor-panel new-project-editor-empty">
-              <strong>Import a request email to start</strong>
+              <strong>Start a project request</strong>
+              <button className="secondary-action ui-secondary-action" type="button"
+                disabled={intakeInteractionLocked || preparingSource || importing}
+                onClick={() => wordInputRef.current?.click()}>
+                Choose request form…
+              </button>
+              <button className="secondary-action ui-secondary-action" type="button"
+                disabled={intakeInteractionLocked || preparingSource || importing}
+                onClick={() => void handleManualApplication()}>
+                Fill in application manually
+              </button>
             </section>
           ) : null}
         </main>
@@ -1135,7 +1174,7 @@ function missingRequestMessage(attachments: IntakeAsset[], unreadable: string[])
     const names = legacyFiles.map(asset => asset.original_name).join(", ");
     messages.push(`Legacy Word files could not be checked (${names}). If one contains the request, save it as a .docx in Word and choose that copy.`);
   }
-  return messages.join(" ") || "No E-3718 Laboratory Testing Request was found in the email attachments. Choose the completed .docx request form.";
+  return messages.join(" ") || "No E-3718 Laboratory Testing Request was found in the email attachments.";
 }
 
 function emptySetupValues(defaultProjectLeader = ""): NewProjectSetupConfirmationValues {

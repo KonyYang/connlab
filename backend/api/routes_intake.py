@@ -318,6 +318,8 @@ class ManualIntakeRequest(BaseModel):
     product_name: str | None = None
     requester: str | None = None
     email: str | None = None
+    phone: str | None = None
+    request_date: str | None = None
     business_unit: str | None = None
     project_no: str | None = None
     form_no: str | None = None
@@ -334,7 +336,7 @@ class ManualIntakeResponse(BaseModel):
     case_id: str
     draft_id: str
     package_status: str
-    selected_form_asset_id: str
+    selected_form_asset_id: str | None = None
     missing_required_fields: list[str]
     next_action: str
 
@@ -912,6 +914,8 @@ def _manual_intake_input(request: ManualIntakeRequest) -> ManualIntakeInput:
         product_name=request.product_name,
         requester=request.requester,
         email=request.email,
+        phone=request.phone,
+        request_date=request.request_date,
         business_unit=request.business_unit,
         project_no=request.project_no,
         form_no=request.form_no,
@@ -938,7 +942,7 @@ def _manual_intake_response(result: ManualIntakeResult) -> ManualIntakeResponse:
         case_id=result.case.case_id,
         draft_id=result.draft.draft_id,
         package_status=result.package.status.value,
-        selected_form_asset_id=result.asset.asset_id,
+        selected_form_asset_id=result.case.selected_form_asset_id,
         missing_required_fields=list(result.missing_required_fields),
         next_action=(
             "review_manual_intake"

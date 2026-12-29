@@ -46,6 +46,7 @@ class Section2WriteBackCommand:
     report_drafting_days: int = 3
     review_days: int = 1
     operator: str | None = None
+    review_approval: dict | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +56,7 @@ class Section2WriteBackResult:
     project_id: str
     draft_id: str
     target_application_form_path: Path
-    backup_path: Path
+    backup_path: Path | None
     changed_fields: tuple[WordSection2FieldChange, ...]
     unchanged_fields: tuple[WordSection2FieldChange, ...]
     warnings: tuple[str, ...]
@@ -97,12 +98,15 @@ class Section2WriteBackService:
             "sample_condition": preview.sample_condition or "",
         }
         try:
+            if command.review_approval is not None and not set(command.review_approval["fields"]) <= fields.keys():
+                raise ValueError("The Section 2 write-back accepts only approved laboratory fields.")
+            options = {"review_approval": command.review_approval} if command.review_approval else {}
             write_result = self._application.write_back(
-                command.project_id, approval=Section2Approval(command.draft_id, target, fields)
+                command.project_id, approval=Section2Approval(command.draft_id, target, fields), **options,
             )
         except (ValueError, OSError) as exc:
             raise Section2WriteBackError(str(exc)) from exc
-        if not write_result.backup_path:
+        if write_result.changed_fields and not write_result.backup_path:
             raise Section2WriteBackError("Check the Application Form backup before continuing.")
 
         def section_fields(changes):

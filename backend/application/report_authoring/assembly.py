@@ -194,7 +194,11 @@ class ReportAssembly:
         content = generated.file_path.read_bytes()
         artifact = ReportSource(generated.report_revision_id, 'working_copy', generated.file_name,
                                 sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
-        service.assets.retain(project_id, artifact, content)
+        from .internal_state import uses_report_content
+        if uses_report_content(state):
+            service.assets.stage_report(project_id, artifact, content)
+        else:
+            service.assets.retain(project_id, artifact, content)
         record = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
                   'base_source_id': state.base_source_id, 'parent_output_id': output['output_id'],
                   'status': 'needs_review', 'operation': 'batch_assembly',

@@ -186,7 +186,7 @@ class RecoverableProjectFilePublisher:
         probe.unlink()
         return effect
 
-    def publish(self, effect):
+    def publish(self, effect, *, before_install=None):
         self.verify_workspace()
         stage, target = Path(effect["stage"]), Path(effect["target"])
         self._verify_publication_paths(stage, target, effect)
@@ -249,6 +249,8 @@ class RecoverableProjectFilePublisher:
         if backup is not None and effect.get("overwrite_original"):
             self._verify_overwrite_directories(effect)
             self._verify_backup(backup, effect)
+        if before_install:
+            before_install()
         self._verify_publication_paths(stage, target, effect)
         if file_identity(stage) != effect["identity"]:
             raise ValueError("The owned staged file changed; retain it for recovery.")
@@ -259,6 +261,41 @@ class RecoverableProjectFilePublisher:
             raise ValueError("Published target changed before receipt verification.")
         effect["phase"] = "published"
         self.journal.save(self.state)
+
+    def cancel_uninstalled_application(self, effect):
+        """Leave an expired candidate uninstalled and restore any verified archived original."""
+        if (not effect.get("application_cancel_pending") or effect["phase"] == "published"
+                or self.state["effects"].get("application_form") is not effect):
+            raise ValueError("The Application Form has no unpublished replacement to cancel.")
+        self.verify_workspace()
+        stage, target = (Path(effect[key]) for key in ("stage", "target"))
+        self._verify_publication_paths(stage, target, effect)
+        if effect["phase"] == "ready":
+            return False  # No archive or installation has been attempted.
+        if target.exists():
+            identity = file_identity(target)
+            if identity == effect.get("restore_identity"):
+                with _verified_overwrite_file(target, identity, effect["prior"]):
+                    sync_directory(target.parent)
+                return True  # Process loss after the exclusive restoration.
+            if effect["phase"] == "backup_intent" and identity == effect["prior_identity"]:
+                self._verify_prior(target, effect)
+                return False
+            raise ValueError("The Application Form destination contains a different file. Retain it and the recovery files.")
+        if not effect["backup"]:
+            return False
+        backup = Path(effect["backup"])
+        if effect.get("timestamped_backup"):
+            batch = self.state["backup_batch"]
+            self._verify_history_root(backup.parent.parent, batch)
+            if not backup.exists() and effect["phase"] == "backup_intent" and batch.get("pending"):
+                pending_backup = Path(batch["pending"]) / backup.name
+                self._verify_backup(pending_backup, effect)
+                self._archive_to_timestamp_batch(stage, target, backup, effect)
+        self._verify_backup(backup, effect)
+        restore = self._prepare_restoration(stage, target, backup, effect)
+        self._install_restored_application(stage, target, restore, effect)
+        return True
 
     def complete_application_publication(self, effect):
         """Remove only the verified private aliases after durable output registration."""
@@ -304,12 +341,17 @@ class RecoverableProjectFilePublisher:
             target_action(_remove_overwrite_original, target, effect["identity"], effect["sha"])
         sync_directory(target.parent)
         if backup:
-            self.verify_workspace()
-            self._verify_publication_paths(stage, target, effect)
-            target_action(_move_without_replace, restore, target)
-            with _verified_overwrite_file(target, effect["restore_identity"], effect["prior"]):
-                sync_directory(target.parent)
-                sync_directory(restore.parent)
+            self._install_restored_application(stage, target, restore, effect)
+
+    def _install_restored_application(self, stage, target, restore, effect):
+        self.verify_workspace()
+        self._verify_publication_paths(stage, target, effect)
+        with _verified_overwrite_file(restore, effect["restore_identity"], effect["prior"]):
+            pass
+        target_action(_move_without_replace, restore, target)
+        with _verified_overwrite_file(target, effect["restore_identity"], effect["prior"]):
+            sync_directory(target.parent)
+            sync_directory(restore.parent)
 
     def _prepare_restoration(self, stage, target, backup, effect):
         # Keep an independent History copy. Prepare and identify all recovery bytes
@@ -672,8 +714,12 @@ class ProjectFilePublicationGateway:
         return effect
 
     @staticmethod
-    def publish(journal, state, effect, verify_workspace):
-        RecoverableProjectFilePublisher(journal, state, verify_workspace).publish(effect)
+    def publish(journal, state, effect, verify_workspace, *, before_install=None):
+        RecoverableProjectFilePublisher(journal, state, verify_workspace).publish(effect, before_install=before_install)
+
+    @staticmethod
+    def cancel_uninstalled_application(journal, state, effect, verify_workspace):
+        return RecoverableProjectFilePublisher(journal, state, verify_workspace).cancel_uninstalled_application(effect)
 
     @staticmethod
     def complete_application_publication(journal, state, effect, verify_workspace):

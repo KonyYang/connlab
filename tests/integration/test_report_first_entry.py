@@ -222,12 +222,15 @@ def test_picker_opens_template_folder_and_reuses_exact_source_without_publishing
     other = ok(action(client, first['state'], 'pick-source'))
     choose.file = original
     picked = ok(action(client, other['state'], 'pick-source'))
-    assert picked['source_id'] == first['source_id'] != other['source_id']
-    assert initialize(client, first).status_code == 409
+    assert len({first['source_id'], other['source_id'], picked['source_id']}) == 3
+    assert picked['state']['revision'] == state['revision']
+    assert all(pick['state']['sources'] == state['sources'] for pick in (first, other, picked))
+    assert initialize(client, first).status_code in (404, 409)
     assert initialize(client, picked, selected=['unreviewed']).status_code in (409, 422)
     updated = ok(initialize(client, picked))
     assert updated['live']['status'] == 'preparing'
-    assert updated['base_source_id'] == picked['source_id']
+    assert updated['base_source_id'] != picked['source_id']
+    assert all(source['source_id'] != picked['source_id'] for source in updated['sources'])
     assert not list(folder.iterdir()) and original.read_bytes() == before
     again = ok(action(client, updated, 'pick-source'))
     assert not again['requires_confirmation']
@@ -251,7 +254,7 @@ def test_picker_can_reset_to_approved_template_after_historical_import(lab, monk
     choose.file = historical
     state = ok(initialize(client, ok(action(client, state, 'pick-source'))))
     imported = sync(client)['outputs'][-1]['evidence']['project_information']['template_origin']
-    assert imported == {'file_name': historical.name, 'directory': str(historical.parent)}
+    assert imported == {'file_name': historical.name, 'directory': None}
     choose.file = approved
     reset = ok(action(client, state, 'pick-source'))
     assert reset['mode'] == 'standard' and not reset['unchanged'] and not reset['requires_confirmation']

@@ -98,17 +98,24 @@ def apply_application_form_tables(
                 plan_tables.append((table[1:], plan))
         elif len(plan) == len(_TEST_COLUMNS):
             structural.add(table_index)
-            columns = {field: index for field, index in plan.items() if field in fields}
+            columns = plan if test_requirement_rows is not None else {
+                field: index for field, index in plan.items() if field in fields
+            }
             if not columns:
                 continue
             if plan_found:
                 raise ValueError("Multiple Application Form tests and specifications tables need review.")
             plan_found = True
-            lines = {field: _nonempty_lines(fields[field]) for field in columns}
-            rows = [
-                {field: values[index] if index < len(values) else "" for field, values in lines.items()}
-                for index in range(max(map(len, lines.values()), default=0))
-            ]
+            if test_requirement_rows is not None:
+                rows = [{"test_item": item.tests_to_be_performed.strip(),
+                         "applicable_specifications": item.applicable_specifications.strip()}
+                        for item in test_requirement_rows]
+            else:
+                lines = {field: _nonempty_lines(fields[field]) for field in columns}
+                rows = [
+                    {field: values[index] if index < len(values) else "" for field, values in lines.items()}
+                    for index in range(max(map(len, lines.values()), default=0))
+                ]
             changed |= _write_columns(table[1:], columns, rows, "tests and specifications", read_cell, write_cell)
             handled.update(columns)
     if sample_rows and not sample_found:

@@ -117,6 +117,9 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
 
   const locked = busy || disabled;
   const latest = state?.outputs[state.outputs.length - 1];
+  const availableRoles = state?.live?.structured_content
+    ? roles.filter(([value]) => value !== "original" && value !== "layout_reference") : roles;
+  const uploadRole = availableRoles.some(([value]) => role === value) ? role : "evidence";
   return <section className="report-preparation" aria-label="Report sources and mappings">
     <h3>Sources and decisions</h3>
     {error && <p role="alert">{error}</p>}
@@ -124,8 +127,8 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
     {state && <>
         <fieldset disabled={locked}>
           <legend>Retain a source</legend>
-          <label>Source role <select value={role} onChange={event => setRole(event.target.value as ReportSourceRole)}>
-            {roles.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          <label>Source role <select value={uploadRole} onChange={event => setRole(event.target.value as ReportSourceRole)}>
+            {availableRoles.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
           <label>Source file <input type="file" accept=".docx,.xlsx,.csv,.pdf,.png,.jpg,.jpeg,.txt,.zip"
             onChange={event => { const next = event.target.files?.[0] || null; setFile(next);
@@ -137,7 +140,7 @@ export function ReportAuthoringPanel({ projectId, disabled = false, onOperationS
               event.currentTarget.value = '';
               if (files.length) void run(() => uploadTemperatureResultsFolder(projectId, files, state.revision));
             }} />
-          <button type="button" disabled={!file} onClick={() => file && void run(() => uploadReportSource(projectId, file, role, state.revision))}>Retain source copy</button>
+          <button type="button" disabled={!file} onClick={() => file && void run(() => uploadReportSource(projectId, file, uploadRole, state.revision))}>Retain source copy</button>
           <button type="button" onClick={() => folderInput.current?.click()}>Import Results Folder</button>
         </fieldset>
         <ul>{state.sources.map(source => <li key={source.source_id}>

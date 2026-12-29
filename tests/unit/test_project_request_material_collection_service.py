@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -428,6 +429,33 @@ def test_preview_accepts_written_back_application_form_in_submitted_material(
     assert "write-back" in submitted_item.message
 
 
+
+def test_changed_registered_form_is_not_copied_as_current_intake_evidence(tmp_path):
+    source = _write(tmp_path / "source" / "application.docx", b"changed after registration")
+    service = _service(tmp_path, [
+        _asset("form", FileAssetType.APPLICATION_FORM, source, source.name, sha256=_sha("original")),
+    ])
+    preview = service.preview("P1")
+    assert preview.items[0].status == "missing_source"
+    assert "inaccessible or changed" in preview.items[0].message
+    with pytest.raises(ProjectRequestMaterialCollectionConflictError):
+        service.collect("P1")
+    assert not preview.items[0].target_path.exists()
+    assert source.read_bytes() == b"changed after registration"
+
+
+def test_two_typed_intake_sources_require_review(tmp_path):
+    source_a = _write(tmp_path / "source" / "first.docx", b"first")
+    source_b = _write(tmp_path / "source" / "second.docx", b"second")
+    service = _service(tmp_path, [
+        _asset("A", FileAssetType.APPLICATION_FORM, source_a, source_a.name),
+        _asset("B", FileAssetType.APPLICATION_FORM, source_b, source_b.name),
+    ])
+    preview = service.preview("P1")
+    assert any("Multiple selected Application Form" in issue for issue in preview.blockers)
+    assert not preview.items
+
+
 def test_rebuild_ignores_old_targets_only_inside_replaced_folder(tmp_path: Path) -> None:
     source = _write(tmp_path / "source" / "application.docx", b"form")
     service = _service(tmp_path, [_asset("form", FileAssetType.APPLICATION_FORM, source, "application.docx")])
@@ -501,7 +529,7 @@ def test_basic_material_resume_handles_frozen_intent_before_missing_source(tmp_p
 
 
 def _sha(label: str) -> str:
-    return (label.encode().hex() * 64)[:64]
+    return sha256(label.encode()).hexdigest()
 
 
 def _asset(
