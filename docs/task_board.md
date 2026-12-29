@@ -2039,7 +2039,66 @@
       "closed_at": "2026-12-29T15:47:03.240359Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_DIRECT_EDIT_AND_GENERATE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab\\local\\wt\\rui",
+      "branch": "codex/report-direct-1229",
+      "resources": [
+        "report-authoring-output",
+        "report-confirmation-and-drafts",
+        "report-direct-fixtures",
+        "word-office-automation"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
+        "summary": "Report 与 Workbench 直填、自动留存、一次确认及按当前内容生成工作稿",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "执行 ConnLab-UI-Optimization-Notes-CN.md 合并方案和15组场景。B 依据及冲突、A1 当前稿和安全生成、A2 表内录入与 Tested、C 步骤和来源简化、交付保护、独立回归。限报告和相关工作台，英文和键盘，隔离验证，不改受控模板、真实资料或签发权限。",
+        "scope_paths": [
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/project-workbench",
+          "frontend/src/api",
+          "frontend/src/pages",
+          "frontend/src/workbench.css",
+          "frontend/src/styles.css",
+          "frontend/src/App.tsx",
+          "frontend/src/App.test.tsx",
+          "frontend/src/components/common",
+          "backend/api",
+          "backend/application/report_authoring",
+          "backend/application/report_workspace_service.py",
+          "backend/application/internal_report_generation_service.py",
+          "backend/application/customer_report_source_resolver.py",
+          "backend/application/customer_report_projection_service.py",
+          "backend/application/project_customer_report_job_service.py",
+          "backend/application/current_report_update_service.py",
+          "backend/application/interfaces",
+          "backend/domain",
+          "backend/infrastructure/files",
+          "backend/infrastructure/office/report_authoring",
+          "backend/infrastructure/office/customer_report_document_gateway.py",
+          "backend/infrastructure/storage",
+          "tests/unit",
+          "tests/integration",
+          "docs/operational",
+          "docs/FRONTEND_GUIDE.md"
+        ],
+        "risk_reasons": [
+          "工程确认与执行、跨窗口协作及自动保存",
+          "Word 正文写入、预览及交付边界"
+        ],
+        "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
+        "started_at": "2026-12-29T16:48:36.892238Z",
+        "updated_at": "2026-12-29T16:48:36.892238Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
