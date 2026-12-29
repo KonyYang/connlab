@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_FORM_IMPORT_ACTION",
-    "tier": "micro",
-    "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
-    "summary": "在生成文件列表直接显示缺失申请单底稿的导入操作",
+    "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
+    "tier": "high_risk",
+    "subject": "a57d1646b0f7b10c64fa69d669d5fe588710b5a5",
+    "summary": "申请单与报告单向输出架构纠偏及旧 Word 副本管理退出",
     "disposition": "completed",
-    "decision_ref": "用户明确确认仅本地关闭已集成的旧任务，保留工作树和验收记录，不推送；随后启动申请单与报告单向输出新专项。",
-    "closed_at": "2026-12-29T01:04:15.834569Z"
+    "decision_ref": "用户明确要求关闭已本地集成的专项。按该专项既有约束仅本地关闭，保留工作树及验收记录，不推送。",
+    "closed_at": "2026-12-29T05:12:09.789127Z"
   },
   "retained_history": [
     {
@@ -1974,181 +1974,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确确认仅本地关闭已集成的旧任务，保留工作树和验收记录，不推送；随后启动申请单与报告单向输出新专项。",
       "closed_at": "2026-12-29T01:04:06.210362Z"
+    },
+    {
+      "task_id": "TASK_FORM_IMPORT_ACTION",
+      "tier": "micro",
+      "subject": "d4e8f17036bc29e2a0dd96b425e5e5cdbcdbf7eb",
+      "summary": "在生成文件列表直接显示缺失申请单底稿的导入操作",
+      "disposition": "completed",
+      "decision_ref": "用户明确确认仅本地关闭已集成的旧任务，保留工作树和验收记录，不推送；随后启动申请单与报告单向输出新专项。",
+      "closed_at": "2026-12-29T01:04:15.834569Z"
     }
   ],
-  "tasks": {
-    "TASK_WORD_ONE_WAY_OUTPUT_EXIT": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\w1",
-      "branch": "codex/word-one-way-1229",
-      "resources": [
-        "project-library-word-migration",
-        "word-office-automation",
-        "word-work-directory"
-      ],
-      "integrated_head": "53c7a8f6d7c2cd616f60392a644801fd5fb112b9",
-      "task": {
-        "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
-        "summary": "申请单与报告单向输出架构纠偏及旧 Word 副本管理退出",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "按用户授权附件实施。覆盖三种申请建项、项目申请单按需发现与字段确认、安全选择性回填、报告业务内容独立保存与一次性导入、基于当前模板重建、安全同名发布、隔离迁移、旧机制退出、项目库兼容、诊断与回归。保护原始资料、正式业务与人工成果。独立复审、QA、实测及本地集成后停在 ready_for_close。保留真实历史，禁止真实业务试写、远端推送和自动关闭。",
-        "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/domain",
-          "backend/infrastructure/files",
-          "backend/infrastructure/office",
-          "backend/infrastructure/project_library",
-          "backend/infrastructure/storage",
-          "backend/modules/intake",
-          "frontend/src/api",
-          "frontend/src/features/intake",
-          "frontend/src/features/new-project",
-          "frontend/src/features/precheck",
-          "frontend/src/features/project-workbench",
-          "frontend/src/features/project-library",
-          "frontend/src/features/report-workspace",
-          "frontend/src/pages/IntakeInboxPage.tsx",
-          "frontend/src/pages/IntakeInboxPage.test.tsx",
-          "frontend/src/pages/IntakeCaseReviewPage.tsx",
-          "frontend/src/pages/IntakePackageDetailPage.tsx",
-          "frontend/src/pages/ProjectWorkbenchPage.tsx",
-          "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
-          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
-          "tests/unit",
-          "tests/integration",
-          "tests/fixtures",
-          "docs/PROJECT_CONTEXT.md",
-          "docs/operational/rpt01.md",
-          "docs/operational/word_one_way_output.md",
-          "docs/architecture/report_authoring.md",
-          "docs/architecture/project_library.md",
-          "docs/architecture/office_diagnostics.md"
-        ],
-        "risk_reasons": [
-          "历史业务数据与完整 Word 的可恢复迁移",
-          "申请单及报告的权威来源、人工成果保护、Office 正式发布及恢复",
-          "报告内容存储与构造的跨层调整以及正式审批签发兼容"
-        ],
-        "activation_head": "eff38e4debef54c2e026ec81424a4da3e915970e",
-        "started_at": "2026-12-29T01:05:26.512617Z",
-        "updated_at": "2026-12-29T04:47:26.826290Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户侧窗口附件复核 01a2bfd7-b941-70a2-9537-c99ad8208235 同专项补齐普通客户报告单向生成与无模板保存验收",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
-          "subject": "a57d1646b0f7b10c64fa69d669d5fe588710b5a5",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/saved_content_editing.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/infrastructure/files/customer_report_destination.py",
-            "backend/infrastructure/files/report_delivery_workspace.py",
-            "backend/infrastructure/office/customer_report_document_gateway.py",
-            "backend/infrastructure/office/report_authoring/customer_copy.py",
-            "backend/infrastructure/office/report_authoring/template_content.py",
-            "docs/operational/word_one_way_output.md",
-            "frontend/src/api/reportPreview.ts",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/CustomerContentDialog.tsx",
-            "frontend/src/features/report-workspace/CustomerReportDownload.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
-            "tests/integration/test_incremental_report_save.py",
-            "tests/integration/test_internal_report_revision.py",
-            "tests/integration/test_word_one_way_output.py",
-            "tests/unit/test_customer_report_document_gateway.py"
-          ],
-          "summary": "完成原专项返修。由已保存业务内容独立生成普通客户报告，继续保护人工输出、工程签认、正式审批与交付。验证模板缺失或不兼容时的正文与 Worksheet 保存，以及隔离移除普通产物后的实际重建。只在本地集成，保留前次验收和工作树。",
-          "validation": [
-            {
-              "status": "passed",
-              "name": "独立后端最终定向回归",
-              "passed": 264,
-              "office_deselected": 2,
-              "additional_api_passed": 3,
-              "updated_fixture_non_office_passed": 2,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/w1-evidence/customer-revision/QA-REVISE.md"
-            },
-            {
-              "status": "passed",
-              "name": "安装版 Office 完整门禁",
-              "passed": 33,
-              "non_office_deselected": 9132,
-              "elapsed_seconds": 304.78,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/w1-evidence/customer-revision/复核验收记录.md",
-              "note": "安装版 Word 实际重新打开 DOCX 并解析 PDF。全新进程先生成普通客户报告、重建内部报告，隔离删除普通件和停用旧存储后工作，核对申请单恢复、图片、图表和实际可见内容。"
-            },
-            {
-              "status": "passed",
-              "name": "前端全量与构建",
-              "passed": 2374,
-              "existing_skipped": 1,
-              "build": "passed",
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/w1-evidence/customer-revision/customer-revision-frontend.log",
-              "build_evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/w1-evidence/customer-revision/customer-revision-build.log"
-            },
-            {
-              "status": "passed",
-              "name": "实际 Chrome 工作台验收",
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/w1-evidence/customer-revision/复核验收记录.md",
-              "note": "保存后直接生成客户报告并回读，同名取消保留人工文件摘要。暂缺模板时核对普通正文保存、生成提示和 Worksheet 草稿。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "以原专项已批准的读写、文件、正式业务边界承接返修，实查客户输出与模板不可用路径。"
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "完成普通客户报告、模板不可用保存及单向输出回归，复验受审冻结版。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "独立复审最终 27 文件，项目目录身份和候选生成后工程资料变化两处已修复并复验。"
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "独立确认后端定向、公共 API、前端全量与构建，安装版 Office 全集及隔离真实浏览器验收。"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "独立核实已审补丁、任务分支、合并基线、预留范围、两树洁净和当前看板。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "a57d1646b0f7b10c64fa69d669d5fe588710b5a5",
-            "primary_before": "276d8a0ae489fa2f18480d90510a5f598dbd3d51",
-            "integrated_head": "53c7a8f6d7c2cd616f60392a644801fd5fb112b9",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
