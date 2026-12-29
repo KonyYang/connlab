@@ -4,6 +4,8 @@ import * as api from '../../api/client';
 import * as progress from '../../api/tested';
 import {getWorksheet, getWorksheetDrafts, getWorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
+import {WorksheetImportHost} from './WorksheetImportHost';
+import {InternalReportMode} from './reportContentMode';
 
 vi.mock('../../api/resultsWorksheet', () => ({
   checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
@@ -379,4 +381,35 @@ it('only reports zero after a complete scan and removes obsolete counts on failu
     expect(screen.queryByText(/0 supported files/)).toBeNull();
     expect(button('Choose files').disabled).toBe(false);
   }
+});
+
+it('keeps unadopted files for their original step across report remounts without blocking editing',async()=>{
+  const view=(chapter:boolean)=><InternalReportMode.Provider value>
+    <WorksheetImportHost project="P" matrix="M">
+      {chapter?<ResultsWorksheet projectId="P" matrixId="M" target={step}/>:<span>Other chapter</span>}
+    </WorksheetImportHost>
+  </InternalReportMode.Provider>;
+  const screenView=render(view(true));
+  await screen.findByRole('button',{name:'Details for step 10(b)'});
+  fireEvent.click(button('Details for step 10(b)'));
+  click('Import measurement data');
+  await screen.findByRole('button',{name:'Choose files'});
+  const name='unadopted.xlsx';
+  fireEvent.change(screen.getByLabelText('Measurement workbooks'),{target:{files:[new File(['test'],name)]}});
+  expect(screen.getByText(name)).toBeTruthy();
+  click('Minimize import');
+  expect((screen.getByLabelText('Step 10(b) Result',{selector:'textarea'}) as HTMLTextAreaElement).disabled).toBe(false);
+  expect(screen.queryByText(name)).toBeNull();
+  expect(screen.getByText(/Step 10\(b\) · Import in progress/)).toBeTruthy();
+  expect(button('Cancel import').disabled).toBe(false);
+  screenView.rerender(view(false));
+  screenView.rerender(view(true));
+  await screen.findByRole('button',{name:'Resume import'});
+  click('Resume import');
+  expect(screen.getByText(name)).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Import 1 file'})).toBeTruthy();
+  click('Cancel import');
+  expect(screen.queryByRole('button',{name:'Resume import'})).toBeNull();
+  expect(screen.queryByText(name)).toBeNull();
+  expect(vi.mocked(api.requestJson).mock.calls.filter(([,request])=>request?.method==='POST')).toHaveLength(0);
 });

@@ -57,7 +57,9 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
   const label=/^group\s/i.test(group.label)?group.label:'Group '+group.label;
   const samples=group.rows[0]?.samples?.trim();
   const shared=samples && group.rows.every(row=>row.samples?.trim()===samples);
-  const quantity=more && samples && /^\d+$/.test(samples) ? samples+(samples==='1'?' set':' sets') : samples;
+  const numeric=samples && /^\d+$/.test(samples);
+  const quantity=numeric && internal ? samples+(samples==='1'?' sample':' samples') :
+    numeric && more ? samples+(samples==='1'?' set':' sets') : samples;
   return <>
     {more?<div className="c6-switch">
       <IconButton label="Previous group" icon="arrow-left" disabled={locked || !previous}
@@ -85,11 +87,11 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
       <IconButton label="Next group" icon="arrow-right" disabled={locked || !next}
         onClick={()=>next && go(next)}/>
     </div>:<h3>{label}</h3>}
-    {shared && <span title="Matrix samples">{!more && 'Samples '}{quantity}</span>}
-    {items.targets ? <>
+    {shared && <span title="Matrix samples">{(internal ? !numeric : !more) && 'Samples '}{quantity}</span>}
+    {!internal && (items.targets ? <>
       <span><UiIcon name="check"/>{items.counts.signed-held}/{items.counts.total} confirmed</span>
       <span><UiIcon name="file"/>{items.counts.written} {internal?'saved in report':more?'written to Word':'written'}</span>
-    </>:<span>{group.rows.length} steps</span>}
+    </>:<span>{group.rows.length} steps</span>)}
   </>;
 }
 

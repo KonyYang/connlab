@@ -259,7 +259,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         </table>
       </div>
       <div className="wb-key">
-        {Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark].join(" ")}</span>)}
+        {markers.size>0 && <details>
+          <summary>Step status</summary>
+          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark][1]}</span>)}</div>
+        </details>}
         <span>F2 / right-click for details</span>
       </div>
     </>}

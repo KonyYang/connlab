@@ -1,10 +1,12 @@
+import {temperatureSuggestion} from './worksheetCurrent';
 import {checkQuickStep} from '../../api/resultsWorksheet';
-import type {QuickFillSource, WorksheetBatch, WorksheetRow} from '../../api/resultsWorksheet';
+import type {TemperatureCheck,QuickFillSource, WorksheetBatch, WorksheetRow} from '../../api/resultsWorksheet';
 import type {Entry} from './worksheetEdits';
 import {rowKey,sameText,sameSource,type Row} from './worksheetReplies';
 
 export type Field='result'|'comment';
 export type QuickStatus={
+  direct?:boolean; reading?:TemperatureCheck;
   roundPending?:boolean; reviewCurrent?:boolean; preview:boolean; eligible:boolean; confirmed:boolean; temperature:boolean;
   revision:number; managementRevision:number; scope:string;
 };
@@ -46,6 +48,7 @@ export function quickHints(status:QuickStatus,step:WorksheetRow,entry:Entry|unde
       saved?.word_state==='conflict' || saved?.word_state==='outdated' || saved?.suggestion_id ||
       saved?.body_fields?.comment==='clear' || value.observation_mode==='separate') return {};
   if (status.temperature) {
+    if (status.direct) return temperatureSuggestion(value,entry,status.reading)?{comment:'Pass'}:{};
     return riseHint(step,value.result) && !value.base_result && !saved?.body_written && !saved?.measurement_id &&
       !saved?.decision && saved?.word_state!=='written' ? {comment:'Pass'} : {};
   }
@@ -134,8 +137,13 @@ export class QuickHistory {
       this.stack.pop();
       return this.stack.pop();
     }
-    if (!entry || entry.needsRefresh || entry.uncertainWrite || entry.saved?.decision || entry.saved?.body_written ||
-        entry.saved?.word_state==='written' || entry.status && !['pending','saving'].includes(entry.status) ||
+    // A previous signature belongs to the saved version, not to an edit
+    // still in the local queue. Undo may restore the text before this edit,
+    // but must never roll back a received signature or execution event.
+    const editing=entry?.status==='pending' || entry?.status==='saving';
+    if (!entry || entry.needsRefresh || entry.uncertainWrite ||
+        !editing && (entry.saved?.decision || entry.saved?.body_written || entry.saved?.word_state==='written') ||
+        entry.status && !editing ||
         !sameText(entry.value,latest.after) || !sameSource(entry.quick,latest.source)) {
       this.clear();
       return;

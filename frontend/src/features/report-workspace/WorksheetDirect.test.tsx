@@ -1,0 +1,401 @@
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
+  type WorksheetDraft,type WorksheetDrafts,type WorksheetWrite,type WorksheetRow} from '../../api/resultsWorksheet';
+import {confirmExecution,getTested,recordTested,type TestedSnapshot} from '../../api/tested';
+import {InternalReportMode} from './reportContentMode';
+import ResultsWorksheet from './ResultsWorksheet';
+
+vi.mock('../../api/resultsWorksheet',()=>({
+  checkWorksheet:vi.fn(),getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn(),
+  getWorksheetDrafts:async()=>drafts(),
+}));
+vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),recordTested:vi.fn(),
+  getTested:vi.fn(),listenTested:()=>()=>{}}));
+vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
+vi.mock('../../api/client',async original=>({
+  ...await original<typeof import('../../api/client')>(),
+  getGroupCompletion:async()=>({...identity,confirmed_matrix_id:'plan',revision:1,management_revision:3,
+    groups:[{group_id:'g',summary:{},status:'in_progress',steps:progress().rows.map(item=>({
+      ...item,linked:!!temperature?.some(t=>t.row_id===item.row_id),
+      evidence_review_required:!!temperature?.some(t=>t.row_id===item.row_id),
+    }))}]}),
+}));
+
+const identity={project_id:'direct',matrix_id:'plan'};
+const blank:WorksheetRow={token:'1',row_id:'v1',test:'Visual Examination',qualitative:true,
+  requirement:'No detrimental condition',description:'Visual Examination',normal_result:'No detriment',
+  samples:'17',wordings:['No visible damage','No detriment','No detrimental condition observed.']};
+const heat={...blank,token:'2',row_id:'heat',test:'Thermal Shock',condition:'50 cycles',
+  description:'Check after 50 cycles',normal_result:'No damage',wordings:['No damage'],requirement:'No damage'};
+const last={...blank,token:'3',row_id:'v2'};
+const rise={...heat,test:'T-rise',description:'T-rise',condition:'450 A',method:'EIA-364-70D',
+  requirement:'<30 °C',samples:'3',normal_result:undefined,qualitative:false,wordings:undefined};
+const decision={outcome:'pass' as const,confirmed_by:'Engineer',confirmed_at:'2026-12-01'};
+const draft=(row:WorksheetRow,result:string,comment:string):WorksheetDraft=>({
+  group_id:'g',row_id:row.row_id,step_token:row.token,basis:'none',base_result:'',base_comment:'',
+  result,comment,observation:result,observation_mode:'result',version:1,decision:null,
+});
+let rows:WorksheetRow[];
+let unrecorded:string|undefined;
+let saved:WorksheetDraft[];
+type ThermalCheck=NonNullable<WorksheetDrafts['temperature_checks']>[number];
+let temperature:ThermalCheck[]|undefined;
+function drafts():WorksheetDrafts{
+  return {...identity,result_confirmation:true,review_token:'current',editable:true,reason:'',rows:saved,
+    ...(temperature&&{temperature_checks:temperature,blocked:temperature}),
+    adoption:{basis:'none',token:'adoption',can_save:false,message:'',ready:0,written:0,outdated:0,conflicts:0}};
+}
+function progress():TestedSnapshot{
+  return {...identity,revision:1,management_revision:3,scopes:{g:'g1'},result_confirmation:true,group_counts:{},
+    rows:rows.map(step=>({row_id:step.row_id,step_token:step.token,group_id:'g',state:step.row_id===unrecorded?'unknown':'tested',eligible:true,effective_tested:step.row_id!==unrecorded}))};
+}
+function receipt(row:WorksheetWrite) {return {...row,version:row.expected_version+1,decision:null};}
+const field=(name:string)=>screen.getByRole('textbox',{name:'Step '+name}) as HTMLTextAreaElement;
+const header=()=>screen.getByRole('checkbox',{name:'Tested · Group 1'}) as HTMLInputElement;
+const set=(name:string,value:string)=>fireEvent.change(field(name),{target:{value}});
+const key=(name:string,key:string,options:KeyboardEventInit={})=>fireEvent.keyDown(field(name),{key,...options});
+const show=async()=>{
+  const sources=vi.fn(step=><span>Observed at step {step.token}</span>);
+  render(<InternalReportMode.Provider value><ResultsWorksheet projectId="direct" matrixId="plan"
+    target={null} {...{sources}}/></InternalReportMode.Provider>);
+  await screen.findByRole('textbox',{name:'Step 1 Result'});
+  await waitFor(()=>expect(header().disabled).toBe(false));
+  return sources;
+};
+beforeEach(()=>{
+  window.history.replaceState({},'');
+  sessionStorage.clear();localStorage.clear();vi.resetAllMocks();
+  rows=[blank,heat,last];saved=[];temperature=undefined;unrecorded=undefined;
+  vi.mocked(getWorksheet).mockImplementation(async()=>({...identity,revision:1,groups:[{id:'g',label:'1',rows}]}));
+  vi.mocked(getTested).mockImplementation(async()=>progress());
+  vi.mocked(checkWorksheet).mockImplementation(async()=>({drafts:drafts(),word:{...identity,status:'none',basis:'none',notice:'',file_name:'',groups:[]}}));
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>receipt(row));
+  vi.mocked(submitWorksheetBatch).mockImplementation(async(_,command)=>({batch_id:command.batch_id,rows:command.rows.map(receipt),skipped:[]}));
+  vi.mocked(confirmExecution).mockImplementation(async(_,request)=>{
+    const confirmed=request.rows.map(row=>{
+      const existing=saved.find(old=>old.row_id===row.row_id);
+      return existing?.decision?existing:{...receipt(row),tested_confirmation:true,
+        decision:{...decision,outcome:row.outcome??'pass' as const}};
+    });
+    saved=confirmed;
+    return {...progress(),changed:0,request_id:request.request_id,confirmed,skipped:[]};
+  });
+});
+afterEach(()=>{cleanup();sessionStorage.clear();localStorage.clear();});
+
+it('edits the grid without a mode, never accepts with Tab and retains a distinct description',async()=>{
+  await show();
+  await screen.findAllByPlaceholderText('No detriment');
+  expect(screen.queryByRole('button',{name:'Quick fill'})).toBeNull();
+  expect(screen.queryByText('Confirm current results with Tested')).toBeNull();
+  expect(screen.queryByText('No project Word report')).toBeNull();
+  expect(screen.queryByText('Insert wording…')).toBeNull();
+  expect(screen.getByText('Check after 50 cycles')).toBeTruthy();
+  const first=field('1 Result');
+  act(()=>first.focus());
+  key('1 Result','Tab');
+  expect(document.activeElement).toBe(field('1 Comment'));
+  expect(first.value).toBe('');
+  key('1 Comment','Tab',{repeat:true});
+  expect(field('1 Comment').value).toBe('');
+  key('1 Comment','Tab',{shiftKey:true});
+  key('1 Result','ArrowDown',{altKey:true});
+  const options=within(screen.getByRole('listbox',{name:'Result options'})).getAllByRole('option');
+  expect(options[0].textContent).toBe('No detriment');
+  key('1 Result','ArrowDown');
+  key('1 Result','Enter');
+  expect(first.value).toBe('No visible damage');
+  expect(field('1 Comment').value).toBe('');
+  key('1 Result','z',{ctrlKey:true});
+  expect(first.value).toBe('');
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
+it('scopes a read-only confirmed step to the row, without a blank decision, and restores the cell',async()=>{
+  saved=[draft(blank,'No visible damage','Pending'),{...draft(heat,'No damage','Pass'),decision}];
+  const sources=await show();
+  const cell=field('2 Comment');
+  act(()=>cell.focus());
+  cell.setSelectionRange(1,3,'backward');
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  const detail=screen.getByRole('region',{name:'Step 2 · Thermal Shock'});
+  expect(detail.closest('tr')?.previousElementSibling).toBe(cell.closest('tr'));
+  expect(within(detail).getByText(/Confirmed · Pass/)).toBeTruthy();
+  expect(within(detail).queryByLabelText('Decision')).toBeNull();
+  expect(within(detail).queryByText('Insert wording…')).toBeNull();
+  expect(within(detail).queryByText(/Pending/)).toBeNull();
+  expect(sources).not.toHaveBeenCalled();
+  fireEvent.click(within(detail).getByText('View result sources'));
+  expect(within(detail).getByText('Observed at step 2')).toBeTruthy();
+  fireEvent.click(within(detail).getByRole('button',{name:'Close details'}));
+  expect(document.activeElement).toBe(cell);
+  expect([cell.selectionStart,cell.selectionEnd,cell.selectionDirection]).toEqual([1,3,'backward']);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('freezes accepted results once and never clears execution from a checked group',async()=>{
+  await show();
+  await screen.findAllByPlaceholderText('No detriment');
+  fireEvent.click(header());
+  await waitFor(()=>expect(header().checked).toBe(true));
+  fireEvent.click(header());
+  fireEvent.click(screen.getByLabelText('Tested · Step 1'));
+  expect(confirmExecution).toHaveBeenCalledOnce();
+  expect(recordTested).not.toHaveBeenCalled();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  expect(screen.queryByText(/3 confirmed|Progress saved/)).toBeNull();
+  set('3 Result','Different');
+  expect(header().indeterminate).toBe(true);
+  expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByLabelText('Tested · Step 3') as HTMLInputElement).checked).toBe(false);
+  expect(field('3 Comment').value).toBe('Pass');
+  await act(async()=>{});
+});
+
+const check:ThermalCheck={group_id:'g',row_id:'heat',step_token:'2',unit:'°C',max_rise:'20.0',limit:'30',source_token:'verified'};
+it('formats 20 only from the current source and confirms the exact reading in one group request',async()=>{
+  rows=[blank,rise];
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  temperature=[check];
+  await show();
+  set('2 Result','20');
+  expect(field('2 Result').value).toBe('20 °C');
+  expect(field('2 Comment').value).toBe('');
+  expect(field('2 Comment').placeholder).toBe('Pass');
+  fireEvent.click(header());
+  await waitFor(()=>expect(confirmExecution).toHaveBeenCalledOnce());
+  expect(vi.mocked(confirmExecution).mock.calls[0][1].rows.find(r=>r.step_token==='2')).toMatchObject({
+    result:'20 °C',observation:'20 °C',observation_mode:'result',comment:'Pass',source_token:'verified',outcome:'pass',
+  });
+  expect(field('1 Result').value).toBe('No detriment');
+});
+
+it.each([{...check,max_rise:'19'}, {...check,source_token:undefined}, {...check,issue:'Missing samples.'},
+  {...check,max_rise:'30'}, {...check,unit:undefined}])('withholds Pass for missing, conflicting or out-of-range data %o',async record=>{
+  rows=[blank,rise];temperature=[record];
+  await show();
+  set('2 Result',record.max_rise==='30'?'30':'20');
+  expect(field('2 Comment').placeholder).toBe('');
+  if(!record.unit) expect(field('2 Result').value).toBe('20');
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('compares competing temperature sources without writing or inheriting a value until Tested',async()=>{
+  rows=[blank,rise];
+  temperature=[{...check,source_token:undefined,max_rise:undefined,issue:'Multiple measurements.',options:[
+    {source:'A.xlsx',locator:'Sheet1!A5',max_rise:'23',source_token:'a'},
+    {source:'B.xlsx',locator:'Sheet2!B6',max_rise:'20',source_token:'b'},
+  ]}];
+  await show();
+  set('2 Result','20');
+  expect(field('2 Comment').placeholder).toBe('');
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  fireEvent.click(screen.getByRole('radio',{name:/23 °C A.xlsx · Sheet1!A5/}));
+  expect(field('2 Result').value).toBe('20 °C');
+  expect(field('2 Comment').placeholder).toBe('');
+  fireEvent.click(screen.getByRole('radio',{name:/20 °C B.xlsx · Sheet2!B6/}));
+  expect(field('2 Comment').placeholder).toBe('Pass');
+  expect(confirmExecution).not.toHaveBeenCalled();
+  fireEvent.click(header());
+  await waitFor(()=>expect(confirmExecution).toHaveBeenCalledOnce());
+  const sent=vi.mocked(confirmExecution).mock.calls[0][1].rows;
+  expect(sent.find(r=>r.step_token==='2')).toMatchObject({result:'20 °C',comment:'Pass',source_token:'b'});
+  expect(sent.find(r=>r.step_token==='1')?.source_token).toBeUndefined();
+});
+
+it.each(['Fail','Failed'])('keeps explicit %s on a joint confirmation while skipping an unchanged valid step',async word=>{
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  await show();
+  set('2 Result','Crack across the contact surface');
+  set('2 Comment',word);
+  fireEvent.click(header());
+  await waitFor(()=>expect(confirmExecution).toHaveBeenCalledOnce());
+  const sent=vi.mocked(confirmExecution).mock.calls[0][1];
+  expect(sent.rows.map(row=>row.row_id)).toEqual(['heat','v2']);
+  expect(sent.rows[0]).toMatchObject({comment:word,outcome:'fail',observation:'Crack across the contact surface'});
+  await waitFor(()=>expect((screen.getByLabelText('Tested · Step 2') as HTMLInputElement).checked).toBe(true));
+  expect(field('2 Comment').value).toBe(word);
+  expect(field('2 Comment').closest('tr')?.dataset.outcome).toBe('Fail');
+});
+
+it('asks only for the reason for N/A and sends it only on the single-step action',async()=>{
+  await show();
+  set('2 Comment','N/A');
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  const button=screen.getByRole('button',{name:'Confirm N/A'}) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'No mating pair in this sample'}});
+  expect(confirmExecution).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(()=>expect(confirmExecution).toHaveBeenCalledOnce());
+  const sent=vi.mocked(confirmExecution).mock.calls[0][1];
+  expect(sent.mode).toBe('row');
+  expect(sent.rows).toHaveLength(1);
+  expect(sent.rows[0]).toMatchObject({row_id:'heat',comment:'N/A',outcome:'not_applicable',reviewed:true,
+    observation:'No mating pair in this sample',observation_mode:'separate'});
+});
+
+it('displays a Pending skip only on the affected row and retains independent accepted rows',async()=>{
+  await show();
+  vi.mocked(confirmExecution).mockImplementationOnce(async(_,request)=>({
+    ...progress(),changed:0,request_id:request.request_id,
+    skipped:[{group_id:'g',row_id:'heat',step_token:'2',reason:'Decision pending.'}],
+    confirmed:request.rows.filter(r=>r.step_token!=='2').map(row=>({...receipt(row),tested_confirmation:true,decision})),
+  }));
+  set('2 Comment','Pending');
+  fireEvent.click(header());
+  const reason=await screen.findByText('Decision pending.');
+  expect(reason.closest('tr')).toBe(field('2 Result').closest('tr'));
+  expect(vi.mocked(confirmExecution).mock.calls[0][1].rows[1].outcome).toBeUndefined();
+  expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByLabelText('Tested · Step 2') as HTMLInputElement).checked).toBe(false);
+  set('2 Comment','Refer');
+  expect(screen.queryByText('Decision pending.')).toBeNull();
+  await act(async()=>{});
+});
+
+it('preserves the seven Comment choices, native composition and identical confirmed values',async()=>{
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  await show();
+  key('1 Comment','ArrowDown',{altKey:true});
+  expect(screen.getAllByRole('option').map(item=>item.textContent)).toEqual(['Pass','Fail','N/A','Pending','Failed','Refer','Acceptable']);
+  key('1 Comment','Enter');
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(true);
+  const cell=field('2 Result');act(()=>cell.focus());
+  fireEvent.compositionStart(cell);
+  key('2 Result','Enter');
+  expect(document.activeElement).toBe(cell);
+  fireEvent.compositionEnd(cell);
+  key('2 Result','Enter',{shiftKey:true});
+  expect(document.activeElement).toBe(cell);
+  key('2 Result','Enter');
+  expect(document.activeElement).toBe(field('3 Result'));
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('retains a valid legacy decision in regular type and only records missing execution on a group check',async()=>{
+  rows=[blank,{...heat,condition_review:'Check transfer time against the application form and the actual test.'}];
+  saved=[{...draft(blank,'No detriment','Pass'),decision},{...draft(heat,'No damage','Pass'),decision,version:17}];
+  unrecorded='heat';
+  await show();
+  const row=field('2 Result').closest('tr')!;
+  expect(row.dataset.unconfirmed).toBe('false');
+  expect(within(row).queryByText(/Check transfer time/)).toBeNull();
+  expect(within(row).queryByRole('button',{name:'Review step 2'})).toBeNull();
+  const checkbox=screen.getByLabelText('Tested · Step 2') as HTMLInputElement;
+  expect(checkbox.checked).toBe(false);
+  expect(recordTested).not.toHaveBeenCalled();
+  const previous=saved[1];
+  vi.mocked(confirmExecution).mockImplementationOnce(async(_,command)=>{
+    unrecorded=undefined;
+    return {...progress(),revision:2,changed:1,request_id:command.request_id,confirmed:[previous],skipped:[]};
+  });
+  fireEvent.click(header());
+  await waitFor(()=>expect(checkbox.checked).toBe(true));
+  const command=vi.mocked(confirmExecution).mock.calls[0][1];
+  expect(command.rows).toHaveLength(1);
+  expect(command.rows[0]).toMatchObject({row_id:'heat',expected_version:17,result:'No damage',comment:'Pass'});
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('undoes an unsent list change on a previously confirmed cell without undoing Tested or the signature',async()=>{
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  await show();
+  const cell=field('1 Comment');
+  act(()=>cell.focus());
+  key('1 Comment','ArrowDown',{altKey:true});
+  key('1 Comment','ArrowDown');
+  key('1 Comment','Enter');
+  expect(cell.value).toBe('Fail');
+  expect(field('1 Result').closest('tr')?.dataset.unconfirmed).toBe('true');
+  key('1 Comment','z',{ctrlKey:true});
+  expect(cell.value).toBe('Pass');
+  expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(true);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(recordTested).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  await act(async()=>{});
+});
+
+it('protects composition on Enter, Tab, Esc, the Comment list and the first following character',async()=>{
+  await show();
+  const cell=field('1 Result');
+  act(()=>cell.focus());
+  fireEvent.compositionStart(cell);
+  set('1 Result','表面正常');
+  for (const current of ['Enter','Tab','Escape','ArrowDown']) {
+    key('1 Result',current,{altKey:current==='ArrowDown',isComposing:true});
+    expect(document.activeElement).toBe(cell);
+  }
+  expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.compositionEnd(cell);
+  key('1 Result','Enter',{keyCode:229});
+  expect(document.activeElement).toBe(cell);
+  set('1 Result','表面正常1');
+  key('1 Result','Tab');
+  expect(document.activeElement).toBe(field('1 Comment'));
+  key('1 Comment','ArrowDown',{altKey:true});
+  key('1 Comment','Tab');
+  expect(field('1 Comment').value).toBe('');
+  expect(document.activeElement).toBe(field('2 Result'));
+  expect(cell.value).toBe('表面正常1');
+  expect(confirmExecution).not.toHaveBeenCalled();
+  await act(async()=>{});
+});
+
+it('keeps 40 consecutive Result/Comment cells in tab order across the two actual group sizes',async()=>{
+  const makeGroup=(id:string,count:number)=>({id,label:id,
+    rows:Array.from({length:count},(_,index)=>({...heat,row_id:id+'-'+index,token:String(index+1)}))});
+  const groups=[makeGroup('1',9),makeGroup('2',11)];
+  vi.mocked(getWorksheet).mockResolvedValue({...identity,revision:1,groups});
+  vi.mocked(getTested).mockResolvedValue({...progress(),scopes:{'1':'a','2':'b'},rows:groups.flatMap(group=>
+    group.rows.map(row=>({group_id:group.id,row_id:row.row_id,step_token:row.token,state:'unknown' as const,
+      eligible:true,effective_tested:false})))});
+  render(<InternalReportMode.Provider value>
+    <ResultsWorksheet projectId="direct" matrixId="plan" target={null}/>
+  </InternalReportMode.Provider>);
+  await screen.findByRole('textbox',{name:'Step 1 Result'});
+  const counts=[];
+  for(const group of groups) {
+    if(group.id==='2') fireEvent.change(screen.getByLabelText('Current group'),{target:{value:group.id}});
+    const cells=screen.getAllByRole('textbox') as HTMLTextAreaElement[];
+    expect(cells).toHaveLength(group.rows.length*2);
+    act(()=>cells[0].focus());
+    let hops=0;
+    for(const cell of cells.slice(0,-1)) {
+      expect(document.activeElement).toBe(cell);
+      fireEvent.keyDown(cell,{key:'Tab'});
+      hops++;
+    }
+    expect(document.activeElement).toBe(cells.at(-1));
+    expect(cells.every(cell=>!cell.value)).toBe(true);
+    counts.push(hops);
+  }
+  expect(counts).toEqual([17,21]);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  await act(async()=>{});
+});
+
+it('undoes a list selection after draft persistence as a new edit, without restoring the former signature',async()=>{
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  await show();
+  key('1 Comment','ArrowDown',{altKey:true});
+  key('1 Comment','ArrowDown');
+  key('1 Comment','Enter');
+  key('1 Comment','Tab');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  key('2 Result','z',{ctrlKey:true});
+  expect(field('1 Comment').value).toBe('Pass');
+  expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(false);
+  expect(recordTested).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+  await act(async()=>{});
+});

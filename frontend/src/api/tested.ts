@@ -44,9 +44,12 @@ export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>
 export const recordTested=(project:string,command:TestedCommand)=>
   reportWrite<TestedReceipt>(project,url(project),{method:'POST',body:JSON.stringify(command)});
 
+export type TestedInput=WorksheetWrite & {
+  outcome?:'pass'|'fail'|'not_applicable'; reviewed?:true; source_token?:string;
+};
 export type ConfirmExecution={
   matrix_id:string; group_id:string; request_id:string; revision:number; management_revision:number;
-  scope:string; review_token:string; confirmed_by:string; mode:'row'|'group'; rows:WorksheetWrite[];
+  scope:string; review_token:string; confirmed_by:string; mode:'row'|'group'; rows:TestedInput[];
 };
 type ConfirmationReceipt=TestedReceipt & {
   request_id:string; confirmed:WorksheetDraft[]; skipped:(WorksheetIdentity & {reason:string})[];

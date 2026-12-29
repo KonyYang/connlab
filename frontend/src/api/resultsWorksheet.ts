@@ -67,7 +67,13 @@ export type WorksheetAdoption = {
   evidence_token?: string; write_blocker?: string;
   can_save: boolean; message: string;
 };
+export type TemperatureCheck = WorksheetIdentity & {
+  unit?:'°C'; max_rise?:string; limit?:string; source_token?:string; issue?:string;
+  options?:{source:string; locator?:string; max_rise:string; source_token:string}[];
+};
 export type WorksheetDrafts = {
+  merge_token?:string;
+  temperature_checks?:TemperatureCheck[];
   result_confirmation?:boolean;
   retest_reviews?:WorksheetIdentity[];
   adoption?: WorksheetAdoption;
@@ -76,6 +82,7 @@ export type WorksheetDrafts = {
   project_id: string; matrix_id: string; editable: boolean; reason: string; blocked?: WorksheetIdentity[]; rows: WorksheetDraft[];
 };
 export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase & {
+  merge_token?:string;
   quick_fill?:QuickFillSource;
   comment_edited?:true;
   matrix_id: string; expected_version: number; request_id: string;

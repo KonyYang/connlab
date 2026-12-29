@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import type {ConfirmedMatrixTestRecordPreview} from '../../api/client';
 import type {GroupCompletion,StepStatus} from '../../api/client';
 import {buildMatrixProjectionViewModel} from './projectWorkbenchMatrixProjectionSelectors';
-import {buildProgress, matchesProgress, reportLabel, reports, stepMarkers} from './matrixProgress';
+import {buildProgress, matchesProgress, reportLabel, reports, stepMarkers, stepCaption} from './matrixProgress';
 
 const plan=buildMatrixProjectionViewModel({
   project_id:'p',confirmed_matrix_id:'m',
@@ -88,4 +88,29 @@ it.each(['on_hold','stopped'] as const)('locates pending retests separately from
   expect(matchesProgress(step,{filter:'remaining',search:''})).toBe(false);
   expect(matchesProgress(step,{filter:'retest_required',search:'2(b)'})).toBe(false);
   expect(matchesProgress(stepFor([match]),{filter:'retest_required',search:''})).toBe(false);
+});
+
+it.each([
+  [{state:'unknown'},'Not recorded'],
+  [{state:'not_tested'},'Not tested'],
+  [{saved_comment:'Pass'},'Tested · To confirm'],
+  [{state:'unknown',pending:true},'Pending · Not recorded'],
+  [{state:'tested',pending:true},'Tested · Pending'],
+  [{state:'unknown',pending:true,pending_only:true,evidence_review_required:true,review_required:true},'Pending · Not recorded'],
+  [{pending:true,body_basis_review:true,evidence_review_required:true,review_required:true},'Pending · Check basis'],
+  [{saved_comment:'N/A'},'N/A · Review'],
+  [{restriction:'not_applicable'},'N/A'],
+  [{saved_comment:'Refer'},'Refer · To decide'],
+  [{saved_comment:'Acceptable'},'Acceptable · To decide'],
+  [{reported_fail:true,review_required:true},'Fail reported · Review'],
+  [{verified_fail:true,retest_id:'open'},'× Fail · Retest'],
+  [{verified_pass:true,retest_id:'open'},'Retest'],
+  [{verified_pass:true},'✓ Pass'],
+  [{verified_pass:true,state:'unknown'},'Pass · Not recorded'],
+  [{previous_fail:true,retest_review:true},'Check retest'],
+  [{saved_comment:'Pass',body_basis_review:true,review_required:true},'Check basis'],
+  [{saved_comment:'Pass',word_state:'conflict',review_required:true},'Conflict'],
+] as [Partial<StepStatus>,string][])('explains the current step without decoding symbols: %o',(overrides,expected)=>{
+  const step=stepFor([{...match,verified_pass:false,decision:null,...overrides}]);
+  expect(stepCaption(step)).toBe(expected);
 });

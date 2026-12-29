@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabels, markerLabels, stepMarkers, groupLabels, reportLabel, type StepProgress} from "./matrixProgress";
+import {executionLabels, markerLabels, stepCaption, stepMarkers, groupLabels, reportLabel, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -28,6 +28,7 @@ function StepFacts({step}: {step:StepProgress}) {
         {step.executionConflict && <div className="wb-execution-conflict">Tested conflict · {step.executionConflict}</div>}</dd>
       <dt>Chapter 6</dt><dd>{reportLabel(step)}
         {step.facts?.reasons.map(reason => <div key={reason}>{reason}</div>)}</dd>
+      {facts?.saved_comment && <><dt>Comment</dt><dd>{facts.saved_comment}</dd></>}
       {facts?.saved_result && <><dt>Saved result</dt><dd>{facts.saved_result}</dd></>}
     </dl>
   </>;
@@ -99,14 +100,15 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
     execution === "unknown" ? "Execution unknown" : executionLabels[execution];
   const [main,...risks]=stepMarkers(step);
+  const caption=stepCaption(step);
   return <span className="wb-step"
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
-      ref={button} type="button" data-report={main}
+      ref={button} type="button" data-report={main==="pass" && execution!=="tested" ? execution : main}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
-      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${progress} · ${markerLabels[main][1]} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
+      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${progress} · ${[main,...risks].map(key=>markerLabels[key][1]).join(' · ')} · ${caption} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
       aria-keyshortcuts="F2"
       onFocus={() => { if (!restoring.current && !details) setShow(true); }}
       onBlur={hide}
@@ -117,9 +119,8 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
         if (event.key === "F2") {event.preventDefault(); inspect();}
       }}
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
-      <span aria-hidden="true">{markerLabels[main][0]}</span>
-      {cell.rawToken}
-      {risks.map(risk=><span key={risk} data-marker={risk} aria-hidden="true">{markerLabels[risk][0]}</span>)}
+      <span className="wb-step-number">{cell.rawToken}</span>
+      <span className="wb-step-caption" aria-hidden="true">{caption}</span>
     </button>
     {show && !details && button.current && createPortal(
       <Hint step={step} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}
