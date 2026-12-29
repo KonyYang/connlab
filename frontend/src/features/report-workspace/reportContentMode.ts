@@ -1,8 +1,9 @@
-import {createContext,useContext} from 'react';
+import {createContext,useContext,type RefObject} from 'react';
 
 // This changes only the labels of the comparison surface. The server supplies
 // identities, content, and decisions, including for earlier Word-backed reports.
 export const InternalReportMode=createContext(false);
+export const DraftListener=createContext<RefObject<(() => void)|undefined>|null>(null);
 export function useInternalReport() {
   return useContext(InternalReportMode);
 }

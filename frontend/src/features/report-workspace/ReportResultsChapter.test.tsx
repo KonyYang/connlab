@@ -159,7 +159,11 @@ it('keeps table and photo inputs across groups and chapters, then submits the sa
   fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['img'],'setup.png')]}});
   edit('Figure 3:','Current setup');
   edit('Current group','a');
+  expect(screen.getAllByRole('region',{name:'Group test results'})).toHaveLength(1);
+  expect(screen.queryByRole('table',{name:'Test results for B'})).toBeNull();
   edit('Current group','b');
+  expect(screen.getAllByRole('region',{name:'Group test results'})).toHaveLength(1);
+  expect(screen.getByRole('table',{name:'Test results for B'})).toBeTruthy();
   expect(screen.getByLabelText('Figure 3:')).toHaveProperty('value','Current setup');
   edit('Report section','methods');
   const field=screen.getByLabelText('DWV · Condition');
@@ -235,6 +239,27 @@ it('keeps an unsent worksheet clear in scope after reopening directly in a diffe
   fireEvent.click(button('Save report'));
   await waitFor(()=>expect(saveReport).toHaveBeenCalledWith('P',expect.objectContaining({worksheet:[{...value,version:9}]})));
   expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('persists focused internal cells on Ctrl+S without dropping the next character or remounting the group',async()=>{
+  photosChapter();
+  vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,internal:true,structured_content:true}});
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  act(()=>field.focus());
+  fireEvent.change(field,{target:{value:'Reading '}});
+  fireEvent.keyDown(field,{key:'s',ctrlKey:true});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field,{target:{value:'Reading 123456'}});
+  fireEvent.keyDown(field,{key:'s',ctrlKey:true});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledTimes(2));
+  expect(worksheet.saveWorksheetDraft).toHaveBeenLastCalledWith('P',expect.objectContaining({
+    group_id:'b',step_token:'3(a)',result:'Reading 123456',expected_version:1,
+  }));
+  expect(document.activeElement).toBe(field);
+  expect(saveReport).not.toHaveBeenCalled();
+  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it('routes one deliberate Ctrl+S from a worksheet input through the guarded report save',async()=>{

@@ -23,8 +23,22 @@ function verifiedEditorVersion(state:ReportAuthoringState,projectId:string,minim
     !!state.live?.structured_content && !!state.outputs.at(-1);
 }
 
+async function readOnEntry(projectId:string) {
+  // An editor reopened just as a background draft commits can briefly meet
+  // its own project lock. Only repeat this refused read, never a conversion.
+  const delays=[150,350,700,1200];
+  for (let attempt=0;;attempt++) {
+    try {return await syncLiveReport(projectId);}
+    catch (cause) {
+      if (attempt>=delays.length || !(cause instanceof ApiRequestError) || cause.status!==409 ||
+          (cause.detail!=='Project folder generation is already running.' &&
+          (cause.detail as {code?:string}|null)?.code!=='project_registry_busy')) throw cause;
+      await new Promise<void>(resolve=>window.setTimeout(resolve,delays[attempt]));
+    }
+  }
+}
 async function discover(projectId:string):Promise<Entry> {
-  const state = await syncLiveReport(projectId);
+  const state = await readOnEntry(projectId);
   if (canResume(state)) {
     try {
       const opened=await resumeSavedReportDraft(projectId,state.revision);
@@ -76,6 +90,7 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
   const [loading,setLoading] = useState(true);
   const [reset,setReset] = useState(0);
   const [resultEpoch,setResultEpoch] = useState(0);
+  const draftListener=useRef<(()=>void)|undefined>(undefined);
   const [verified,setVerified]=useState<Awaited<ReturnType<typeof readBeforeDiscard>>>();
   const [external,setExternal] = useState<Notice>();
   const current = useRef({busy,dirty,request:0,epoch:0,revision:-1,active:false,pending:false,live:undefined as ReportAuthoringState["live"]});
@@ -93,6 +108,14 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
     } else {
       setResultEpoch(value=>value+1);
     }
+  },false,undefined,()=>{
+    if (!draftListener.current) return false;
+    // A draft notice invalidates the output but is not a report replacement.
+    // Let the mounted row queue settle competing inputs before refreshing.
+    draftListener.current();
+    setState(previous=>previous?.live?.generated_current
+      ?{...previous,live:{...previous.live,generated_current:false}}:previous);
+    return true;
   }),[guard,projectId]);
 
   useEffect(()=>{
@@ -234,5 +257,5 @@ export function useLiveReport(projectId:string, busy:boolean, dirty:boolean, dis
       document.removeEventListener('visibilitychange',focus);
     };
   },[legacyWatcher,check,guard]);
-  return {state,verified,notice:notice?.syncFailed?notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,reload:() => void check('reload')};
+  return {state,verified,notice:notice?.syncFailed?notice:external ?? notice,advisory,loading,reset,resultEpoch,accept,draftListener,reload:() => void check('reload')};
 }

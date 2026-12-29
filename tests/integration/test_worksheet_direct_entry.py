@@ -109,6 +109,38 @@ def test_not_applicable_needs_individual_reason_and_never_marks_tested(client):
     assert replay['confirmed'] == response['confirmed'] and replay['revision'] == 0
 
 
+def test_individual_na_with_explicitly_cleared_result_keeps_reason_and_denominator(lab):
+    from tests.integration.test_internal_authoring import adopt
+    from tests.integration.test_worksheet_write_plan import manual
+
+    client = lab['client']
+    leader(lab)
+    path, base = manual(lab)
+    original = path.read_bytes()
+    adopt(lab)
+    base['basis'] = ok(client.get(WORD))['basis']
+    reason = 'This sample has no locking feature.'
+    values = dict(result='', comment='N/A', observation=reason, observation_mode='separate', **base)
+    draft = ok(client.post(DRAFTS, json=edit(**values)))
+    assert draft['body_fields'] == {'result': 'clear', 'comment': 'set'}
+    request = _request(client, '1')
+    request['rows'][0].update(**values, reviewed=True, outcome='not_applicable')
+    confirmed = ok(client.post(CONFIRM, json=request))
+    assert confirmed['confirmed'], confirmed['skipped']
+    assert confirmed['changed'] == 0 and states(confirmed)['1'] == 'unknown'
+    assert confirmed['group_counts'][GROUP]['applicable'] == 0
+    assert step_status(client)['not_applicable']
+    saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert not saved['plan']['excluded']
+    after = ok(client.get(RECOVER))['rows'][0]
+    assert after['result'] == '' and after['comment'] == 'N/A' and after['observation'] == reason
+    assert after['decision']['outcome'] == 'not_applicable'
+    assert ok(client.get(PROGRESS))['group_counts'][GROUP]['applicable'] == 0
+    status = step_status(client)
+    assert status['not_applicable'] and not status['verified_pass'] and not status['verified_fail']
+    assert path.read_bytes() == original
+
+
 def test_retest_requires_individual_confirmation_and_keeps_the_rechecked_decision(client):
     saved = ok(client.post(CONFIRM, json=_request(client, '1')))
     assert saved['changed'] == 1

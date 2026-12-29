@@ -1,3 +1,4 @@
+import {temperatureReader,useImportStep} from "./ReportStepTools";
 import { useEffect, useRef, useState } from "react";
 import { getReportSourceTable, previewReportResult, confirmReportResult,
   type ReportAuthoringState, type ReportTable, type ReportResult, type ResultImportRequest } from "../../api/reportAuthoring";
@@ -6,13 +7,20 @@ export function ReportResultsImport({ projectId, state, disabled, onChanged, beg
   projectId: string; state: ReportAuthoringState; disabled: boolean; onChanged: (state: ReportAuthoringState) => void;
   beginOperation?: () => (() => void) | null;
 }) {
-  const [sourceId, setSourceId] = useState("");
+  const pinned=useImportStep();
+  const [preferred]=useState(()=>{
+    if (pinned===undefined || !temperatureReader(state.context.steps[pinned]?.test_item)) return "";
+    const choices=state.sources.filter(s=>s.role==="temperature");
+    return choices.length===1?choices[0].source_id:"";
+  });
+  const [sourceId, setSourceId] = useState(preferred);
   const [table, setTable] = useState<ReportTable | null>(null);
   const [preview, setPreview] = useState<ReportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checked, setChecked] = useState(false);
-  const [stepIndex, setStepIndex] = useState(-1);
+  const [selection, setStepIndex] = useState(-1);
+  const stepIndex=pinned ?? selection;
   const [start, setStart] = useState(2); const [end, setEnd] = useState(2);
   const [headerRow, setHeaderRow] = useState(1);
   const [columns, setColumns] = useState<Record<string, number>>({});
@@ -40,14 +48,22 @@ export function ReportResultsImport({ projectId, state, disabled, onChanged, beg
 
   async function inspect(sheet = "") {
     if (!source || disabled || busy) return;
-    const release = beginOperation ? beginOperation() : () => undefined; if (!release) return;
     const token = ++sequence.current; setBusy(true); setError(""); setPreview(null); setTable(null);
     try {
       const result = await getReportSourceTable(projectId, source.source_id, sheet);
       if (token === sequence.current) { setTable(result); setHeaderRow(1); setStart(2); setEnd(result.rows.length); setColumns({}); setTemperatureColumns([]); }
     } catch (cause) { if (token === sequence.current) setError(cause instanceof Error ? cause.message : "The workbook could not be read."); }
-    finally { release(); if (token === sequence.current) setBusy(false); }
+    finally { if (token === sequence.current) setBusy(false); }
   }
+
+  // The pinned reader is mounted only on demand. Reading one unambiguous
+  // workbook does not adopt it, lock the report, or select a mapping.
+  const inspected=useRef(false);
+  useEffect(()=>{
+    if (!preferred || !source || sourceId!==preferred || disabled || busy || inspected.current) return;
+    const timer=window.setTimeout(()=>{inspected.current=true;void inspect();},0);
+    return ()=>window.clearTimeout(timer);
+  },[preferred,sourceId,source,disabled,busy]);
 
   function request(): ResultImportRequest {
     if (!source || !table || !step) throw new Error("Select a source table and current Matrix Group / Step.");
@@ -88,7 +104,8 @@ export function ReportResultsImport({ projectId, state, disabled, onChanged, beg
   }
   return <section aria-label="Import report measurements">
     <h3>Temperature, CR and mechanical results</h3>
-    {!sources.length ? <p>Retain a measurement workbook above to map and review its results.</p> : <fieldset disabled={locked}>
+    {!sources.length ? <p>{pinned===undefined?'Retain a measurement workbook above to map and review its results.':
+      'Use Add or review sources to add a measurement workbook.'}</p> : <fieldset disabled={locked}>
       <legend>Read retained measurements</legend>
       <label>Measurement source <select value={sourceId} onChange={event => { sequence.current += 1; setSourceId(event.target.value); setTable(null); setPreview(null); }}>
         <option value="">Choose source</option>{sources.map(item => <option key={item.source_id} value={item.source_id}>{item.file_name}</option>)}
@@ -102,7 +119,7 @@ export function ReportResultsImport({ projectId, state, disabled, onChanged, beg
         <label>First measurement row <input type="number" min={2} max={table.rows.length} value={start} onChange={event => setStart(Number(event.target.value))} /></label>
         <label>Column header row <input type="number" min={1} max={table.rows.length} value={headerRow} onChange={event => setHeaderRow(Number(event.target.value))} /></label>
         <label>Last measurement row <input type="number" min={start} max={table.rows.length} value={end} onChange={event => setEnd(Number(event.target.value))} /></label>
-        <label>Result Group / Step <select value={stepIndex} onChange={event => setStepIndex(Number(event.target.value))}>
+        <label>Result Group / Step <select disabled={pinned!==undefined} value={stepIndex} onChange={event => setStepIndex(Number(event.target.value))}>
           <option value={-1}>Choose confirmed Matrix step</option>{state.context.steps.map((item, index) => <option key={index} value={index}>Group {item.group_label} / {item.step_token} / {item.test_item}</option>)}
         </select></label>
         {source?.role === "temperature" ? <>

@@ -82,7 +82,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const internal=useInternalReport();
-  const {plan,word,error,edits,entries}=useWorksheet(projectId,origin,matrixId,reportSave?.expectedWord);
+  // The sheet key changes with the saved body. Generating the same body
+  // advances only its receipt, not the source verified at this mount.
+  const [expectedOnOpen]=useState(reportSave?.expectedWord);
+  const {plan,word,error,edits,entries,peerIssue}=useWorksheet(projectId,origin,matrixId,
+    internal ? expectedOnOpen : reportSave?.expectedWord);
   const [quick,setQuick]=useWorksheetChoice(JSON.stringify([projectId,plan?.matrix_id]),'quick');
   // Accepted suggestions, list selections and undo don't emit a native change.
   // Track them for the same save, resume and recovery route as typed text.
@@ -297,7 +301,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
   const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
-  const canSign=!!(edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale &&
+  const canSign=!!(edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale && !peerIssue && !reportSave?.generating &&
     !adoption.applied && leader.signer);
   const sign=useCallback((index:number)=>{
     const target=targets?.[index];
@@ -351,11 +355,12 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})):undefined,
     token:approval?.token,
     versions:adoption.versions,
+    persistCells:internal && edits && !readOnly && !writeLocked ? ()=>edits.flushForReport() : undefined,
     flush,
     busy:writing,
     blocked:saveBlocked ? (unsaved ? internal?'Unsent results cannot be saved.':'Unsent results cannot be written to Word.' : feedback || 'Check the worksheet first.') : undefined,
     pause:edits ? ()=>edits.pauseForPreview() : undefined,
-  }),[entries,approval,word,saveBlocked,feedback]);
+  }),[entries,approval,word,saveBlocked,feedback,internal,edits,readOnly,writeLocked,flush,writing]);
   // A local decision can still be excluded by the server's Word comparison.
   // Announce the same validity that the active row and report totals show.
   const checkingDecision=confirmed && !unsaved && current.saved?.decision?.outcome!=='pending' &&
@@ -411,7 +416,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
         {internal?'The report changed. Check the current version before saving.':'Word changed outside ConnLab. Check the current Word file before saving.'}
       </div>}
-      {adoption.issue && <div className="c6-warning" role="alert">{adoption.issue}
+      {(adoption.issue || peerIssue) && <div className="c6-warning" role="alert">{adoption.issue ||
+        'The draft from another window could not be verified. Recheck the project before confirming.'}
         {adoption.retryManual && <ActionButton size="compact" icon="refresh" disabled={pending || !!disabled || !!reportSave?.blocked}
           onClick={adoption.retryManual}>Retry {internal?'report':'Word'} replacement</ActionButton>}
         {adoption.applied && reportSave?.reloadReport && <ActionButton icon="refresh" size="compact"
@@ -424,7 +430,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
         project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
-          locked:!!(readOnly || writeLocked || edits.checking || batch || adoption.stale)} : undefined}>
+          locked:!!(readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
         {word?.notice && (!internal || unreadable) && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
@@ -529,6 +535,16 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               reportSave.onCellEdit(step,field);
             }
           }}
+          onBlurCapture={event=>{
+            const input=event.target;
+            if (!reportSave?.onCellLeave || !(input instanceof HTMLTextAreaElement)) return;
+            const field=input.dataset.field;
+            const row=group.rows[Number(input.closest<HTMLElement>('tr[data-step-index]')?.dataset.stepIndex)];
+            if (row && (field==='result' || field==='comment')) reportSave.onCellLeave({
+              step:{projectId,matrix:plan.matrix_id,group:group.id,row:row.row_id,token:row.token},field,
+              selection:{start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,text:input.value}
+            });
+          }}
           onFocusCapture={event=>{
             const input=event.target;
             if (!(input instanceof HTMLTextAreaElement) || !input.dataset.field) return;
@@ -606,7 +622,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
           disabled={!!(readOnly || pending || batch || importing || adoption.stale || reportSave?.blocked)}/>
         {reportSave?.progressSlot ? createPortal(overview,reportSave.progressSlot) : overview}
         </>}
-        {photoEditor && <GroupAttachments key={group.id} direct={internal} group={group} caption={groupTitle}
+        {photoEditor && <GroupAttachments key={'attachments:'+group.id} direct={internal} group={group} caption={groupTitle}
           editor={photoEditor} showPhotos={!!word}
           locked={!!(pending || batch || readOnly || adoption.stale || !['current','preparing'].includes(state))}/>}
         {comparison.uncertain && <OriginalTables key={'source:'+group.id} groups={comparison.sources}/>}

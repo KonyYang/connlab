@@ -44,15 +44,8 @@ function Details({view,state,chapters,navigate}:{view:DocumentView;state:ReportA
     return <li key={index}>{location} · {item.reason || labels[item.status || item.mode || ''] || 'Review required'}
       {item.result && <> · {item.result}</>}{item.comment && <> · {item.comment}</>}</li>;
   }
-  return <div className="report-preview-details">
-    <div>{actions[result.action]}
-      {' · '}{result.page_count} {result.page_count===1?'page':'pages'}</div>
-    {!!changed.length && <div>Included · {changed.join(' · ')}</div>}
-    {warnings.map(note=><div key={note} className="report-preview-warning">{note}</div>)}
-    {!!result.body_conflicts?.length && <p className="report-conclusion-alert" role="status">
-      Chapter 2 claims success · Fail in Chapter 6 ({result.body_conflicts.map(i=>
-        (/^group /i.test(i.group_label)?i.group_label:'Group '+i.group_label)+' · Step '+i.step_token).join(', ')}). Check both entries before release.
-    </p>}
+  const summary=<>{result.page_count} {result.page_count===1?'page':'pages'}</>;
+  const details=<>
     <ReceiptDetails data={data} preview state={state} chapters={chapters} navigate={navigate}/>
     {(result.targets.length>0 || result.excluded.length>0) && <details>
       <summary>{result.targets.length} selected · {retained.length} already in {internal?'the report':'Word'} · {excluded.length} excluded · Review scope</summary>
@@ -60,6 +53,24 @@ function Details({view,state,chapters,navigate}:{view:DocumentView;state:ReportA
       {!!excluded.length && <ul aria-label="Excluded results">{excluded.map(row)}</ul>}
       {!!retained.length && <ul aria-label="Retained results">{retained.map(row)}</ul>}
     </details>}
+  </>;
+  return <div className="report-preview-details">
+    {!!result.body_conflicts?.length && <p className="report-conclusion-alert" role="status">
+      Chapter 2 claims success · Fail in Chapter 6 ({result.body_conflicts.map(i=>
+        (/^group /i.test(i.group_label)?i.group_label:'Group '+i.group_label)+' · Step '+i.step_token).join(', ')}). Check both entries before release.
+    </p>}
+    {request.current_content ? <details>
+      <summary>{result.working_copy ? 'Draft · Not for release' : 'Current content'} · {summary}
+        {warnings.length>0 && <span className="report-preview-warning"> · {warnings.length} to review</span>}
+        {' · '}Preview details</summary>
+      {warnings.map(note=><div key={note} className="report-preview-warning">{note}</div>)}
+      {details}
+    </details> : <>
+      <div>{actions[result.action]} · {summary}</div>
+      {!!changed.length && <div>Included · {changed.join(' · ')}</div>}
+      {warnings.map(note=><div key={note} className="report-preview-warning">{note}</div>)}
+      {details}
+    </>}
   </div>;
 }
 
@@ -141,6 +152,10 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
       }
       inputs.invalidate=()=>expired();
       const request=await previewRequest(state,next,inputs,scope,signal);
+      if (state.live?.internal && next==='save') {
+        if (request.worksheet.length) throw new Error('Some edits are not saved. Check the affected steps before previewing.');
+        request.current_content=true;
+      }
       const {content_base64,...result}=await previewReport(project,request,signal);
       if (signal.aborted) return;
       if (!result.input_id || result.mode!==next || !result.page_count || !content_base64 ||
@@ -148,7 +163,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
       const bytes=Uint8Array.from(atob(content_base64),char=>char.charCodeAt(0));
       const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
       current.document={request,result,url};
-      if (next==='save' && onPlan) onPlan(result,request);
+      if (next==='save' && !request.current_content && onPlan) onPlan(result,request);
       showDocument(current.document);
     } catch (cause) {
       if (!signal.aborted) expired(cause instanceof Error ? cause.message : 'Check the report and retry the preview.');
@@ -204,7 +219,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
     restoreTarget.current=trigger ?? null;
     close();
   }
-  const canSubmit=documentView && !sourceOnly && !disabled && onSave && !checking &&
+  const canSubmit=documentView && !documentView.request.current_content && !sourceOnly && !disabled && onSave && !checking &&
     (documentView.result.word_changed || documentView.result.targets.some(t=>t.mode==='verify'));
   return <>
     <ActionButton ref={button} icon="eye" size="compact" title="Preview report · Alt+P"
@@ -213,7 +228,7 @@ export function ReportPreview({state,scope,disabled,chapters=[],onPlan,sourceOnl
     </ActionButton>
     {viewActive && trigger && <ReportDialog title="Preview report" busy={false} focusHeading returnFocusTarget={null} onClose={returnToEditor}>
       <ActionBar label="Report preview controls" className="report-preview-controls">
-        <strong>{sourceOnly?state.live?.internal?'Read-only report · Unsaved changes excluded':'Read-only Word original · Unsaved changes excluded':'Editor preview · Not for release'}</strong>
+        <strong>{sourceOnly?state.live?.internal?'Read-only report · Unsaved changes excluded':'Read-only Word original · Unsaved changes excluded' :documentView?.request.current_content?'Preview only':'Editor preview · Not for release'}</strong>
         <ActionButton ref={back} size="compact" icon="close" onClick={returnToEditor}>Back to editor</ActionButton>
         {canSubmit && <ActionButton size="compact" variant="primary" icon="save"
           onClick={()=>{if(!session.current?.document)return;

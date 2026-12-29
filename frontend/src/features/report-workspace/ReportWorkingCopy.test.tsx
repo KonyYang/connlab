@@ -1232,6 +1232,7 @@ it.each([undefined,'Earlier Internal Report.docx'])('converts saved content inde
   purposeChapter('Saved wording for the customer');
   render(<ReportWorkspace projectId="P1" onBack={vi.fn()}/>);
   await screen.findByDisplayValue('Saved wording for the customer');
+  fireEvent.click(screen.getByRole('button',{name:'More tools'}));
   const convert=screen.getByRole('button',{name:'Convert to customer report'});
   expect(convert).toHaveProperty('disabled',false);
   expect(screen.getByRole('button',{name:'Review for release…'})).toHaveProperty('disabled',true);

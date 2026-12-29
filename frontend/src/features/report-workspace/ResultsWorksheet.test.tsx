@@ -666,6 +666,23 @@ it('unmounts the old editor immediately when only the Matrix changes', async () 
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
 
+it('reserves room for a visible warning but not the collapsed status bar when resizing',async()=>{
+  const {fieldVisible}=await import('./worksheetViewport');
+  const editor=document.createElement('section');
+  editor.className='report-editor';
+  const chapter=document.createElement('div');
+  const footer=document.createElement('div');
+  footer.className='report-save-bar';
+  const field=document.createElement('textarea');
+  chapter.append(field);
+  editor.append(chapter,footer);
+  vi.spyOn(chapter,'getBoundingClientRect').mockReturnValue(new DOMRect(10,170,360,420));
+  vi.spyOn(field,'getBoundingClientRect').mockReturnValue(new DOMRect(40,500,260,32));
+  expect(fieldVisible(field,chapter)).toBe(true);
+  vi.spyOn(footer,'getBoundingClientRect').mockReturnValue(new DOMRect(10,520,360,70));
+  expect(fieldVisible(field,chapter)).toBe(false);
+});
+
 it('reveals the active editor after resize without refocusing it or moving a selection',async()=>{
   vi.mocked(getWorksheetWord).mockResolvedValue(blank);
   render(<ResultsWorksheet {...props}/>);

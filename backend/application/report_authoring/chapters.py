@@ -590,7 +590,8 @@ def prepare_chapter(service, state, context, output, path, request, *, files=(),
                     actual = next(c for c in writer.inspect(target) if c['number']==2)
                     record['word_fingerprint'] = _word_snapshot(actual)
                 return changed
-            changed = writer.apply(source, target, chapter['id'], edits)
+            tracking = {'photo_result': evidence} if chapter['number'] is None else {}
+            changed = writer.apply(source, target, chapter['id'], edits, **tracking)
             if changed and information and information.report.groups:
                 from backend.infrastructure.office.report_authoring.matrix_sync import guard_method_edit
                 guard_method_edit(source, target, information.report)

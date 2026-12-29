@@ -9,7 +9,7 @@ import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjection
 type Props = {
   step: StepProgress;
   selected: boolean;
-  activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement) => void;
+  activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement, inspect?:boolean) => void;
   restoring: {current:boolean};
 };
 
@@ -125,6 +125,6 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
     {show && !details && button.current && createPortal(
       <Hint step={step} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}
     {details && createPortal(<Evidence step={step} close={() => setDetails(false)}
-      openReport={() => { if (button.current) activate(cell,button.current); }}/>,document.body)}
+      openReport={() => { if (button.current) activate(cell,button.current,true); }}/>,document.body)}
   </span>;
 });

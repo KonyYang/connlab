@@ -1,10 +1,10 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
 import {ApiRequestError} from '../../api/client';
 import {downloadReportVersion, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {
   compareWorkingVersion, generateReport, importPublishedReport, inspectReportOutput, migrateReport, previewPublishedReport,
   previewReportMigration, restoreInternalVersion, type ExistingReportAction, type GenerationRequest, type OutputInspection,
-  type ReportCandidateFile, type ReportChoice, type ReportReview, type WorkingVersionComparison,
+  type ReportCandidateFile, type ReportChoice, type ReportReview, type WorkingVersionComparison, type CurrentContent,
 } from '../../api/internalReport';
 import {runtimeSessionStorage} from '../../runtimeEnvironment';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
@@ -16,7 +16,8 @@ const titles={
   generate:'Generate Report',history:'Editor versions',recovery:'Recover or import report',
 };
 export type InternalAction=keyof typeof titles;
-export type InternalDialog={action:InternalAction;trigger:HTMLElement};
+export type CurrentOutput=CurrentContent & {expected_revision:number};
+export type InternalDialog={action:InternalAction;trigger:HTMLElement;content?:CurrentOutput};
 type Common={
   state:ReportAuthoringState; busy:boolean; locked:boolean;
   run:(label:string,task:()=>Promise<void>)=>void;
@@ -56,11 +57,20 @@ export function InternalReportDialog({dialog,state,locked,begin,close,commit,ope
     commit(next);
   }
   const common={state,locked,busy,run,install};
+  if (dialog.action==='generate') return <Generate {...common} content={dialog.content}
+    render={body=><ReportDialog title={titles.generate} busy={busy} focusHeading compact
+      returnFocusTarget={dialog.trigger} onClose={close}>
+      <div className="internal-report-operation">
+        {body}
+        {busy && <p role="status">{progress}</p>}
+        {error && <p role="alert">{error}</p>}
+        <ActionButton size="compact" disabled={busy} onClick={close}>Cancel</ActionButton>
+      </div>
+    </ReportDialog>} error={error}/>;
   return <ReportDialog title={titles[dialog.action]} busy={busy} focusHeading compact
     returnFocusTarget={dialog.trigger} onClose={close}>
     <div className="internal-report-operation">
       <strong>{state.context.dl_number} · Internal version {state.revision}</strong>
-      {dialog.action==='generate' && <Generate {...common}/>}
       {dialog.action==='history' && <History {...common}/>}
       {dialog.action==='recovery' && <Recovery {...common} openHistorical={openHistorical}/>}
       {busy && <p role="status">{progress}</p>}
@@ -105,21 +115,40 @@ function savedRequest(key:string):GenerationRequest|undefined {
   } catch { /* A blocked tab store still allows the current dialog to check a receipt. */ }
 }
 
-function Generate({state,busy,locked,run,install}:Common) {
+export function hasPendingGeneration(project:string) {
+  return !!savedRequest('report-generation:'+project);
+}
+
+function Generate({state,busy,locked,run,install,content,render,error}:Common & {
+  content?:CurrentOutput; render:(body:ReactNode)=>ReactNode; error:string;
+}) {
   const {project_id:project,revision}=state;
   const [target,setTarget]=useState<OutputInspection>();
   const key='report-generation:'+project;
   const [pending,setPending]=useState(()=>savedRequest(key));
   const [storageError,setStorageError]=useState(false);
   const started=useRef(false);
-  function inspect() {
+  const [decision,showDecision]=useState(!!pending);
+  function inspect(direct=false) {
     setTarget(undefined);
-    run('Checking output location…',async()=>setTarget(await inspectReportOutput(project,revision)));
+    run('Checking output location…',async()=>{
+      if (content && content.expected_revision!==revision) throw new Error('The report changed. Return to the editor and generate from the current content.');
+      const review=await inspectReportOutput(project,revision,content);
+      if (direct && content && review.exists===false) {
+        if (!review.target_review || !review.file_name || review.sha256 || typeof review.working_copy!=='boolean')
+          throw new Error('Could not verify the current content or output location. No file was written.');
+        await submit({...content,target_review:review.target_review,
+          request_id:crypto.randomUUID(),replace_sha256:''});
+      } else {
+        setTarget(review);
+        showDecision(true);
+      }
+    });
   }
   useEffect(()=>{
     if(!pending && !started.current) {
       started.current=true;
-      inspect();
+      inspect(true);
     }
   },[]);
   function remember(request?:GenerationRequest) {
@@ -130,16 +159,19 @@ function Generate({state,busy,locked,run,install}:Common) {
       setStorageError(false);
     } catch {setStorageError(true);}
   }
-  function write(request:GenerationRequest,check=false) {
-    run(check?'Checking the original request…':'Generating Word report…',async()=>{
+  async function submit(request:GenerationRequest,check=false) {
       if(!check)remember(request);
       try {
-        const next=await generateReport(project,check?{...request,receipt_only:true}:request);
+        const next=await generateReport(project,check?{...request,receipt_only:true}:request).catch(cause=>{
+          if (check || !request.current_content || !(cause instanceof TypeError || cause instanceof SyntaxError)) throw cause;
+          check=true;
+          return generateReport(project,{...request,receipt_only:true});
+        });
         if(next.project_id!==project || (next.live?.generation_id!==request.request_id &&
            !(check && next.live?.checked_generation_id===request.request_id)))
           throw new Error('The reply does not match this request. Check the receipt.');
-        remember();
         install(next);
+        remember();
       } catch(cause) {
         // A lost reply may follow a completed replacement. Only the original
         // receipt or a definite rejection allows a fresh decision.
@@ -154,25 +186,29 @@ function Generate({state,busy,locked,run,install}:Common) {
         }
         throw cause;
       }
-    });
   }
-  if(pending)return <div role="alert">
+  function write(request:GenerationRequest,check=false) {
+    run(check?'Checking the original request…':'Generating Word report…',()=>submit(request,check));
+  }
+  if (!decision && !error) return null;
+  if(pending)return render(<div role="alert">
     <p>Check the original request before generating another report.</p>
     <p>Version {pending.expected_revision} · Request {pending.request_id}</p>
     {storageError && <strong>Keep this dialog open until the receipt is verified.</strong>}
     <ActionButton icon="refresh" disabled={busy} onClick={()=>write(pending,true)}>Check receipt</ActionButton>
-  </div>;
-  if(!target)return busy?null:<ActionButton icon="refresh" onClick={inspect}>Check output location</ActionButton>;
+  </div>);
+  if(!target)return render(busy?null:<ActionButton icon="refresh" onClick={()=>inspect()}>Check output location</ActionButton>);
   const replace=target.exists;
   const blocked=replace && (!target.replace_allowed || !target.sha256);
-  const disabled=busy || locked || blocked || !target.file_name;
+  const disabled=busy || locked || blocked || !target.file_name || !!(content && content.expected_revision!==revision);
   function generate(action?:ExistingReportAction) {
     if (!target) return;
-    write({expected_revision:revision,request_id:crypto.randomUUID(),target_review:target.target_review,
+    write({expected_revision:revision,...content,request_id:crypto.randomUUID(),target_review:target.target_review,
       replace_sha256:replace?target.sha256:'',existing_file_action:action});
   }
-  return <>
-    <p>Generate a Word copy from this saved version. This does not issue the report.</p>
+  return render(<>
+    <p>{target.working_copy?'Generate a working draft. Unconfirmed results are not approved for release.':
+      'Generate a Word copy from this saved version. This does not issue the report.'}</p>
     <strong>Output · {target.file_name}</strong>
     {target.reason && <p role={blocked?'alert':'status'}>{target.reason}</p>}
     {replace && !blocked && <p role="alert">A file with this name already exists. Edits made in Word will not be merged. Overwrite keeps a recovery copy. Move to History keeps the original report with its name.</p>}
@@ -185,7 +221,7 @@ function Generate({state,busy,locked,run,install}:Common) {
         Generate Word copy
       </ActionButton>}
     </ActionBar>
-  </>;
+  </>);
 }
 
 function Review({value}:{value:ReportReview}) {

@@ -32,8 +32,12 @@ export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,ent
     setRestore(current=>current?.cell===cell ? undefined : current);
   },[]);
   const onCellEdit=useCallback((step:StepLink,field:EditedCell['field'])=>{
-    setEditing(old=>old && old.field===field && old.step.row===step.row && old.step.group===step.group &&
-      old.step.matrix===step.matrix && old.step.token===step.token ? old : {step,field});
+    setEditing(old=>old && !old.selection && sameCell(old,{step,field}) ? old : {step,field});
+  },[]);
+  const onCellLeave=useCallback((cell:EditedCell)=>{
+    // Remember only a selection in the actual last edited field. Browsing
+    // another step does not change where the report should resume.
+    setEditing(old=>old && sameCell(old,cell)?cell:old);
   },[]);
   // Browsing does not replace Last edit. Save still returns to the cell
   // at which the user stopped typing or tabbed into the next column.
@@ -88,5 +92,11 @@ export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,ent
   // Only the editor that received this request's target can complete the handoff.
   const restoring=active && !problem && !pending && !!restore && restore.cell===resumeCell &&
     restore.id===identity && lastReceipt?.revision===revision;
-  return {resumeCell,restoring,onResume,onCellFocus,recordInput,onCellEdit,setResumeCell,editing,label};
+  return {resumeCell,restoring,onResume,onCellFocus,onCellLeave,recordInput,onCellEdit,setResumeCell,editing,label};
+}
+
+function sameCell(a:EditedCell,b:EditedCell) {
+  const x=a.step,y=b.step;
+  return a.field===b.field && x.projectId===y.projectId && x.matrix===y.matrix &&
+    x.group===y.group && x.row===y.row && x.token===y.token && x.retest===y.retest;
 }

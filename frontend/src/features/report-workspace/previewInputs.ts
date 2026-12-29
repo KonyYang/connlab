@@ -6,6 +6,7 @@ import {retainedWorksheetInput} from './worksheetEdits';
 type WorksheetSnapshot = {
   pending?:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void; busy?:boolean;
   versions?:PreviewRequest['worksheet_versions']; flush?:(signal:AbortSignal)=>Promise<void>;
+  persistCells?:()=>void;
 };
 type ChapterReader = (signal:AbortSignal)=>PreviewChapter | Promise<PreviewChapter|undefined> | undefined;
 type WorksheetReader = ()=>WorksheetSnapshot;

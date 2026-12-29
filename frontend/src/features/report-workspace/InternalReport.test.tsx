@@ -30,6 +30,10 @@ const calls=vi.mocked(requestJson);
 const commands=(action:string)=>calls.mock.calls.filter(([path])=>
   path===root+'/live/'+action || path.startsWith(root+'/live/'+action+'?'));
 const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
+async function openTools() {
+  const trigger=await screen.findByRole('button',{name:'More tools'});
+  if (trigger.getAttribute('aria-expanded')!=='true') fireEvent.click(trigger);
+}
 async function activate(name:string) {
   const button=await screen.findByRole('button',{name});
   await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false),{timeout:3500});
@@ -59,6 +63,105 @@ function setup(state:ReportAuthoringState,run:(route:string,body:any)=>unknown=(
 describe('Internal report · one-way output',()=>{
   beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.clear();runtimeSessionStorage.removeItem('report-generation:demo');});
 
+  it('commits the focused appendix before inspecting and generating once without a modal',async()=>{
+    const chapters:ReportChapter[]=[{id:'A',number:null,title:'Appendix A',
+      blocks:[{id:'p',kind:'paragraph',editable:true,text:'Earlier'}]}];
+    const state={...report};
+    const actions:string[]=[];
+    setup(state,(route,body)=>{
+      if(route===root+'/save') {
+        actions.push('save '+body.chapters[0].request.edits[0].text);
+        state.revision++;
+        chapters[0].blocks[0]={...chapters[0].blocks[0],text:'Last key.'};
+        return savedReport({...state})('demo',body);
+      }
+      if(route==='inspect-output') {
+        actions.push('inspect '+body.expected_revision+' '+body.current_content);
+        return {file_name:name,target_review:'empty-target',exists:false,working_copy:true,sha256:'',candidates:[]};
+      }
+      if(route==='generate') {
+        actions.push('write '+body.expected_revision+' '+body.target_review+' '+body.current_content);
+        return {...state,live:{...state.live,generated_current:true,generated_working_copy:true,generated_name:name,generation_id:body.request_id}};
+      }
+      return [];
+    },chapters);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+    const field=await screen.findByDisplayValue('Earlier');
+    field.focus();
+    fireEvent.change(field,{target:{value:'Last key.'}});
+    const generate=screen.getByRole('button',{name:'Generate Report'});
+    fireEvent.click(generate); fireEvent.click(generate);
+    await waitFor(()=>expect(actions).toEqual(['save Last key.','inspect 4 true','write 4 empty-target true']));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Report saved.')).toBeNull();
+    const output=await screen.findByRole('button',{name:'Open Word output'});
+    expect(output.textContent).toContain('Draft');
+    expect(output.getAttribute('aria-description')).toContain('Not for release');
+  });
+
+  it('autosaves a chapter without generating or showing a success receipt',async()=>{
+    const chapters:ReportChapter[]=[{id:'A',number:null,title:'Appendix A',
+      blocks:[{id:'p',kind:'paragraph',editable:true,text:'First'}]}];
+    const state={...report};
+    setup(state,(route,body)=>{
+      if(route!==root+'/save') return [];
+      state.revision++;
+      chapters[0].blocks[0]={...chapters[0].blocks[0],text:body.chapters[0].request.edits[0].text};
+      return savedReport({...state})('demo',body);
+    },chapters);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+    const field=await screen.findByDisplayValue('First');
+    fireEvent.change(field,{target:{value:'Second'}});
+    fireEvent.change(field,{target:{value:'Final'}});
+    await waitFor(()=>expect(state.revision).toBe(4),{timeout:3500});
+    expect(await screen.findByDisplayValue('Final')).toBeTruthy();
+    expect(commands('generate')).toHaveLength(0);
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(screen.queryByText('Report saved.')).toBeNull();
+  });
+
+  it('keeps typing through a chapter autosave and sends only the new text on the next save',async()=>{
+    const chapters:ReportChapter[]=[{id:'A',number:null,title:'Appendix A',
+      blocks:[{id:'p',kind:'paragraph',editable:true,text:'First'}]}];
+    const state={...report};
+    let finish!:()=>void;
+    const gate=new Promise<void>(resolve=>{finish=resolve;});
+    const sent:string[]=[];
+    setup(state,async(route,body)=>{
+      if(route!==root+'/save') return [];
+      sent.push(body.chapters[0].request.edits[0].text);
+      if(sent.length===1) await gate;
+      state.revision++;
+      chapters[0]={...chapters[0],blocks:[{...chapters[0].blocks[0],text:sent.at(-1)!}]};
+      return savedReport({...state})('demo',body);
+    },chapters);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+    const field=await screen.findByDisplayValue('First') as HTMLTextAreaElement;
+    field.focus();
+    fireEvent.change(field,{target:{value:'Second'}});
+    await waitFor(()=>expect(sent).toEqual(['Second']),{timeout:3500});
+    expect(field.matches(':disabled')).toBe(false);
+    fireEvent.change(field,{target:{value:'Second 123456'}});
+    field.setSelectionRange(7,11,'backward');
+    await act(async()=>{finish();});
+    await waitFor(()=>expect(state.revision).toBe(4));
+    const next=await screen.findByDisplayValue('Second 123456') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(next);
+    expect([next.selectionStart,next.selectionEnd,next.selectionDirection]).toEqual([7,11,'backward']);
+    await waitFor(()=>expect(sent).toEqual(['Second','Second 123456']),{timeout:3500});
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(commands('generate')).toHaveLength(0);
+  },9000);
+  it('waits through a short project lock on entry without retrying any save or conversion',async()=>{
+    const busy='Project folder generation is already running.';
+    calls.mockImplementationOnce(async()=>{throw new ApiRequestError(busy,409,busy);});
+    setup(report);
+    await screen.findByText(name);
+    expect(commands('sync?internal=true')).toHaveLength(2);
+    expect(commands('status')).toHaveLength(0);
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(screen.queryByText(busy)).toBeNull();
+  });
   it('enters without an output and never checks a project file on focus',async()=>{
     setup(report);
     await screen.findByText(name);
@@ -67,7 +170,10 @@ describe('Internal report · one-way output',()=>{
     expect(commands('sync?internal=true')).toHaveLength(1);
     expect(commands('status')).toHaveLength(0);
     expect(commands('inspect-output')).toHaveLength(0);
-    expect(screen.getByRole('button',{name:'Open Word output'}).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button',{name:'Open Word output'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Save report'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Editor versions'})).toBeNull();
+    await openTools();
     expect(screen.getByRole('button',{name:'Save report'})).toBeTruthy();
     expect(screen.queryByText('Open report in Word')).toBeNull();
   });
@@ -85,6 +191,7 @@ describe('Internal report · one-way output',()=>{
       setup({...report,outputs:[output],live},route=>route==='draft-name'?
         {...report,revision:4,live:{...report.live!,file_name:corrected},outputs:[{...output,file_name:corrected}]}:{});
       await screen.findByText(live.message);
+      await openTools();
       await waitFor(()=>expect(screen.getByRole('button',{name:'Save report'}).hasAttribute('disabled')).toBe(false));
       expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
       await activate('Edit draft filename');
@@ -116,11 +223,13 @@ describe('Internal report · one-way output',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'Appendix B'}));
     const field=await screen.findByDisplayValue('Initial B');
     fireEvent.change(field,{target:{value:'Edited B'}});
-    expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(false);
     fireEvent.keyDown(field,{ctrlKey:true,key:'s',isComposing:true});
     expect(calls.mock.calls.filter(([path])=>path===root+'/save')).toHaveLength(0);
     fireEvent.keyDown(field,{ctrlKey:true,key:'s'});
-    await screen.findByText('Report saved.');
+    await openTools();
+    await screen.findByRole('button',{name:'View receipt'});
+    expect(screen.queryByText('Report saved.')).toBeNull();
     expect(calls.mock.calls.filter(([path])=>path===root+'/save')).toHaveLength(1);
     expect(commands('inspect-output')).toHaveLength(0);
     expect(commands('generate')).toHaveLength(0);
@@ -142,10 +251,46 @@ describe('Internal report · one-way output',()=>{
 
   it('keeps an imported report editable but requires a revision for generation',async()=>{
     setup({...report,live:{...report.live!,imported_revision:true}});
+    await openTools();
     await screen.findByRole('button',{name:'Recover or import…'});
     expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
     await waitFor(()=>expect(screen.getByRole('button',{name:'Save report'}).hasAttribute('disabled')).toBe(false));
     expect(commands('generate')).toHaveLength(0);
+  });
+
+  it('checks a lost internal save and a lost output once in the background without a second write',async()=>{
+    const chapters:ReportChapter[]=[{id:'A',number:null,title:'Appendix A',
+      blocks:[{id:'p',kind:'paragraph',editable:true,text:'Initial'}]}];
+    const state={...report};
+    const requests:any[]=[];
+    setup(state,async(route,body)=>{
+      if(route===root+'/save') {
+        requests.push(body);
+        if (!body.receipt_only) {
+          state.revision++;
+          chapters[0].blocks[0]={...chapters[0].blocks[0],text:'Updated'};
+          throw new TypeError('Failed to fetch');
+        }
+        return {...await savedReport({...state})('demo',body),replayed:true};
+      }
+      if(route==='inspect-output')return {exists:false,target_review:'clear',file_name:name,working_copy:true};
+      if(route==='generate') {
+        requests.push(body);
+        if (!body.receipt_only) throw new SyntaxError('Truncated reply');
+        return {...state,live:{...state.live,generated_name:name,generated_current:true,generation_id:body.request_id}};
+      }
+      return [];
+    },chapters);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+    fireEvent.change(await screen.findByDisplayValue('Initial'),{target:{value:'Updated'}});
+    await activate('Generate Report');
+    await screen.findByRole('button',{name:'Open Word output'});
+    expect(requests).toHaveLength(4);
+    for(const i of [0,2]){
+      expect(requests[i].receipt_only).toBeUndefined();
+      expect(requests[i+1]).toEqual({...requests[i],receipt_only:true});
+    }
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('requires reviewed replacement, then checks only the original request after a dropped reply',async()=>{
@@ -163,7 +308,7 @@ describe('Internal report · one-way output',()=>{
     fireEvent.click(replace);
     fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
     await waitFor(()=>expect(screen.getByRole('button',{name:'Open Word output'}).hasAttribute('disabled')).toBe(false));
-    expect(requests).toEqual([{expected_revision:3,request_id:expect.any(String),target_review:'inspected-location',replace_sha256:'observed',existing_file_action:'archive'},
+    expect(requests).toEqual([{current_content:true,expected_revision:3,request_id:expect.any(String),target_review:'inspected-location',replace_sha256:'observed',existing_file_action:'archive'},
       {...requests[0],receipt_only:true}]);
   });
 
@@ -194,13 +339,14 @@ describe('Internal report · one-way output',()=>{
     await activate('Generate Report');
     await activate('Check receipt');
     await screen.findByText(/The original report was generated/);
-    expect(screen.getByRole('button',{name:'Open Word output'}).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button',{name:'Open Word output'})).toBeNull();
     expect(commands('generate')).toHaveLength(1);
     expect(runtimeSessionStorage.getItem(key)).toBeNull();
   });
 
   it('previews a full published report, defaults to a new draft and binds review to the selected file',async()=>{
     setup(report,(route)=>route==='import-preview'?response:{...report,revision:4});
+    await openTools();
     await recover('Import published report…');
     const file=new File(['example'],'issued.docx');
     const picker=screen.getByLabelText('Published report (.docx)');
@@ -264,6 +410,7 @@ describe('Internal report · one-way output',()=>{
     const legacy={...report,live:{...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true}};
     setup(legacy,route=>route==='resume-saved-draft'?
       {...report,revision:4,live:{...report.live!,structured_content:true}}:null);
+    await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(commands('resume-saved-draft')).toHaveLength(1);
     expect(screen.queryByRole('button',{name:'Review previous report…'})).toBeNull();
@@ -283,6 +430,7 @@ describe('Internal report · one-way output',()=>{
       }
       return {};
     });
+    await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(commands('resume-saved-draft')).toHaveLength(1);
     expect(commands('sync?internal=true')).toHaveLength(2);
@@ -301,6 +449,7 @@ describe('Internal report · one-way output',()=>{
       }
       return {};
     });
+    await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(commands('resume-saved-draft')).toHaveLength(1);
     expect(commands('sync?internal=true')).toHaveLength(2);
@@ -338,6 +487,7 @@ describe('Internal report · one-way output',()=>{
     await screen.findByText('All chapters and appendices');
     expect(commands('adopt-internal')).toHaveLength(0);
     await activate('Start report');
+    await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(JSON.parse(String(commands('migration-preview')[0][1]?.body))).toEqual({choice:'template',expected_revision:3});
     expect(JSON.parse(String(commands('adopt-internal')[0][1]?.body))).toEqual({choice:'template',expected_revision:3,review:'verified'});
@@ -360,6 +510,7 @@ describe('Internal report · one-way output',()=>{
       legacy_template_allowed:false};
     setup({...report,live},route=>route==='resume-saved-draft'?
       {...report,revision:4,live:{...report.live!,structured_content:true}}:{});
+    await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(commands('resume-saved-draft')).toHaveLength(1);
     expect(screen.queryByRole('button',{name:'Start from approved template…'})).toBeNull();
@@ -384,6 +535,7 @@ describe('Internal report · one-way output',()=>{
     expect(screen.queryByRole('button',{name:'Start report'})).toBeNull();
     await activate('Review template start');
     await activate('Start report');
+    await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(reviews).toBe(2);
   });
@@ -410,6 +562,7 @@ describe('Internal report · one-way output',()=>{
     await screen.findByText('One protected drawing');
     expect(commands('import-report')).toHaveLength(0);
     await activate('Import report');
+    await openTools();
     await screen.findByRole('button',{name:'Recover or import…'});
     const data=commands('import-report')[0][1]?.body as FormData;
     expect([data.get('expected_revision'),data.get('replace'),data.get('review'),data.get('file')])
@@ -424,6 +577,7 @@ describe('Internal report · one-way output',()=>{
     vi.mocked(requestBlobResponse).mockResolvedValueOnce({blob,fileName:version.file_name});
     setup({...report,live:{...report.live!,history:[version,{...version,revision:0,issued:false}]}},
       route=>route.endsWith('/delivery/history')?[]:{});
+    await openTools();
     await activate('Editor versions');
     expect(screen.queryByText('A.docx')).toBeNull();
     click('Close');
@@ -443,6 +597,7 @@ describe('Internal report · one-way output',()=>{
       if(route==='restore-draft')throw new ApiRequestError('Editor version changed. Reload before continuing.',409,{});
       return {};
     });
+    await openTools();
     await activate('Editor versions');
     const dialog=within(screen.getByRole('dialog'));
     expect(dialog.getAllByRole('button',{name:'Compare version 2'})).toHaveLength(1);
@@ -468,6 +623,7 @@ describe('Internal report · one-way output',()=>{
       if(route==='restore-draft')return {...report,revision:4};
       return {};
     });
+    await openTools();
     await activate('Editor versions');
     expect(screen.queryByRole('button',{name:'Compare version 2'})).toBeNull();
     await activate('Review restore of version 2');

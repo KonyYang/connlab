@@ -95,7 +95,7 @@ export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSig
   requestJson<WorksheetDrafts>(url(id) + '/drafts?matrix_id=' + encodeURIComponent(matrix) + (overview?'&overview=true':''), {signal});
 export const saveWorksheetDraft = (id: string, data: WorksheetWrite) =>
   reportWrite<WorksheetDraft>(id,url(id) + '/drafts', {method:'POST', body:JSON.stringify(data)})
-    .then(value => { resultChanged(id); return value; });
+    .then(value => { resultChanged(id,'draft'); return value; });
 export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) =>
   reportWrite<WorksheetDraft>(id,url(id) + '/confirm', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id); return value; });
@@ -113,7 +113,7 @@ export type WorksheetBatchResult = {
 };
 export const submitWorksheetBatch = (id: string, data: WorksheetBatch) =>
   reportWrite<WorksheetBatchResult>(id,url(id) + '/batch', {method:'POST', body:JSON.stringify(data)})
-    .then(value => { if (value.rows.length) resultChanged(id); return value; });
+    .then(value => { if (value.rows.length) resultChanged(id,data.action==='save'?'draft':'evidence'); return value; });
 export const retryWorksheetSnapshot = (id: string) =>
   reportWrite<{snapshot_failed: boolean}>(id,url(id) + '/snapshot-retry', {method:'POST'});
 

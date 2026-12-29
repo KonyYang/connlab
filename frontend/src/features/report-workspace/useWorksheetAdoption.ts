@@ -46,9 +46,11 @@ function project(view:View,remote:Approved):Check {
   return {view,approval:remote.adoption,projection};
 }
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
-export type WorksheetCell={step:StepLink;field:'result'|'comment'};
+export type WorksheetCell=import('./ReportVisit').EditedCell;
 export type ReportSave={
+  generating?:boolean;
   onCellFocus?:(cell:WorksheetCell)=>void;
+  onCellLeave?:(cell:WorksheetCell)=>void;
   recordInput?:(cell:WorksheetCell,value:string)=>void;
   onCellEdit?:(step:StepLink,field:WorksheetCell['field'])=>void;
   resumeCell?:WorksheetCell;

@@ -26,7 +26,7 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (entry?.saved?.retest_review) return 'Review after retest';
   if (row?.restriction==='not_applicable') return '';
   if (step.execution_issue || row?.blocked) return step.execution_issue || row?.blocked;
-  if (issue) return issue;
+  if (issue) return row?.state==='tested' && issue.startsWith('Decision pending.') ? 'Tested · Decision pending' : issue;
   if (entry?.quickWarning || entry?.saved?.quick_issue) return entry.quickWarning || entry.saved?.quick_issue;
   if (row?.confirmation_issue) return row.confirmation_issue;
   if (entry?.saved?.body_basis_review || readback?.body_basis_review || differences.includes(2))

@@ -476,6 +476,12 @@ class WordChapters:
                 }
                 if structured:
                     photo_result['block_remap'] = _block_remap(body, originals, written)
+            if changed and not structured and photos is None and photo_result is not None:
+                # A text edit changes the content-derived block ID even when
+                # the paragraph stays put. Bind later input to the same node.
+                edited = {key: blocks[key][1] for key in seen if blocks[key][0]['kind'] == 'paragraph'}
+                if edited:
+                    photo_result['block_remap'] = _block_remap(body, edited, {})
             if photos is not None:
                 result = photos.write(chapter_id, sample_photos, seen)
                 if photo_result is not None:

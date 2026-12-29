@@ -411,6 +411,9 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       expect(screen.queryByRole("button",{name:hidden})).toBeNull();
       expect(screen.getByText("2/2 tested")).toBeTruthy();
     }
+    fireEvent.click(screen.getByRole("button",{name:"3(a)"}));
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+    open.mockClear();
     fireEvent.change(filter,{target:{value:"open"}});
     expect(screen.getByText(/No matches/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button",{name:/Group 1 · Completed/}));

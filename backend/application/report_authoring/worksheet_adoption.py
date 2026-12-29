@@ -136,6 +136,17 @@ def _active(draft):
     return (draft.get('decision') or {}).get('outcome') in {'pass', 'fail', 'not_applicable'}
 
 
+def _reviewed_exclusion(draft):
+    # The independent reason, not an invented test result, documents N/A.
+    # An existing result may only be blanked by a recorded, explicit edit.
+    return (draft.get('internal_confirmation') and draft.get('reviewed_individually')
+            and (draft.get('decision') or {}).get('outcome') == 'not_applicable'
+            and draft.get('observation_mode') == 'separate' and bool(draft['observation'].strip())
+            and draft['comment'].strip().casefold().rstrip('.。') in ('n/a', 'not applicable')
+            and draft['result'] == ''
+            and (not draft['base_result'] or draft.get('body_fields', {}).get('result') == 'clear'))
+
+
 def _cells(item):
     return item['result'], item['comment']
 
@@ -301,6 +312,7 @@ class Comparison:
             return dict(draft, decision=None, word_state='conflict', word_reason=reason)
         original = (draft['base_result'], draft['base_comment'])
         values = entry[2]
+        exclusion = internal and _reviewed_exclusion(draft)
         owned = (receipt and receipt['matrix_id'] == self.plan['matrix_id']
                  and values == _cells(receipt) and receipt['context'] == _digest(entry[:2]))
         text_owned = self.owns_text(body, key, entry)
@@ -316,7 +328,7 @@ class Comparison:
                            result=values[0], comment=values[1], body_written=True, body_manual=contains_manual_text(body))
             if not compatible:
                 current.update(decision=None, body_basis_review=True)
-            elif _active(draft) and not all(text.strip() for text in values):
+            elif _active(draft) and not exclusion and not all(text.strip() for text in values):
                 current.update(decision=None, body_incomplete=True)
             elif _active(draft) and not draft.get('quick_issue'):
                 current.update(word_state='ready')
@@ -352,19 +364,20 @@ class Comparison:
                 # this permission to a legacy file, old signature or projection.
                 if (internal and draft.get('internal_confirmation')
                         and original == values and previous == entry
-                        and all(value.strip() for value in _cells(draft))
-                        and all(draft.get('body_fields', {}).get(name) == 'set'
+                        and (exclusion or all(value.strip() for value in _cells(draft)))
+                        and all(draft.get('body_fields', {}).get(name) == ('set' if draft[name] else 'clear')
                                 for name in ('result', 'comment') if draft[name] != draft['base_' + name])):
                     return dict(updated, word_state='ready', verified_manual=True)
                 # Only a fresh, individual engineering decision on this exact original
                 # can be offered for a separate, explicit manual replacement.
                 return dict(updated, word_state='conflict', body_editable=True,
-                            word_reason='Protected manual Word result. Review in Report.',
+                            word_reason=('Check the protected original result before replacing it.' if internal
+                                         else 'Protected manual Word result. Review in Report.'),
                             manual_candidate=(draft['basis'] == self.basis and not draft.get('batch_id')
                                               and not draft.get('measurement_id') and
                                               (not receipt or owned) and original == values
                                               and all(t.strip() for t in _cells(draft))))
-            if not all(text.strip() for text in _cells(draft)):
+            if not exclusion and not all(text.strip() for text in _cells(draft)):
                 return dict(updated, word_state='conflict', body_editable=True, body_incomplete=True,
                             word_reason='Complete Result and Comment for engineering adoption.')
             if manual and any(values):
@@ -373,7 +386,8 @@ class Comparison:
         if receipt or (any(values) and not draft.get('measurement_id')):
             if owned and draft.get('revocation') and _cells(draft) == values:
                 updated['body_written'] = True
-            return dict(updated, word_state='outdated', word_reason=_OLD)
+            return dict(updated, word_state='outdated',
+                        word_reason='Check the new result before confirming.' if internal else _OLD)
         return updated
 
     def rows(self, drafts):

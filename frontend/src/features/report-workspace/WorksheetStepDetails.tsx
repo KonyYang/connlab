@@ -38,7 +38,7 @@ function ResolveEntry({entry,edits,value,base,stale}:{entry:Entry;edits:Workshee
   const {latest,status}=entry;
   const action=entry.retry && 'outcome' in entry.retry?'Retry confirmation':'Retry save';
   if (latest) return <>
-    <Comparison value={value} other={latest} latest/>
+    <Comparison value={value} other={entry.savedChoice ?? latest} latest/>
     {latest.decision && <div>{labels[latest.decision.outcome]} · {latest.decision.confirmed_by}</div>}
     <div className="c6-direct-actions">
       <ActionButton size="compact" icon="refresh" onClick={()=>edits.discard(key)}>Use saved value</ActionButton>

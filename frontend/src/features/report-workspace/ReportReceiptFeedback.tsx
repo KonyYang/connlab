@@ -3,6 +3,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {ReportChapter} from '../../api/reportChapters';
 import type {ReportPlan} from '../../api/reportPreview';
 import {ActionButton} from '../../components/common/Actions';
+import {createPortal} from 'react-dom';
 import {ReportDialog} from './ReportDialog';
 import {ReceiptDetails, type ReceiptNavigate} from './ReportReceiptDetails';
 import type {ReceiptModel} from './receiptModel';
@@ -37,7 +38,7 @@ export function ReportReceiptFeedback({current,state,chapters,navigate,history,a
   const {status,stats,data}=latest;
   return <>
     <div className="report-save-feedback report-receipt-summary">
-      {current && <>
+      {current && !state.live?.internal && <>
         <span role="status">{status}</span>
         {stats && <span>{stats}</span>}
         {!!data.missing && <button type="button" className="report-editor-link report-receipt-excluded"
@@ -49,7 +50,7 @@ export function ReportReceiptFeedback({current,state,chapters,navigate,history,a
         {current?'View receipt':'View previous receipt'}
       </button>
     </div>
-    {active && selected && <ReportDialog title={live?'Save receipt':'Previous receipt'} focusHeading busy={false}
+    {active && selected && createPortal(<ReportDialog title={live?'Save receipt':'Previous receipt'} focusHeading busy={false}
       onClose={back} returnFocusTarget={null}>
       <section className="report-receipt-details">
         {!live && <p className="report-receipt-excluded">
@@ -70,6 +71,6 @@ export function ReportReceiptFeedback({current,state,chapters,navigate,history,a
         </label>}
         <ActionButton size="compact" variant="primary" icon="close" onClick={back}>Back to editing</ActionButton>
       </div>
-    </ReportDialog>}
+    </ReportDialog>,document.body)}
   </>;
 }

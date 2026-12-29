@@ -242,18 +242,20 @@ it('displays a Pending skip only on the affected row and retains independent acc
   await show();
   vi.mocked(confirmExecution).mockImplementationOnce(async(_,request)=>({
     ...progress(),changed:0,request_id:request.request_id,
-    skipped:[{group_id:'g',row_id:'heat',step_token:'2',reason:'Decision pending.'}],
+    skipped:[{group_id:'g',row_id:'heat',step_token:'2',reason:'Decision pending. Record testing separately or complete this step.'}],
     confirmed:request.rows.filter(r=>r.step_token!=='2').map(row=>({...receipt(row),tested_confirmation:true,decision})),
   }));
   set('2 Comment','Pending');
   fireEvent.click(header());
-  const reason=await screen.findByText('Decision pending.');
+  await waitFor(()=>expect(vi.mocked(confirmExecution)).toHaveBeenCalledOnce());
+  const reason=await screen.findByText('Tested · Decision pending');
+  expect(screen.queryByText(/Record testing separately/)).toBeNull();
   expect(reason.closest('tr')).toBe(field('2 Result').closest('tr'));
   expect(vi.mocked(confirmExecution).mock.calls[0][1].rows[1].outcome).toBeUndefined();
   expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(true);
   expect((screen.getByLabelText('Tested · Step 2') as HTMLInputElement).checked).toBe(false);
   set('2 Comment','Refer');
-  expect(screen.queryByText('Decision pending.')).toBeNull();
+  expect(screen.queryByText('Tested · Decision pending')).toBeNull();
   await act(async()=>{});
 });
 

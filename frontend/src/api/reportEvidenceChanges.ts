@@ -26,9 +26,9 @@ function channel(key:string) {
   try { return new window.BroadcastChannel(key); }
   catch { return undefined; }
 }
-export function resultChanged(project:string,kind:"evidence"|"management"="evidence") {
-  if (kind==="evidence") pending.delete(scope(project));
-  notify(project,false,kind==="management");
+export function resultChanged(project:string,kind:"evidence"|"management"|"draft"="evidence") {
+  if (kind!=="management") pending.delete(scope(project));
+  notify(project,false,kind==="management",undefined,kind==="draft");
 }
 
 export function noteChanged(project:string) {
@@ -36,10 +36,10 @@ export function noteChanged(project:string) {
 }
 
 // One runtime channel also serves a project list without one listener per project.
-function notify(project:string,note:boolean,management=false,progress?:{request:string;writing:boolean}) {
+function notify(project:string,note:boolean,management=false,progress?:{request:string;writing:boolean},draft=false) {
   const sender=channel(scope(''));
   if (!sender) return;
-  try { sender.postMessage({tab,project,note,management,progress}); }
+  try { sender.postMessage({tab,project,note,management,progress,draft}); }
   catch { /* Isolated browser. A subsequent entry reads fresh evidence. */ }
   finally { sender.close(); }
 }
@@ -51,7 +51,7 @@ export function beginProgressChange(project:string,request:string) {
   return ()=>{if(scope('')===key) notify(project,false,true,{request,writing:false});};
 }
 export function watchResultChanges(project:string|null,refresh:()=>void,include:boolean|"progress"=false,
-    onWriting?:(busy:boolean)=>void) {
+    onWriting?:(busy:boolean)=>void,onDraft?:()=>boolean) {
   const key=scope('');
   const listener=channel(key);
   if (!listener) return;
@@ -83,6 +83,7 @@ export function watchResultChanges(project:string|null,refresh:()=>void,include:
     // A scheduling change affects progress but leaves Word and its preview current.
     if (event.data.management && project && !include) return;
     if (!event.data.note && !event.data.management && project) pending.delete(scope(project));
+    if (event.data.draft && project && event.data.project===project && onDraft?.()) return;
     refresh();
   };
   return ()=>{listener.close();writes.forEach(timer=>clearTimeout(timer));onWriting?.(false);};

@@ -7,6 +7,7 @@ import {
 import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {checkBatch, checkWrite, rowKey, rowValues, sameText, sameSource, type Row} from './worksheetReplies';
 import {acceptedBatch, checkUndo, currentAcceptance, type Acceptance} from './worksheetUndo';
+import {combineFields,independentEdit} from './concurrentWorksheet';
 import {QuickHistory,verifyComment,batchTesting,quickSource,type QuickLookup,type Field} from './worksheetQuick';
 
 export {rowKey,rowValues,type Row};
@@ -45,6 +46,7 @@ export type Entry = {
   retry?: Submission;
   saveBatch?: WorksheetBatch;
   latest?: WorksheetDraft;
+  savedChoice?: Row;
   compareDraft?: boolean;
   checkingDraft?: boolean;
   needsRefresh?: boolean;
@@ -157,6 +159,29 @@ export class WorksheetEdits {
     this.recover();
   }
   get snapshot() {return this.entries;}
+  get canRefreshRows() {return !this.locked && !this.pending && !this.previewing;}
+  // Only take newer rows on the very same internal body and engineering basis.
+  // Never replace the queue, its input elements, local changes or the undo state
+  // of an edit still in flight because another window announced a draft.
+  refreshRows(remote:WorksheetDrafts) {
+    const {data}=this;
+    if (!this.canRefreshRows || remote.project_id!==data.project_id || remote.matrix_id!==data.matrix_id ||
+        !remote.editable || !data.merge_token || data.merge_token!==remote.merge_token ||
+        data.adoption?.basis!==remote.adoption?.basis || remote.review_token!==data.review_token) return false;
+    const fresh=new Map(remote.rows.map(row=>[rowKey(row),row]));
+    if (fresh.size!==remote.rows.length) return false;
+    for (const [key,entry] of this.entries) {
+      const row=fresh.get(key);
+      if (!entry.saved || !row || entry.needsRefresh || row.version<entry.saved.version ||
+          (row.version===entry.saved.version && !sameText(row,entry.saved))) return false;
+    }
+    const changes=remote.rows.filter(row=>row.version!==(this.entries.get(rowKey(row))?.saved?.version ?? 0));
+    if (changes.length) {
+      this.history.clear();
+      this.publish(next=>{for (const row of changes) next.set(rowKey(row),loaded(row));});
+    }
+    return true;
+  }
   get batchRetryable() {return !!this.batchRetry;}
   private get locked() {
     return this.stopped || this.applying || !this.data.editable || this.batchBusy || this.batchRetryable ||
@@ -442,7 +467,10 @@ export class WorksheetEdits {
       const saved=entry.latest ?? entry.saved;
       // A missing acknowledgement can hide a committed edit. Never restore
       // a previously signed result until the project has been rechecked.
-      if (!entry.latest && (entry.status==='conflict' || entry.status==='failed' || entry.uncertainWrite)) {
+      if (entry.latest && entry.savedChoice) {
+        this.history.clear();
+        this.queue({...this.request({value:entry.savedChoice,saved:entry.latest}),merge_token:this.data.merge_token});
+      } else if (!entry.latest && (entry.status==='conflict' || entry.status==='failed' || entry.uncertainWrite)) {
         this.update(key,{value:saved ? rowValues(saved) : {...entry.value,
           result:entry.value.base_result,comment:entry.value.base_comment,observation:''},needsRefresh:true});
       } else this.update(key,saved && loaded(saved));
@@ -451,7 +479,10 @@ export class WorksheetEdits {
   keepMine(key:string) {
     const entry=this.entries.get(key);
     if (this.locked || entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis) return;
-    this.queue(this.request({value:entry.value,saved:entry.latest,quick:entry.quick}));
+    const value=!entry.saved || entry.saved.version<entry.latest.version ?
+      combineFields(entry.saved,entry.value,entry.latest,'mine')! : entry.value;
+    this.history.clear();
+    this.queue(this.request({value,saved:entry.latest,quick:entry.quick}));
   }
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
@@ -505,9 +536,32 @@ export class WorksheetEdits {
     const {project_id,matrix_id}=this.data;
     try {
       const remote=await getWorksheetDrafts(project_id,matrix_id);
-      if (remote.project_id===project_id && remote.matrix_id===matrix_id)
-        return new Map(remote.rows.map(saved=>[rowKey(saved),saved]));
+      if (remote.project_id===project_id && remote.matrix_id===matrix_id) {
+        const index=new Map(remote.rows.map(saved=>[rowKey(saved),saved]));
+        if (index.size===remote.rows.length) return Object.assign(index,{page:remote});
+      }
     } catch { /* The Matrix may have changed. Require a recheck before editing again. */ }
+  }
+  private reconcile(request:WorksheetWrite,entry:Entry,remote:WorksheetDrafts,latest:WorksheetDraft) {
+    if (entry.quick || entry.uncertainWrite || entry.status!=='saving' || this.composing.has(rowKey(entry.value))) return;
+    const value=independentEdit(this.data,remote,entry.saved,entry.value,latest,request);
+    if (!value) {
+      // The saved-value choice resolves the competing field only. Keep a
+      // local edit in the other field if the same checks allow that merge.
+      const savedChoice=independentEdit(this.data,remote,entry.saved,entry.value,latest,request,'saved');
+      if (!savedChoice || sameText(savedChoice,latest)) return;
+      const retained=savedChoice.comment===latest.comment?'Result':'Comment';
+      return {value:entry.value,saved:entry.saved,status:'conflict' as const,latest,savedChoice,
+        message:'Choose which edit to keep. Your '+retained+' will be saved with either choice.'};
+    }
+    this.history.clear();
+    if (sameText(value,latest)) return loaded(latest);
+    const merged:Entry={value,saved:latest,status:'saving'};
+    // Run at most one conditional retry inside the queue. A second race
+    // must surface both values, never chase a moving target.
+    const next={...this.request(merged),merge_token:remote.merge_token};
+    this.writes.push(()=>this.transmit(next));
+    return merged;
   }
   private async transmit(request:Submission|WorksheetBatch,shortcut?:(saved?:WorksheetDraft)=>boolean) {
     const project=this.data.project_id;
@@ -539,6 +593,9 @@ export class WorksheetEdits {
           const compareDraft=(status===409 || !!shortcut) && !('rows' in request) && !('outcome' in request);
           if (conflict && !rejected) {
             const latest=remote?.get(key);
+            const merged=remote && latest && !shortcut && !('outcome' in request) &&
+              this.reconcile(row,next.get(key)!,remote.page,latest);
+            if (merged) {next.set(key,merged);continue;}
             const local=remote ? afterRejection(next.get(key)!,row,message,latest):{value,quick};
             // A rejected execution stamp is not a competing draft. Only a
             // successful version comparison can leave this input editable.
@@ -578,6 +635,8 @@ export class WorksheetEdits {
         const key=rowKey(skippedRow), latest=remote?.get(key);
         const entry=next.get(key)!;
         const row=remote && submitted.find(row=>rowKey(row)===key);
+        const merged=remote && latest && row && this.reconcile(row,entry,remote.page,latest);
+        if (merged) {next.set(key,merged);continue;}
         const local=afterRejection(entry,row,skippedRow.reason,latest);
         if (!entry.uncertainWrite && rejectedShortcut(row,skippedRow.reason,latest)) {
           this.progressEpoch++;
@@ -593,8 +652,10 @@ export class WorksheetEdits {
   private get pending() {return this.checking || this.composing.size>0 || Array.from(this.entries.values()).some(e=>e.status);}
   // Share the queue lock with Word adoption. An outstanding composition or
   // a newer keystroke must block a save, even before React rerenders.
-  beginApply(view:Map<string,Entry>) {
-    if (this.locked || this.pending || this.entries!==view) return false;
+  beginApply(view:Map<string,Entry>,allowIndependent=false) {
+    const busy=allowIndependent ? this.checking || this.composing.size>0 ||
+      Array.from(this.entries.values()).some(e=>e.status && e.status!=='conflict') : this.pending;
+    if (this.locked || busy || this.entries!==view) return false;
     this.applying=true;
     this.publish();
     return true;

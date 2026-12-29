@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as api from '../../api/reportAuthoring';
 import { ReportResultsImport } from './ReportResultsImport';
+import { ReportStepTools, useStepTools } from './ReportStepTools';
 import { ReportResultUpdate } from './ReportResultUpdate';
 import { ReportPhotoSlots } from './ReportPhotoSlots';
 import { ReportCustomerCopy } from './ReportCustomerCopy';
@@ -22,6 +23,46 @@ const result: api.ReportResult = { result_id: 'result1', kind: 'cr', source_id: 
   data: { unit: 'mΩ', quantity: 'absolute', sheet_name: 'Sheet1', rows: [{ sample_id: 'SN1', record_id: 'r9', color: 'Black', current_a: '450', resistance_mohm: '0.085511' }] } };
 
 beforeEach(() => { vi.resetAllMocks(); });
+
+function TemperatureTools({count}:{count:number}) {
+  const tools=useStepTools();
+  const state={...initial,context:{...initial.context,steps:[{...step,test_item:'T-rise'}]},
+    sources:[...initial.sources,...Array.from({length:count},(_,i)=>({...initial.sources[0],
+      role:'temperature',source_id:'temp'+i,file_name:'Readings'+i+'.xlsx'}))]};
+  return <>
+    <button onClick={()=>tools.open({projectId:'P1',matrix:'matrix1',group:'g1',row:'r1',token:'2'})}>Open tools</button>
+    <ReportStepTools state={state} tools={tools} disabled={false} addSource={vi.fn()}
+      contents={{force:null,llcr:null,electrical:null,results:null,
+        measurements:<details data-tool="measurements"><summary>Import measurements</summary>
+          <ReportResultsImport projectId="P1" state={state} disabled={false} onChanged={vi.fn()}/>
+        </details>}}/>
+  </>;
+}
+it('opens the relevant workbook at the exact step without adopting it or losing a pending selection',async()=>{
+  vi.mocked(api.getReportSourceTable).mockResolvedValue({file_name:'Readings0.xlsx',sheet_name:'Sheet1',
+    sheet_names:['Sheet1'],rows:[['Sample','Peak'],['A',20],['B',19]]});
+  render(<TemperatureTools count={1}/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  expect(screen.getByText('Import measurements').parentElement).toHaveProperty('open',true);
+  await screen.findByText('Source preview (first 20 rows)');
+  expect(screen.getByLabelText('Measurement source')).toHaveProperty('value','temp0');
+  expect(screen.getByLabelText('Result Group / Step')).toHaveProperty('disabled',true);
+  fireEvent.change(screen.getByLabelText('First measurement row'),{target:{value:'3'}});
+  fireEvent.click(screen.getByText('Minimize import'));
+  fireEvent.click(screen.getByText('Resume import'));
+  expect(screen.getByLabelText('First measurement row')).toHaveProperty('value','3');
+  fireEvent.click(screen.getByText('Cancel import'));
+  expect(screen.queryByText('Import measurements')).toBeNull();
+  expect(api.getReportSourceTable).toHaveBeenCalledOnce();
+  expect(api.confirmReportResult).not.toHaveBeenCalled();
+});
+it('leaves the workbook choice to the engineer when two temperature sources are available',()=>{
+  render(<TemperatureTools count={2}/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  expect(screen.getByLabelText('Measurement source')).toHaveProperty('value','');
+  expect(api.getReportSourceTable).not.toHaveBeenCalled();
+  expect(api.confirmReportResult).not.toHaveBeenCalled();
+});
 
 it('requires explicit CR columns and Matrix mapping, preserving pending outcomes', async () => {
   vi.mocked(api.getReportSourceTable).mockResolvedValue({ file_name: 'CR.csv', sheet_name: 'Sheet1', sheet_names: ['Sheet1'], rows: [['SN', 'V', 'I'], ['SN1', 38.48, 450]] });

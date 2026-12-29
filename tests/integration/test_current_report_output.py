@@ -23,6 +23,22 @@ def reviewed(client, state):
     return check, dict(fields, target_review=check['target_review'], request_id=str(uuid4()))
 
 
+def test_background_text_save_tracks_the_edited_block_before_resuming_input(lab):
+    from tests.integration.test_live_report import edit as chapter_edit
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = enter(client)
+    _, body = chapter_edit(client, state, 'Typing a purpose', send=False)
+    first = body['edits'][0]['id']
+    saved = ok(client.post(SAVE, json=submit(snapshot(lab, dict(kind='chapter', request=body)))))
+    _, next_body = chapter_edit(client, saved['state'], 'Typing a purpose 123456', send=False)
+    matched = next(item for item in saved['plan']['applied'] if item.get('index') == 0)
+    assert matched['block_remap'][first] == [next_body['edits'][0]['id']]
+    final = ok(client.post(SAVE, json=submit(snapshot(lab, dict(kind='chapter', request=next_body)))))
+    assert not final['plan']['excluded'] and not list(folder.iterdir())
+
+
 def watermark(data):
     with ZipFile(BytesIO(data)) as package:
         return any(b'string="DRAFT"' in package.read(n) for n in package.namelist()

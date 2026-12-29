@@ -2,8 +2,12 @@ import {createContext, useContext, useMemo, useState, useRef, type ReactNode, ty
 import type {StepLink} from './stepLink';
 import './reportVisit.css';
 
-export type EditedCell = {step:StepLink;field:'result'|'comment'};
+export type EditedCell = {
+  step:StepLink;field:'result'|'comment';
+  selection?:{text:string;start:number;end:number;direction:HTMLTextAreaElement['selectionDirection']};
+};
 export type ReportActivity = {
+  quiet?:boolean;
   editing?:EditedCell;
   label?:string;
   review?:import('./LocalEdits').LocalReview;
@@ -58,7 +62,7 @@ export function ReportHandoff({open}:{open:()=>void}) {
   if (!visit || visit.active) return null;
   const {pending,problem,saved,saving,dirty,editing}=visit.activity;
   const warning=pending?'Save status unknown. Check the receipt before saving again.':problem;
-  const text=warning || (saving?'Saving report…':dirty?'Unsaved changes in Report.':saved);
+  const text=warning || (visit.activity.quiet ? undefined : saving?'Saving report…':dirty?'Unsaved changes in Report.':saved);
   if (!text && !editing) return null;
   return <div className={'report-handoff'+(warning?' has-risk':'')} role={warning?'alert':'status'}>
     <strong>Report</strong><span>{text}</span>
