@@ -1,6 +1,7 @@
 import {describeCell,reviewItems} from './LocalEdits';
 import type {Drafts} from './reportDrafts';
-import {useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {VerifiedReadContext} from './verifiedRead';
+import {useCallback,useContext,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useReportVisit,type EditedCell,type ReportActivity} from './ReportVisit';
 import type {ReportMatrixStep} from '../../api/reportAuthoring';
 import type {StepLink} from './stepLink';
@@ -25,8 +26,9 @@ type Options={
 
 export function useEditorHandoff({onActivity,revision,matrix,inResults,steps,entries,chapters,equipment,dirty,problem,pending,saving,readFailed,lastReceipt}:Options) {
   const active=useReportVisit()?.active ?? true;
-  const [editing,setEditing]=useState<EditedCell>();
-  const [resumeCell,setResumeCell]=useState<EditedCell>();
+  const returning=useContext(VerifiedReadContext)?.position?.cell;
+  const [editing,setEditing]=useState<EditedCell|undefined>(returning);
+  const [resumeCell,setResumeCell]=useState<EditedCell|undefined>(returning);
   const [restore,setRestore]=useState<{id:string;cell:EditedCell}>();
   const onResume=useCallback((cell:EditedCell)=>{
     setRestore(current=>current?.cell===cell ? undefined : current);

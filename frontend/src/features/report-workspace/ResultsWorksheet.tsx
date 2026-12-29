@@ -3,7 +3,7 @@ import {WorksheetBasis} from './WorksheetBasis';
 import {worksheetAction} from './worksheetState';
 import {useReportVisit,useWorksheetChoice} from './ReportVisit';
 import {useWorksheetResume} from './useWorksheetResume';
-import {useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject} from 'react';
+import {useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
 import {useWorksheetLeader} from './WorksheetLeader';
@@ -11,7 +11,7 @@ import {worksheetProgress,worksheetComparisons} from './worksheetProgress';
 import {ManualWorksheetReview} from './ManualWorksheetReview';
 import {WorksheetLeader} from './WorksheetLeader';
 import {WorksheetConfirm,GroupNavigation,GroupExceptions,ReportCounts} from './WorksheetConfirm';
-import {useInternalReport} from './reportContentMode';
+import {ReadingPeerChapter,useInternalReport} from './reportContentMode';
 import type {Outcome, WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
@@ -64,6 +64,14 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
 }
+function focusedCell(table:HTMLElement|null,step:StepLink):import('./ReportVisit').EditedCell | undefined {
+  const input=document.activeElement;
+  if (!(input instanceof HTMLTextAreaElement) || !table?.contains(input) || !input.closest('tr.is-target')) return;
+  const field=input.dataset.field;
+  if (field==='result' || field==='comment') return {step,field,selection:{
+    text:input.value,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection,
+  }};
+}
 function worksheetScrollRegion(grid: HTMLDivElement) {
   const chapter = grid.closest<HTMLElement>('[data-chapter-viewport="6"] .report-editor-detail');
   return chapter && getComputedStyle(chapter).overflowY === 'auto' ? chapter : grid;
@@ -82,6 +90,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const internal=useInternalReport();
+  const readingPeer=useContext(ReadingPeerChapter);
   // The sheet key changes with the saved body. Generating the same body
   // advances only its receipt, not the source verified at this mount.
   const [expectedOnOpen]=useState(reportSave?.expectedWord);
@@ -301,7 +310,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
   const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
-  const canSign=!!(edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale && !peerIssue && !reportSave?.generating &&
+  const canSign=!!(!readingPeer && edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale && !peerIssue && !reportSave?.generating &&
     !adoption.applied && leader.signer);
   const sign=useCallback((index:number)=>{
     const target=targets?.[index];
@@ -353,6 +362,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   usePreviewReader('worksheet',()=>({
     pending:edits?Array.from(entries.values()).filter(entry=>entry.status)
       .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})):undefined,
+    peer:internal && selected && edits && !importing && !batch && !detail && !reportSave?.uncertain && !readOnly ?
+      {edits,step:selected,cell:focusedCell(table.current,selected),canInstall:reportSave?.canInstallPeer} : undefined,
     token:approval?.token,
     versions:adoption.versions,
     persistCells:internal && edits && !readOnly && !writeLocked ? ()=>edits.flushForReport() : undefined,
@@ -416,7 +427,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
         {internal?'The report changed. Check the current version before saving.':'Word changed outside ConnLab. Check the current Word file before saving.'}
       </div>}
-      {(adoption.issue || peerIssue) && <div className="c6-warning" role="alert">{adoption.issue ||
+      {!readingPeer && (adoption.issue || peerIssue) && <div className="c6-warning" role="alert">{adoption.issue ||
         'The draft from another window could not be verified. Recheck the project before confirming.'}
         {adoption.retryManual && <ActionButton size="compact" icon="refresh" disabled={pending || !!disabled || !!reportSave?.blocked}
           onClick={adoption.retryManual}>Retry {internal?'report':'Word'} replacement</ActionButton>}
@@ -430,7 +441,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
         project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
-          locked:!!(readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
+          locked:!!(readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
         {word?.notice && (!internal || unreadable) && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}

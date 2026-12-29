@@ -7,6 +7,7 @@ import {hasPendingGeneration,type CurrentOutput} from './InternalReportDialog';
 import {backgroundTarget} from './chapterTyping';
 
 type Options={
+  independentText?:string;
   state:ReportAuthoringState; saving:ReturnType<typeof useReportSave>; drafts:ReportDrafts;
   saveButton:RefObject<HTMLButtonElement|null>; active:boolean; blocked:boolean;
   dirty:boolean; equipment?:string|null; needsSave:boolean; generating:boolean;
@@ -19,6 +20,11 @@ type Options={
 export function useCurrentDraft(options:Options) {
   const {state,active,blocked,dirty,saving,drafts,equipment,saveButton,generating}=options;
   const channels=useContext(PreviewContext);
+  useLayoutEffect(()=>{
+    if (!channels || !active || !options.independentText || saving.worksheetEdited || saving.checkReceipt || saving.rereadRequired) return;
+    channels.independentText=true;
+    return ()=>{delete channels.independentText;};
+  },[channels,active,options.independentText,saving.worksheetEdited,saving.checkReceipt,saving.rereadRequired]);
   const current=useRef(options);
   const alive=useRef(true);
   const [preparing,setPreparing]=useState(false);

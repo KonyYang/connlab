@@ -1,7 +1,7 @@
 import {LocalEdits} from './LocalEdits';
 import {useReportVisit,type ReportActivity} from './ReportVisit';
 import {VerifiedReadContext} from './verifiedRead';
-import {DraftListener,InternalReportMode} from './reportContentMode';
+import {DraftListener,InternalReportMode,ReadingPeerChapter} from './reportContentMode';
 import {WorksheetImportHost} from './WorksheetImportHost';
 import {reportAccess} from './reportAccess';
 import {ReportHeader} from "./ReportLayout";
@@ -149,7 +149,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   },[projectId,onHeldPurpose]);
   // A result save owns its own version. Avoid replacing the working output
   // during input or a failed save, without creating a Word chapter edit.
-  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending || previewing || unresolved,unsaved,discardPending,activity.review);
+  const session = useLiveReport(projectId,Boolean(busyAction) || modal || revisionEditing || worksheetPending || previewing || unresolved,unsaved,discardPending,activity.review,
+    previewInputs,viewActive && !dirty && !stepToolPending && !toolEdited && !revisionEditing &&
+      !activity.readFailed && !modal && !busyAction && !previewing && !unresolved);
   const authoringState = session.state;
   const live = authoringState?.live;
   const internal=!!live?.internal;
@@ -547,7 +549,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         && !field.matches('[aria-label="LLCR result workbook"],[data-wording-scan]')) setToolEdited(true);
     }}>
       <InternalReportMode.Provider value={internal}><VerifiedReadContext.Provider value={session.verified}>
-      <DraftListener.Provider value={internal?session.draftListener:null}>
+      <ReadingPeerChapter.Provider value={session.readingPeer}><DraftListener.Provider value={internal?session.draftListener:null}>
       <WorksheetImportHost project={projectId} matrix={authoringState.context.matrix_id || undefined}>
       <ReportContentEditor onStepToolPending={setStepToolPending} onActivity={setActivity} externalNotice={session.notice?.message} readOutline={preparation.readOutline} initialChapter={initialChapter} saveRef={saveRef} key={[workingCopy.base_source_id,session.reset].join(':')}
         handledLink={handledLink} setHandledLink={setHandledLink}
@@ -563,9 +565,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         }}
         clearToolEdits={()=>setToolEdited(false)}
         revisionEditing={revisionEditing} onRevisionEditingChange={setRevisionEditing}
-        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending}
+        onHeldPurpose={onHeldPurpose} onFinderError={setFinderError} navigationBusy={navigationBusy || worksheetPending || session.readingPeer}
         worksheetDisabled={blocked || navigationBusy && !outputOnly || interruptedSave || !!activity.pending || !!activity.readFailed} onWorksheetPendingChange={setWorksheetPending}
-        disabled={locked || !!collision} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
+        disabled={locked || !!collision || session.readingPeer} onChanged={acceptAuthoringState} beginOperation={beginAuthoringOperation}
         discardInputs={discardInputs}
         onCreationConflict={async(current,trigger)=>{
           const refreshed=await syncLiveReport(projectId);
@@ -630,7 +632,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           </>}
         </>} />
       </WorksheetImportHost>
-      </DraftListener.Provider></VerifiedReadContext.Provider></InternalReportMode.Provider>
+      </DraftListener.Provider></ReadingPeerChapter.Provider></VerifiedReadContext.Provider></InternalReportMode.Provider>
     </div>}
     {authoringState && canStart && <section className="report-entry report-landing" aria-label="Internal Report">
       {live.status==='new' && <ReportPreview state={authoringState} disabled={navigationBusy || modal}/>}

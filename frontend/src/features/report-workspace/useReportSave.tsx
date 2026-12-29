@@ -1,4 +1,5 @@
 import {useCallback,useContext,useLayoutEffect,useRef,useState} from 'react';
+import {bindIndependentText,changedWorksheet} from './chapterPeers';
 import {getLiveStatus,type ReportAuthoringState} from '../../api/reportAuthoring';
 import {getReportChapters,type ReportChapter} from '../../api/reportChapters';
 import type {DraftReceipt,PreviewRequest,ReportPlan} from '../../api/reportPreview';
@@ -15,6 +16,7 @@ import {receiptModel,receiptSummary} from './receiptModel';
 import {ReportReceiptFeedback,type Receipt} from './ReportReceiptFeedback';
 
 type SaveOptions={
+  independentText?:string; worksheetScope?:string;
   editorLocked?:boolean; viewActive?:boolean; expired?:boolean; chaptersReady?:boolean; reloadReport?:()=>void; navigationBusy?:boolean;
   state:ReportAuthoringState; scope:ScopeReader; chapters:ReportChapter[]; drafts:ReportDrafts;
   begin:(receiptOnly?:boolean)=>null|(()=>void); onChanged:(next:ReportAuthoringState,header:boolean,fresh?:ReportChapter[])=>void;
@@ -61,7 +63,7 @@ function sameDisplayedInputs(a:Origin['entries'],b:Origin['entries']) {
   });
 }
 
-export function useReportSave({editorLocked=false,viewActive=true,expired=false,chaptersReady=true,reloadReport,navigationBusy=false,state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
+export function useReportSave({independentText,worksheetScope,editorLocked=false,viewActive=true,expired=false,chaptersReady=true,reloadReport,navigationBusy=false,state,scope,chapters,drafts,begin,onChanged,navigate,onCreationConflict,refreshHeader}:SaveOptions) {
   const channels=useContext(PreviewContext);
   const [history,setHistory]=useState<Receipt[]>([]);
   const lastReceipt=history[0];
@@ -200,6 +202,10 @@ export function useReportSave({editorLocked=false,viewActive=true,expired=false,
       if (!active.current) return;
       const prior=plan.current;
       const request=receiptOnly && retry.current ? retry.current : await previewRequest(state,'save',channels,scope,signal);
+      const freshText=!!(background && !prior && !receiptOnly && independentText && !worksheetEdited);
+      if (active.current && freshText) {
+        await bindIndependentText(state,request,independentText,worksheetScope,signal);
+      }
       if (!active.current) return;
       if (!receiptOnly) {
         const sameIds=ids?.raw===readEquipmentDraftForTemplate(project,state)?.raw;
@@ -219,7 +225,7 @@ export function useReportSave({editorLocked=false,viewActive=true,expired=false,
       } else {
         body={...request,request_id:crypto.randomUUID()};
         // A navigation, poll or lookup never supplies an edit receipt. Unchanged
-        // inputs still require the exact reviewed plan. Never retry a 409 here.
+        // inputs still require the exact reviewed plan.
         if (prior?.guard && (prior.edits.length || prior.chapters!==chapterIntent(request))) {
           body.replan={guard:prior.guard,plan_id:prior.id,edits:[...prior.edits]};
         } else if (prior) body.plan_id=prior.id;
@@ -228,14 +234,29 @@ export function useReportSave({editorLocked=false,viewActive=true,expired=false,
         retriedEntries.current=captured;
         priorEquipment.current=ids;
       }
-      const reply=await saveReport(project,receiptOnly?{...body,receipt_only:true}:body).catch(cause=>{
-        // One read-only lookup on a missing/truncated transport response.
-        // Business errors are definitive. Never repeat a write automatically.
+      const send=()=>saveReport(project,receiptOnly?{...body,receipt_only:true}:body).catch(cause=>{
+        // A missing or truncated response only permits an original-request lookup.
         if (!internal || !active.current || receiptOnly || !(cause instanceof TypeError || cause instanceof SyntaxError)) throw cause;
         receiptOnly=true;
         return saveReport(project,{...body,receipt_only:true});
       });
-      if (!active.current) return;
+      const reply=await send().catch(async cause=>{
+        if (!active.current || !freshText || receiptOnly || !changedWorksheet(cause)) throw cause;
+        // A row advanced in the gap after the read. The rejected request
+        // cannot have written. Prepare at most one new guarded text save.
+        retry.current=undefined;
+        if (!await bindIndependentText(state,request,independentText,worksheetScope,signal) || !active.current) throw cause;
+        if (!unchanged({entries:captured,equipmentRaw:ids?.raw})) {
+          // Never submit an older paragraph over an ongoing edit or undo.
+          if (typing && captured!==drafts.entries && sameTypingScope(typing,captured,drafts.entries) &&
+              drafts.check() && !newWorksheetInput.current) return 'superseded' as const;
+          throw cause;
+        }
+        body={...request,request_id:crypto.randomUUID()};
+        retry.current=body;
+        return send();
+      });
+      if (!active.current || reply==='superseded') return;
       const next=reply?.state;
       const verified=reply?.plan;
       if ((receiptOnly && !reply?.replayed) || reply?.request_id!==body.request_id || next?.project_id!==project || next.revision<state.revision ||

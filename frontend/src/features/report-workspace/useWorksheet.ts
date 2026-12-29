@@ -123,9 +123,11 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
   const internal=useInternalReport();
   const basis=expected?.basis, file=expected?.file;
   const [read,setRead]=useState<Read>({});
-  // Only this mount can adopt the snapshot accepted by an explicit reload.
+  // Only this mount may adopt the exact snapshot from the verified read.
   const verified=useContext(VerifiedReadContext)?.worksheet;
-  useEffect(()=>{
+  // A staged peer update has already been read and verified. Install it in
+  // the same layout pass so a character cannot fall into a transient body.
+  useLayoutEffect(()=>{
     const controller=new AbortController();
     const {signal}=controller;
     let edits:WorksheetEdits|undefined;
@@ -134,11 +136,11 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
       try {
         // The full report has already synchronized and resolved its Word headings.
         // Both reads can start now. Neither response by itself authorizes editing.
-        const reading=verified ? Promise.resolve(verified.plan) : getWorksheet(projectId,signal);
-        const checking=verified ? {value:verified} : matrixId && (!target || target.matrix===matrixId)
+        const reading=verified ? undefined : getWorksheet(projectId,signal);
+        const checking=!verified && matrixId && (!target || target.matrix===matrixId)
           ? checkWorksheet(projectId,matrixId,signal).then(value=>({value}),error=>({error}))
           : undefined;
-        plan=await reading;
+        plan=verified?.plan ?? await reading!;
         if (signal.aborted) return;
         if (matrixId && plan.matrix_id!==matrixId) {
           setRead({error:'The Matrix changed during the check. Reopen this step from Workbench.'});
@@ -150,7 +152,7 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
           return;
         }
         setRead({plan});
-        const checked=await checking;
+        const checked=verified ? {value:verified} : await checking;
         if (checked && 'error' in checked) throw checked.error;
         const {word,drafts}=checked?.value ?? await checkWorksheet(projectId,plan.matrix_id,signal);
         if (signal.aborted) return;

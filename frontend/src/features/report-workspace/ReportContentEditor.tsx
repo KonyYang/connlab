@@ -194,7 +194,7 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
   const origin = [...state.outputs].reverse().find(item => item.operation === 'prepare_base'
     && item.base_source_id === output.base_source_id)?.evidence?.project_information;
   const storageKey = `report-section:${projectId}:${output.base_source_id}`;
-  const [requested, setRequested] = useState(initialChapter);
+  const [requested, setRequested] = useState(verified?.position ? 6 : initialChapter);
   const [selected, setSelection] = useState<string>(() => {
     if (pending && !pending.purposeKey && !stale) return pending.chapter;
     try { return runtimeLocalStorage.getItem(storageKey) || ""; } catch { return ""; }
@@ -251,7 +251,7 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
   const firstBodyChapter = chapters.find(item => item.number !== 0);
   const linkKey = step ? JSON.stringify([step.matrix, step.group, step.row, step.token]) : "";
   const equipmentJump = showEquipment && chapters.find(item => item.number === 7);
-  const lastStep = useRef(step);
+  const lastStep = useRef(verified?.position?.step ?? step);
   const [issueTarget, setIssueTarget] = useState<StepLink>();
   const evidencePosition: EvidencePosition = useRef(null);
   const [group, setGroup] = useState<WorksheetGroup>();
@@ -347,11 +347,11 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
   },[held,onHeldPurpose]);
   const [savedHeaderOutput, setSavedHeaderOutput] = useState<string>();
   const [progressSlot,setProgressSlot]=useState<HTMLDivElement|null>(null);
-  const worksheetReview=useRef<{revision:number;epoch:number;token:string;coverage?:string;
+  const worksheetReview=useRef<{revision:number;epoch:number;token:string;coverage?:string;merge?:string;
     versions?:PreviewRequest['worksheet_versions']}|null>(null);
   const outdatedConclusion = useRef<number | null>(null);
   const [coverageToken,setCoverageToken]=useState('');
-  const recordReview=useCallback((token:string,coverage?:string,rechecking=false,versions?:PreviewRequest['worksheet_versions'])=>{
+  const recordReview=useCallback((token:string,coverage?:string,rechecking=false,versions?:PreviewRequest['worksheet_versions'],merge?:string)=>{
     // Signatures can change independently of Word. Refresh Chapter 2 on its
     // next visit, not for every edit or loading transition in the worksheet.
     const previous = worksheetReview.current;
@@ -360,7 +360,7 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
       outdatedConclusion.current=state.revision;
     }
     if (coverage!==undefined) setCoverageToken(coverage);
-    worksheetReview.current={revision:state.revision,epoch:resultEpoch,token,coverage:coverage ?? lastCoverage,versions};
+    worksheetReview.current={revision:state.revision,epoch:resultEpoch,token,coverage:coverage ?? lastCoverage,versions,merge};
   },[state.revision,resultEpoch]);
   const [prepareError, setPrepareError] = useState('');
   const equipmentChapter = chapter?.number === 7;
@@ -543,7 +543,7 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
             !chapterReady || outline?.photoRevision!==state.revision || numberCounts.get(6)!==1,
         } : undefined}
         coverageToken={coverageToken} reportSave={{slot:null,progressSlot,reloadReport,onApplied:onChanged,onReview:recordReview,
-          onCellFocus:handoff.onCellFocus,onCellLeave:internal?handoff.onCellLeave:undefined,
+          canInstallPeer:shared?.canInstallPeer,onCellFocus:handoff.onCellFocus,onCellLeave:internal?handoff.onCellLeave:undefined,
           recordInput:handoff.recordInput,onCellEdit:handoff.onCellEdit,resumeCell:handoff.resumeCell,
           onResume:restoring ? handoff.onResume : undefined,
           generating,
@@ -658,7 +658,11 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
       ? worksheetReview.current.versions : undefined,
   });
   const navigateReceipt=useReceiptNavigation(activeId,chapterViewportRef,choose,cell=>handoff.setResumeCell(cell));
-  const saving=useReportSave({editorLocked:!!disabled,viewActive,expired:!!externalNotice,chaptersReady:chapterReady && outline?.photoRevision===state.revision,
+  const independentText=internal && chapter?.number===1 && numberCounts.get(1)===1 && !headerPending &&
+    !stale && !held && !toolEdited && !revisionEditing && !drafts.stale && !drafts.problem &&
+    Object.keys(drafts.entries).length===1 && drafts.chapter(chapter.id) ? chapter.id : undefined;
+  const saving=useReportSave({independentText,worksheetScope:worksheetReview.current?.revision===state.revision &&
+    worksheetReview.current.epoch===resultEpoch ? worksheetReview.current.merge : undefined,editorLocked:!!disabled,viewActive,expired:!!externalNotice,chaptersReady:chapterReady && outline?.photoRevision===state.revision,
     state,scope:previewScope,chapters,drafts,begin:beginSave ?? beginOperation,navigate:navigateReceipt,reloadReport,navigationBusy,
     onCreationConflict,refreshHeader:header?()=>refreshHeaderSources(header):undefined,
     onChanged:(next,changedHeader,fresh)=>{
@@ -719,7 +723,7 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
   const releaseBlocked = customerBlocked || (internal && (!state.live?.generated_current || state.live.generated_working_copy));
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const filenameReview=internal && state.live?.filename_review;
-  const current=useCurrentDraft({state,drafts,saving,active:internal && !!shared && viewActive && !customer && !previewing,
+  const current=useCurrentDraft({state,drafts,saving,independentText,active:internal && !!shared && viewActive && !customer && !previewing,
     saveButton:worksheetSave,blocked:!!saveBlocked,dirty,needsSave,equipment:rawEquipment.current,generating,
     generate:(trigger,content)=>internalAction?.('generate',trigger,content)});
   const generatingNow=generating || current.preparing;

@@ -6,6 +6,7 @@ import {loadVerifiedWorksheet} from './useWorksheet';
 import {reportAccess} from './reportAccess';
 
 type Snapshot = {
+  position?:{step:import('./stepLink').StepLink;cell?:import('./ReportVisit').EditedCell};
   state:ReportAuthoringState;
   outline:Awaited<ReturnType<typeof getReportChapters>>;
   worksheet?:Awaited<ReturnType<typeof loadVerifiedWorksheet>>;

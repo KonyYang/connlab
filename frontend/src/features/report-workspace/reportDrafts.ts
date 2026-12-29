@@ -97,9 +97,24 @@ export class ReportDrafts {
     } catch {this.problem=failed;this.notify();return false;}
     return true;
   };
+  // A staged update must not import a different tab's still-local draft
+  // into a freshly mounted editor. No writes or recovery actions here.
+  canInstallPeer=()=>{
+    if (this.dirty || this.problem || this.legacy || this.earlier.length || this.raw) return false;
+    try {
+      return !storage.getItem(this.key) && !tab.getItem(this.key) &&
+        !readPending(this.state.project_id,undefined,-1);
+    } catch {return false;}
+  };
   watch=()=>{
     const listen=(event:StorageEvent)=>{
-      if (event.key===null || event.key===storageNamespace(this.key)) this.check();
+      if (event.key!==null && event.key!==storageNamespace(this.key)) return;
+      // The result grid saves independently. Another tab's temporary chapter
+      // backup cannot conflict with an empty local store. check() still guards
+      // every local mutation, including the first edit while that backup exists.
+      if (this.state.live?.structured_content && !this.raw && !this.dirty && !this.problem &&
+          !this.legacy && !this.earlier.length) return;
+      this.check();
     };
     window.addEventListener('storage',listen);
     return ()=>window.removeEventListener('storage',listen);

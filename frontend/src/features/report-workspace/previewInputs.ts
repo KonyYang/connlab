@@ -4,6 +4,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {retainedWorksheetInput} from './worksheetEdits';
 
 type WorksheetSnapshot = {
+  peer?:import('./chapterPeers').PeerSheet;
   pending?:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void; busy?:boolean;
   versions?:PreviewRequest['worksheet_versions']; flush?:(signal:AbortSignal)=>Promise<void>;
   persistCells?:()=>void;
@@ -11,7 +12,7 @@ type WorksheetSnapshot = {
 type ChapterReader = (signal:AbortSignal)=>PreviewChapter | Promise<PreviewChapter|undefined> | undefined;
 type WorksheetReader = ()=>WorksheetSnapshot;
 type Readers = {chapter?:ChapterReader; worksheet?:WorksheetReader};
-export type PreviewInputs = Readers & {invalidate?:()=>void;onActiveChange:(open:boolean)=>void};
+export type PreviewInputs = Readers & {independentText?:boolean;invalidate?:()=>void;onActiveChange:(open:boolean)=>void};
 
 // Only readers are shared. Editors keep ownership of their buffers and save controls.
 export const PreviewContext = createContext<PreviewInputs|null>(null);

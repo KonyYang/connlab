@@ -49,6 +49,7 @@ type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type WorksheetCell=import('./ReportVisit').EditedCell;
 export type ReportSave={
   generating?:boolean;
+  canInstallPeer?:()=>boolean;
   onCellFocus?:(cell:WorksheetCell)=>void;
   onCellLeave?:(cell:WorksheetCell)=>void;
   recordInput?:(cell:WorksheetCell,value:string)=>void;
@@ -66,7 +67,7 @@ export type ReportSave={
   reloadReport?:()=>void;
   slot:HTMLElement|null; blocked?:string;
   onApplied?:(state:ReportAuthoringState)=>void;
-  onReview?:(token:string,coverage?:string,rechecking?:boolean,versions?:PreviewRequest['worksheet_versions'])=>void;
+  onReview?:(token:string,coverage?:string,rechecking?:boolean,versions?:PreviewRequest['worksheet_versions'],merge?:string)=>void;
 };
 
 // A newer approval must never authorize rows that aren't shown in this editor.
@@ -111,7 +112,7 @@ export function useWorksheetAdoption(edits:WorksheetEdits|undefined,view:View,pe
   }),[data,view]);
   useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useLayoutEffect(()=>{
-    if (data && !pending) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh,versions);
+    if (data && !pending) notifying?.(approval?.worksheet_review || '',approval?.evidence_token ?? approval?.token,refresh,versions,data.merge_token);
   },[data,approval,notifying,refresh,pending,versions]);
   useEffect(()=>{
     if (!refresh || !data?.adoption) return;
