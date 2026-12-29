@@ -152,7 +152,7 @@ describe('Internal report · one-way output',()=>{
     expect(screen.queryByRole('alert')).toBeNull();
     expect(commands('generate')).toHaveLength(0);
   },9000);
-  it('persists earlier sections while the current paragraph stays focused and only sends later typing in the next save',async()=>{
+  it.each([true,false])('persists earlier sections while the paragraph stays focused (already edited: %s)',async(edited)=>{
     const chapters:ReportChapter[]=['A','B'].map(id=>({id,number:null,title:'Appendix '+id,
       blocks:[{id:'text-'+id,kind:'paragraph',editable:true,text:'Initial '+id}]}));
     const state={...report};
@@ -175,11 +175,12 @@ describe('Internal report · one-way output',()=>{
       fireEvent.click(await screen.findByRole('button',{name:'Appendix '+id}));
       const field=await screen.findByDisplayValue('Initial '+id);
       field.focus();
-      fireEvent.change(field,{target:{value:'Updated '+id}});
+      if (id==='A' || edited) fireEvent.change(field,{target:{value:'Updated '+id}});
     }
-    const input=screen.getByDisplayValue('Updated B') as HTMLTextAreaElement;
+    const input=screen.getByDisplayValue(edited?'Updated B':'Initial B') as HTMLTextAreaElement;
     expect(document.activeElement).toBe(input);
-    await waitFor(()=>expect(sent).toEqual([{A:'Updated A',B:'Updated B'}]),{timeout:3500});
+    const first=edited ? {A:'Updated A',B:'Updated B'} : {A:'Updated A'};
+    await waitFor(()=>expect(sent).toEqual([first]),{timeout:3500});
     expect(input.disabled).toBe(false);
     fireEvent.change(input,{target:{value:'Updated B again'}});
     input.setSelectionRange(2,6,'backward');
@@ -188,12 +189,57 @@ describe('Internal report · one-way output',()=>{
     const tail=await screen.findByDisplayValue('Updated B again') as HTMLTextAreaElement;
     expect(document.activeElement).toBe(tail);
     expect([tail.selectionStart,tail.selectionEnd,tail.selectionDirection]).toEqual([2,6,'backward']);
-    await waitFor(()=>expect(sent).toEqual([{A:'Updated A',B:'Updated B'},{B:'Updated B again'}]),{timeout:3500});
+    await waitFor(()=>expect(sent).toEqual([first,{B:'Updated B again'}]),{timeout:3500});
     await waitFor(()=>expect(state.revision).toBe(5));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(commands('generate')).toHaveLength(0);
     fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
     expect(await screen.findByDisplayValue('Updated A')).toBeTruthy();
+  },10500);
+
+  it('keeps a new paragraph typed while an earlier section is being saved',async()=>{
+    const state={...report};
+    const chapters:ReportChapter[]=[
+      {id:'a',number:null,title:'Appendix A',blocks:[{id:'aa',kind:'paragraph',editable:true,text:'Earlier section'}]},
+      {id:'goal',number:1,title:'1. Purpose',blocks:[{id:'p',kind:'paragraph',editable:true,text:'Observation'}]},
+    ];
+    let finish!:()=>void;
+    const gate=new Promise<void>(resolve=>{finish=resolve;});
+    const submitted:unknown[]=[];
+    setup(state,async(route,body)=>{
+      if(route==='/api/report-templates/purpose') return {templates:[]};
+      if(route!==root+'/save') return [];
+      submitted.push(body.chapters.map((part:{request:unknown})=>part.request));
+      if (submitted.length===1) {
+        await gate;
+        chapters[0].blocks=[{id:'aa',kind:'paragraph',editable:true,text:'Revised section'}];
+      } else {
+        chapters[1].blocks=['Observation 1','Observation 2'].map((text,id)=>({
+          id:'p'+id,kind:'paragraph',editable:true,text,
+        }));
+      }
+      state.revision++;
+      return savedReport({...state})('demo',body);
+    },chapters);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+    fireEvent.change(await screen.findByDisplayValue('Earlier section'),{target:{value:'Revised section'}});
+    fireEvent.click(await screen.findByRole('button',{name:'1. Purpose'}));
+    const field=await screen.findByDisplayValue('Observation');
+    act(()=>field.focus());
+    await waitFor(()=>expect(submitted).toHaveLength(1),{timeout:3500});
+    fireEvent.change(field,{target:{value:'Observation 1\nOb'}});
+    await act(async()=>{finish();});
+    await waitFor(()=>expect(state.revision).toBe(4));
+    const current=screen.getByDisplayValue(/Observation 1\s+Ob/) as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(current);
+    expect(current.disabled).toBe(false);
+    fireEvent.change(current,{target:{value:'Observation 1\nObservation 2'}});
+    act(()=>current.blur());
+    await waitFor(()=>expect(submitted).toHaveLength(2),{timeout:3500});
+    expect(submitted).toMatchObject([[{chapter_id:'a'}],[{chapter_id:'goal',edits:[
+      {id:'p',paragraphs:['Observation 1','Observation 2']},
+    ]}]]);
+    expect(screen.queryByRole('alert')).toBeNull();
   },10500);
 
   it('waits through a short project lock on entry without retrying any save or conversion',async()=>{

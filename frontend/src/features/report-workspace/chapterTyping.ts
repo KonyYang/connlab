@@ -5,8 +5,9 @@ const paragraphSelector='.report-word-chapter .report-chapter-paragraph textarea
 
 export type ContinuedText={
   field:HTMLTextAreaElement;
+  chapter:string;
   key:string;
-  before:Draft;
+  before?:Draft;
   waitForInput:()=>Promise<void> | undefined;
   release:()=>void;
 };
@@ -36,6 +37,12 @@ function pendingComposition(field:HTMLTextAreaElement) {
   }};
 }
 
+function ordinaryText(draft:Draft|undefined,chapter:string) {
+  return !draft || (draft.chapter===chapter && !draft.photoPlan && !draft.photos.length && !draft.table &&
+    !draft.methodCells.length && !draft.missingPhotos.length && !draft.initial && !draft.invalid &&
+    Object.values(draft.edits).every(edit=>edit.text!==undefined && !edit.table_after));
+}
+
 // Structural edits, the equipment grid and open import tools have their
 // own recovery formats. Never replace an active control in those editors.
 export function backgroundTarget(drafts:ReportDrafts,root:Element|null):ContinuedText|'idle'|undefined {
@@ -46,11 +53,11 @@ export function backgroundTarget(drafts:ReportDrafts,root:Element|null):Continue
   const id=field.closest<HTMLElement>('.report-word-chapter')?.dataset.chapterId;
   if (!id) return;
   const key='chapter:'+id;
-  const before=drafts.entries[key];
-  if (!before || before.chapter!==id || before.photoPlan || before.photos.length || before.table ||
-      before.methodCells.length || before.missingPhotos.length || before.initial || before.invalid ||
-      !Object.values(before.edits).every(edit=>edit.text!==undefined && !edit.paragraphs && !edit.table_after)) return;
-  return {key,field,before,...pendingComposition(field)};
+  const before=drafts.chapter(id);
+  // A split typed during a request stays in the next draft. Never start
+  // another save across a split until the user leaves that control.
+  if (!ordinaryText(before,id) || before && Object.values(before.edits).some(edit=>edit.paragraphs)) return;
+  return {key,chapter:id,field,before,...pendingComposition(field)};
 }
 
 export function sameTypingScope(target:ContinuedText,captured:Drafts,latest:Drafts) {
@@ -61,9 +68,7 @@ export function sameTypingScope(target:ContinuedText,captured:Drafts,latest:Draf
   for (const id of new Set([...Object.keys(captured),...Object.keys(latest)])) {
     if (id!==key && captured[id]!==latest[id]) return false;
   }
-  const now=latest[key];
-  return !now || (now.chapter===before.chapter && !now.photoPlan && !now.photos.length &&
-    !now.methodCells.length && !now.table && !now.missingPhotos.length && !now.initial && !now.invalid);
+  return ordinaryText(latest[key],target.chapter);
 }
 
 // A second keystroke belongs to the next draft. The verified response only
@@ -73,8 +78,11 @@ export function continueTyping(target:ContinuedText,captured:Drafts,latest:Draft
   if (!sameTypingScope(target,captured,latest)) return;
   const {key,before}=target;
   const now=latest[key];
-  const previous=chapters.find(chapter=>chapter.id===before.chapter);
+  const previous=chapters.find(chapter=>chapter.id===target.chapter);
   if (!previous) return;
+  // A clean paragraph (also after Undo) must not hold another section's
+  // files in memory. Any first keystroke after the snapshot is a new edit.
+  if (!before) return now ? {...remaining,[key]:now} : remaining;
   const edits={...remaining[key]?.edits};
   for (const [id,prior] of Object.entries(before.edits)) {
     if (now?.edits[id]===prior) continue;
@@ -86,10 +94,7 @@ export function continueTyping(target:ContinuedText,captured:Drafts,latest:Draft
     }
   }
   for (const [id,edit] of Object.entries(now?.edits ?? {})) {
-    if (edit!==before.edits[id]) {
-      if (edit.text===undefined || edit.table_after) return;
-      edits[id]=edit;
-    }
+    if (edit!==before.edits[id]) edits[id]=edit;
   }
   const result={...remaining};
   if (Object.keys(edits).length) result[key]={...now ?? before,edits};
