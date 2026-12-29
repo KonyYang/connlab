@@ -43,25 +43,38 @@ export function backgroundTarget(drafts:ReportDrafts,root:Element|null):Continue
   if (!field || !root?.contains(field) ||
       !field.matches('input:not([type=checkbox],[type=radio]),textarea,select,[contenteditable=true]')) return 'idle';
   if (!(field instanceof HTMLTextAreaElement) || !field.matches(paragraphSelector)) return;
-  const draftsByKey=Object.entries(drafts.entries);
-  if (draftsByKey.length!==1) return;
-  const [key,before]=draftsByKey[0];
-  if (!key.startsWith('chapter:') || before.photoPlan || before.photos.length || before.table ||
+  const id=field.closest<HTMLElement>('.report-word-chapter')?.dataset.chapterId;
+  if (!id) return;
+  const key='chapter:'+id;
+  const before=drafts.entries[key];
+  if (!before || before.chapter!==id || before.photoPlan || before.photos.length || before.table ||
       before.methodCells.length || before.missingPhotos.length || before.initial || before.invalid ||
       !Object.values(before.edits).every(edit=>edit.text!==undefined && !edit.paragraphs && !edit.table_after)) return;
   return {key,field,before,...pendingComposition(field)};
 }
 
+export function sameTypingScope(target:ContinuedText,captured:Drafts,latest:Drafts) {
+  const {key,before}=target;
+  // The active paragraph can change while a second chapter or photo is
+  // being installed. Any other change still needs its own verified handoff.
+  if (captured[key]!==before) return false;
+  for (const id of new Set([...Object.keys(captured),...Object.keys(latest)])) {
+    if (id!==key && captured[id]!==latest[id]) return false;
+  }
+  const now=latest[key];
+  return !now || (now.chapter===before.chapter && !now.photoPlan && !now.photos.length &&
+    !now.methodCells.length && !now.table && !now.missingPhotos.length && !now.initial && !now.invalid);
+}
+
 // A second keystroke belongs to the next draft. The verified response only
 // clears edits actually captured by the first request. A user can also undo
 // back to the pre-request value while the first version is in flight.
-export function continueTyping(target:ContinuedText,latest:Drafts,chapters:ReportChapter[],remaining:Drafts) {
+export function continueTyping(target:ContinuedText,captured:Drafts,latest:Drafts,chapters:ReportChapter[],remaining:Drafts) {
+  if (!sameTypingScope(target,captured,latest)) return;
   const {key,before}=target;
   const now=latest[key];
   const previous=chapters.find(chapter=>chapter.id===before.chapter);
-  if (!previous || Object.keys(latest).some(id=>id!==key) ||
-      (now && (now.chapter!==before.chapter || now.photoPlan || now.photos.length ||
-        now.methodCells.length || now.table || now.missingPhotos.length))) return;
+  if (!previous) return;
   const edits={...remaining[key]?.edits};
   for (const [id,prior] of Object.entries(before.edits)) {
     if (now?.edits[id]===prior) continue;

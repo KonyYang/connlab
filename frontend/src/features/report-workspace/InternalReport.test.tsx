@@ -152,6 +152,50 @@ describe('Internal report · one-way output',()=>{
     expect(screen.queryByRole('alert')).toBeNull();
     expect(commands('generate')).toHaveLength(0);
   },9000);
+  it('persists earlier sections while the current paragraph stays focused and only sends later typing in the next save',async()=>{
+    const chapters:ReportChapter[]=['A','B'].map(id=>({id,number:null,title:'Appendix '+id,
+      blocks:[{id:'text-'+id,kind:'paragraph',editable:true,text:'Initial '+id}]}));
+    const state={...report};
+    let finish!:()=>void;
+    const gate=new Promise<void>(resolve=>{finish=resolve;});
+    const sent:Record<string,string>[]=[];
+    setup(state,async(route,body)=>{
+      if(route!==root+'/save') return [];
+      const edits:Record<string,string>={};
+      for (const part of body.chapters) edits[part.request.chapter_id]=part.request.edits[0].text;
+      sent.push(edits);
+      if (sent.length===1) await gate;
+      state.revision++;
+      for (const [i,item] of chapters.entries()) {
+        if (edits[item.id]) chapters[i]={...item,blocks:[{...item.blocks[0],text:edits[item.id]}]};
+      }
+      return savedReport({...state})('demo',body);
+    },chapters);
+    for (const id of ['A','B']) {
+      fireEvent.click(await screen.findByRole('button',{name:'Appendix '+id}));
+      const field=await screen.findByDisplayValue('Initial '+id);
+      field.focus();
+      fireEvent.change(field,{target:{value:'Updated '+id}});
+    }
+    const input=screen.getByDisplayValue('Updated B') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(input);
+    await waitFor(()=>expect(sent).toEqual([{A:'Updated A',B:'Updated B'}]),{timeout:3500});
+    expect(input.disabled).toBe(false);
+    fireEvent.change(input,{target:{value:'Updated B again'}});
+    input.setSelectionRange(2,6,'backward');
+    await act(async()=>{finish();});
+    await waitFor(()=>expect(state.revision).toBe(4));
+    const tail=await screen.findByDisplayValue('Updated B again') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(tail);
+    expect([tail.selectionStart,tail.selectionEnd,tail.selectionDirection]).toEqual([2,6,'backward']);
+    await waitFor(()=>expect(sent).toEqual([{A:'Updated A',B:'Updated B'},{B:'Updated B again'}]),{timeout:3500});
+    await waitFor(()=>expect(state.revision).toBe(5));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(commands('generate')).toHaveLength(0);
+    fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+    expect(await screen.findByDisplayValue('Updated A')).toBeTruthy();
+  },10500);
+
   it('waits through a short project lock on entry without retrying any save or conversion',async()=>{
     const busy='Project folder generation is already running.';
     calls.mockImplementationOnce(async()=>{throw new ApiRequestError(busy,409,busy);});

@@ -9,7 +9,7 @@ import {finishEquipmentDraftImport,readEquipmentDraftForTemplate} from './Report
 import {draftIdentity,type ReportDrafts} from './reportDrafts';
 import type {ReceiptNavigate} from './useReceiptNavigation';
 import {relocateDrafts,retainedDrafts} from './reportReceipt';
-import {continueTyping,resumeText,type ContinuedText} from './chapterTyping';
+import {continueTyping,resumeText,sameTypingScope,type ContinuedText} from './chapterTyping';
 
 import {receiptModel,receiptSummary} from './receiptModel';
 import {ReportReceiptFeedback,type Receipt} from './ReportReceiptFeedback';
@@ -137,7 +137,7 @@ export function useReportSave({editorLocked=false,viewActive=true,expired=false,
           if (typing) {
             await typing.waitForInput();
             if (!active.current) return;
-            const continued=continueTyping(typing,drafts.entries,previous,remaining);
+            const continued=continueTyping(typing,origin.entries,drafts.entries,previous,remaining);
             if (!continued) return hold(conflict);
             remaining=continued;
             refreshed=fresh.chapters;
@@ -201,8 +201,17 @@ export function useReportSave({editorLocked=false,viewActive=true,expired=false,
       const prior=plan.current;
       const request=receiptOnly && retry.current ? retry.current : await previewRequest(state,'save',channels,scope,signal);
       if (!active.current) return;
-      if (!receiptOnly && (captured!==drafts.entries || ids?.raw!==readEquipmentDraftForTemplate(project,state)?.raw))
-        throw new Error('Input changed. Review your edits and save again.');
+      if (!receiptOnly) {
+        const sameIds=ids?.raw===readEquipmentDraftForTemplate(project,state)?.raw;
+        if (!sameIds || captured!==drafts.entries) {
+          // Reading photos can outlive the debounce. Nothing was sent yet.
+          // Discard just this stale preparation and let the next input settle.
+          // A queued worksheet edit may already have been flushed. It still
+          // belongs to the next snapshot and cannot make this one a receipt.
+          if (typing && sameIds && sameTypingScope(typing,captured,drafts.entries) && drafts.check()) return;
+          throw new Error('Input changed. Review your edits and save again.');
+        }
+      }
       let body:SaveRequest;
       if (receiptOnly) {
         if (!retry.current) return;

@@ -262,6 +262,51 @@ it('persists focused internal cells on Ctrl+S without dropping the next characte
   expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
+it('prepares the latest paragraph again without a failed save when typing during a photo read after a worksheet edit',async()=>{
+  const result_photos=photosChapter();
+  const state={...report,live:{...report.live!,internal:true,structured_content:true}};
+  const parts:ReportChapter[]=[{...chapters[2],result_photos},{id:'a1',number:null,title:'Appendix A',
+    blocks:[{id:'par',kind:'paragraph',editable:true,text:'Initial wording'}]}];
+  vi.mocked(syncLiveReport).mockResolvedValue(state);
+  vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:7,chapters:parts});
+  vi.mocked(saveReport).mockImplementation(async(project,body)=>{
+    parts[1].blocks[0]={...parts[1].blocks[0],text:'New wording 123'};
+    vi.mocked(getReportChapters).mockResolvedValue({output_id:'W',revision:8,chapters:parts});
+    return savedReport({...state,revision:8})(project,body);
+  });
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const cell=await result();
+  fireEvent.change(cell,{target:{value:'Observation before photo'}});
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce(),{timeout:3500});
+  fireEvent.change(await screen.findByLabelText('Local result photos'),{target:{files:[new File(['img'],'setup.png')]}});
+  edit('Figure 3:','Retained caption');
+  fireEvent.click(await screen.findByRole('button',{name:'Appendix A'}));
+  const field=await screen.findByDisplayValue('Initial wording');
+  const original=FileReader.prototype.readAsDataURL;
+  let release:(()=>void)|undefined;
+  const read=vi.spyOn(FileReader.prototype,'readAsDataURL').mockImplementationOnce(function(this:FileReader,file){
+    release=()=>original.call(this,file);
+  });
+  try {
+    act(()=>field.focus());
+    fireEvent.change(field,{target:{value:'New wording'}});
+    await waitFor(()=>expect(release).toBeDefined(),{timeout:3500});
+    expect(saveReport).not.toHaveBeenCalled();
+    fireEvent.change(field,{target:{value:'New wording 123'}});
+    await act(async()=>{release!();});
+    await waitFor(()=>expect(saveReport).toHaveBeenCalledOnce(),{timeout:3500});
+    expect(vi.mocked(saveReport).mock.calls[0][1].chapters).toEqual(expect.arrayContaining([
+      expect.objectContaining({kind:'group',request:expect.objectContaining({group_id:'b',
+        photo_plan:expect.objectContaining({groups:[expect.objectContaining({caption:'Retained caption'})]})})}),
+      expect.objectContaining({kind:'chapter',request:expect.objectContaining({chapter_id:'a1',
+        edits:[expect.objectContaining({text:'New wording 123'})]})}),
+    ]));
+    await waitFor(()=>expect(document.activeElement).toBe(screen.getByDisplayValue('New wording 123')));
+    expect(screen.queryByText('Retry save')).toBeNull();
+    expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
+  } finally {read.mockRestore();}
+},12500);
+
 it('routes one deliberate Ctrl+S from a worksheet input through the guarded report save',async()=>{
   photosChapter();
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
