@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
+    "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
     "tier": "high_risk",
-    "subject": "a57d1646b0f7b10c64fa69d669d5fe588710b5a5",
-    "summary": "申请单与报告单向输出架构纠偏及旧 Word 副本管理退出",
+    "subject": "df745371bfe36e5945d044d861ed6e680f62db96",
+    "summary": "恢复旧项目报告入口与独立草稿初始化",
     "disposition": "completed",
-    "decision_ref": "用户明确要求关闭已本地集成的专项。按该专项既有约束仅本地关闭，保留工作树及验收记录，不推送。",
-    "closed_at": "2026-12-29T05:12:09.789127Z"
+    "decision_ref": "用户在侧窗口确认验收通过并授权仅本地关闭，保留工作树和全部验收记录，不推送（侧窗口 01a2bfd7-b941-70a2-9537-c99ad8208235）。",
+    "closed_at": "2026-12-29T07:12:00.360521Z"
   },
   "retained_history": [
     {
@@ -1983,160 +1983,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确确认仅本地关闭已集成的旧任务，保留工作树和验收记录，不推送；随后启动申请单与报告单向输出新专项。",
       "closed_at": "2026-12-29T01:04:15.834569Z"
+    },
+    {
+      "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
+      "tier": "high_risk",
+      "subject": "a57d1646b0f7b10c64fa69d669d5fe588710b5a5",
+      "summary": "申请单与报告单向输出架构纠偏及旧 Word 副本管理退出",
+      "disposition": "completed",
+      "decision_ref": "用户明确要求关闭已本地集成的专项。按该专项既有约束仅本地关闭，保留工作树及验收记录，不推送。",
+      "closed_at": "2026-12-29T05:12:09.789127Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_LEGACY_DRAFT_ENTRY": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\report-entry",
-      "branch": "codex/report-legacy-draft-entry",
-      "resources": [
-        "report-entry-migration"
-      ],
-      "integrated_head": "bfb9cb28c51a25f566b478c4eb1d12615bc48345",
-      "task": {
-        "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
-        "summary": "恢复旧项目报告入口与独立草稿初始化",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "按用户浏览器批注修复旧项目两类报告入口。优先接续可验证的 ConnLab 已存草稿，明确从现用标准模板和项目数据另起草稿，普通项目 Word 与报告打开/保存独立。保留历史、Matrix/工作表和正式凭据；使用隔离数据完成复审、QA、本地集成。",
-        "scope_paths": [
-          "backend/api/routes_internal_report.py",
-          "backend/application/report_authoring/internal_state.py",
-          "backend/application/report_authoring/internal_transfer.py",
-          "backend/application/report_authoring/live.py",
-          "backend/application/report_authoring/version_comparison.py",
-          "docs/operational/word_one_way_output.md",
-          "frontend/src/App.tsx",
-          "frontend/src/api/internalReport.ts",
-          "frontend/src/api/reportAuthoring.ts",
-          "frontend/src/features/report-workspace/DeliveryScope.tsx",
-          "frontend/src/features/report-workspace/InternalReport.test.tsx",
-          "frontend/src/features/report-workspace/InternalReportDialog.tsx",
-          "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-          "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-          "frontend/src/features/report-workspace/ReportLayout.tsx",
-          "frontend/src/features/report-workspace/ReportPreview.tsx",
-          "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-          "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
-          "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-          "frontend/src/features/report-workspace/internalReport.css",
-          "frontend/src/features/report-workspace/useLiveReport.ts",
-          "tests/integration/test_internal_authoring.py"
-        ],
-        "risk_reasons": [
-          "历史报告工作数据的保全与可恢复转换",
-          "旧草稿与当前模板的数据来源边界"
-        ],
-        "activation_head": "7a5da5eb383afcdd6ebc34c91a28c1f14510f9fe",
-        "started_at": "2026-12-29T05:56:23.577304Z",
-        "updated_at": "2026-12-29T07:01:39.634373Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户明确要求继续修订旧报告入口。日常从 Workbench 打开已保存的编辑稿和对应步骤，旧报告核对移到恢复或导入，厘清版本比较、恢复和正式签发的边界。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_LEGACY_DRAFT_ENTRY",
-          "subject": "df745371bfe36e5945d044d861ed6e680f62db96",
-          "summary": "完成 Report Editor 返修。Workbench 深链接打开日常编辑稿和原 Matrix 步骤，旧件恢复或导入使用单独入口。比较已保存章节快照，恢复另存新编辑版本，保留正式交付记录。本轮 App 顶栏使用用户明确指定的 Report Editor。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_internal_report.py",
-            "backend/application/report_authoring/internal_state.py",
-            "backend/application/report_authoring/internal_transfer.py",
-            "backend/application/report_authoring/live.py",
-            "backend/application/report_authoring/version_comparison.py",
-            "docs/operational/word_one_way_output.md",
-            "frontend/src/App.tsx",
-            "frontend/src/api/internalReport.ts",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/features/report-workspace/DeliveryScope.tsx",
-            "frontend/src/features/report-workspace/InternalReport.test.tsx",
-            "frontend/src/features/report-workspace/InternalReportDialog.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportDelivery.test.tsx",
-            "frontend/src/features/report-workspace/ReportLayout.tsx",
-            "frontend/src/features/report-workspace/ReportPreview.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/internalReport.css",
-            "frontend/src/features/report-workspace/useLiveReport.ts",
-            "tests/integration/test_internal_authoring.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "name": "独立后端广回归与最终明细",
-              "passed": 326,
-              "final_targeted_passed": 14,
-              "additional_api_passed": 3,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/working-report-evidence/Report Editor验收.md",
-              "note": "覆盖已存内容、编辑版本、正式签发与交付、并发恢复和诊断脱敏。最终定向与广回归有交集。"
-            },
-            {
-              "status": "passed",
-              "name": "前端受影响广回归、最终焦点和构建",
-              "passed": 946,
-              "final_targeted_passed": 71,
-              "build": "passed",
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/working-report-evidence/Report Editor验收.md"
-            },
-            {
-              "status": "passed",
-              "name": "实际 Chrome 三个隔离实例与窄窗口",
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/working-report-evidence/Report Editor验收.md",
-              "note": "验证深链聚焦原步骤、恢复入口、无普通 Word 或模板时比较、恢复兼容模板后以新版本保存。534px 比较结果标题取得焦点。人工普通 Word SHA-256 保持一致。"
-            },
-            {
-              "status": "passed",
-              "name": "安装版 Word 独立进程重启定向",
-              "passed": 1,
-              "evidence": "C:/Users/White/.codex/visualizations/2026/12/29/01a2bf50-6b25-7332-91b0-9c90eb438b9c/working-report-evidence/Report Editor验收.md"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "同一高风险任务返修，明确正常打开、恢复导入、业务修订和签发保护的入口边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "实现 Report Editor 独立编辑、只读版本比较和另存历史正文，完成受影响回归。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "独立复审历史归属、比较端点只读、并发打开及焦点。最后焦点补审无阻断。"
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "独立后端 326 项、最终 14 项及公共 API 探针 3 项。实际浏览器、前端广回归及构建、安装版 Word 定向均有记录。"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "核对冻结内容与实际路径、精确合并基线、明确用户命名授权及唯一看板写入契约。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "df745371bfe36e5945d044d861ed6e680f62db96",
-            "primary_before": "bcf9da258193278dcc7f7976031616417ab227fd",
-            "integrated_head": "bfb9cb28c51a25f566b478c4eb1d12615bc48345",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
