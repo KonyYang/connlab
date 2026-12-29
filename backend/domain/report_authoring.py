@@ -22,6 +22,14 @@ class ReportTemplateContentConflict(ReportAuthoringConflict):
     """The configured layout cannot safely place the independently saved content."""
 
 
+class ReportContentExtractionError(ValueError):
+    """A safe report migration message with a document-free diagnostic reason."""
+
+    def __init__(self, reason: str, message: str):
+        super().__init__(message)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class ReportSource:
     source_id: str

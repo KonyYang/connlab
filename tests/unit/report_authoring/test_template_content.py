@@ -1,8 +1,11 @@
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from lxml import etree
 from PIL import Image
 
 from backend.infrastructure.office.report_authoring.template_content import (
@@ -23,6 +26,56 @@ def _standard():
     document.add_heading('2. Conclusions', level=1)
     document.add_table(rows=1, cols=2).cell(0, 0).text = 'Pending'
     return _save(document)
+
+
+def _with_extended_properties(package, **values):
+    result = BytesIO()
+    with ZipFile(BytesIO(package)) as source, ZipFile(result, 'w', ZIP_DEFLATED) as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == 'docProps/app.xml':
+                properties = etree.fromstring(data)
+                for property_name, value in values.items():
+                    properties.find(f'{{*}}{property_name}').text = value
+                data = etree.tostring(properties)
+            target.writestr(name, data)
+    return result.getvalue()
+
+
+def test_legacy_word_statistics_are_ignored_only_for_retained_migration():
+    template = _standard()
+    old_report = _with_extended_properties(template, Pages='17', TotalTime='23')
+
+    with pytest.raises(ValueError, match=r'unsupported changed package part \(docProps/app\.xml\)'):
+        capture_report_content(template, old_report)
+    saved = capture_report_content(template, old_report, allow_legacy_statistics=True)
+    with ZipFile(BytesIO(template)) as approved, ZipFile(BytesIO(compose_report_content(template, saved))) as generated:
+        assert generated.read('docProps/app.xml') == approved.read('docProps/app.xml')
+
+
+@pytest.mark.parametrize('extra_properties', [{'Company': 'Manual company'}, {'DocSecurity': '4'}, {'Words': 'invalid'}])
+def test_legacy_word_statistics_do_not_hide_other_property_changes(extra_properties):
+    template = _standard()
+    old_report = _with_extended_properties(template, Pages='17', **extra_properties)
+
+    with pytest.raises(ValueError, match=r'unsupported changed package part \(docProps/app\.xml\)'):
+        capture_report_content(template, old_report, allow_legacy_statistics=True)
+
+
+@pytest.mark.parametrize('property_name', ['Pages', 'Approver'])
+def test_legacy_word_statistics_do_not_override_a_referenced_property(property_name):
+    document = Document(BytesIO(_standard()))
+    field = OxmlElement('w:fldSimple')
+    field.set(qn('w:instr'), f' DOCPROPERTY "{property_name}" ')
+    document.sections[0].footer.paragraphs[0]._p.append(field)
+    template = _save(document)
+    old_report = _with_extended_properties(template, Pages='17')
+
+    if property_name == 'Pages':
+        with pytest.raises(ValueError, match='changed Word statistics through a document property field'):
+            capture_report_content(template, old_report, allow_legacy_statistics=True)
+    else:
+        assert not capture_report_content(template, old_report, allow_legacy_statistics=True)['regions']
 
 
 def test_rebuild_keeps_rich_business_content_and_uses_the_current_template():

@@ -1,11 +1,15 @@
 """RPT-01 at the public API using an isolated registry, template and working directory."""
 from io import BytesIO
 from hashlib import sha256
+import json
+import logging
 from uuid import uuid4
-from zipfile import is_zipfile
+from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
 
 import pytest
 from docx import Document
+from lxml import etree
+from PIL import Image
 from tests.integration.test_worksheet_drafts import configured_profile
 from tests.integration.test_incremental_report_save import (
     BASE, SAVE, WORD, DRAFTS, RECOVER, _stored, lab, empty, original, ok, snapshot,
@@ -439,18 +443,38 @@ def test_first_retained_adoption_explains_compatibility_and_can_retry_migration(
     assert 'Compatibility mode' not in migrated['live']['message']
 
 
+def _update_legacy_word_statistics(path):
+    with ZipFile(path) as package:
+        parts = {name: package.read(name) for name in package.namelist()}
+    name = 'docProps/app.xml'
+    properties = etree.fromstring(parts[name])
+    properties.find('{*}Pages').text = '19'
+    properties.find('{*}Words').text = '250'
+    parts[name] = etree.tostring(properties)
+    with ZipFile(path, 'w', ZIP_DEFLATED) as package:
+        for name, content in parts.items():
+            package.writestr(name, content)
+
+
 @pytest.mark.parametrize('external_change', ['removed', 'edited'])
 def test_open_saved_legacy_draft_uses_verified_connlab_content_not_the_project_word(lab, external_change):
     from tests.integration.test_live_report import sync
 
     client = lab['client']
     output_path = original(lab)
+    lab['template'].write_bytes(output_path.read_bytes())
     document = Document(output_path)
-    document.add_paragraph('Earlier saved report observation')
+    document.add_paragraph().add_run('Earlier saved report observation').bold = True
+    document.tables[-1].cell(0, 0).text = 'Earlier manual table edit'
+    photo = BytesIO()
+    Image.new('RGB', (4, 4), 'blue').save(photo, format='PNG')
+    photo.seek(0)
+    document.add_picture(photo)
     document.save(output_path)
+    _update_legacy_word_statistics(output_path)
+    original_bytes = output_path.read_bytes()
     connected = sync(client)
     assert connected['outputs'], connected['live']
-    lab['template'].write_bytes(output_path.read_bytes())
     if external_change == 'removed':
         output_path.unlink()
     else:
@@ -465,6 +489,7 @@ def test_open_saved_legacy_draft_uses_verified_connlab_content_not_the_project_w
     assert opened['live']['structured_content']
     assert opened['outputs'][-1]['output_id'] == connected['outputs'][-1]['output_id']
     retained = lab['settings'].data_dir / 'report_authoring_assets'
+    assert any(path.read_bytes() == original_bytes for path in retained.rglob('*.docx'))
     retained.rename(retained.with_name('offline-legacy-assets'))
 
     reopened = enter(client)
@@ -472,12 +497,59 @@ def test_open_saved_legacy_draft_uses_verified_connlab_content_not_the_project_w
     assert not reopened['live'].get('migration_required')
     draft = client.get(reopened['outputs'][-1]['download_url'])
     assert draft.is_success, draft.text
-    xml = Document(BytesIO(draft.content))._element.xml
-    assert 'Earlier saved report observation' in xml and 'External-only edit' not in xml
+    rebuilt = Document(BytesIO(draft.content))
+    note = next(p for p in rebuilt.paragraphs if p.text == 'Earlier saved report observation')
+    assert note.runs[0].bold
+    assert rebuilt.tables[-1].cell(0, 0).text == 'Earlier manual table edit'
+    assert len(rebuilt.inline_shapes) == 1
+    assert 'External-only edit' not in rebuilt._element.xml
     if external_bytes is None:
         assert not output_path.exists()
     else:
         assert output_path.read_bytes() == external_bytes
+
+
+def test_open_saved_legacy_draft_reports_structure_conflict_and_keeps_old_draft(lab, caplog, monkeypatch):
+    from tests.integration.test_live_report import sync
+
+    caplog.set_level(logging.INFO, logger='connlab.office')
+    client = lab['client']
+    path = original(lab)
+    lab['template'].write_bytes(path.read_bytes())
+    document = Document(path)
+    document.add_paragraph('Manual observation to retain')
+    document._element.set('{http://schemas.openxmlformats.org/markup-compatibility/2006}Ignorable', 'w14')
+    document.save(path)
+    _update_legacy_word_statistics(path)
+    old_word = path.read_bytes()
+    connected = sync(client)
+    entrance = enter(client)
+
+    response = action(client, 'resume-saved-draft', entrance)
+
+    assert response.status_code == 409
+    detail = response.json()['detail']
+    assert detail['code'] == 'saved_draft_unavailable'
+    assert 'changed the structure of word/document.xml' in detail['message']
+    assert 'start a new editor version' not in detail['message']
+    assert enter(client)['revision'] == entrance['revision']
+    assert client.get(connected['outputs'][-1]['download_url']).content == old_word
+    assert path.read_bytes() == old_word
+
+    logs = lab['root'] / 'support-logs'
+    logs.mkdir()
+    (logs / 'connlab.log').write_text(caplog.text, encoding='utf-8')
+    monkeypatch.setattr('backend.api.routes_diagnostics.log_destination', lambda: (logs, None))
+    exported = client.get('/api/support/diagnostics')
+    assert exported.is_success
+    with ZipFile(BytesIO(exported.content)) as archive:
+        trace = archive.read('report-migration-trace.jsonl').decode()
+    assert 'Manual observation to retain' not in trace and str(lab['root']) not in trace
+    assert any(record['source_mode'] == 'retained'
+               and record['phase'] == 'report_saved_draft_check'
+               and record['status'] == 'failed'
+               and record['reason'] == 'report_part_structure_changed'
+               for record in map(json.loads, trace.splitlines()))
 
 
 @pytest.mark.parametrize('mode', ['legacy', 'compatibility'])

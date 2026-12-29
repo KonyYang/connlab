@@ -72,13 +72,13 @@ class ReportAuthoringAssets:
     def supports_content(self):
         return self.report_content is not None and self.approved_template is not None
 
-    def capture_report(self, data):
+    def capture_report(self, data, *, allow_legacy_statistics=False):
         from backend.infrastructure.office.report_authoring.template_content import capture_report_content
         with trace_scope(channel=policy('channel', 'report_preview')):
             with phase('report_template_resolution'):
                 template = self.approved_template()
             with phase('report_content_extraction'):
-                return capture_report_content(template, data)
+                return capture_report_content(template, data, allow_legacy_statistics=allow_legacy_statistics)
 
     def compose_report(self, stored, *, template_bytes=None):
         from backend.infrastructure.office.report_authoring.template_content import compose_report_content
