@@ -762,11 +762,12 @@ export function ProjectWorkbenchLayout({
             dialogSuspended={Boolean(publicFolderBinding?.preview)}
             onOpenDialog={operation => setFolderDialog({projectId: project.project_id, operation})}
             onCloseDialog={operation => {
-              if (operation === publicFolderWorkflowConfirmingOperation) handleProjectFolderTaskCancel(operation);
+              if (operation === "submit" || operation === publicFolderWorkflowConfirmingOperation) handleProjectFolderTaskCancel(operation);
               setFolderDialog(null);
             }}
             onTaskAction={handleProjectFolderTaskAction}
             onTaskConfirm={handleProjectFolderTaskConfirm}
+            onReviewSubmitMaterials={paths => void onPreviewPublicFolderWorkflowOperation("submit", {selectedMaterialPaths: paths})}
             onArchiveChange={() => { void runtimeModel.onRefreshPublicFolderWorkflowContext("browse_only"); }}
             readonlyReason={lifecycleReadonlyView.readonly ? lifecycleReadonlyView.message : undefined}
           >

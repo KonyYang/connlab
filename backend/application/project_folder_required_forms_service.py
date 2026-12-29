@@ -23,6 +23,7 @@ from backend.application.project_lifecycle_write_guard import (
     ProjectLifecycleWriteGuard,
 )
 from backend.application.project_output_record_service import (
+    ENGINEER_MANAGED_OUTPUT_KINDS,
     ProjectOutputRecordError,
     ProjectOutputRecordNotFoundError,
     ProjectOutputStatusSummary,
@@ -123,7 +124,7 @@ class CustomerFeedbackTemplateReader(Protocol):
 
 
 class FeeFormTemplateContextReader(Protocol):
-    """Fee Form template identity reader for safe output reuse."""
+    """Fee Form template identity for the selected generation inputs."""
 
     def preview_template_context(self, project_id: str) -> str:
         """Return a stable Fee Form template context token."""
@@ -188,33 +189,6 @@ class OutputStatusServicePort(Protocol):
         """Register one project output record."""
 
 
-class ReusableFeeFormArtifactReader(Protocol):
-    """Reader for a current generated Fee Form artifact that can be reused."""
-
-    def find_current_artifact(
-        self,
-        *,
-        project_id: str,
-        source_context_signature: str,
-        final_target_path: Path,
-    ) -> Path | None:
-        """Return a safe reusable Fee Form source path, if one exists."""
-
-
-class NullReusableFeeFormArtifactReader:
-    """Default no-op Fee Form artifact reader."""
-
-    def find_current_artifact(
-        self,
-        *,
-        project_id: str,
-        source_context_signature: str,
-        final_target_path: Path,
-    ) -> Path | None:
-        """Return no reusable artifact."""
-        return None
-
-
 @dataclass(frozen=True, slots=True)
 class RequiredFormPreviewItem:
     """One Required form preview item."""
@@ -266,8 +240,8 @@ class GenerateRequiredFormsCommand:
 
     project_id: str
     expected_official_project_folder_path: Path
-    expected_confirmed_matrix_id: str
-    expected_confirmed_revision: int
+    expected_confirmed_matrix_id: str | None
+    expected_confirmed_revision: int | None
     expected_confirmed_fee_id: str | None
     expected_confirmed_fee_revision: int | None
     expected_confirmed_fee_pricing_draft_edit_id: str | None
@@ -327,7 +301,6 @@ class ProjectFolderRequiredFormsService:
         generator: RequiredFormsStagingGenerator,
         file_gateway: RequiredFormsFileGateway,
         output_status_service: OutputStatusServicePort,
-        reusable_fee_form_reader: ReusableFeeFormArtifactReader | None = None,
         lifecycle_write_guard: ProjectLifecycleWriteGuard | None = None,
         file_context_reader: RequiredFormInputContextReader,
     ) -> None:
@@ -341,15 +314,13 @@ class ProjectFolderRequiredFormsService:
         self._fee_form_templates = fee_form_template_context_reader
         self._application_forms = application_form_reader
         self._generator = generator
-        self._reusable_fee_forms = (
-            reusable_fee_form_reader or NullReusableFeeFormArtifactReader()
-        )
         self._files = file_gateway
         self._outputs = output_status_service
         self._lifecycle_write_guard = lifecycle_write_guard
         self._file_context_reader = file_context_reader
 
-    def preview(self, project_id: str, *, planned_workspace=None, rebuilding=False) -> RequiredFormsPreview:
+    def preview(self, project_id: str, *, planned_workspace=None, rebuilding=False,
+                inspect_ordinary_targets=False) -> RequiredFormsPreview:
         """Return the current Required forms preview."""
         workspace = planned_workspace or self._workspaces.get_by_project(project_id)
         if workspace is None or (planned_workspace is None and not workspace.official_folder_path.exists()):
@@ -429,11 +400,19 @@ class ProjectFolderRequiredFormsService:
                     status="blocked", action="blocked", message=errors[key]))
                 continue
             try:
-                if rebuilding:
+                if rebuilding or kind in ENGINEER_MANAGED_OUTPUT_KINDS:
+                    target = _target_path(workspace, pattern, relative_folder,
+                                          owner_suffix=owner_suffix if key == "customer_feedback_form" else None)
+                    if not rebuilding and inspect_ordinary_targets and os.path.lexists(target):
+                        items.append(_conflict_item(
+                            key, label, target, kind,
+                            "Existing file was kept. Use Create Files to review and replace it.",
+                            source_context=contexts[key],
+                        ))
+                        continue
                     items.append(RequiredFormPreviewItem(
                         key=key, label=label, output_kind=kind,
-                        target_path=_target_path(workspace, pattern, relative_folder,
-                                                 owner_suffix=owner_suffix if key == "customer_feedback_form" else None),
+                        target_path=target,
                         status="ready", action="generate", message="Ready to generate a new file.",
                         source_context_signature=contexts[key]))
                     continue
@@ -524,25 +503,26 @@ class ProjectFolderRequiredFormsService:
         total_start = perf_counter()
         timings: list[RequiredFormsTiming] = []
         preview_start = perf_counter()
-        preview = self.preview(command.project_id)
+        preview = self.preview(command.project_id, inspect_ordinary_targets=True)
         _append_timing(timings, "required_forms.preview", preview_start)
         validate_start = perf_counter()
         self._validate_context(command, preview)
         expected_target_keys = {item.key for item in command.expected_targets}
-        confirmed_fee = None
-        if "fee_form" in expected_target_keys:
-            confirmed_fee = self._require_confirmed_fee(command.project_id)
-            self._validate_confirmed_fee_context(command, confirmed_fee)
-        basic_information = self._basic_information.get_latest_confirmed(command.project_id)
-        if expected_target_keys & {"test_record", "fee_form", "customer_feedback_form"}:
-            basic_information = self._require_basic_information(command.project_id)
-            self._validate_basic_information_context(command, basic_information)
-        _append_timing(timings, "required_forms.validate_context", validate_start)
         selected_items = [item for item in preview.items if item.key in expected_target_keys]
-        if not selected_items or any(item.status == "blocked" for item in selected_items):
+        if not selected_items or all(item.status == "blocked" for item in selected_items):
             raise RequiredFormsConflictError(
                 preview.blockers[0] if preview.blockers else "Required forms are blocked."
             )
+        available_keys = {item.key for item in selected_items if item.action in {"generate", "update"}}
+        confirmed_fee = None
+        if "fee_form" in available_keys:
+            confirmed_fee = self._require_confirmed_fee(command.project_id)
+            self._validate_confirmed_fee_context(command, confirmed_fee)
+        basic_information = self._basic_information.get_latest_confirmed(command.project_id)
+        if available_keys & {"test_record", "fee_form", "customer_feedback_form"}:
+            basic_information = self._require_basic_information(command.project_id)
+            self._validate_basic_information_context(command, basic_information)
+        _append_timing(timings, "required_forms.validate_context", validate_start)
         generated: list[RequiredFormsGenerateItem] = []
         warnings: list[str] = []
         final_placement_success_count = 0
@@ -556,6 +536,11 @@ class ProjectFolderRequiredFormsService:
             if item.key not in expected_target_keys:
                 continue
             if item.target_path is None:
+                continue
+            if item.status == "blocked":
+                if recovery is not None:
+                    raise ProjectFolderOutputUnavailable(item.key, item.label, item.message)
+                generated.append(_failed_item(item, "failed", item.message))
                 continue
             if item.action == "conflict":
                 generated.append(_failed_item(item, "conflict", item.message))
@@ -610,7 +595,6 @@ class ProjectFolderRequiredFormsService:
                         item=item,
                         basic_information=basic_information,
                         confirmed_fee=confirmed_fee,
-                        source_context=item.source_context_signature,
                         timings=timings,
                     )
                 except Exception as exc:
@@ -620,15 +604,18 @@ class ProjectFolderRequiredFormsService:
                         raise ProjectFolderOutputUnavailable(item.key, item.label, str(exc)) from exc
                     raise
                 place_start = perf_counter()
+                ordinary = item.output_kind in ENGINEER_MANAGED_OUTPUT_KINDS
                 if recovery is not None:
-                    summary = self._outputs.get_status_summary(command.project_id)
-                    registration = RegisterProjectOutputCommand(
-                        project_id=command.project_id, output_kind=item.output_kind,
-                        status=ProjectOutputStatus.CURRENT, source=ProjectOutputSource.SYSTEM_GENERATED,
-                        output_path=str(item.target_path), draft_id=summary.active_draft_id,
-                        output_sha256=compute_sha256(source), output_size_bytes=source.stat().st_size,
-                        source_context_signature=item.source_context_signature,
-                    )
+                    registration = None
+                    if not ordinary:
+                        summary = self._outputs.get_status_summary(command.project_id)
+                        registration = RegisterProjectOutputCommand(
+                            project_id=command.project_id, output_kind=item.output_kind,
+                            status=ProjectOutputStatus.CURRENT, source=ProjectOutputSource.SYSTEM_GENERATED,
+                            output_path=str(item.target_path), draft_id=summary.active_draft_id,
+                            output_sha256=compute_sha256(source), output_size_bytes=source.stat().st_size,
+                            source_context_signature=item.source_context_signature,
+                        )
                     recovery.publish_file(item.key, source, item.target_path, item.existing_sha256, registration)
                     status = "updated" if item.action == "update" else "generated"
                 elif item.action == "update" and item.existing_sha256:
@@ -669,14 +656,15 @@ class ProjectFolderRequiredFormsService:
                 )
             output_record_id: str | None = None
             register_start = perf_counter()
-            try:
-                record = self._register_output(
-                    command.project_id, item, item.source_context_signature
-                )
-                output_record_id = str(getattr(record, "output_record_id", "")) or None
-            except (ProjectOutputRecordError, ProjectOutputRecordNotFoundError) as exc:
-                warnings.append(f"{item.label} was placed, but output tracking was not updated: {exc}")
-            _append_timing(timings, f"{item.key}.register_output", register_start)
+            if not ordinary:
+                try:
+                    record = self._register_output(
+                        command.project_id, item, item.source_context_signature
+                    )
+                    output_record_id = str(getattr(record, "output_record_id", "")) or None
+                except (ProjectOutputRecordError, ProjectOutputRecordNotFoundError) as exc:
+                    warnings.append(f"{item.label} was placed, but output tracking was not updated: {exc}")
+                _append_timing(timings, f"{item.key}.register_output", register_start)
             final_placement_success_count += 1
             generated.append(
                 RequiredFormsGenerateItem(
@@ -799,18 +787,16 @@ class ProjectFolderRequiredFormsService:
         )
         if (
             preview.official_project_folder_path != command.expected_official_project_folder_path
-            or preview.confirmed_matrix_id != command.expected_confirmed_matrix_id
-            or preview.confirmed_revision != command.expected_confirmed_revision
-            or preview.confirmed_fee_id != command.expected_confirmed_fee_id
-            or preview.confirmed_fee_revision != command.expected_confirmed_fee_revision
-            or preview.confirmed_fee_pricing_draft_edit_id
-            != command.expected_confirmed_fee_pricing_draft_edit_id
-            or preview.confirmed_basic_information_version
-            != command.expected_confirmed_basic_information_version
-            or preview.confirmed_basic_information_source_signature_hash
-            != command.expected_confirmed_basic_information_source_signature_hash
-            or preview.customer_feedback_template_path
-            != command.expected_customer_feedback_template_path
+            or (expected_keys & {"test_record", "test_status", "fee_form"}
+                and (preview.confirmed_matrix_id, preview.confirmed_revision)
+                != (command.expected_confirmed_matrix_id, command.expected_confirmed_revision))
+            or (expected_keys & {"test_record", "fee_form", "customer_feedback_form"}
+                and (preview.confirmed_basic_information_version,
+                     preview.confirmed_basic_information_source_signature_hash)
+                != (command.expected_confirmed_basic_information_version,
+                    command.expected_confirmed_basic_information_source_signature_hash))
+            or ("customer_feedback_form" in expected_keys
+                and preview.customer_feedback_template_path != command.expected_customer_feedback_template_path)
             or not target_context_matches
         ):
             raise RequiredFormsContextMismatchError("Required forms preview is stale.")
@@ -914,24 +900,9 @@ class ProjectFolderRequiredFormsService:
         item: RequiredFormPreviewItem,
         basic_information: ConfirmedBasicInformationSnapshot | None,
         confirmed_fee: object,
-        source_context: str | None,
         timings: list[RequiredFormsTiming],
     ) -> Path:
-        """Return a staging source for one item, reusing Fee Form when safe."""
-        if (
-            item.key == "fee_form"
-            and item.target_path is not None
-            and source_context is not None
-        ):
-            reuse_start = perf_counter()
-            reusable = self._reusable_fee_forms.find_current_artifact(
-                project_id=command.project_id,
-                source_context_signature=source_context,
-                final_target_path=item.target_path,
-            )
-            _append_timing(timings, "fee_form.reuse_lookup", reuse_start)
-            if reusable is not None:
-                return reusable
+        """Generate a staging source from this operation's confirmed inputs."""
         generate_start = perf_counter()
         source = self._generator.generate(
             project_id=command.project_id,

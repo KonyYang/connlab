@@ -885,6 +885,121 @@ def test_submit_preview_blocks_unmanaged_public_open_file(tmp_path: Path) -> Non
     assert not closed_folder.exists()
 
 
+def test_submit_requires_explicit_current_forms_and_binds_their_exact_bytes(tmp_path: Path) -> None:
+    from docx import Document
+    from openpyxl import Workbook
+
+    service, repository, paths = _service(tmp_path)
+    local = paths["local"]
+    record = Path("Submitted Material/DL-2026-06-001 Test Record.docx")
+    renamed = "Submitted Material/Bench results.docx"
+    fee = "Submitted Material/DL-2026-06-001 Fee Form.xlsx"
+    (local / record.parent).mkdir()
+    word = Document()
+    word.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    word.add_paragraph("Lab Test Request Number: DL-2026-06-001")
+    word.save(local / record)
+    workbook = Workbook()
+    workbook.active.append(["Testing Fee Evaluation · FDQF-E-176", "DL-2026-06-001", 120])
+    workbook.save(local / fee)
+    synced = service.preview_sync("P1")
+    service.execute_sync("P1", PublicFolderWorkflowExecuteCommand(synced.preview_hash, True, True))
+    public = synced.public_open_path
+    (public / record).rename(public / renamed)
+    (local / record).unlink()
+    workbook.active["C1"] = 132
+    workbook.save(public / fee)
+    assert repository.get_file("P1", record) is not None
+    assert repository.get_file("P1", Path(renamed)) is None
+    assert any(item.relative_path == Path(fee) and item.status == "conflict" for item in service.preview_sync("P1").items)
+
+    selection = renamed, fee
+    unreviewed = service.preview_submit("P1")
+    assert unreviewed.status == "conflict"
+    assert {row.relative_path.as_posix() for row in unreviewed.material_candidates} == set(selection)
+    partial = service.preview_submit("P1", (renamed,))
+    assert partial.status == "conflict" and partial.selected_material_paths == (renamed,)
+    reviewed = service.preview_submit("P1", selection)
+    assert reviewed.status == "ready" and set(reviewed.selected_material_paths) == set(selection)
+    assert set(reviewed.material_candidates) == set(unreviewed.material_candidates)
+    with pytest.raises(PublicFolderWorkflowConflictError, match="stale"):
+        service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(reviewed.preview_hash, True))
+
+    missing_bytes = (public / fee).read_bytes()
+    (public / fee).unlink()
+    assert "missing" in service.preview_submit("P1", selection).blockers[0]
+    with pytest.raises(PublicFolderWorkflowBlockedError, match="missing"):
+        service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(reviewed.preview_hash, True, selected_material_paths=selection))
+    (public / fee).write_bytes(missing_bytes)
+    workbook.active["C1"] = 156
+    workbook.save(public / fee)
+    with pytest.raises(PublicFolderWorkflowConflictError, match="stale"):
+        service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(reviewed.preview_hash, True, selected_material_paths=selection))
+
+    extra = "Submitted Material/Another project.docx"
+    other = Document()
+    other.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    other.add_paragraph("DL-2026-06-999")
+    other.save(public / extra)
+    blocked = service.preview_submit("P1", (*selection, extra))
+    assert blocked.status == "blocked" and extra not in blocked.selected_material_paths
+    assert all(row.relative_path != Path(extra) for row in blocked.material_candidates)
+    assert service.preview_submit("P1", selection).status == "conflict"
+    (public / extra).unlink()
+
+    reviewed = service.preview_submit("P1", selection)
+    expected = {name: (public / name).read_bytes() for name in selection}
+    submitted = service.execute_submit("P1", PublicFolderWorkflowExecuteCommand(
+        reviewed.preview_hash, True, selected_material_paths=selection,
+    ))
+    closed = submitted.preview.public_closed_path
+    assert submitted.status == "completed" and not public.exists()
+    assert {name: (closed / name).read_bytes() for name in selection} == expected
+    assert not (closed / record).exists()
+    assert repository.get_file("P1", Path(renamed)) is None
+    assert json.loads(repository.get_state("P1").binding_json)["approved_manifest"]["files"].keys() == expected.keys()
+
+
+@pytest.mark.parametrize(("registered", "codes", "role"), [
+    ("DL-2026-06-001", ["DL-2026-06-001", "DL-2026-06-001A2"], None),
+    ("DL-2026-06-001A2", ["DL-2026-06-001A2"], "Test Record"),
+])
+def test_submit_material_rejects_mixed_registered_ltr_numbers(tmp_path, registered, codes, role):
+    from docx import Document
+
+    gateway = PublicFolderWorkflowGateway()
+    relative = Path("Reviewed material.docx")
+    path = tmp_path / relative
+    doc = Document()
+    doc.add_paragraph("Laboratory Test Record · FDQF-E-036")
+    for code in codes:
+        doc.add_paragraph(f"Lab Test Request Number: {code}")
+    doc.save(path)
+
+    assert gateway.inspect_submit_material(path, relative, gateway.fingerprint(path), registered) == (role, True)
+
+
+@pytest.mark.parametrize(("cells", "label"), [
+    (("Resistance", "bulk1", "bulk2", "bulk3", "Tested By", "Test Equipment ID"), "LLCR Test Record"),
+    (("Voltage", "bulk1", "bulk2", "bulk3", "Tested By", "Test Equipment ID", "Current(Unit:A)"), "CR Test Record"),
+    (("Test/Test Condition", "FDQF-E-033"), "IR/DWV Test Record"),
+])
+def test_submit_identifies_renamed_specialized_form_in_actual_workbook(tmp_path: Path, cells, label: str) -> None:
+    from openpyxl import Workbook
+
+    gateway = PublicFolderWorkflowGateway()
+    relative = Path("Test results/Measurements.xlsx")
+    file = tmp_path / relative
+    file.parent.mkdir()
+    workbook = Workbook()
+    workbook.active.append(["LTR", "DL-2026-09-002A", *cells])
+    workbook.save(file)
+    digest = gateway.fingerprint(file)
+    assert gateway.inspect_submit_material(file, relative, digest, "DL-2026-09-002A") == (label, True)
+    assert gateway.inspect_submit_material(file, relative, digest, "DL-2026-09-003A") == (None, True)
+    assert gateway.inspect_submit_material(file, Path("Photos/Measurements.xlsx"), digest, "DL-2026-09-002A") == (None, False)
+
+
 def test_submit_execute_rejects_stale_preview_when_unmanaged_file_appears(tmp_path: Path) -> None:
     service, _repository, paths = _service(tmp_path)
     (paths["local"] / "file.txt").write_text("v1", encoding="utf-8")

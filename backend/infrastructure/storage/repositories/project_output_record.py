@@ -9,6 +9,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.application.project_output_record_service import ENGINEER_MANAGED_OUTPUT_KINDS
 from backend.domain import (
     ProjectOutputKind,
     ProjectOutputRecord,
@@ -51,7 +52,7 @@ class ProjectOutputRecordRepository:
         latest = {row.output_kind: row for row in rows}
         now = datetime.now(UTC).isoformat()
         for row in latest.values():
-            if not row.output_path:
+            if not row.output_path or row.output_kind in ENGINEER_MANAGED_OUTPUT_KINDS:
                 continue
             old = Path(row.output_path)
             if not old.is_relative_to(source):

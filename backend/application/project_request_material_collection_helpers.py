@@ -118,9 +118,9 @@ def application_form_authority_priority(
     return 2
 
 
-def is_confirmed_request_attachment(candidate: SourceCandidate) -> bool:
-    """Return whether an attachment may be copied into Submitted Material."""
-    return (candidate.role or "").casefold() in {"supporting_attachment", "specification"}
+def is_confirmed_request_attachment(role: str | None) -> bool:
+    """Return whether the operator confirmed this attachment as request material."""
+    return (role or "").casefold() in {"supporting_attachment", "specification"}
 
 
 def same_content(candidate: SourceCandidate, target_path: Path) -> bool:

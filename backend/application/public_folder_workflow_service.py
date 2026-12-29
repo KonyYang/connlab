@@ -36,6 +36,7 @@ from backend.application.public_folder_year_resolver import (
     PublicFolderYearResolver,
 )
 from backend.domain import Project
+from backend.shared.operation_diagnostics import emit
 
 
 class PublicFolderWorkflowError(ValueError):
@@ -89,6 +90,10 @@ class PublicFolderWorkflowGatewayPort(Protocol):
 
     def list_files(self, root: Path) -> tuple[Path, ...]:
         """Return all files under a root."""
+
+    def inspect_submit_material(self, path: Path, relative: Path, expected_sha256: str,
+                                project_number: str) -> tuple[str | None, bool]:
+        """Return the vetted ordinary form role and whether the file appears to be such a form."""
 
     def list_directories(self, root: Path) -> tuple[Path, ...]:
         """Return all directories under a root."""
@@ -256,6 +261,12 @@ class PublicFolderWorkflowItem:
 
 
 @dataclass(frozen=True, slots=True)
+class PublicSubmitMaterialCandidate:
+    relative_path: Path
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
 class PublicFolderWorkflowPreview:
     """Read-only preview of one workflow operation."""
 
@@ -285,6 +296,9 @@ class PublicFolderWorkflowPreview:
     binding_context: str | None = None
     reviewed_reports: dict | None = None
     approval_manifest_hash: str | None = None
+    material_candidates: tuple[PublicSubmitMaterialCandidate, ...] = ()
+    selected_material_paths: tuple[str, ...] = ()
+    confirmed_submit_materials: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +337,7 @@ class PublicFolderWorkflowExecuteCommand:
     confirm_existing_public_folder: bool = False
     confirm_updates: bool = False
     replace_paths: tuple[str, ...] = ()
+    selected_material_paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -922,12 +937,15 @@ class PublicFolderWorkflowService:
             items=tuple(outcomes),
         )
 
-    def preview_submit(self, project_id: str) -> PublicFolderWorkflowPreview:
+    def preview_submit(self, project_id: str, selected_material_paths: tuple[str, ...] = ()) -> PublicFolderWorkflowPreview:
         """Preview Submit from public Open to public Closed."""
         base = self._base_preview(project_id, "submit")
         if base.blockers:
+            emit("public_submit_blocked", stage="workspace", cause="workflow_prerequisites")
             return base
         if self.bindings.pending_moved(project_id):
+            if selected_material_paths:
+                return self._final_preview(replace(base, blockers=("Resume the existing approval without selecting new material.",)))
             reports = self.bindings.pending_reports(project_id)
             try:
                 self._gateway.verify_report_pair(base.public_closed_path, reports)
@@ -935,12 +953,16 @@ class PublicFolderWorkflowService:
                 if manifest:
                     verify_approved_manifest(base.public_closed_path, manifest, self._gateway.fingerprint)
             except (OSError, ValueError, RuntimeError) as exc:
+                emit("public_submit_blocked", stage="recover", cause="closed_verification_failed", error_type=type(exc).__name__)
                 return self._final_preview(replace(base, blockers=(str(exc),)))
             item = PublicFolderWorkflowItem("directory", Path("."), base.public_open_path,
                 base.public_closed_path, "move", "ready", "Complete the retained approval move's directory association.")
             return self._final_preview(replace(base, items=(item,), reviewed_reports=reports,
                                                approval_manifest_hash=fingerprint(manifest) if manifest else None))
-        folder_blockers = _folder_check_blockers(self._folder_check.preview(project_id))
+        folder_check = self._folder_check.preview(project_id)
+        folder_blockers = _folder_check_blockers(folder_check)
+        if folder_blockers:
+            emit("public_submit_blocked", stage="material_check", cause="required_project_folder_items")
         blockers = list(base.blockers) + list(folder_blockers)
         items = list(base.items)
         if not blockers:
@@ -961,21 +983,49 @@ class PublicFolderWorkflowService:
                     )
                 )
             else:
+                step = "approve_report_pair"
                 try:
+                    workspace = self._workspace(project_id)
+                    if workspace is None or workspace.official_folder_path != base.local_official_folder_path:
+                        raise ValueError("The local project folder association changed. Preview again.")
+                    open_identity = _directory_identity(base.public_open_path)
                     reports = self._report_submission(project_id, base.public_open_path)
                     self._gateway.verify_report_pair(base.local_official_folder_path, reports)
                     self._gateway.verify_report_pair(base.public_open_path, reports)
+                    step = "review_materials"
                     manifest = approved_manifest(base.public_open_path, self._gateway.fingerprint)
-                    base = replace(base, reviewed_reports=reports, approval_manifest_hash=fingerprint(manifest))
+                    assert base.local_official_folder_path is not None
+                    confirmed_materials = self._confirmed_submit_materials(
+                        folder_check, base.local_official_folder_path, manifest["files"],
+                    )
+                    candidates, material_items = self._submit_material_items(
+                        project_id, base.public_open_path, manifest["files"], workspace.dl_number,
+                        selected_material_paths, {name for name, _ in confirmed_materials},
+                    )
+                    selected = set(selected_material_paths)
+                    available = {candidate.relative_path.as_posix() for candidate in candidates}
+                    if selected - available or len(selected) != len(selected_material_paths):
+                        emit("public_submit_blocked", stage=step, cause="selection_no_longer_available")
+                        blockers.append("Selected submission material is missing, changed, or no longer eligible. Review the current files again.")
+                    if _directory_identity(base.public_open_path) != open_identity:
+                        raise ValueError("The associated Public Open folder changed. Preview again.")
+                    base = replace(base, reviewed_reports=reports, approval_manifest_hash=fingerprint(manifest),
+                                   public_open_identity=open_identity, material_candidates=candidates,
+                                   selected_material_paths=tuple(sorted(selected & available)),
+                                   confirmed_submit_materials=confirmed_materials)
+                    items.extend(material_items)
+                    for name, digest in confirmed_materials:
+                        relative = Path(name)
+                        items.append(PublicFolderWorkflowItem(
+                            "file", relative, base.local_official_folder_path / relative,
+                            base.public_open_path / relative, "skip", "ready",
+                            "Confirmed Submitted Material is included in this submission.",
+                            local_fingerprint=digest, public_fingerprint=digest,
+                        ))
                 except (LookupError, OSError, ValueError, RuntimeError) as exc:
+                    emit("public_submit_blocked", stage=step, cause="verification_failed", error_type=type(exc).__name__)
                     blockers.append(str(exc))
-                unmanaged_items = self._unmanaged_public_open_submit_items(
-                    project_id,
-                    base.public_open_path,
-                )
-                if unmanaged_items:
-                    items.extend(unmanaged_items)
-                else:
+                if not blockers and not any(item.status == "conflict" for item in items):
                     items.append(
                         PublicFolderWorkflowItem(
                             kind="directory",
@@ -987,6 +1037,8 @@ class PublicFolderWorkflowService:
                             message="Public Open working copy will move to Closed.",
                         )
                     )
+                elif not blockers:
+                    emit("public_submit_blocked", stage="review_materials", cause="unapproved_public_files")
         return self._final_preview(
             replace(
                 base,
@@ -1002,16 +1054,23 @@ class PublicFolderWorkflowService:
         command: PublicFolderWorkflowExecuteCommand,
     ) -> PublicFolderWorkflowResult:
         """Execute Submit and persist the backend sync lock."""
-        preview = self.preview_submit(project_id)
-        self._validate_execute_preview(preview, command)
+        preview = self.preview_submit(project_id, command.selected_material_paths)
+        try:
+            self._validate_execute_preview(preview, command)
+        except PublicFolderWorkflowError as exc:
+            emit("public_submit_rejected", stage="validate_consent", error_type=type(exc).__name__)
+            raise
         operation_id = uuid4().hex
         errors: list[str] = []
         moved_now = False
+        step = "verify_reviewed_package"
         try:
             assert preview.public_open_path is not None
             assert preview.public_closed_path is not None
             _require_public_directory(preview.public_closed_path.parent)
             if not self.bindings.pending_moved(project_id):
+                if _directory_identity(preview.public_open_path) != preview.public_open_identity:
+                    raise ValueError("The associated Public Open folder changed. Preview again.")
                 if self._report_submission(project_id, preview.public_open_path) != preview.reviewed_reports:
                     raise ValueError("Report review changed before submission. Preview again.")
                 manifest = approved_manifest(preview.public_open_path, self._gateway.fingerprint)
@@ -1020,12 +1079,22 @@ class PublicFolderWorkflowService:
                 self.bindings.prepare_submit(project_id, preview.public_closed_path, preview.reviewed_reports, manifest)
                 self._gateway.verify_report_pair(preview.local_official_folder_path, preview.reviewed_reports)
                 self._gateway.verify_report_pair(preview.public_open_path, preview.reviewed_reports)
+                folder_check = self._folder_check.preview(project_id)
+                if _folder_check_blockers(folder_check) or self._confirmed_submit_materials(
+                    folder_check, preview.local_official_folder_path, manifest["files"],
+                ) != preview.confirmed_submit_materials:
+                    raise ValueError("Confirmed submission materials changed before Submit. Preview again.")
                 self.bindings.require_clear_closed(project_id, ignore_pending=True)
+                verify_approved_manifest(preview.public_open_path, manifest, self._gateway.fingerprint)
+                if _directory_identity(preview.public_open_path) != preview.public_open_identity:
+                    raise ValueError("The associated Public Open folder changed. Preview again.")
+                step = "move_to_closed"
                 self._gateway.move_directory_no_overwrite(
                     preview.public_open_path,
                     preview.public_closed_path,
                 )
                 moved_now = True
+            step = "verify_closed_package"
             try:
                 self._gateway.verify_report_pair(preview.public_closed_path, preview.reviewed_reports)
                 retained_manifest = self.bindings.pending_manifest(project_id)
@@ -1049,6 +1118,7 @@ class PublicFolderWorkflowService:
                 updated_at=_now(),
             )
         except (OSError, RuntimeError, ValueError) as exc:
+            emit("public_submit_failed", stage=step, error_type=type(exc).__name__)
             try:
                 self.bindings.release_unmoved_reports(project_id)
             except (OSError, RuntimeError, ValueError) as recovery_error:
@@ -1217,28 +1287,60 @@ class PublicFolderWorkflowService:
             )
         )
 
-    def _unmanaged_public_open_submit_items(
+    def _confirmed_submit_materials(self, folder_check: OfficialFolderCheckPreview, local_root: Path,
+                                    public_files: dict[str, str]) -> tuple[tuple[str, str], ...]:
+        confirmed = []
+        for local_file in getattr(folder_check, "confirmed_submission_files", ()):
+            require_safe_output_path(local_file)
+            relative = local_file.relative_to(local_root).as_posix()
+            public_digest = public_files.get(relative)
+            if public_digest is None:
+                raise ValueError(f"Required Submitted Material is missing from Public Open: {relative}.")
+            if self._gateway.fingerprint(local_file) != public_digest:
+                raise ValueError(f"Required Submitted Material differs from its confirmed local file: {relative}.")
+            confirmed.append((relative, public_digest))
+        return tuple(sorted(confirmed))
+
+    def _submit_material_items(
         self,
         project_id: str,
         public_open_path: Path,
-    ) -> tuple[PublicFolderWorkflowItem, ...]:
-        conflicts: list[PublicFolderWorkflowItem] = []
-        for public_file in self._gateway.list_files(public_open_path):
-            relative = public_file.relative_to(public_open_path)
+        files: dict[str, str],
+        project_number: str,
+        selected: tuple[str, ...],
+        confirmed_paths: set[str],
+    ) -> tuple[tuple[PublicSubmitMaterialCandidate, ...], tuple[PublicFolderWorkflowItem, ...]]:
+        candidates = []
+        items = []
+        for name, digest in sorted(files.items()):
+            if name in confirmed_paths:
+                continue
+            relative = Path(name)
+            public_file = public_open_path / relative
             record = self._repository.get_file(project_id, relative)
-            if record is None or record.public_path.resolve() != public_file.resolve():
-                conflicts.append(
-                    PublicFolderWorkflowItem(
-                        kind="file",
-                        relative_path=relative,
-                        local_path=None,
-                        public_path=public_file,
-                        action="conflict",
-                        status="conflict",
-                        message="Public Open file is not managed by ConnLab; remove or sync through ConnLab before Submit.",
-                    )
-                )
-        return tuple(conflicts)
+            managed = record is not None and _same_path(record.public_path, public_file)
+            label, ordinary = self._gateway.inspect_submit_material(public_file, relative, digest, project_number)
+            if label:
+                candidates.append(PublicSubmitMaterialCandidate(relative, label))
+                if name in selected:
+                    items.append(PublicFolderWorkflowItem(
+                        "file", relative, None, public_file, "skip", "ready",
+                        f"Selected {label} is included in this submission.", public_fingerprint=digest,
+                    ))
+                else:
+                    items.append(PublicFolderWorkflowItem(
+                        "file", relative, None, public_file, "conflict", "conflict",
+                        f"Confirm this {label} for this submission or remove it from Public Open.",
+                        public_fingerprint=digest,
+                    ))
+            elif ordinary or not managed:
+                message = ("The ordinary form cannot be verified for this project. Check the required material."
+                           if ordinary else "Public Open file is not managed by ConnLab; remove or sync through ConnLab before Submit.")
+                items.append(PublicFolderWorkflowItem(
+                    "file", relative, None, public_file, "conflict", "conflict", message,
+                    public_fingerprint=digest,
+                ))
+        return tuple(candidates), tuple(items)
 
     def _validate_execute_preview(
         self,
@@ -1395,7 +1497,9 @@ def _folder_check_blockers(preview: OfficialFolderCheckPreview) -> tuple[str, ..
     if preview.status in {"blocked", "conflict"}:
         return preview.blockers or ("Project Folder check must be resolved before Submit.",)
     if preview.status == "missing":
-        return ("Complete required Project Folder items before Submit.",)
+        missing = tuple(f"{item.label}: {item.message}" for item in (*preview.required_folders, *preview.required_files)
+                        if item.status == "missing")
+        return missing or ("Complete required Project Folder items before Submit.",)
     return tuple()
 
 
@@ -1587,6 +1691,8 @@ def _preview_snapshot(preview: PublicFolderWorkflowPreview) -> dict[str, object]
     return {
         **({"reviewed_reports": preview.reviewed_reports} if preview.reviewed_reports else {}),
         **({"approval_manifest_hash": preview.approval_manifest_hash} if preview.approval_manifest_hash else {}),
+        **({"selected_material_paths": list(preview.selected_material_paths)} if preview.selected_material_paths else {}),
+        **({"confirmed_submit_materials": dict(preview.confirmed_submit_materials)} if preview.confirmed_submit_materials else {}),
         "project_id": preview.project_id,
         "operation_type": preview.operation_type,
         "public_root": _path(preview.public_root),

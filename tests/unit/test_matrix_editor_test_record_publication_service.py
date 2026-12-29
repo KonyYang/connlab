@@ -13,9 +13,9 @@ from backend.application.matrix_editor_test_record_publication_service import (
     MatrixEditorTestRecordPublicationService,
     PreviewMatrixEditorTestRecordPublicationCommand,
 )
-from backend.domain import ProjectOutputKind, ProjectOutputStatus
 from backend.infrastructure.files.test_record_publication_gateway import (
     TestRecordPublicationGateway as PublicationGateway,
+    TestRecordPublicationTargetChangedError as PublicationTargetChangedError,
 )
 
 
@@ -102,7 +102,7 @@ def test_download_execution_rejects_stale_preview_after_project_folder_becomes_a
         )
 
 
-def test_execute_replaces_the_submitted_material_test_record_and_registers_output(
+def test_execute_replaces_the_submitted_material_test_record_without_registering_a_path(
     tmp_path: Path,
 ) -> None:
     workspace = _workspace(tmp_path)
@@ -131,13 +131,6 @@ def test_execute_replaces_the_submitted_material_test_record_and_registers_outpu
     )
     assert result.target_path == target
     assert target.read_text(encoding="utf-8") == "current Matrix draft"
-    assert service._outputs.commands[-1].output_kind is ProjectOutputKind.TEST_RECORD_FORM
-    assert service._outputs.commands[-1].status is ProjectOutputStatus.CURRENT
-    assert service._outputs.commands[-1].output_path == str(target)
-    assert service._outputs.commands[-1].draft_id is None
-    assert service._outputs.commands[-1].source_context_signature.startswith(
-        "matrix-editor:draft-a|basic-information:v3:"
-    )
     assert service._generator.commands[-1].require_confirmed_header is True
 
 
@@ -334,6 +327,25 @@ def test_recycle_failure_preserves_existing_target(tmp_path: Path) -> None:
     assert target.read_text(encoding="utf-8") == "old"
 
 
+def test_replacement_rejects_a_different_file_with_identical_bytes(tmp_path: Path) -> None:
+    target = tmp_path / "DL-001 Test Record.docx"
+    staged = tmp_path / "staged.docx"
+    arriving = tmp_path / "arriving.docx"
+    target.write_bytes(b"operator content")
+    staged.write_bytes(b"generated content")
+    arriving.write_bytes(target.read_bytes())
+    gateway = PublicationGateway()
+    reviewed = gateway.fingerprint(target)
+    arriving.replace(target)
+
+    with pytest.raises(PublicationTargetChangedError, match="changed after preview"):
+        gateway.publish(staged_path=staged, target_path=target, conflict_action="archive",
+                        history_dir=tmp_path / "History", expected_target_fingerprint=reviewed)
+
+    assert target.read_bytes() == b"operator content"
+    assert not (tmp_path / "History").exists()
+
+
 def test_recycle_success_places_new_file_after_old_file_is_recycled(
     tmp_path: Path,
 ) -> None:
@@ -356,6 +368,74 @@ def test_recycle_success_places_new_file_after_old_file_is_recycled(
 
     assert recycled.read_text(encoding="utf-8") == "old"
     assert target.read_text(encoding="utf-8") == "new"
+
+
+@pytest.mark.parametrize("competing_arrival", [False, True])
+def test_recycle_keeps_verified_old_bytes_until_install_succeeds(tmp_path, monkeypatch, competing_arrival):
+    target = tmp_path / "DL-001 Test Record.docx"
+    target.write_bytes(b"operator changes")
+    staged = tmp_path / "staged.docx"
+    staged.write_bytes(b"generated output")
+    recycled = tmp_path / "recycled.docx"
+    gateway = PublicationGateway(recycle_file=lambda old: old.rename(recycled))
+
+    def interrupted_install(_staged, destination):
+        if competing_arrival:
+            destination.write_bytes(b"concurrent operator file")
+        raise PermissionError("new file could not be installed")
+
+    monkeypatch.setattr(gateway, "_place_new_file", interrupted_install)
+    expected_error = PublicationTargetChangedError if competing_arrival else PermissionError
+    with pytest.raises(expected_error, match="new file could not be installed"):
+        gateway.publish(
+            staged_path=staged,
+            target_path=target,
+            conflict_action="recycle",
+            history_dir=tmp_path / "History",
+            expected_target_fingerprint=gateway.fingerprint(target),
+        )
+
+    assert recycled.read_bytes() == b"operator changes"
+    if competing_arrival:
+        assert target.read_bytes() == b"concurrent operator file"
+        retained, = tmp_path.glob(".cl-recovery-*")
+        assert retained.read_bytes() == b"operator changes"
+    else:
+        assert target.read_bytes() == b"operator changes"
+        assert list(tmp_path.glob(".cl-recovery-*")) == []
+
+
+@pytest.mark.parametrize("recycle_failed", [False, True])
+def test_recycle_cleanup_failure_keeps_the_publication_outcome(tmp_path, monkeypatch, recycle_failed):
+    target = tmp_path / "Test Record.docx"
+    target.write_bytes(b"operator changes")
+    staged = tmp_path / "staged.docx"
+    staged.write_bytes(b"generated output")
+    original_unlink = Path.unlink
+
+    def locked_recovery(path, *args, **kwargs):
+        if path.name.startswith(".cl-recovery-"):
+            raise PermissionError("recovery file is held open")
+        original_unlink(path, *args, **kwargs)
+
+    def recycle(old):
+        if recycle_failed:
+            raise OSError("recycle failed")
+        old.unlink()
+
+    monkeypatch.setattr(Path, "unlink", locked_recovery)
+    gateway = PublicationGateway(recycle_file=recycle)
+    args = dict(staged_path=staged, target_path=target, conflict_action="recycle",
+                history_dir=tmp_path / "History", expected_target_fingerprint=gateway.fingerprint(target))
+    if recycle_failed:
+        with pytest.raises(OSError, match="recycle failed"):
+            gateway.publish(**args)
+    else:
+        gateway.publish(**args)
+
+    assert target.read_bytes() == (b"operator changes" if recycle_failed else b"generated output")
+    retained, = tmp_path.glob(".cl-recovery-*")
+    assert retained.read_bytes() == b"operator changes"
 
 
 def _workspace(tmp_path: Path):
@@ -395,17 +475,14 @@ def _service(
             },
         )
     generator = _Generator()
-    outputs = _Outputs()
     service = MatrixEditorTestRecordPublicationService(
         workspace_store=workspace_store or _WorkspaceStore(workspace),
         authority_matcher=_AuthorityMatcher(authority_matches),
         basic_information_reader=_BasicInformationReader(basic_information),
         document_generation_service=generator,
         file_gateway=_FileGateway(),
-        output_service=outputs,
     )
     service._generator = generator
-    service._outputs = outputs
     return service
 
 
@@ -471,15 +548,3 @@ class _FileGateway:
                 target_path.unlink()
         staged_path.replace(target_path)
         return archive_path
-
-
-class _Outputs:
-    def __init__(self) -> None:
-        self.commands = []
-
-    def get_status_summary(self, project_id: str):
-        return SimpleNamespace(active_draft_id=None)
-
-    def register_output(self, command):
-        self.commands.append(command)
-        return command

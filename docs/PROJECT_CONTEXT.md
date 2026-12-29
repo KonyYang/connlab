@@ -610,6 +610,25 @@ of insertion and withdrawal force. New report result and verdict fields start em
   Whole-folder Backup and Rebuild instead retains the former business folder under `History/Folders`.
   Workbench and rebuild review omit informational generated-file lists. Generation failures retain
   actionable error guidance; preflight and explicit archive/rebuild confirmation remain enforced.
+- **Ordinary Test Record and Fee Form outputs** are managed by the engineer. Create Files, Matrix,
+  and Required Forms use current confirmed business facts and the active templates. Test Record uses
+  the registered LTR, Basic Information, and confirmed Matrix. LLCR/CR and IR/DWV also require their
+  applicable points or measurement pairs. Fee Form requires current Confirmed Fee. Each missing input
+  limits its own output. Moving, renaming, changing, or deleting an ordinary output does not remove
+  confirmed data or require a replacement registration. Legacy output records remain available as
+  history. Explicit output operations check the actual target and guard same-name files before any
+  approved replacement. Unfinished publications retain bounded recovery evidence.
+- **Move to Closed** reviews the files currently under the bound Public Open folder. The engineer
+  selects identified ordinary materials, uses **Review selection**, and confirms the resulting
+  preview. Candidate DOCX/XLSX files must be in the applicable project area and contain the registered
+  LTR and recognizable form content. Current required request materials must match the public copies.
+  Extra unreviewed files block the whole-directory move. The move and recovery verify the exact
+  approved manifest and current formal report evidence. Public Open sync keeps its own conflict rules.
+- Validate these operations with synthetic data and isolated Open/Closed directories. Restart ConnLab
+  with the same isolated database after moving, renaming, or deleting ordinary outputs. Rebuild from
+  the confirmed inputs and verify fields, points, and totals in Word/Excel. Test same-name cancellation,
+  approved replacement, and recovery using the original byte digests. Test submission with a reviewed
+  replacement, a missing or changed required file, an unselected extra, and a change after preview.
   IR/DWV sources are checked again after workbook creation
   before publication. Older saved operations retain their original file approvals and cannot acquire
   IR/DWV generation simply by resuming after an upgrade.

@@ -17,6 +17,13 @@ from backend.domain import (
     ProjectTestPlanDraftStatus,
 )
 
+ENGINEER_MANAGED_OUTPUT_KINDS = frozenset({
+    ProjectOutputKind.TEST_RECORD_FORM,
+    ProjectOutputKind.LLCR_RECORD_FORM,
+    ProjectOutputKind.CR_RECORD_FORM,
+    ProjectOutputKind.IR_DWV_RECORD_FORM,
+    ProjectOutputKind.FEE_EVALUATION,
+})
 
 class ProjectOutputRecordError(ValueError):
     """Raised when a project output record request is invalid."""
@@ -95,9 +102,7 @@ class ProjectOutputRecordService:
 
     _ORDERED_KINDS = (
         ProjectOutputKind.SECTION2_WRITE_BACK,
-        ProjectOutputKind.TEST_RECORD_FORM,
         ProjectOutputKind.TEST_STATUS,
-        ProjectOutputKind.FEE_EVALUATION,
         ProjectOutputKind.CUSTOMER_FEEDBACK_FORM,
         ProjectOutputKind.APPROVAL_PACKAGE,
     )

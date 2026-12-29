@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from backend.infrastructure.files.recoverable_output_publisher import (
@@ -36,10 +37,9 @@ class ProjectFolderRequiredFormsFileGateway:
 
     def create_new(self, source: Path, target: Path, *, key: str) -> None:
         """Copy a new file to target and fail if the target already exists."""
+        require_safe_output_path(target)
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as output:
-            with source.open("rb") as input_file:
-                shutil.copyfileobj(input_file, output)
+        install_new_project_file(source, target)
 
     def update_managed(
         self,
@@ -333,3 +333,32 @@ def _move_without_replace(source: Path, destination: Path) -> None:
     if move(-100, os.fsencode(source), -100, os.fsencode(destination), 1) != 0:
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error), str(source))
+
+
+def install_new_project_file(source: Path, target: Path, *, preserve_metadata=False) -> None:
+    """Stage complete bytes beside the target, then install without replacing it."""
+    require_safe_output_path(source)
+    require_safe_output_path(target)
+    pending = None
+    identity = None
+    try:
+        with source.open("rb") as original, NamedTemporaryFile(
+            dir=target.parent, prefix=".connlab-pending-", suffix=".tmp", delete=False,
+        ) as output:
+            pending = Path(output.name)
+            opened = os.fstat(output.fileno())
+            identity = [opened.st_dev, opened.st_ino]
+            shutil.copyfileobj(original, output)
+            output.flush()
+            os.fsync(output.fileno())
+        require_safe_output_path(target)
+        require_safe_output_path(pending)
+        if file_identity(pending) != identity:
+            raise RequiredFormsTargetChangedError("The staged output changed before installation.")
+        if preserve_metadata:
+            shutil.copystat(source, pending)
+        _move_without_replace(pending, target)
+    finally:
+        if pending is not None and pending.is_file() and not pending.is_symlink():
+            if file_identity(pending) == identity:
+                pending.unlink()

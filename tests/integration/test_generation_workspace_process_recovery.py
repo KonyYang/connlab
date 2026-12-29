@@ -368,27 +368,49 @@ def test_changed_folder_after_process_exit_resumes_same_archive_rebuild(tmp_path
 
 
 def _ir_dwv_child(root, window):
-    from backend.application.project_output_record_service import ProjectOutputRecordService
+    from backend.infrastructure.files.project_folder_required_forms_gateway import RecoverableContactRecordPublisher
     settings = _settings(root)
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
     runner = ProjectFolderGenerationRunner(create_session_factory(engine), settings)
     state = runner.journal.read("P1")
-    if window == "ir_before_db":
-        original = ProjectOutputRecordService.register_output
-        def interrupted_registration(self, command):
-            if command.output_kind.value == "ir_dwv_record_form":
-                os._exit(71)
-            return original(self, command)
-        ProjectOutputRecordService.register_output = interrupted_registration
+    if window in {"ir_after_install", "ir_legacy_receipt"}:
+        publish = RecoverableContactRecordPublisher.publish
+
+        def interrupted_publication(self, record_type, source, target, expected_old, record=None):
+            publish(self, record_type, source, target, expected_old, record)
+            if record_type != "ir_dwv":
+                return
+            if window == "ir_legacy_receipt":
+                effect = self.state["effects"]["llcr_cr_records:ir_dwv"]
+                # Reproduce an installed workbook from a pre-P0 operation that
+                # still had a pending legacy registration at interruption.
+                effect["record"] = {
+                    "project_id": "P1", "output_kind": "ir_dwv_record_form",
+                    "status": "current", "source": "system_generated",
+                    "output_path": str(target), "output_sha256": effect["new"]["sha"],
+                    "output_size_bytes": Path(target).stat().st_size,
+                    "source_context_signature": "contact-record:ir_dwv|legacy-recovery-fixture",
+                }
+                self.journal.save(self.state)
+                os._exit(73)
+            os._exit(71)
+
+        RecoverableContactRecordPublisher.publish = interrupted_publication
     runner.run_step(state, "llcr_cr_records")
-    if window == "ir_after_db":
-        os._exit(72)  # Session committed; the service's step checkpoint has not.
+    if window == "ir_after_step":
+        os._exit(72)  # Files are reconciled; the outer operation checkpoint has not advanced.
     runner.pool.shutdown()
     engine.dispose()
 
 
-@pytest.mark.parametrize("window,exit_code", [("ir_before_db", 71), ("ir_after_db", 72)])
-def test_new_process_recovers_ir_dwv_without_rewriting_workbook_or_duplicate_registration(tmp_path, monkeypatch, window, exit_code):
+@pytest.mark.parametrize("window,exit_code,legacy_records", [
+    ("ir_after_install", 71, 0),
+    ("ir_after_step", 72, 0),
+    ("ir_legacy_receipt", 73, 1),
+])
+def test_new_process_recovers_ir_dwv_without_rewriting_workbook_or_duplicate_registration(
+    tmp_path, monkeypatch, window, exit_code, legacy_records,
+):
     fixture_module = runpy.run_path(str(Path(__file__).with_name("test_project_folder_generation_complete_chain.py")))
     fixture = fixture_module["seed_create_folder_ir_dwv_project"](tmp_path, monkeypatch)
     runner = fixture.runner
@@ -425,8 +447,9 @@ def test_new_process_recovers_ir_dwv_without_rewriting_workbook_or_duplicate_reg
         with fixture.sessions() as session:
             records = [record for record in deps.get_project_output_record_service(session).list_records("P1")
                        if record.output_kind.value == "ir_dwv_record_form"]
-            assert len(records) == 1
-            assert records[0].output_path == str(target)
+            assert len(records) == legacy_records
+            if legacy_records:
+                assert records[0].output_path == str(target)
         assert target.read_bytes() == original_bytes and target.stat().st_mtime_ns == original_mtime
     finally:
         app.dependency_overrides.clear()

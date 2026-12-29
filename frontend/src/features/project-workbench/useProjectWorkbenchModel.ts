@@ -264,7 +264,7 @@ export type ProjectWorkbenchModel = {
   onRefreshPublicFolderWorkflowContext: (mode?: "browse_only") => Promise<void>;
   onSetPublicFolderWorkflowAutoSync: (enabled: boolean) => Promise<void>;
   onPreviewPublicFolderWorkflowOperation: (
-    operation: PublicFolderWorkflowOperationType
+    operation: PublicFolderWorkflowOperationType, options?: { selectedMaterialPaths?: string[] }
   ) => Promise<void>;
   onOpenLocalProjectFolder: () => Promise<void>;
   onConfirmPublicFolderWorkflowOperation: (
@@ -786,7 +786,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
       setRequiredFormsError("Refresh Required forms before generating controlled files.");
       return;
     }
-    if (requiredFormsPreview.status === "blocked") {
+    if (!requiredFormsPreview.items.some(item => item.action === "generate" || item.action === "update")) {
       setRequiredFormsError(formatRequiredFormsPreviewBlocker(requiredFormsPreview));
       return;
     }
@@ -802,7 +802,11 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
       setMessage(
         result.status === "partial"
           ? "Required forms partially generated. Review remaining items."
-          : "Required forms generated in the Project Folder."
+          : result.status === "conflict"
+            ? "Existing files were kept. Open Create Files to review replacements."
+            : result.status === "blocked"
+              ? "Required forms were not generated. Review remaining items."
+              : "Required forms generated in the Project Folder."
       );
       await refreshOutputStatus(projectId, setOutputStatusSummary);
       await onRefreshOfficialFolderCheck();
@@ -892,7 +896,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     }
     if (confirmed) {
       if (intent === "auto_sync") await onSetPublicFolderWorkflowAutoSync(true, true);
-      else await onPreviewPublicFolderWorkflowOperation("sync", true);
+      else await onPreviewPublicFolderWorkflowOperation("sync", {bindingConfirmed: true});
     }
   }
 
@@ -962,7 +966,8 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
   }
 
   async function onPreviewPublicFolderWorkflowOperation(
-    operation: PublicFolderWorkflowOperationType, bindingConfirmed = false
+    operation: PublicFolderWorkflowOperationType,
+    { bindingConfirmed = false, selectedMaterialPaths }: { bindingConfirmed?: boolean; selectedMaterialPaths?: string[] } = {}
   ): Promise<void> {
     if (publicFolderExecutionRef.current) return;
     const epoch = lifecycleEpoch.current;
@@ -982,7 +987,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
         ? await ensurePublicFolderBinding("sync", epoch, request) : "bound";
       if (!binding) return;
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current) return;
-      const preview = await previewPublicFolderWorkflowOperation(projectId, operation);
+      const preview = await previewPublicFolderWorkflowOperation(projectId, operation, selectedMaterialPaths);
       if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || preview.project_id !== projectId) return;
       setPublicFolderWorkflowPreviews((previous) => ({
         ...previous,
@@ -1071,6 +1076,8 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
       ),
       ...(preview.required_confirmations.includes("confirm_existing_public_folder") ? { confirm_existing_public_folder: true } : {}),
       ...(operation === "sync" ? { replace_paths: replacePaths } : {}),
+      ...(operation === "submit" && preview.selected_material_paths?.length
+        ? { selected_material_paths: preview.selected_material_paths } : {}),
       operator: null,
     });
     if (epoch !== lifecycleEpoch.current || request !== publicFolderRequestEpoch.current || result.project_id !== projectId) return;
@@ -1129,7 +1136,7 @@ export function useProjectWorkbenchModel(projectId: string, entryProject?: Proje
     setPublicFolderWorkflowConfirmingOperation((previous) =>
       previous === operation ? null : previous
     );
-    if (operation === "sync") setPublicFolderWorkflowPreviews(previous => ({ ...previous, sync: null }));
+    if (operation !== "pull") setPublicFolderWorkflowPreviews(previous => ({ ...previous, [operation]: null }));
     setPublicFolderWorkflowMessage(null);
   }
 
@@ -1865,17 +1872,7 @@ function buildRequiredFormsGenerateRequest(
   const confirmedBasicInformationSourceSignatureHash =
     preview.confirmed_basic_information_source_signature_hash;
   const customerFeedbackTemplatePath = preview.customer_feedback_template_path;
-  if (
-    !officialProjectFolderPath ||
-    !confirmedMatrixId ||
-    confirmedRevision === null ||
-    !confirmedFeeId ||
-    confirmedFeeRevision === null ||
-    !confirmedFeePricingDraftEditId ||
-    confirmedBasicInformationVersion === null ||
-    !confirmedBasicInformationSourceSignatureHash ||
-    !customerFeedbackTemplatePath
-  ) {
+  if (!officialProjectFolderPath) {
     throw new Error("Required forms preview is missing generation context.");
   }
   const requestedKeys = targetKeys ? new Set(targetKeys) : null;
@@ -1932,13 +1929,16 @@ function createPublicFolderWorkflowOperationMap<T>(
 
 function previewPublicFolderWorkflowOperation(
   projectId: string,
-  operation: PublicFolderWorkflowOperationType
+  operation: PublicFolderWorkflowOperationType,
+  selectedMaterialPaths?: string[]
 ): Promise<PublicFolderWorkflowPreview> {
   if (operation === "sync") {
     return previewPublicFolderWorkflowSync(projectId);
   }
   if (operation === "submit") {
-    return previewPublicFolderWorkflowSubmit(projectId);
+    return selectedMaterialPaths === undefined
+      ? previewPublicFolderWorkflowSubmit(projectId)
+      : previewPublicFolderWorkflowSubmit(projectId, selectedMaterialPaths);
   }
   return previewPublicFolderWorkflowPull(projectId);
 }

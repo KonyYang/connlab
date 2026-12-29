@@ -122,8 +122,6 @@ def _register_approval_package_outputs(
     active_draft_id = output_service.get_status_summary(project_id).active_draft_id
     item_map = {
         "application_form": ProjectOutputKind.SECTION2_WRITE_BACK,
-        "test_record": ProjectOutputKind.TEST_RECORD_FORM,
-        "fee_evaluation": ProjectOutputKind.FEE_EVALUATION,
     }
     for item in result.items:
         kind = item_map.get(item.classification)

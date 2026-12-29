@@ -210,7 +210,7 @@ def test_publication_archives_existing_form_and_rejects_stale_preview(tmp_path: 
     assert target.is_file() and target.read_bytes() != b"operator changed measurement"
     assert result.archive_path is not None
     assert result.archive_path.read_bytes() == b"operator changed measurement"
-    assert len(outputs.records) == 1
+    assert outputs.records == []
 
 
 def test_publication_retries_pre_effect_writer_crash_only_with_unchanged_preview(tmp_path: Path) -> None:
@@ -260,7 +260,29 @@ def test_publication_recovers_after_archive_before_new_form(tmp_path: Path, monk
     assert result.archive_path is not None
     assert result.archive_path.read_bytes() == b"measured values"
     assert target.is_file()
-    assert len(service._outputs.records) == 1
+    assert service._outputs.records == []
+
+
+def test_publication_recreates_a_moved_output_with_original_missing_target_preview(tmp_path: Path) -> None:
+    service, draft, target = _publication_fixture(tmp_path)
+    target.unlink()
+    request = PreviewMatrixEditorLlcrCrPublicationCommand(draft)
+    initial = service.preview(request)
+    command = PublishMatrixEditorLlcrCrPublicationCommand(draft, initial.preview_token, "none")
+    service.publish(command)
+    first_id = service._journal.read(draft.project_id)["operation_id"]
+    original = target.read_bytes()
+    measured = target.with_name("operator measurements.xlsx")
+    target.rename(measured)
+    service._journal = GenerationJournal(tmp_path / "publication-journal")
+    assert service.preview(request).preview_token == initial.preview_token
+
+    result = service.publish(command)
+
+    assert result.target_path == target
+    assert target.is_file() and measured.read_bytes() == original
+    assert service._journal.read(draft.project_id)["operation_id"] != first_id
+    assert service._outputs.records == []
 
 
 def test_publication_never_replaces_colliding_history_file(tmp_path: Path) -> None:
@@ -355,7 +377,7 @@ def _publication_fixture(tmp_path: Path):
     return service, draft, target
     repeated = service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, current.preview_token, "archive"))
     assert repeated == result
-    assert len(outputs.records) == 1
+    assert outputs.records == []
 
 
 def test_ir_dwv_download_token_binds_template_and_header_context(tmp_path):
@@ -381,7 +403,6 @@ def test_ir_dwv_download_token_binds_template_and_header_context(tmp_path):
 
 def test_ir_dwv_form_publishes_with_correct_kind_and_preserves_old_measurements(tmp_path):
     from backend.application.matrix_editor_ir_dwv_record_projection import build_ir_dwv_record_projection, build_matrix_editor_ir_dwv_record_projection
-    from backend.domain import ProjectOutputKind
     service, draft, old_target = _publication_fixture(tmp_path)
     profile = MatrixPointProfile((), electrical_point_pairs="Odd&Even")
     snapshot = service._confirmed._snapshot
@@ -401,7 +422,7 @@ def test_ir_dwv_form_publishes_with_correct_kind_and_preserves_old_measurements(
     result = service.publish(PublishMatrixEditorLlcrCrPublicationCommand(draft, preview.preview_token, "archive"))
     assert target.read_bytes() == b"new IR DWV workbook"
     assert result.archive_path.read_bytes() == b"previous measured IR DWV"
-    assert service._outputs.records[0].output_kind == ProjectOutputKind.IR_DWV_RECORD_FORM
+    assert service._outputs.records == []
 
 
 class _OutputService:

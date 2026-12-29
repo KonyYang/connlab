@@ -99,7 +99,7 @@ def test_status_summary_marks_stale_when_active_draft_version_changes() -> None:
     service.register_output(
         RegisterProjectOutputCommand(
             project_id="P1",
-            output_kind=ProjectOutputKind.TEST_RECORD_FORM,
+            output_kind=ProjectOutputKind.SECTION2_WRITE_BACK,
             status=ProjectOutputStatus.CURRENT,
             source=ProjectOutputSource.SYSTEM_GENERATED,
             output_path="C:/record.docx",
@@ -112,9 +112,25 @@ def test_status_summary_marks_stale_when_active_draft_version_changes() -> None:
         output_store=store,
     )
     summary = service_with_new_draft.get_status_summary("P1")
-    item = next(it for it in summary.items if it.output_kind is ProjectOutputKind.TEST_RECORD_FORM)
+    item = next(it for it in summary.items if it.output_kind is ProjectOutputKind.SECTION2_WRITE_BACK)
     assert item.status is ProjectOutputStatus.STALE
     assert item.draft_version == 1
+
+
+def test_ordinary_output_records_remain_history_only_after_a_file_move(tmp_path) -> None:
+    service = _service()
+    ordinary = tmp_path / "Fee Form.xlsx"
+    ordinary.write_bytes(b"operator file")
+    record = service.register_output(RegisterProjectOutputCommand(
+        project_id="P1", output_kind=ProjectOutputKind.FEE_EVALUATION,
+        status=ProjectOutputStatus.MANUAL, source=ProjectOutputSource.MANUAL,
+        output_path=str(ordinary),
+    ))
+    ordinary.rename(tmp_path / "operator renamed.xlsx")
+
+    assert service.list_records("P1") == [record]
+    assert all(item.output_kind != ProjectOutputKind.FEE_EVALUATION
+               for item in service.get_status_summary("P1").items)
 
 
 def test_status_summary_uses_reviewed_authority_when_candidate_exists() -> None:

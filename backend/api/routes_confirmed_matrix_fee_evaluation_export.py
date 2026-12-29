@@ -270,9 +270,12 @@ def preview_fee_form_publication(
     request: ConfirmedMatrixFeeEvaluationEditedFileRequest,
     service: FeeFormPublicationService = Depends(get_fee_form_publication_service),
 ) -> FeeFormPublicationPreviewResponse:
-    preview = service.preview(
-        PreviewFeeFormPublicationCommand(project_id, request.to_application())
-    )
+    try:
+        preview = service.preview(
+            PreviewFeeFormPublicationCommand(project_id, request.to_application())
+        )
+    except (TestRecordPublicationTargetChangedError, OSError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=diagnostic_message(exc)) from exc
     return FeeFormPublicationPreviewResponse(
         mode=preview.mode,
         status=preview.status,

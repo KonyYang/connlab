@@ -427,9 +427,6 @@ from backend.infrastructure.storage.repositories.intake_package import (
 )
 from backend.domain import (
     ExternalResourceType,
-    ProjectOutputKind,
-    ProjectOutputSource,
-    ProjectOutputStatus,
 )
 from backend.shared.config import OfficialWorkspaceSettings, Settings
 
@@ -1135,11 +1132,6 @@ def get_matrix_editor_test_record_publication_service(
             get_matrix_editor_test_record_document_generation_service(session)
         ),
         file_gateway=TestRecordPublicationGateway(),
-        output_service=ProjectOutputRecordService(
-            project_store=ProjectRepository(session),
-            draft_store=ProjectTestPlanDraftRepository(session),
-            output_store=ProjectOutputRecordRepository(session),
-        ),
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
     )
 
@@ -1185,11 +1177,6 @@ def get_fee_form_publication_service(
     settings: Settings = Depends(lambda: get_settings()),
 ) -> FeeFormPublicationService:
     """Build authority-aware direct Fee Form publication."""
-    output_service = ProjectOutputRecordService(
-        project_store=ProjectRepository(session),
-        draft_store=ProjectTestPlanDraftRepository(session),
-        output_store=ProjectOutputRecordRepository(session),
-    )
     return FeeFormPublicationService(
         workspace_store=ProjectOfficialWorkspaceRepository(session),
         confirmed_fee_reader=get_confirmed_fee_version_service(session),
@@ -1199,7 +1186,6 @@ def get_fee_form_publication_service(
             ExternalResourceRepository(session),
         ),
         file_gateway=TestRecordPublicationGateway(resource_label="Fee Form"),
-        output_service=output_service,
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
     )
 
@@ -2581,45 +2567,8 @@ class _NoopProjectOutputService:
         return _Record()
 
 
-class _ReusableFeeFormArtifactReader:
-    """Find safe current generated Fee Form artifacts for Required forms reuse."""
-
-    def __init__(self, output_service: ProjectOutputRecordService) -> None:
-        self._output_service = output_service
-
-    def find_current_artifact(
-        self,
-        *,
-        project_id: str,
-        source_context_signature: str,
-        final_target_path: Path,
-    ) -> Path | None:
-        """Return a reusable generated Fee Form source path when safe."""
-        summary = self._output_service.get_status_summary(project_id)
-        for item in summary.items:
-            if item.output_kind != ProjectOutputKind.FEE_EVALUATION:
-                continue
-            if item.status != ProjectOutputStatus.CURRENT:
-                return None
-            if item.source != ProjectOutputSource.SYSTEM_GENERATED:
-                return None
-            if item.source_context_signature != source_context_signature:
-                return None
-            if not item.output_path or not item.output_sha256:
-                return None
-            path = Path(item.output_path)
-            if path == final_target_path:
-                return None
-            if path.suffix.lower() != ".xlsx" or not path.is_file():
-                return None
-            if compute_sha256(path) != item.output_sha256:
-                return None
-            return path
-        return None
-
-
 class _FeeFormTemplateContextReader:
-    """Build Fee Form template identity for Required forms reuse context."""
+    """Build template identity for original Fee Form generation."""
 
     def __init__(self, resource_store: FeeEvaluationTemplateResourceStore) -> None:
         self._resource_store = resource_store
@@ -2631,7 +2580,7 @@ class _FeeFormTemplateContextReader:
 
 
 def _fee_form_template_context(template: Path) -> str:
-    """Return a content-bound template identity for Required Forms reuse checks."""
+    """Return a content-bound template identity for Required Forms generation."""
     resolved = template.resolve()
     return f"fee-template:{resolved}@sha256:{compute_sha256(template)}"
 
@@ -2715,7 +2664,6 @@ def get_project_folder_required_forms_service(
         ),
         file_gateway=ProjectFolderRequiredFormsFileGateway(),
         output_status_service=output_service,
-        reusable_fee_form_reader=_ReusableFeeFormArtifactReader(output_service),
         lifecycle_write_guard=ProjectLifecycleWriteGuard(ProjectRepository(session)),
         file_context_reader=_RequiredFormsInputContextReader(
             ExternalResourceRepository(session),

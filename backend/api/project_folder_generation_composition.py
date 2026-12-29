@@ -17,7 +17,7 @@ from backend.application.project_folder_generation_outcome import (
     ProjectFolderOutputUnavailable, record_output_issue,
 )
 from backend.application.project_folder_required_forms_service import GenerateRequiredFormsCommand, RequiredFormsGenerateTarget
-from backend.application.project_output_record_service import RegisterProjectOutputCommand
+from backend.application.project_output_record_service import ENGINEER_MANAGED_OUTPUT_KINDS, RegisterProjectOutputCommand
 from backend.application.project_lifecycle_write_guard import LifecycleWriteOperation
 from backend.domain import ExternalResourceType, ProjectOutputKind, ProjectOutputSource, ProjectOutputStatus
 from backend.infrastructure.files.generation_journal import GenerationJournal, fingerprint
@@ -505,13 +505,15 @@ class ProjectFolderGenerationRunner:
                         data_dir=self.settings.data_dir / "stage" / state["operation_id"],
                     )
                     service = deps.get_project_folder_required_forms_service(session, operation_settings)
-                    preview = service.preview(project_id)
+                    preview = service.preview(project_id, inspect_ordinary_targets=True)
                     selected = next((item for item in preview.items if item.key == name), None)
                     if selected is None:
                         raise ValueError("Required form target needs review before generation.")
-                    if selected.action == "conflict" or selected.safety_blocker:
+                    if selected.safety_blocker:
                         raise ValueError(selected.message)
-                    if selected.status == "blocked":
+                    if selected.action == "conflict" and selected.output_kind not in ENGINEER_MANAGED_OUTPUT_KINDS:
+                        raise ValueError(selected.message)
+                    if selected.status in {"blocked", "conflict"}:
                         verify_context()
                         record_output_issue(state, name, selected.label, selected.message)
                     elif selected.action != "skip":
@@ -603,37 +605,12 @@ class ProjectFolderGenerationRunner:
             source_identity = file_identity(source)
             source_sha = file_hash(source)
             source_size = source.stat().st_size
-            archive_path = (
-                workspace.local_workspace_path / "History" / "Test results"
-                / f"{target.stem} {state['operation_id']}{target.suffix}"
-            )
             try:
                 if generation:
                     current = generation.preview(state["project_id"])
                     if current.status != "ready" or current.preview_fingerprint != projection.preview_fingerprint:
                         raise ValueError("IR/DWV sources changed during generation. Review the blank form again.")
-                summary = outputs.get_status_summary(state["project_id"])
-                record = RegisterProjectOutputCommand(
-                    project_id=state["project_id"],
-                    output_kind={"llcr": ProjectOutputKind.LLCR_RECORD_FORM,
-                                 "cr": ProjectOutputKind.CR_RECORD_FORM,
-                                 "ir_dwv": ProjectOutputKind.IR_DWV_RECORD_FORM}[kind],
-                    status=ProjectOutputStatus.CURRENT,
-                    source=ProjectOutputSource.SYSTEM_GENERATED,
-                    output_path=str(target),
-                    draft_id=summary.active_draft_id,
-                    output_sha256=source_sha,
-                    output_size_bytes=source_size,
-                    source_context_signature=(
-                        f"contact-record:{kind}|matrix:{projection.confirmed_matrix_id}"
-                        f"@{projection.confirmed_revision}|{projection.preview_fingerprint}"
-                    ),
-                    note=(
-                        f"Previous form preserved at {archive_path}; sha256={item['prior']['sha']}."
-                        if item["prior"] is not None else None
-                    ),
-                )
-                publisher.publish(kind, source, target, item["prior"], record)
+                publisher.publish(kind, source, target, item["prior"])
             finally:
                 # Only the freshly generated, unchanged source belongs to this runner.
                 if (file_identity(stage_root) == source_parent_identity

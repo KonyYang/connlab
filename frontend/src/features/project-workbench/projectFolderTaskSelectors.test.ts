@@ -108,6 +108,23 @@ describe("deriveProjectFolderTasks", () => {
     expect(tasks[2].detailMessages).toEqual([]);
     expect(tasks[3].detailMessages).toEqual([]);
   });
+
+  it("shows the actual required file and keeps the selected replacement in its review list", () => {
+    const requiredPath = "Submitted Material/Confirmed request.pdf";
+    const replacementPath = "Submitted Material/Reviewed test record.docx";
+    const submit = {
+      operation_type: "submit", project_id: "project-1", status: "ready", blockers: [], conflicts: [], warnings: [],
+      material_candidates: [{relative_path: replacementPath, label: "Test Record"}], selected_material_paths: [replacementPath],
+      items: [requiredPath, replacementPath].map(relative_path => ({kind: "file", status: "ready", relative_path})),
+    } as never;
+    const row = deriveProjectFolderTasks({...readyInput(),
+      publicFolderWorkflowPreviews: {sync: null, submit, pull: null},
+      publicFolderWorkflowConfirmingOperation: "submit",
+    })[2];
+
+    expect(row.detailMessages).toEqual([`Included · ${requiredPath}`]);
+    expect(row.submitMaterials?.selectedPaths).toEqual([replacementPath]);
+  });
   it("shows a repeated approval blocker once and identifies every public file to review", () => {
     const blocker = "Complete final delivery checks in Report Workbench before submitting.";
     const message = "Public Open file is not managed by ConnLab.";

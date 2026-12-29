@@ -8,6 +8,10 @@ from typing import Protocol, Sequence
 
 from backend.application.official_project_workspace_service import OfficialWorkspaceRecord
 from backend.application.project_output_record_service import ProjectOutputStatusSummary
+from backend.application.project_request_material_collection_helpers import (
+    application_form_authority_priority,
+    is_confirmed_request_attachment,
+)
 from backend.application.project_request_material_collection_types import RequestMaterialPreview
 from backend.domain import Project, ProjectOutputKind, ProjectOutputStatus
 
@@ -111,6 +115,7 @@ class OfficialFolderCheckPreview:
     blockers: tuple[str, ...]
     warnings: tuple[str, ...]
     next_action: str
+    confirmed_submission_files: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +153,9 @@ class OfficialProjectFolderCheckService:
         """Return the current Official project folder check preview."""
         self._require_project(project_id)
         workspace = self._workspaces.get_by_project(project_id)
+        request_material = self._request_material_preview(project_id)
+        present_files = _submitted_material_paths(request_material, present_only=True)
+        file_items = self._required_files(project_id, request_material, present_files)
         if workspace is None or not workspace.official_folder_path.exists():
             return OfficialFolderCheckPreview(
                 project_id=project_id,
@@ -157,14 +165,13 @@ class OfficialProjectFolderCheckService:
                     workspace.official_folder_path if workspace else None
                 ),
                 required_folders=tuple(),
-                required_files=self._required_files(project_id),
+                required_files=file_items,
                 blockers=("Create local project folder before checking the Project Folder.",),
                 warnings=tuple(),
                 next_action="none",
             )
 
         folder_items = self._required_folder_items(workspace.official_folder_path)
-        file_items = self._required_files(project_id)
         blockers: list[str] = []
         warnings: list[str] = []
         if any(item.status == "conflict" for item in folder_items):
@@ -198,6 +205,7 @@ class OfficialProjectFolderCheckService:
             blockers=tuple(blockers),
             warnings=tuple(dict.fromkeys(warnings)),
             next_action=next_action,
+            confirmed_submission_files=_submitted_material_paths(request_material),
         )
 
     def repair_folders(self, project_id: str) -> OfficialFolderRepairResult:
@@ -304,16 +312,16 @@ class OfficialProjectFolderCheckService:
             )
         return tuple(items)
 
-    def _required_files(self, project_id: str) -> tuple[OfficialFolderCheckItem, ...]:
+    def _required_files(self, project_id: str, request_material: RequestMaterialPreview | None,
+                        confirmed_files: tuple[Path, ...]) -> tuple[OfficialFolderCheckItem, ...]:
         items = [
-            self._request_material_item(project_id),
-            self._submitted_material_item(project_id),
+            self._request_material_item(request_material),
+            self._submitted_material_item(request_material, confirmed_files),
             *self._output_items(project_id),
         ]
         return tuple(items)
 
-    def _request_material_item(self, project_id: str) -> OfficialFolderCheckItem:
-        preview = self._request_material_preview(project_id)
+    def _request_material_item(self, preview: RequestMaterialPreview | None) -> OfficialFolderCheckItem:
         if preview is None:
             return OfficialFolderCheckItem(
                 key="request_material",
@@ -368,8 +376,8 @@ class OfficialProjectFolderCheckService:
             message="Request material is not collected.",
         )
 
-    def _submitted_material_item(self, project_id: str) -> OfficialFolderCheckItem:
-        preview = self._request_material_preview(project_id)
+    def _submitted_material_item(self, preview: RequestMaterialPreview | None,
+                                 confirmed_files: tuple[Path, ...]) -> OfficialFolderCheckItem:
         if preview is None:
             return OfficialFolderCheckItem(
                 key="submitted_material",
@@ -379,20 +387,13 @@ class OfficialProjectFolderCheckService:
                 path=None,
                 message="Submitted Material readiness follows request material collection.",
             )
-        confirmed_items = [
-            item
-            for item in preview.items
-            if item.target_area == "submitted_material"
-            and not item.review_required
-            and item.status in {"already_present", "collected"}
-        ]
-        if confirmed_items:
+        if confirmed_files:
             return OfficialFolderCheckItem(
                 key="submitted_material",
                 label="Submitted Material",
                 kind="file",
                 status="ready",
-                path=confirmed_items[0].target_path,
+                path=confirmed_files[0],
                 message="Confirmed collected files are present.",
             )
         if preview.status == "review_required":
@@ -430,8 +431,8 @@ class OfficialProjectFolderCheckService:
         )
         by_kind = {item.output_kind: item for item in summary.items} if summary else {}
         return (
-            _output_item("test_record", "Test Record", by_kind.get(ProjectOutputKind.TEST_RECORD_FORM)),
-            _output_item("fee_form", "Fee Form", by_kind.get(ProjectOutputKind.FEE_EVALUATION)),
+            _ordinary_form_item("test_record", "Test Record"),
+            _ordinary_form_item("fee_form", "Fee Form"),
             _customer_feedback_item(
                 by_kind.get(ProjectOutputKind.CUSTOMER_FEEDBACK_FORM),
             ),
@@ -464,6 +465,27 @@ class _DefaultFolderRepairGateway:
             path.mkdir(parents=True, exist_ok=True)
             created.append(path)
         return tuple(created)
+
+
+def _submitted_material_paths(preview: RequestMaterialPreview | None, *, present_only: bool = False) -> tuple[Path, ...]:
+    if preview is None:
+        return ()
+    # A confirmed material remains required when collection has to copy it again.
+    return tuple(dict.fromkeys(
+        item.target_path for item in preview.items
+        if item.target_area == "submitted_material" and not item.review_required
+        and (item.status in {"already_present", "collected"} if present_only else (
+            application_form_authority_priority(item.source_asset_type, item.source_role) <= 1
+            or is_confirmed_request_attachment(item.source_role)
+        ))
+    ))
+
+
+def _ordinary_form_item(key: str, label: str) -> OfficialFolderCheckItem:
+    return OfficialFolderCheckItem(
+        key=key, label=label, kind="file", status="deferred", path=None,
+        message=f"Generate {label} as needed. Review the actual file when submitting.",
+    )
 
 
 def _output_item(key: str, label: str, item: object | None) -> OfficialFolderCheckItem:

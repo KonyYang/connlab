@@ -308,7 +308,7 @@ class MatrixEditorLlcrCrRecordPublicationService:
     def _publish(
         self, command: PublishMatrixEditorLlcrCrPublicationCommand, *, folder_lock_held: bool,
     ) -> MatrixEditorLlcrCrPublicationResult:
-        if self._journal is None or self._writer is None or self._outputs is None or self._staging_root is None:
+        if self._journal is None or self._writer is None or self._staging_root is None:
             raise ValueError("Official LLCR/CR publication is not configured.")
         if command.conflict_action not in {"none", "archive"}:
             raise ValueError("Only explicit archive is supported for an existing LLCR/CR form.")
@@ -342,9 +342,9 @@ class MatrixEditorLlcrCrRecordPublicationService:
                         self._journal.save(previous)
                     else:
                         raise ValueError("Contact form publication authority is missing; manual review is required.")
-                    return self._write_and_recover(previous, command, current, workspace, projection)
+                    return self._write_and_recover(previous, command, current, projection)
                 return self._recover(previous, command)
-            if previous is not None and previous["context"] == command.preview_token:
+            if previous is not None and previous["context"] == command.preview_token and self._still_installed(previous, command):
                 if previous["strategy"] != command.conflict_action:
                     raise ValueError("Contact form publication action does not match the completed operation.")
                 if previous.get("request_signature") != self._request_signature(command):
@@ -362,7 +362,25 @@ class MatrixEditorLlcrCrRecordPublicationService:
             state.update(status="running", authority=authority,
                          request_signature=self._request_signature(command))
             self._journal.save(state)
-            return self._write_and_recover(state, command, current, workspace, projection)
+            return self._write_and_recover(state, command, current, projection)
+
+    @staticmethod
+    def _still_installed(state, command):
+        effect = state["effects"].get(f"llcr_cr_records:{command.draft.record_type}")
+        if effect is None:
+            return False
+        target = Path(effect["target"])
+        if target.parent != Path(state["authority"]["official_path"]) / "Test results":
+            return False
+        # A completed receipt is only a replay if its exact installation is
+        # still there. If the file was moved, a fresh missing-target preview
+        # can have the original token and must authorize a new operation.
+        try:
+            return (OfficialWorkspaceManifestGateway.first_redirected_path(target, *target.parents) is None
+                    and target.is_file()
+                    and {"sha": file_hash(target), "identity": file_identity(target)} == effect["new"])
+        except (OSError, ValueError):
+            return False
 
     def _require_current_publication_preview(self, command):
         current = self.preview(PreviewMatrixEditorLlcrCrPublicationCommand(
@@ -384,14 +402,13 @@ class MatrixEditorLlcrCrRecordPublicationService:
         return fingerprint({"draft": asdict(command.draft),
                             "matrix_has_pending_changes": command.matrix_has_pending_changes})
 
-    def _write_and_recover(self, state, command, current, workspace, projection):
+    def _write_and_recover(self, state, command, current, projection):
         assert current.target_path is not None
         with TemporaryDirectory(dir=self._staging_root) as directory:
             source = Path(directory) / f"{command.draft.record_type}.xlsx"
             self._writer.write(output_path=source, projection=projection)
-            record = self._output_command(command, projection, source, current, state, workspace)
             self._publisher(state).publish(command.draft.record_type, source, current.target_path,
-                                           current.target_facts, record)
+                                           current.target_facts)
         return self._recover(state, command)
 
     def _recover(self, state: dict, command: PublishMatrixEditorLlcrCrPublicationCommand) -> MatrixEditorLlcrCrPublicationResult:
@@ -464,28 +481,6 @@ class MatrixEditorLlcrCrRecordPublicationService:
                 or projection.confirmed_revision != facts["matrix_revision"]
                 or projection.preview_fingerprint != facts["projection_fingerprint"]):
             raise ValueError("Confirmed Matrix contact form changed; publication stopped.")
-
-    def _output_command(self, command, projection, source, current, state, workspace):
-        target = current.target_path
-        assert target is not None
-        summary = self._outputs.get_status_summary(command.draft.project_id)
-        archive = (Path(workspace.local_workspace_path) / "History" / "Test results"
-                   / f"{target.stem} {state['operation_id']}{target.suffix}")
-        return RegisterProjectOutputCommand(
-            project_id=command.draft.project_id,
-            output_kind={"llcr": ProjectOutputKind.LLCR_RECORD_FORM,
-                         "cr": ProjectOutputKind.CR_RECORD_FORM,
-                         "ir_dwv": ProjectOutputKind.IR_DWV_RECORD_FORM}[command.draft.record_type],
-            status=ProjectOutputStatus.CURRENT,
-            source=ProjectOutputSource.SYSTEM_GENERATED,
-            output_path=str(target), draft_id=summary.active_draft_id,
-            output_sha256=file_hash(source), output_size_bytes=source.stat().st_size,
-            source_context_signature=(f"contact-record:{command.draft.record_type}|matrix:"
-                                      f"{projection.confirmed_matrix_id}@{projection.confirmed_revision}|"
-                                      f"{projection.preview_fingerprint}"),
-            note=(f"Previous form preserved at {archive}; sha256={current.target_facts['sha']}."
-                  if current.target_facts is not None else None),
-        )
 
     def _register_once(self, payload: dict) -> None:
         data = dict(payload)

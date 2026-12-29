@@ -79,14 +79,14 @@ class RequiredFormsGenerateRequest(BaseModel):
     """Request DTO for generating Required forms."""
 
     expected_official_project_folder_path: str = Field(min_length=1)
-    expected_confirmed_matrix_id: str = Field(min_length=1)
-    expected_confirmed_revision: int
-    expected_confirmed_fee_id: str = Field(min_length=1)
-    expected_confirmed_fee_revision: int
-    expected_confirmed_fee_pricing_draft_edit_id: str = Field(min_length=1)
-    expected_confirmed_basic_information_version: int
-    expected_confirmed_basic_information_source_signature_hash: str = Field(min_length=1)
-    expected_customer_feedback_template_path: str = Field(min_length=1)
+    expected_confirmed_matrix_id: str | None = Field(default=None, min_length=1)
+    expected_confirmed_revision: int | None = None
+    expected_confirmed_fee_id: str | None = Field(default=None, min_length=1)
+    expected_confirmed_fee_revision: int | None = None
+    expected_confirmed_fee_pricing_draft_edit_id: str | None = Field(default=None, min_length=1)
+    expected_confirmed_basic_information_version: int | None = None
+    expected_confirmed_basic_information_source_signature_hash: str | None = Field(default=None, min_length=1)
+    expected_customer_feedback_template_path: str | None = Field(default=None, min_length=1)
     expected_targets: list[RequiredFormsGenerateTargetRequest]
 
 
@@ -162,9 +162,8 @@ def generate_required_forms(
         expected_confirmed_basic_information_source_signature_hash=(
             request.expected_confirmed_basic_information_source_signature_hash
         ),
-        expected_customer_feedback_template_path=Path(
-            request.expected_customer_feedback_template_path
-        ),
+        expected_customer_feedback_template_path=(Path(request.expected_customer_feedback_template_path)
+                                                  if request.expected_customer_feedback_template_path else None),
         expected_targets=tuple(
             RequiredFormsGenerateTarget(item.key, Path(item.target_path))
             for item in request.expected_targets

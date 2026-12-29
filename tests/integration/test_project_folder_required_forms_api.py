@@ -67,18 +67,26 @@ def test_required_forms_generate_api_rejects_stale_context() -> None:
     assert response.status_code == 409
 
 
-def test_required_forms_generate_api_passes_basic_information_context() -> None:
+def test_required_forms_generate_api_accepts_test_record_without_unrelated_fee_or_template_context() -> None:
     service = _Service()
     app.dependency_overrides[get_project_folder_required_forms_service] = lambda: service
+    payload = _request_payload()
+    for field in (
+        "expected_confirmed_fee_id", "expected_confirmed_fee_revision",
+        "expected_confirmed_fee_pricing_draft_edit_id", "expected_customer_feedback_template_path",
+    ):
+        payload.pop(field)
     try:
         response = TestClient(app).post(
             "/api/projects/P1/project-folder/required-forms/generate",
-            json=_request_payload(),
+            json=payload,
         )
     finally:
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
+    assert service.last_command.expected_confirmed_fee_id is None
+    assert service.last_command.expected_customer_feedback_template_path is None
     assert service.last_command.expected_confirmed_basic_information_version == 2
     assert (
         service.last_command.expected_confirmed_basic_information_source_signature_hash
