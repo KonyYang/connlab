@@ -82,10 +82,28 @@ button.cl-action {
   padding: 0;
 }
 
-.cl-action > .ui-icon, .cl-search > .ui-icon {
+.cl-action > .ui-icon, .cl-action > .cl-action-spinner, .cl-search > .ui-icon {
   width: var(--action-icon, 18px);
   height: var(--action-icon, 18px);
   flex: none;
+}
+
+.cl-action-spinner { display: grid; place-items: center; }
+.cl-action-spinner::before {
+  content: "";
+  box-sizing: border-box;
+  width: calc(var(--action-icon) - 3px);
+  aspect-ratio: 1;
+  border: 2px solid var(--cl-line);
+  border-top-color: var(--cl-accent);
+  border-right-color: var(--cl-accent);
+  border-radius: 50%;
+  animation: cl-action-spin 850ms linear infinite;
+}
+
+@keyframes cl-action-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cl-action-spinner::before { animation: none; }
 }
 
 .cl-action[data-variant="primary"] {

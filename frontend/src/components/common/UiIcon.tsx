@@ -23,7 +23,6 @@ export type UiIconName =
   | "folder-move"
   | "grid"
   | "help"
-  | "hourglass"
   | "lock"
   | "list"
   | "new-project"
@@ -194,12 +193,6 @@ const PATHS: Record<UiIconName, ReactElement> = {
       <circle cx="12" cy="12" r="9" />
       <path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 2-2.2 2.2-2.2 4" />
       <path d="M12 17h.01" />
-    </>
-  ),
-  hourglass: (
-    <>
-      <path d="M6 4h12M6 20h12M8 4c0 4 4 5 4 8s-4 4-4 8" />
-      <path d="M16 4c0 4-4 5-4 8s4 4 4 8" />
     </>
   ),
   lock: (
