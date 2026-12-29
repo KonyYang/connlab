@@ -140,6 +140,78 @@ def test_gateway_renders_explicit_step_description_and_non_numeric_requirement(t
     assert cells[8].text == "Check this specific stage"
 
 
+def test_gateway_matches_llcr_evidence_by_group_row_and_complete_step(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from backend.application.confirmed_matrix_test_record_preview_service import ConfirmedMatrixTestRecordPreviewStep
+    from backend.domain.llcr_record_results import (
+        LlcrRecordReading, LlcrRecordResults, LlcrRecordRun, LlcrRecordStep,
+    )
+
+    step = ConfirmedMatrixTestRecordPreviewStep(
+        sequence=2, raw_token="02", suffix_note="a", test_item="LLCR", section="", method="",
+        condition="", requirement="20 m\u03a9 Max", requirement_is_override=True,
+        confirmed_group_id="g1", confirmed_row_id="llcr1",
+    )
+    second = replace(step, suffix_note="b")
+    third = replace(step, sequence=3, raw_token="3", suffix_note=None)
+    visual = replace(step, sequence=4, raw_token="4", suffix_note=None, test_item="Visual",
+                     confirmed_row_id="visual1", requirement="No damage")
+    same_token_in_other_group = replace(step, confirmed_group_id="g2", confirmed_row_id="llcr2")
+    current_reading = LlcrRecordReading(
+        "Group1-3#", "SIG", "SIG7", "11.125", "m\u03a9", "0.011125", "\u03a9",
+        "11.125", None, "LLCR source", (("value", "K12"), ("pair", "C12")),
+        "<= 20 m\u03a9", "pass",
+    )
+    current = LlcrRecordRun(
+        "raw2:block7", "receipt2", 2, "completion2", "raw2", "retest.xlsx", "2" * 64,
+        "LLCR", "absolute", "pass", "Engineer", "2026-12-29T08:00:00Z",
+        "Repeat after fixture check", (current_reading,),
+    )
+    historical = replace(
+        current, review_id="raw1:block7", request_id="receipt1", version=1, completion_id="",
+        source_id="raw1", source_file="initial.xlsx", source_sha256="1" * 64, stage="Initial LLCR", verdict="fail",
+        readings=(replace(current_reading, value="23.875", raw_value="23.875",
+                          source_unit="m\u03a9", outcome="fail"),),
+    )
+    projection = LlcrRecordResults(
+        "P1", "cmv-1", 3, "DL-2026-05-003",
+        (
+            LlcrRecordStep("g1", "llcr1", "2a", "Group 1", "pass", current=current, history=(historical,)),
+            LlcrRecordStep("g1", "llcr1", "2b", "Group 1", "missing_data"),
+            LlcrRecordStep("g1", "llcr1", "3", "Group 1", "not_measured"),
+            LlcrRecordStep("g2", "llcr2", "2a", "Group 2", "review_required"),
+        ),
+    )
+    output = tmp_path / "confirmed.docx"
+    TestRecordDocumentGateway().generate_from_confirmed_matrix(
+        template_path=_build_confirmed_matrix_template(tmp_path / "template.docx"),
+        output_path=output, project_id="P1", project_no="DL-2026-05-003",
+        product_description="Connector", applicable_specification="", confirmed_matrix_id="cmv-1",
+        groups=(_ConfirmedGroup(steps=(step, second, third, visual)),
+                _ConfirmedGroup(group_key="g2", group_label="Group 2", steps=(same_token_in_other_group,))),
+        header_metadata=TestRecordHeaderMetadata(), llcr_results=projection,
+    )
+
+    document = Document(output)
+    first_group = document.tables[0]
+    assert first_group.cell(1, 8).text == "20 m\u03a9 Max\nLLCR: Pass. See LLCR evidence."
+    assert "Missing data" in first_group.cell(2, 8).text
+    assert "Not measured" in first_group.cell(3, 8).text
+    assert first_group.cell(4, 8).text == "No damage"
+    assert "Review required" in document.tables[2].cell(1, 8).text
+    text = "\n".join(p.text for p in document.paragraphs)
+    for value in (projection.fingerprint, "Matrix revision 3", "DL-2026-05-003", "Current Retest",
+                  "Historical Review", "Initial LLCR", "Engineer", "completion2", "initial.xlsx", "retest.xlsx"):
+        assert value in text
+    for table, reading in zip(document.tables[4:], (current_reading, historical.readings[0]), strict=True):
+        assert [cell.text for cell in table.rows[1].cells[:2]] == ["Group1-3#", "SIG / SIG7"]
+        assert reading.value in table.cell(1, 2).text
+        assert reading.criterion == table.cell(1, 3).text
+        assert reading.outcome.title() == table.cell(1, 4).text
+        assert "LLCR source\nvalue: K12" in table.cell(1, 5).text
+
+
 def test_gateway_repeats_template_group_blocks_for_multiple_groups(tmp_path: Path) -> None:
     template = _build_confirmed_matrix_template(tmp_path / "template.docx")
     output = tmp_path / "confirmed-record.docx"

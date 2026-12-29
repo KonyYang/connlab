@@ -559,7 +559,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_registr
         confirmed_matrix_id="matrix-1", confirmed_revision=2,
     )
     monkeypatch.setattr(deps, "get_llcr_cr_record_workbook_preview_service",
-                        lambda _session: SimpleNamespace(preview=lambda *_args: projection))
+                        lambda _session, *_settings: SimpleNamespace(preview=lambda *_args: projection))
     written = []
 
     def write(_self, *, output_path, projection):
@@ -631,7 +631,7 @@ def test_contact_record_preview_skips_only_missing_explicit_points_and_shows_his
     snapshot.version.point_profile = object()
     projection = SimpleNamespace(status="ready", preview_fingerprint="matrix-fp")
     monkeypatch.setattr(deps, "get_llcr_cr_record_workbook_preview_service",
-                        lambda _session: SimpleNamespace(preview=lambda *_args: projection))
+                        lambda _session, *_settings: SimpleNamespace(preview=lambda *_args: projection))
     targets, items = contact_record_preflight("P1", workspace, object())
     assert items[0]["action"] == "archive_generate"
     assert "History/Test results" in items[0]["message"]
@@ -671,7 +671,7 @@ def test_contact_record_preview_recognizes_structured_contact_plan_for_legacy_te
                         lambda _session: SimpleNamespace(get_active_by_project=lambda _project_id: snapshot))
     projection = SimpleNamespace(status="ready", preview_fingerprint="matrix-fp")
     monkeypatch.setattr(deps, "get_llcr_cr_record_workbook_preview_service",
-                        lambda _session: SimpleNamespace(preview=lambda *_args: projection))
+                        lambda _session, *_settings: SimpleNamespace(preview=lambda *_args: projection))
 
     targets, items = contact_record_preflight("P1", workspace, object())
 
@@ -697,7 +697,7 @@ def test_contact_record_preview_skips_only_explicitly_missing_point_coverage(
                         lambda _session: SimpleNamespace(get_active_by_project=lambda _project_id: snapshot))
     projection = SimpleNamespace(status=status, preview_fingerprint=None, diagnostics=diagnostics)
     monkeypatch.setattr(deps, "get_llcr_cr_record_workbook_preview_service",
-                        lambda _session: SimpleNamespace(preview=lambda *_args: projection))
+                        lambda _session, *_settings: SimpleNamespace(preview=lambda *_args: projection))
 
     targets, items = contact_record_preflight("P1", workspace, object())
 

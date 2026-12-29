@@ -134,6 +134,51 @@ def test_execute_replaces_the_submitted_material_test_record_without_registering
     assert service._generator.commands[-1].require_confirmed_header is True
 
 
+@pytest.mark.parametrize("changes_during_staging", [False, True])
+def test_official_publication_uses_confirmed_llcr_and_rechecks_before_replacement(
+    tmp_path: Path, changes_during_staging: bool,
+) -> None:
+    workspace = _workspace(tmp_path)
+    target = workspace.official_folder_path / "Submitted Material" / "DL-001 Test Record.docx"
+    target.write_bytes(b"operator edit")
+
+    class ConfirmedGenerator:
+        fingerprint = "signed-llcr-a"
+
+        def llcr_snapshot(self, project_id):
+            assert project_id == "P1"
+            return SimpleNamespace(fingerprint=self.fingerprint, ltr_number="DL-001")
+
+        def generate(self, command):
+            assert command.staged_file_name == target.name
+            assert not command.draft_download
+            command.output_dir.mkdir(parents=True)
+            staged = command.output_dir / command.staged_file_name
+            staged.write_bytes(b"confirmed Test Record")
+            reviewed = self.fingerprint
+            if changes_during_staging:
+                self.fingerprint = "signed-llcr-b"
+            return SimpleNamespace(output_path=staged, llcr_fingerprint=reviewed)
+
+    service = _service(tmp_path, workspace=workspace, confirmed_generator=ConfirmedGenerator())
+    preview = service.preview(PreviewMatrixEditorTestRecordPublicationCommand("P1", "draft-a"))
+    command = ExecuteMatrixEditorTestRecordPublicationCommand(
+        "P1", "draft-a", preview.preview_token, "archive", tmp_path / "staging", _template(tmp_path), (), (),
+    )
+
+    if changes_during_staging:
+        with pytest.raises(MatrixEditorTestRecordPublicationConflictError, match="changed during generation"):
+            service.execute(command)
+        assert target.read_bytes() == b"operator edit"
+        assert not (workspace.local_workspace_path / "History").exists()
+    else:
+        result = service.execute(command)
+        assert target.read_bytes() == b"confirmed Test Record"
+        assert result.archive_path.read_bytes() == b"operator edit"
+    assert not service._generator.commands
+    assert not list(command.staging_dir.iterdir())
+
+
 def test_existing_file_requires_archive_or_recycle_choice(tmp_path: Path) -> None:
     workspace = _workspace(tmp_path)
     target = (
@@ -463,6 +508,7 @@ def _service(
     basic_information=...,
     authority_matches: bool = True,
     workspace_store=None,
+    confirmed_generator=None,
 ) -> MatrixEditorTestRecordPublicationService:
     if basic_information is ...:
         basic_information = SimpleNamespace(
@@ -481,6 +527,7 @@ def _service(
         basic_information_reader=_BasicInformationReader(basic_information),
         document_generation_service=generator,
         file_gateway=_FileGateway(),
+        confirmed_document_generation_service=confirmed_generator,
     )
     service._generator = generator
     return service

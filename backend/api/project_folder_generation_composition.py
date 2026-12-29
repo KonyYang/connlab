@@ -578,7 +578,7 @@ class ProjectFolderGenerationRunner:
             generation = (deps.get_matrix_editor_ir_dwv_record_generation_service(session, self.settings)
                           if kind == "ir_dwv" else None)
             projection = (generation.preview(state["project_id"]) if generation else
-                          deps.get_llcr_cr_record_workbook_preview_service(session).preview(state["project_id"], kind))
+                          deps.get_llcr_cr_record_workbook_preview_service(session, self.settings).preview(state["project_id"], kind))
             if projection.status != "ready" or projection.preview_fingerprint != item["preview_fingerprint"]:
                 raise ValueError("Confirmed Matrix record sources changed. Review the blank forms again.")
             target = Path(item["target"])

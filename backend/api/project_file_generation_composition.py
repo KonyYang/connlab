@@ -18,7 +18,7 @@ def build_components(session, settings):
         project_store=projects, writer=d.TestRecordDocumentGateway(), folder_store=None,
         ltr_store=d.LtrRecordRepository(session), intake_case_store=d.IntakeCaseRepository(session),
         intake_draft_store=d.IntakeDraftRepository(session), application_form_store=d.ApplicationFormRepository(session),
-        basic_information_reader=basic)
+        basic_information_reader=basic, llcr_results=d._llcr_record_results_reader(session, settings))
     fee_export = d.ConfirmedMatrixFeeEvaluationExportService(
         fee_draft_service=d.ConfirmedMatrixFeeDraftService(confirmed_store=confirmed,
             contact_measurement_adapter=d._confirmed_contact_measurement_consumer_adapter(session,settings),
@@ -42,7 +42,7 @@ def build_components(session, settings):
         resources=resources,schedules=schedules,
         input_context=RequiredFormsInputContextReader(resources,schedules,test_record),
         staging=staging,application=d.get_project_application_form_write_back_service(session,settings),
-        llcr=d.get_llcr_cr_record_workbook_preview_service(session),
+        llcr=d.get_llcr_cr_record_workbook_preview_service(session, settings),
         llcr_writer=d.LlcrCrSpecializedRecordWorkbookGateway(),
         ir=d.get_matrix_editor_ir_dwv_record_generation_service(session,settings),
         outputs=outputs,commit=session.commit,files=ProjectFilePublicationGateway(),forms=d.ApplicationFormRepository(session))

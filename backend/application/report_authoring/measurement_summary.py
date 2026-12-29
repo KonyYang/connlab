@@ -1,4 +1,7 @@
 """Load the small block index. Only legacy signatures need their workbook rechecked."""
+from collections import defaultdict
+from dataclasses import dataclass, field
+
 from backend.domain.report_authoring import ReportAuthoringConflict
 from . import llcr_retest, retest_evidence
 from .delivery_scope import step_key
@@ -29,7 +32,17 @@ def recover_plan(ws, store, plan, overview=False):
     return result
 
 
-def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None, reviews=None):
+@dataclass
+class LlcrClaims:
+    """Expose only the LLCR assignments verified by the existing worksheet check."""
+
+    confirmed: dict = field(default_factory=dict)
+    mapped: dict = field(default_factory=lambda: defaultdict(list))
+    ambiguous: set = field(default_factory=set)
+    unmapped: bool = False
+
+
+def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits=None, reviews=None, llcr_claims=None):
     """Recheck each claim before collapsing steps. Keep the signed history separate."""
     project, matrix = plan['project_id'], plan['matrix_id']
     sources = store.sources(project, details=False)
@@ -80,9 +93,15 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
     mapped.sort(key=lambda item: bool(item[1].get('baseline_id')))
     for source, row, previous, block in mapped:
         target = targets.get(row['claim_id'])
+        collect_llcr = llcr_claims is not None and block['metric'] == 'llcr'
         if not target or row['excluded']:
+            if collect_llcr and not row['excluded']:
+                llcr_claims.unmapped = True
+                llcr_claims.ambiguous.update(step_key(targets[choice]) for choice in row['choices'])
             continue
         key = step_key(target)
+        if collect_llcr:
+            llcr_claims.mapped[key].append((source['id'], block['block_id']))
         valid = (identity_ok and previous and previous['status']=='confirmed' and key not in blocked
                  and block.get('fingerprint') and previous.get('source_fingerprint') == block['fingerprint']
                  and not _different_stage(block, target)
@@ -98,6 +117,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
             valid = False
         if valid:
             verified[row['id']] = previous
+            if collect_llcr:
+                llcr_claims.confirmed[key] = (previous['id'], previous['version'])
         measurement = dict(_ident(target), status='confirmed' if valid else 'review',
                            outcome=previous['suggested'] if valid else 'pending',
                            summary=previous['summary'] if previous else '',

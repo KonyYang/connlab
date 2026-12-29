@@ -58,6 +58,41 @@ def test_generation_service_writes_preview_groups_to_controlled_output(tmp_path:
     assert writer.calls[0]["groups"][0].steps[0].raw_token == "1"
 
 
+def test_confirmed_llcr_preview_and_staged_document_use_same_evidence_snapshot(tmp_path: Path) -> None:
+    from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
+
+    evidence = LlcrRecordResults(
+        "P1", "cmv-1", 3, "DL-2026-05-003",
+        (LlcrRecordStep("g1", "llcr1", "1", "Group 1", "missing_data"),),
+    )
+    existing_folder = tmp_path / "project-folder"
+    existing_record = existing_folder / "Submitted Material" / "DL-2026-05-003 Test Record.docx"
+    existing_record.parent.mkdir(parents=True)
+    existing_record.write_bytes(b"engineer edited")
+    writer = _Writer()
+
+    def read_evidence(project_id, matrix_id):
+        assert (project_id, matrix_id) == ("P1", "cmv-1")
+        return evidence
+
+    service = ConfirmedMatrixTestRecordDocumentGenerationService(
+        preview_service=_PreviewService(_preview()), project_store=_ProjectStore(),
+        writer=writer, folder_store=_FolderStore(existing_folder), ltr_store=_LtrStore(),
+        llcr_results=read_evidence,
+    )
+    stage = tmp_path / "operation"
+    inputs = service.preview_inputs("P1")
+    result = service.generate(GenerateConfirmedMatrixTestRecordDocumentCommand(
+        "P1", stage, _template(tmp_path), staged_file_name=existing_record.name,
+    ))
+
+    assert inputs["llcr_fingerprint"] == result.llcr_fingerprint == evidence.fingerprint
+    assert service.llcr_snapshot("P1") == evidence
+    assert writer.calls[-1]["llcr_results"] == evidence
+    assert result.output_path == stage / existing_record.name
+    assert existing_record.read_bytes() == b"engineer edited"
+
+
 def test_generation_service_requires_confirmed_basic_information_when_reader_is_configured(
     tmp_path: Path,
 ) -> None:

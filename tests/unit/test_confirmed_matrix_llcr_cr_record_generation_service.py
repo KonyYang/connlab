@@ -34,6 +34,7 @@ from backend.domain import (
     MatrixStepContactFamily,
     MatrixStepContactPlan,
 )
+from backend.domain.llcr_record_results import LlcrRecordResults, LlcrRecordStep
 from backend.domain.matrix_contact_measurement_models import MatrixPointCategory, MatrixPointProfile
 from backend.infrastructure.files.llcr_cr_specialized_record_artifact_store import (
     LlcrCrSpecializedRecordArtifactStore,
@@ -71,6 +72,37 @@ def test_formal_contact_preview_fills_registered_ltr_and_confirmed_tester_not_ba
     assert service.preview('project-1').preview_fingerprint == preview.preview_fingerprint
     repository.confirmed.values['project_leader'] = 'Changed confirmed tester'
     assert service.preview('project-1').preview_fingerprint != preview.preview_fingerprint
+
+
+def test_preview_binds_measured_evidence_without_expiring_blank_llcr_or_cr():
+    store = _ConfirmedStore(_snapshot())
+    step = LlcrRecordStep("group-1", "row-1", "1", "Group 1", "not_measured")
+    evidence = LlcrRecordResults("project-1", "cmv-1", 4, "", (step,))
+    seen = []
+
+    def read_results(project_id, matrix_id):
+        seen.append((project_id, matrix_id))
+        return evidence
+
+    baseline = LlcrCrRecordWorkbookPreviewService(confirmed_store=store)
+    with_results = LlcrCrRecordWorkbookPreviewService(confirmed_store=store, llcr_results=read_results)
+    assert with_results.preview("project-1", "llcr") == baseline.preview("project-1", "llcr")
+    assert seen == [("project-1", "cmv-1")]
+    assert with_results.preview("project-1", "cr") == baseline.preview("project-1", "cr")
+    assert seen == [("project-1", "cmv-1")]
+    evidence = replace(evidence, steps=(replace(step, status="missing_data", message="Review source"),))
+    review = with_results.preview("project-1")
+    assert review.llcr_results == evidence
+    assert review.status == "ready"
+    assert any(item.code == "llcr_missing_data" and item.severity == "warning" for item in review.diagnostics)
+    assert review.preview_fingerprint != baseline.preview("project-1").preview_fingerprint
+    evidence = replace(evidence, steps=(replace(step, status="review_required"),),
+                       warnings=("Review an unassigned LLCR source.",))
+    current = with_results.preview("project-1")
+    assert current.preview_fingerprint != review.preview_fingerprint
+    assert [(item.code, item.severity) for item in current.diagnostics] == [
+        ("llcr_unassigned_evidence", "warning"), ("llcr_review_required", "warning"),
+    ]
 
 
 def test_generation_writes_managed_xlsx_only_after_matching_preview_fingerprint(tmp_path: Path) -> None:

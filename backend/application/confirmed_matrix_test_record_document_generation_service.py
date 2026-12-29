@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import date
 import json
 from pathlib import Path
 import re
 from typing import Protocol
-from datetime import date
 
 from backend.application.confirmed_matrix_test_record_preview_service import (
     BuildConfirmedMatrixTestRecordPreviewCommand,
@@ -23,6 +24,7 @@ from backend.application.project_basic_information_output_identity import (
     test_record_header_identity,
 )
 from backend.domain.enums import LtrStatus
+from backend.domain.llcr_record_results import LlcrRecordResults
 
 
 class ConfirmedMatrixTestRecordDocumentGenerationError(ValueError):
@@ -93,6 +95,7 @@ class ConfirmedMatrixTestRecordDocumentWriter(Protocol):
         confirmed_matrix_id: str,
         groups: tuple,
         header_metadata: TestRecordHeaderMetadata,
+        llcr_results: LlcrRecordResults | None = None,
     ) -> Path:
         """Write one `.docx` draft and return its output path."""
 
@@ -105,6 +108,7 @@ class GenerateConfirmedMatrixTestRecordDocumentCommand:
     output_dir: Path
     template_path: Path
     draft_download: bool = False
+    staged_file_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +121,7 @@ class ConfirmedMatrixTestRecordDocumentGenerationResult:
     file_name: str
     confirmed_basic_information_version: int | None = None
     confirmed_basic_information_source_signature_hash: str | None = None
+    llcr_fingerprint: str | None = None
 
 
 class ConfirmedMatrixTestRecordDocumentGenerationService:
@@ -134,6 +139,7 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         intake_draft_store: IntakeDraftLookup | None = None,
         application_form_store: ApplicationFormLookup | None = None,
         basic_information_reader: ConfirmedBasicInformationReader | None = None,
+        llcr_results: Callable[[str, str], LlcrRecordResults | None] | None = None,
     ) -> None:
         self._preview_service = preview_service
         self._project_store = project_store
@@ -144,10 +150,10 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         self._intake_drafts = intake_draft_store
         self._forms = application_form_store
         self._basic_information = basic_information_reader
+        self._llcr_results = llcr_results
 
     def preview_inputs(self, project_id: str) -> dict:
         """Resolve the actual document inputs without creating an output directory."""
-        from dataclasses import asdict
         preview = self._load_preview(project_id)
         if preview.preview_status != "ready" or not preview.groups:
             raise ConfirmedMatrixTestRecordDocumentGenerationError(
@@ -155,7 +161,32 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         project = self._project_store.get(project_id)
         basic = self._confirmed_basic_information(project_id)
         header = self._resolve_header_metadata(project_id=project_id, project=project, basic_information=basic)
-        return {"header": asdict(header), "project_no": str(getattr(project, "project_no", "") or "")}
+        inputs = {"header": asdict(header), "project_no": str(getattr(project, "project_no", "") or "")}
+        llcr = self._load_llcr_results(project_id, preview.confirmed_matrix_id)
+        if llcr is not None:
+            _check_llcr_ltr(llcr, header)
+            inputs["llcr_fingerprint"] = llcr.fingerprint
+        return inputs
+
+    def llcr_snapshot(self, project_id: str) -> LlcrRecordResults | None:
+        """Return the exact active evidence for a confirmed Matrix publication."""
+        if self._llcr_results is None:
+            return None
+        matrix = self._load_preview(project_id)
+        return self._load_llcr_results(project_id, matrix.confirmed_matrix_id)
+
+    def _load_llcr_results(self, project_id: str, matrix_id: str) -> LlcrRecordResults | None:
+        if self._llcr_results is None:
+            return None
+        try:
+            results = self._llcr_results(project_id, matrix_id)
+        except (ValueError, LookupError, OSError) as exc:
+            raise ConfirmedMatrixTestRecordDocumentGenerationError(str(exc)) from exc
+        if results is not None and (results.project_id, results.matrix_id) != (project_id, matrix_id):
+            raise ConfirmedMatrixTestRecordDocumentGenerationError(
+                "LLCR evidence belongs to a different Matrix version. Refresh the project."
+            )
+        return results if results is not None and results.has_content else None
 
     def generate(
         self,
@@ -191,12 +222,22 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
             require_confirmed_header=not command.draft_download,
         )
         product_description = header_metadata.product_description
-        file_name = _output_file_name(command.project_id, project_no)
-        output_path = self._resolve_output_path(
-            project_id=command.project_id,
-            output_dir=output_dir,
-            file_name=file_name,
-        )
+        llcr = self._load_llcr_results(command.project_id, preview.confirmed_matrix_id)
+        if llcr is not None:
+            _check_llcr_ltr(llcr, header_metadata)
+        if command.staged_file_name is not None:
+            file_name = command.staged_file_name
+            if (Path(file_name).name != file_name or "\\" in file_name
+                    or Path(file_name).suffix.casefold() != ".docx"):
+                raise ConfirmedMatrixTestRecordDocumentGenerationError("Invalid staged Test Record name.")
+            output_path = output_dir / file_name
+        else:
+            file_name = _output_file_name(command.project_id, project_no)
+            output_path = self._resolve_output_path(
+                project_id=command.project_id,
+                output_dir=output_dir,
+                file_name=file_name,
+            )
         output_path = _non_overwriting_output_path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -211,6 +252,7 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
                 confirmed_matrix_id=preview.confirmed_matrix_id,
                 groups=preview.groups,
                 header_metadata=header_metadata,
+                llcr_results=llcr,
             )
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise ConfirmedMatrixTestRecordDocumentGenerationError(str(exc)) from exc
@@ -227,6 +269,7 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
                 if basic_information is not None
                 else None
             ),
+            llcr_fingerprint=llcr.fingerprint if llcr is not None else None,
         )
 
     def _load_preview(self, project_id: str):
@@ -373,6 +416,13 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
             seen.add(key)
             specs.append(value)
         return "; ".join(specs)
+
+
+def _check_llcr_ltr(results: LlcrRecordResults, header: TestRecordHeaderMetadata) -> None:
+    if results.ltr_number and results.ltr_number.casefold() != header.lab_test_request_number.strip().casefold():
+        raise ConfirmedMatrixTestRecordDocumentGenerationError(
+            "The Test Record LTR differs from the confirmed LLCR evidence. Check Basic Information."
+        )
 
 
 class ProjectFolderLookup(Protocol):

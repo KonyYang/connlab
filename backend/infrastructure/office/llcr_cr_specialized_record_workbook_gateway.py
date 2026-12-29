@@ -8,16 +8,23 @@ from tempfile import mkstemp
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
 )
+from backend.domain.llcr_record_results import LlcrRecordResults
 from backend.infrastructure.office.llcr_cr_record_workbook_layout import (
+    confirmed_llcr_grid,
+    set_column_widths,
+    write_header_row,
     write_macro_style_contact_resistance_category_sheet,
     write_macro_style_contact_resistance_summary,
 )
 
+
+_LLCR_EVIDENCE_SHEET = "LLCR Evidence"
 
 
 class LlcrCrSpecializedRecordWorkbookGateway:
@@ -55,7 +62,9 @@ class LlcrCrSpecializedRecordWorkbookGateway:
                 raise ValueError("Record projection mixes LLCR and CR sections.")
             key = section.category_id or section.record_prefix or section.category_label or "Points"
             grouped.setdefault(key, []).append(section)
-        used_names = {"Summary"}
+        results = projection.llcr_results if projection.record_type == "llcr" else None
+        confirmed_readings = confirmed_llcr_grid(projection.sections, results) if results else {}
+        used_names = {"Summary", _LLCR_EVIDENCE_SHEET} if results else {"Summary"}
         category_outputs = []
         for sections in grouped.values():
             sheet_name = _sheet_name(
@@ -71,6 +80,7 @@ class LlcrCrSpecializedRecordWorkbookGateway:
                 delta_r_enabled=projection.delta_r_enabled,
                 ltr_number=projection.ltr_number,
                 tested_by=projection.tested_by,
+                confirmed_readings=confirmed_readings,
             )
             category_outputs.append((
                 sheet_name,
@@ -85,6 +95,94 @@ class LlcrCrSpecializedRecordWorkbookGateway:
             record_type=projection.record_type,
         )
 
+        if results:
+            _write_llcr_evidence(
+                workbook.create_sheet(_LLCR_EVIDENCE_SHEET),
+                results,
+                {slot[:3] for slot in confirmed_readings},
+            )
+
+
+_STATUS_LABELS = {
+    "not_measured": "Not measured",
+    "missing_data": "Missing data",
+    "review_required": "Review required",
+    "pass": "Pass",
+    "fail": "Fail",
+}
+_EVIDENCE_HEADERS = (
+    "Group", "Step", "Step status", "Numbered grid", "Record", "Execution", "Stage",
+    "Result", "Confirmed by", "Confirmed at", "Review basis",
+    "Sample", "Category", "Point", "Quantity", "Confirmed value", "Unit",
+    "Raw reading", "Source unit", "Corrected (mΩ)", "Baseline (mΩ)", "Criterion", "Reading result",
+    "Source file", "Source sheet", "Source cells", "Source SHA-256",
+    "Review ID", "Review version", "Request ID", "Source ID", "Baseline review ID", "Completion ID",
+)
+
+
+def _write_llcr_evidence(sheet, results: LlcrRecordResults, mapped_steps: set[tuple[str, str, str]]) -> None:
+    for label, value in (
+        ("LTR", results.ltr_number),
+        ("Confirmed Matrix", results.matrix_id),
+        ("Matrix revision", results.matrix_revision),
+        ("Evidence snapshot", results.fingerprint),
+    ):
+        _append_evidence_text(sheet, (label, value))
+        sheet.cell(sheet.max_row, 1).font = Font(bold=True)
+    for warning in results.warnings:
+        _append_evidence_text(sheet, ("Review note", warning))
+    header_row = sheet.max_row + 2
+    write_header_row(sheet, header_row, _EVIDENCE_HEADERS)
+    for step in results.steps:
+        key = step.key
+        grid = ""
+        if step.current is not None:
+            grid = "Filled" if key in mapped_steps else "Review sample/point slots"
+        step_fields = (step.group_label, step.step_token, _STATUS_LABELS[step.status], grid)
+        if step.current is None and not step.history:
+            _append_evidence_text(sheet, (*step_fields, "", "", "", "", "", "", step.message))
+            continue
+        for run in (*step.history, *((step.current,) if step.current else ())):
+            is_current = run is step.current
+            run_fields = (
+                "Current" if is_current else "Historical",
+                "Retest" if run.completion_id else "First execution",
+                run.stage,
+                _STATUS_LABELS.get(run.verdict, run.verdict),
+                run.confirmed_by, run.confirmed_at, run.reason or step.message,
+            )
+            for reading in run.readings:
+                reading_fields = (
+                    reading.sample_id, reading.category, reading.point_id, run.quantity,
+                    reading.value, reading.unit, reading.raw_value, reading.source_unit,
+                    reading.corrected_value, reading.baseline_value, reading.criterion,
+                    _STATUS_LABELS.get(reading.outcome, reading.outcome),
+                    run.source_file, reading.sheet_name,
+                    "; ".join(f"{role}: {address}" for role, address in reading.source_cells if address),
+                    run.source_sha256, run.review_id, run.version, run.request_id, run.source_id,
+                    run.baseline_review_id, run.completion_id,
+                )
+                _append_evidence_text(sheet, (*step_fields, *run_fields, *reading_fields))
+    sheet.freeze_panes = f"E{header_row + 1}"
+    sheet.auto_filter.ref = f"A{header_row}:{get_column_letter(len(_EVIDENCE_HEADERS))}{sheet.max_row}"
+    set_column_widths(sheet, (18, 12, 20, 26, 13, 18, 21, 14, 22, 24, 36,
+                              15, 17, 13, 13, 18, 12, 17, 13, 19, 18, 26, 18,
+                              28, 18, 32, 35, 30, 16, 30, 30, 30, 30))
+    sheet.sheet_view.showGridLines = False
+    for row in sheet.iter_rows(min_row=header_row + 1):
+        for cell in row:
+            cell.alignment = Alignment(vertical="top")
+
+
+def _append_evidence_text(sheet, values) -> None:
+    row = sheet.max_row + 1 if sheet["A1"].value is not None else 1
+    for column, value in enumerate(values, 1):
+        if value is not None:
+            # Uploaded source labels, numbers and reviewer text remain literal.
+            cell = sheet.cell(row, column, str(value))
+            cell.data_type = "s"
+
+
 
 def _sheet_name(value: str, used: set[str]) -> str:
     import re
@@ -92,7 +190,8 @@ def _sheet_name(value: str, used: set[str]) -> str:
     base = re.sub(r"[\\/*?:\[\]]+", "_", value.strip())[:31] or "Points"
     candidate = base
     suffix = 2
-    while candidate in used:
+    existing = {name.casefold() for name in used}
+    while candidate.casefold() in existing:
         tail = f"_{suffix}"
         candidate = f"{base[:31 - len(tail)]}{tail}"
         suffix += 1

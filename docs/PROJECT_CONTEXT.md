@@ -583,11 +583,11 @@ of insertion and withdrawal force. New report result and verdict fields start em
   explicit approval to archive its public version under `Sync backups` before updating it. A public edit,
   a missing previously copied file, or a differing file with no prior sync record needs manual review.
   Other eligible files can still be copied. The result lists conflicting paths and backup locations.
-- The retained legacy Project Folder generation operation generates LLCR/CR blank workbooks and one combined
+- The retained legacy Project Folder generation operation generates LLCR/CR workbooks and one combined
   `<registered LTR> IR&DWV Record.xlsx` in the official `Test results` folder for corresponding
   confirmed Matrix steps. LLCR/CR require explicit point IDs; IR/DWV require explicit measurement
   pairs and use the same configured template, sample quantities, rounds, conditions and requirements
-  as Matrix Editor. Measured results remain blank. Missing point coverage or measurement pairs alone
+  as Matrix Editor. Planned inputs remain blank without applicable confirmed measurements. Missing point coverage or measurement pairs alone
   skips the corresponding optional form with a reported issue. Missing templates, unusable individual
   projections and failures while preparing a new source artifact no longer block unrelated files.
   Required Forms validates the selected file's own authority dependencies: missing Fee blocks Fee Form,
@@ -618,6 +618,17 @@ of insertion and withdrawal force. New report result and verdict fields start em
   confirmed data or require a replacement registration. Legacy output records remain available as
   history. Explicit output operations check the actual target and guard same-name files before any
   approved replacement. Unfinished publications retain bounded recovery evidence.
+- **LLCR actual results** in ordinary LLCR Record and Test Record come from the same Results Worksheet
+  review for the active Matrix. Every result retains its confirmed group, row and full step token,
+  sample and point IDs, exact readings and units, applied limits, source checksum and cell references.
+  The initial and later signed reviews remain separate. A completed retest requires an applicable
+  new confirmation before a verdict becomes current. Pending or incomplete data carries no verdict.
+  The workbook fills an existing grid only when its planned specimens and points can be matched exactly.
+  Its LLCR Evidence sheet and the Word appendix retain the source identities and review history.
+  Legacy datasets without a verifiable Worksheet review remain available for review in Report.
+  Verify ordinary reproducibility by deleting both outputs in a synthetic project, restarting the
+  application with the same database, and rebuilding from the retained readings. Compare the
+  authority digests, both rounds and the applicable criteria in installed Word and Excel.
 - **Move to Closed** reviews the files currently under the bound Public Open folder. The engineer
   selects identified ordinary materials, uses **Review selection**, and confirms the resulting
   preview. Candidate DOCX/XLSX files must be in the applicable project area and contain the registered
