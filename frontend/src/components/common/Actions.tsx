@@ -16,7 +16,7 @@ export function ActionButton({
   return (
     <button {...props} type={type} className={`cl-action ${className}`.trim()}
       data-variant={variant} data-size={size} disabled={disabled || busy} aria-busy={busy}>
-      {icon && <UiIcon name={busy ? "hourglass" : icon} />}
+      {icon && (busy ? <span className="cl-action-spinner" aria-hidden="true" /> : <UiIcon name={icon} />)}
       {children}
     </button>
   );
