@@ -3,7 +3,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
-from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource, report_file_revision
 from .live import latest
 
 
@@ -72,6 +72,19 @@ def imported_revision(state):
                for source in state.live.get('imported_issued', []))
 
 
+def legacy_template_allowed(state, release):
+    """A standard template starts Rev A, so it cannot replace a revision lineage."""
+    if uses_report_content(state) or release['protected']:
+        return False
+    if not state.outputs:
+        return True
+    imported = (state.live or {}).get('imported_issued', ())
+    if any(item['source_id'] == state.base_source_id for item in imported):
+        return False
+    return (report_file_revision(_name(state)) in (None, 'A')
+            and not any(output['operation'] == 'new_report_revision' for output in state.outputs))
+
+
 def filename_review(state):
     if not is_internal(state):
         return None
@@ -112,20 +125,22 @@ def describe(live, state):
     history = []
     structured = uses_report_content(state)
     needs_migration = live.content_migration_required(state)
+    migration = marker.get('migration') or {}
+    earlier_template_draft = migration.get('previous_id') if migration.get('choice') == 'template' else None
     retained = {v['output_id'] for v in state.outputs
                 if not structured or v.get('content_storage') or v['output_id'] == current.source_id}
     withdrawn = {v['output_id'] for archive in marker.get('archived_revisions', ())
                  for v in archive['outputs'] if v.get('content_storage')}
     for version in reversed(marker.get('history', [])):
-        if structured and version['output_id'] not in retained | withdrawn and not version['issued']:
+        if (structured and version['output_id'] not in retained | withdrawn
+                and version['output_id'] != earlier_template_draft and not version['issued']):
             continue
-        # Re-importing a different source may change its name or revision level.
-        # Only a real Add revision / withdrawal separates approval branches.
+        # Re-importing can change the name. Restores remain within the same draft branch.
         same = version.get('revision_branch') == marker.get('revision_branch')
         history.append(dict(version, can_restore=bool(same and version['output_id'] in retained and not release['protected']
             and not needs_migration and not version['issued'] and version['output_id'] != current.source_id)))
     naming = filename_review(state) or {}
-    compatibility_reason = (marker.get('migration') or {}).get('compatibility_reason', '')
+    compatibility_reason = migration.get('compatibility_reason', '')
     compatibility = ('Migrate the saved report before editing or generating Word. '
                      'Compatibility mode uses the existing retained Word copy. ' + compatibility_reason
                      if needs_migration else '')
@@ -134,6 +149,7 @@ def describe(live, state):
                 internal=True, structured_content=uses_report_content(state), filename_review=bool(naming),
                 file_name=naming.get('proposed', current.file_name), busy=False, can_restore_missing=False,
                 legacy_adoptable=legacy_adoptable(state),
+                legacy_template_allowed=legacy_template_allowed(state, release),
                 content_migration_available=live.service.assets.supports_content and not uses_report_content(state),
                 imported_revision=imported_revision(state),
                 generated_current=(generation.get('output_id') == current.source_id and
@@ -152,8 +168,8 @@ def require_revision(live, project, expected):
     return state
 
 
-def persist(live, previous, updated, label, *, check=None, new_revision=False, adoption=False, content_storage=False,
-            saved_projection=None, accepted_content_source_id=None):
+def persist(live, previous, updated, label, *, check=None, new_revision=False, new_draft=False, adoption=False,
+            content_storage=False, saved_projection=None, accepted_content_source_id=None):
     """Append a report version and its structured projection under one optimistic reservation."""
     from .internal_content import project_content
     if updated.project_id != previous.project_id or not updated.outputs:
@@ -206,7 +222,7 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, a
     if issued and history:
         history[-1] = dict(history[-1], issued=True)
     withdrawing = len(updated.outputs) < len(previous.outputs)
-    if withdrawing or new_revision:
+    if withdrawing or new_revision or new_draft:
         marker['revision_branch'] = uuid4().hex
     if not withdrawing and previous.outputs != updated.outputs:
         record = dict(updated.outputs[-1], live_reason=label)
@@ -236,32 +252,40 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, a
     return live.repo.save_durable(final, previous.revision)
 
 
-def initial(preparation, state, *, check=None):
+def initial(preparation, state, *, check=None, inputs=None, review=''):
     from backend.domain.report_naming import FileNameReview
     from .first_report import proposed_name
     from .incremental_save import _initial_origin
     service = preparation.authoring
     live = service.live
-    live.require_write(state)
+    content_storage = service.assets.supports_content
+    live.require_write(state, migrating_content=content_storage)
+    if state.outputs and not content_storage:
+        raise Conflict('The independent report content store is unavailable. Check storage access and retry.')
     project = state.project_id
-    data, identity = preparation.preview_initial(project, state.revision)
-    context = service.project_context(project)
-    report = service.read_information(project, context).report
+    if inputs is None:
+        inputs = preparation._initial_inputs(project, state.revision)
+    data = preparation._render_initial(inputs)
+    report = inputs.information.report
     evidence = {'initial_template': True}
     try:
         name = proposed_name(live, state, report)
     except FileNameReview as exc:
         name = f'{report.report_number} Report_Rev_A.docx'
         evidence['filename_review'] = dict(proposed=exc.proposed, message=str(exc))
-    content_storage = service.assets.supports_content
     artifact = live._artifact(state, Path(name), data, content_storage=content_storage)
-    updated = _initial_origin(preparation, state, artifact, evidence, content_storage=content_storage)
-    if identity != preparation.initial_identity(project, state.revision):
+    updated = _initial_origin(preparation, state, artifact, evidence, content_storage=content_storage, inputs=inputs)
+    preserved = state if state.outputs else None
+    if inputs.identity != preparation._initial_inputs(project, state.revision, preserve_legacy=preserved).identity:
         raise Conflict('Project facts changed while starting the report. Try again.')
     record = dict(output_id=artifact.source_id, artifact=asdict(artifact), operation='prepare_base',
                   base_source_id=updated.base_source_id, status='needs_review', issues=[], evidence=evidence)
-    return persist(live, state, replace(updated, outputs=(record,)), 'Created from the approved template',
-                   check=check, content_storage=content_storage)
+    if state.outputs:
+        marker = dict(state.live or {}, draft_id=uuid4().hex, migration=dict(
+            revision=state.revision, choice='template', review=review, previous_id=latest(state).source_id))
+        updated = replace(updated, live=marker, assembly_plan=None)
+    return persist(live, state, replace(updated, outputs=(*state.outputs, record)), 'Created from the approved template',
+                   check=check, new_draft=bool(state.outputs), content_storage=content_storage)
 
 
 def open_internal(preparation, project):
@@ -290,11 +314,13 @@ def open_internal(preparation, project):
 
 
 def migration_status(live, state):
+    release = live.release(state)
     return dict(internal=False, migration_required=True, has_retained=bool(state.outputs),
                 revision=state.revision, status='legacy', busy=False, can_restore_missing=False,
                 file_name=_name(state) if state.outputs else '', candidates=[], versions=[],
                 legacy_purpose='', legacy_source=None, customer_target=None, selected_legacy=False,
-                message='Review retained content and choose a source for this report.', **live.release(state))
+                legacy_template_allowed=legacy_template_allowed(state, release),
+                message='Review retained content and choose a source for this report.', **release)
 
 
 def restore(live, project, expected, revision):

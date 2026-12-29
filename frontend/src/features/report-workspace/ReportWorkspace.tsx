@@ -39,6 +39,7 @@ import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateW
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
 import {InternalReportDialog,type InternalAction,type InternalDialog} from './InternalReportDialog';
+import {resumeSavedReportDraft} from '../../api/internalReport';
 import {ReportTableFormat, type TableFormatReview} from "./ReportTableFormat";
 import {
   buildLlcrConfirmationDecisions, buildEquipmentSelectionInput, createLlcrDecisionDrafts,
@@ -153,6 +154,11 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const internal=!!live?.internal;
   const migrating=!!live?.migration_required;
   const retainIssued=migrating && !!live?.issued && !!live.has_retained;
+  const legacyEntry=migrating || !!live?.content_migration_available;
+  const hasSavedDraft=!!live?.has_retained || internal && !!live?.content_migration_available;
+  const canResumeSavedDraft=hasSavedDraft && !live?.issued && !live?.protected;
+  const canStartFromTemplate=legacyEntry && !live?.issued && !live?.protected &&
+    !live?.template_unavailable && live?.legacy_template_allowed!==false;
   const access = reportAccess(live);
   const blocked = !!session.notice || !live || access.locked || ['blocked','changed','folder'].includes(live.status);
   const preparing = live?.status==='preparing';
@@ -301,6 +307,20 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     } finally {
       if (mounted.current && activeProject.current === projectId) setBusyAction(null);
     }
+  }
+
+  function openSavedDraft() {
+    if (!authoringState || locked || unsaved) return;
+    void runAction('authoring',async()=>{
+      const next=await resumeSavedReportDraft(projectId,authoringState.revision);
+      if (next.project_id!==projectId || next.revision<authoringState.revision ||
+          next.context.matrix_id!==authoringState.context.matrix_id || !next.live?.structured_content ||
+          !next.outputs.at(-1)) {
+        throw new Error('Unable to verify the saved draft. Reopen the project to check the current version.');
+      }
+      if (mounted.current && activeProject.current===projectId) acceptAuthoringState(next);
+      return null;
+    });
   }
 
   async function handleInspect(file: File): Promise<void> {
@@ -510,11 +530,16 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     </div>}
     {(session.notice?.syncFailed && !unsaved || !!authoringState?.delivery && authoringState.delivery.status !== 'completed' && !workingCopy) && <DeliveryRecovery projectId={projectId}
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
-    {migrating && <section className="report-entry report-migration">
-      <h2>{live?.has_retained?'Previous report found':'Choose a report source'}</h2>
-      <ActionButton icon="file" variant="primary" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
-        onClick={e=>showInternal('migration',e.currentTarget)}>Review previous report…</ActionButton>
-      {!live?.has_retained && <ActionButton icon="upload" disabled={locked || unsaved || interruptedSave}
+    {(migrating || legacyEntry && (canResumeSavedDraft || canStartFromTemplate)) && <section className="report-entry report-migration">
+      <h2>{hasSavedDraft?'Saved report draft':'Choose a report source'}</h2>
+      {canResumeSavedDraft && <ActionButton icon="file" variant="primary" disabled={locked || unsaved || interruptedSave}
+        onClick={openSavedDraft}>Open saved draft</ActionButton>}
+      {canStartFromTemplate && <ActionButton icon="file" variant={canResumeSavedDraft?'secondary':'primary'}
+        disabled={locked || unsaved || interruptedSave} onClick={e=>showInternal('startTemplate',e.currentTarget)}>
+        Start from approved template…</ActionButton>}
+      {migrating && <ActionButton icon="folder" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
+        onClick={e=>showInternal('migration',e.currentTarget)}>Review previous report…</ActionButton>}
+      {migrating && !live?.has_retained && <ActionButton icon="upload" disabled={locked || unsaved || interruptedSave}
         onClick={e=>showInternal('import',e.currentTarget)}>Import published report…</ActionButton>}
     </section>}
     {!internal && !migrating && live?.status==='blocked' && live.versions.length > 0 && <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => setHistory(true)}>Version history</ActionButton>}

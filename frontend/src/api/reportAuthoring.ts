@@ -53,7 +53,7 @@ type ReleaseAccess = {
 export type LiveReport = ReleaseAccess & {
   internal?:boolean; structured_content?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
   migration_required?:boolean; has_retained?:boolean; can_rollback?:boolean; legacy_adoptable?:boolean; template_unavailable?:boolean;
-  content_migration_available?:boolean;
+  content_migration_available?:boolean; legacy_template_allowed?:boolean;
   checked_generation_id?:string; imported_revision?:boolean; filename_review?:boolean;
   history?:{revision:number;output_id?:string;label:string;source:string;created_at?:string;file_name:string;sha256:string;can_restore:boolean;issued:boolean}[];
   status:'preparing'|'new'|'current'|'choose'|'legacy'|'folder'|'blocked'|'changed';

@@ -250,12 +250,80 @@ describe('Internal report · one-way output',()=>{
       choice:'project',file_name:'old.docx',sha256:'abc',expected_revision:3,review:'verified'});
   });
 
-  it('offers the approved template only when no retained content exists',async()=>{
-    setup({...report,outputs:[],live:{...report.live!,internal:false,status:'legacy',migration_required:true,has_retained:false}});
-    fireEvent.click(await screen.findByRole('button',{name:'Review previous report…'}));
-    expect(screen.queryByRole('radio',{name:'Saved internal copy'})).toBeNull();
-    expect(screen.getByRole('radio',{name:'Start from the approved template'})).toBeTruthy();
+  it('opens the saved draft from the legacy landing without looking for an output Word file',async()=>{
+    const legacy={...report,live:{...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true}};
+    setup(legacy,route=>route==='resume-saved-draft'?
+      {...report,revision:4,live:{...report.live!,structured_content:true}}:null);
+    expect(commands('resume-saved-draft')).toHaveLength(0);
+    await activate('Open saved draft');
+    await screen.findByRole('button',{name:'Save report'});
+    expect(JSON.parse(String(commands('resume-saved-draft')[0][1]?.body))).toEqual({expected_revision:3});
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(commands('generate')).toHaveLength(0);
+  });
+
+  it.each([true,false])('can review and start from the approved template with has_retained=%s',async has_retained=>{
+    const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained};
+    setup({...report,outputs:has_retained?report.outputs:[],live},route=>{
+      if(route==='resume-saved-draft')throw new Error('The saved draft could not be read.');
+      if(route==='migration-preview')return response;
+      if(route==='adopt-internal')return {...report,revision:4};
+      return {};
+    });
+    if(has_retained) {
+      await activate('Open saved draft');
+      await screen.findByText('The saved draft could not be read.');
+    }
+    await activate('Start from approved template…');
+    await activate('Review template start');
+    await screen.findByText('All chapters and appendices');
     expect(commands('adopt-internal')).toHaveLength(0);
+    await activate('Start new draft');
+    await screen.findByRole('button',{name:'Save report'});
+    expect(JSON.parse(String(commands('migration-preview')[0][1]?.body))).toEqual({choice:'template',expected_revision:3});
+    expect(JSON.parse(String(commands('adopt-internal')[0][1]?.body))).toEqual({choice:'template',expected_revision:3,review:'verified'});
+    expect(commands('inspect-output')).toHaveLength(0);
+    expect(commands('generate')).toHaveLength(0);
+  });
+
+  it('keeps an issued legacy report on the formal review path',async()=>{
+    const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true,
+      issued:true,protected:true,protection_reason:'This report has been issued.'};
+    setup({...report,live});
+    await screen.findByRole('button',{name:'Review previous report…'});
+    expect(screen.queryByRole('button',{name:'Open saved draft'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Start from approved template…'})).toBeNull();
+    expect(commands('resume-saved-draft')).toHaveLength(0);
+  });
+
+  it('can continue a later saved draft without offering an unrelated standard revision',async()=>{
+    const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true,
+      legacy_template_allowed:false};
+    setup({...report,live});
+    await screen.findByRole('button',{name:'Open saved draft'});
+    expect(screen.queryByRole('button',{name:'Start from approved template…'})).toBeNull();
+  });
+
+  it('can review the template again after the confirmation becomes stale',async()=>{
+    const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true};
+    let reviews=0;
+    setup({...report,live},(route,body)=>{
+      if(route==='migration-preview')return {...response,review:'template-'+(++reviews)};
+      if(route==='adopt-internal'){
+        if(body.review==='template-1')throw new ApiRequestError('The approved template changed. Review it again.',409,null);
+        return {...report,revision:4};
+      }
+      return {};
+    });
+    await activate('Start from approved template…');
+    await activate('Review template start');
+    await activate('Start new draft');
+    await screen.findByText('The approved template changed. Review it again.');
+    expect(screen.queryByRole('button',{name:'Start new draft'})).toBeNull();
+    await activate('Review template start');
+    await activate('Start new draft');
+    await screen.findByRole('button',{name:'Save report'});
+    expect(reviews).toBe(2);
   });
 
   it('allows reviewed import without any output or usable template, and never offers to replace a nonexistent draft',async()=>{

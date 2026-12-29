@@ -81,16 +81,16 @@ def restore(project_id: str, request: Restore, service: Service):
         service.live, project_id, request.expected_revision, request.revision))
 
 
-def _transfer(service, project, preview, **values):
+def _transfer(service, project, preview, *, resume=False, **values):
     from .routes_report_authoring import get_working_report_preparation
 
     def transfer():
-        mode = 'review' if preview else 'confirm'
+        mode = 'resume' if resume else ('review' if preview else 'confirm')
         with trace_scope(channel='report_migration', operation_id=uuid4().hex,
                          source_mode=values['choice'], mode=mode):
             with phase('report_content_transfer'):
                 return internal_transfer.transfer(get_working_report_preparation(service), project,
-                                                  preview=preview, **values)
+                                                  preview=preview, resume=resume, **values)
 
     return _run(service, project, transfer, read=preview)
 
@@ -103,6 +103,11 @@ def preview_transfer(project_id: str, request: Selection, service: Service):
 @router.post('/adopt-internal')
 def adopt(project_id: str, request: Selection, service: Service):
     return _transfer(service, project_id, False, **request.model_dump())
+
+
+@router.post('/resume-saved-draft')
+def resume_saved_draft(project_id: str, request: Version, service: Service):
+    return _transfer(service, project_id, False, resume=True, choice='retained', **request.model_dump())
 
 
 def _upload(service, project, revision, file, replacing, preview, review=''):
