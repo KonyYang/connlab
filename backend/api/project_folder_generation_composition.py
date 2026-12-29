@@ -85,7 +85,8 @@ class ProjectFolderGenerationRunner:
         with self.sessions() as session:
             deps.get_project_lifecycle_write_guard(session).require_write_allowed(project_id, LifecycleWriteOperation.REQUIRED_FORMS_GENERATE)
             assets = deps.FileAssetRepository(session).list_by_project(project_id)
-            original = deps.ApplicationFormRepository(session).current_original(project_id)
+            original = (deps.ApplicationFormRepository(session).current_original(project_id)
+                        if recovery and recovery.get("input_context_version", 1) < 3 else None)
             if original:
                 assets = [asset for asset in assets if asset.asset_id != original.source_asset_id
                           and asset.asset_type.value != "application_form"

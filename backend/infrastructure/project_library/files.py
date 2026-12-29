@@ -88,7 +88,7 @@ def identity(path):
     return [info.st_dev, info.st_ino]
 
 
-def inventory(root, *, exclude_portable=False):
+def inventory(root, *, exclude_portable=False, excluded_files=()):
     root = checked_path(root)
     result = []
     pending = [(root, 0)]
@@ -99,6 +99,8 @@ def inventory(root, *, exclude_portable=False):
         for path in sorted(directory.iterdir(), key=lambda child: child.name.casefold()):
             relative = path.relative_to(root).as_posix()
             if exclude_portable and (relative == ".connlab/portable" or relative.startswith(".connlab/portable/")):
+                continue
+            if relative in excluded_files:
                 continue
             checked_path(path)
             if path.is_dir():

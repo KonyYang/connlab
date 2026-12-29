@@ -168,25 +168,14 @@ def package_preflight(project_id, workspace, session, settings, *, rebuilding=Fa
                           "message": "Resolve the project folder location and identity first."})
 
     try:
-        basic = deps.ProjectBasicInformationSnapshotReader(
-            deps.ProjectBasicInformationRepository(session)).get_latest_confirmed(project_id)
-        if basic is None:
-            raise ValueError("Confirm Basic Information before Application Form write-back.")
-        schedule = deps.get_project_schedule_output_reader(session).get_latest_confirmed(project_id)
-        if schedule is None:
-            raise ValueError("Confirm Matrix plan dates before Application Form write-back.")
         service = deps.get_project_application_form_write_back_service(session, settings)
         indexed = deps.ProjectOfficialWorkspaceRepository(session).get_by_project(project_id)
         if not rebuilding and indexed is not None and indexed.official_folder_path.is_dir():
             application = service.preview(project_id)
         else:
-            forms = deps.ApplicationFormRepository(session)
-            original = forms.current_original(project_id)
-            if not original or not any(row.form_id == original.form_id for row in forms.list_by_project(project_id)):
-                raise ValueError("Import the Application Form before generating the request copy.")
             application = {"key": "application_form", "label": "Application Form",
                            "status": "waiting", "action": "wait",
-                           "message": "The retained request is ready. The output location will be checked after folder creation."}
+                           "message": "Review the Application Form in Generate project files after folder creation."}
     except (ValueError, LookupError, OSError) as exc:
         application = {"key": "application_form", "label": "Application Form",
                        "status": "blocked", "action": "blocked", "message": safe_text(exc)}

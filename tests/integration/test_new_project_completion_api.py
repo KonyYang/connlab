@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -34,6 +35,7 @@ from backend.application.specified_ltr_workbook_authority_preview_service import
     SpecifiedLtrWorkbookAuthorityPreviewService,
 )
 from backend.domain import (
+    FileAssetType,
     IntakeAsset,
     IntakeAssetRole,
     IntakeCase,
@@ -77,8 +79,9 @@ from backend.shared.config import Settings
 from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
 
+@pytest.mark.parametrize("source", ["word", "email_with_word", "email_without_word", "manual"])
 def test_complete_new_project_auto_ltr_applies_ltr_without_folder(
-    tmp_path: Path,
+    tmp_path: Path, source: str,
 ) -> None:
     settings = Settings(
         data_dir=tmp_path / "data",
@@ -120,7 +123,38 @@ def test_complete_new_project_auto_ltr_applies_ltr_without_folder(
     client = TestClient(app)
 
     try:
-        case_id = _seed_intake_case(session_factory, tmp_path)
+        if source == "manual":
+            manual = client.post("/api/intake-packages/manual", json={})
+            assert manual.status_code == 201
+            case_id = manual.json()["case_id"]
+        elif source == "email_without_word":
+            source_file = tmp_path / "incoming.msg"
+            source_file.write_bytes(b"isolated mail receipt")
+            with session_factory() as session:
+                IntakePackageRepository(session).create(IntakePackage(
+                    package_id="mail-without-word", source_type=IntakePackageSourceType.OUTLOOK_MSG,
+                    status=IntakePackageStatus.IMPORTED, source_original_name=source_file.name,
+                    source_stored_path=source_file,
+                ))
+                session.commit()
+            draft = client.post("/api/intake-packages/mail-without-word/application-draft")
+            assert draft.is_success, draft.text
+            case_id = draft.json()["case_id"]
+        else:
+            source_type = (IntakePackageSourceType.OUTLOOK_MSG if source == "email_with_word"
+                           else IntakePackageSourceType.DIRECT_APPLICATION_FORM)
+            case_id = _seed_intake_case(session_factory, tmp_path, source_type=source_type)
+        if source in {"manual", "email_without_word"}:
+            fields = _draft_fields("")
+            sample_rows = fields.pop("samples")
+            fields.pop("form_no")
+            fields.pop("revision")
+            review = client.patch(
+                f"/api/intake-cases/{case_id}/review-fields",
+                json={"fields": fields, "sample_rows": sample_rows},
+            )
+            assert review.is_success, review.text
+            assert review.json()["confirm_allowed"]
 
         response = client.post(
             f"/api/intake-cases/{case_id}/complete-new-project",
@@ -145,6 +179,13 @@ def test_complete_new_project_auto_ltr_applies_ltr_without_folder(
             assert project.status.value == "ltr_registered"
             forms = ApplicationFormRepository(session).list_by_project(project_id)
             assert forms[-1].lab == "Valley Green"
+            assert forms[-1].request_date == date(2026, 5, 6)
+            assets = FileAssetRepository(session).list_by_project(project_id)
+            assert any(item.asset_type is FileAssetType.APPLICATION_FORM for item in assets) == (
+                source in {"word", "email_with_word"}
+            )
+            assert any(item.source_role == "email_source" for item in assets) == source.startswith("email_")
+            assert ApplicationFormRepository(session).current_original(project_id) is None
             assert [ltr.ltr_number for ltr in ltrs] == ["DL-2026-05-001"]
             assert folders == []
             setup_note = json.loads(json.loads(ltrs[0].notes)["operator_note"])
@@ -334,9 +375,12 @@ def test_complete_new_project_is_idempotent_for_completed_case(tmp_path: Path) -
 
         with session_factory() as session:
             projects = ProjectRepository(session).list()
-            retained = ApplicationFormRepository(session).current_original(first_payload["project_id"])
-            assert retained.revision == 1
-            assert retained.data == original and retained.sha256 == sha256(original).hexdigest()
+            project_id = first_payload["project_id"]
+            assert ApplicationFormRepository(session).current_original(project_id) is None
+            assets = FileAssetRepository(session).list_by_project(project_id)
+            source, = [asset for asset in assets if asset.asset_type is FileAssetType.APPLICATION_FORM]
+            assert source.path == upload
+            assert source.sha256 == sha256(original).hexdigest()
             ltrs = LtrRecordRepository(session).list_by_project(first_payload["project_id"])
             folders = ProjectFolderRecordRepository(session).list_by_project(
                 first_payload["project_id"]
@@ -1076,7 +1120,10 @@ def test_complete_new_project_requires_specified_ltr_preview_ack_before_local_cr
         engine.dispose()
 
 
-def _seed_intake_case(session_factory, tmp_path: Path, suffix: str = "") -> str:
+def _seed_intake_case(
+    session_factory, tmp_path: Path, suffix: str = "", *,
+    source_type: IntakePackageSourceType = IntakePackageSourceType.DIRECT_APPLICATION_FORM,
+) -> str:
     package_id = f"PKG{suffix or '1'}"
     asset_id = f"ASSET{suffix or '1'}"
     case_id = f"CASE{suffix or '1'}"
@@ -1089,7 +1136,7 @@ def _seed_intake_case(session_factory, tmp_path: Path, suffix: str = "") -> str:
         IntakePackageRepository(session).create(
             IntakePackage(
                 package_id=package_id,
-                source_type=IntakePackageSourceType.DIRECT_APPLICATION_FORM,
+                source_type=source_type,
                 status=IntakePackageStatus.READY_FOR_REVIEW,
                 source_original_name=source_path.name,
                 source_stored_path=source_path,

@@ -1,7 +1,9 @@
-"""Application Form explicit import, version protection, portability and restore."""
+"""Registered Application Form intake and explicit legacy-source recovery."""
 
 from datetime import date
 from dataclasses import replace
+from hashlib import sha256
+from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
@@ -10,14 +12,16 @@ from fastapi.testclient import TestClient
 
 from backend.api import dependencies as deps
 from backend.api.routes_project_application_form_write_back import router
-from backend.domain import LtrRecord, LtrStatus, Project, ProjectStatus
-from backend.infrastructure.project_library.ownership import ProjectLibraryError, plain, typed_record
+from backend.domain import ApplicationForm, LtrRecord, LtrStatus, Project, ProjectStatus
+from backend.infrastructure.office.application_original import parse_original
+from backend.infrastructure.project_library.ownership import ProjectLibraryError, capture, plain, typed_record
 from backend.infrastructure.storage.database import create_database_engine, create_session_factory, init_db
 from backend.shared.config import Settings
 from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
 
-BASE = "/api/projects/P1/project-folder/application-form/originals"
+BASE = "/api/projects/P1/project-folder/application-form"
+UPLOAD = "/api/projects/P1/application-form"
 
 
 @pytest.fixture()
@@ -52,119 +56,111 @@ def imports(tmp_path):
         engine.dispose()
 
 
-def test_preview_then_replace_and_restore_do_not_read_or_replace_user_files(imports, tmp_path):
+def test_legacy_source_download_and_hint_adoption_are_explicit_and_project_scoped(imports):
+    from docx import Document
+
     client, factory = imports
-    path = build_real_style_application_form(tmp_path / "request.docx")
-    first = path.read_bytes()
-    second = build_real_style_application_form(path, tester_modified=True).read_bytes()
-    path.unlink()
 
-    def review(data):
-        result = client.post(BASE + "/preview", files={"file": ("request.docx", data)})
-        assert result.status_code == 200, result.text
-        return result.json()["review_token"]
+    def source(limit):
+        report = Document()
+        statement = report.add_paragraph("Transfer time: ")
+        statement.add_run(f"≤ {limit} s")
+        output = BytesIO()
+        report.save(output)
+        return output.getvalue()
 
-    def save(data, token):
-        return client.post(BASE, files={"file": ("request.docx", data)}, data={"review_token": token})
+    def retain(data, revision):
+        with factory.begin() as session:
+            forms = deps.ApplicationFormRepository(session)
+            form = forms.get("historical")
+            if form is None:
+                form = forms.create(ApplicationForm("historical", "P1", "E-3718", "H", "Alice"))
+            return forms.retain_original(form, data=data, source_name="received.docx", output_name="received.docx",
+                                         source_asset_id=None, values={}, expected_revision=revision)
 
-    one, stale = review(first), review(second)
-    assert client.get(BASE).json()["versions"] == []
-    assert save(second, one).status_code == 409
-    assert save(first, one).json()["revision"] == 1
-    assert save(second, stale).status_code == 409
-    assert save(first, review(first)).json()["revision"] == 1
-    assert save(second, review(second)).json()["revision"] == 2
-    for version, data in enumerate([first, second], start=1):
-        assert client.get(f"{BASE}/{version}").content == data
-    assert client.get(BASE.replace("P1", "P2") + "/1").status_code == 404
-    assert client.get(BASE + "/3").status_code == 404
-    assert save(client.get(BASE + "/1").content, review(first)).json()["revision"] == 3
-    assert [row["revision"] for row in client.get(BASE).json()["versions"]] == [3, 2, 1]
+    recovery = BASE + "/legacy-source"
+    timing = recovery + "/timing-hint"
+    first = source(45)
+    retained = retain(first, 0)
+    assert client.get(recovery).content == first
+    assert client.get(recovery.replace("P1", "P2")).status_code == 404
+    assert client.get(BASE + "/originals").status_code == 404
+    review = client.get(timing).json()
+    assert review["transfer_time_hint"] == "≤45 s"
+    with factory() as session:
+        assert deps.ApplicationFormRepository(session).get("historical").transfer_time_hint is None
+    second = source(55)
+    retain(second, 1)
+    assert client.post(timing, json={"review_token": review["review_token"]}).status_code == 409
+    review = client.get(timing).json()
+    for _ in range(2):
+        assert client.post(timing, json={"review_token": review["review_token"]}).json() == {
+            "transfer_time_hint": "≤55 s"
+        }
     with factory() as session:
         repository = deps.ApplicationFormRepository(session)
-        assert repository.list_by_project("P1")[0].project_number == "PRJ-038-A"
-        assert "PRJ-038-T" in repository.current_original("P1", 2).fields_json
-        retained = repository.current_original("P1")
-        assert retained.data == first
+        assert repository.get("historical").transfer_time_hint == "≤55 s"
+        assert repository.current_original("P1", 1).data == first
+        assert repository.current_original("P1").data == second
         row = {"data": plain(retained.data), "sha256": retained.sha256}
         assert typed_record("application_form_originals", row)["data"] == first
         with pytest.raises(ProjectLibraryError):
             typed_record("application_form_originals", {**row, "data": plain(second)})
-    assert not path.exists()
 
 
-def test_import_rejects_unknown_packages_or_unrelated_form_bindings(imports, tmp_path):
-    client, _ = imports
+def test_invalid_upload_leaves_no_registered_source_or_file(imports, tmp_path):
+    client, factory = imports
     request = build_real_style_application_form(tmp_path / "request.docx").read_bytes()
-    for filename, data, form in [("wrong.txt", request, {}), ("request.docx", b"broken", {}),
-                                 ("request.docx", request, {"form_id": "another-project"})]:
-        response = client.post(BASE + "/preview", files={"file": (filename, data)}, data=form)
+    for filename, data in [("wrong.txt", request), ("request.docx", b"broken")]:
+        response = client.post(UPLOAD, files={"file": (filename, data)})
         assert response.status_code == 409, response.text
-    assert client.get(BASE).json()["versions"] == []
+    assert not list((tmp_path / "data" / "projects").rglob("*.docx"))
+    with factory() as session:
+        assert deps.FileAssetRepository(session).list_by_project("P1") == []
+        assert deps.ApplicationFormRepository(session).list_by_project("P1") == []
 
 
 @pytest.mark.parametrize("state", ["stopped", "closed"])
-def test_nonactive_project_rejects_original_and_single_output(imports, tmp_path, state):
+def test_nonactive_project_rejects_upload_and_single_output(imports, tmp_path, state):
     from backend.domain import ProjectClosureType, ProjectLifecycleState
+
     client, factory = imports
     data = build_real_style_application_form(tmp_path / "request.docx").read_bytes()
-    files = {"file": ("request.docx", data)}
-    token = client.post(BASE + "/preview", files=files).json()["review_token"]
     with factory.begin() as session:
         projects = deps.ProjectRepository(session)
         projects.update(replace(projects.get("P1"), lifecycle_state=ProjectLifecycleState(state),
                                 closure_type=ProjectClosureType.COMPLETED if state == "closed" else None))
-    assert client.post(BASE, files=files, data={"review_token": token}).status_code == 409
-    assert client.post("/api/projects/P1/application-form", files=files).status_code == 409
-    assert client.post(BASE.removesuffix("/originals") + "/write-back").status_code == 409
-    assert client.get(BASE).json()["versions"] == []
+    assert client.post(UPLOAD, files={"file": ("request.docx", data)}).status_code == 409
+    assert client.post(BASE + "/write-back").status_code == 409
+    assert client.get(BASE + "/legacy-source").status_code == 404
 
 
-def test_legacy_upload_and_explicit_import_do_not_accept_another_project_ltr(imports, tmp_path):
-    from docx import Document
-    client, _ = imports
-    path = build_real_style_application_form(tmp_path / "other.docx")
-    doc = Document(path)
-    table = doc.add_table(rows=1, cols=2)
-    table.cell(0, 0).text = "Lab Test Request Number"
-    table.cell(0, 1).text = "DL-2026-05-002"
-    doc.save(path)
-    for url in [BASE + "/preview", "/api/projects/P1/application-form"]:
-        response = client.post(url, files={"file": (path.name, path.read_bytes())})
-        assert response.status_code == 409 and "LTR" in response.text
-    assert client.get(BASE).json()["versions"] == []
-
-
-def test_uploaded_original_is_collectable_without_any_legacy_file_asset(imports, tmp_path):
+def test_uploaded_source_archives_once_without_a_long_term_word_version(imports, tmp_path):
     from tests.unit.test_project_file_generation_sources import linked
-    from backend.domain import FileAsset, FileAssetType
 
     client, factory = imports
     data = build_real_style_application_form(tmp_path / "request.docx").read_bytes()
     files = {"file": ("selected.docx", data)}
-    token = client.post(BASE + "/preview", files=files).json()["review_token"]
-    assert client.post(BASE, files=files, data={"review_token": token}).status_code == 200
+    assert client.post(UPLOAD, files=files).status_code == 201
+    assert client.post(UPLOAD, files=files).status_code == 409
+    assert client.get(BASE + "/legacy-source").status_code == 404
     workspace = linked(tmp_path)
     with factory.begin() as session:
         collection = deps.get_project_request_material_collection_service(session)
         collection._workspaces = SimpleNamespace(get_by_project=lambda _: workspace)
-        assert len(collection.preview("P1").items) == 1
-        deps.FileAssetRepository(session).create(FileAsset(
-            "another", "P1", FileAssetType.APPLICATION_FORM, tmp_path / "missing.docx",
-            original_name="wrong.docx", source_role="selected_application_form"))
-        planned = collection.preview("P1")
-        assert not planned.blockers and [item.source_name for item in planned.items] == ["selected.docx"]
+        registered, = deps.FileAssetRepository(session).list_by_project("P1")
+        assert registered.path.read_bytes() == data
+        preview = collection.preview("P1")
+        assert not preview.blockers and [item.source_name for item in preview.items] == ["selected.docx"]
         result = collection.collect("P1")
         assert len(result.copied_paths) == 1
-        assert planned.items[0].target_path.read_bytes() == data
-    from backend.infrastructure.project_library.ownership import capture
+        assert preview.items[0].target_path.read_bytes() == data
     with factory() as session:
         snapshot = capture(session, "P1")
         assert len(snapshot["project_request_material_collection_items"]) == 1
-        assert typed_record("application_form_originals", snapshot["application_form_originals"][0])["data"] == data
+        assert snapshot["application_form_originals"] == []
 
 
-@pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("header_value, body_value, columns, accepted", [
     ("DL-2026-05-001", None, 1, True), ("", None, 1, True),
     ("DL-2026-05-002", None, 1, False), ("DL-2026-05-002", None, 3, False),
@@ -173,7 +169,7 @@ def test_uploaded_original_is_collectable_without_any_legacy_file_asset(imports,
     ("DL-2026-05-001", "DL-2026-05-001", 3, True),
 ])
 def test_header_ltr_stops_at_page_and_cannot_be_masked_by_a_body_field(
-        imports, tmp_path, header_value, body_value, columns, accepted, legacy):
+        imports, tmp_path, header_value, body_value, columns, accepted):
     from docx import Document
     client, factory = imports
     path = build_real_style_application_form(tmp_path / "request.docx")
@@ -189,25 +185,20 @@ def test_header_ltr_stops_at_page_and_cannot_be_masked_by_a_body_field(
         body.cell(0, 0).text = "Lab Test Request Number"
         body.cell(0, 1).text = body_value
     doc.save(path)
-    url = "/api/projects/P1/application-form" if legacy else BASE + "/preview"
     files = {"file": (path.name, path.read_bytes())}
-    response = client.post(url, files=files)
+    response = client.post(UPLOAD, files=files)
     if not accepted:
         assert response.status_code == 409 and "LTR" in response.text
-        assert client.get(BASE).json()["versions"] == []
         return
-    assert response.status_code in (200, 201), response.text
-    if not legacy:
-        assert response.json()["document_ltr"] == (header_value or body_value or "")
-        assert client.post(BASE, files=files, data={"review_token": response.json()["review_token"]}).status_code == 200
+    assert response.status_code == 201, response.text
     with factory() as session:
-        fields = deps.ApplicationFormRepository(session).current_original("P1").fields_json
-        assert "Page 1 / 2" not in fields
+        form, = deps.ApplicationFormRepository(session).list_by_project("P1")
+        assert (form.lab_test_request_number or "") == (header_value or body_value or "")
 
 
 @pytest.mark.parametrize("placement", ["paragraphs", "cell-prefix", "first-footer", "even-footer",
                                        "body-conflict", "short-conflict"])
-def test_wrong_ltr_in_a_labelled_slot_blocks_preview_and_legacy_upload_without_version(
+def test_wrong_ltr_in_a_labelled_slot_blocks_upload(
         imports, tmp_path, placement):
     from docx import Document
     client, _ = imports
@@ -236,10 +227,9 @@ def test_wrong_ltr_in_a_labelled_slot_blocks_preview_and_legacy_upload_without_v
     for text in (label, "", wrong, "Page 1 / 1"):
         slot.add_paragraph(text)
     doc.save(path)
-    for url in (BASE + "/preview", "/api/projects/P1/application-form"):
-        response = client.post(url, files={"file": (path.name, path.read_bytes())})
-        assert response.status_code == 409 and "LTR" in response.text
-        assert client.get(BASE).json()["versions"] == []
+    response = client.post(UPLOAD, files={"file": (path.name, path.read_bytes())})
+    assert response.status_code == 409 and "LTR" in response.text
+    assert client.get(BASE + "/legacy-source").status_code == 404
 
 
 @pytest.mark.parametrize("number", ["DL-2026-05-001", ""])
@@ -253,9 +243,9 @@ def test_labelled_ltr_stops_at_page_and_ignores_unrelated_body_references(import
     doc.add_paragraph("Compare the previous report DL-2026-05-002.")
     doc.add_paragraph("DL-2026-05-003")
     doc.save(path)
-    review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
-    assert review.status_code == 200 and review.json()["document_ltr"] == number
-    assert client.get(BASE).json()["versions"] == []
+    data = path.read_bytes()
+    assert (parse_original(data, sha256(data).hexdigest()).lab_test_request_number or "") == number
+    assert client.post(UPLOAD, files={"file": (path.name, data)}).status_code == 201
 
 
 @pytest.mark.parametrize("note", [
@@ -279,17 +269,15 @@ def test_short_ltr_in_narrative_is_not_an_identity_slot(imports, tmp_path, note,
         remarks.cell(0, 0).text = heading
     remarks.rows[-1].cells[0].text = note
     doc.save(path)
-    files = {"file": (path.name, path.read_bytes())}
-    preview = client.post(BASE + "/preview", files=files)
-    assert preview.status_code == 200 and preview.json()["document_ltr"] == number
-    saved = client.post(BASE, files=files, data={"review_token": preview.json()["review_token"]})
-    assert saved.status_code == 200 and client.get(BASE + "/1").content == path.read_bytes()
+    data = path.read_bytes()
+    assert (parse_original(data, sha256(data).hexdigest()).lab_test_request_number or "") == number
 
     # A separate number field after the narrative still binds the request.
     remarks.add_row().cells[0].text = "LTR： DL-2026-05-002"
     doc.save(path)
-    refused = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
+    refused = client.post(UPLOAD, files={"file": (path.name, path.read_bytes())})
     assert refused.status_code == 409 and "LTR" in refused.text
+    assert client.post(UPLOAD, files={"file": (path.name, data)}).status_code == 201
 
 
 @pytest.mark.parametrize("label", ["LTR:", "ltr ：", "LTR #"])
@@ -308,21 +296,13 @@ def test_short_ltr_rejects_other_project_before_review_or_commit(imports, tmp_pa
         return {"file": (path.name, path.read_bytes())}
 
     wrong = request("DL-2026-05-002")
-    for url in (BASE + "/preview", "/api/projects/P1/application-form"):
-        response = client.post(url, files=wrong)
-        assert response.status_code == 409 and "LTR" in response.text
-        assert client.get(BASE).json()["versions"] == []
+    response = client.post(UPLOAD, files=wrong)
+    assert response.status_code == 409 and "LTR" in response.text
+    assert client.get(BASE + "/legacy-source").status_code == 404
 
     valid = request("DL-2026-05-001")
-    review = client.post(BASE + "/preview", files=valid).json()
-    assert review["document_ltr"] == "DL-2026-05-001"
-    assert client.post(BASE, files=valid, data={"review_token": review["review_token"]}).status_code == 200
-    before = client.get(BASE).json()
-    token = client.post(BASE + "/preview", files=valid).json()["review_token"]
-    direct = client.post(BASE, files=wrong, data={"review_token": token})
-    assert direct.status_code == 409 and "LTR" in direct.text
-    assert client.get(BASE).json() == before
-    assert client.get(BASE + "/1").content == valid["file"][1]
+    assert client.post(UPLOAD, files=valid).status_code == 201
+    assert client.post(UPLOAD, files=wrong).status_code == 409
 
 
 @pytest.mark.parametrize("value", ["", "DL-2026-05-001"])
@@ -336,14 +316,12 @@ def test_short_ltr_ignores_prose_and_retains_unassigned_requests(imports, tmp_pa
     doc.add_paragraph("Compare prior LTR: DL-2026-05-099.")
     doc.add_paragraph("LTR reference for the previous test is DL-2026-05-098.")
     doc.save(path)
-    files = {"file": (path.name, path.read_bytes())}
-    preview = client.post(BASE + "/preview", files=files)
-    assert preview.status_code == 200 and preview.json()["document_ltr"] == value
-    saved = client.post(BASE, files=files, data={"review_token": preview.json()["review_token"]})
-    assert saved.status_code == 200 and saved.json()["revision"] == 1
+    data = path.read_bytes()
+    assert (parse_original(data, sha256(data).hexdigest()).lab_test_request_number or "") == value
+    assert client.post(UPLOAD, files={"file": (path.name, data)}).status_code == 201
 
 
-def test_block_control_in_header_is_checked_on_both_routes_but_placeholder_and_deletion_are_ignored(
+def test_block_control_in_header_is_checked_but_placeholder_and_deletion_are_ignored(
         imports, tmp_path):
     from docx import Document
     from docx.oxml import OxmlElement
@@ -365,21 +343,18 @@ def test_block_control_in_header_is_checked_on_both_routes_but_placeholder_and_d
     content.append(table._tbl)
     header._element.append(control)
     doc.save(path)
-    for url in (BASE + "/preview", "/api/projects/P1/application-form"):
-        response = client.post(url, files={"file": (path.name, path.read_bytes())})
-        assert response.status_code == 409 and "conflicting LTR" in response.text
-        assert client.get(BASE).json()["versions"] == []
+    response = client.post(UPLOAD, files={"file": (path.name, path.read_bytes())})
+    assert response.status_code == 409 and "conflicting LTR" in response.text
+    assert client.get(BASE + "/legacy-source").status_code == 404
 
     placeholder = OxmlElement("w:showingPlcHdr")
     properties.append(placeholder)
     doc.save(path)
-    review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
-    assert review.status_code == 200 and review.json()["document_ltr"] == "DL-2026-05-001"
+    data = path.read_bytes()
+    assert parse_original(data, sha256(data).hexdigest()).lab_test_request_number == "DL-2026-05-001"
     properties.remove(placeholder)
     deletion = OxmlElement("w:del")
     deletion.append(control)
     header._element.append(deletion)
     doc.save(path)
-    review = client.post(BASE + "/preview", files={"file": (path.name, path.read_bytes())})
-    assert review.status_code == 200 and review.json()["document_ltr"] == "DL-2026-05-001"
-    assert client.get(BASE).json()["versions"] == []
+    assert client.post(UPLOAD, files={"file": (path.name, path.read_bytes())}).status_code == 201

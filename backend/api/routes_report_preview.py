@@ -105,6 +105,8 @@ class Chapter(BaseModel, extra='forbid'):
 
         if self.files and self.kind not in ('sample', 'group'):
             raise ValueError('Only sample or group photo edits may contain files.')
+        if self.kind == 'chapter' and (self.request.get('photos') or self.request.get('photo_plan') is not None):
+            raise ValueError('Submit photo changes with their sample or group edit.')
         models = dict(notes=ReportNotes, chapter=ChapterWrite, sample=SampleWrite, group=GroupPhotoWrite,
                       tables=TableWrite, equipment=EquipmentDraft)
         raw = self.request.copy()
@@ -220,7 +222,11 @@ def preview_service(session=Depends(get_session), settings=Depends(get_settings)
     @contextmanager
     def read():
         with Session(bind=bind, autoflush=False) as db:
-            yield get_working_report_preparation(get_report_authoring_service(db, settings))
+            authoring = get_report_authoring_service(db, settings)
+            try:
+                yield get_working_report_preparation(authoring)
+            finally:
+                authoring.assets.close()
 
     return IsolatedReportPreview(read)
 

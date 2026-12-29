@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { ProjectFileAction, ProjectFileKey, ProjectFileOperation, ProjectFilesPreview } from "../../api/client";
+import type {
+  ApplicationFormReviewApproval, ProjectFileAction, ProjectFileKey, ProjectFileOperation, ProjectFileSelection, ProjectFilesPreview,
+} from "../../api/client";
 import { ProjectManagementDialog } from "../projects-registry/ProjectRegistryManagementDialog";
 import { useProjectFiles } from "./useProjectFiles";
-import { ApplicationOriginal } from "./ApplicationOriginal";
+import { ApplicationFormReviewPanel } from "./ApplicationFormReview";
 import { ApplicationFormResult } from "./ApplicationFormResultDetails";
 import "./ProjectFilesDialog.css";
 
@@ -15,8 +17,12 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
   const {preview, operation, loading, busy, running} = model;
   const [actions, setActions] = useState<Partial<Record<ProjectFileKey, ProjectFileAction>>>({});
   const [confirmReplacement, setConfirmReplacement] = useState(false);
+  const [reviewApplication, setReviewApplication] = useState(false);
+  const [applicationApproval, setApplicationApproval] = useState<ApplicationFormReviewApproval>();
   const closeButton = useRef<HTMLButtonElement>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
+  const applicationReviewButton = useRef<HTMLButtonElement>(null);
+  const returnToApplicationReview = useRef(false);
   const replacementPanel = useRef<HTMLElement>(null);
   const returnToGenerate = useRef(false);
   useEffect(() => {
@@ -27,9 +33,17 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     }
   }, [confirmReplacement]);
   useEffect(() => {
+    if (!reviewApplication && returnToApplicationReview.current) {
+      returnToApplicationReview.current = false;
+      applicationReviewButton.current?.focus();
+    }
+  }, [reviewApplication]);
+  useEffect(() => {
     setActions(Object.fromEntries((preview?.items ?? []).map(item => [item.key,
       item.status === "ready" && item.default_action === "generate_missing" && item.source_token ? "generate_missing" : "skip"])));
     setConfirmReplacement(false);
+    setApplicationApproval(undefined);
+    setReviewApplication(false);
   }, [preview]);
   const recovering = Boolean(operation && operation.status !== "completed" && !running);
   const locked = loading || model.needsFileCheck || busy || running || recovering || readonly || preview?.status !== "ready";
@@ -46,7 +60,14 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
     // Keep Escape and Tab inside this modal without moving a still-valid focus.
     if (close && dialog && (!dialog.contains(focused) || focused?.matches(":disabled"))) close.focus();
   }, [locked, loading, busy, running, recovering, preview, confirmReplacement]);
-  const selections = (preview?.items ?? []).map(item => ({key: item.key, source_token: item.source_token, action: actions[item.key] ?? "skip" as ProjectFileAction}));
+  const selections: ProjectFileSelection[] = (preview?.items ?? []).map(item => {
+    if (item.application_review_required) {
+      return applicationApproval ? {key: item.key, source_token: null, application_review: applicationApproval,
+        action: applicationApproval.create ? "generate_missing" : "replace_with_backup"} :
+        {key: item.key, source_token: null, action: "skip"};
+    }
+    return {key: item.key, source_token: item.source_token, action: actions[item.key] ?? "skip"};
+  });
   const replacements = selections.filter(item => item.action === "replace_with_backup");
   const replacingApplicationForm = replacements.some(item => item.key === "application_form");
   const choosingApplicationReplacement = confirmReplacement && replacingApplicationForm;
@@ -81,7 +102,8 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
       </div>}
       {preview ? <div className="project-files-list" aria-label="Project files">
         {preview.items.map(item => {
-          const action = actions[item.key] ?? "skip";
+          const reviewedApplication = Boolean(item.application_review_required);
+          const action = selections.find(selection => selection.key === item.key)?.action ?? "skip";
           const canSelect = (item.status === "ready" || item.status === "exists") && Boolean(item.source_token);
           const unavailable = locked || !canSelect;
           const location = relativeLocation(item.target_path);
@@ -107,14 +129,10 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const hasApplicationIssues = applicationIssues.length > 0;
           const message = hasApplicationIssues && !verifyingSubmittedFile
             ? undefined : state.message;
-          // The legacy preview offers the import action in its guidance. This only
-          // changes its presentation. A fresh server token still gates generation.
-          const offerImport = item.key === "application_form" && item.status === "blocked"
-            && !hasApplicationIssues && !readonly && Boolean(item.message?.startsWith("No original Word request retained."));
-          const guidance = !offerImport && !hasApplicationIssues && !canSelect && item.message ? fileListMessage(item.message) : null;
+          const guidance = !reviewedApplication && !hasApplicationIssues && !canSelect && item.message ? fileListMessage(item.message) : null;
           const needsInput = item.status !== "not_applicable" &&
             (!canSelect || result?.status === "needs_input");
-          const showRefreshHint = !offerImport && preview.status === "ready" && !readonly && needsInput &&
+          const showRefreshHint = !reviewedApplication && preview.status === "ready" && !readonly && needsInput &&
             ![message, guidance, ...applicationIssues.map(issue => issue.next_step)]
               .some(text => text?.includes(refreshFileListLabel));
           const fileWarnings = [...new Set([...item.warnings, ...(result?.warnings ?? [])].map(fileListMessage))];
@@ -122,19 +140,19 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
           const existingDescriptionId = statusLabel ? undefined : `${stateId}-existing`;
           const descriptionIds = [existingDescriptionId, showState ? stateId : undefined].filter(Boolean).join(" ");
           return <section className="project-files-row" key={item.key}>
+            {reviewedApplication ? <div className="project-files-choice"><span><strong>{item.label}</strong>{location && <small>{location}</small>}</span></div> :
             <label className="project-files-choice"><input type="checkbox" aria-label={item.label} aria-describedby={descriptionIds} checked={action !== "skip" && !(locked && state.tone === "success")} disabled={unavailable}
               onChange={event => change(item.key, event.target.checked ? item.status === "exists" ? "replace_with_backup" : "generate_missing" : "skip")} />
               <span><strong>{item.label}</strong>{location ? <small>{location}</small> : null}</span>
               {existingDescriptionId && <span id={existingDescriptionId} hidden>Existing file</span>}
-            </label>
+            </label>}
             {(showState || item.key === "application_form") && <div className="project-files-state">
               <div id={stateId}>
                 {statusLabel && <strong className={tone ? `project-files-status-${tone}` : undefined}>
                   {tone === "success" && <span aria-hidden="true">✓ </span>}
                   {statusLabel}
                 </strong>}
-                {offerImport && <p>Import an E-3718 DOCX first. To keep manual edits outside confirmed fields, choose the edited copy.</p>}
-                {message && <p>{message}</p>}
+                {message && (!reviewedApplication || result) && <p>{message}</p>}
                 {guidance && guidance !== message && <p>{guidance}</p>}
                 {details && <ApplicationFormResult details={details} />}
                 {backfill && !details && <p>{backfill.updated} updated · {backfill.unchanged} already matched · {backfill.needs_review} to review</p>}
@@ -144,20 +162,34 @@ export function ProjectFilesDialog({projectId, initialPreview, readonly = false,
                 {showRefreshHint && <p>After correcting this, choose {refreshFileListLabel}.</p>}
                 {fileWarnings.map(warning => <p key={warning}>{warning}</p>)}
               </div>
-              {item.key === "application_form" && !confirmReplacement && <ApplicationOriginal
-                projectId={projectId} inline={offerImport} disabled={locked} onImported={() => void model.refresh()} />}
+              {reviewedApplication && !confirmReplacement && !reviewApplication && <div className="project-files-review-actions">
+                <button ref={applicationReviewButton} className="ui-secondary-action" type="button" disabled={locked} onClick={() => {
+                  setApplicationApproval(undefined); setReviewApplication(true);
+                }}>{applicationApproval ? "Review again" : "Review Application Form"}</button>
+                {applicationApproval && <>
+                  <span>{applicationApproval.create ? "Creation confirmed" : `${applicationApproval.fields.length} updates selected`}</span>
+                  <button className="ui-secondary-action" type="button" disabled={locked} onClick={() => setApplicationApproval(undefined)}>Remove from batch</button>
+                </>}
+              </div>}
             </div>}
           </section>;
         })}
       </div> : null}
+      {reviewApplication && <ApplicationFormReviewPanel projectId={projectId} disabled={locked}
+        sanitizeMessage={fileListMessage}
+        onApprove={approval => {
+          setApplicationApproval(approval);
+          returnToApplicationReview.current = true;
+          setReviewApplication(false);
+        }}
+        onCancel={() => {returnToApplicationReview.current = true; setReviewApplication(false);}} />}
       {confirmReplacement ? <section ref={replacementPanel} tabIndex={-1} className="project-files-replacement" aria-label="Confirm replacements">
         <strong>{choosingApplicationReplacement ? "Replace the existing Application Form?" : (
           <>Back up and replace {replacements.length} existing file{replacements.length === 1 ? "" : "s"}?</>
         )}</strong>
         <ul>{preview?.items.filter(item => replacements.some(selectedItem => selectedItem.key === item.key)).map(item => <li key={item.key}>{item.label} — {relativeLocation(item.target_path)}</li>)}</ul>
         {choosingApplicationReplacement ? <>
-          <p>Regeneration starts from the imported original. External edits will not be merged.
-            Back up keeps the old form in a dated folder in <code>History</code>.</p>
+          <p>Apply the confirmed changes to the reviewed work file. Back up keeps the previous form in <code>History</code>.</p>
           {replacements.length > 1 && <p>Other selected replacements back up to <code>History</code>.</p>}
         </> : <>
           <p>Originals are backed up in a dated folder under <code>History</code> in the local project workspace.</p>

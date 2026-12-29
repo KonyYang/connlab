@@ -134,7 +134,7 @@ class ProjectService:
             form, samples = project_snapshot_records(created.project_id, snapshot)
             self._forms.create(form)
             if source is not None:
-                self._forms.capture_intake_original(form, asset=source, values=snapshot, asset_id=None)
+                self._forms.register_intake_application_source(form, asset=source, asset_id=None)
             for sample in samples:
                 self._samples.create(sample)
         return created

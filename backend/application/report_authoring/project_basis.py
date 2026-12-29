@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 import re
 
-from backend.infrastructure.office.report_authoring.application_conditions import transfer_limits
+from backend.modules.intake.application_transfer_hint import transfer_limits
 
 from .plan_review import _codes, _REV
 from .wording import purpose_facts

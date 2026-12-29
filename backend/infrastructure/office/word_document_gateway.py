@@ -9,13 +9,16 @@ import re
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from pathlib import Path
+from hashlib import file_digest
 from uuid import uuid4
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
 from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.office.application_form_saved_package import saved_control_lab_values
+from backend.infrastructure.office.application_form_review_tables import review_table_cells, write_reviewed_table_values
 from backend.infrastructure.office.application_form_word_gateway import (
     _field_value_matches,
     _location_issue,
@@ -23,6 +26,7 @@ from backend.infrastructure.office.application_form_word_gateway import (
     drop_duplicate_application_form_aliases,
     normalize_label,
     read_saved_lab_values_with_com,
+    read_saved_table_values_with_com,
     write_application_form_fields_with_com,
 )
 from backend.infrastructure.office.application_form_word_sample_table import (
@@ -211,27 +215,63 @@ class WordDocumentGateway:
             os.replace(temporary, path)
         return result
 
-    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
-        """Read back the saved Word package independently of the writer's in-memory receipt."""
+    def _saved_application_values(self, path: Path, keys: set[str], *, reopen: bool):
         controls = {}
+        keys = keys - {"ltr_number"}
+        word_values = None
         with self._protected_package_gateway.readable_copy(path) as readable:
             if application_form_requires_com(readable):
-                with phase("independent_reopen"):
-                    word_values = read_saved_lab_values_with_com(path, set(expected))
+                if reopen:
+                    with phase("independent_reopen"):
+                        word_values = read_saved_lab_values_with_com(path, keys)
                 with phase("read_package"):
-                    values = saved_control_lab_values(readable, set(expected), controls=controls)
+                    values = saved_control_lab_values(readable, keys, controls=controls)
             else:
-                word_values = None
                 document = Document(readable)
                 tables = document.tables
                 rows = [list(_plain_table_rows(table)) for table in tables]
                 sections, samples = _plain_form_sections(document, rows, exclude_samples=True)
                 locations = _locate_labeled_fields(
-                    document, expected, APPLICATION_FORM_FIELD_LABELS, sections=sections,
+                    document, keys, APPLICATION_FORM_FIELD_LABELS, sections=sections,
+                    next_row_fields=APPLICATION_FORM_NEXT_ROW_FIELDS,
                     excluded_tables=samples, allow_legacy_fallbacks=False, ambiguous=set(),
                 )
                 values = {key: tables[table].rows[row].cells[column].text
                           for key, (table, row, _, column) in locations.items()}
+        return values, word_values, controls
+
+    def read_application_form_values(self, path: Path, keys: set[str]) -> dict[str, str]:
+        """Read values with uniquely identifiable physical field targets."""
+        values, _, _ = self._saved_application_values(path, keys, reopen=False)
+        return values
+
+    def read_application_form_table_values(self, path: Path, *, reopen=False):
+        with self._protected_package_gateway.readable_copy(path) as readable:
+            document = Document(readable)
+            targets = _plain_review_table_cells(document)
+            values = {key: target.values() for key, target in targets.items()}
+            if reopen and application_form_requires_com(readable):
+                visible = read_saved_table_values_with_com(path)
+                values = {key: value for key, value in values.items()
+                          if key in visible and paired_requirement_text(value["value"]) == paired_requirement_text(visible[key])}
+        return values
+
+    def application_form_embedded_assets(self, path: Path) -> tuple[tuple[str, str], ...]:
+        """Verify that Word retained the original embedded images and objects."""
+        prefixes = ("word/media/", "word/embeddings/", "word/activeX/")
+        assets = []
+        with self._protected_package_gateway.readable_copy(path) as readable:
+            with ZipFile(readable) as package:
+                for name in package.namelist():
+                    prefix = next((prefix for prefix in prefixes if name.startswith(prefix)), None)
+                    if prefix and not name.endswith("/"):
+                        with package.open(name) as part:
+                            assets.append((prefix, file_digest(part, "sha256").hexdigest()))
+        return tuple(sorted(assets))
+
+    def verify_saved_lab_fields(self, path: Path, expected: dict[str, str]) -> SavedLabVerification:
+        """Read back the saved Word package independently of the writer's in-memory receipt."""
+        values, word_values, controls = self._saved_application_values(path, set(expected), reopen=True)
         issues = []
         for key, value in expected.items():
             if not value:
@@ -260,6 +300,7 @@ class WordDocumentGateway:
         sample_rows: tuple[dict[str, str], ...] | None = None,
         skip_issues: tuple[WordApplicationFormIssue, ...] = (),
         test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
+        table_fields: dict[str, str] | None = None,
     ) -> WordSection2WriteResult:
         """Write known application fields into visible Word form/table targets."""
         path = Path(source_path)
@@ -284,6 +325,8 @@ class WordDocumentGateway:
                 options["skip_issues"] = skip_issues
             if test_requirement_rows is not None:
                 options["test_requirement_rows"] = test_requirement_rows
+            if table_fields:
+                options["table_fields"] = table_fields
             if sample_rows == ():
                 if password_protected:
                     return self._save_protected_generated_form(path, normalized_fields, options)
@@ -298,7 +341,7 @@ class WordDocumentGateway:
             )
             result = _write_plain_application_form(
                 temporary, normalized_fields, sample_rows=sample_rows, skip_issues=skip_issues,
-                test_requirement_rows=test_requirement_rows,
+                test_requirement_rows=test_requirement_rows, table_fields=table_fields,
             )
             self._install_form(temporary, protection_state, path)
         return result
@@ -360,6 +403,7 @@ def _write_plain_application_form(
     path: Path, fields: dict[str, str], *, sample_rows: tuple[dict[str, str], ...] | None = None,
     skip_issues: tuple[WordApplicationFormIssue, ...] = (),
     test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
+    table_fields: dict[str, str] | None = None,
 ) -> WordSection2WriteResult:
     document = Document(path)
     partial = sample_rows == ()
@@ -402,6 +446,9 @@ def _write_plain_application_form(
     changed: list[WordSection2FieldChange] = []
     unchanged: list[WordSection2FieldChange] = []
     warnings: list[str] = []
+    if table_fields:
+        targets = _plain_review_table_cells(document)
+        changed.extend(write_reviewed_table_values(targets, table_fields, _update_paired_plain_cell))
     for field_key, new_value in fields.items():
         if (field_key, None) in issue_by_target and field_key != "ltr_number":
             continue
@@ -458,6 +505,22 @@ def _plain_preceding_table_heading(table) -> str:
     if previous is not None and previous.tag.endswith("}p"):
         return "".join(previous.xpath(".//w:t/text()"))
     return ""
+
+
+def _plain_review_table_cells(document):
+    rows = [list(_plain_table_rows(table, include_merges=True)) for table in document.tables]
+    sections, _ = _plain_form_sections(document, rows, exclude_samples=True)
+    return review_table_cells(rows, read=lambda cell: cell.text, identify=lambda cell: cell._tc,
+                              excluded=sections.non_request_tables(), can_edit=_safe_review_cell)
+
+
+def _safe_review_cell(cell):
+    sensitive = {qn(f"w:{tag}") for tag in (
+        "drawing", "pict", "object", "sdt", "fldSimple", "fldChar", "instrText", "hyperlink",
+        "ins", "del", "commentRangeStart", "bookmarkStart", "footnoteReference",
+    )}
+    return (len(cell.paragraphs) == 1 and len([run for run in cell.paragraphs[0].runs if run.text]) <= 1
+            and not any(node.tag in sensitive for node in cell._tc.iter()))
 
 
 def _plain_form_sections(document, rows, *, exclude_samples):

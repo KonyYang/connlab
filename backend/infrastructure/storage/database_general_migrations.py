@@ -8,6 +8,15 @@ from typing import Any
 from sqlalchemy.engine import Engine
 
 
+def _migrate_application_form_transfer_hint(engine: Engine) -> None:
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(application_forms)")}
+        if columns and "transfer_time_hint" not in columns:
+            connection.exec_driver_sql("ALTER TABLE application_forms ADD COLUMN transfer_time_hint VARCHAR(32)")
+
+
 def _migrate_temporary_project_intake_snapshot(engine: Engine) -> None:
     """Add nullable frozen intake facts without rewriting existing rows."""
     if engine.dialect.name != 'sqlite':

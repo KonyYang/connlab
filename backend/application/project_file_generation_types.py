@@ -52,6 +52,8 @@ class StagedApplicationForm:
     details: ApplicationResultDetails
     verified_sha256: str
     confirmed_lab_fields: dict[str, str]
+    selected_fields: dict[str, str] | None = None
+    business_token: str | None = None
 
     def __fspath__(self) -> str:
         return str(self.path)

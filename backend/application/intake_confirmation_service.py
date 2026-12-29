@@ -18,6 +18,7 @@ from backend.domain import (
     IntakeCaseStatus,
     IntakeDraft,
     IntakePackage,
+    IntakePackageSourceType,
     Project,
     ProjectStatus,
     SampleInfo,
@@ -59,7 +60,7 @@ class ProjectStore(Protocol):
 
 
 class ApplicationFormStore(Protocol):
-    def capture_intake_original(self, form, *, asset, values, asset_id) -> None: ...
+    def register_intake_application_source(self, form, *, asset, asset_id) -> None: ...
 
     def create(self, form: ApplicationForm) -> ApplicationForm: ...
 
@@ -126,10 +127,8 @@ class IntakeConfirmationService:
             raise IntakeConfirmationError("Intake case is already confirmed.")
 
         package = self._get_package(intake_case.package_id)
-        selected_asset = self._get_selected_asset(intake_case)
-        draft = self._get_draft(intake_case.case_id)
-        draft_data = self._merged_draft_data(draft)
-        self._validate_required_fields(draft_data)
+        selected_asset = self._get_selected_asset(intake_case, package)
+        draft_data = self._confirmed_fields(intake_case.case_id, received_form=selected_asset is not None)
 
         project_id = uuid4().hex
         project = self._project_store.create(self._to_project(project_id, draft_data))
@@ -148,17 +147,19 @@ class IntakeConfirmationService:
             self._file_asset_store.create(asset)
             for asset in self._to_file_assets(project.project_id, package, selected_asset)
         )
-        try:
-            self._application_form_store.capture_intake_original(
-                form, asset=selected_asset, values=draft_data, asset_id=assets[0].asset_id,
-            )
-        except ValueError as exc:
-            raise IntakeConfirmationError(str(exc)) from exc
+        if selected_asset is not None:
+            try:
+                self._application_form_store.register_intake_application_source(
+                    form, asset=selected_asset, asset_id=assets[0].asset_id,
+                )
+            except ValueError as exc:
+                raise IntakeConfirmationError(str(exc)) from exc
         confirmed_case = self._intake_case_store.update(
             replace(
                 intake_case,
                 status=IntakeCaseStatus.CONFIRMED,
                 confirmed_project_id=project.project_id,
+                selected_form_asset_id=selected_asset.asset_id if selected_asset else None,
             )
         )
 
@@ -178,11 +179,9 @@ class IntakeConfirmationService:
         if intake_case.status is not IntakeCaseStatus.NEEDS_REVIEW:
             raise IntakeConfirmationError("Only reviewed intake cases can be previewed.")
 
-        self._get_package(intake_case.package_id)
-        self._get_selected_asset(intake_case)
-        draft = self._get_draft(intake_case.case_id)
-        draft_data = self._merged_draft_data(draft)
-        self._validate_required_fields(draft_data)
+        package = self._get_package(intake_case.package_id)
+        selected_asset = self._get_selected_asset(intake_case, package)
+        draft_data = self._confirmed_fields(intake_case.case_id, received_form=selected_asset is not None)
 
         # Stable preview IDs are never persisted; the same transformers used by
         # confirm_case produce the exact domain values that a later write maps.
@@ -236,8 +235,10 @@ class IntakeConfirmationService:
             raise IntakeConfirmationNotFoundError(f"Intake package not found: {package_id}")
         return package
 
-    def _get_selected_asset(self, intake_case: IntakeCase) -> IntakeAsset:
+    def _get_selected_asset(self, intake_case: IntakeCase, package: IntakePackage) -> IntakeAsset | None:
         if not intake_case.selected_form_asset_id:
+            if package.source_type in {IntakePackageSourceType.MANUAL, IntakePackageSourceType.OUTLOOK_MSG}:
+                return None
             raise IntakeConfirmationError("Intake case has no selected application form asset.")
         asset = self._intake_asset_store.get(intake_case.selected_form_asset_id)
         if asset is None:
@@ -246,6 +247,13 @@ class IntakeConfirmationService:
             )
         if asset.package_id != intake_case.package_id:
             raise IntakeConfirmationError("Selected asset does not belong to the intake package.")
+        if (package.source_type is IntakePackageSourceType.MANUAL
+                and asset.stored_path == package.source_stored_path
+                and asset.extension.casefold() == ".json"):
+            # Earlier manual drafts labelled their structured receipt as an attachment.
+            return None
+        if Path(asset.original_name).suffix.casefold() != ".docx":
+            raise IntakeConfirmationError("The selected application form must be a DOCX file.")
         return asset
 
     def _get_draft(self, case_id: str) -> IntakeDraft:
@@ -272,16 +280,21 @@ class IntakeConfirmationService:
             raise IntakeConfirmationError(f"{field_name} must be a JSON object.")
         return value
 
-    def _validate_required_fields(self, data: dict[str, Any]) -> None:
+    def _confirmed_fields(self, case_id: str, *, received_form: bool) -> dict[str, Any]:
+        data = self._merged_draft_data(self._get_draft(case_id))
         blockers = [
             issue.message
-            for issue in evaluate_section1_precheck(data)
+            for issue in evaluate_section1_precheck(data, received_form=received_form)
             if issue.level == "error"
         ]
         if blockers:
             raise IntakeConfirmationError(
                 "SECTION 1 precheck blockers: " + "; ".join(blockers)
             )
+        if not received_form:
+            data.pop("form_no", None)
+            data.pop("revision", None)
+        return data
 
     def _to_project(self, project_id: str, data: dict[str, Any]) -> Project:
         return Project(
@@ -309,10 +322,11 @@ class IntakeConfirmationService:
         self,
         project_id: str,
         package: IntakePackage,
-        selected_asset: IntakeAsset,
+        selected_asset: IntakeAsset | None,
     ) -> tuple[FileAsset, ...]:
-        assets = [
-            FileAsset(
+        assets = []
+        if selected_asset:
+            assets.append(FileAsset(
                 asset_id=uuid4().hex,
                 project_id=project_id,
                 asset_type=FileAssetType.APPLICATION_FORM,
@@ -322,8 +336,9 @@ class IntakeConfirmationService:
                 source_intake_asset_id=selected_asset.asset_id,
                 source_role="selected_application_form",
                 sha256=selected_asset.sha256,
-            ),
-            FileAsset(
+            ))
+        if package.source_type is IntakePackageSourceType.OUTLOOK_MSG:
+            assets.append(FileAsset(
                 asset_id=uuid4().hex,
                 project_id=project_id,
                 asset_type=FileAssetType.ATTACHMENT,
@@ -331,10 +346,11 @@ class IntakeConfirmationService:
                 original_name=package.source_original_name,
                 source_package_id=package.package_id,
                 source_role="email_source",
-            ),
-        ]
+            ))
         for asset in self._intake_asset_store.list_by_package(package.package_id):
-            if asset.asset_id == selected_asset.asset_id:
+            if ((selected_asset and asset.asset_id == selected_asset.asset_id)
+                    or (package.source_type is IntakePackageSourceType.MANUAL
+                        and asset.stored_path == package.source_stored_path)):
                 continue
             assets.append(
                 FileAsset(

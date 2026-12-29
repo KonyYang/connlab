@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import fields, replace
 from datetime import datetime, timezone
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 
@@ -36,23 +36,16 @@ class ApplicationFormRepository:
             return None
         return ApplicationOriginal(**{item.name: getattr(row, item.name) for item in fields(ApplicationOriginal)})
 
-    def original_history(self, project_id: str) -> list[dict]:
-        model = ApplicationOriginalModel
-        query = select(model.revision, model.source_name, model.output_name, model.sha256,
-                       model.imported_at, model.form_id).where(model.project_id == project_id)
-        return [dict(row) for row in self._session.execute(query.order_by(model.revision.desc())).mappings()]
-
-    def capture_intake_original(self, form: ApplicationForm, *, asset, values: dict, asset_id: str | None) -> None:
-        """Copy only from the managed Intake upload, once, in the project creation transaction."""
-        from backend.application.project_request_material_collection_helpers import safe_material_filename
-
+    def register_intake_application_source(self, form: ApplicationForm, *, asset, asset_id: str | None) -> None:
+        """Verify the managed intake receipt and link it when the caller has not registered it."""
         if not asset or Path(asset.original_name).suffix.casefold() != ".docx":
             return
         try:
-            data = asset.stored_path.read_bytes()
+            with asset.stored_path.open("rb") as stream:
+                digest = file_digest(stream, "sha256").hexdigest()
         except OSError as exc:
             raise ValueError("The imported request is unavailable. Import the Application Form again.") from exc
-        if asset.sha256 and sha256(data).hexdigest() != asset.sha256:
+        if asset.sha256 and digest != asset.sha256:
             raise ValueError("The request changed during import. Review the Application Form again.")
         if asset_id is None:
             from uuid import uuid4
@@ -66,9 +59,6 @@ class ApplicationFormRepository:
                 source_role="selected_application_form", source_package_id=asset.package_id,
                 source_intake_asset_id=asset.asset_id,
             ))
-        self.retain_original(form, data=data, source_name=asset.original_name, values=values,
-                             output_name=safe_material_filename(asset.original_name, asset.asset_id),
-                             source_asset_id=asset_id, expected_revision=0)
 
     def retain_original(self, form: ApplicationForm, *, data: bytes, source_name: str, output_name: str,
                         source_asset_id: str | None, values: dict, expected_revision: int) -> ApplicationOriginal:
@@ -164,6 +154,7 @@ class ApplicationFormRepository:
         row.received_date = form.received_date
         row.estimated_completion_date = form.estimated_completion_date
         row.sample_condition = form.sample_condition
+        row.transfer_time_hint = form.transfer_time_hint
         self._session.flush()
         return form
 
@@ -249,6 +240,7 @@ def _form_to_model(form: ApplicationForm) -> ApplicationFormModel:
         received_date=form.received_date,
         estimated_completion_date=form.estimated_completion_date,
         sample_condition=form.sample_condition,
+        transfer_time_hint=form.transfer_time_hint,
     )
 
 
@@ -285,6 +277,7 @@ def _form_to_domain(row: ApplicationFormModel) -> ApplicationForm:
         received_date=row.received_date,
         estimated_completion_date=row.estimated_completion_date,
         sample_condition=row.sample_condition,
+        transfer_time_hint=row.transfer_time_hint,
     )
 
 

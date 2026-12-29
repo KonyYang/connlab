@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 from backend.api.dependencies import (
     get_report_authoring_service, get_session, get_worksheet_matrices, get_worksheet_reader,
 )
-from backend.infrastructure.office.report_authoring.application_conditions import transfer_constraint
 from backend.infrastructure.storage.repositories.intake import ApplicationFormRepository
 from backend.application.report_authoring.results_worksheet import worksheet_plan, worksheet_word
 from backend.application.report_tools_package import MAX_MANIFEST, MAX_SOURCE, MAX_SUMMARY
@@ -227,6 +226,26 @@ def upload_source(project_id: str, role: str = Form(...), expected_revision: int
         raise _error(exc) from exc
 
 
+@router.post("/reference-review")
+def review_reference(project_id: str, expected_revision: int = Form(ge=0),
+                     file: UploadFile = File(...), service=Depends(get_report_authoring_service)):
+    content = file.file.read(50 * 1024 * 1024 + 1)
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(413, "Select a historical report of up to 50 MB.")
+    try:
+        source = service.review_reference(project_id, file_name=file.filename or "", content=content,
+                                          expected_revision=expected_revision)
+    except (LookupError, ValueError, OSError) as exc:
+        raise _error(exc) from exc
+    return {"source_id": source.source_id, "revision": expected_revision}
+
+
+@router.delete("/reference-review/{source_id}")
+def cancel_reference_review(project_id: str, source_id: str, service=Depends(get_report_authoring_service)):
+    service.assets.forget_reference_review(project_id, source_id)
+    return {"cancelled": True}
+
+
 @router.post('/sources/temperature-results-folder', dependencies=[Depends(require_project_folder_write_slot)])
 def upload_temperature_results_folder(project_id: str, expected_revision: int = Form(ge=0),
                                       manifest: UploadFile = File(...), source: UploadFile = File(...),
@@ -252,7 +271,11 @@ def get_worksheet(project_id: str, response: Response, matrices=Depends(get_work
     response.headers['Cache-Control'] = 'no-store'
 
     def read_transfer():
-        return transfer_constraint(ApplicationFormRepository(session).current_original(project_id))
+        forms = ApplicationFormRepository(session).list_by_project(project_id)
+        if len(forms) == 1:
+            return forms[0].transfer_time_hint or ""
+        return ""
+
 
     try:
         return worksheet_plan(matrices, project_id, read_transfer=read_transfer)

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import date
 import hashlib
 import json
 import re
@@ -121,14 +119,6 @@ def project_snapshot_records(project_id: str, snapshot: dict):
         if re.search(r'\d', row.get('quantity', '')) else ''} for row in snapshot['samples']]
     projector = IntakeDataProjector()
     form = projector.application_form(project_id, data)
-    # Formal Intake keeps its existing date behavior; temporary capture also
-    # retains the editor's request date for downstream Basic Information.
-    raw_date = str(data.get('request_date') or '').replace('/', '-')
-    try:
-        captured_date = date.fromisoformat(raw_date) if raw_date else None
-    except ValueError:
-        captured_date = None
-    form = replace(form, request_date=captured_date)
     samples = projector.sample_infos(project_id, form.form_id, data)
     return form, samples
 

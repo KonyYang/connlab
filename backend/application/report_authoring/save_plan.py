@@ -4,7 +4,7 @@ from hashlib import sha256
 from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
-from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportTemplateContentConflict
 from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
 from . import save_replan, worksheet_publish
@@ -171,6 +171,8 @@ def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publi
             raise Unavailable('blocked', 'Inputs changed during projection. Review the current scope.')
     except Unavailable as exc:
         result = _blocked(exc.status, str(exc))
+    except ReportTemplateContentConflict as exc:
+        result = _blocked('template_incompatible', str(exc))
     except (ValueError, LookupError, OSError, BadZipFile) as exc:
         result = _blocked('blocked', str(exc))
     if expected_plan_id is not None and result[1]['plan_id'] != expected_plan_id:

@@ -9,8 +9,6 @@ from backend.application import (
     ManualSampleInput,
 )
 from backend.domain import (
-    IntakeAsset,
-    IntakeAssetRole,
     IntakeCase,
     IntakeCaseStatus,
     IntakeDraft,
@@ -32,19 +30,6 @@ class PackageStore:
         """Create one package."""
         self.items[package.package_id] = package
         return package
-
-
-class AssetStore:
-    """In-memory asset store."""
-
-    def __init__(self) -> None:
-        """Create an empty store."""
-        self.items: dict[str, IntakeAsset] = {}
-
-    def create(self, asset: IntakeAsset) -> IntakeAsset:
-        """Create one asset."""
-        self.items[asset.asset_id] = asset
-        return asset
 
 
 class CaseStore:
@@ -74,7 +59,7 @@ class DraftStore:
 
 
 def test_manual_intake_creates_review_case_without_project(tmp_path: Path) -> None:
-    """Manual no-email intake creates package, asset, case, and draft records."""
+    """Manual no-email intake creates a review case backed by entered data."""
     result = _service(tmp_path).create_manual_case(
         ManualIntakeInput(
             product_name="Connector sample",
@@ -89,10 +74,8 @@ def test_manual_intake_creates_review_case_without_project(tmp_path: Path) -> No
     assert result.package.source_type is IntakePackageSourceType.MANUAL
     assert result.package.status is IntakePackageStatus.READY_FOR_REVIEW
     assert result.package.source_stored_path.is_file()
-    assert result.asset.asset_role is IntakeAssetRole.SELECTED_APPLICATION_FORM
-    assert result.asset.stored_path == result.package.source_stored_path
     assert result.case.status is IntakeCaseStatus.NEEDS_REVIEW
-    assert result.case.selected_form_asset_id == result.asset.asset_id
+    assert result.case.selected_form_asset_id is None
     assert result.missing_required_fields == ()
     draft = json.loads(result.draft.parsed_fields_json)
     assert draft["product_name"] == "Connector sample"
@@ -115,7 +98,6 @@ def _service(tmp_path: Path) -> ManualIntakeService:
     return ManualIntakeService(
         IntakeStorage(tmp_path / "intake"),
         PackageStore(),
-        AssetStore(),
         CaseStore(),
         DraftStore(),
     )

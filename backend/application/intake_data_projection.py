@@ -6,6 +6,7 @@ import re
 from typing import Any
 from uuid import uuid4
 
+from backend.application.intake_mappers import parse_application_request_date
 from backend.domain import ApplicationForm, SampleInfo
 
 
@@ -19,6 +20,7 @@ class IntakeDataProjector:
             form_no=self._optional_text(data, "form_no") or "UNCONFIRMED",
             revision=self._optional_text(data, "revision") or "UNCONFIRMED",
             requester=self._text(data, "requester"),
+            request_date=parse_application_request_date(self._optional_text(data, "request_date")),
             phone=self._optional_text(data, "phone"),
             email=self._optional_text(data, "email"),
             business_unit=self._optional_text(data, "business_unit"),
@@ -43,6 +45,7 @@ class IntakeDataProjector:
             received_date=self._optional_text(data, "received_date"),
             estimated_completion_date=self._optional_text(data, "estimated_completion_date"),
             sample_condition=self._optional_text(data, "sample_condition"),
+            transfer_time_hint=self._optional_text(data, "transfer_time_hint"),
         )
 
     def sample_infos(

@@ -3,7 +3,7 @@ import {ApiRequestError} from '../../api/client';
 import {downloadReportVersion, type ReportAuthoringState} from '../../api/reportAuthoring';
 import {
   generateReport, importPublishedReport, inspectReportOutput, migrateReport, previewPublishedReport,
-  previewReportMigration, restoreInternalVersion, type GenerationRequest, type OutputInspection,
+  previewReportMigration, restoreInternalVersion, type ExistingReportAction, type GenerationRequest, type OutputInspection,
   type ReportCandidateFile, type ReportChoice, type ReportReview,
 } from '../../api/internalReport';
 import {runtimeSessionStorage} from '../../runtimeEnvironment';
@@ -140,17 +140,25 @@ function Generate({state,busy,locked,run,install}:Common) {
   if(!target)return busy?null:<ActionButton icon="refresh" onClick={inspect}>Check output location</ActionButton>;
   const replace=target.exists;
   const blocked=replace && (!target.replace_allowed || !target.sha256);
+  const disabled=busy || locked || blocked || !target.file_name;
+  function generate(action?:ExistingReportAction) {
+    if (!target) return;
+    write({expected_revision:revision,request_id:crypto.randomUUID(),target_review:target.target_review,
+      replace_sha256:replace?target.sha256:'',existing_file_action:action});
+  }
   return <>
     <p>Generate a Word copy from this saved version. This does not issue the report.</p>
     <strong>Output · {target.file_name}</strong>
     {target.reason && <p role={blocked?'alert':'status'}>{target.reason}</p>}
-    {replace && !blocked && <p role="alert">A file with this name already exists. Replacing it keeps a recoverable backup.</p>}
+    {replace && !blocked && <p role="alert">A file with this name already exists. Edits made in Word will not be merged. Overwrite keeps a recovery copy. Move to History keeps the original report with its name.</p>}
     {blocked && !target.reason && <p role="alert">This file cannot be replaced. Check the target and try again.</p>}
     <ActionBar label="Word output">
-      <ActionButton icon="file-export" variant={replace?'risk':'primary'} disabled={busy || locked || blocked || !target.file_name}
-        onClick={()=>write({expected_revision:revision,request_id:crypto.randomUUID(),target_review:target.target_review,replace_sha256:replace?target.sha256:''})}>
-        {replace?'Back up and replace':'Generate Word copy'}
-      </ActionButton>
+      {replace ? <>
+        <ActionButton variant="risk" disabled={disabled} onClick={()=>generate('overwrite')}>Overwrite</ActionButton>
+        <ActionButton icon="file-export" disabled={disabled} onClick={()=>generate('archive')}>Move existing file to History and generate</ActionButton>
+      </> : <ActionButton icon="file-export" variant="primary" disabled={disabled} onClick={()=>generate()}>
+        Generate Word copy
+      </ActionButton>}
     </ActionBar>
   </>;
 }
@@ -213,11 +221,11 @@ function Migration({state,busy,locked,run,install}:Common) {
   return <>
     <p>Choose the starting content for this project. Review differences before adoption. The original files remain unchanged.</p>
     <fieldset disabled={busy || locked}>
-      {state.live?.has_retained && <label>
+      {(state.live?.has_retained || state.live?.content_migration_available) && <label>
         <input type="radio" name="source" checked={choice?.choice==='retained'} onChange={()=>choose({choice:'retained'})}/>
-        Saved internal copy
+        {state.live?.content_migration_available?'Currently saved report':'Saved internal copy'}
       </label>}
-      {!state.live?.issued && <>
+      {!state.live?.issued && (!state.live?.content_migration_available || state.live?.legacy_adoptable) && <>
       {!state.live?.has_retained && !state.live?.internal && !state.live?.template_unavailable &&
         <label><input type="radio" name="source" checked={choice?.choice==='template'} onChange={()=>choose({choice:'template'})}/>
         Start from the approved template</label>}

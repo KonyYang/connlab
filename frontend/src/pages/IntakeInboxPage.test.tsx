@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiRequestError,
   completeNewProject,
+  createManualIntake,
   createTemporaryProject,
   ensureNewProjectApplicationDraft,
   getIntakeCaseReview,
@@ -37,6 +38,7 @@ vi.mock("../api/client", async (importOriginal) => {
   return {
     ...actual,
     completeNewProject: vi.fn(),
+    createManualIntake: vi.fn(),
     createTemporaryProject: vi.fn(),
     ensureNewProjectApplicationDraft: vi.fn(),
     getIntakeCaseReview: vi.fn(),
@@ -83,6 +85,42 @@ describe("IntakeInboxPage local LTR duplicate cancel recovery", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("opens the existing application editor for a manual request without an attachment", async () => {
+    const manualPackage = {
+      ...testMail([]),
+      package_id: "manual-1",
+      source_type: "manual",
+      source_original_name: "manual_intake.json",
+      subject: "Manual intake draft",
+      source_stored: true,
+      case_count: 1,
+      candidate_assets: [],
+      cases: []
+    };
+    vi.mocked(createManualIntake).mockResolvedValue({
+      package_id: manualPackage.package_id,
+      case_id: "case-1",
+      draft_id: "draft-1",
+      package_status: "ready_for_review",
+      selected_form_asset_id: null,
+      missing_required_fields: ["product_name", "requester"],
+      next_action: "complete_required_manual_fields"
+    });
+    vi.mocked(getIntakePackageDetail).mockResolvedValue(manualPackage);
+    vi.mocked(getIntakeCaseReview).mockResolvedValue({
+      ...reviewWithCase,
+      cases: [{ ...activeCase, selected_form_asset_id: null, selected_asset_name: null }]
+    });
+
+    render(<Harness initialSession={EMPTY_INTAKE_SESSION} />);
+    await userEvent.click(screen.getByRole("button", { name: "Fill in application manually" }));
+
+    expect(await screen.findByText("Application information")).toBeTruthy();
+    expect(screen.getByText("Manual application")).toBeTruthy();
+    expect(createManualIntake).toHaveBeenCalledWith({});
+    expect(selectIntakeApplicationForm).not.toHaveBeenCalled();
   });
 
   it("imports the first recognized request in mail order and displays its revision warning separately", async () => {

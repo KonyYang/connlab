@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api import dependencies as deps
+from backend.api.routes_project_application_form_write_back import ApproveWorkingRequest
 from backend.infrastructure.files.local_folder_open_gateway import open_explorer_folder
 
 
@@ -21,6 +22,7 @@ class FileChoice(BaseModel):
     key: Literal["customer_feedback_form", "fee_form", "test_record", "test_status", "application_form", "llcr_record", "cr_record", "ir_dwv_record"]
     source_token: str | None = None
     action: Literal["generate_missing", "skip", "replace_with_backup", "overwrite"]
+    application_review: ApproveWorkingRequest | None = None
 
 
 class StartFilesRequest(BaseModel):
@@ -63,7 +65,11 @@ def open_backup(project_id: str, request: OpenBackupRequest | None = None, servi
 
 @router.post("/start", status_code=202)
 def start(project_id: str, request: StartFilesRequest, service=Depends(get_service)):
-    return _call(lambda: service.start(project_id, request.model_dump()))
+    payload = request.model_dump()
+    for item in payload["items"]:
+        if item["application_review"] is None:
+            del item["application_review"]
+    return _call(lambda: service.start(project_id, payload))
 
 
 @router.get("/operations/{operation_id}")

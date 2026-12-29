@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from uuid import uuid4
 
 from backend.domain import ApplicationForm, PrecheckIssue, PrecheckResult, SampleInfo
@@ -22,6 +22,7 @@ def to_application_form(
         revision=parsed.form_rev or "",
         requester=parsed.requested_by or "",
         phone=parsed.phone,
+        request_date=parse_application_request_date(parsed.request_date),
         email=parsed.email,
         business_unit=parsed.business_unit,
         manufacturing_site=parsed.manufacturing_site,
@@ -45,6 +46,7 @@ def to_application_form(
         received_date=parsed.lab_section.received_date,
         estimated_completion_date=parsed.lab_section.estimated_completion_date,
         sample_condition=parsed.lab_section.sample_condition,
+        transfer_time_hint=parsed.transfer_time_hint,
     )
 
 
@@ -95,8 +97,23 @@ def from_application_form(
         requested_completion_date=form.requested_completion_date,
         requested_testing_description=form.requested_testing,
         subcontract=form.subcontract,
-        lab_section=ParsedLabSection(estimated_completion_date=form.estimated_completion_date),
+        results_format=form.results_format,
+        test_type=form.test_type,
+        sample_status=form.sample_status,
+        project_type=form.project_type,
+        post_testing_disposition=form.post_testing_disposition,
+        confidential=form.confidential,
+        additional_information=form.additional_information,
+        send_copies_recipients=form.send_copies_recipients,
+        lab_section=ParsedLabSection(
+            lab=form.lab,
+            assigned_personnel=form.assigned_personnel,
+            received_date=form.received_date,
+            estimated_completion_date=form.estimated_completion_date,
+            sample_condition=form.sample_condition,
+        ),
         samples=tuple(from_sample(sample) for sample in samples),
+        transfer_time_hint=form.transfer_time_hint,
     )
 
 
@@ -138,6 +155,16 @@ def with_persistent_ids(
         issues=issues,
         checked_on=result.checked_on or date.today(),
     )
+
+
+def parse_application_request_date(value: str | None) -> date | None:
+    if value:
+        for date_format in ("%Y-%m-%d", "%Y/%m/%d", "%d %b %Y", "%m/%d/%Y"):
+            try:
+                return datetime.strptime(value, date_format).date()
+            except ValueError:
+                continue
+    return None
 
 
 def parse_yes_no(value: str | None) -> bool | None:

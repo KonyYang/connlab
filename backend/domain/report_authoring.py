@@ -18,6 +18,10 @@ class ReportAuthoringConflict(ValueError):
     """The reviewed evidence changed; reread before making a new decision."""
 
 
+class ReportTemplateContentConflict(ReportAuthoringConflict):
+    """The configured layout cannot safely place the independently saved content."""
+
+
 @dataclass(frozen=True)
 class ReportSource:
     source_id: str

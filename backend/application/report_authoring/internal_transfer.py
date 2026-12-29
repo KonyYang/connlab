@@ -7,9 +7,11 @@ from uuid import uuid4
 from backend.domain.report_authoring import (
     ReportAuthoringConflict as Conflict,
 )
-from .internal_state import initial, is_internal, legacy_adoptable, persist, require_revision
+from .internal_state import initial, is_internal, legacy_adoptable, persist, require_revision, uses_report_content
 from .live import latest
+from .photo_evidence import photo_dependencies
 from .project_information import digest
+from .submission import formal_report_asset
 
 
 def _summary(data):
@@ -57,6 +59,49 @@ def _inputs(service, project):
     return context, rows, digest([context, rows, store.management_events(project)])
 
 
+def _retain_issued_proof(live, state, artifact):
+    """Use existing issued bytes or bind the verified old asset to its exact receipt."""
+    if not live.release(state)['issued']:
+        return state.delivery
+    service = live.service
+    existing = formal_report_asset(service, state, artifact.source_id)
+    if existing:
+        service.assets.read(state.project_id, existing)
+        return state.delivery
+    delivery = state.delivery or {}
+    item = next((item for item in delivery.get('items', ()) if item['role'] == 'internal'), {})
+    if (delivery.get('status') != 'completed' or delivery.get('formal_release') is not True
+            or (delivery.get('scope') or {}).get('kind') == 'interim'
+            or delivery.get('output_id') != artifact.source_id or delivery.get('output_sha256') != artifact.sha256
+            or item.get('sha256') != artifact.sha256 or item.get('file_name') != artifact.file_name):
+        raise Conflict('The issued copy needs an exact delivery receipt before its working content can be migrated.')
+    return {**delivery, 'reviewed_internal_asset': asdict(replace(artifact, role='delivery_evidence'))}
+
+
+def _retained_layout_origin(live, state):
+    if live.release(state)['issued']:
+        return None
+    origin = next((source for source in state.sources if source.source_id == state.base_source_id), None)
+    if origin is None or origin.role not in {'original', 'layout_reference'}:
+        return None
+    actual_sources = {item.source_id for item in state.mappings}
+    actual_sources.update(item['source_id'] for item in state.results if item.get('source_id'))
+    ancestors = tuple(live.service.document_review._ancestors(state, state.outputs[-1]))
+    actual_sources.update(photo_dependencies(ancestors))
+    actual_sources.update(decision['source_id'] for item in ancestors for decision in item.get('region_decisions', ()))
+    if origin.source_id in actual_sources:
+        return None
+    imported = (state.live or {}).get('imported_issued', ())
+    if any(item['source_id'] == origin.source_id or item.get('sha256') == origin.sha256 for item in imported):
+        return None
+    for issue in live.repo.completed_deliveries(state.project_id):
+        if issue.get('formal_release') is True and (
+                issue.get('output_sha256') == origin.sha256
+                or any(item.get('sha256') == origin.sha256 for item in issue.get('items', ()))):
+            return None
+    return origin
+
+
 def _review(live, state, choice, name, data, replacing, inputs):
     service = live.service
     project = state.project_id
@@ -101,7 +146,9 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
     live = preparation.authoring.live
     service = live.service
     state = require_revision(live, project, expected_revision)
-    if choice != 'published' and is_internal(state) and not (choice == 'project' and legacy_adoptable(state)):
+    migrate_retained = choice == 'retained' and not uses_report_content(state)
+    if (choice != 'published' and is_internal(state) and not migrate_retained
+            and not (choice == 'project' and legacy_adoptable(state))):
         raise Conflict('This project has already been migrated. Review History before importing another copy.')
     if choice == 'published' and not upload:
         raise ValueError('Select a complete DOCX report.')
@@ -110,6 +157,35 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
     name, data = _material(live, state, choice, file_name, sha256, upload)
     inputs = _inputs(service, project)
     result = _review(live, state, choice, name, data, replacing, inputs)
+    capture_content = service.assets.supports_content and (
+        choice == 'project' or choice == 'published' and not uses_report_content(state))
+    captured = None
+    retained_regions = None
+    compatibility_reason = ''
+    delivery = state.delivery
+    if migrate_retained:
+        try:
+            if not service.assets.supports_content:
+                raise Conflict('The saved content store is unavailable.')
+            delivery = _retain_issued_proof(live, state, latest(state))
+            retained_regions = service.assets.capture_report(data)
+        except (ValueError, OSError) as exc:
+            if is_internal(state):
+                raise
+            compatibility_reason = str(exc)
+            result['warnings'].extend([
+                'This report will open in compatibility mode using the existing retained Word copy.',
+                compatibility_reason,
+            ])
+            result['review'] = digest([result['review'], compatibility_reason])
+    if capture_content or (choice == 'published' and uses_report_content(state)):
+        stored = service.assets.capture_report(data)
+        captured = digest(stored)
+    elif retained_regions is not None:
+        captured = digest(retained_regions)
+    if captured is not None:
+        result['details'].append('Preserve the accepted report content independently of its Word source.')
+        result['review'] = digest([result['review'], captured])
     if preview:
         return result
     if not review or review != result['review']:
@@ -119,6 +195,10 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
         # Revalidate them while the report transaction holds the writer reservation.
         if _inputs(service, project)[2] != inputs[2]:
             raise Conflict('The worksheet or project changed. Review the selected content again.')
+        if choice == 'project' and _material(live, previous, choice, file_name, sha256, upload)[1] != data:
+            raise Conflict('The reviewed project report changed during adoption.')
+        if captured is not None and digest(service.assets.capture_report(data)) != captured:
+            raise Conflict('The approved template changed during adoption. Review the selected content again.')
 
     if choice == 'template':
         return initial(preparation, state, check=check)
@@ -130,12 +210,31 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
                                    previous_id=latest(state).source_id if state.outputs else '')
     if choice == 'retained':
         # Do not attach any output, not even when the retained file has a matching name.
-        return persist(live, previous, replace(state, live=marker), 'Adopted retained copy', adoption=True, check=check)
+        if retained_regions is None:
+            marker['migration']['compatibility_reason'] = compatibility_reason
+            return persist(live, previous, replace(state, live=marker), 'Opened retained copy in compatibility mode',
+                           adoption=True, check=check)
+        from .internal_content import project_content
+        artifact = latest(state)
+        origin = _retained_layout_origin(live, state)
+        if origin:
+            marker['migration']['layout_origin'] = {'source_id': origin.source_id, 'sha256': origin.sha256}
+        alias = (origin.source_id if origin and origin.role == 'original' and origin.sha256 == artifact.sha256
+                 else None)
+        retained_content = dict(source_id=artifact.source_id, source_sha256=artifact.sha256, regions=retained_regions,
+                                accepted_content_source_id=alias)
+        projection = project_content(service, state, artifact, data)
+        return persist(live, previous, replace(state, live=marker, delivery=delivery), 'Migrated saved report content',
+                       adoption=True, check=check, content_storage=True, saved_projection=(projection, retained_content))
     context = service.project_context(project)
-    artifact = live._artifact(state, Path(name), data)
+    live.require_write(state, migrating_content=capture_content)
+    artifact = live._artifact(state, Path(name), data, content_storage=capture_content)
     source = replace(artifact, source_id=uuid4().hex, role='original')
     marker['origin'] = asdict(source)
     if choice == 'published':
+        if capture_content or uses_report_content(state):
+            # A published import remains authority for its existing revision and must retain exact bytes.
+            service.assets.retain(project, source, data)
         issued = dict(file_name=name, sha256=source.sha256, source_id=source.source_id,
                       imported_at=source.created_at)
         marker['imported_issued'] = [*marker.get('imported_issued', []), issued]
@@ -150,4 +249,6 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
     record['evidence'] = {**record.get('evidence', {}), 'internal_import':dict(
         review=review, source_id=source.source_id, choice=choice, replacing=replacing)}
     updated = replace(state, base_source_id=source.source_id, outputs=(*state.outputs, record), assembly_plan=None)
-    return persist(live, previous, updated, 'Imported published report' if choice == 'published' else 'Migrated project report', check=check)
+    return persist(live, previous, updated, 'Imported published report' if choice == 'published' else 'Migrated project report',
+                   check=check, content_storage=capture_content,
+                   accepted_content_source_id=source.source_id if choice == 'project' and capture_content else None)

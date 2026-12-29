@@ -165,33 +165,41 @@ def test_legacy_scope_keeps_signed_original_and_rechecks_recorded_facts(lab, sho
     assert not invalid['decision'] and invalid['result'] == OLD_VISUAL and count(lab)[0] == 1
 
 
-def test_transfer_warning_uses_verified_application_form_without_changing_matrix_or_draft(lab, shock):
+def test_transfer_warning_uses_saved_request_data_without_changing_matrix_or_draft(lab, shock):
     from docx import Document
-    from backend.domain import ApplicationForm
     from backend.infrastructure.storage.repositories.intake import ApplicationFormRepository
+    from tests.fixtures.real_style_application_forms import build_real_style_application_form
 
-    path = lab['settings'].data_dir / 'application.docx'
-    doc = Document()
+    path = build_real_style_application_form(lab['settings'].data_dir / 'application.docx')
+    doc = Document(path)
     doc.add_paragraph('Thermal Shock')
     doc.add_paragraph('驻留时间：30 min')
     paragraph = doc.add_paragraph('转移时间：')
-    paragraph.add_run('≤ 45 s')
+    paragraph.add_run('≤45 s')
     doc.save(path)
+    response = lab['client'].post('/api/projects/P1/application-form', files={"file": (path.name, path.read_bytes())})
+    assert response.status_code == 201, response.text
     with lab['factory']() as db:
+        from backend.infrastructure.storage.repositories.records import FileAssetRepository
+
         forms = ApplicationFormRepository(db)
-        form = forms.create(ApplicationForm("request", "P1", "E-3718", "H", "Test owner"))
-        forms.retain_original(form, data=path.read_bytes(), source_name=path.name, output_name=path.name,
-                              source_asset_id=None, values={}, expected_revision=0)
-        db.commit()
+        form, = forms.list_by_project("P1")
+        assert form.transfer_time_hint == '≤45 s'
+        assert forms.current_original("P1") is None
+        source, = FileAssetRepository(db).list_by_project("P1")
+
     rows = ok(shock.get(PLAN))['groups'][0]['rows']
     assert '45 s' in rows[1]['condition_review'] and '≤' in rows[1]['condition_review']
     assert '45' not in rows[1]['condition'] and 'condition_review' not in rows[0]
-    # An edit or deletion outside ConnLab cannot change the hint from the imported version.
     doc.add_paragraph('Changed outside the app')
     doc.save(path)
-    assert '45 s' in ok(shock.get(PLAN))['groups'][0]['rows'][1]['condition_review']
+    source.path.unlink()
     path.unlink()
+    # This disposable lab database no longer has the legacy store at all.
+    with lab['factory'].begin() as db:
+        db.connection().exec_driver_sql("DROP TABLE application_form_originals")
     assert '45 s' in ok(shock.get(PLAN))['groups'][0]['rows'][1]['condition_review']
+    assert ok(lab['client'].post(f"/api/application-forms/{form.form_id}/precheck/run"))["application_form_id"] == form.form_id
     assert count(lab)[0] == 0
 
 

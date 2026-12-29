@@ -40,6 +40,7 @@ vi.mock('../../api/client', async () => ({
 vi.mock('../../api/reportAuthoring', async () => ({
   ...await vi.importActual<typeof import('../../api/reportAuthoring')>('../../api/reportAuthoring'),
   pickReportSource:vi.fn(),previewTableFormat:vi.fn(),applyTableFormat:vi.fn(),
+  reviewHistoricalReport:vi.fn(),cancelHistoricalReportReview:vi.fn(),
   syncLiveReport:vi.fn(),getLiveStatus:vi.fn(),liveReportAction:vi.fn(),findReportCandidates:vi.fn(),retainReportCandidate:vi.fn(),openReportTemplate:vi.fn(), downloadReportArtifact: vi.fn(), getReportAuthoring: vi.fn(), updateWorkingCopyLlcr: vi.fn(), updateWorkingCopyEquipment: vi.fn(),
   adoptCurrentReportWorkingCopy: vi.fn(), generateCustomerReviewCopy: vi.fn(), selectReportBase: vi.fn(), uploadReportSource: vi.fn(),
   openReportOutput: vi.fn(), checkCustomerReviewCopy: vi.fn(), getReportProjectInformation: vi.fn(), previewReportPreparation: vi.fn(), applyReportPreparation: vi.fn(),
@@ -298,28 +299,26 @@ it('starts without Basic Information or Matrix confirmation and previews the ret
   expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
 });
 
-it('retains a local similar report and previews its exact source before applying selected changes', async () => {
-  const state = await startWithoutReport();
+it('previews a local historical report without retaining it or advancing the report revision', async () => {
+  await startWithoutReport();
   const file = new File(['history'], 'Previous.docx');
-  Object.defineProperty(file, 'arrayBuffer', {value: async () => new ArrayBuffer(1)});
-  const source = {source_id:'reference', role:'layout_reference' as const, file_name:file.name, sha256:'00'.repeat(32),
-    download_url:'/source', size_bytes:1, report_dl:'DL-999', created_at:''};
-  vi.mocked(authoring.uploadReportSource).mockResolvedValue({...state,revision:5,sources:[source]});
-  vi.stubGlobal('crypto',{subtle:{digest:async()=>new Uint8Array(32).buffer}});
-  try {
-    fireEvent.click(await screen.findByLabelText('More tools'));
-    fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
-    fireEvent.change(screen.getByLabelText('Report source'),{target:{value:'local'}});
-    fireEvent.change(screen.getByLabelText('Choose a local Word file'),{target:{files:[file]}});
-    fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
-    const review = within(await screen.findByRole('dialog',{name:'Import report content'}));
-    expect(authoring.uploadReportSource).toHaveBeenCalledWith('P1',file,'layout_reference',4);
-    expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',{
-      mode:'import',output_id:'W1',expected_revision:5,source_id:'reference',
-    });
-    fireEvent.click(review.getByRole('button',{name:'Cancel'}));
-    expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
-  } finally {vi.unstubAllGlobals();}
+  const sourceId = 'reference-review-local';
+  vi.mocked(authoring.reviewHistoricalReport).mockResolvedValue({source_id:sourceId,revision:4});
+  vi.mocked(authoring.cancelHistoricalReportReview).mockResolvedValue({cancelled:true});
+  fireEvent.click(await screen.findByLabelText('More tools'));
+  fireEvent.click(screen.getByRole('button',{name:'Advanced import…'}));
+  fireEvent.change(screen.getByLabelText('Report source'),{target:{value:'local'}});
+  fireEvent.change(screen.getByLabelText('Choose a local Word file'),{target:{files:[file]}});
+  fireEvent.click(screen.getByRole('button',{name:'Compare content'}));
+  const review = within(await screen.findByRole('dialog',{name:'Import report content'}));
+  expect(authoring.uploadReportSource).not.toHaveBeenCalled();
+  expect(authoring.reviewHistoricalReport).toHaveBeenCalledWith('P1',file,4);
+  expect(authoring.previewReportPreparation).toHaveBeenCalledWith('P1',{
+    mode:'import',output_id:'W1',expected_revision:4,source_id:sourceId,
+  });
+  fireEvent.click(review.getByRole('button',{name:'Cancel'}));
+  expect(authoring.applyReportPreparation).not.toHaveBeenCalled();
+  await waitFor(()=>expect(authoring.cancelHistoricalReportReview).toHaveBeenCalledWith('P1',sourceId));
 });
 
 it('only repairs missing table formatting after reviewing the current project Word',async()=>{

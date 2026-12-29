@@ -1,6 +1,6 @@
 """Materialize the exact non-authoritative Word pair offered for Interim review."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource, report_file_revision
 from backend.infrastructure.files.report_delivery_receipt import safe_path
+from backend.infrastructure.files.report_authoring_assets import INTERIM_REVIEW_PREFIX
 from backend.infrastructure.office.office_protected_document_gateway import ProtectedWordPackageGateway
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.live_files import _install_new, _staged
@@ -151,6 +152,8 @@ def prepare_interim_preview(service, state, output, customer, snapshot, scope_id
     names = {item['role']: Path(item['target']).name for item in snapshot['items']}
     inputs = {'kind': _CACHE_KIND, 'scope_id': scope_id, 'names': names, 'formal_release': formal,
               'draft_rows': dated_draft_rows, 'sources': {role: artifact.sha256 for role, artifact in originals.items()}}
+    if (state.live or {}).get('document_content'):
+        return _stage_interim_review(assets, state, originals, names, formal, dated_draft_rows, basis_sha256)
     key = sha256(_encode(inputs)).hexdigest()
     cache = _metadata_path(assets, project_id, key, 'interim-index')
     try:
@@ -175,12 +178,43 @@ def prepare_interim_preview(service, state, output, customer, snapshot, scope_id
     return reference.sha256
 
 
+def _stage_interim_review(assets, state, originals, names, formal, draft_rows, basis_sha256):
+    prepared, total = {}, 0
+    for role, source in originals.items():
+        content = _mark_document(assets.read(state.project_id, source), source.file_name, not formal, draft_rows)
+        artifact = _retained_artifact(names[role], content, 'interim_preview')
+        artifact = replace(artifact, source_id=INTERIM_REVIEW_PREFIX + artifact.sha256)
+        total += len(content)
+        prepared[role] = artifact, content
+    if total > 95 * 1024 * 1024:
+        raise ReportAuthoringConflict('The Interim pair is too large for the temporary review. Reduce the Word file sizes.')
+    manifest = dict(kind=_PREVIEW_KIND, project_id=state.project_id, expected_revision=state.revision,
+                    basis_sha256=basis_sha256, files={role: asdict(artifact) for role, (artifact, _) in prepared.items()})
+    raw = _encode(manifest)
+    reference = _retained_artifact('interim.json', raw, 'interim_review')
+    reference = replace(reference, source_id=INTERIM_REVIEW_PREFIX + reference.sha256)
+    assets.stage_interim_review(state.project_id, [*prepared.values(), (reference, raw)])
+    return reference.sha256
+
+
 def retained_interim_preview(assets, project_id, revision, token, *, basis_sha256=None):
     if not re.fullmatch(r'[a-f0-9]{64}', token):
         raise ReportAuthoringConflict('Review the latest Interim preview before saving.')
     manifest_path = _metadata_path(assets, project_id, token, 'json')
+    pending_review = getattr(assets, 'pending_review', None)
     try:
-        record = _read_metadata(manifest_path, expected_sha=token)
+        data = None
+        if pending_review:
+            try:
+                _, data = pending_review(project_id, INTERIM_REVIEW_PREFIX + token)
+            except LookupError:
+                pass  # The previous receipt format stores the manifest on disk.
+        if data is None:
+            record = _read_metadata(manifest_path, expected_sha=token)
+        else:
+            if sha256(data).hexdigest() != token:
+                raise ReportAuthoringConflict('The Interim preview changed. Refresh the delivery checks.')
+            record = json.loads(data)
         if (record.get('kind') != _PREVIEW_KIND or record.get('project_id') != project_id
                 or record.get('expected_revision') != revision
                 or (basis_sha256 is not None and record.get('basis_sha256') != basis_sha256)):

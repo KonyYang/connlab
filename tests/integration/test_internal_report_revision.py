@@ -1,16 +1,17 @@
 """Successors and issue archives must work from retained content alone."""
-from dataclasses import replace
+from dataclasses import asdict, replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from stat import S_IWRITE
 from uuid import uuid4
+from zipfile import is_zipfile
 
 from docx import Document
 import pytest
 
 from backend.api import dependencies
-from backend.application.report_authoring.submission import guard_issued_target, reviewed_pair
+from backend.application.report_authoring.submission import guard_issued_target, issued_predecessor, reviewed_pair
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportSource
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from tests.integration.test_live_report import BASE, LIVE, lab, ok
@@ -23,11 +24,14 @@ from tests.integration.test_report_revision import (
 
 def internal_state(lab, *, issue=None):
     client = lab['client']
-    if issue:
-        with lab['factory']() as session:
-            repo = ReportAuthoringRepository(session)
-            current = repo.get('P1')
-            repo.save_durable(replace(current, delivery=issue), current.revision)
+    with lab['factory']() as session:
+        service = dependencies.get_report_authoring_service(session, lab['settings'])
+        current = service.repository.get('P1')
+        if not is_zipfile(lab['template']):
+            artifact = ReportSource(**current.outputs[-1]['artifact'])
+            lab['template'].write_bytes(service.assets.read('P1', artifact))
+        if issue:
+            service.repository.save_durable(replace(current, delivery=issue), current.revision)
     previous = ok(client.post(LIVE + '/sync?internal=true'))
     request = {'expected_revision': previous['revision'], 'choice': 'retained'}
     plan = ok(client.post(LIVE + '/migration-preview', json=request))
@@ -42,13 +46,22 @@ def test_issued_successor_and_withdrawal_use_only_retained_content(lab, project_
     issue = dict(status='completed', formal_release=True, scope={'kind': 'final'},
                  issued_by='Authorized reviewer', issued_at='2025-08-31', operation_id='observed-issue')
     if not unkeyed:
-        issue.update(output_id=first['output_id'], output_sha256=first['artifact']['sha256'])
+        checksum = first['artifact']['sha256']
+        issue.update(output_id=first['output_id'], output_sha256=checksum,
+                     items=[dict(role='internal', file_name=original.name, sha256=checksum)])
     state = internal_state(lab, issue=issue)
     assert state['live']['issued'] and state['live']['protected']
     original.write_bytes(b'Independent external edit')
     customer.write_bytes(b'Independent external customer edit')
     offline = original.parent.rename(original.parent.with_name('offline'))
     client = lab['client']
+    if unkeyed:
+        assert not state['live']['structured_content']
+        assert client.get(first['download_url']).content == content
+        assert client.post(LIVE + '/revision/preview', json=_selection(state)).status_code == 409
+        assert (offline / original.name).read_bytes() == b'Independent external edit'
+        assert (offline / customer.name).read_bytes() == b'Independent external customer edit'
+        return
     plan = ok(client.post(LIVE + '/revision/preview', json=_selection(state)))
     request = _revision(state, plan)
     successor = ok(client.post(LIVE + '/revision/create', json=request))
@@ -74,7 +87,7 @@ def test_issued_successor_and_withdrawal_use_only_retained_content(lab, project_
     restored = ok(client.post(LIVE + '/revision/archive', json=archive))
     assert restored['live']['issued'] and restored['live']['protected']
     assert restored['live']['history'][0]['issued']
-    assert restored['delivery'] == issue
+    assert all(restored['delivery'][key] == value for key, value in issue.items())
     assert restored['outputs'][-1]['output_id'] == first['output_id']
     assert ok(client.post(LIVE + '/revision/archive', json=archive))['revision'] == restored['revision']
     assert client.get(revision['download_url']).content == new_content
@@ -99,8 +112,17 @@ def test_unissued_successor_does_not_publish_even_when_a_target_exists(lab, proj
 def test_issued_digest_mismatch_cannot_become_a_revision_basis(lab, project_revision):
     original, _, previous = project_revision
     first = previous['outputs'][-1]
-    state = internal_state(lab, issue=dict(output_id=first['output_id'], output_sha256='b' * 64,
-                                           status='completed', formal_release=True, scope={'kind': 'final'}))
+    checksum = first['artifact']['sha256']
+    issue = dict(output_id=first['output_id'], output_sha256=checksum,
+                 items=[dict(role='internal', file_name=original.name, sha256=checksum)],
+                 status='completed', formal_release=True, scope={'kind': 'final'})
+    internal_state(lab, issue=issue)
+    with lab['factory']() as session:
+        repo = ReportAuthoringRepository(session)
+        stored = repo.get('P1')
+        repo.save_durable(replace(stored, delivery=dict(stored.delivery, output_sha256='b' * 64)), stored.revision)
+    state = ok(lab['client'].get(BASE))
+    assert state['live']['structured_content']
     before = original.read_bytes()
     assert lab['client'].post(LIVE + '/revision/preview', json=_selection(state)).status_code == 409
     assert ok(lab['client'].get(BASE))['revision'] == state['revision']
@@ -114,6 +136,7 @@ def test_retained_import_protects_target_and_does_not_create_new_release(lab, pr
     name = 'Signed original.docx' if renamed else original.name
     data = {'expected_revision': previous['revision']}
     content = original.read_bytes()
+    lab['template'].write_bytes(content)
     files = {'file': (name, content)}
     preview = ok(client.post(LIVE + '/import-preview', data=data, files=files))
     state = ok(client.post(LIVE + '/import-report', data={**data, 'review': preview['review']}, files=files))
@@ -169,18 +192,113 @@ def test_withdrawal_restores_generation_identity_and_never_moves_generated_word(
     assert path.read_bytes() == b'Manual change after generation'
 
 
-def test_delivery_requires_explicit_generation_and_exact_pair_retains_issue_archive(lab, monkeypatch):
+def test_structured_issued_successor_uses_actual_published_evidence_and_withdraws_without_outputs(lab, project_revision):
+    path, _, _ = project_revision
+    client = lab['client']
+    state = internal_state(lab)
+    assert state['live']['structured_content']
+    template = Document(lab['template'])
+    template.styles['Normal'].font.name = 'Calibri'
+    template.save(lab['template'])
+    state = _generate(lab, path, state)
+    output = state['outputs'][-1]
+    published = path.read_bytes()
+    checksum = sha256(published).hexdigest()
+    assert output['artifact']['sha256'] != checksum
+    with lab['factory']() as session:
+        service = dependencies.get_report_authoring_service(session, lab['settings'])
+        archived = ReportSource(uuid4().hex, 'delivery_evidence', path.name, checksum, len(published), service._now())
+        service.assets.retain('P1', archived, published)
+        formal = dict(status='completed', formal_release=True, scope={'kind': 'final'}, operation_id='approved-copy',
+                      output_id=output['output_id'], output_sha256=output['artifact']['sha256'],
+                      items=[dict(role='internal', file_name=path.name, sha256=checksum)],
+                      reviewed_internal_asset=asdict(archived))
+        current = service.repository.get('P1')
+        service.repository.save_durable(replace(current, delivery=formal), current.revision)
+    path.unlink()
+    issued = ok(client.get(BASE))
+    successor = _successor(client, issued)
+    proof = successor['outputs'][-1]['evidence']['issued_predecessor']
+    assert proof['sha256'] == checksum and proof['output_sha256'] == output['artifact']['sha256']
+    assert not path.exists() and not path.with_name(successor['live']['file_name']).exists()
+    restored = ok(client.post(LIVE + '/revision/archive', json=_archive_request(client, successor, 'B')))
+    assert restored['live']['issued'] and restored['outputs'][-1]['output_id'] == output['output_id']
+    assert client.get(output['download_url']).content == published
+
+
+def test_first_adoption_of_an_exact_legacy_issue_keeps_its_published_bytes(lab, project_revision):
+    path, _, legacy = project_revision
+    artifact = legacy['outputs'][-1]
+    original = path.read_bytes()
+    lab['template'].write_bytes(original)
+    assert sha256(original).hexdigest() == artifact['artifact']['sha256']
+    formal = dict(status='completed', formal_release=True, scope={'kind': 'final'}, operation_id='prior-final-issue',
+                  output_id=artifact['output_id'], output_sha256=artifact['artifact']['sha256'],
+                  items=[dict(role='internal', file_name=path.name, sha256=artifact['artifact']['sha256'])])
+    adopted = internal_state(lab, issue=formal)
+    assert adopted['live']['structured_content'] and adopted['live']['issued']
+    evidence = adopted['delivery']['reviewed_internal_asset']
+    assert evidence['sha256'] == artifact['artifact']['sha256']
+    assert evidence['role'] == 'delivery_evidence'
+
+    template = Document(lab['template'])
+    template.styles['Normal'].font.name = 'Calibri'
+    template.save(lab['template'])
+    path.unlink()
+    assert lab['client'].get(artifact['download_url']).content == original
+    assert lab['client'].post(LIVE + '/inspect-output', json={
+        'expected_revision': adopted['revision'],
+    }).status_code == 409
+
+
+@pytest.mark.parametrize('structured', [False, True])
+def test_delivery_requires_explicit_generation_and_exact_pair_retains_issue_archive(lab, monkeypatch, structured):
     retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
     legacy, path, _ = live_pair(lab, monkeypatch)
     customer = path.with_name(legacy['customer_outputs'][-1]['file_name'])
     originals = {'internal': path.read_bytes(), 'customer': customer.read_bytes()}
     client = lab['client']
+    old_base_path = None
+    if structured:
+        with lab['factory']() as session:
+            service = dependencies.get_report_authoring_service(session, lab['settings'])
+            old = service.repository.get('P1')
+            base = next(source for source in old.sources if source.source_id == old.base_source_id)
+            assert base.sha256 != old.outputs[-1]['artifact']['sha256']
+            old_base_path = service.assets.path('P1', base)
+        lab['template'].write_bytes(originals['internal'])
     internal = internal_state(lab)
+    if structured:
+        assert internal['live']['structured_content']
+        old_base_path.rename(old_base_path.with_name('offline-original-provenance.docx'))
+        assert not old_base_path.exists()
+        template = Document(lab['template'])
+        template.styles['Normal'].font.name = 'Calibri'
+        template.save(lab['template'])
     assert not internal['live']['generated_current']
     # Identical bytes left behind in the project folder are not a generation receipt.
     assert not ok(client.get(BASE + '/delivery'))['can_save']
     assert client.post(BASE + '/customer/generate', json=customer_request(internal)).status_code == 409
     state = _generate(lab, path, internal)
+    if structured:
+        generated = path.read_bytes()
+        assert sha256(generated).hexdigest() != state['outputs'][-1]['artifact']['sha256']
+        originals['internal'] = generated
+        assert any(item['code'] == 'internal_visual_required' for item in ok(client.get(BASE + '/delivery'))['issues'])
+        identity = customer_request(state)
+        state = ok(client.post(BASE + '/visual-preview', json=identity))
+        visual = state['outputs'][-1]['visual_preview']
+        state = ok(client.post(BASE + '/visual-preview/review', json={
+            **identity, 'expected_revision': state['revision'], 'preview_sha256': visual['artifact']['sha256'],
+            'pages': [1], 'confirmed_by': 'QA', 'notes': 'Reviewed the updated template rendering',
+        }))
+        identity = customer_request(state)
+        review = ok(client.get(BASE + f"/outputs/{identity['output_id']}/document-review",
+                               params={'expected_revision': state['revision']}))
+        state = ok(client.post(BASE + '/delivery/content-review', json={
+            **identity, 'review_sha256': review['review_sha256'], 'confirmed_by': 'Isolated reviewer',
+            'notes': 'Rechecked independently saved report content',
+        }))
     preview = ok(client.get(BASE + '/delivery'))
     assert preview['can_save'], preview['issues']
     saved = ok(client.post(BASE + '/delivery/save', json=save_request(state, preview)))
@@ -192,6 +310,7 @@ def test_delivery_requires_explicit_generation_and_exact_pair_retains_issue_arch
         proof = reviewed_pair(service, 'P1')
         assert proof['generation_id'] == saved['delivery']['generation_id']
         assert {file['relative_path'] for file in proof['files']} == {path.name, customer.name}
+        assert next(file['sha256'] for file in proof['files'] if file['relative_path'] == path.name) == sha256(path.read_bytes()).hexdigest()
 
     path.write_bytes(b'Externally changed')
     assert ok(client.get(BASE))['revision'] == saved['revision']
@@ -211,6 +330,12 @@ def test_delivery_requires_explicit_generation_and_exact_pair_retains_issue_arch
             with pytest.raises(ReportAuthoringConflict):
                 guard_issued_target(issued, repo.completed_deliveries('P1'), file.name)
     assert ok(client.get(BASE))['live']['issued']
+    if structured:
+        with lab['factory']() as session:
+            service = dependencies.get_report_authoring_service(session, lab['settings'])
+            evidence = issued_predecessor(service, issued)
+            assert evidence['sha256'] == sha256(originals['internal']).hexdigest()
+            assert evidence['output_sha256'] == state['outputs'][-1]['artifact']['sha256']
     assert client.post(BASE + '/customer/generate', json=customer_request(ok(client.get(BASE)))).status_code == 409
     opened = []
     monkeypatch.setattr('backend.infrastructure.files.report_authoring_assets.open_associated_file',
@@ -232,7 +357,7 @@ def test_delivery_requires_explicit_generation_and_exact_pair_retains_issue_arch
     path.write_bytes(originals['internal'])
     with lab['factory']() as session:
         service = dependencies.get_report_authoring_service(session, lab['settings'])
-        retained = ReportSource(**issued.outputs[-1]['artifact'])
+        retained = ReportSource(**issued.delivery['reviewed_internal_asset'])
         service.assets.path('P1', retained).write_bytes(b'Broken isolated archive')
     assert ok(client.get(BASE + '/delivery/history'))[0]['status'] == 'needs_review'
     original_link = next(item for item in entry['items'] if item['role'] == 'internal')
@@ -258,3 +383,32 @@ def test_customer_replacement_requires_backup_of_exact_existing_target(lab, monk
     assert target.read_bytes() == b'manually corrected customer report'
     ok(client.post(BASE + '/customer/generate', json=confirmation))
     assert any(f.read_bytes() == b'manually corrected customer report' for f in (local/'History'/'Report').rglob('*.docx'))
+
+
+def test_structured_customer_output_can_be_deleted_and_regenerated_without_an_internal_word_copy(lab, monkeypatch):
+    retain_original_note(monkeypatch, '1. PURPOSE', 'Qualification testing.')
+    legacy, path, _ = live_pair(lab, monkeypatch)
+    client = lab['client']
+    state = internal_state(lab)
+    assert state['live']['structured_content']
+    template = Document(lab['template'])
+    template.styles['Normal'].font.name = 'Calibri'
+    template.save(lab['template'])
+    state = _generate(lab, path, state)
+    customer = path.with_name(legacy['customer_outputs'][-1]['file_name'])
+    customer.unlink()
+    state = ok(client.post(BASE + '/customer/generate', json=customer_request(state)))
+    result = state['customer_outputs'][-1]
+    customer = path.with_name(result['file_name'])
+    checksum = sha256(customer.read_bytes()).hexdigest()
+    visible_body = Document(customer)._element.xml
+    retained_folder = lab['settings'].data_dir / 'report_authoring_assets'
+    assert not list(retained_folder.rglob(checksum + '.docx'))
+    assert client.get(result['download_url']).content == customer.read_bytes()
+    customer.unlink()
+    assert ok(client.get(BASE))['revision'] == state['revision']
+    regenerated = ok(client.post(BASE + '/customer/generate', json=customer_request(state)))
+    new_checksum = sha256(customer.read_bytes()).hexdigest()
+    assert regenerated['customer_outputs'][-1]['artifact']['sha256'] == new_checksum
+    assert Document(customer)._element.xml == visible_body
+    assert not list(retained_folder.rglob(new_checksum + '.docx'))

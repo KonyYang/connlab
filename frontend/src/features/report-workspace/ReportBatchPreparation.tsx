@@ -161,6 +161,7 @@ export function ReportBatchPreparation({ projectId, state, disabled, onChanged, 
     {error && <p role="alert">{error}</p>}
     {readErrors.map((message, index) => <p role="alert" key={index}>{message}</p>)}
     <ReportBatchPreparationInventory inventory={inventory} coverage={coverage} selected={retainedSelection} disabled={locked}
+      structured={state.live?.structured_content}
       onSelect={(path, role) => setRetainedSelection(previous => { const next = { ...previous }; if (role) next[path] = role; else delete next[path]; return next; })}
       onRetain={() => void retain()} />
     {inspected && !output && <p>Choose a report base before preparing content updates. Retained material copies remain available.</p>}

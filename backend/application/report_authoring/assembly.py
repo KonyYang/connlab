@@ -166,6 +166,8 @@ class ReportAssembly:
             service.assets.read(project_id, ReportSource(**completed['artifact']))
             return state
         state, context = service._editable(project_id, request['expected_revision'])
+        if service.live:
+            service.live.require_migrated_content(state)
         plan = state.assembly_plan
         if (not plan or plan['plan_id'] != request['plan_id'] or plan['preview_sha256'] != request['preview_sha256']
                 or plan['status'] != 'prepared' or not self.is_current(state, context, plan)):
@@ -194,7 +196,11 @@ class ReportAssembly:
         content = generated.file_path.read_bytes()
         artifact = ReportSource(generated.report_revision_id, 'working_copy', generated.file_name,
                                 sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
-        service.assets.retain(project_id, artifact, content)
+        from .internal_state import uses_report_content
+        if uses_report_content(state):
+            service.assets.stage_report(project_id, artifact, content)
+        else:
+            service.assets.retain(project_id, artifact, content)
         record = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
                   'base_source_id': state.base_source_id, 'parent_output_id': output['output_id'],
                   'status': 'needs_review', 'operation': 'batch_assembly',

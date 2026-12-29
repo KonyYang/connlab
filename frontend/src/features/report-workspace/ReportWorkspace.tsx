@@ -595,9 +595,9 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         </>}
         onOpenReportInWord={outputId => void runAction('open-word',async () => {await openReportOutput(projectId,outputId);return null;})}
         fileActions={<>
-          {internal && live?.legacy_adoptable && <ActionButton icon="folder" variant="quiet" size="compact"
+          {internal && (live?.legacy_adoptable || live?.content_migration_available) && <ActionButton icon="folder" variant="quiet" size="compact"
             disabled={!canChange} onClick={e=>showInternal('migration',e.currentTarget.closest('details')?.querySelector('summary') ?? e.currentTarget)}>
-            Review legacy reports…</ActionButton>}
+            {live?.content_migration_available?'Migrate saved report…':'Review legacy reports…'}</ActionButton>}
           {internal ? <ActionButton icon="refresh" variant="quiet" size="compact" disabled={!!busyAction || unresolved || worksheetPending}
             onClick={session.reload}>{unsaved?'Reload and discard edits…':'Reload report'}</ActionButton> : <>
           <ActionButton icon="clock" variant="quiet" size="compact" disabled={!!busyAction} onClick={() => {setHistoryError('');setHistory(true);}}>Version history</ActionButton>
@@ -686,6 +686,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       error={historyError} close={() => setHistory(false)} action={fileAction}/>}
     {importing && authoringState && !preparation.review && <ReportImport projectId={projectId}
       trigger={importing.trigger} template={preparation.information?.template_name} sources={authoringState.sources}
+      structured={authoringState.live?.structured_content}
       busy={!!busyAction} close={closeImport} error={error}
       proceed={(source,action)=>void preparation.preview({mode:'import',source,action})}/>}
     {preparation.review && <ReportChangeDialog internal={internal} preparation={preparation} busy={!!busyAction} reload={()=>{closeImport();void session.reload();}}/>}

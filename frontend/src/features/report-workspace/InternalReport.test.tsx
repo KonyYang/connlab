@@ -126,7 +126,8 @@ describe('Internal report · one-way output',()=>{
       {exists:true,replace_allowed:false,reason:'Keep this file.',sha256:'protected',file_name:name,candidates:[]}:{});
     await activate('Generate Report');
     await screen.findByText('Keep this file.');
-    click('Back up and replace');
+    click('Overwrite');
+    click('Move existing file to History and generate');
     expect(commands('generate')).toHaveLength(0);
   });
 
@@ -148,12 +149,12 @@ describe('Internal report · one-way output',()=>{
       return {...report,live:{...report.live,generated_name:name,generated_current:true,generation_id:body.request_id}};
     });
     await activate('Generate Report');
-    const replace=await screen.findByRole('button',{name:'Back up and replace'});
+    const replace=await screen.findByRole('button',{name:'Move existing file to History and generate'});
     expect(requests).toHaveLength(0);
     fireEvent.click(replace);
     fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));
     await waitFor(()=>expect(screen.getByRole('button',{name:'Open Report'}).hasAttribute('disabled')).toBe(false));
-    expect(requests).toEqual([{expected_revision:3,request_id:expect.any(String),target_review:'inspected-location',replace_sha256:'observed'},
+    expect(requests).toEqual([{expected_revision:3,request_id:expect.any(String),target_review:'inspected-location',replace_sha256:'observed',existing_file_action:'archive'},
       {...requests[0],receipt_only:true}]);
   });
 

@@ -208,6 +208,7 @@ def seed_intake(factory):
 def test_create_from_current_intake_preserves_full_snapshot_and_registration_fields(registration_api):
     import json
     from dataclasses import replace
+    from backend.infrastructure.storage.repositories import FileAssetRepository
     client, workbook, _, factory = registration_api
     seed_intake(factory)
     current = captured_snapshot()
@@ -222,7 +223,11 @@ def test_create_from_current_intake_preserves_full_snapshot_and_registration_fie
         'lab_performing_tests': 'Dongguan', 'test_type_in_sheet': 'Partial Qualification'}
     with factory() as session:
         form = ApplicationFormRepository(session).list_by_project(identity)[0]
-        assert ApplicationFormRepository(session).current_original(identity).form_id == form.form_id
+        assert ApplicationFormRepository(session).current_original(identity) is None
+        selected, = FileAssetRepository(session).list_by_project(identity)
+        source = IntakeAssetRepository(session).get("ASSET1")
+        assert selected.source_intake_asset_id == source.asset_id
+        assert selected.path == source.stored_path and selected.sha256 == source.sha256
         samples = SampleInfoRepository(session).list_by_project(identity)
         context = ProjectTemporaryContextRepository(session).get_by_project(identity)
         assert form.phone == 'immediate phone edit' and form.email == 'current@example.test'

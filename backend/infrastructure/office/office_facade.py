@@ -124,6 +124,15 @@ class OfficeFacade:
         """Verify the saved Application Form before it is published."""
         return self._word_gateway.verify_saved_lab_fields(path, expected)
 
+    def read_application_form_values(self, path: Path, keys: set[str]) -> dict[str, str]:
+        return self._word_gateway.read_application_form_values(path, keys)
+
+    def read_application_form_table_values(self, path: Path, *, reopen=False):
+        return self._word_gateway.read_application_form_table_values(path, reopen=reopen)
+
+    def application_form_embedded_assets(self, path: Path) -> tuple[tuple[str, str], ...]:
+        return self._word_gateway.application_form_embedded_assets(path)
+
     def write_word_application_form_fields_with_owned_session(
         self,
         source_path: Path,
@@ -132,6 +141,7 @@ class OfficeFacade:
         sample_rows: tuple[dict[str, str], ...] | None = None,
         skip_issues: tuple[WordApplicationFormIssue, ...] = (),
         test_requirement_rows: tuple[TestRequirementRow, ...] | None = None,
+        table_fields: dict[str, str] | None = None,
     ) -> WordSection2WriteResult:
         """Write Application Form fields with a ConnLab-owned hidden Word session."""
         options = {"sample_rows": sample_rows} if sample_rows is not None else {}
@@ -139,6 +149,8 @@ class OfficeFacade:
             options["skip_issues"] = skip_issues
         if test_requirement_rows is not None:
             options["test_requirement_rows"] = test_requirement_rows
+        if table_fields:
+            options["table_fields"] = table_fields
         # Diagnostic A8 lets the same writer own the session so its existing
         # close/quit block runs before package post-processing.
         diagnostic_quit = policy("diagnostic_run_id") and policy("word_lifecycle_policy") == "quit_before_header"

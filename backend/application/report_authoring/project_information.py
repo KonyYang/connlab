@@ -11,6 +11,7 @@ from backend.application.project_schedule_output import ConfirmedProjectSchedule
 from backend.domain.local_identity import DEFAULT_LAB_TEST_TITLE
 from .purpose_wording import SUGGESTED_PURPOSE, UNRESOLVED_PURPOSE, generated_purpose, purpose_specification
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportAuthoringState, ReportSource
+from backend.infrastructure.files.report_authoring_assets import REFERENCE_REVIEW_PREFIX
 
 
 def digest(value):
@@ -182,7 +183,10 @@ class WorkingReportPreparation:
         elif state.live is not None and state.outputs:
             service._current_output(state, request.output_id)
         if request.mode == 'similar' or (importing and request.source_id):
-            reference = service._source(state, request.source_id)
+            if request.source_id and request.source_id.startswith(REFERENCE_REVIEW_PREFIX):
+                reference, _ = service.assets.reference_review_path(project_id, request.source_id)
+            else:
+                reference = service._source(state, request.source_id)
             if reference.role != 'layout_reference' and not (importing and reference.role == 'original'):
                 raise ValueError('Select a similar report as a layout reference.')
             if request.mode == 'similar':
@@ -265,19 +269,18 @@ class WorkingReportPreparation:
                           location.path(proposed_name(service.live, state, inputs.information.report)))
                 if target.exists() and path.samefile(target):
                     raise ValueError('This is the Word report in the project folder. Use Advanced import to continue it.')
-        name = path.name
-        # Keep picks independent from mapped evidence, including similarly named files.
-        locator = 'Historical report/' + sha256(str(path).encode('utf-8')).hexdigest()
-        state = service.add_source(project_id, role='layout_reference', file_name=name, content=content,
-                                   expected_revision=revision, source_locator=locator, original_path=str(path))
-        source = next(item for item in reversed(state.sources) if item.role == 'layout_reference'
-                      and item.source_locator == locator and item.file_name.casefold() == name.casefold())
+        source = service.review_reference(project_id, file_name=path.name, content=content,
+                                          expected_revision=revision)
         request = ReportStart(state.revision, mode='similar', output_id=state.outputs[-1]['output_id'],
                              source_id=source.source_id, initialize=True)
-        inputs = self._inputs(project_id, request)
-        preview = self._preview(inputs, request.mode)
-        return dict(mode='similar', source_id=source.source_id, preview=preview,
-                    **self._initialization_options(inputs, preview, request.mode))
+        try:
+            inputs = self._inputs(project_id, request)
+            preview = self._preview(inputs, request.mode)
+            return dict(mode='similar', source_id=source.source_id, preview=preview,
+                        **self._initialization_options(inputs, preview, request.mode))
+        except Exception:
+            service.assets.forget_reference_review(project_id, source.source_id)
+            raise
 
     @staticmethod
     def _standard_initialization_key(inputs, preview, selected):
@@ -390,9 +393,23 @@ class WorkingReportPreparation:
             return target.read_bytes(), inputs.identity
 
     def apply(self, project_id, request, *, defer_creation=False):
+        if request.source_id and request.source_id.startswith(REFERENCE_REVIEW_PREFIX):
+            from backend.shared.office_trace import event, phase, trace_scope
+            with trace_scope(channel="report_preview", preview_id=request.source_id.removeprefix(REFERENCE_REVIEW_PREFIX)):
+                with phase("historical_content_adoption"):
+                    saved = self._apply(project_id, request, defer_creation=defer_creation)
+                    event("historical_content_committed", count=len(request.selected), status="passed")
+                    return saved
+        return self._apply(project_id, request, defer_creation=defer_creation)
+
+    def _apply(self, project_id, request, *, defer_creation=False):
+        from .internal_state import uses_report_content
+
         service = self.authoring
         inputs = self._inputs(project_id, request)
         state, context, info = inputs.state, inputs.context, inputs.information
+        if service.live:
+            service.live.require_migrated_content(state)
         template_bytes, source = inputs.template_bytes, inputs.source
         samples = getattr(request, 'scope', None) == 'samples'
         word_mode = 'samples' if samples else request.mode
@@ -437,15 +454,22 @@ class WorkingReportPreparation:
         if (request.mode == 'import' or samples) and not selected:
             raise ValueError('Select at least one change to import.')
 
-        # Freeze the reviewed template for Word and retain its provenance with new bases.
+        # Freeze the reviewed template for this operation and keep its provenance.
         template = None
         template_source = None
         if info.template and not samples:
             template_source = ReportSource(uuid4().hex, 'template', info.template.name,
                 sha256(template_bytes).hexdigest(), len(template_bytes), service._now())
-            template = service.assets.retain(project_id, template_source, template_bytes)
+            if uses_report_content(state):
+                template = service.assets.stage_report(project_id, template_source, template_bytes)
+            else:
+                template = service.assets.retain(project_id, template_source, template_bytes)
+        template_metadata = None
+        if template_source:
+            template_metadata = (dict(file_name=template_source.file_name, sha256=template_source.sha256)
+                                 if uses_report_content(state) else asdict(template_source))
         sync = {'signature': info.signature, 'selected': sorted(selected), 'mode': request.mode,
-                'template': asdict(template_source) if template_source else None,
+                'template': template_metadata,
                 'matrix_id': context['matrix_id'], 'preview_sha256': request.preview_sha256}
         if request.mode == 'standard':
             sync['template_origin'] = {'file_name': info.template.name, 'directory': str(info.template.parent)}
@@ -504,7 +528,10 @@ class WorkingReportPreparation:
                 check_template_import(service.live, current)
 
         if request.mode == 'import':
-            return self._apply_import(inputs, selected, template, template_source, preview, revalidate)
+            imported = self._apply_import(inputs, selected, template, template_source, preview, revalidate)
+            if inputs.reference:
+                service.assets.forget_reference_review(project_id, inputs.reference.source_id)
+            return imported
 
         if request.mode == 'update':
             operation = 'section_import' if samples else 'project_information'
@@ -512,17 +539,24 @@ class WorkingReportPreparation:
                 state.revision, generate, revalidate, evidence, issues=issues)
 
         path = service.assets.path(project_id, source) if source else template
-        result = service.drafts.update(project_id, context['dl_number'], path, generate, revalidate,
-                                       matrix_id=context['matrix_id'], make_current=False)
+        if uses_report_content(state):
+            result = service.assets.prepare_report_candidate(path, generate, revalidate)
+        else:
+            result = service.drafts.update(project_id, context['dl_number'], path, generate, revalidate,
+                                           matrix_id=context['matrix_id'], make_current=False)
         content = result.file_path.read_bytes()
         from .first_report import retained_name
         name = retained_name(service.live, state, info.report) if state.live is not None else result.file_name
         artifact = ReportSource(result.report_revision_id, 'working_copy', name,
             sha256(content).hexdigest(), len(content), service._now(), context['dl_number'])
-        service.assets.retain(project_id, artifact, content)
+        if uses_report_content(state):
+            service.assets.stage_report(project_id, artifact, content)
+        else:
+            service.assets.retain(project_id, artifact, content)
         sources = list(state.sources)
         # Keep template provenance out of the list of selectable project evidence.
-        if source is None:
+        temporary_reference = source is not None and source.source_id.startswith(REFERENCE_REVIEW_PREFIX)
+        if source is None or temporary_reference:
             source = replace(artifact, source_id=uuid4().hex, role='original')
             sources.append(source)
         output = {'output_id': artifact.source_id, 'artifact': asdict(artifact),
@@ -530,14 +564,28 @@ class WorkingReportPreparation:
                   'status': 'needs_review', 'issues': issues, 'evidence': evidence}
         updated = replace(state, sources=tuple(sources), base_source_id=source.source_id,
                           outputs=(*state.outputs, output))
+        if uses_report_content(state) and request.mode in {'standard', 'similar'}:
+            from .internal_state import persist
+            output['parent_output_id'] = state.outputs[-1]['output_id']
+            if request.mode == 'standard':
+                evidence['initial_template'] = True
+            saved = persist(service.live, state, updated, 'Imported historical content' if temporary_reference else 'Prepared report',
+                            check=revalidate, content_storage=True,
+                            accepted_content_source_id=source.source_id if temporary_reference else None)
+            if temporary_reference:
+                service.assets.forget_reference_review(project_id, inputs.reference.source_id)
+            return saved
         if defer_creation or initialize or replacing:
             if replacing:
                 output['live_reason'] = 'Imported similar report' if request.mode == 'similar' else 'Imported standard template'
             def check_equipment():
                 if service.template_equipment(state, inputs.reference) != equipment:
                     raise ReportAuthoringConflict('The equipment list changed during the import. Choose the template again.')
-            return service.live.prepare(state, updated, replacing=replacing,
-                                        before_commit=check_equipment if equipment is not None else None)
+            saved = service.live.prepare(state, updated, replacing=replacing,
+                                         before_commit=check_equipment if equipment is not None else None)
+            if temporary_reference:
+                service.assets.forget_reference_review(project_id, inputs.reference.source_id)
+            return saved
         return service._commit_internal(updated, state.revision)
 
     def _apply_import(self, inputs, selected, template, template_source, preview, revalidate):

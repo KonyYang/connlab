@@ -26,6 +26,7 @@ from backend.infrastructure.storage.project_schedule_schema_migration import (
 )
 from backend.infrastructure.storage.database_general_migrations import (
     _migrate_temporary_project_intake_snapshot,
+    _migrate_application_form_transfer_hint,
     _migrate_file_asset_provenance_columns,
     _migrate_ltr_duplicate_resolution_tables,
     _migrate_project_basic_information_records_table,
@@ -142,6 +143,7 @@ def init_db(engine: Engine) -> None:
     from backend.infrastructure.storage.project_folder_schema_migration import migrate_project_folder_schema
     migrate_project_folder_schema(engine)
     _migrate_temporary_project_intake_snapshot(engine)
+    _migrate_application_form_transfer_hint(engine)
     migrate_group_completion_description(engine)
     migrate_standard_record_method_sync_schema(engine)
     _migrate_project_no_optional(engine)

@@ -7,8 +7,6 @@ from typing import Protocol
 from uuid import uuid4
 
 from backend.domain import (
-    IntakeAsset,
-    IntakeAssetRole,
     IntakeCase,
     IntakeCaseStatus,
     IntakeDraft,
@@ -27,12 +25,6 @@ class IntakePackageStore(Protocol):
     """Persistence port for manual intake packages."""
 
     def create(self, package: IntakePackage) -> IntakePackage: ...
-
-
-class IntakeAssetStore(Protocol):
-    """Persistence port for manual intake assets."""
-
-    def create(self, asset: IntakeAsset) -> IntakeAsset: ...
 
 
 class IntakeCaseStore(Protocol):
@@ -68,6 +60,8 @@ class ManualIntakeInput:
     product_name: str | None = None
     requester: str | None = None
     email: str | None = None
+    phone: str | None = None
+    request_date: str | None = None
     business_unit: str | None = None
     project_no: str | None = None
     form_no: str | None = None
@@ -82,7 +76,6 @@ class ManualIntakeResult:
     """Stored manual intake case and missing field state."""
 
     package: IntakePackage
-    asset: IntakeAsset
     case: IntakeCase
     draft: IntakeDraft
     missing_required_fields: tuple[str, ...]
@@ -97,14 +90,12 @@ class ManualIntakeService:
         self,
         storage: IntakeStorage,
         package_store: IntakePackageStore,
-        asset_store: IntakeAssetStore,
         case_store: IntakeCaseStore,
         draft_store: IntakeDraftStore,
     ) -> None:
         """Create the service from explicit storage and persistence ports."""
         self._storage = storage
         self._packages = package_store
-        self._assets = asset_store
         self._cases = case_store
         self._drafts = draft_store
 
@@ -112,7 +103,6 @@ class ManualIntakeService:
         """Persist manual intake draft data without creating a project."""
         package_id = f"pkg-{uuid4().hex}"
         case_id = f"case-{uuid4().hex}"
-        asset_id = f"asset-{uuid4().hex}"
         draft_id = f"draft-{uuid4().hex}"
         draft_payload = self._draft_payload(data)
         missing = self._missing_required(draft_payload)
@@ -131,25 +121,11 @@ class ManualIntakeService:
                 notes=self._optional_text(draft_payload, "operator_notes"),
             )
         )
-        asset = self._assets.create(
-            IntakeAsset(
-                asset_id=asset_id,
-                package_id=package.package_id,
-                original_name="manual_intake.json",
-                stored_path=snapshot_path,
-                extension=".json",
-                mime_type="application/json",
-                size_bytes=snapshot_path.stat().st_size,
-                sha256=self._storage.sha256(snapshot_path),
-                asset_role=IntakeAssetRole.SELECTED_APPLICATION_FORM,
-                candidate_score=100,
-            )
-        )
         case = self._cases.create(
             IntakeCase(
                 case_id=case_id,
                 package_id=package.package_id,
-                selected_form_asset_id=asset.asset_id,
+                selected_form_asset_id=None,
                 status=IntakeCaseStatus.NEEDS_REVIEW,
                 reviewer_notes=self._reviewer_notes(missing),
             )
@@ -167,7 +143,6 @@ class ManualIntakeService:
         )
         return ManualIntakeResult(
             package=package,
-            asset=asset,
             case=case,
             draft=draft,
             missing_required_fields=tuple(missing),
@@ -190,6 +165,8 @@ class ManualIntakeService:
             "product_name": self._clean(data.product_name),
             "requester": self._clean(data.requester),
             "email": self._clean(data.email),
+            "phone": self._clean(data.phone),
+            "request_date": self._clean(data.request_date),
             "business_unit": self._clean(data.business_unit),
             "form_no": self._clean(data.form_no),
             "revision": self._clean(data.revision),

@@ -115,6 +115,7 @@ class ApplicationFormModel(Base):
     received_date: Mapped[str | None] = mapped_column(String(128))
     estimated_completion_date: Mapped[str | None] = mapped_column(String(128))
     sample_condition: Mapped[str | None] = mapped_column(Text)
+    transfer_time_hint: Mapped[str | None] = mapped_column(String(32))
 
 
 class SampleInfoModel(Base):

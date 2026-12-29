@@ -351,11 +351,12 @@ of insertion and withdrawal force. New report result and verdict fields start em
 
 ### Report Workspace presentation
 
-- The registered project's official Word is the current internal report from creation onward.
-  See [Live report ownership and recovery](architecture/ConnLab_Live_Report.md).
-  The report icon opens this file in Word. Supported chapter edits update it directly.
-  Versions are retained outside the approval folder. Word saves refresh clean editors.
-  A conflicting editor retains its input until the user resolves the change.
+- New projects and projects that have adopted independent report content save report edits within
+  ConnLab. Word is generated on request against the current approved template. Project output
+  edits are isolated from the internal draft. Explicit import and publication preserve approved
+  source and release records. See [Word output and migration](operational/word_one_way_output.md).
+  [Live report ownership and recovery](architecture/ConnLab_Live_Report.md) describes the earlier
+  connected-file model where it is still needed for migration or historical recovery.
 - [Purpose and Conclusions](operational/report_chapter_wording.md) use one text editor per
   chapter. Save as template works on a copy of the current unsaved text. It preserves the report
   draft. Publication uses the prepared Word file, including only results actually applied to
@@ -399,8 +400,8 @@ of insertion and withdrawal force. New report result and verdict fields start em
   the earlier delivery acceptance record for their respective evidence and bounds.
 
 - Update report content includes source-bound semantic region review, confirmed batch photo mappings,
-  figure-number changes and retained Word/PDF visual previews. Edits update the connected project
-  file. Submission is separate. Layout references retain unresolved inherited facts until current scoped
+  figure-number changes and Word/PDF visual previews. Submission is separate.
+  Imported layout content retains unresolved inherited facts until current scoped
   evidence is confirmed; a matching date or result tag alone does not approve other old results/Pass.
 - Photo proposals are hints, not authority. Step photos bind Matrix Group/Step; sample-overview and
   project-context photos do not invent steps. Photo bytes, target slots and Matrix identity invalidate

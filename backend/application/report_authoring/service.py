@@ -141,8 +141,9 @@ class ReportAuthoringService:
 
     def add_source(self, project_id, *, role, file_name, content, expected_revision, source_locator="", original_path=""):
         state, context = self._editable(project_id, expected_revision)
+        self._require_persistent_role(state, role)
         if self.live:
-            self.live.require_write(state)
+            self.live.require_unlocked(state)
         source = self._source_candidate(state, context, role, file_name, content, source_locator)
         if source is None:
             return state
@@ -151,11 +152,36 @@ class ReportAuthoringService:
         self.assets.retain(project_id, source, content)
         return save_metadata(self, self._with_source(state, source), expected_revision)
 
+    def _require_persistent_role(self, state, role):
+        from .internal_state import uses_report_content
+
+        if role in {"layout_reference", "original"}:
+            if self.live:
+                self.live.require_migrated_content(state)
+            if uses_report_content(state):
+                raise ValueError("Use Advanced import for historical content or Import published report for a signed report.")
+
     def add_temperature_results_folder(self, project_id, *, manifest, source_name, source, summary_name, summary,
                                        expected_revision):
         name, content = self.tools_packages.retain_temperature_folder(manifest, source_name, source, summary_name, summary)
         return self.add_source(project_id, role='tools_result_package', file_name=name, content=content,
                                expected_revision=expected_revision)
+
+    def review_reference(self, project_id, *, file_name, content, expected_revision):
+        from backend.infrastructure.files.report_authoring_assets import REFERENCE_REVIEW_PREFIX
+        from backend.shared.office_trace import event, phase, trace_scope
+
+        reference_id = uuid4().hex
+        with trace_scope(channel="report_preview", preview_id=reference_id), phase("historical_source_review"):
+            state, context = self._editable(project_id, expected_revision)
+            if self.live:
+                self.live.require_write(state)
+            report_dl = self.inspect_upload(file_name, content, "layout_reference", context["dl_number"])
+            source = ReportSource(REFERENCE_REVIEW_PREFIX + reference_id, "layout_reference", file_name,
+                                  sha256(content).hexdigest(), len(content), self._now(), report_dl)
+            self.assets.stage_reference_review(project_id, source, content)
+            event("historical_source_staged", size_bytes=len(content))
+        return source
 
     def _source_candidate(self, state, context, role, file_name, content, source_locator):
         if role not in SOURCE_ROLES:
@@ -185,9 +211,10 @@ class ReportAuthoringService:
     def retain_inventory(self, project_id, request):
         state, context = self._editable(project_id, request['expected_revision'])
         if self.live:
-            self.live.require_write(state)
+            self.live.require_unlocked(state)
         prepared, total, updated = [], 0, state
         for item in request['items']:
+            self._require_persistent_role(state, item['role'])
             data = self.inventory.read_selected(project_id, root_token=request['root_token'],
                 relative_path=item['relative_path'], file_token=item['file_token'])
             total += len(data['content'])
@@ -292,6 +319,17 @@ class ReportAuthoringService:
         if output is None:
             raise LookupError("Report copy not found in this project.")
         artifact = ReportSource(**output["artifact"])
+        if artifact.role in {'working_copy', 'customer_copy'} and (state.live or {}).get('internal'):
+            from .submission import formal_report_asset
+            role = 'internal' if artifact.role == 'working_copy' else 'customer'
+            reviewed = formal_report_asset(self, state, output_id, role=role)
+            if reviewed is None and role == 'internal':
+                origin = next((item for item in state.live.get('imported_issued', ())
+                               if item['source_id'] == output['base_source_id']
+                               and item['sha256'] == artifact.sha256), None)
+                if origin:
+                    reviewed = replace(self._source(state, origin['source_id']), file_name=artifact.file_name)
+            artifact = reviewed or artifact
         return artifact, self.assets.read(project_id, artifact)
 
     def open_output(self, project_id, output_id):
@@ -837,7 +875,10 @@ class ReportAuthoringService:
 
     def generate_customer(self, project_id, request):
         state, context, output, artifact = self._customer_source(project_id, request)
+        if self.live:
+            self.live.require_migrated_content(state)
         from backend.application.report_authoring.chapters import conclusion_status
+        from .internal_state import uses_report_content
 
         def check_chapter(current, authority):
             chapter = conclusion_status(self, current, authority, output)
@@ -878,16 +919,22 @@ class ReportAuthoringService:
             return self.customer.generate_reviewed(source, target, temperatures, decisions, artifact.sha256,
                                                    select_samples=select_samples)
 
-        generated = self.drafts.update(project_id, context['dl_number'], source_path,
-            write_copy, revalidate,
-            matrix_id=context['matrix_id'], make_current=False)
+        external_word = uses_report_content(state)
+        if external_word:
+            generated = self.assets.prepare_report_candidate(source_path, write_copy, revalidate)
+        else:
+            generated = self.drafts.update(project_id, context['dl_number'], source_path,
+                write_copy, revalidate, matrix_id=context['matrix_id'], make_current=False)
         content = generated.file_path.read_bytes()
         customer = ReportSource(uuid4().hex, 'customer_copy', f"{context['dl_number']}-CR-review.docx",
             sha256(content).hexdigest(), len(content), self._now(), context['dl_number'])
-        self.assets.retain(project_id, customer, content)
+        if not external_word:
+            self.assets.retain(project_id, customer, content)
         record = {'output_id': customer.source_id, 'artifact': asdict(customer), 'base_source_id': state.base_source_id,
             'parent_output_id': output['output_id'], 'operation': 'customer_projection', 'status': 'needs_review',
             'issues': ['Customer review copy only. Not formally released.'], 'temperature_result_ids': [item['result_id'] for item in temperatures]}
+        if external_word:
+            record['external_word'] = True
         if decisions is not None:
             record.update(review_source_sha256=artifact.sha256, customer_decisions=decisions,
                           review_notices=self.customer.review_notices(generated.file_path))
@@ -1110,6 +1157,10 @@ class ReportAuthoringService:
 
     def _updated_copy(self, state, context, output, operation, expected_revision, generate, revalidate, evidence, *,
                       issues=None, before_commit=None):
+        from .internal_state import uses_report_content
+
+        if self.live:
+            self.live.require_migrated_content(state)
         artifact = ReportSource(**output["artifact"])
         self.assets.read(state.project_id, artifact)
         changed = [None]
@@ -1122,8 +1173,12 @@ class ReportAuthoringService:
                 raise ReportAuthoringConflict('Project authority changed while updating the report copy.')
             self._current_output(current, output['output_id'])
             revalidate()
-        result = self.drafts.update(state.project_id, context["dl_number"], self.assets.path(state.project_id, artifact),
-            generate_copy, validate_retained_source, matrix_id=context["matrix_id"], make_current=False)
+        source = self.assets.path(state.project_id, artifact)
+        if uses_report_content(state):
+            result = self.assets.prepare_report_candidate(source, generate_copy, validate_retained_source)
+        else:
+            result = self.drafts.update(state.project_id, context["dl_number"], source,
+                generate_copy, validate_retained_source, matrix_id=context["matrix_id"], make_current=False)
         content = result.file_path.read_bytes()
         unchanged = changed[0] is False or sha256(content).hexdigest() == artifact.sha256
         if moved := evidence.get('paragraph_remap'):
@@ -1159,7 +1214,10 @@ class ReportAuthoringService:
                 return state
         updated = ReportSource(result.report_revision_id, "working_copy", result.file_name,
             sha256(content).hexdigest(), len(content), self._now(), context["dl_number"])
-        self.assets.retain(state.project_id, updated, content)
+        if uses_report_content(state):
+            self.assets.stage_report(state.project_id, updated, content)
+        else:
+            self.assets.retain(state.project_id, updated, content)
         record = {"output_id": updated.source_id, "artifact": asdict(updated), "base_source_id": state.base_source_id,
             "parent_output_id": output["output_id"], "status": "needs_review",
             "issues": output["issues"] if issues is None else issues,

@@ -8,10 +8,11 @@ from contextlib import contextmanager
 from hashlib import sha256
 from uuid import uuid4
 import shutil
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 from time import perf_counter
+from types import SimpleNamespace
 from typing import Protocol
 
 from backend.application.project_basic_information_output import (
@@ -25,6 +26,12 @@ from backend.application.project_basic_information_output_identity import (
 from backend.application.project_schedule_output import ConfirmedProjectScheduleReader
 from backend.application.project_application_form_target_selection import (
     RequestMaterialCollectionStore,
+)
+from backend.application.project_application_form_review import (
+    FIELD_KEYS, comparison, matches, parsed_values, selected_fields,
+)
+from backend.application.project_application_form_working_source import (
+    RequestSelectionRequired, RequestSourceMissing, resolve_working_request,
 )
 from backend.application.project_request_material_collection_helpers import safe_material_filename
 from backend.application.project_application_form_write_back_support import (
@@ -55,13 +62,17 @@ from backend.domain import (
 from backend.domain.application_original import ApplicationOriginal
 from backend.domain.test_requirement import TestRequirementRow
 from backend.infrastructure.files.recoverable_output_publisher import file_identity, require_safe_output_path
+from backend.infrastructure.files.generation_journal import fingerprint
 from backend.infrastructure.office import OfficeFacade, WordSection2FieldChange
+from backend.infrastructure.office.application_original import parse_original
+from backend.infrastructure.office.application_form_review_tables import row_identity
 from backend.infrastructure.office.application_form_word_mapping import (
     APPLICATION_FORM_FIELD_LABELS,
     OPTIONAL_WORD_FIELD_WARNING_PREFIX,
 )
 from backend.infrastructure.office.models import SavedLabVerification, WordApplicationFormIssue, WordApplicationFormReplayRequired
 from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
+from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 from backend.infrastructure.office.word_working_directory import new_word_directory, word_directory_policy
 
 from backend.shared.office_trace import environment, event, phase, policy, snapshot, trace_scope
@@ -266,6 +277,10 @@ class ProjectApplicationFormWriteBackService:
         office: ApplicationFormWordWriter | None = None,
         reusable_artifact_store: ReusableApplicationFormArtifactStore | None = None,
         verify_workspace=None,
+        template_path=None,
+        manual_intake_reader=None,
+        samples_reader=None,
+        commit_output=None,
     ) -> None:
         self._projects = project_store
         self._workspaces = workspace_store
@@ -278,20 +293,262 @@ class ProjectApplicationFormWriteBackService:
         self._outputs = output_record_service
         self._files = file_gateway
         self._office = office or OfficeFacade()
+        self._template_path = template_path
+        self._manual_intake = manual_intake_reader
+        self._samples = samples_reader
+        self._commit_output = commit_output
         self._reusable_artifacts = (
             reusable_artifact_store or NullReusableApplicationFormArtifactStore()
         )
 
-    def write_back(self, project_id: str, recovery=None, *, approval: Section2Approval | None = None) -> ProjectApplicationFormWriteBackResult:
-        identifier = policy("operation_id") or context_payload().get("operation_id") or uuid4().hex
-        with trace_scope(channel="application_form", operation_id=identifier, attempt_id=uuid4().hex):
+    def write_back(self, project_id: str, recovery=None, *, approval: Section2Approval | None = None,
+                   review_approval: dict | None = None) -> ProjectApplicationFormWriteBackResult:
+        reviewed_id = (review_approval or {}).get("review_operation_id")
+        identifier = policy("operation_id") or reviewed_id or context_payload().get("operation_id") or uuid4().hex
+        with trace_scope(channel="application_form", operation_id=identifier, preview_id=reviewed_id, attempt_id=uuid4().hex):
             event("write_back", **environment())
             with phase("write_back"):
+                if self._template_path is not None:
+                    if recovery is not None and not review_approval:
+                        review_approval = self._review_folder_request(project_id)
+                    if not review_approval:
+                        raise ProjectApplicationFormWriteBackError(
+                            "Review the Application Form differences before confirming write-back."
+                        )
+                    try:
+                        return self._write_selected(project_id, review_approval, approval, recovery=recovery)
+                    except (ValueError, LookupError, OSError, OfficeAutomationUnavailable, OfficeProtectedDocumentError) as exc:
+                        if recovery is not None:
+                            raise ProjectFolderOutputUnavailable("application_form", "Application Form", str(exc)) from exc
+                        if isinstance(exc, (OfficeAutomationUnavailable, OfficeProtectedDocumentError)):
+                            raise ProjectApplicationFormWriteBackError(str(exc)) from exc
+                        raise
                 return self._write_back(project_id, recovery=recovery, approval=approval)
 
     def preview(self, project_id: str) -> dict:
         """Check the same source, authority and target safety without writing files."""
+        if self._template_path is not None:
+            review = self.review_working_request(project_id)
+            current = _working_request_matches(review)
+            return {"key": "application_form", "label": "Application Form",
+                    "status": "current" if current else "waiting",
+                    "action": "skip" if current else "review",
+                    "message": "Current." if current else "Review Application Form differences in Generate project files."}
         return self._write_back(project_id, preview_only=True)
+
+    def review_working_request(self, project_id, *, candidate=None, rebuild=False):
+        """Present a read-only proposal. A fresh proposal is required after either input changes."""
+        identifier = policy("operation_id") or context_payload().get("operation_id") or uuid4().hex
+        with trace_scope(channel="application_form", operation_id=identifier):
+            try:
+                context = self.prepare_staging(project_id, path_guard=require_safe_output_path,
+                                               candidate=candidate, rebuild=rebuild)
+                return {**self.review_staging(context), "operation_id": identifier}
+            except RequestSelectionRequired as exc:
+                return {"candidates": exc.candidates, "message": str(exc), "operation_id": identifier}
+            except RequestSourceMissing as exc:
+                return {"can_rebuild": True, "message": str(exc), "operation_id": identifier}
+            except (OfficeAutomationUnavailable, OfficeProtectedDocumentError) as exc:
+                raise ProjectApplicationFormWriteBackError(str(exc)) from exc
+
+    @property
+    def requires_working_request_review(self):
+        return self._template_path is not None
+
+    def review_staging(self, context):
+        source = context["working_request"]
+        with phase("review", source_mode=source.kind):
+            data = source.read(require_safe_output_path)
+            parsed = parse_original(data, source.digest)
+            with _working_directory() as directory:
+                path = Path(directory) / "review.docx"
+                path.write_bytes(data)
+                readable = self._office.read_application_form_values(path, FIELD_KEYS)
+                table_values = self._office.read_application_form_table_values(path)
+            review = comparison(context, readable, parsed, context.get("samples", ()), table_values)
+            event("identified_differences", source_mode=source.kind,
+                  count=sum(row["state"] == "different" for row in review["rows"]))
+            return review
+
+    def _assert_review_current(self, context, approval):
+        fresh = self.prepare_staging(
+            context["project_id"], path_guard=require_safe_output_path,
+            candidate=approval.get("candidate"), rebuild=approval.get("rebuild", False),
+        )
+        fresh_review = self.review_staging(fresh)
+        if fresh_review["token"] != approval["token"]:
+            raise ProjectApplicationFormWriteBackError(
+                "The Application Form or confirmed project values changed. Review the differences again."
+            )
+        if fresh["working_request"].kind == "current":
+            self._files.require_working_form_writable(fresh["target"])
+
+    def _review_folder_request(self, project_id):
+        message = "Review Application Form differences in Generate project files before updating."
+        try:
+            review = self.review_working_request(project_id)
+            if _working_request_matches(review):
+                return {"token": review["token"], "fields": [], "create": False}
+            if review.get("source") != "template" or not self._manual_intake or not self._manual_intake(project_id):
+                raise ValueError(review.get("message", message))
+            approved = {
+                "token": review["token"], "fields": [row["key"] for row in review["rows"] if row["recommended"]],
+                "create": True,
+            }
+            selected_fields(review, approved)
+            return approved
+        except (ValueError, OSError, LookupError) as exc:
+            raise ProjectFolderOutputUnavailable("application_form", "Application Form", str(exc)) from exc
+
+    def _write_selected(self, project_id, review_approval, section2_approval, *, recovery=None):
+        context = self.prepare_staging(project_id, path_guard=require_safe_output_path,
+            candidate=review_approval.get("candidate"), rebuild=review_approval.get("rebuild", False))
+        target = context["target"]
+        workspace = self._workspaces.get_by_project(project_id)
+        summary = self._outputs.get_status_summary(project_id)
+        if section2_approval is not None:
+            section2_approval.verify(target, context["fields"], summary)
+        review = self.review_staging(context)
+        fields, unmet = selected_fields(review, review_approval)
+        unmet_issues = tuple(_word_field_issue(row["key"], row["connlab"] or "",
+                             "The confirmed value still requires review.") for row in unmet)
+        if not fields and not review["can_create"]:
+            return ProjectApplicationFormWriteBackResult(
+                project_id=project_id, target_path=target, status="needs_review" if unmet else "current",
+                changed_fields=(), unchanged_fields=(),
+                warnings=tuple(f"{row['label']} still requires review." for row in unmet), output_record_id=None,
+                application_issues=unmet_issues,
+            )
+        source = context["working_request"]
+        prior, identity = (source.digest, list(source.identity)) if source.kind == "current" else (None, None)
+        note = " ".join(f"{row['label']} still requires review." for row in unmet) or None
+        registered_context = context["context_signature"] + ("|needs-review" if note else "|selected-fields:v1")
+        record = None
+
+        def register_saved(digest):
+            nonlocal record
+            record = self._register_output(
+                project_id=project_id, target=target, summary=summary, context_signature=registered_context,
+                target_sha256=digest, review_note=note,
+            )
+            if self._commit_output is not None:
+                self._commit_output()
+
+        with _working_directory() as folder:
+            staged = Path(folder) / "form.docx"
+            result, verify = self._write_reviewed_candidate(context, fields, staged)
+            _, backup = self._publish_staged(
+                project_id, staged, target, summary, registered_context, recovery,
+                workspace=workspace.local_workspace_path, prior=prior, identity=identity, expected_lab={},
+                review_note=note, verify_saved=verify,
+                verify_inputs=lambda: self._assert_review_current(context, review_approval),
+                register_saved=register_saved if recovery is None else None,
+            )
+        return ProjectApplicationFormWriteBackResult(
+            project_id=project_id, target_path=target, status="needs_review" if note else
+                "updated" if prior else "created", backup_path=backup,
+            changed_fields=result.changed_fields, unchanged_fields=result.unchanged_fields,
+            warnings=(note,) if note else (), output_record_id=str(getattr(record, "output_record_id", "")) or None,
+            application_issues=unmet_issues,
+            office_timings=office_timings(result),
+        )
+
+    def _write_reviewed_candidate(self, context, fields, working):
+        source = context["working_request"]
+        if source.kind == "current":
+            self._files.require_working_form_writable(source.path)
+        before = source.read(require_safe_output_path)
+        working.write_bytes(before)
+        original_assets = self._office.application_form_embedded_assets(working)
+        requirements = context.get("test_requirement_rows") if source.kind == "template" else None
+        samples = ()
+        if source.kind == "template":
+            samples = tuple(_sample_fields(value) for value in context.get("samples", ()))
+        if requirements:
+            fields = {key: value for key, value in fields.items() if key not in {"test_item", "applicable_specifications"}}
+        table_fields = {key: value for key, value in fields.items() if key not in FIELD_KEYS}
+        scalar = {key: value for key, value in fields.items() if key in FIELD_KEYS}
+        if not fields and source.kind == "recovery":
+            working.write_bytes(before)
+            result = SimpleNamespace(changed_fields=(), unchanged_fields=(), warnings=(), issues=())
+        else:
+            result, _ = self._write_staged_word(before, working, source.digest, scalar, requirements,
+                                                 sample_rows=samples, table_fields=table_fields)
+            if getattr(result, "issues", ()):
+                raise ProjectApplicationFormFieldsError(
+                    "Word could not safely write all selected fields",
+                    [_application_backfill_issue(issue) for issue in result.issues],
+                )
+        before = parse_original(before, source.digest)
+
+        def verify(path):
+            parsed, _, verified_tables = self._read_and_verify_selected(path, fields)
+            if self._office.application_form_embedded_assets(path) != original_assets:
+                raise ProjectApplicationFormWriteBackError(
+                    "An embedded image or object changed in Word. The working Application Form was kept."
+                )
+            if source.kind == "template":
+                if requirements and [(row.test_to_be_performed, row.applicable_specification)
+                    for row in parsed.requested_testing_rows] != [
+                    (row.tests_to_be_performed.strip(), row.applicable_specifications.strip())
+                    for row in requirements if row.has_content
+                ]:
+                    raise ProjectApplicationFormWriteBackError("Could not verify all confirmed test requirements in the created request.")
+                if samples and not _samples_match(parsed.samples, samples):
+                    raise ProjectApplicationFormWriteBackError("Could not verify all registered samples in the created request.")
+            else:
+                original_values = parsed_values(before)
+                saved_values = parsed_values(parsed)
+                changes = sorted(key for key, value in original_values.items()
+                                 if key not in fields and not matches(key, value, saved_values[key]))
+                changes.extend(key for key in ("form_no", "form_rev", "reference_doc", "transfer_time_hint")
+                               if getattr(before, key, None) != getattr(parsed, key, None))
+                tables_preserved = _selected_tables_preserved(before, parsed, verified_tables)
+                if changes or not tables_preserved:
+                    event("preservation_verify", status="failed", changed=changes,
+                          matches=tables_preserved)
+                    raise ProjectApplicationFormWriteBackError(
+                        "Unselected content changed in Word. The working Application Form was kept."
+                    )
+
+        return result, verify
+
+    def _read_and_verify_selected(self, path, fields):
+        saved = path.read_bytes()
+        parsed = parse_original(saved, sha256(saved).hexdigest())
+        expected = {key: value for key, value in fields.items() if key in FIELD_KEYS and key != "ltr_number"}
+        values = self._office.verify_saved_lab_fields(path, expected) if expected else SavedLabVerification({})
+        issues = [_word_field_issue(key, value, "The saved Word field could not be verified.")
+                  for key, value in expected.items() if not matches(key, values.values.get(key), value)]
+        failed = {issue.field_key for issue in values.issues}
+        issues.extend(_word_field_issue(key, expected[key], "The saved Word field could not be verified.")
+                      for key in failed if key in expected and matches(key, values.values.get(key), expected[key]))
+        if "ltr_number" in fields and not matches("ltr_number", parsed.lab_test_request_number, fields["ltr_number"]):
+            issues.append(_word_field_issue("ltr_number", fields["ltr_number"], "The saved LTR does not match the project."))
+        table_fields = {key: value for key, value in fields.items() if key not in FIELD_KEYS}
+        verified_tables = {}
+        if table_fields:
+            tabular = self._office.read_application_form_table_values(path, reopen=True)
+            for key, expected_value in table_fields.items():
+                actual = tabular.get(key)
+                if not actual or not matches(key, actual["value"], expected_value):
+                    issues.append(_word_field_issue(key, expected_value, "The selected table cell could not be verified."))
+                    continue
+                verified_tables[key] = actual
+        if issues:
+            raise ProjectApplicationFormFieldsError("Could not verify all selected changes in the saved Application Form.", issues)
+        return parsed, values.values, verified_tables
+
+    def verify_published_selected_fields(self, path, fields):
+        """Reopen the published package using only previously approved values."""
+        try:
+            _, values, _ = self._read_and_verify_selected(path, fields)
+        except ProjectApplicationFormFieldsError:
+            raise
+        except (OSError, ValueError, OfficeAutomationUnavailable, OfficeProtectedDocumentError) as exc:
+            raise ProjectApplicationFormFieldsError("The published Application Form could not be reopened.", []) from exc
+        expected = {key: value for key, value in fields.items() if key in _APPLICATION_FORM_REQUIRED_LABELS and key != "ltr_number"}
+        return _lab_comparisons(expected, values)
 
     def _original(self, project_id: str) -> ApplicationOriginal:
         original = self._forms.current_original(project_id)
@@ -386,14 +643,48 @@ class ProjectApplicationFormWriteBackService:
             )
         return tuple(warnings)
 
-    def prepare_staging(self, project_id: str, *, path_guard, direct=False) -> dict:
-        """Resolve proven archived input and confirmed fields without publication."""
+    def prepare_staging(self, project_id: str, *, path_guard, direct=False, candidate=None, rebuild=False) -> dict:
+        """Resolve the request and confirmed fields without publication."""
         project = self._projects.get(project_id)
         if project is None:
             raise ProjectApplicationFormWriteBackNotFoundError("Existing project is required.")
-        selected = self.staging_target(project_id, path_guard=path_guard)
-        source_sha = selected["source_sha256"]
-        form = self._selected_form(selected)
+        workspace = self._workspaces.get_by_project(project_id)
+        if self._template_path is not None:
+            if workspace is None or workspace.project_id != project_id:
+                raise ProjectApplicationFormWriteBackNotFoundError("Existing linked directory is required.")
+            if self._verify_workspace:
+                self._verify_workspace(workspace)
+            form = _single_form(self._forms.list_by_project(project_id))
+            submitted = workspace.official_folder_path / "Submitted Material"
+            with phase("resolve_request"):
+                source, target, _ = resolve_working_request(
+                    submitted=submitted, workspace=workspace, project=project, form=form, path_guard=path_guard,
+                    assets=self._assets.list_by_project(project_id), collection_store=self._request_material_collections,
+                    template_path=self._template_path, manual=bool(self._manual_intake and self._manual_intake(project_id)),
+                    candidate=candidate, rebuild=rebuild,
+                )
+            path_guard(target)
+            if source.kind != "current" and (target.exists() or target.is_symlink()):
+                raise ProjectApplicationFormWriteBackError("The proposed Application Form name is already in use.")
+            selected = {"target": target, "project_id": project_id, "form_id": form.form_id,
+                        "source_sha256": source.digest, "working_request": source}
+        else:
+            selected = self.staging_target(project_id, path_guard=path_guard)
+            form = self._selected_form(selected)
+        authority = self._staging_authority(project_id, form, workspace, selected["source_sha256"], direct=direct)
+        return {**selected, **authority}
+
+    def publication_business_token(self, project_id, reviewed_sha):
+        """Check the business inputs without rediscovering a work file moved into History."""
+        workspace = self._workspaces.get_by_project(project_id)
+        if workspace is None or workspace.project_id != project_id:
+            raise ProjectApplicationFormWriteBackNotFoundError("Existing linked directory is required.")
+        if self._verify_workspace:
+            self._verify_workspace(workspace)
+        form = _single_form(self._forms.list_by_project(project_id))
+        return fingerprint(self._staging_authority(project_id, form, workspace, reviewed_sha))
+
+    def _staging_authority(self, project_id, form, workspace, source_sha, *, direct=False):
         basic = self._basic_information.get_latest_confirmed(project_id)
         schedule = self._application_schedule(project_id)
         if direct and not basic:
@@ -401,13 +692,16 @@ class ProjectApplicationFormWriteBackService:
         if direct and not schedule:
             raise ProjectApplicationFormWriteBackError("Confirm Matrix plan dates before writing the Application Form.")
         authority = application_form_identity(basic).fields if basic else {}
+        if self._template_path is not None:
+            for key, value in _registered_request_fields(form).items():
+                if not authority.get(key) and value:
+                    authority[key] = value
         # The Basic Information identity contains compatibility aliases. Passing
         # both would target the same physical cell twice in the COM adapter.
         authority.pop("requester", None)
         authority.pop("manufacturing_site", None)
         lab_fields = {key: str(authority.get(key) or "").strip() for key in _APPLICATION_FORM_REQUIRED_LABELS}
         lab_fields["estimated_completion_date"] = schedule.estimated_completion_date if schedule else ""
-        workspace = self._workspaces.get_by_project(project_id)
         _apply_registered_ltr(lab_fields, workspace.dl_number)
         if not lab_fields["ltr_number"]:
             raise ProjectApplicationFormFieldsError(
@@ -424,8 +718,9 @@ class ProjectApplicationFormWriteBackService:
         context = (source_context_signature(form, basic, source_sha256=source_sha, verified_lab=direct) if basic else
                    f"application-form:{form.form_id}@source:{source_sha or 'unknown'}|basic:unconfirmed")
         schedule_context = "|" + schedule.context_signature if schedule else "|schedule:unconfirmed"
-        staging = {**selected,
-                   "context_signature": context + schedule_context, "fields": fields, "issues": missing}
+        staging = {"context_signature": context + schedule_context, "fields": fields, "issues": missing}
+        if self._template_path is not None and self._samples:
+            staging["samples"] = tuple(self._samples(project_id))
         if basic is not None and basic.test_requirement_rows is not None:
             staging["test_requirement_rows"] = basic.test_requirement_rows
         return staging
@@ -438,7 +733,7 @@ class ProjectApplicationFormWriteBackService:
         return read(project_id)
 
     def generate_staged(
-        self, context: dict, *, stage_dir: Path, target_name: str, path_guard,
+        self, context: dict, *, stage_dir: Path, target_name: str, path_guard, review_approval=None,
     ) -> StagedApplicationForm:
         """Stage verified Word bytes and their field-level operation receipt."""
         if Path(target_name).name != target_name or not target_name:
@@ -450,6 +745,8 @@ class ProjectApplicationFormWriteBackService:
         path_guard(stage_dir)
         if not stage_dir.is_dir() or output.exists():
             raise ValueError("Application Form staging must be an existing empty operation destination.")
+        if "working_request" in context:
+            return self._generate_reviewed_staged(context, output, review_approval)
         expected = context["source_sha256"]
         with phase("source", expected_sha256=expected):
             source = self._source_bytes(context)
@@ -494,6 +791,40 @@ class ProjectApplicationFormWriteBackService:
             summary={"updated": len(updated), "unchanged": len(unchanged), "needs_review": len(issues)},
             issues=issues,
             details={"updated": updated, "unchanged": unchanged, "section2": comparisons, "sample_table": "preserved"},
+        )
+
+    def _generate_reviewed_staged(self, context, output, approval):
+        review = self.review_staging(context)
+        fields, remaining = selected_fields(review, approval)
+        if not fields and not review["can_create"]:
+            raise ProjectApplicationFormWriteBackError("No Application Form updates were selected.")
+        with _working_directory() as directory:
+            working = Path(directory) / "form.docx"
+            result, verify = self._write_reviewed_candidate(context, fields, working)
+            digest = sha256_file(working)
+            verify(working)
+            if sha256_file(working) != digest:
+                raise ProjectApplicationFormWriteBackError("The reviewed Application Form changed during read-back.")
+            with working.open("rb") as source, output.open("xb") as destination:
+                shutil.copyfileobj(source, destination)
+            if sha256_file(output) != digest:
+                raise ProjectApplicationFormWriteBackError("The staged Application Form differs from the verified Word file.")
+        issues = tuple(_word_field_issue(row["key"], row["connlab"] or "",
+                       "The confirmed value still requires review.") for row in remaining)
+        updated = _backfill_entries(result.changed_fields, getattr(result, "updated_row_numbers", ()))
+        unchanged = _backfill_entries(result.unchanged_fields, getattr(result, "unchanged_row_numbers", ()))
+        verified_fields = fields
+        if context["working_request"].kind == "template" and context.get("test_requirement_rows"):
+            verified_fields = {key: value for key, value in fields.items()
+                               if key not in {"test_item", "applicable_specifications"}}
+        business = {key: value for key, value in context.items()
+                    if key in {"context_signature", "fields", "issues", "samples", "test_requirement_rows"}}
+        return StagedApplicationForm(
+            path=output, warnings=(), verified_sha256=digest, confirmed_lab_fields={}, selected_fields=verified_fields,
+            business_token=fingerprint(business),
+            summary={"updated": len(updated), "unchanged": len(unchanged), "needs_review": len(issues)},
+            issues=issues,
+            details={"updated": updated, "unchanged": unchanged, "section2": [], "sample_table": "preserved"},
         )
 
     def verify_published_lab_fields(self, path: Path, expected: dict[str, str]) -> list[LabFieldComparison]:
@@ -546,6 +877,7 @@ class ProjectApplicationFormWriteBackService:
     def _write_staged_word(
         self, source: bytes, working: Path, expected: str, fields: dict[str, str],
         test_requirement_rows: tuple[TestRequirementRow, ...] | None,
+        *, sample_rows=(), table_fields=None,
     ):
         replay_issues: dict[tuple[str, int | None], WordApplicationFormIssue] = {}
         while True:
@@ -562,14 +894,21 @@ class ProjectApplicationFormWriteBackService:
                 options = {"skip_issues": tuple(replay_issues.values())} if replay_issues else {}
                 if test_requirement_rows is not None:
                     options["test_requirement_rows"] = test_requirement_rows
+                if table_fields:
+                    options["table_fields"] = table_fields
                 try:
                     with phase("write_form"):
                         result = self._office.write_word_application_form_fields_with_owned_session(
-                            working, fields, sample_rows=(), **options,
+                            working, fields, sample_rows=sample_rows, **options,
                         )
                     return result, attempt
                 except WordApplicationFormReplayRequired as exc:
                     issue = exc.issue
+                    if table_fields and issue.field_key in table_fields:
+                        raise ProjectApplicationFormFieldsError(
+                            "Word did not save a selected table cell.",
+                            [_word_field_issue(issue.field_key, table_fields[issue.field_key], issue.reason)],
+                        ) from exc
                     if getattr(exc, "cleanup_failed", False):
                         event("replay", status="skipped", reason="cleanup_failed", field=issue.field_key)
                         raise ValueError("Word could not release the working copy. No retry was attempted.") from exc
@@ -773,10 +1112,25 @@ class ProjectApplicationFormWriteBackService:
         check_artifact()
 
     def _publish_staged(self, project_id, staged, target, summary, context, recovery, *,
-                        workspace, prior, identity, expected_lab, review_note=None):
+                        workspace, prior, identity, expected_lab, review_note=None, verify_saved=None, verify_inputs=None,
+                        register_saved=None):
+        digest = sha256_file(staged)
+
+        def verify(path, expected_identity, location):
+            if verify_saved is None:
+                self._verify_direct_form(path, expected_lab, location, digest, expected_identity)
+                return
+            require_safe_output_path(path)
+            if sha256_file(path) != digest or file_identity(path) != expected_identity:
+                raise ProjectApplicationFormWriteBackError("Application Form changed before verification.")
+            verify_saved(path)
+            if sha256_file(path) != digest or file_identity(path) != expected_identity:
+                raise ProjectApplicationFormWriteBackError("Application Form changed during verification.")
+
         with phase("working_verify"):
-            digest = sha256_file(staged)
-            self._verify_direct_form(staged, expected_lab, "working", digest, file_identity(staged))
+            verify(staged, file_identity(staged), "working")
+        if verify_inputs:
+            verify_inputs()
         with phase("backup"):
             backup = (self._files.archive_application_form(target, workspace, prior=prior, identity=identity)
                       if prior is not None else None)
@@ -785,7 +1139,10 @@ class ProjectApplicationFormWriteBackService:
             try:
                 with phase("published_verify"):
                     event("published_verify", artifact=snapshot(target))
-                    self._verify_direct_form(target, expected_lab, "submitted_material", digest, installed_identity)
+                    verify(target, installed_identity, "submitted_material")
+                if register_saved:
+                    with phase("register_output"):
+                        register_saved(digest)
             except BaseException:
                 if backup is None:
                     # Quarantine a failed new output only if we still own its exact bytes.
@@ -808,8 +1165,9 @@ class ProjectApplicationFormWriteBackService:
 
         with phase("publish", stage=staged, target=target, verified_sha256=digest):
             if recovery is None:
+                options = {"before_replace": lambda _: verify_inputs()} if verify_inputs else {}
                 installed = self._files.install_application_form(
-                    staged, target, prior=prior, identity=identity, verified_sha256=digest,
+                    staged, target, prior=prior, identity=identity, verified_sha256=digest, **options,
                 )
                 verify_installed(installed)
             else:
@@ -854,6 +1212,69 @@ class ProjectApplicationFormWriteBackService:
                 source_context_signature=context_signature,
             )
         )
+
+
+def _working_request_matches(review):
+    if (review.get("source") != "current" or not review.get("rows")
+            or any(row["state"] != "same" for row in review["rows"])):
+        return False
+    for table in review.get("tables", ()):
+        word, confirmed = table["word"], table["connlab"]
+        if len(word) != len(confirmed) or any(not matches("", current, expected)
+                                          for current, expected in zip(word, confirmed)):
+            return False
+    return True
+
+
+def _registered_request_fields(form):
+    # These are confirmed intake fields. Laboratory data comes separately from
+    # confirmed Basic Information and the Matrix schedule.
+    aliases = {
+        "requested_by": "requester", "location": "manufacturing_site",
+        "test_sample_status": "sample_status", "test_item": "requested_testing",
+        "sub_contract": "subcontract", "send_report_copies_to": "send_copies_recipients",
+    }
+    return {key: str(getattr(form, aliases.get(key, key), "") or "").strip()
+            for key in FIELD_KEYS - _APPLICATION_FORM_REQUIRED_LABELS.keys()}
+
+
+def _sample_fields(value):
+    parts = asdict(value)
+    return {key: str(parts[key]) for key in (
+        "product_name", "part_number", "revision", "lot_or_traceability", "material", "plating",
+        "lubricant", "housing_material", "quantity",
+    ) if parts[key] is not None}
+
+
+def _samples_match(parsed, expected):
+    if len(parsed) != len(expected):
+        return False
+    return all(matches(key, str(getattr(actual, key) or ""), value)
+               for actual, sample in zip(parsed, expected, strict=True) for key, value in sample.items())
+
+
+def _selected_tables_preserved(before, after, changes):
+    reviewed = {}
+    for change in changes.values():
+        column = "applicable_specification" if change["table"] == "test" else change["column"]
+        reviewed.setdefault((change["table"], change["identity"]), {})[column] = change["value"]
+    pairs = (
+        ("sample", "part_number", before.samples, after.samples),
+        ("test", "test_to_be_performed", before.requested_testing_rows, after.requested_testing_rows),
+    )
+    for kind, identity, old, saved in pairs:
+        if len(old) != len(saved):
+            event("table_preservation", field=kind, status="failed", reason="row_count_changed", count=len(saved))
+            return False
+        for row, (original, current) in enumerate(zip(old, saved, strict=True), 1):
+            expected = asdict(original)
+            updates = reviewed.get((kind, row_identity(expected[identity] or "")), {})
+            expected.update(updates)
+            changed = sorted(key for key, value in expected.items() if not matches(key, value, getattr(current, key)))
+            if changed:
+                event("table_preservation", field=kind, row=row, status="failed", changed=changed)
+                return False
+    return True
 
 
 def _single_form(forms: list[ApplicationForm]) -> ApplicationForm:
@@ -947,7 +1368,15 @@ def _backfill_entries(changes, rows: tuple[int, ...]) -> list[ApplicationResultE
 
 
 def _application_word_label(key: str) -> str:
-    return _APPLICATION_FORM_REQUIRED_LABELS.get(key) or APPLICATION_FORM_FIELD_LABELS[key][0].capitalize()
+    if key in _APPLICATION_FORM_REQUIRED_LABELS:
+        return _APPLICATION_FORM_REQUIRED_LABELS[key]
+    if key in APPLICATION_FORM_FIELD_LABELS:
+        return APPLICATION_FORM_FIELD_LABELS[key][0].capitalize()
+    parts = key.split(":")
+    if len(parts) == 4 and parts[0] in {"sample", "test"}:
+        kind, row, column, _ = parts
+        return f"{kind.capitalize()} row {row} · {column.replace('_', ' ').capitalize()}"
+    return key.replace("_", " ").capitalize()
 
 
 def _application_issue_message(issue: ApplicationFieldIssue) -> str:

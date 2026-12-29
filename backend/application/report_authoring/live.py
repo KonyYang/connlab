@@ -92,13 +92,29 @@ class LiveReports:
             return self._project_protection(project_id)
         return self.release(self.repo.get(project_id))['protection_reason']
 
-    def require_write(self, state, *, new_revision=False):
+    def content_migration_required(self, state):
+        from .internal_state import is_internal, uses_report_content
+        if not is_internal(state) or uses_report_content(state):
+            return False
+        migration = state.live.get('migration') or {}
+        return bool(migration.get('compatibility_reason') or getattr(self.service.assets, 'supports_content', False))
+
+    def require_migrated_content(self, state):
+        if self.content_migration_required(state):
+            raise Conflict('Migrate the saved report before editing or generating Word. The retained copy is available for review.')
+
+    def require_unlocked(self, state, *, new_revision=False):
         from backend.infrastructure.files.report_revision_archive_receipt import pending_revision_archive
         if pending_revision_archive(self.revision_archive, state.project_id):
             raise Conflict('Reload Report Workbench to recover the unfinished revision archive.')
         release = self.release(state)
         if release['protected'] and not (new_revision and release['can_revise']):
             raise Conflict(release['protection_reason'])
+
+    def require_write(self, state, *, new_revision=False, migrating_content=False):
+        self.require_unlocked(state, new_revision=new_revision)
+        if not migrating_content:
+            self.require_migrated_content(state)
 
     def _disk(self, state):
         if (state.live or {}).get('internal'):
@@ -116,7 +132,8 @@ class LiveReports:
         if not bound(state):
             return
         path, data = self._disk(state)
-        if sha256(data).hexdigest() != latest(state).sha256:
+        from .internal_state import uses_report_content
+        if not uses_report_content(state) and sha256(data).hexdigest() != latest(state).sha256:
             raise Conflict(_CHANGED)
         return path
 
@@ -229,12 +246,18 @@ class LiveReports:
             result['customer_target'] = self.service.delivery.customer_target(state)
         return result
 
-    def _artifact(self, state, path, data):
+    def _artifact(self, state, path, data, *, content_storage=False):
+        if not content_storage:
+            self.require_migrated_content(state)
         number = self.service.project_context(state.project_id)['dl_number']
         self.service.inspect_upload(path.name, data, 'original', number)
         artifact = ReportSource(uuid4().hex, 'working_copy', path.name, sha256(data).hexdigest(),
                                 len(data), self.service._now(), number)
-        self.service.assets.retain(state.project_id, artifact, data)
+        from .internal_state import uses_report_content
+        if content_storage or uses_report_content(state):
+            self.service.assets.stage_report(state.project_id, artifact, data)
+        else:
+            self.service.assets.retain(state.project_id, artifact, data)
         return artifact
 
     def _external(self, state, path, data, reason):
@@ -519,9 +542,9 @@ class LiveReports:
     def open(self, state):
         if (state.live or {}).get('internal'):
             from .internal_output import verify_output
-            if self.release(state)['protected']:
-                item = latest(state)
-                return self.service.assets.open_preview(state.project_id,item,self.service.assets.read(state.project_id,item))
+            if self.release(state)['protected'] or self.content_migration_required(state):
+                item, data = self.service.output_content(state.project_id, latest(state).source_id)
+                return self.service.assets.open_preview(state.project_id, item, data)
             path = verify_output(self,state)
             return self.files.open_editable(path)
         self.require_write(state)

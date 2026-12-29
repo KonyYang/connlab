@@ -3,7 +3,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 import json
 import sqlite3
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 import logging
 from backend.domain.report_authoring import ReportAuthoringState, ReportSource, ReportMapping, ReportAuthoringConflict
@@ -79,6 +79,22 @@ class ReportAuthoringRepository:
             tuple(ReportMapping(**{**item, "sample_ids": tuple(item["sample_ids"])}) for item in data["mappings"]),
             data.get("base_source_id"), tuple(data.get("outputs", [])), tuple(data.get("results", [])),
             tuple(data.get('customer_outputs', [])), data.get('assembly_plan'), data.get('delivery'), data.get('live'))
+
+    def report_content(self, project_id, checksum, *, origin=None):
+        """Resolve the saved report revision by logical document identity, including previous drafts."""
+        model = ReportAuthoringRevisionModel
+        payload = func.json_extract(model.payload_json, '$.live.document_content')
+        query = select(payload).where(
+            model.project_id == project_id,
+            func.json_extract(model.payload_json, '$.live.document_content.source_sha256') == checksum,
+        )
+        if origin is not None:
+            query = query.where(or_(
+                func.json_extract(model.payload_json, '$.live.document_content.template_origin_source_id') == origin,
+                func.json_extract(model.payload_json, '$.live.document_content.accepted_content_source_id') == origin,
+            ))
+        value = self._session.scalar(query.order_by(model.revision.desc()).limit(1))
+        return json.loads(value) if value else None
 
     def save_with_file(self, state, expected_revision, write):
         """Reserve the next revision before touching Word. Disk wins after a commit interruption."""

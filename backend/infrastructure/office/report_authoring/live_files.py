@@ -143,6 +143,25 @@ def _retain(root, content):
     return display_path(target)
 
 
+def _retain_named(root, name, content):
+    root.mkdir(parents=True, exist_ok=True)
+    stem = Path(name).stem
+    with _staged(root, content) as stage:
+        owner = stage.lstat()
+        for index in range(10000):
+            suffix = f' ({index})' if index else ''
+            target = _checked(root / f'{stem}{suffix}.docx', document=True)
+            try:
+                _install_new(stage, target)
+            except FileExistsError:
+                continue
+            with _open(target) as stream:
+                if _read(target, stream) != content:
+                    raise ReportAuthoringConflict('The archived report could not be verified. The original file was kept.')
+            return target, owner
+    raise ReportAuthoringConflict('Too many files share this report name in History. Review the archive folder.')
+
+
 def _swap(path, stage, displaced):
     if os.name == 'nt':
         import ctypes
@@ -159,11 +178,13 @@ def _swap(path, stage, displaced):
         _install_new(stage, path)
 
 
-def _replace(path, stage, reviewed, content, root, *, recovering=False):
+def _replace(path, stage, reviewed, content, root, *, recovering=False, expected_identity=None):
     displaced = path.with_name('.cl-' + uuid4().hex + '.tmp')
     try:
         with _open(path, publishing=True) as stream:
-            if _read(path, stream) != reviewed:
+            before = os.fstat(stream.fileno())
+            if (_read(path, stream) != reviewed or expected_identity is not None
+                    and (before.st_dev, before.st_ino) != tuple(expected_identity)):
                 raise ReportAuthoringConflict(_CHANGED)
             _swap(path, stage, displaced)
         # A different file can be renamed over a share-delete handle between the
@@ -171,7 +192,7 @@ def _replace(path, stage, reviewed, content, root, *, recovering=False):
         with _open(displaced) as stream:
             actual = _read(displaced, stream)
             owner = os.fstat(stream.fileno())
-        if actual != reviewed:
+        if actual != reviewed or expected_identity is not None and (owner.st_dev, owner.st_ino) != tuple(expected_identity):
             recovery_copy = _retain(root, actual) if root is not None else display_path(displaced)
             if recovering:
                 raise ReportAuthoringConflict(f'Another edit arrived during recovery. Review {recovery_copy}.')
@@ -201,6 +222,21 @@ def _replace(path, stage, reviewed, content, root, *, recovering=False):
                 f'Publication was interrupted. Keep {display_path(displaced)} for recovery and check the project report.'
             ) from exc
         raise
+
+
+def replace_verified_word_stage(path, stage, *, expected_sha256, expected_identity, candidate_sha256):
+    """Install an owned Word stage and verify the exact prior file that was displaced."""
+    path = _checked(path, document=True)
+    stage = _checked(stage)
+    if path.parent != stage.parent:
+        raise ReportAuthoringConflict("Keep the verified working copy in the application folder during publication.")
+    with _open(path) as stream:
+        reviewed = _read(path, stream)
+    _expect(reviewed, expected_sha256)
+    candidate = stage.read_bytes()
+    if sha256(candidate).hexdigest() != candidate_sha256:
+        raise ReportAuthoringConflict("The verified candidate changed before publication.")
+    _replace(path, stage, reviewed, candidate, None, expected_identity=expected_identity)
 
 
 class LiveReportFiles:
@@ -244,7 +280,8 @@ class LiveReportFiles:
         return _retain(_history(source, history_root), data)
 
     def publish(self, path: Path, content: bytes, expected_sha256: str | None, history_root: Path | None,
-                *, allow_nested_history=False, on_staged=None) -> Path | None:
+                *, allow_nested_history=False, on_staged=None, preserve_history_name=False,
+                expected_target_identity=None) -> Path | None:
         target = _checked(path, document=True)
         root = _history(target, history_root, allow_nested=allow_nested_history) if history_root is not None else None
         if not 0 < len(content) <= _LIMIT:
@@ -260,13 +297,20 @@ class LiveReportFiles:
                 return None
             old = self.read(target)
             _expect(old, expected_sha256)
-            if old == content:
+            if expected_target_identity is not None and self.archive_facts(target)['identity'] != expected_target_identity:
+                raise ReportAuthoringConflict(_CHANGED)
+            file_id = expected_target_identity[:2] if expected_target_identity is not None else None
+            if old == content and not preserve_history_name:
                 return None
+            if preserve_history_name:
+                if root is None:
+                    raise ReportAuthoringConflict('The report History location is unavailable.')
+                return self._publish_with_named_history(target, content, old, root, on_staged, file_id)
             saved = _retain(root, old) if root is not None else None
             with _staged(target.parent, content) as stage:
                 if on_staged:
                     on_staged(stage)
-                _replace(target, stage, old, content, root)
+                _replace(target, stage, old, content, root, expected_identity=file_id)
             if self.read(target) != content:
                 raise ReportAuthoringConflict(_CHANGED)
             return saved
@@ -275,6 +319,27 @@ class LiveReportFiles:
         except PermissionError as exc:
             folders = 'the report folder' if root is None else 'the project and history folders'
             raise ReportAuthoringConflict(_BUSY + f' Check write access to {folders}.') from exc
+
+    def _publish_with_named_history(self, target, content, original, root, on_staged, file_id):
+        archive, owner = _retain_named(root, target.name, original)
+        try:
+            with _staged(target.parent, content) as stage:
+                if on_staged:
+                    on_staged(stage)
+                _replace(target, stage, original, content, None, expected_identity=file_id)
+            if self.read(target) != content:
+                raise ReportAuthoringConflict(_CHANGED)
+        except (OSError, ReportAuthoringConflict):
+            # Only remove our new archive when the reviewed file is still available.
+            # If the destination is unknown, History holds the proven recovery copy.
+            try:
+                if self.read(target) == original and self.read(archive) == original:
+                    _remove_owned(archive, owner)
+            except (OSError, ReportAuthoringConflict):
+                import logging
+                logging.getLogger(__name__).warning('Could not reconcile the new report archive.', exc_info=True)
+            raise
+        return display_path(archive)
 
     def archive_facts(self, path: Path) -> dict:
         """Read one exact regular Word file under the publication share mode."""

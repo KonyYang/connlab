@@ -441,7 +441,12 @@ class IntakeCaseReviewService:
             revision_warning = self._revision_check(
                 self._text(source_fields.get("form_no")), self._text(source_fields.get("revision"))
             )
-        precheck_issues = evaluate_section1_precheck(draft_fields, revision_warning=revision_warning)
+        received_form = bool(intake_case.selected_form_asset_id)
+        if selected_asset and selected_asset.extension.casefold() == ".json":
+            received_form = False
+        precheck_issues = evaluate_section1_precheck(
+            draft_fields, revision_warning=revision_warning, received_form=received_form,
+        )
         parsed_fields = clear_disallowed_section1_values(draft_fields)
         freeze_state = self._freeze_state(intake_case)
         return IntakeCaseReviewItem(

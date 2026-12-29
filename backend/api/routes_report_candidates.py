@@ -24,6 +24,7 @@ class RetainCandidate(BaseModel):
     scope: Scope
     candidate_id: str = Field(pattern=r'^[0-9a-f]{64}\.[0-9a-f]{64}$')
     expected_revision: int = Field(ge=0)
+    for_content_review: bool = False
 
 
 @router.get('/report-candidates')

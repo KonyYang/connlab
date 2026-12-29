@@ -11,7 +11,7 @@ import re
 import sys
 import zipfile
 
-from backend.application.office_diagnostic_summary import write_office_views
+from backend.application.office_diagnostic_summary import OFFICE_TRACE_CHANNELS, write_office_views
 from backend.shared.office_trace import environment, open_shared, public_fields
 
 _RELEASE_FIELDS = ("release_name", "version", "git_commit", "built_at_utc", "server_sha256")
@@ -250,7 +250,7 @@ def _valid_office_event(record):
     if not isinstance(record, dict) or record.get("schema") != "connlab.office.1":
         return False
     channel, phase = record.get("channel"), record.get("phase")
-    if channel not in ("application_form", "report_preview", "runtime"):
+    if channel not in (*OFFICE_TRACE_CHANNELS, "runtime"):
         return False
     if not isinstance(phase, str) or not _ID.fullmatch(phase):
         return False

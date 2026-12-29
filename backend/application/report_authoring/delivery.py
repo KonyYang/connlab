@@ -1,5 +1,5 @@
 """Exact-version delivery review and explicit save, not laboratory release authority."""
-from dataclasses import replace
+from dataclasses import asdict, replace
 from hashlib import sha256
 import json
 import logging
@@ -23,6 +23,7 @@ from backend.infrastructure.office.report_authoring.word_headers import WordHead
 from .project_information import last_sync
 from .photo_evidence import photo_dependencies
 from .document_review import _region_history
+from .internal_state import migrated_layout_origin
 from backend.infrastructure.office.report_authoring.interim_scope import interim_word_issues
 from backend.infrastructure.office.office_protected_document_gateway import OfficeProtectedDocumentError
 
@@ -93,6 +94,17 @@ class ReportDelivery:
                 or target['old_sha256'] != artifact['sha256']):
             raise ReportAuthoringConflict('The saved customer report is missing or changed. Check the file in the project folder before generating it again.')
         return path
+
+    def external_customer_output(self, project_id, artifact):
+        """Resolve the reviewed ordinary output from its exact registered location."""
+        state = self.authoring.repository.get(project_id)
+        record = next((item for item in state.customer_outputs
+                       if item['output_id'] == artifact.source_id and item.get('external_word')), None)
+        if record is None:
+            return None
+        if record['artifact']['sha256'] != artifact.sha256 or record['artifact']['file_name'] != artifact.file_name:
+            raise ReportAuthoringConflict('The customer report selection changed. Review the current report.')
+        return self.authoring.live._location(state).path(artifact.file_name)
 
     def check_customer_destination(self, state, request):
         self.authoring.live.require_write(state)
@@ -167,9 +179,11 @@ class ReportDelivery:
         return issues
 
     @staticmethod
-    def _visual(output):
+    def _visual(output, document_sha256=None):
         preview = output.get('visual_preview') or {}
         return (preview.get('output_sha256') == output['artifact']['sha256']
+            and (document_sha256 is None or
+                 preview.get('document_sha256', output['artifact']['sha256']) == document_sha256)
             and preview.get('status') == 'visually_reviewed'
             and preview.get('reviewed_pages') == list(range(1, preview.get('page_count', 0) + 1))
             and preview.get('page_count', 0) > 0)
@@ -220,7 +234,7 @@ class ReportDelivery:
                 issue('basic_information_pending', 'Confirm Basic Information before delivery.')
             if reviewed and reviewed['signature'] != information.signature:
                 issue('project_information_changed', 'Use Update project information to review the current project and Matrix before delivery.')
-        service.assets.read(project_id, ReportSource(**output['artifact']))
+        report_content = service.assets.read(project_id, ReportSource(**output['artifact']))
         fingerprint = self._facts_stamp(state, context)
         coverage = service.coverage(project_id)
         selection = request.get('delivery_scope')
@@ -260,7 +274,8 @@ class ReportDelivery:
                 issue('inherited_content', 'Check inherited content against the project evidence before delivery.')
         elif not incomplete and output.get('content_review', {}).get('content_sha256') != self._content_stamp(fingerprint, review):
             issue('content_review_required', 'Review the retained content of this exact project report.')
-        if not self._visual(output):
+        actual_internal_sha = sha256(report_content).hexdigest() if (state.live or {}).get('document_content') else None
+        if not self._visual(output, actual_internal_sha):
             issue('internal_visual_required', 'Inspect every page of this exact Internal Report Word preview.')
         elif output.get('visual_preview'):
             service.assets.read(project_id, ReportSource(**output['visual_preview']['artifact']))
@@ -313,8 +328,9 @@ class ReportDelivery:
                        or decisions.get(region['group_id']))
             if current:
                 used_sources.add(current['source_id'])
+        layout_origin = migrated_layout_origin(state)
         for ancestor in ancestors:
-            if ancestor['operation'] == 'prepare_base':
+            if ancestor['operation'] == 'prepare_base' and state.base_source_id != layout_origin:
                 origin = ancestor.get('evidence', {}).get('project_information', {})
                 if origin.get('mode') == 'similar':
                     # A selected layout is frozen. A later namesake only supersedes
@@ -361,10 +377,16 @@ class ReportDelivery:
                                                                source_names=source_names, prior=saved_scopes)
                 elif live:
                     workspace = self._customer_snapshot(state)
+                    internal_sha = generation.get('sha256') if live.get('internal') else output['artifact']['sha256']
+                    if actual_internal_sha and actual_internal_sha != internal_sha:
+                        issue('generated_layout_changed',
+                              'The approved template or report layout changed. Generate and review the current report again.')
                     for item, version in zip(workspace['items'], (output, customer)):
                         renamed = (version and item['role'] == 'customer'
                                    and Path(item['target']).name != version['artifact']['file_name'])
-                        if version and (renamed or item['old_sha256'] != version['artifact']['sha256']):
+                        expected_sha = internal_sha if item['role'] == 'internal' else (
+                            version['artifact']['sha256'] if version else None)
+                        if version and (renamed or item['old_sha256'] != expected_sha):
                             issue('project_report_changed', f"The {item['role']} report is missing or changed. "
                                   'Check the project files and review the latest reports.')
                 else:
@@ -403,7 +425,10 @@ class ReportDelivery:
             except (LookupError, ValueError, OSError, RuntimeError):
                 operation_matches = False
         interim_preview = None
-        if prepare_interim and selection and workspace and matching_customer and not active and not pending_projection:
+        live = getattr(service, 'live', None)
+        if prepare_interim and selection and live and live.content_migration_required(state):
+            issue('report_content_migration_required', 'Migrate the saved report before preparing Interim output.')
+        elif prepare_interim and selection and workspace and matching_customer and not active and not pending_projection:
             # A layout-only download has no delivery basis. Save still recomputes all checks
             # and requires an Interim manifest with the matching delivery basis.
             delivery_basis = preview_hash if not issues else None
@@ -471,7 +496,9 @@ class ReportDelivery:
             'revision_id': record['context'].get('revision_id'), 'saved_at': record['context'].get('confirmed_at'),
             **({'interim_number': record['context']['workspace']['interim_number']}
                if record['context'].get('workspace', {}).get('interim_number') else {}),
-            'items': [{'role': item['role'], 'file_name': Path(item['target']).name, 'sha256': item['sha256'], 'status': item['status']} for item in record['items']]}
+            'items': [{'role': item['role'], 'file_name': Path(item['target']).name, 'sha256': item['sha256'], 'status': item['status']} for item in record['items']],
+            **{key: record['context'][key] for key in ('reviewed_internal_asset', 'reviewed_customer_asset')
+               if key in record['context']}}
 
     def _history_entries(self, project_id):
         state, _ = self.authoring.state(project_id)
@@ -495,7 +522,7 @@ class ReportDelivery:
                 if record['context'].get('verify_only') and operation not in entries:
                     continue
                 entry = self._public_receipt(record)
-                for key in ('saved_at', 'generation_id'):
+                for key in ('saved_at', 'generation_id', 'reviewed_internal_asset', 'reviewed_customer_asset'):
                     if entries.get(operation, {}).get(key):
                         entry[key] = entries[operation][key]
                 entry['formal_release'] = False
@@ -516,6 +543,16 @@ class ReportDelivery:
         # formal Word's filename was reused for a later revision.
         project_id = state.project_id
         issued = next(item for item in entry['items'] if item['role'] == role)
+        reviewed = entry.get(f'reviewed_{role}_asset')
+        if reviewed:
+            artifact = ReportSource(**reviewed)
+            if artifact.sha256 != issued['sha256'] or artifact.role != 'delivery_evidence':
+                raise ReportAuthoringConflict('The reviewed report no longer matches the delivery receipt.')
+            try:
+                self.authoring.assets.read(project_id, artifact)
+            except (ValueError, OSError) as exc:
+                raise ReportAuthoringConflict('The verified delivery copy is unavailable or changed.') from exc
+            return self.authoring.assets.path(project_id, artifact), issued['file_name']
         archive = None
         if getattr(state, 'live', None) is not None:
             output_id = entry.get('output_id' if role == 'internal' else 'customer_output_id')
@@ -623,6 +660,15 @@ class ReportDelivery:
             current = self._customer_snapshot(state)
             if current != approved['workspace']:
                 raise ReportAuthoringConflict('The project files changed during review. Check the current reports again.')
+            for target in record['items']:
+                reviewed = approved.get(f"reviewed_{target['role']}_asset")
+                if not reviewed:
+                    continue
+                artifact = ReportSource(**reviewed)
+                data = service.live.files.read(Path(target['target']))
+                if len(data) != artifact.size_bytes or sha256(data).hexdigest() != artifact.sha256:
+                    raise ReportAuthoringConflict('The generated report changed during delivery review.')
+                service.assets.retain(state.project_id, artifact, data)
             self.receipts.record_existing(record, self.files)
 
         return service.repository.save_with_file(replace(state, delivery=projection), state.revision, verify)
@@ -685,6 +731,35 @@ class ReportDelivery:
                                                    basis_sha256=current['preview_sha256']) if selection else
                          {'internal': ReportSource(**state.outputs[-1]['artifact']),
                           'customer': ReportSource(**customer['artifact'])})
+            reviewed_assets = {}
+            interim_evidence = []
+            if selection and (state.live or {}).get('document_content'):
+                for role, draft in artifacts.items():
+                    data = service.assets.read(project_id, draft)
+                    artifact = replace(draft, source_id=uuid4().hex, role='delivery_evidence',
+                                       created_at=service._now())
+                    interim_evidence.append((artifact, data))
+                    artifacts[role] = artifact
+                    reviewed_assets[f'reviewed_{role}_asset'] = asdict(artifact)
+            if not selection and (state.live or {}).get('document_content'):
+                from .internal_output import verify_output
+                path = verify_output(service.live, state)
+                data = service.live.files.read(path)
+                published_sha = state.live['generation']['sha256']
+                if sha256(data).hexdigest() != published_sha:
+                    raise ReportAuthoringConflict('The generated report changed. Review the current project file.')
+                artifacts['internal'] = ReportSource(uuid4().hex, 'delivery_evidence', path.name, published_sha,
+                                                     len(data), service._now())
+                reviewed_assets['reviewed_internal_asset'] = asdict(artifacts['internal'])
+                if customer.get('external_word'):
+                    path = self.current_customer_path(state, customer)
+                    data = service.live.files.read(path)
+                    expected = customer['artifact']['sha256']
+                    if sha256(data).hexdigest() != expected:
+                        raise ReportAuthoringConflict('The customer report changed. Review the current project file.')
+                    artifacts['customer'] = ReportSource(uuid4().hex, 'delivery_evidence', path.name, expected,
+                                                         len(data), service._now())
+                    reviewed_assets['reviewed_customer_asset'] = asdict(artifacts['customer'])
             items = []
             for target in current['_workspace']['items']:
                 artifact = artifacts[target['role']]
@@ -695,6 +770,7 @@ class ReportDelivery:
                 'context_sha256': current['context_sha256'], 'workspace': current['_workspace'],
                 'confirmed_by': request['confirmed_by'], 'preview_sha256': request['preview_sha256']}
             approved.update(scope=current['scope'], revision_id=current['revision_id'], confirmed_at=service._now())
+            approved.update(reviewed_assets)
             if current['consistency']['items']:
                 approved['consistency'] = current['consistency']
             approved['request']['_revision_id'] = current['revision_id']
@@ -707,8 +783,20 @@ class ReportDelivery:
                 prepared = self.receipts.prepare(project_id, operation_id, approved, items)
                 return self._record_live(state, prepared, current['_review_facts'])
             record = self.receipts.prepare(project_id, operation_id, approved, items)
-            state = service.repository.save_durable(replace(state, delivery={**self._public_receipt(record),
-                'intent_sha256': record['intent_sha256'], 'approved_intent': record}), state.revision)
+            pending = replace(state, delivery={**self._public_receipt(record),
+                'intent_sha256': record['intent_sha256'], 'approved_intent': record})
+            if interim_evidence:
+                def retain_approved_pair():
+                    self.workspace.revalidate(project_id, approved['workspace'])
+                    if Path(approved['workspace']['interim_folder']).exists():
+                        raise ReportAuthoringConflict(
+                            'The Interim revision directory appeared during review. Inspect it before saving.')
+                    for artifact, content in interim_evidence:
+                        service.assets.retain(project_id, artifact, content)
+
+                state = service.repository.save_with_file(pending, state.revision, retain_approved_pair)
+            else:
+                state = service.repository.save_durable(pending, state.revision)
             record = self.receipts.begin(project_id, operation_id, approved, items)
         if approved.get('scope', {}).get('kind') == 'interim':
             self.workspace.open_interim_folder(project_id, approved['scope'], approved['revision_id'], approved['workspace'])

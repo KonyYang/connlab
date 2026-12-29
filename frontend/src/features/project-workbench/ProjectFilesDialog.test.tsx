@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectFilesDialog } from "./ProjectFilesDialog";
 import { ProjectFilesAction } from "./ProjectFilesAction";
-import { requestJson, previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation, openProjectFileBackup,
+import { reviewProjectApplicationForm, previewProjectFiles, startProjectFiles, getProjectFilesOperation, resumeProjectFilesOperation, openProjectFileBackup,
   type ProjectFilesPreview, type ProjectFileOperation } from "../../api/client";
-vi.mock("../../api/client", () => ({requestJson: vi.fn(), previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn(), openProjectFileBackup: vi.fn()}));
+vi.mock("../../api/client", () => ({requestJson: vi.fn(), reviewProjectApplicationForm: vi.fn(), previewProjectFiles: vi.fn(), startProjectFiles: vi.fn(), getProjectFilesOperation: vi.fn(), resumeProjectFilesOperation: vi.fn(), openProjectFileBackup: vi.fn()}));
 const previewMock = vi.mocked(previewProjectFiles);
 const startMock = vi.mocked(startProjectFiles);
 const getMock = vi.mocked(getProjectFilesOperation);
@@ -84,46 +84,32 @@ describe("checking files from the workbench", () => {
 });
 
 describe("project file review", () => {
- it("offers import on a blocked form row, then rechecks eligibility without replacing the edited file", async () => {
+ it("reviews the current Application Form and queues only the selected differences", async () => {
   const user = userEvent.setup();
   const form = readyItem("application_form", "Application Form");
   const initial: ProjectFilesPreview = {...preview(), items: [
-    {...form, target_path:null, source_token:null, default_action:"skip", status:"blocked",
-      message:"No original Word request retained. Choose Import Application Form to review a DOCX copy."},
+    {...form, target_path:"Submitted Material/edited.docx", source_token:null, default_action:"skip",
+      status:"exists", application_review_required:true},
   ]};
-  const inventory = {project_id:"p1", product:"Connector", ltr:"DL-001", forms:[{form_id:"f1"}], versions:[]};
-  const request = vi.mocked(requestJson);
-  request.mockResolvedValueOnce(inventory)
-    .mockResolvedValueOnce({project_id:"p1", review_token:"checked", sha256:"digest", form_no:"E-3718",
-      document_ltr:"DL-001", source_name:"edited.docx", output_name:"request.docx"})
-    .mockResolvedValueOnce({project_id:"p1", sha256:"digest", revision:1})
-    .mockResolvedValue({...inventory, versions:[{form_id:"f1", revision:1, imported_at:"2026-12-28"}]});
-  previewMock.mockResolvedValue({...initial, items:[
-    {...form, status:"exists", target_path:"Submitted Material/request.docx", default_action:"skip"},
-  ]});
+  const review = vi.mocked(reviewProjectApplicationForm);
+  review.mockResolvedValue({token:"current-review", source:"current", file_name:"edited.docx", can_create:false, tables:[],
+    rows:[
+      {key:"received_date",label:"Received date",word:"12/16/2026",connlab:"12/18/2026",state:"different",selectable:true,recommended:true},
+      {key:"sample_condition",label:"Sample condition",word:"Good",connlab:"Normal",state:"different",selectable:true,recommended:true},
+    ]});
   render(<ProjectFilesDialog projectId="p1" initialPreview={initial} onClose={vi.fn()}/>);
-  const checkbox = () => screen.getByRole("checkbox", {name:"Application Form"});
-  expect(checkbox()).toHaveProperty("disabled", true);
-  const button = await screen.findByRole("button", {name:"Import Application Form"});
-  expect(button).toHaveProperty("disabled", false);
-  expect(screen.queryByText(/After correcting this/)).toBeNull();
-  await user.click(button);
-  const edited = new File(["manual changes"], "edited.docx");
-  await user.upload(screen.getByLabelText("Application Form DOCX"), edited);
-  const confirm = await screen.findByRole("button", {name:"Confirm import"});
-  expect(checkbox()).toHaveProperty("disabled", true);
-  expect(previewMock).not.toHaveBeenCalled();
-  expect(request.mock.calls[1][0]).toMatch(/originals\/preview$/);
-  await user.click(confirm);
-  const payload = request.mock.calls[2][1]!.body as FormData;
-  expect(payload.get("file")).toBe(edited);
-  expect(payload.get("form_id")).toBe("f1");
-  expect(payload.get("review_token")).toBe("checked");
-  await waitFor(() => expect(checkbox()).toHaveProperty("disabled", false));
-  expect(previewMock).toHaveBeenCalledWith("p1");
-  expect(checkbox()).toHaveProperty("checked", false);
-  expect(screen.getByText("Submitted Material/request.docx")).toBeTruthy();
+  expect(review).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", {name:"Review Application Form"}));
+  expect(await screen.findByText("12/16/2026")).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", {name:"Update Sample condition"}));
+  await user.click(screen.getByRole("button", {name:"Confirm selected changes"}));
   expect(startMock).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", {name:"Generate selected files"}));
+  await user.click(screen.getByRole("button", {name:"Back up", exact:true}));
+  expect(startMock.mock.calls[0][1].items).toEqual([{
+    key:"application_form", source_token:null, action:"replace_with_backup",
+    application_review:{token:"current-review", fields:["received_date"], create:false},
+  }]);
  });
 
  it("keeps file guidance and batch warnings without technical details or opening a reserved empty backup", () => {
@@ -533,7 +519,7 @@ describe("project file review", () => {
   expect(document.activeElement).toBe(confirmation);
   expect(within(confirmation).getByText("Replace the existing Application Form?")).toBeTruthy();
   expect(screen.queryByRole("button",{name:"Overwrite",exact:true})).toBeNull();
-  expect(within(confirmation).getByText(/External edits will not be merged/)).toBeTruthy();
+  expect(within(confirmation).getByText(/Apply the confirmed changes to the reviewed work file/)).toBeTruthy();
   expect(screen.getByRole("button",{name:"Back up",exact:true})).toBeTruthy();
   expect(startMock).not.toHaveBeenCalled();
 

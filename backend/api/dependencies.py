@@ -366,9 +366,6 @@ from backend.infrastructure.files.project_folder_required_forms_gateway import (
 from backend.infrastructure.files.test_record_publication_gateway import (
     TestRecordPublicationGateway,
 )
-from backend.infrastructure.files.application_form_reusable_artifact_store import (
-    FileReusableApplicationFormArtifactStore,
-)
 from backend.infrastructure.files.windows_path_picker import WindowsPathPicker
 from backend.infrastructure.office import (
     ExcelComLtrWorkbookReadonlyOpenGateway,
@@ -483,6 +480,9 @@ def get_session() -> Generator[Session, None, None]:
         except Exception:
             session.rollback()
             raise
+        finally:
+            for assets in session.info.pop('report_content_assets', ()):
+                assets.close()
 
 
 @lru_cache(maxsize=1)
@@ -1546,7 +1546,9 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
     from backend.infrastructure.office.report_authoring.temperature_chart import insert_temperature_chart
     from backend.infrastructure.office.report_authoring.photo_editor import ReportPhotoEditor
     from backend.infrastructure.office.report_authoring.customer_copy import CustomerReportCopy
-    from backend.application.test_report_template_resource import resolve_customer_report_template_path
+    from backend.application.test_report_template_resource import (
+        resolve_customer_report_template_path, resolve_test_report_template_path,
+    )
     from backend.application.matrix_step_cell_projection import confirmed_cell_values
     from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
     from backend.application.report_authoring.results import ReportResultReader
@@ -1619,8 +1621,16 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
                 info = with_application(info, ApplicationFormRepository(fresh).list_by_project(project_id))
             return attach_suggestion(info, settings.data_dir / 'report_authoring_assets')
 
-    service = ReportAuthoringService(repository=ReportAuthoringRepository(session), read_information=information,
-        assets=ReportAuthoringAssets(settings.data_dir / "report_authoring_assets"),
+    repository = ReportAuthoringRepository(session)
+
+    def approved_template():
+        with Session(bind=session.get_bind()) as reader:
+            return resolve_test_report_template_path(ExternalResourceRepository(reader)).read_bytes()
+
+    assets = ReportAuthoringAssets(settings.data_dir / "report_authoring_assets",
+                                   report_content=repository.report_content, approved_template=approved_template)
+    session.info.setdefault('report_content_assets', []).append(assets)
+    service = ReportAuthoringService(repository=repository, read_information=information, assets=assets,
         inspect_upload=inspect_upload, project_context=context,
         drafts=get_report_draft_workspace(settings), writer=ReportCopyWriter(),
         sections=WorkingReportSections(sources=get_customer_report_source_reader(session, settings),
@@ -1667,6 +1677,7 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
     service.live = LiveReports(service, locate=lambda pid: resolve(service.delivery.workspace, pid),
         files=LiveReportFiles(), protection=protection, filename=official_name,
         compare=changed_evidence, purpose=purpose, revision_archive=revision_archive_journal(settings.data_dir))
+    assets.customer_output = service.delivery.external_customer_output
 
     def write_worksheet(data, rows):
         from backend.infrastructure.office.report_authoring.worksheet_writer import write_worksheet
@@ -2278,6 +2289,29 @@ def get_project_package_preview_service(
     )
 
 
+def project_has_confirmed_request_without_word(session: Session, project_id: str) -> bool:
+    """Use confirmed intake to distinguish manual data from a lost file."""
+    from backend.domain import IntakeCaseStatus, IntakePackageSourceType
+
+    case = IntakeCaseRepository(session).get_by_confirmed_project(project_id)
+    if case is None or case.status is not IntakeCaseStatus.CONFIRMED:
+        return False
+    package = IntakePackageRepository(session).get(case.package_id)
+    if package is None:
+        return False
+    if not case.selected_form_asset_id:
+        return package.source_type in {IntakePackageSourceType.MANUAL, IntakePackageSourceType.OUTLOOK_MSG}
+    if package.source_type is not IntakePackageSourceType.MANUAL:
+        return False
+    asset = IntakeAssetRepository(session).get(case.selected_form_asset_id)
+    return bool(
+        asset and asset.package_id == package.package_id
+        and asset.stored_path == package.source_stored_path
+        and asset.original_name == "manual_intake.json"
+        and asset.extension == ".json"
+    )
+
+
 def get_project_request_material_collection_service(
     session: Session = Depends(get_session),
 ) -> ProjectRequestMaterialCollectionService:
@@ -2288,7 +2322,7 @@ def get_project_request_material_collection_service(
         file_asset_repository=FileAssetRepository(session),
         collection_repository=ProjectRequestMaterialCollectionRepository(session),
         copy_gateway=RequestMaterialCopyGateway(),
-        original_reader=ApplicationFormRepository(session),
+        confirmed_request_without_word=lambda project_id: project_has_confirmed_request_without_word(session, project_id),
     )
 
 
@@ -2298,6 +2332,7 @@ def get_project_application_form_write_back_service(
 ) -> ProjectApplicationFormWriteBackService:
     """Build the Project Folder Application Form write-back service."""
     from backend.application.basic_project_workspace_service import BasicProjectWorkspaceService
+    from backend.application.intake_template_revision import discover_application_form_template
     from backend.application.project_identity import resolve_project_identity
 
     def verify_workspace(workspace):
@@ -2308,6 +2343,13 @@ def get_project_application_form_write_back_service(
             raise ValueError("The registered LTR does not match the Application Form project folder.")
 
     output_service = get_project_output_record_service(session)
+
+    def template_path():
+        resource = ExternalResourceRepository(session).get_by_type(ExternalResourceType.PROJECT_FOLDER_TEMPLATE)
+        if resource is None or not resource.active:
+            raise ValueError("Set Template folder in Settings and place the approved E-3718 DOCX there.")
+        return discover_application_form_template(Path(resource.path))
+
     return ProjectApplicationFormWriteBackService(
         verify_workspace=verify_workspace,
         file_gateway=ProjectFolderRequiredFormsFileGateway(),
@@ -2324,10 +2366,10 @@ def get_project_application_form_write_back_service(
         ),
         project_schedule_reader=get_project_schedule_output_reader(session),
         output_record_service=output_service,
-        reusable_artifact_store=FileReusableApplicationFormArtifactStore(
-            output_service,
-            settings.data_dir / "application_form_write_back_cache",
-        ),
+        template_path=template_path,
+        manual_intake_reader=lambda project_id: project_has_confirmed_request_without_word(session, project_id),
+        samples_reader=SampleInfoRepository(session).list_by_project,
+        commit_output=session.commit,
     )
 
 
@@ -2973,7 +3015,6 @@ def get_manual_intake_service(
     return ManualIntakeService(
         storage=IntakeStorage(settings.data_dir / "intake"),
         package_store=IntakePackageRepository(session),
-        asset_store=IntakeAssetRepository(session),
         case_store=IntakeCaseRepository(session),
         draft_store=IntakeDraftRepository(session),
     )

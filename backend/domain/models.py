@@ -169,6 +169,8 @@ class ApplicationForm:
     received_date: str | None = None
     estimated_completion_date: str | None = None
     sample_condition: str | None = None
+    # Informational timing extracted from the selected request, never a confirmed test condition.
+    transfer_time_hint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

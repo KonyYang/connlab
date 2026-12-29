@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from types import SimpleNamespace
 from uuid import uuid4
 from sqlalchemy import select, inspect
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,7 @@ from backend.infrastructure.project_library.assets import PortableAssets, projec
 from backend.infrastructure.project_library.ownership import capture, table, TABLES, MEASUREMENT_TABLES, validate_relations, typed_record
 from backend.infrastructure.storage.models_project_library import ProjectLibraryMemberModel
 from backend.infrastructure.storage.database import Base
+from backend.infrastructure.office.report_authoring.application_conditions import legacy_transfer_time_hint
 from backend.application.project_library.existing_ltr_adoption import (
     ExistingLtrAdoptionService,
     ExistingLtrAuthorityRow,
@@ -52,6 +54,33 @@ def _check_measurement_originals(content):
         token = f"@data/report_authoring_assets/{project}/{digest}{suffix}"
         if assets.get(token) != (digest, metadata.get("size_bytes")):
             raise ProjectLibraryError("The original measurement file is missing or changed. Review the retained evidence.")
+
+
+def _omit_duplicate_application_receipts(rows, assets, project_files):
+    """The same verified original receipt need only travel once."""
+    asset_hashes = {description["token"]: description["sha256"] for description in assets}
+    asset_hashes.update({
+        "@project/" + item["relative_path"]: item["sha256"]
+        for item in project_files if not item["directory"]
+    })
+    application_sources = {
+        item["asset_id"]: item
+        for item in rows["file_assets"] if item["asset_type"] == "application_form"
+    }
+    form_hints = {form["form_id"]: form.get("transfer_time_hint") for form in rows["application_forms"]}
+    retained = []
+    for version in rows["application_form_originals"]:
+        source = application_sources.get(version["source_asset_id"])
+        if (source and source["project_id"] == version["project_id"]
+                and source.get("sha256") == version["sha256"]
+                and asset_hashes.get(source["path"]) == version["sha256"]):
+            historical = legacy_transfer_time_hint(
+                SimpleNamespace(**typed_record("application_form_originals", version))
+            )
+            if not historical or historical == form_hints.get(version["form_id"]):
+                continue
+        retained.append(version)
+    rows["application_form_originals"] = retained
 
 
 class ExcelExistingLtrAuthority:
@@ -206,9 +235,11 @@ class ProjectPortability:
         encoded_rows = assets.encode(rows)
         project_files = project_inventory(root)
         assets.warn_registered_changes(rows, project_files)
+        asset_descriptors = assets.descriptors()
+        _omit_duplicate_application_receipts(encoded_rows, asset_descriptors, project_files)
         encoded_rows = {name: sorted(records, key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False)) for name, records in encoded_rows.items()}
         content = {"project_id": member["project_id"], "ltr_number": member["ltr_number"], "title": member["title"],
-                   "rows": encoded_rows, "files": project_files, "assets": assets.descriptors(),
+                   "rows": encoded_rows, "files": project_files, "assets": asset_descriptors,
                    "operation_history": journal_history}
         _check_measurement_originals(content)
         return content, assets
