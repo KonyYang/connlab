@@ -6,7 +6,7 @@ from hashlib import sha256
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
 
-from .delivery_scope import step_key
+from .delivery_scope import STEP_KEYS, step_key
 from .first_report import preparing
 from .live import bound, latest
 from .results_worksheet import (
@@ -92,7 +92,10 @@ def _compatible(row, entry):
 
 
 def _same_facts(row, facts):
+    # Chapter 5 groups repeated LLCR steps with the same method and condition,
+    # while Chapter 6 displays each step's criterion. Require the exact Matrix wording.
     return all(value is None or _text(value) == _text(row.get(k))
+               or (k == 'requirement' and 'method_requirement' in row and _text(value) == _text(row['method_requirement']))
                for k, value in facts.items() if k != 'test')
 
 
@@ -114,7 +117,16 @@ def _cells(item):
 
 
 def _signature(draft):
-    return _digest([step_key(draft), draft['version'], draft.get('decision'), _cells(draft)])
+    values = [step_key(draft), draft['version'], draft.get('decision'), _cells(draft)]
+    if draft.get('measurement'):
+        values.append(draft['measurement'])
+    return _digest(values)
+
+
+def _measurement_item(item, reference, original):
+    return dict({key: item[key] for key in STEP_KEYS}, version=reference['draft_version'],
+                result=item['summary'], comment=reference['suggested'].title(), decision=None,
+                measurement=reference, base_result=original[0], base_comment=original[1])
 
 
 class Comparison:
@@ -180,6 +192,50 @@ class Comparison:
         return (body and body['matrix_id'] == self.plan['matrix_id']
                 and body['label'] == key[0] and body['context'] == _digest(entry[:2])
                 and _cells(body) == entry[2])
+
+    def owns_measurement(self, item):
+        """Recognize managed text without granting a current engineering decision."""
+        group, row = _target(self.plan, item)
+        key = _key(group, row)
+        entry = self.cache[self.basis].get(key)
+        receipt = self.records.get(step_key(item))
+        if (self.labels[key[0]] == 1 and self.basis and _compatible(row, entry)
+                and receipt and receipt.get('measurement') and not receipt.get('verified_manual')
+                and receipt['matrix_id'] == self.plan['matrix_id'] and receipt['label'] == key[0]
+                and receipt['context'] == _digest(entry[:2]) and entry[2] == _cells(receipt)):
+            return receipt
+
+    def adopted_measurement(self, item, reference):
+        receipt = self.owns_measurement(item)
+        return bool(receipt and receipt['signature'] == _signature(_measurement_item(item, reference, _cells(receipt))))
+
+    def measurement_rows(self, result):
+        drafts = {step_key(d): d for d in result['rows']}
+        rows = {}
+        for item in result.get('measurements', ()):
+            reference = item.get('measurement')
+            if not reference or item['status'] != 'confirmed':
+                continue
+            group, row = _target(self.plan, item)
+            key = _key(group, row)
+            entry = self.cache[self.basis].get(key)
+            if self.labels[key[0]] != 1 or not _compatible(row, entry):
+                continue
+            identity = step_key(item)
+            draft = drafts.get(identity)
+            candidate = _measurement_item(item, reference, entry[2])
+            if item.get('adopted'):
+                candidate['word_state'] = 'written'
+            elif draft and not draft.get('measurement_id'):
+                candidate.update(word_state='conflict', word_reason='Protect the existing editor draft. Review the measurement separately.')
+            elif (any(entry[2]) or identity in self.records or identity in self.text) and not self.owns_measurement(item):
+                candidate.update(word_state='conflict', word_reason='Protected manual report result. Review the measurement separately.')
+            elif all(text.strip() for text in _cells(candidate)):
+                candidate['word_state'] = 'ready'
+            else:
+                continue
+            rows[identity] = candidate
+        return rows
 
     def _conflict(self, draft, compatible):
         reason = _CONFLICT
@@ -286,7 +342,11 @@ def _professional(result, comparison):
     for item in items:
         if item['status'] != 'confirmed':
             continue
-        if comparison.unchanged(item, item['basis']):
+        reference = item.get('measurement')
+        adopted = bool(reference and comparison.adopted_measurement(item, reference))
+        if reference:
+            item['adopted'] = adopted
+        if adopted or comparison.unchanged(item, item['basis']):
             item['basis'] = comparison.basis
             verified.add(step_key(item))
         else:
@@ -294,6 +354,8 @@ def _professional(result, comparison):
     for item in items:
         if item.get('baseline') and step_key(item['baseline']) not in verified:
             item.update(status='review', outcome='pending', basis='')
+            if item.get('measurement'):
+                item['adopted'] = False
 
 
 def measurement_comparison(ws, plan, basis):
@@ -310,10 +372,10 @@ def measurement_comparison(ws, plan, basis):
     return None
 
 
-def _ticket(state, result, basis):
+def _ticket(state, result, basis, measurement_rows=()):
     return _digest([state.project_id, state.revision, result['review_token'], basis, result.get('blocked', []),
-                    [(step_key(d), d['version'], _signature(d), d.get('word_state')) for d in result['rows']
-                     if _active(d) or d.get('word_state')]])
+                    [(step_key(d), d['version'], _signature(d), d.get('word_state'))
+                     for d in (*result['rows'], *measurement_rows) if _active(d) or d.get('word_state')]])
 
 
 def creation_ticket(ws, state, result=None, *, context=None):
@@ -378,7 +440,7 @@ def worksheet_check(service, store, project, matrix):
     return dict(word=word, drafts=result)
 
 
-def project_drafts(service, result, *, overview=False, state=None):
+def project_drafts(service, result, *, overview=False, state=None, include_measurement_writes=False):
     """Only verified projections change the client baseline. The original audit rows remain immutable."""
     rows = result['rows']
     project = result['project_id']
@@ -394,11 +456,14 @@ def project_drafts(service, result, *, overview=False, state=None):
         if saved_worksheet_source(state, error):
             return _drafts_without_word_evidence(result)
         source = None
-    return _project(service, result, state, source, overview=overview)
+    return _project(service, result, state, source, overview=overview,
+                    include_measurement_writes=include_measurement_writes)
 
 
-def _project(service, result, state, source, *, overview=False, plan=None, current_index=None, comparison=None):
+def _project(service, result, state, source, *, overview=False, plan=None, current_index=None, comparison=None,
+             include_measurement_writes=False):
     rows = result['rows']
+    measurements = {}
     status, path, data, message = source or ('unavailable', None, None, _UNAVAILABLE)
     if status == 'none' and all(d['basis'] == 'none' for d in rows):
         return result
@@ -409,10 +474,14 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
         diff = comparison or Comparison(service, state, plan, data, basis, current_index=current_index)
         rows = diff.rows(rows)
         _professional(result, diff)
+        measurements = diff.measurement_rows(result)
     result = dict(result, rows=rows)
+    if include_measurement_writes:
+        result['measurement_writes'] = list(measurements.values())
     if overview:
         return result
-    stats = Counter(r.get('word_state') for r in rows)
+    eligible = {**{step_key(row): row for row in rows}, **measurements}
+    stats = Counter(row.get('word_state') for row in eligible.values())
     ready = stats['ready']
     if status == 'preparing' and not data:
         ready = sum(_active(r) and not r.get('quick_issue') and r['basis'] == 'none' for r in rows)
@@ -422,9 +491,7 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
     elif path and not (state.live or {}).get('internal') and service.authoring.live.files.busy(path):
         reason = reason or 'Save and close the report in Word, then retry.'
     write_blocker = reason
-    token = _ticket(state, result, basis)
-    # A professional review can change independently of Word and of ordinary
-    # publication. It invalidates coverage, never grants a worksheet write.
+    token = _ticket(state, result, basis, measurements.values())
     evidence_token = _digest([token, result.get('measurements', [])])
     if not ready:
         reason = reason or ('Review the flagged steps first.' if stats['conflict'] + stats['outdated']

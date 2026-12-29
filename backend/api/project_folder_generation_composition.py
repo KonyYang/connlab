@@ -196,6 +196,8 @@ class ProjectFolderGenerationRunner:
             return True
         if allow_contact and preview.get("contact_expected_context") == expected_context:
             return True
+        if recovery and expected_context in preview.get("legacy_contact_layout_contexts", ()):
+            return True
         return allow_legacy and expected_context in {
             preview.get("legacy_expected_context"),
             preview.get("previous_expected_context"),
@@ -373,6 +375,7 @@ class ProjectFolderGenerationRunner:
                 "legacy_expected_context": legacy_token,
                 "previous_expected_context": previous_token,
                 "contact_expected_context": contact_token,
+                "legacy_contact_layout_contexts": self._legacy_contact_layout_contexts(token_payload, intent, recovery_state),
                 "recovery": recovery,
                 "start_blockers": start_blockers,
                 "review_conflicts": review_conflicts,
@@ -383,6 +386,27 @@ class ProjectFolderGenerationRunner:
                 },
                 "contact_record_targets": contact_record_targets,
             }
+
+    @staticmethod
+    def _legacy_contact_layout_contexts(token_payload, intent, recovery):
+        """Allow only the unchanged folder approval to finish across the input form change."""
+        if not recovery or recovery.get("preview_context_version") not in {3, 4}:
+            return ()
+        approved = recovery.get("contact_record_targets") or {}
+        current = token_payload["contact_record_targets"]
+        compatible = dict(current)
+        for kind in ("llcr", "cr"):
+            old, candidate = approved.get(kind), current.get(kind)
+            if not old or old.get("plan_only") or not candidate:
+                continue
+            frozen = {key: value for key, value in old.items()
+                      if key not in {"message", "safety_blocker", "plan_only"}}
+            current_identity = {key: value for key, value in candidate.items() if key != "plan_only"}
+            if {**frozen, "preview_fingerprint": candidate["preview_fingerprint"]} == current_identity:
+                compatible[kind] = frozen
+        if recovery["preview_context_version"] == 3:
+            compatible = {kind: item for kind, item in compatible.items() if kind in {"llcr", "cr"}}
+        return (fingerprint({**token_payload, "intent": intent, "contact_record_targets": compatible}),)
 
     def run_step(self, state, name):
         project_id = state["project_id"]
@@ -505,7 +529,7 @@ class ProjectFolderGenerationRunner:
                         data_dir=self.settings.data_dir / "stage" / state["operation_id"],
                     )
                     service = deps._build_project_folder_required_forms_service(
-                        session, operation_settings, evidence_settings=self.settings,
+                        session, operation_settings,
                     )
                     preview = service.preview(project_id, inspect_ordinary_targets=True)
                     selected = next((item for item in preview.items if item.key == name), None)
@@ -578,13 +602,22 @@ class ProjectFolderGenerationRunner:
                 continue
             if item["action"] not in {"generate", "archive_generate"}:
                 raise ValueError("Contact record target was not approved for generation.")
-            if f"llcr_cr_records:{kind}" in state["effects"]:
+            effect = state["effects"].get(f"llcr_cr_records:{kind}")
+            if effect is not None:
+                if effect.get("retired"):
+                    record_output_issue(state, f"{kind}_record", f"{kind.upper()} blank record",
+                                        "The earlier candidate was retained. Review and generate a new blank form.")
                 continue  # recover() already reconciled publication and registration.
             generation = (deps.get_matrix_editor_ir_dwv_record_generation_service(session, self.settings)
                           if kind == "ir_dwv" else None)
             projection = (generation.preview(state["project_id"]) if generation else
                           deps.get_llcr_cr_record_workbook_preview_service(session, self.settings).preview(state["project_id"], kind))
             if projection.status != "ready" or projection.preview_fingerprint != item["preview_fingerprint"]:
+                if kind in {"llcr", "cr"} and not item.get("plan_only"):
+                    record_output_issue(state, f"{kind}_record", f"{kind.upper()} blank record",
+                                        "The earlier form approval expired. Review and generate a new blank form.")
+                    self.journal.save(state)
+                    continue
                 raise ValueError("Confirmed Matrix record sources changed. Review the blank forms again.")
             target = Path(item["target"])
             if target.parent != workspace.official_folder_path / "Test results":
@@ -620,7 +653,7 @@ class ProjectFolderGenerationRunner:
                         state["project_id"], kind,
                     )
                     if current.status != "ready" or current.preview_fingerprint != item["preview_fingerprint"]:
-                        raise ValueError(f"{kind.upper()} measurements changed during generation. Review the contact form again.")
+                        raise ValueError(f"{kind.upper()} record inputs changed during generation. Review the contact form again.")
                 publisher.publish(kind, source, target, item["prior"])
             finally:
                 # Only the freshly generated, unchanged source belongs to this runner.
@@ -633,7 +666,8 @@ class ProjectFolderGenerationRunner:
         # A resumed contact step may now finish a source that failed earlier.
         # Only clear its issue after publication and registration both reconcile.
         recovered_keys = {f"{effect['record_type']}_record" for effect in state["effects"].values()
-                          if effect.get("type") == "contact_record" and effect.get("step") == "llcr_cr_records"}
+                          if effect.get("type") == "contact_record" and effect.get("step") == "llcr_cr_records"
+                          and not effect.get("retired")}
         state["issues"] = [issue for issue in state.get("issues", ()) if issue["key"] not in recovered_keys]
 
     @staticmethod

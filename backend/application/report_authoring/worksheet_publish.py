@@ -14,7 +14,15 @@ from .worksheet_adoption import (
 from .worksheet_drafts import WorksheetLocked
 
 
-def _guard(ws, plan, drafts):
+def _recover(ws, plan):
+    store = getattr(ws.authoring, 'measurement_store', None)
+    if store:
+        from .measurement_summary import recover_plan
+        return recover_plan(ws, store, plan)
+    return ws.recover_plan(plan)
+
+
+def _guard(ws, plan, drafts, *, state=None, records=()):
     """Checked again inside the report transaction before the atomic file replacement."""
     project, matrix = plan['project_id'], plan['matrix_id']
     token = ws._review_token(plan)
@@ -24,6 +32,7 @@ def _guard(ws, plan, drafts):
                 if d.get('quick_fill') or d.get('tested_confirmation') or d.get('fill_scope')}
 
     checks = reviewed(drafts)
+    measurements = {step_key(r): r['signature'] for r in records if r.get('measurement')}
 
     def verify():
         current = ws._plan(project, matrix)
@@ -32,6 +41,12 @@ def _guard(ws, plan, drafts):
             raise Conflict('Testing or review changed during save. Check the current results.')
         if token != ws._review_token(current) or versions != [(step_key(d), d['version']) for d in rows]:
             raise Conflict('Worksheet or Matrix changed during save. Refresh and review the current steps.')
+        if measurements:
+            projected = project_drafts(ws, _recover(ws, current), state=state, include_measurement_writes=True)
+            eligible = {step_key(r): _signature(r) for r in projected.get('measurement_writes', ())
+                        if r['word_state'] == 'ready'}
+            if any(eligible.get(key) != signature for key, signature in measurements.items()):
+                raise Conflict('The confirmed measurements or report rows changed. Review before saving.')
 
     return verify
 
@@ -64,6 +79,8 @@ def compose(ws, state, plan, items, *, data=None):
             record.update(draft_hash=_digest(_cells(item)), fields=item['body_fields'])
         else:
             record['signature'] = _signature(item)
+        if item.get('measurement'):
+            record['measurement'] = item['measurement']
         records.append(record)
         if item.get('verified_manual'):
             records[-1]['verified_manual'] = True
@@ -135,7 +152,7 @@ def _inputs(ws, project, matrix, *, recover=False):
     if not bound(state):
         raise Conflict('Create or select this project report before saving confirmed results.')
     path = service.live.ensure_current(state)
-    result = project_drafts(ws, ws.recover_plan(plan), state=state)
+    result = project_drafts(ws, _recover(ws, plan), state=state, include_measurement_writes=True)
     approval = result.get('adoption')
     if not approval or approval['basis'] != latest(state).sha256:
         raise Conflict('Reopen the current worksheet and review its Word source.')
@@ -185,7 +202,7 @@ def _build(ws, state, plan, result, token, manual_review):
     approval = result['adoption']
     if not token or token != approval['token']:
         raise Conflict('The report, Matrix or worksheet changed. Review the current rows before saving.')
-    items, excluded = _scope(plan, result['rows'], token, manual_review)
+    items, excluded = _scope(plan, [*result['rows'], *result.get('measurement_writes', ())], token, manual_review)
     if not manual_review and len(items) != approval['ready']:
         raise Conflict('The reviewed worksheet scope is ambiguous. Refresh the Matrix.')
     if items and approval['write_blocker']:
@@ -201,8 +218,8 @@ def _build(ws, state, plan, result, token, manual_review):
 
 def preview(ws, project_id, matrix, token, manual_review=None):
     plan, state, path, result = _inputs(ws, project_id, matrix)
-    manifest, _, _ = _build(ws, state, plan, result, token, manual_review)
-    _guard(ws, plan, result['rows'])()
+    manifest, _, records = _build(ws, state, plan, result, token, manual_review)
+    _guard(ws, plan, result['rows'], state=state, records=records)()
     if ws.authoring.repository.get(project_id).revision != state.revision:
         raise Conflict('The report changed during preview. Refresh the worksheet.')
     ws.authoring.live.ensure_current(state)
@@ -225,7 +242,8 @@ def apply(ws, project_id, request):
     for output in reversed(state.outputs):
         evidence = output.get('evidence', {})
         if evidence.get('worksheet_request') == op:
-            written = {(step_key(d), _signature(d)) for d in result['rows'] if d.get('word_state') == 'written'}
+            written = {(step_key(d), _signature(d)) for d in (*result['rows'], *result.get('measurement_writes', ()))
+                       if d.get('word_state') == 'written'}
             if (evidence.get('worksheet_token') != token or output != state.outputs[-1]
                     or evidence.get('manual_review') != manual
                     or (request.get('plan_id') and request['plan_id'] != evidence.get('worksheet_plan'))
@@ -240,5 +258,6 @@ def apply(ws, project_id, request):
             return _receipt(state, 0, adoption['written'])
         raise Conflict(adoption['message'])
     updated = _prepare(ws, state, path, op, token, content, records, manifest['plan_id'], manual)
-    saved = ws.authoring.live.commit(updated, state.revision, before_commit=_guard(ws, plan, result['rows']))
+    guard = _guard(ws, plan, result['rows'], state=state, records=records)
+    saved = ws.authoring.live.commit(updated, state.revision, before_commit=guard)
     return _receipt(saved, len(records), len(records) + adoption['written'])

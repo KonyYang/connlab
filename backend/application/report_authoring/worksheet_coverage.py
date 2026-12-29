@@ -104,6 +104,31 @@ def _entry(row, draft, receipt):
                usable_result_ids=[ident] if valid else [], applied_result_ids=[ident] if adopted else [])
 
 
+def _measurement_entry(row, measurement, receipt, matrix_id):
+    """Grant coverage only while the specialist review still owns these exact report cells."""
+    review = receipt['measurement']
+    ident = 'worksheet:' + receipt['signature']
+    current = bool(measurement and measurement.get('adopted') and receipt['matrix_id'] == matrix_id)
+    competing = bool(row['result_ids'] or row['word_differences'] or row['evidence'])
+    adopted = current and not competing
+    reason = ''
+    if competing:
+        reason = 'Check the adopted measurements against the other evidence for this step.'
+    elif not current:
+        reason = 'The saved resistance measurement is out of date. Review its evidence and the current report.'
+    evidence = dict(result_id=ident, component=review['metric'],
+                    source=(measurement or {}).get('source_name') or 'Resistance measurement',
+                    locator=' · '.join(text for text in (review.get('confirmed_by'), review.get('confirmed_at')) if text),
+                    outcome=measurement['outcome'] if adopted else review.get('suggested', 'pending'),
+                    status='applied' if adopted else 'stale', reason=reason)
+    row.update(status='ready' if adopted else 'needs_review',
+               reasons=[] if adopted else [reason, *row['reasons']],
+               result_ids=[*row['result_ids'], ident], evidence=[*row['evidence'], evidence],
+               usable_result_ids=[ident] if adopted else [], applied_result_ids=[ident] if adopted else [])
+    if not adopted:
+        row['measurement_issue'] = 'measurement_review'
+
+
 def include(service, state, context, coverage, issues):
     if not getattr(service, 'worksheet', None) or not context.get('matrix_id'):
         return
@@ -120,6 +145,9 @@ def include(service, state, context, coverage, issues):
             # A same-number step on a new Matrix can warn about old Word content,
             # but can never inherit its signature or ownership.
             receipt = former.get((_label({'label': row.get('group_label', '')}), row['step_token']))
+        if receipt and receipt.get("measurement"):
+            _measurement_entry(row, measurements.get(key), receipt, context["matrix_id"])
+            continue
         body = key in text or (_label({'label': row.get('group_label', '')}), row['step_token']) in old_text
         if body and not (draft and _active(draft)) and not row['applied_result_ids']:
             # In particular, never fall back to a Word-only Pass for this row.
@@ -141,6 +169,11 @@ def checks(coverage):
         if row.get("body_review"):
             yield dict(code='worksheet_review', location=f"{row['group_label']} / {row['step_token']}",
                        message=row['body_review'])
+        if row.get('measurement_issue') == 'measurement_review':
+            for item in row.get('evidence', ()):
+                if item['result_id'].startswith('worksheet:') and item['component'] in {'llcr', 'cr'}:
+                    yield dict(code='worksheet_review', location=f"{row['group_label']} / {row['step_token']}",
+                               message=item['reason'])
         for item in row.get('evidence', ()):
             if item.get('component') != 'observation' or item['status'] == 'applied':
                 continue

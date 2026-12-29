@@ -6,7 +6,7 @@ from backend.domain.electrical_workbook_blocks import addr, at, clean, group_lab
 from backend.domain.llcr_statistics import statistic_matches
 from backend.domain.measurement_facts import is_verdict_note
 from backend.domain.resistance_import_layout import (
-    category_name, layouts, numeric, summary_header, summary_stages,
+    RECORD_POINT_CATEGORY, category_name, layouts, numeric, summary_header, summary_stages,
 )
 from backend.domain.resistance_import_statistics import FIELDS, stat_label, statistics_row
 from backend.domain.resistance_workbook_blocks import cr_blocks, macro_blocks
@@ -108,6 +108,12 @@ def _facts(sheet, layout, item):
                 separate = re.search(r"remark|observ", clean(name), re.I) and is_verdict_note(value)
                 target = shared_notes if separate else facts
                 target[f"{title}!{addr(item['raw_row'], col)}"] = f"{clean(name)}: {value}"
+    if (column := item.get("stage_condition_column")) is not None:
+        row = item["raw_row"]
+        value = clean(at(sheet, row, column))
+        # The per-stage condition supersedes the shared setup row.
+        conditions = {f"{title}!{addr(row, column)}": value} if value else {}
+        facts.update(conditions)
     item.update(facts=facts, conditions=conditions, specifications=specifications, shared_notes=shared_notes)
 
 
@@ -203,21 +209,35 @@ def _combine(items, categories):
     return merged
 
 
+def _macro_category(sheet, layout):
+    for row in range(layout.top, layout.header):
+        if clean(at(sheet, row, layout.point + 1)).casefold() == RECORD_POINT_CATEGORY.casefold():
+            value = clean(at(sheet, row, layout.point + 3))
+            if value:
+                return category_name(value)
+    return None
+
+
 def _collect_macro(tables, summary, errors, warnings):
     stages = summary_stages(summary)
     shared, requests = _project_fields(summary, summary_header(summary)[0] - 1) if summary else ({}, [])
-    categories = [category_name(sheet.sheet_name) for sheet, _ in tables]
+    explicit_categories = [_macro_category(sheet, layout) for sheet, layout in tables]
+    categories = [category or category_name(sheet.sheet_name)
+                  for (sheet, _), category in zip(tables, explicit_categories, strict=True)]
     columns = _summary_columns(summary, categories, errors)
     by_stage = defaultdict(list)
     seen = set()
-    for sheet, layout in tables:
-        category = category_name(sheet.sheet_name)
+    for (sheet, layout), category, explicit in zip(tables, categories, explicit_categories, strict=True):
         initial = {}
         fields, labels = _project_fields(sheet, layout.header - 1)
         parts = macro_blocks(sheet, layout, stages)
         if not parts:
             errors.append(f"Missing raw {category} stages on {sheet.sheet_name}.")
         for item in parts:
+            if explicit and item.get("stage_not_scheduled"):
+                if not any(row["raw_value"] for row in item["records"]):
+                    continue
+                item["issues"].append(f"Unexpected readings for an unscheduled category at {sheet.sheet_name}!{item['anchor']}.")
             group = item["group"].casefold()
             item.update(sheet_group=group_label(sheet.sheet_name), retest=False)
             _macro_evidence(sheet, layout, item, category, columns, summary)
@@ -235,7 +255,9 @@ def _collect_macro(tables, summary, errors, warnings):
         warnings.append(f"Summary stage {loc} has no matching raw measurements.")
     results = []
     for (_, group, _), parts in by_stage.items():
-        item = _combine(parts, set(categories) | set(columns))
+        # Generated sheets carry scope; Matrix review still checks actual coverage per stage.
+        expected = set(categories) | set(columns) if None in explicit_categories else ()
+        item = _combine(parts, expected)
         item["issues"].extend(f"Check the unmatched Summary stage at {loc}." for g, loc in missing if g == group)
         item["issues"].extend(errors)
         results.append(item)

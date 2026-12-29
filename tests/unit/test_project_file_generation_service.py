@@ -219,10 +219,10 @@ def test_locked_target_effect_stays_pending_while_independent_file_completes(tmp
     from backend.application.project_file_generation_guard import require_project_file_generation_clear
     service, components, queue = build(tmp_path)
     original = service.files.publish
-    def publish(journal, state, effect, verify):
+    def publish(journal, state, effect, verify, **options):
         if effect["target"].endswith("test_record.xlsx"):
             raise ProjectFileTargetLockedError("Target is open in Word")
-        return original(journal, state, effect, verify)
+        return original(journal, state, effect, verify, **options)
     service.files.publish = publish
     preview = service.preview("p1")
     choices = [{"key": item["key"], "source_token": item["source_token"], "action": "generate_missing"}
@@ -236,6 +236,43 @@ def test_locked_target_effect_stays_pending_while_independent_file_completes(tmp
     assert components.records == ["test_status"]
     with pytest.raises(ValueError, match="unfinished"):
         require_project_file_generation_clear(service.journal, "p1")
+
+
+def test_resuming_outdated_record_restores_archived_original_and_retains_old_candidate(tmp_path, monkeypatch):
+    from backend.infrastructure.files import recoverable_project_file_publisher as publisher
+
+    service, components, queue = build(tmp_path)
+    target = tmp_path / "official" / "cr_record.xlsx"
+    target.write_bytes(b"engineer measurement workbook")
+    preview = service.preview("p1")
+    item = next(item for item in preview["items"] if item["key"] == "cr_record")
+    operation = service.start("p1", {"request_id": "expired-record", "workspace_token": "trusted", "items": [
+        {"key": "cr_record", "source_token": item["source_token"], "action": "replace_with_backup"}]})
+    link = publisher.os.link
+
+    def lost_worker(source, destination, *args, **kwargs):
+        if destination == target:
+            raise SystemExit("crash after archive")
+        return link(source, destination, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publisher.os, "link", lost_worker)
+        run, args = queue.pop()
+        with pytest.raises(SystemExit, match="after archive"):
+            run(*args)
+    effect = service.journal.read("p1")["effects"]["cr_record"]
+    assert not target.exists() and Path(effect["backup"]).read_bytes() == b"engineer measurement workbook"
+
+    source = components.source
+    components.source = lambda project, key: replace(source(project, key), source_token="current-plan")
+    service.resume("p1", operation["operation_id"])
+    run, args = queue.pop()
+    run(*args)
+    item = service.read("p1", operation["operation_id"])["items"][0]
+    assert item["status"] == "failed" and "previous file was restored" in item["message"]
+    assert target.read_bytes() == Path(effect["backup"]).read_bytes() == b"engineer measurement workbook"
+    assert Path(effect["stage"]).read_bytes() == b"cr_record"
+    assert components.calls == ["cr_record"]
 
 
 def test_generator_returning_unowned_file_retains_unsafe_operation(tmp_path):
@@ -272,7 +309,7 @@ def test_two_selected_kinds_cannot_share_the_same_publication_target(tmp_path):
 def test_resume_locked_frozen_effect_still_generates_later_unstarted_file(tmp_path):
     service, components, queue = build(tmp_path)
     original = service.files.publish
-    service.files.publish = lambda *args: (_ for _ in ()).throw(SystemExit("process loss"))
+    service.files.publish = lambda *args, **kwargs: (_ for _ in ()).throw(SystemExit("process loss"))
     preview = service.preview("p1")
     choices = [{"key": item["key"], "source_token": item["source_token"], "action": "generate_missing"}
                for item in preview["items"] if item["key"] in {"test_record", "test_status"}]
@@ -281,10 +318,10 @@ def test_resume_locked_frozen_effect_still_generates_later_unstarted_file(tmp_pa
     with pytest.raises(SystemExit):
         fn(*args)
     assert components.calls == ["test_record"]
-    def publish(journal, state, effect, verify):
+    def publish(journal, state, effect, verify, **options):
         if effect["target"].endswith("test_record.xlsx"):
             raise ProjectFileTargetLockedError("Target is open in Word")
-        return original(journal, state, effect, verify)
+        return original(journal, state, effect, verify, **options)
     service.files.publish = publish
     service.resume("p1", operation["operation_id"])
     fn, args = queue.pop()

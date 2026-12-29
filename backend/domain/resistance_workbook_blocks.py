@@ -5,7 +5,10 @@ from backend.domain.electrical_workbook_blocks import addr, at, block, clean, gr
 from backend.domain.measurement_facts import is_verdict_note
 from backend.domain.report_result_semantics import display, resistance_measurement
 from backend.domain.resistance_import_statistics import FIELDS, stat_label
-from backend.domain.resistance_import_layout import category_name, layouts, numeric, resistance_heading, summary_stages
+from backend.domain.resistance_import_layout import (
+    STAGE_MEASURED_CURRENT, STAGE_NOT_SCHEDULED, STAGE_POINT_SCOPE, STAGE_SPECIFIED_CURRENT, STAGE_TEST_CONDITION,
+    category_name, layouts, numeric, resistance_heading, summary_stages,
+)
 
 __all__ = ("llcr_blocks", "cr_blocks", "resistance_heading", "summary_stages")
 
@@ -13,7 +16,7 @@ _DELTA = re.compile(r"[Δ∆]\s*R|\bdelta\s*r?\b", re.I)
 _INITIAL = re.compile(r"\binitial\b", re.I)
 
 
-def _correction(sheet, layout, issues):
+def _correction(sheet, layout, issues, *, stage_currents=False):
     try:
         if layout.bulk_unit != layout.unit:
             raise ValueError("Bulk correction and raw measurement units differ.")
@@ -22,7 +25,7 @@ def _correction(sheet, layout, issues):
         issues.append(f"Check bulk correction at {sheet.sheet_name}!{layout.bulk_range}. {exc}")
         bulk = None
     currents = {}
-    if layout.metric == "llcr":
+    if layout.metric == "llcr" or stage_currents:
         return bulk, currents
     for r in range(layout.top + 4, layout.header):
         label = clean(at(sheet, r, layout.bulk_col - 1))
@@ -30,20 +33,46 @@ def _correction(sheet, layout, issues):
         if not match:
             continue
         source = "measured" if (match[1] or "").casefold() in {"actual", "measured"} else "template"
-        cell = addr(r, layout.bulk_col)
-        try:
-            if source in currents:
-                raise ValueError(f"More than one {source} current.")
-            current = numeric(at(sheet, r, layout.bulk_col))
-            if current <= 0:
-                raise ValueError("Applied current must be positive.")
-            currents[source] = (current, cell)
-        except ValueError as exc:
-            issues.append(f"{sheet.sheet_name}!{cell}: {exc}")
-            currents[source] = (None, cell)
-    if not currents:
+        _read_current(sheet, r, layout.bulk_col, source, currents, issues)
+    if "measured" not in currents and "template" not in currents:
         issues.append(f"Missing measured CR current in amperes for {sheet.sheet_name}!{addr(layout.top, layout.bulk_col)}.")
     return bulk, currents
+
+
+def _read_current(sheet, row, column, source, currents, issues):
+    cell = addr(row, column)
+    raw = at(sheet, row, column)
+    if source == "template" and not clean(raw):
+        return  # The Matrix remains authoritative for specified current.
+    try:
+        if source in currents:
+            raise ValueError(f"More than one {source} current.")
+        value = numeric(raw)
+        if value <= 0:
+            raise ValueError("Applied current must be positive.")
+        currents[source] = (value, cell)
+    except ValueError as exc:
+        issues.append(f"{sheet.sheet_name}!{cell}: {exc}")
+        currents[source] = (None, cell)
+
+
+def _stage_setup_columns(sheet, layout, issues):
+    names = {
+        STAGE_TEST_CONDITION.casefold(): "condition",
+        STAGE_POINT_SCOPE.casefold(): "point_scope",
+        STAGE_SPECIFIED_CURRENT.casefold(): "template",
+        STAGE_MEASURED_CURRENT.casefold(): "measured",
+    }
+    columns = {}
+    for column, value in enumerate(sheet.rows[layout.header - 1], 1):
+        field = names.get(clean(value).casefold())
+        if not field:
+            continue
+        if column < layout.end or field in columns:
+            issues.append(f"Check the stage setup column at {sheet.sheet_name}!{addr(layout.header, column)}.")
+        else:
+            columns[field] = column
+    return columns
 
 
 def _reading(item, row, sample, c, raw, initial, duplicate, correction, layout):
@@ -105,9 +134,13 @@ def macro_blocks(sheet, layout, stages, *, legacy=False):
     shared = []
     if not any(label for _, label in samples):
         shared.append(f"No sample identities in the raw measurement table at {sheet.sheet_name}!{addr(layout.header, point)}.")
-    correction = _correction(sheet, layout, shared)
+    columns = _stage_setup_columns(sheet, layout, shared)
     cr = layout.metric == "cr"
-    actual = "measured" in correction[1]
+    stage_currents = cr and ("measured" in columns or "template" in columns)
+    if stage_currents and not {"measured", "template"} <= columns.keys():
+        shared.append(f"Check both stage current columns on {sheet.sheet_name}.")
+    bulk, shared_currents = _correction(sheet, layout, shared, stage_currents=stage_currents)
+    correction = bulk, shared_currents
     group, index, initial, seen, item = "", -1, {}, set(), None
     result = []
     for r in range(layout.header + 1, len(sheet.rows) + 1):
@@ -135,8 +168,19 @@ def macro_blocks(sheet, layout, stages, *, legacy=False):
                          stage_index=index, summary_label=stage, summary_locator=locator,
                          quantity="delta" if delta else "absolute")
             anchor = f"{sheet.sheet_name}!{item['anchor']}"
+            if (condition_column := columns.get("condition")) is not None:
+                item["stage_condition_column"] = condition_column
+            if (scope_column := columns.get("point_scope")) is not None:
+                item["stage_not_scheduled"] = clean(at(sheet, r, scope_column)).casefold() == STAGE_NOT_SCHEDULED.casefold()
             if cr:
-                item["current_source"] = "measured" if actual else "template"
+                currents = shared_currents
+                if stage_currents:
+                    currents = {}
+                    for source in ("template", "measured"):
+                        if source in columns:
+                            _read_current(sheet, r, columns[source], source, currents, item["issues"])
+                correction = bulk, currents
+                item["current_source"] = "measured" if "measured" in currents else "template"
                 if _DELTA.search(stage) or _DELTA.search(label):
                     item["issues"].append(f"Verify the CR quantity at {anchor}. Voltage/current provides absolute resistance.")
             if clean(at(sheet, layout.top, point + 1)).casefold() == "ltr":

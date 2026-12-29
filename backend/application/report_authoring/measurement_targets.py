@@ -167,7 +167,7 @@ def _scope_key(target, block, review):
     return _digest([scope, block['metric'], actual])
 
 
-def assess(row, block, source, target, plan, word, draft, linked, dl):
+def assess(row, block, source, target, plan, word, draft, linked, dl, *, owns_previous_measurement=False):
     if not target or row['excluded'] or target['id'] not in row['choices']:
         return
     if block['metric'] == 'force':
@@ -210,7 +210,7 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
     row.update(word_result=original['base_result'], word_comment=original['base_comment'],
                draft_result=draft['result'] if draft else '', draft_comment=draft['comment'] if draft else '')
     original_text = original['base_result'] or original['base_comment']
-    if original_text:
+    if original_text and not owns_previous_measurement:
         row['notes'].append('Word contains manual text. It will be preserved.')
         if not row['reason']:
             row['issues'].append('Compare the Word result and record why this evidence applies.')
@@ -218,7 +218,7 @@ def assess(row, block, source, target, plan, word, draft, linked, dl):
         row['notes'].append('Your existing draft will be preserved.')
         if not row['reason']:
             row['issues'].append('Check your draft and record the reason for keeping it separately.')
-    texts = [original['base_result'], original['base_comment'], row['reason']]
+    texts = [row['reason']] if owns_previous_measurement else [original['base_result'], original['base_comment'], row['reason']]
     if draft and not draft.get('measurement_id'):
         texts.extend([draft['result'], draft['comment'], draft['observation']])
     for text in filter(None, texts):

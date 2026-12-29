@@ -263,5 +263,10 @@ def preview_results(project_id: str, matrix_id: Identity, token: str, response: 
 @router.post('/apply', dependencies=[Depends(require_project_folder_write_slot), *_WRITES])
 def apply_results(request: Request, project_id: str, command: WorksheetApply, service=Depends(get_worksheet_drafts)):
     from backend.application.report_authoring.worksheet_publish import apply
-    result = _request(apply, service, project_id, command.model_dump(mode='json'))
-    return _receipt(request, project_id, result)
+    from backend.shared.operation_diagnostics import operation, stage
+
+    with operation('worksheet_apply', operation_id=str(command.request_id), project_id=project_id):
+        with stage('adopt_confirmed_results'):
+            result = _request(apply, service, project_id, command.model_dump(mode='json'))
+        with stage('commit_receipt'):
+            return _receipt(request, project_id, result)

@@ -22,7 +22,7 @@ from backend.domain import ExternalResource, ExternalResourceType
 from backend.application.official_project_workspace_service import OfficialWorkspacePreview, OfficialWorkspaceRecord
 from backend.application.project_basic_information_service import ConfirmProjectBasicInformationCommand
 from backend.application.project_folder_generation_service import ProjectFolderGenerationService, ProjectFolderInUseError
-from backend.infrastructure.files.generation_journal import GenerationJournal
+from backend.infrastructure.files.generation_journal import GenerationJournal, fingerprint
 from backend.infrastructure.files.recoverable_output_publisher import RecoverableOutputPublisher
 from backend.infrastructure.files.recoverable_workspace_publisher import RecoverableWorkspacePublisher
 from backend.infrastructure.official_workspace_manifest import (
@@ -517,9 +517,9 @@ def test_contact_record_recovery_after_archive_never_overwrites_new_manual_targe
 
 
 @pytest.mark.parametrize("record_type", ["llcr", "cr"])
-@pytest.mark.parametrize("change_during_write", [False, True], ids=["approved", "measurements-changed"])
+@pytest.mark.parametrize("scenario", ["approved", "plan-changed", "legacy-approval"])
 def test_runner_contact_form_step_archives_old_measurements_and_recovers_installation(
-    tmp_path, monkeypatch, record_type, change_during_write,
+    tmp_path, monkeypatch, record_type, scenario,
 ):
     settings = _settings(tmp_path)
     engine = create_engine(f"sqlite:///{settings.database_path.as_posix()}")
@@ -557,9 +557,11 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
                                        "identity": [target.stat().st_dev, target.stat().st_ino]},
         "action": "archive_generate", "preview_fingerprint": "matrix-v2-points",
     }}
+    if scenario != "legacy-approval":
+        state["contact_record_targets"][record_type]["plan_only"] = True
     runner.journal.save(state)
     projection = SimpleNamespace(
-        status="ready", preview_fingerprint="matrix-v2-points",
+        status="ready", preview_fingerprint="blank-form" if scenario == "legacy-approval" else "matrix-v2-points",
         confirmed_matrix_id="matrix-1", confirmed_revision=2,
     )
     monkeypatch.setattr(deps, "get_llcr_cr_record_workbook_preview_service",
@@ -569,7 +571,7 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
     def write(_self, *, output_path, projection):
         written.append(output_path)
         output_path.write_bytes(b"new blank form")
-        if change_during_write:
+        if scenario == "plan-changed":
             projection.preview_fingerprint = "newly-reviewed-llcr"
         return output_path
 
@@ -582,8 +584,16 @@ def test_runner_contact_form_step_archives_old_measurements_and_recovers_install
 
     monkeypatch.setattr(RecoverableContactRecordPublisher, "publish", interrupt_after_publication)
     try:
-        if change_during_write:
-            with pytest.raises(ValueError, match=f"{record_type.upper()} measurements changed"):
+        if scenario == "legacy-approval":
+            runner.run_step(state, "llcr_cr_records")
+            result = runner.journal.read("P1")
+            assert not written and not result["effects"]
+            assert target.read_bytes() == b"operator measurements"
+            assert result["issues"][0]["key"] == f"{record_type}_record"
+            assert "generate a new blank form" in result["issues"][0]["message"]
+            return
+        if scenario == "plan-changed":
+            with pytest.raises(ValueError, match=f"{record_type.upper()} record inputs changed"):
                 runner.run_step(state, "llcr_cr_records")
             assert target.read_bytes() == b"operator measurements"
             assert not state["effects"]
@@ -1213,6 +1223,41 @@ def test_runner_rebuild_uses_latest_confirmed_name_and_never_copies_old_business
     finally:
         runner.pool.shutdown()
         engine.dispose()
+
+
+@pytest.mark.parametrize("target_changed", [False, True])
+def test_resume_old_folder_preview_accepts_only_the_same_reviewed_workspace_and_targets(tmp_path, target_changed):
+    journal = GenerationJournal(tmp_path / "journal")
+    old = {"target": "approved.xlsx", "prior": None, "action": "generate", "preview_fingerprint": "old-format"}
+    state = journal.create("P1", None, "confirmed inputs")
+    payload = {"context": state["context"], "preview": "approved workspace", "targets": (),
+               "manifest": "same manifest", "contact_record_targets": {"cr": old}}
+    state.update(status="blocked", preview_context_version=4, contact_record_targets={"cr": old},
+                 preview_context=fingerprint({**payload, "intent": "create"}))
+    journal.save(state)
+    current_form = {**old, "preview_fingerprint": "plan-v2", "plan_only": True}
+    if target_changed:
+        current_form["prior"] = {"sha": "operator file appeared"}
+    current = {**payload, "contact_record_targets": {"cr": current_form}}
+
+    def preview(_project, intent, recovery):
+        return {"expected_context": fingerprint({**current, "intent": intent}),
+                "legacy_contact_layout_contexts": ProjectFolderGenerationRunner._legacy_contact_layout_contexts(
+                    current, intent, recovery,
+                )}
+
+    queued = []
+    service = ProjectFolderGenerationService(
+        journal, lambda _project: "confirmed inputs", lambda *_args: None,
+        queued.append, recovery_preview=preview,
+    )
+    if target_changed:
+        with pytest.raises(ValueError, match="Workspace preview or target changed"):
+            service.resume("P1", state["operation_id"])
+        assert not queued
+    else:
+        assert service.resume("P1", state["operation_id"])["status"] == "queued"
+        assert len(queued) == 1
 
 
 def test_resume_recovery_after_archived_source_move_uses_saved_workspace_effect(tmp_path):

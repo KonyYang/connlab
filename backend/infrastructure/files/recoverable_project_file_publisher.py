@@ -264,9 +264,17 @@ class RecoverableProjectFilePublisher:
 
     def cancel_uninstalled_application(self, effect):
         """Leave an expired candidate uninstalled and restore any verified archived original."""
-        if (not effect.get("application_cancel_pending") or effect["phase"] == "published"
-                or self.state["effects"].get("application_form") is not effect):
-            raise ValueError("The Application Form has no unpublished replacement to cancel.")
+        return self._cancel_uninstalled("application_form", "application_cancel_pending", effect)
+
+    def cancel_uninstalled_record(self, key, effect):
+        if key not in {"test_record", "llcr_record", "cr_record"}:
+            raise ValueError("The saved candidate does not belong to a record form.")
+        return self._cancel_uninstalled(key, "record_form_cancel_pending", effect)
+
+    def _cancel_uninstalled(self, key, pending_flag, effect):
+        if (not effect.get(pending_flag) or effect["phase"] == "published"
+                or self.state["effects"].get(key) is not effect):
+            raise ValueError("The file has no unpublished replacement to cancel.")
         self.verify_workspace()
         stage, target = (Path(effect[key]) for key in ("stage", "target"))
         self._verify_publication_paths(stage, target, effect)
@@ -281,7 +289,7 @@ class RecoverableProjectFilePublisher:
             if effect["phase"] == "backup_intent" and identity == effect["prior_identity"]:
                 self._verify_prior(target, effect)
                 return False
-            raise ValueError("The Application Form destination contains a different file. Retain it and the recovery files.")
+            raise ValueError("The destination contains a different file. Retain it and the recovery files.")
         if not effect["backup"]:
             return False
         backup = Path(effect["backup"])
@@ -357,17 +365,17 @@ class RecoverableProjectFilePublisher:
         # Keep an independent History copy. Prepare and identify all recovery bytes
         # before the first change to the operator-visible target.
         if "restore_file" not in effect:
-            restore = stage.parent / f"restore-{uuid4().hex}.docx"
+            restore = stage.parent / f"restore-{uuid4().hex}{target.suffix}"
             with _verified_overwrite_file(backup, effect["prior_identity"], effect["prior"]):
                 _copy_restoration_file(backup, restore)
             if file_hash(restore) != effect["prior"]:
-                raise ValueError("The prepared Application Form restoration differs from the retained original.")
+                raise ValueError("The prepared restoration differs from the retained original.")
             sync_directory(restore.parent)
             effect.update(restore_file=str(restore), restore_identity=file_identity(restore))
             self.journal.save(self.state)
         restore = Path(effect["restore_file"])
         if restore.parent != stage.parent or restore in {stage, target, backup}:
-            raise ValueError("The Application Form restoration path changed.")
+            raise ValueError("The restoration path changed.")
         require_safe_output_path(restore)
         return restore
 
@@ -720,6 +728,10 @@ class ProjectFilePublicationGateway:
     @staticmethod
     def cancel_uninstalled_application(journal, state, effect, verify_workspace):
         return RecoverableProjectFilePublisher(journal, state, verify_workspace).cancel_uninstalled_application(effect)
+
+    @staticmethod
+    def cancel_uninstalled_record(journal, state, key, effect, verify_workspace):
+        return RecoverableProjectFilePublisher(journal, state, verify_workspace).cancel_uninstalled_record(key, effect)
 
     @staticmethod
     def complete_application_publication(journal, state, effect, verify_workspace):

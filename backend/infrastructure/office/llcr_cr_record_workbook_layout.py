@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from math import isfinite
-import re
-
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from backend.application.matrix_step_output_workbook_fields import (
     is_delta_label, is_llcr_reference, record_stage_label, summary_stage_label as _summary_stage_label,
 )
-from backend.domain.llcr_record_results import CrRecordReading, LlcrRecordReading, LlcrRecordResults
-from backend.domain.resistance_import_layout import numeric
-from backend.domain.resistance_review import resistance_point_key as reviewed_point_key
-from backend.domain.resistance_review_limits import category_key
+from backend.domain.resistance_import_layout import (
+    RECORD_POINT_CATEGORY, STAGE_MEASURED_CURRENT, STAGE_NOT_SCHEDULED, STAGE_POINT_SCOPE,
+    STAGE_SPECIFIED_CURRENT, STAGE_TEST_CONDITION, category_name,
+)
 from backend.domain.step_semantics import llcr_quantity
 
 LLCR_CR_RECORD_LAYOUT_V1 = {
@@ -194,95 +190,8 @@ def write_specialized_category_sheet(
         sheet.column_dimensions[get_column_letter(column)].width = 18
 
 
-# Workbook slots are presentation, matched only after the worksheet approved an actual step.
-ResistanceGridKey = tuple[str, str, str, str, str, int]
-ResistanceGridValue = tuple[float, float, float | None]
-
-
-def confirmed_resistance_grid(
-    sections, results: LlcrRecordResults, *, record_type: str,
-) -> dict[ResistanceGridKey, ResistanceGridValue]:
-    stages = defaultdict(list)
-    for section in sections:
-        for stage in section.stages:
-            stages[(section.confirmed_group_id, stage.confirmed_row_id, stage.step_token)].append((section, stage))
-    approved = {}
-    for step in results.steps:
-        if step.status not in {"pass", "fail"} or step.current is None or step.current.verdict != step.status:
-            continue
-        step_key = step.key
-        run = step.current
-        values = _match_grid_stage(stages.get(step_key, ()), step.group_label, run.readings, run.quantity, record_type)
-        approved.update({(*step_key, *slot): value for slot, value in values.items()})
-    return approved
-
-
-def _match_grid_stage(sections, group_label: str, readings, quantity: str, record_type: str):
-    points = defaultdict(set)
-    expected_count = 0
-    for section, stage in sections:
-        if not stage.step_token or not section.category_id:
-            return {}
-        categories = {category_key(name) for name in (section.category_label, section.record_prefix) if name}
-        expected_count += len(stage.point_ids or ()) * section.sample_count
-        for point in stage.point_ids or ():
-            for category in categories:
-                points[reviewed_point_key(category, point)].add((section.category_id, point, section.sample_count))
-    if not expected_count or len(readings) != expected_count:
-        return {}
-
-    values = {}
-    for reading in readings:
-        candidates = points.get(reviewed_point_key(category_key(reading.category), reading.point_id), ())
-        sample = _numbered_sample(reading.sample_id, group_label)
-        if len(candidates) != 1 or sample is None:
-            return {}
-        category_id, point, sample_count = next(iter(candidates))
-        slot = category_id, point, sample
-        value = _grid_value(reading, quantity, record_type)
-        if sample > sample_count or slot in values or value is None:
-            return {}
-        values[slot] = value
-    return values
-
-
-def _numbered_sample(label: str, group_label: str) -> int | None:
-    sample = re.sub(r"\s+", "", label).casefold()
-    match = re.fullmatch(r"(?:group([\w.]+)-)?(?:#(\d{1,6})|(\d{1,6})#?)", sample)
-    if match is None:
-        return None
-    group = re.sub(r"^group\s*", "", group_label.strip().casefold())
-    if match[1] and match[1] != group:
-        return None
-    return int(match[2] or match[3]) or None
-
-
-def _grid_value(reading: LlcrRecordReading, quantity: str, record_type: str) -> ResistanceGridValue | None:
-    if reading.unit != "mΩ":
-        return None
-    if record_type == "cr":
-        if (not isinstance(reading, CrRecordReading) or quantity != "absolute"
-                or reading.source_unit not in {"V", "mV"}
-                or not (reading.specified_current_a and reading.actual_current_a and reading.calculation)):
-            return None
-        raw_scale = 1000 if reading.source_unit == "V" else 1
-    else:
-        if quantity not in {"absolute", "delta"} or reading.source_unit not in {"mΩ", "Ω"}:
-            return None
-        raw_scale = 1000 if reading.source_unit == "Ω" else 1
-    try:
-        raw = numeric(reading.raw_value) * raw_scale
-        corrected = numeric(reading.corrected_value)
-        observed = numeric(reading.value)
-    except (ValueError, TypeError):
-        return None
-    converted = tuple(float(value) for value in (raw, corrected, observed))
-    if any(not isfinite(amount) or (not amount and exact)
-           for amount, exact in zip(converted, (raw, corrected, observed), strict=True)):
-        return None
-    raw_normalized, corrected_mohm, measured_mohm = converted
-    # Absolute observations never become a calculated inter-round change.
-    return raw_normalized, corrected_mohm, measured_mohm if quantity == "delta" else None
+def record_stage_key(section, stage):
+    return section.confirmed_group_id, stage.confirmed_row_id, stage.source_step
 
 
 def write_macro_style_contact_resistance_category_sheet(
@@ -293,8 +202,9 @@ def write_macro_style_contact_resistance_category_sheet(
     delta_r_enabled: bool,
     ltr_number: str | None,
     tested_by: str = "",
-    confirmed_readings: dict[ResistanceGridKey, ResistanceGridValue] | None = None,
-) -> dict[tuple[str, int], tuple[int, int]]:
+    point_category: str,
+    specified_currents: dict[tuple[str, str, str], float | None] | None = None,
+) -> dict[tuple[str, str, str], tuple[int, int]]:
     """Write the LLCR/CR record shape used by the approved VBA workbook."""
     sections = tuple(sections)
     if not sections:
@@ -317,17 +227,40 @@ def write_macro_style_contact_resistance_category_sheet(
     )
     environment_start = stats_start + 4
     last_column = environment_start + 2
+    conditions = {stage.condition.strip() for section in sections for stage in section.stages}
+    specified_currents = specified_currents or {}
+    currents = set(specified_currents.values())
+    stage_conditions = len(conditions) > 1
+    scheduled_stages = sum(stage.point_ids != () for section in sections for stage in section.stages)
+    stage_currents = record_type == "cr" and (scheduled_stages > 1 or stage_conditions)
+    stage_scope = any(stage.point_ids == () for section in sections for stage in section.stages)
+    scope_column = last_column + 1 if stage_scope else None
+    condition_column = last_column + 1 + int(stage_scope) if stage_conditions else None
+    specified_column = last_column + 1 + int(stage_scope) + int(stage_conditions) if stage_currents else None
+    measured_column = specified_column + 1 if specified_column is not None else None
+    setup_columns = (
+        (scope_column, STAGE_POINT_SCOPE, 18),
+        (condition_column, STAGE_TEST_CONDITION, 32),
+        (specified_column, STAGE_SPECIFIED_CURRENT, 19),
+        (measured_column, STAGE_MEASURED_CURRENT, 19),
+    )
+    for column, title, width in setup_columns:
+        if column is not None:
+            _write_macro_stage_setup(sheet, 9, column, 9, title)
+            sheet.column_dimensions[get_column_letter(column)].width = width
 
     _write_macro_bulk_table(
         sheet,
         record_type=record_type,
-        test_current=_first_test_current(sections),
+        test_current=next(iter(currents)) if len(currents) == 1 else None,
+        stage_currents=stage_currents,
     )
     _write_macro_test_information(
         sheet,
         ltr_number=ltr_number,
         tested_by=tested_by,
-        test_condition=_first_test_condition(sections),
+        point_category=point_category,
+        test_condition=next(iter(conditions)) if len(conditions) == 1 else "",
     )
     _write_macro_record_header(
         sheet,
@@ -339,9 +272,7 @@ def write_macro_style_contact_resistance_category_sheet(
         environment_start=environment_start,
     )
 
-    confirmed_readings = confirmed_readings or {}
-    approved_cells = []
-    stats_cells: dict[tuple[str, int], tuple[int, int]] = {}
+    stats_cells: dict[tuple[str, str, str], tuple[int, int]] = {}
     current_row = 10
     for section in sections:
         points = _section_points(section)
@@ -356,6 +287,18 @@ def write_macro_style_contact_resistance_category_sheet(
             sheet.cell(stage_start, calculated_step, stage_label)
             _merge_vertical(sheet, stage_start, stage_end, 2)
             _merge_vertical(sheet, stage_start, stage_end, calculated_step)
+
+            current_address = "$B$7"
+            scheduled = stage.point_ids != ()
+            if scope_column is not None and not scheduled:
+                _write_macro_stage_setup(sheet, stage_start, scope_column, stage_end, STAGE_NOT_SCHEDULED)
+            if condition_column is not None:
+                _write_macro_stage_setup(sheet, stage_start, condition_column, stage_end, stage.condition or None)
+            if specified_column is not None and measured_column is not None and scheduled:
+                value = specified_currents.get(record_stage_key(section, stage))
+                _write_macro_stage_setup(sheet, stage_start, specified_column, stage_end, value)
+                _write_macro_stage_setup(sheet, stage_start, measured_column, stage_end, None, editable=True)
+                current_address = f"${get_column_letter(measured_column)}${stage_start}"
             for point_offset, point_id in enumerate(points):
                 row = stage_start + point_offset
                 sheet.cell(row, 3, point_id)
@@ -373,22 +316,13 @@ def write_macro_style_contact_resistance_category_sheet(
                         if delta_start is not None:
                             sheet.cell(row, delta_start + sample_index - 1).fill = _MACRO_UNUSED_FILL
                         continue
-                    slot = (section.confirmed_group_id, stage.confirmed_row_id, stage.step_token,
-                            section.category_id, point_id, sample_index)
-                    reviewed = confirmed_readings.get(slot)
-                    if reviewed is not None:
-                        raw_value, corrected_value, delta_value = reviewed
-                        approved_cells.append(sheet.cell(row, raw_column, raw_value))
-                        approved_cells.append(sheet.cell(row, corrected_column, corrected_value))
-                        if delta_start is not None and delta_value is not None:
-                            approved_cells.append(sheet.cell(row, delta_start + sample_index - 1, delta_value))
-                        continue
+                    sheet.cell(row, raw_column).fill = _MACRO_INPUT_FILL
                     raw_address = f"{get_column_letter(raw_column)}{row}"
                     corrected_address = f"{get_column_letter(corrected_column)}{row}"
                     if record_type == "cr":
                         corrected_formula = (
-                            f'=IF(OR({raw_address}="",$B$6=""),"",'
-                            f'({raw_address}-$B$5)/$B$6)'
+                            f'=IF(OR({raw_address}="",$B$5="",NOT(ISNUMBER({current_address})),{current_address}<=0),"",'
+                            f'({raw_address}-$B$5)/{current_address})'
                         )
                     else:
                         corrected_formula = (
@@ -417,7 +351,7 @@ def write_macro_style_contact_resistance_category_sheet(
             source_start = delta_start if quantity == "delta" else corrected_start
             for column in range(environment_start, environment_start + 3):
                 _merge_vertical(sheet, stage_start, stage_end, column)
-            if (quantity is None or source_start is None or (quantity == "delta" and not has_reference)
+            if (not scheduled or quantity is None or source_start is None or (quantity == "delta" and not has_reference)
                     or (record_type == "llcr" and quantity == "absolute" and is_delta_label(stage_label))):
                 current_row = stage_end + 1
                 continue
@@ -436,7 +370,7 @@ def write_macro_style_contact_resistance_category_sheet(
                 column = stats_start + offset
                 sheet.cell(stage_start, column, formula)
                 _merge_vertical(sheet, stage_start, stage_end, column)
-            stats_cells[(section.confirmed_group_id, stage_index)] = (
+            stats_cells[record_stage_key(section, stage)] = (
                 stage_start,
                 stats_start,
             )
@@ -459,20 +393,6 @@ def write_macro_style_contact_resistance_category_sheet(
         record_type=record_type,
         number_format="0.000" if record_type == "cr" else "0.0",
     )
-    if approved_cells:
-        for cell in approved_cells:
-            cell.number_format = "0.0###########"
-            cell.fill = PatternFill("solid", fgColor="DCE8F4")
-        sheet.merge_cells("D6:L7")
-        note = sheet["D6"]
-        note.value = (
-            f"Blue cells use confirmed readings. See {record_type.upper()} Evidence for source units, correction and review."
-        )
-        note.alignment = Alignment(vertical="center", wrap_text=True)
-        if record_type == "cr":
-            # The shared setup cell remains the Matrix's specified current.
-            # Approved raw voltages and calculated resistances are literal readings.
-            sheet["A6"] = "Specified Current (Unit:A)"
     return stats_cells
 
 
@@ -489,7 +409,10 @@ def write_macro_style_contact_resistance_summary(
         return
     if record_type not in {"llcr", "cr"}:
         raise ValueError("Macro-style summary type must be llcr or cr.")
-    canonical_sections = category_outputs[0][1]
+    canonical_sections = {}
+    for _sheet_name, sections, _stats, _label in category_outputs:
+        for section in sections:
+            canonical_sections.setdefault(section.confirmed_group_id, section)
     sheet.merge_cells(start_row=1, start_column=1, end_row=2, end_column=2)
     sheet.cell(1, 1, "Test Step")
     labels = _summary_category_labels(category_outputs, parameter_labels)
@@ -507,7 +430,7 @@ def write_macro_style_contact_resistance_summary(
 
     row = 3
     group_ranges: list[tuple[int, int]] = []
-    for section in canonical_sections:
+    for section in canonical_sections.values():
         group_start = row
         for stage_index, stage in enumerate(section.stages):
             sheet.cell(row, 2, _summary_stage_label(stage, stage_index, record_type))
@@ -517,7 +440,7 @@ def write_macro_style_contact_resistance_summary(
                 stats_cells,
                 _fallback,
             ) in enumerate(category_outputs):
-                target = stats_cells.get((section.confirmed_group_id, stage_index))
+                target = stats_cells.get(record_stage_key(section, stage))
                 if target is None:
                     continue
                 stats_row, stats_column = target
@@ -574,18 +497,21 @@ def _write_macro_bulk_table(
     *,
     record_type: str,
     test_current: float | None,
+    stage_currents: bool,
 ) -> None:
     unit = "unit:mV" if record_type == "cr" else "unit:mΩ"
     measurement = "Voltage" if record_type == "cr" else "Resistance"
     values = [
         (unit, measurement),
-        ("bulk1", 0.0),
-        ("bulk2", 0.0),
-        ("bulk3", 0.0),
-        ("Avg", '=IF(COUNT(B2:B4)=0,"",AVERAGE(B2:B4))'),
+        ("bulk1", None),
+        ("bulk2", None),
+        ("bulk3", None),
+        ("Avg", '=IF(COUNT(B2:B4)<3,"",AVERAGE(B2:B4))'),
     ]
-    if record_type == "cr":
-        values.append(("Current(Unit:A)", test_current))
+    if record_type == "cr" and not stage_currents:
+        values.extend((("Specified Current (A)", test_current), ("Measured Current (A)", None)))
+        sheet.row_dimensions[6].height = 27
+        sheet.row_dimensions[7].height = 27
     for row, (label, value) in enumerate(values, start=1):
         sheet.cell(row, 1, label)
         sheet.cell(row, 2, value)
@@ -599,6 +525,21 @@ def _write_macro_bulk_table(
     bulk_number_format = "0.000" if record_type == "cr" else "0.0"
     for row in range(2, 6):
         sheet.cell(row, 2).number_format = bulk_number_format
+    for row in range(2, 5):
+        sheet.cell(row, 2).fill = _MACRO_INPUT_FILL
+    if record_type == "cr" and not stage_currents:
+        sheet["B7"].fill = _MACRO_INPUT_FILL
+
+
+def _write_macro_stage_setup(sheet, row, column, end_row, value, *, editable=False) -> None:
+    _merge_vertical(sheet, row, end_row, column)
+    cell = sheet.cell(row, column, value)
+    if isinstance(value, str):
+        cell.data_type = "s"
+    cell.border = _MACRO_BORDER
+    cell.font = Font(name="Arial", size=9, bold=row == 9)
+    cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    cell.fill = _MACRO_INPUT_FILL if editable else _MACRO_HEADER_FILL
 
 
 def _write_macro_test_information(
@@ -606,10 +547,11 @@ def _write_macro_test_information(
     *,
     ltr_number: str | None,
     test_condition: str,
+    point_category: str,
     tested_by: str = "",
 ) -> None:
-    labels = ("LTR", "Tested By", "Checked by/Date", "Test Equipment ID", "Test Condition")
-    values = (ltr_number or "", tested_by, "", "", test_condition)
+    labels = ("LTR", "Tested By", "Checked by/Date", "Test Equipment ID", "Test Condition", RECORD_POINT_CATEGORY)
+    values = (ltr_number or "", tested_by, "", "", test_condition, point_category)
     for row, (label, value) in enumerate(zip(labels, values, strict=True), start=1):
         sheet.merge_cells(start_row=row, start_column=4, end_row=row, end_column=5)
         sheet.merge_cells(start_row=row, start_column=6, end_row=row, end_column=9)
@@ -731,23 +673,6 @@ def _section_points(section) -> tuple[str, ...]:
     return tuple(points)
 
 
-def _first_test_condition(sections) -> str:
-    for section in sections:
-        for stage in section.stages:
-            if stage.condition.strip():
-                return stage.condition.strip()
-    return ""
-
-
-def _first_test_current(sections) -> float | None:
-    for section in sections:
-        for stage in section.stages:
-            current = _number(stage.test_current_ampere)
-            if current is not None:
-                return current
-    return None
-
-
 def has_llcr_reference(section) -> bool:
     return bool(section.stages) and is_llcr_reference(section.stages[0])
 
@@ -755,9 +680,9 @@ def has_llcr_reference(section) -> bool:
 def _summary_category_labels(category_outputs, parameter_labels: tuple[str, ...]) -> tuple[str, ...]:
     if len(category_outputs) == 1:
         return ("Statistics",)
-    if len(parameter_labels) == len(category_outputs):
-        return parameter_labels
-    return tuple(fallback for _name, _sections, _stats, fallback in category_outputs)
+    labels_by_category = {category_name(label).casefold(): label for label in parameter_labels}
+    return tuple(labels_by_category.get(category_name(fallback).casefold(), fallback)
+                 for _name, _sections, _stats, fallback in category_outputs)
 
 
 def _group_display_label(value: str) -> str:

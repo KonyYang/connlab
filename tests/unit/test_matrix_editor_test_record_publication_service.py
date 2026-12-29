@@ -134,50 +134,34 @@ def test_execute_replaces_the_submitted_material_test_record_without_registering
     assert service._generator.commands[-1].require_confirmed_header is True
 
 
-@pytest.mark.parametrize("metric", ["llcr", "cr"])
-@pytest.mark.parametrize("change", [None, "confirmed", "staged"])
-def test_official_publication_uses_confirmed_resistance_and_rechecks_before_replacement(
-    tmp_path: Path, metric: str, change: str | None,
+@pytest.mark.parametrize("changed_input", ["basic_information", "template"])
+def test_official_publication_preserves_existing_word_if_inputs_change_during_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed_input: str,
 ) -> None:
     workspace = _workspace(tmp_path)
     target = workspace.official_folder_path / "Submitted Material" / "DL-001 Test Record.docx"
     target.write_bytes(b"operator edit")
-
-    class ConfirmedGenerator:
-        fingerprint = "signed-a"
-
-        def resistance_snapshots(self, project_id):
-            assert project_id == "P1"
-            snapshot = SimpleNamespace(fingerprint=self.fingerprint, ltr_number="DL-001")
-            return (snapshot, None) if metric == "llcr" else (None, snapshot)
-
-        def generate(self, command):
-            assert command.staged_file_name == target.name
-            assert not command.draft_download
-            command.output_dir.mkdir(parents=True)
-            staged = command.output_dir / command.staged_file_name
-            staged.write_bytes(b"confirmed Test Record")
-            reviewed = "unapproved" if change == "staged" else self.fingerprint
-            if change == "confirmed":
-                self.fingerprint = "signed-b"
-            return SimpleNamespace(output_path=staged, **{f"{metric}_fingerprint": reviewed})
-
-    service = _service(tmp_path, workspace=workspace, confirmed_generator=ConfirmedGenerator())
+    service = _service(tmp_path, workspace=workspace)
     preview = service.preview(PreviewMatrixEditorTestRecordPublicationCommand("P1", "draft-a"))
     command = ExecuteMatrixEditorTestRecordPublicationCommand(
         "P1", "draft-a", preview.preview_token, "archive", tmp_path / "staging", _template(tmp_path), (), (),
     )
+    generate = service._generator.generate
 
-    if change:
-        with pytest.raises(MatrixEditorTestRecordPublicationConflictError, match="changed during generation"):
-            service.execute(command)
-        assert target.read_bytes() == b"operator edit"
-        assert not (workspace.local_workspace_path / "History").exists()
-    else:
-        result = service.execute(command)
-        assert target.read_bytes() == b"confirmed Test Record"
-        assert result.archive_path.read_bytes() == b"operator edit"
-    assert not service._generator.commands
+    def generate_and_change_context(draft):
+        staged = generate(draft)
+        if changed_input == "basic_information":
+            service._basic_information.get_latest_confirmed("P1").version += 1
+        else:
+            command.template_path.write_bytes(b"replaced template")
+        return staged
+
+    monkeypatch.setattr(service._generator, "generate", generate_and_change_context)
+    with pytest.raises(MatrixEditorTestRecordPublicationConflictError, match="changed during generation"):
+        service.execute(command)
+
+    assert target.read_bytes() == b"operator edit"
+    assert not (workspace.local_workspace_path / "History").exists()
     assert not list(command.staging_dir.iterdir())
 
 
@@ -510,7 +494,6 @@ def _service(
     basic_information=...,
     authority_matches: bool = True,
     workspace_store=None,
-    confirmed_generator=None,
 ) -> MatrixEditorTestRecordPublicationService:
     if basic_information is ...:
         basic_information = SimpleNamespace(
@@ -529,7 +512,6 @@ def _service(
         basic_information_reader=_BasicInformationReader(basic_information),
         document_generation_service=generator,
         file_gateway=_FileGateway(),
-        confirmed_document_generation_service=confirmed_generator,
     )
     service._generator = generator
     return service

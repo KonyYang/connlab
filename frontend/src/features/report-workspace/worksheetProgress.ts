@@ -58,7 +58,7 @@ function measurementsFor(data:WorksheetDrafts|undefined, word:WorksheetWord|unde
         !word?.basis || row.basis!==word.basis || !match || match.unmatched ||
         match.differences.includes(2) || match.step.execution_issue ||
         (entry?.saved?.version ?? 0)!==(versions.get(key) ?? 0) || entry?.needsRefresh || entry?.status ||
-        entry && (entry.value.basis!==word.basis || entry.value.base_result!==match.values[4] ||
+        entry && !row.adopted && (entry.value.basis!==word.basis || entry.value.base_result!==match.values[4] ||
           entry.value.base_comment!==match.values[5] || resultState(entry.saved).review)) continue;
     current.add(key);
   }
@@ -104,8 +104,11 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
       if (!item.signed) continue;
       signed++;
       if (professional(item.key)) {
-        specialist++;
-        if (measurementFor(item.key)?.outcome==='fail') hasFailure=true;
+        const measurement=measurementFor(item.key);
+        if (measurement?.adopted) {
+          if (!inWord) written++;
+        } else specialist++;
+        if (measurement?.outcome==='fail') hasFailure=true;
       } else {
         const state=resultState(projection.get(item.key)?.saved);
         if (state.written && !inWord) written++;

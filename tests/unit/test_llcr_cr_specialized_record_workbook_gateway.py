@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from hashlib import sha256
+from pathlib import Path
 from zipfile import ZipFile
 
 from openpyxl import load_workbook
-import pytest
 
 from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordProjection,
@@ -12,14 +13,9 @@ from backend.application.confirmed_matrix_llcr_cr_record_projection import (
     LlcrCrRecordSection,
     LlcrCrRecordStage,
 )
-from backend.domain.llcr_record_results import (
-    CrRecordReading,
-    CrRecordResults,
-    LlcrRecordReading,
-    LlcrRecordResults,
-    LlcrRecordRun,
-    LlcrRecordStep,
-)
+from backend.domain.resistance_import import extract_resistance
+from backend.domain.temperature_data import WorkbookTable
+from backend.infrastructure.files.public_submit_material_reader import read_material
 from backend.infrastructure.office.llcr_cr_specialized_record_workbook_gateway import (
     LlcrCrSpecializedRecordWorkbookGateway,
 )
@@ -54,9 +50,9 @@ def test_gateway_writes_macro_style_llcr_category_and_summary_formulas(tmp_path)
     assert [sheet.cell(row, 1).value for row in range(2, 6)] == [
         "bulk1", "bulk2", "bulk3", "Avg",
     ]
-    assert [sheet.cell(row, 2).value for row in range(2, 5)] == [0.0, 0.0, 0.0]
+    assert [sheet.cell(row, 2).value for row in range(2, 5)] == [None, None, None]
     assert [sheet.cell(row, 2).number_format for row in range(2, 5)] == ["0.0"] * 3
-    assert sheet["B5"].value == '=IF(COUNT(B2:B4)=0,"",AVERAGE(B2:B4))'
+    assert sheet["B5"].value == '=IF(COUNT(B2:B4)<3,"",AVERAGE(B2:B4))'
     assert [sheet.cell(row, 4).value for row in range(1, 6)] == [
         "LTR", "Tested By", "Checked by/Date", "Test Equipment ID", "Test Condition",
     ]
@@ -77,6 +73,7 @@ def test_gateway_writes_macro_style_llcr_category_and_summary_formulas(tmp_path)
     assert sheet["K12"].value == '=IF(OR(J12="",J10=""),"",J12-J10)'
     assert sheet["L10"].value == '=IF(COUNT(J10:J11)=0,"",MIN(J10:J11))'
     assert sheet["O10"].value == '=IF(COUNT(J10:J11)<2,"",STDEV(J10:J11))'
+    assert sheet["D10"].value is None
     assert sheet["D10"].number_format == "0.0"
     assert sheet["J10"].number_format == "0.0"
     assert sheet["P10"].number_format == "General"
@@ -341,14 +338,15 @@ def test_gateway_writes_macro_style_cr_workbook_without_delta_r(tmp_path) -> Non
     assert summary["C4"].value == '=IF(\'SIG\'!K12="","",\'SIG\'!K12)'
     assert summary["C3"].number_format == "0.000"
     sheet = workbook["SIG"]
-    assert [sheet.cell(row, 1).value for row in range(1, 7)] == [
-        "unit:mV", "bulk1", "bulk2", "bulk3", "Avg", "Current(Unit:A)",
+    assert [sheet.cell(row, 1).value for row in range(1, 6)] == [
+        "unit:mV", "bulk1", "bulk2", "bulk3", "Avg",
     ]
     assert sheet["B1"].value == "Voltage"
-    assert [sheet.cell(row, 2).value for row in range(2, 5)] == [0.0, 0.0, 0.0]
+    assert [sheet.cell(row, 2).value for row in range(2, 5)] == [None, None, None]
     assert [sheet.cell(row, 2).number_format for row in range(2, 6)] == ["0.000"] * 4
-    assert sheet["B5"].value == '=IF(COUNT(B2:B4)=0,"",AVERAGE(B2:B4))'
-    assert sheet["B6"].value == 10
+    assert sheet["B5"].value == '=IF(COUNT(B2:B4)<3,"",AVERAGE(B2:B4))'
+    assert sheet["R10"].value == sheet["R12"].value == 10
+    assert sheet["S10"].value is None and sheet["S12"].value is None
     assert [sheet.cell(9, column).value for column in range(1, 18)] == [
         "=A1", None, "S/N", "1#", None, None,
         "unit:mΩ", None, "S/N", "1#",
@@ -357,232 +355,98 @@ def test_gateway_writes_macro_style_cr_workbook_without_delta_r(tmp_path) -> Non
     assert sheet["A10"].value == "Group 1"
     assert sheet["B10"].value == "Initial CR"
     assert sheet["B12"].value == "Final CR"
-    assert sheet["J10"].value == '=IF(OR(D10="",$B$6=""),"",(D10-$B$5)/$B$6)'
+    assert sheet["J10"].value == '=IF(OR(D10="",$B$5="",NOT(ISNUMBER($S$10)),$S$10<=0),"",(D10-$B$5)/$S$10)'
     assert sheet["K10"].value == '=IF(COUNT(J10:J11)=0,"",MIN(J10:J11))'
     assert sheet["N10"].value == '=IF(COUNT(J10:J11)<2,"",STDEV(J10:J11))'
+    assert sheet["D10"].value is None
     assert sheet["D10"].number_format == "0.000"
     assert sheet["J10"].number_format == "0.000"
     assert all("ΔR" not in str(cell.value) for row in sheet.iter_rows() for cell in row if cell.value)
 
 
-def test_confirmed_llcr_grid_keeps_reviewed_values_and_separate_attempt_evidence(tmp_path):
-    initial = _run("current-1", "pass")
-    historical = replace(_run("earlier-1", "fail"), source_file='=HYPERLINK("file", "formula")')
-    final = replace(_run("current-2", "fail", quantity="delta"), baseline_review_id="current-1")
-    results = _results(
-        LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=initial, history=(historical,)),
-        LlcrRecordStep("group-1", "row-2", "2", "Group 1", "fail", current=final),
-        LlcrRecordStep("group-1", "row-3", "3", "Group 1", "missing_data", message="Missing specimen"),
-        LlcrRecordStep("group-1", "row-4", "4", "Group 1", "not_measured"),
+def test_cr_uses_matrix_current_for_each_category_and_leaves_actual_current_empty(tmp_path):
+    source = _projection()
+    signal = replace(source.sections[0], record_type="cr", category_label="Signal", category_id="sig")
+    stages = tuple(replace(stage, condition="Power 10 A; Signal 2 A") for stage in signal.stages)
+    signal = replace(signal, stages=stages[:1])
+    power = replace(signal, category_label="Power", category_id="pwr", record_prefix="PWR")
+    target = tmp_path / "cr-record.xlsx"
+    LlcrCrSpecializedRecordWorkbookGateway().write(
+        output_path=target,
+        projection=replace(source, sections=(signal, power), record_type="cr", delta_r_enabled=False),
     )
-    path = tmp_path / "confirmed.xlsx"
-    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=_with_results(results))
-    with path.open("rb") as stream:
-        workbook = load_workbook(stream, data_only=False)
-        try:
-            grid = workbook["SIG"]
-            assert [grid[f"D{row}"].value for row in range(10, 14)] == [0.16, 0.15, 0.34, 0.31]
-            assert [grid[f"J{row}"].value for row in range(10, 14)] == [0.12, 0.11, 0.30, 0.27]
-            assert [grid[f"K{row}"].value for row in range(10, 14)] == [None, None, 0.18, 0.16]
-            assert grid["D14"].value is None and grid["D16"].value is None
-            assert grid["J14"].data_type == "f" and grid["J16"].data_type == "f"
-            evidence = workbook["LLCR Evidence"]
-            assert evidence["B1"].value == results.ltr_number
-            assert evidence["B2"].value == results.matrix_id
-            assert evidence["B4"].value == results.fingerprint
-            records = _evidence_rows(evidence)
-            assert [(row["Step"].value, row["Record"].value, row["Result"].value) for row in records] == [
-                ("1", "Historical", "Fail"), ("1", "Historical", "Fail"),
-                ("1", "Current", "Pass"), ("1", "Current", "Pass"),
-                ("2", "Current", "Fail"), ("2", "Current", "Fail"),
-                ("3", None, None), ("4", None, None),
-            ]
-            assert records[0]["Source file"].value == historical.source_file
-            assert records[0]["Source file"].data_type == "s"
-            assert records[2]["Raw reading"].value == "0.00016"
-            assert records[2]["Source unit"].value == "Ω"
-            assert records[2]["Source cells"].value == "value: D10; bulk: B2:B4"
-            assert records[2]["Criterion"].value == "≤0.25 mΩ"
-            assert records[4]["Confirmed value"].value == "0.18"
-            assert records[4]["Baseline review ID"].value == "current-1"
-            assert records[6]["Step status"].value == "Missing data"
-            assert records[7]["Step status"].value == "Not measured"
-        finally:
-            workbook.close()
 
-
-@pytest.mark.parametrize("sample", ["Serial 123", "Group2-1#"])
-def test_reviewed_llcr_with_unmatched_numbered_specimen_stays_in_evidence_only(tmp_path, sample):
-    original = _run("current", "pass")
-    reviewed = replace(original, readings=(original.readings[0], replace(original.readings[1], sample_id=sample)))
-    results = _results(
-        LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=reviewed),
-    )
-    projection = _with_results(results)
-    projection = replace(projection, sections=(replace(projection.sections[0], record_prefix="llcr evidence"),))
-    path = tmp_path / "reviewed.xlsx"
-    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=projection)
-    workbook = load_workbook(path)
+    workbook = load_workbook(target)
     try:
-        assert workbook.sheetnames == ["Summary", "llcr evidence_2", "LLCR Evidence"]
-        assert workbook["llcr evidence_2"]["D10"].value is None
-        assert workbook["llcr evidence_2"]["D11"].value is None
-        first, second = _evidence_rows(workbook["LLCR Evidence"])
-        assert first["Numbered grid"].value == second["Numbered grid"].value == "Review sample/point slots"
-        assert second["Sample"].value == sample
+        assert workbook.sheetnames == ["Summary", "SIG", "PWR"]
+        assert workbook["SIG"]["B6"].value == 2
+        assert workbook["PWR"]["B6"].value == 10
+        for sheet in (workbook["SIG"], workbook["PWR"]):
+            assert sheet["B7"].value is None
+            assert sheet["D10"].value is None
+        assert workbook["SIG"]["A7"].value == "Measured Current (A)"
     finally:
         workbook.close()
+    assert _submit_role(target) == "CR Test Record"
 
 
-def test_confirmed_cr_grid_retains_raw_voltage_and_resistance_for_current_run(tmp_path):
-    history = replace(_cr_run("initial-cr", "fail"), source_file='=HYPERLINK("source", "link")')
-    current = replace(_cr_run("retest-cr", "pass"), completion_id="retest-completed")
-    results = CrRecordResults(
-        "project-1", "cmv-1", 4, "DL-2025-11-073",
-        (
-            LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=current, history=(history,)),
-            LlcrRecordStep("group-1", "row-2", "2", "Group 1", "missing_data", "Actual current missing"),
-            LlcrRecordStep("group-1", "row-3", "3", "Group 1", "review_required"),
-            LlcrRecordStep("group-1", "row-4", "4", "Group 1", "not_measured"),
-        ),
+def test_generated_workbook_roundtrips_each_cr_stage_with_its_own_scope_and_current(tmp_path):
+    source = _projection()
+    initial, final = source.sections[0].stages
+    first = replace(initial, test_item="CR", condition="Signal 2 A", requirement="≤ 1 mΩ", point_ids=("SIG1",))
+    last = replace(final, test_item="CR", condition="Power 5 A", requirement="≤ 1 mΩ", point_ids=("PWR1",))
+    signal = replace(source.sections[0], record_type="cr", stages=(first, replace(last, point_ids=())),
+                     rows=(source.sections[0].rows[0],))
+    power = replace(signal, category_id="power", category_label="Power", record_prefix="PWR",
+                    stages=(replace(first, point_ids=()), last),
+                    rows=(LlcrCrRecordRow(sample_index=1, contact_id="PWR1", contact_label="Power"),))
+    target = tmp_path / "cr-record.xlsx"
+    LlcrCrSpecializedRecordWorkbookGateway().write(
+        output_path=target,
+        projection=replace(source, sections=(signal, power), record_type="cr", delta_r_enabled=False),
     )
-    path = tmp_path / "confirmed-cr.xlsx"
-    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=_with_cr_results(results))
-    workbook = load_workbook(path, data_only=False)
+
+    with target.open("rb") as stream:
+        workbook = load_workbook(stream)
+    for name, row, current, drop in (("SIG", 10, 2, 1.2), ("PWR", 11, 5, 2.7)):
+        sheet = workbook[name]
+        columns = {cell.value: cell.column for cell in sheet[9] if cell.value}
+        for bulk_row in (2, 3, 4):
+            sheet.cell(bulk_row, 2, 0.2)
+        sheet.cell(row, 4, drop)
+        if name == "PWR":
+            assert sheet.cell(10, 4).value is None
+        assert sheet.cell(row, columns["Stage Test Condition"]).value.endswith(f"{current} A")
+        assert sheet.cell(row, columns["Stage Specified Current (A)"]).value == current
+        input_cell = sheet.cell(row, columns["Stage Measured Current (A)"])
+        assert input_cell.value is None
+        input_cell.value = current
+    workbook.save(target)
+    workbook.close()
+
+    parsed_workbook = load_workbook(target, data_only=True)
     try:
-        assert workbook.sheetnames == ["Summary", "SIG", "CR Evidence"]
-        grid = workbook["SIG"]
-        assert grid["A6"].value == "Specified Current (Unit:A)"
-        assert grid["B6"].value == 2
-        assert [grid[f"D{row}"].value for row in (10, 11)] == [25.0, 25.0]
-        assert [grid[f"J{row}"].value for row in (10, 11)] == [7.5, 7.5]
-        assert all(grid[f"J{row}"].data_type == "n" for row in (10, 11))
-        assert all(grid[f"D{row}"].value is None for row in (12, 14, 16))
-        assert all(grid[f"J{row}"].data_type == "f" for row in (12, 14, 16))
-        evidence = workbook["CR Evidence"]
-        assert evidence["B4"].value == results.fingerprint
-        records = _evidence_rows(evidence)
-        assert [(row["Record"].value, row["Result"].value) for row in records[:4]] == [
-            ("Historical", "Fail"), ("Historical", "Fail"), ("Current", "Pass"), ("Current", "Pass"),
-        ]
-        assert [row["Step status"].value for row in records[4:]] == [
-            "Missing data", "Review required", "Not measured",
-        ]
-        assert records[0]["Source file"].data_type == "s"
-        assert records[2]["Execution"].value == "Retest"
-        assert records[2]["Raw reading"].value == "0.025"
-        assert records[2]["Source unit"].value == "V"
-        assert records[2]["Specified current (A)"].value == "2"
-        assert records[2]["Measured current (A)"].value == "2"
-        assert records[2]["Source specified current (A)"].value == "2"
-        assert records[2]["Bulk voltage (source unit)"].value == "0.01"
-        assert records[2]["Calculation"].value == "(0.025 V - 0.01 V) * 1000 / 2 A"
-        assert records[2]["Confirmed value"].value == "7.5"
-        assert records[2]["Criterion"].value == "R <= 8 mΩ"
-        assert records[2]["Source cells"].value == "value: D10; current: B7; bulk: B2:B4; specified_current: B6"
-        assert records[3]["Calculation"].value == "(25 mV - 10 mV) / 2 A"
+        tables = [WorkbookTable(target.name, (sheet.title,), sheet.title, tuple(sheet.values))
+                  for sheet in parsed_workbook]
     finally:
-        workbook.close()
+        parsed_workbook.close()
+    result = extract_resistance(tables)
+    assert not result["warnings"]
+    blocks = result["blocks"]
+    assert [block["categories"] for block in blocks] == [["Signal"], ["Power"]]
+    assert all(not block["issues"] for block in blocks)
+    for block, condition, current in zip(blocks, ("Signal 2 A", "Power 5 A"), ("2", "5"), strict=True):
+        assert list(block["conditions"].values()) == [condition]
+        recorded = [record for record in block["records"] if record["raw_value"]]
+        assert len(recorded) == 1
+        assert recorded[0]["current_a"] == current and recorded[0]["value"] == "0.5"
+        assert recorded[0]["source_cells"]["current"] != recorded[0]["source_cells"]["specified_current"]
+    assert _submit_role(target) == "CR Test Record"
 
 
-@pytest.mark.parametrize(
-    "replace_reading",
-    [{"sample_id": "SN-42"}, {"actual_current_a": None}],
-    ids=["unmatched-specimen", "missing-current-proof"],
-)
-def test_cr_confirmed_grid_does_not_infer_missing_slots_or_use_specified_current_as_actual(tmp_path, replace_reading):
-    run = _cr_run("latest", "pass")
-    run = replace(run, readings=(run.readings[0], replace(run.readings[1], **replace_reading)))
-    results = CrRecordResults(
-        "project-1", "cmv-1", 4, "DL-2025-11-073", (
-            LlcrRecordStep("group-1", "row-1", "1", "Group 1", "pass", current=run),
-        ),
-    )
-    path = tmp_path / "unmatched-cr.xlsx"
-    LlcrCrSpecializedRecordWorkbookGateway().write(output_path=path, projection=_with_cr_results(results))
-    workbook = load_workbook(path, data_only=False)
-    try:
-        assert [workbook["SIG"][f"D{row}"].value for row in (10, 11)] == [None, None]
-        rows = _evidence_rows(workbook["CR Evidence"])
-        assert len(rows) == 2 and all(row["Numbered grid"].value == "Review sample/point slots" for row in rows)
-    finally:
-        workbook.close()
-
-
-def _with_cr_results(results):
-    projection = _with_results(results)
-    sections = tuple(
-        replace(section, record_type="cr", stages=tuple(
-            replace(stage, test_item="CONTACT RESISTANCE", condition="2 A", test_current_ampere="2")
-            for stage in section.stages
-        ))
-        for section in projection.sections
-    )
-    return replace(projection, record_type="cr", sections=sections, delta_r_enabled=False,
-                   llcr_results=None, cr_results=results)
-
-
-def _cr_run(review_id, verdict):
-    failed = verdict == "fail"
-    raw = ("0.03", "30") if failed else ("0.025", "25")
-    resistance = "10" if failed else "7.5"
-    readings = tuple(
-        CrRecordReading(
-            sample_id="Group1-1#", category="SIG", point_id=str(index), value=resistance, unit="mΩ",
-            raw_value=voltage, source_unit=unit, corrected_value=resistance, baseline_value=None,
-            sheet_name="SIG", source_cells=(("value", f"D{index + 9}"), ("current", "B7"),
-                                             ("bulk", "B2:B4"), ("specified_current", "B6")),
-            criterion="R <= 8 mΩ", outcome=verdict, specified_current_a="2", actual_current_a="2",
-            bulk_voltage=bulk, calculation=f"({voltage} {unit} - {bulk} {unit}){scale} / 2 A",
-            source_specified_current_a="2",
-        )
-        for index, (voltage, unit, bulk, scale) in enumerate(
-            zip(raw, ("V", "mV"), ("0.01", "10"), (" * 1000", ""), strict=True), 1,
-        )
-    )
-    return replace(_run(review_id, verdict), readings=readings)
-
-
-def _evidence_rows(sheet):
-    rows = iter(sheet)
-    headers = next(row for row in rows if row[0].value == "Group")
-    return [dict(zip((cell.value for cell in headers), row, strict=True)) for row in rows]
-
-
-def _with_results(results):
-    projection = _projection()
-    section, = projection.sections
-    initial, final = (replace(stage, step_token=stage.source_step, point_ids=("SIG1", "SIG2"))
-                      for stage in section.stages)
-    stages = (initial, final, replace(final, confirmed_row_id="row-3", source_step="3", step_token="3"),
-              replace(final, confirmed_row_id="row-4", source_step="4", step_token="4"))
-    return replace(projection, sections=(replace(section, stages=stages),), llcr_results=results)
-
-
-def _results(*steps):
-    return LlcrRecordResults("project-1", "cmv-1", 4, "DL-2025-11-073", steps)
-
-
-def _run(review_id, verdict, *, quantity="absolute"):
-    delta = quantity == "delta"
-    readings = []
-    values = (("0.00034", "0.30", "0.18", "0.12"), ("0.00031", "0.27", "0.16", "0.11")) if delta else (
-        ("0.00016", "0.12", "0.12", None), ("0.00015", "0.11", "0.11", None),
-    )
-    for index, (raw, corrected, observed, baseline) in enumerate(values, start=1):
-        readings.append(LlcrRecordReading(
-            sample_id="Group1-1#", category="SIG", point_id=str(index), value=observed, unit="mΩ",
-            raw_value=raw, source_unit="Ω", corrected_value=corrected, baseline_value=baseline,
-            sheet_name="SIG", source_cells=(("value", f"D{index+9}"), ("bulk", "B2:B4")),
-            criterion="≤0.17 mΩ" if delta else "≤0.25 mΩ", outcome=verdict,
-        ))
-    return LlcrRecordRun(
-        review_id=review_id, request_id="request-" + review_id, version=2, completion_id="completion" if delta else "",
-        source_id="source-" + review_id, source_file=review_id + ".xlsx", source_sha256="a" * 64,
-        stage="Final" if delta else "Initial", quantity=quantity, verdict=verdict,
-        confirmed_by="Engineer", confirmed_at="2026-12-29T09:00:00Z", reason="Reviewed source and scope",
-        readings=tuple(readings),
-    )
+def _submit_role(path):
+    digest = sha256(path.read_bytes()).hexdigest()
+    return read_material(path, Path("Test results") / path.name, digest, "DL-2025-11-073")[0]
 
 
 def _projection() -> LlcrCrRecordProjection:

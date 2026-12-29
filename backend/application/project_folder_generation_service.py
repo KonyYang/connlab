@@ -117,7 +117,8 @@ class ProjectFolderGenerationService:
                     state.get("preview_context_version") == 3
                     and preview.get("contact_expected_context") == expected
                 )
-                if not (matches_current or matches_legacy or matches_previous or matches_contact):
+                matches_contact_layout = expected in preview.get("legacy_contact_layout_contexts", ())
+                if not (matches_current or matches_legacy or matches_previous or matches_contact or matches_contact_layout):
                     raise ValueError(
                         "Workspace preview or target changed. Refresh and review before generating."
                     )

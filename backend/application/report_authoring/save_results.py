@@ -79,6 +79,8 @@ def _review_measurements(measurements, changed):
         if key in changed or (item.get('baseline') and step_key(item['baseline']) in changed):
             changed.add(key)
             item.update(status='review', outcome='pending', basis='')
+            if item.get('measurement'):
+                item['adopted'] = False
 
 
 def select_rows(service, inputs, data, info):
@@ -106,9 +108,11 @@ def select_rows(service, inputs, data, info):
         for original, projected in zip(result['rows'], checked, strict=True):
             if projected.get('word_state') in ('ready', 'written') and original['basis'] != 'none':
                 projected.update(word_state='conflict', word_reason='Check the original report binding.')
+    specialist_rows = comparison.measurement_rows(result) if live['status'] == 'current' else {}
     drafts = {step_key(r): r for r in checked}
     originals = {step_key(r): r for r in result['rows']}
-    selected, retained = worksheet_publish._scope(matrix, checked, result['review_token'], None)
+    selected, retained = worksheet_publish._scope(
+        matrix, [*checked, *specialist_rows.values()], result['review_token'], None)
     ready = {step_key(r): r for r in selected}
     coverage = {step_key(row): row for row in (inputs.conclusions[1] or {}).get('rows', ())}
     info['measurements'] = list(measurements.values())
@@ -118,6 +122,12 @@ def select_rows(service, inputs, data, info):
         if key in pending:
             ready.pop(key, None)
             continue
+        if measurement := specialist_rows.get(key):
+            if measurement['word_state'] == 'ready':
+                continue
+            if measurement['word_state'] == 'written':
+                info['retained'].append(_notice(item, 'written', 'Confirmed resistance result already in Report Editor.'))
+                continue
         row = drafts.get(key)
         if (row and row.get('quick_issue') and not row.get('body_written')
                 and row.get('word_state') != 'written'):

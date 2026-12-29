@@ -146,10 +146,11 @@ class RecoverableContactRecordPublisher:
 
     _STEP = "llcr_cr_records"
 
-    def __init__(self, journal, state: dict, workspace: Path, verify_context):
+    def __init__(self, journal, state: dict, workspace: Path, verify_context, *, verify_inputs=None):
         self.journal, self.state = journal, state
         self.workspace = Path(workspace)
         self.verify_context = verify_context
+        self.verify_inputs = verify_inputs or verify_context
 
     def publish(self, record_type: str, source: Path, target: Path, expected_old: dict | None, record=None) -> None:
         if record_type not in {"llcr", "cr", "ir_dwv"}:
@@ -182,6 +183,8 @@ class RecoverableContactRecordPublisher:
                 "target_parent_identity": file_identity(target.parent),
                 "stage_parent_identity": file_identity(staged.parent),
             }
+            if record_type in {"llcr", "cr"}:
+                effect["plan_only"] = True
             self.state["effects"][key] = effect
             self.journal.save(self.state)
         self._recover_one(effect)
@@ -189,15 +192,15 @@ class RecoverableContactRecordPublisher:
     def recover(self, register=None) -> None:
         for effect in self.state["effects"].values():
             if effect.get("type") == "contact_record" and effect.get("step") == self._STEP:
-                self._recover_one(effect)
-                if register is not None and effect.get("record") is not None:
+                installed = self._recover_one(effect)
+                if installed and register is not None and effect.get("record") is not None:
                     register(effect["record"])
 
     def verify_completed(self) -> None:
         if self._STEP not in self.state["completed_steps"]:
             return
         for effect in self.state["effects"].values():
-            if effect.get("type") != "contact_record" or effect.get("step") != self._STEP:
+            if effect.get("type") != "contact_record" or effect.get("step") != self._STEP or effect.get("retired"):
                 continue
             target, archive = Path(effect["target"]), Path(effect["archive"])
             self._check_target_path(target)
@@ -215,7 +218,9 @@ class RecoverableContactRecordPublisher:
             if effect["prior"] is not None and self._facts(archive) != effect["prior"]:
                 raise ValueError("An archived contact record changed; recovery stopped.")
 
-    def _recover_one(self, effect: dict) -> None:
+    def _recover_one(self, effect: dict) -> bool:
+        if effect.get("retired"):
+            return False
         self.verify_context()
         target, archive, staged = (Path(effect[key]) for key in ("target", "archive", "stage"))
         self._check_target_path(target)
@@ -235,7 +240,11 @@ class RecoverableContactRecordPublisher:
             if prior is not None and archived != prior:
                 raise ValueError("Archived contact record changed; recovery stopped.")
             self._remove_owned_stage(staged, target, new)
-            return
+            return True
+        if effect["record_type"] in {"llcr", "cr"} and not effect.get("plan_only"):
+            self._retire_result_export(effect, target, archive, staged, existing, archived)
+            return False
+        self.verify_inputs()
         if prior is None:
             if existing is not None or archived is not None:
                 raise ValueError("Contact record target appeared; recovery will not overwrite it.")
@@ -260,13 +269,31 @@ class RecoverableContactRecordPublisher:
                 raise ValueError("Contact record target changed during archive; recovery stopped.")
         if self._facts(staged) != new:
             raise ValueError("Staged contact record changed; recovery stopped.")
-        self.verify_context()
+        self.verify_inputs()
         if self._facts(target) is not None:
             raise ValueError("Contact record target appeared; recovery will not overwrite it.")
         os.link(staged, target)
         if self._facts(target) != new:
             raise ValueError("Published contact record identity changed; recovery stopped.")
         self._remove_owned_stage(staged, target, new)
+        return True
+
+    def _retire_result_export(self, effect, target, archive, staged, existing, archived):
+        """Retain old measured bytes privately without installing them as a blank form."""
+        prior = effect["prior"]
+        if self._facts(staged) != effect["new"]:
+            raise ValueError("The earlier staged contact record changed. Retain it for review.")
+        if prior is not None and existing is None:
+            if archived != prior or not effect.get("archive_parent_identity"):
+                raise ValueError("The archived contact record could not be verified for restoration.")
+            self.verify_context()
+            if file_identity(archive.parent) != effect["archive_parent_identity"] or self._facts(archive) != prior:
+                raise ValueError("The archived contact record changed before restoration.")
+            _move_without_replace(archive, target)
+            if self._facts(target) != prior:
+                raise ValueError("The restored contact record could not be verified.")
+        effect["retired"] = True
+        self.journal.save(self.state)
 
     def _remove_owned_stage(self, staged: Path, target: Path, expected: dict) -> None:
         if os.path.lexists(staged):

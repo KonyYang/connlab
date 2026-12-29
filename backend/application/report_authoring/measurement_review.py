@@ -143,8 +143,12 @@ class Review:
     def previous(self, key):
         old = self.checks.previous(key, self.latest, self.links)
         if (old and self.word_diff and old.get('target_id') and old['word_basis'] != self.word['basis']
-                and all(k in old for k in STEP_KEYS) and self.word_diff.unchanged(old, old['word_basis'])):
-            return dict(old, word_basis=self.word['basis'])
+                and all(k in old for k in STEP_KEYS)):
+            from .resistance_review import report_reference
+            reference = report_reference(old)
+            if ((reference and self.word_diff.adopted_measurement(old, reference))
+                    or self.word_diff.unchanged(old, old['word_basis'])):
+                return dict(old, word_basis=self.word['basis'])
         return old
 
     def _retest(self, row, block, source, previous):
@@ -204,7 +208,10 @@ class Review:
                 if problem:
                     row['issues'].append(problem)
                 draft = self.drafts.get(step_key(target)) if target else None
-                assess(row, block, source, target, self.plan, self.word, draft, self.linked, self.dl)
+                owned = (target and block['metric'] in {'llcr', 'cr'} and self.word_diff
+                         and self.word_diff.owns_measurement(target))
+                assess(row, block, source, target, self.plan, self.word, draft, self.linked, self.dl,
+                       owns_previous_measurement=bool(owned))
                 if problem:
                     row['suggested'] = 'pending'
                 row.update(_ident(target))

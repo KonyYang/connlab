@@ -618,29 +618,24 @@ of insertion and withdrawal force. New report result and verdict fields start em
   confirmed data or require a replacement registration. Legacy output records remain available as
   history. Explicit output operations check the actual target and guard same-name files before any
   approved replacement. Unfinished publications retain bounded recovery evidence.
-- **LLCR actual results** in ordinary LLCR Record and Test Record come from the same Results Worksheet
-  review for the active Matrix. Every result retains its confirmed group, row and full step token,
-  sample and point IDs, exact readings and units, applied limits, source checksum and cell references.
-  The initial and later signed reviews remain separate. A retest request suspends the previous pass,
-  while an existing failure stays visible. A completed retest requires a new applicable confirmation.
-  Pending or incomplete data cannot supply a new verdict.
-  The workbook fills an existing grid only when its planned specimens and points can be matched exactly.
-  Its LLCR Evidence sheet and the Word appendix retain the source identities and review history.
-  Legacy datasets without a verifiable Worksheet review remain available for review in Report.
-  Verify ordinary reproducibility by deleting both outputs in a synthetic project, restarting the
-  application with the same database, and rebuilding from the retained readings. Compare the
-  authority digests, both rounds and the applicable criteria in installed Word and Excel.
-- **CR actual results** in CR Record and ordinary Test Record use the same confirmed Results
-  Worksheet snapshot for the active Matrix. Retain the Matrix specified amperes, any source nominal
-  amperes, independently measured amperes, original voltage and its unit, bulk correction, calculation,
-  applied criterion, and original file checksum and cells. The existing review requires verified
-  measured current and agreement with the applicable Matrix condition. A nominal current or a
-  precomputed resistance alone cannot establish the raw evidence.
-  A new retest confirmation needs observed voltage/current data for that round. Retain the older
-  signed run and exclude the same physical input set when it was confirmed in a prior round or
-  explicitly assigned before the retest request. Undetermined and incomplete results carry no new verdict. Excel fills only exactly mapped current specimens and
-  points, using verified voltage and resistance values. Its evidence sheet and the Word appendix
-  identify the same confirmed snapshot and include the historical runs.
+- **Test Record.docx** is a printable form. Populate the project, group, steps, conditions and
+  specimens from the confirmed plan. Leave actual observations, results and signatures for the
+  engineer. **LLCR Record.xlsx** and **CR Record.xlsx** are measurement input workbooks. They carry
+  the planned groups, steps, specimens, points, conditions and calculation formulas. Engineers
+  enter measured values and bulk corrections in Excel. CR displays the specified current separately
+  and uses the independently entered actual current in its resistance formulas. Each stage can have
+  its own CR setup when a worksheet covers multiple test stages.
+- **LLCR and CR actual results** are retained after explicit workbook import and engineering
+  confirmation in Results Worksheet. The review binds the active Matrix, group, full step token,
+  specimens, points, readings, units, criteria, retained source checksum and original cells. CR
+  review checks recorded voltage, bulk correction and actual current against the Matrix condition.
+  Retests retain earlier signed reviews and must use eligible measurements for the new round.
+  Pending, incomplete or ambiguous evidence cannot grant a verdict.
+- **Report Editor** can adopt an eligible signed LLCR or CR result from Results Worksheet into
+  Chapter 6, with a receipt linked to that engineering review and the exact report cells. A replaced
+  source or changed report basis requires rechecking. Report adoption uses the confirmed
+  measurements to populate the report. Regenerating a Word or Excel recording form uses the plan
+  and produces a form ready for new entries.
 - **Move to Closed** reviews the files currently under the bound Public Open folder. The engineer
   selects identified ordinary materials, uses **Review selection**, and confirms the resulting
   preview. Candidate DOCX/XLSX files must be in the applicable project area and contain the registered

@@ -21,10 +21,15 @@ from backend.shared.office_trace import environment, event, phase, snapshot, tra
 logger = logging.getLogger(__name__)
 _REPLACEMENT_ACTIONS = {"replace_with_backup", "overwrite"}
 _ACTIONS = {"skip", "generate_missing", *_REPLACEMENT_ACTIONS}
+_PLAN_FORMS = {"test_record", "llcr_record", "cr_record"}
 
 
 class _ReviewedApplicationInputsChanged(ValueError):
     """The frozen selection can no longer authorize installation."""
+
+
+class _ReviewedFormInputsChanged(ValueError):
+    """The reviewed form inputs can no longer authorize installation."""
 
 
 def _requires_application_review(component):
@@ -325,7 +330,7 @@ class ProjectFileGenerationService:
             event("prepare_stage", stage=stage, target=snapshot(target))
         try:
             with self._components() as component:
-                approval = {"expected_source_token": item["source_token"]} if key in {"test_record", "llcr_record", "cr_record"} else {}
+                approval = {"expected_source_token": item["source_token"]} if key in _PLAN_FORMS else {}
                 output = component.generate(project_id, key, stage, target.name, **approval, **options)
                 generated = Path(output)
                 item["warnings"] = list(dict.fromkeys((*item["warnings"], *getattr(output, "warnings", ()))))
@@ -386,8 +391,9 @@ class ProjectFileGenerationService:
             if item["status"] in {"completed", "failed"}:
                 raise
             form_effect = "confirmed_lab_fields" in effect
+            cancelling_record = effect.get("record_form_cancel_pending")
             if not (isinstance(exc, ProjectFileTargetLockedError)
-                    or form_effect and isinstance(exc, (ValueError, OSError))
+                    or (form_effect or cancelling_record) and isinstance(exc, (ValueError, OSError))
                     or form_effect and item.get("application_review") and item["status"] == "published"):
                 raise
             message = str(exc)
@@ -395,6 +401,8 @@ class ProjectFileGenerationService:
                 message = f"Application Form verification failed. Recovery is pending: {exc}"
             if effect.get("application_cancel_pending"):
                 message = f"The earlier Application Form review expired. Recovery is pending: {exc}"
+            if cancelling_record:
+                message = f"The earlier record form review expired. Recovery is pending: {exc}"
             if item["key"] == "application_form":
                 event("recovery_pending", status="failed", failure=exc, publication=effect["phase"])
             else:
@@ -408,6 +416,9 @@ class ProjectFileGenerationService:
     def _recover(self, state, item):
         effect = state["effects"][item["key"]]
         verify_workspace = lambda: self._verify_workspace(state)
+        if effect.get("record_form_cancel_pending"):
+            self._cancel_expired_record(state, item, effect, verify_workspace)
+            return
         if effect.get("application_cancel_pending"):
             self._cancel_expired_application(state, item, effect, verify_workspace)
             return
@@ -441,6 +452,14 @@ class ProjectFileGenerationService:
                         return
                     event("after_publish", target=snapshot(effect["target"]),
                           backup=snapshot(effect["backup"]) if effect["backup"] else None)
+            elif item["key"] in _PLAN_FORMS:
+                try:
+                    self._publish_record_effect(state, item, effect, verify_workspace)
+                except _ReviewedFormInputsChanged:
+                    effect["record_form_cancel_pending"] = True
+                    self.journal.save(state)
+                    self._cancel_expired_record(state, item, effect, verify_workspace)
+                    return
             else:
                 self.files.publish(self.journal, state, effect, verify_workspace)
         if "confirmed_lab_fields" in effect and effect.get("application_verification") != "passed":
@@ -471,6 +490,30 @@ class ProjectFileGenerationService:
         if item.get("application_backfill", {}).get("needs_review"):
             message = "Application Form saved with items to review."
         item.update(status="completed", outcome="replaced" if effect["backup"] else "generated", message=message)
+        self.journal.save(state)
+
+    def _publish_record_effect(self, state, item, effect, verify_workspace):
+        def require_reviewed_sources():
+            with self._components() as component:
+                current = component.source(state["project_id"], item["key"])
+            if current.status != "ready" or current.source_token != item["source_token"]:
+                raise _ReviewedFormInputsChanged("Record form inputs changed before publication.")
+
+        installed = {"sha": effect["sha"], "identity": effect["identity"]}
+        # Reconcile an already installed exact artifact. Only a new write needs current plan approval.
+        if effect["phase"] == "published" or self.files.facts(Path(effect["target"])) == installed:
+            self.files.publish(self.journal, state, effect, verify_workspace)
+        else:
+            require_reviewed_sources()
+            self.files.publish(self.journal, state, effect, verify_workspace, before_install=require_reviewed_sources)
+
+    def _cancel_expired_record(self, state, item, effect, verify_workspace):
+        restored = self.files.cancel_uninstalled_record(self.journal, state, item["key"], effect, verify_workspace)
+        effect["record_form_cancel_pending"] = False
+        message = "Record form inputs changed before publication. Review the current form and generate again."
+        if restored:
+            message += " The previous file was restored."
+        item.update(status="failed", outcome=None, message=message)
         self.journal.save(state)
 
     def _publish_application_effect(self, state, item, effect, verify_workspace):
