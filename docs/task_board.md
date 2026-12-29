@@ -2042,7 +2042,7 @@
   "tasks": {
     "TASK_REPORT_DIRECT_EDIT_AND_GENERATE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab\\local\\wt\\rui",
       "branch": "codex/report-direct-1229",
       "resources": [
@@ -2051,7 +2051,7 @@
         "report-direct-fixtures",
         "word-office-automation"
       ],
-      "integrated_head": null,
+      "integrated_head": "d261205b2a87c4f58c8bab4bbe6e903f7d5f5c1e",
       "task": {
         "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
         "summary": "Report 与 Workbench 直填、自动留存、一次确认及按当前内容生成工作稿",
@@ -2093,9 +2093,193 @@
         ],
         "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
         "started_at": "2026-12-29T16:48:36.892238Z",
-        "updated_at": "2026-12-29T16:48:36.892238Z",
+        "updated_at": "2026-12-29T22:35:09.673451Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
+          "subject": "4fa5350dc866b445b3b12852a2d12cdd81533ec1",
+          "summary": "Report 和 Workbench 直接填写，后台留存输入，按实际记录确认，以当前内容预览和生成。保留工程、并发、补测、交付及文件保护。附件 15 组验收证据与人工边界见 tmp/rui/qa/QA.md。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_internal_report.py",
+            "backend/api/routes_report_preview.py",
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/chapters.py",
+            "backend/application/report_authoring/coverage.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/electrical_workbooks.py",
+            "backend/application/report_authoring/internal_output.py",
+            "backend/application/report_authoring/internal_state.py",
+            "backend/application/report_authoring/isolated_preview.py",
+            "backend/application/report_authoring/live.py",
+            "backend/application/report_authoring/measurement_summary.py",
+            "backend/application/report_authoring/quick_temperature.py",
+            "backend/application/report_authoring/resistance_targets.py",
+            "backend/application/report_authoring/save_inputs.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/tested_confirmation.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/application/report_authoring/worksheet_basis.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/application/report_authoring/worksheet_coverage.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/application/report_authoring/worksheet_eligibility.py",
+            "backend/infrastructure/office/report_authoring/chapters.py",
+            "backend/infrastructure/office/report_authoring/customer_copy.py",
+            "backend/infrastructure/office/report_authoring/report_watermark.py",
+            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "docs/operational/ux02.md",
+            "docs/operational/word_one_way_output.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/api/internalReport.ts",
+            "frontend/src/api/reportAuthoring.ts",
+            "frontend/src/api/reportAuthoringDelivery.ts",
+            "frontend/src/api/reportEvidenceChanges.ts",
+            "frontend/src/api/reportPreview.ts",
+            "frontend/src/api/reportPreviewRead.ts",
+            "frontend/src/api/reportSave.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/api/tested.ts",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/report-workspace/EditorTools.tsx",
+            "frontend/src/features/report-workspace/ElectricalWorkbookImport.test.tsx",
+            "frontend/src/features/report-workspace/ElectricalWorkbookImport.tsx",
+            "frontend/src/features/report-workspace/InternalReport.test.tsx",
+            "frontend/src/features/report-workspace/InternalReportDialog.tsx",
+            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
+            "frontend/src/features/report-workspace/MeasurementImport.tsx",
+            "frontend/src/features/report-workspace/ReportAuthoringFeatures.test.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportEvidenceResults.tsx",
+            "frontend/src/features/report-workspace/ReportGroupSteps.tsx",
+            "frontend/src/features/report-workspace/ReportLayout.tsx",
+            "frontend/src/features/report-workspace/ReportPreview.tsx",
+            "frontend/src/features/report-workspace/ReportReceiptFeedback.tsx",
+            "frontend/src/features/report-workspace/ReportResultUpdate.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.tsx",
+            "frontend/src/features/report-workspace/ReportResultsImport.tsx",
+            "frontend/src/features/report-workspace/ReportStepTools.tsx",
+            "frontend/src/features/report-workspace/ReportToolsPackageImport.tsx",
+            "frontend/src/features/report-workspace/ReportVisit.test.tsx",
+            "frontend/src/features/report-workspace/ReportVisit.tsx",
+            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/StepForceImport.test.tsx",
+            "frontend/src/features/report-workspace/StepForceImport.tsx",
+            "frontend/src/features/report-workspace/StepImportControls.tsx",
+            "frontend/src/features/report-workspace/StepReportEvidence.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WordChapterEditor.tsx",
+            "frontend/src/features/report-workspace/WorksheetAttention.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetImportHost.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
+            "frontend/src/features/report-workspace/chapterPeers.test.ts",
+            "frontend/src/features/report-workspace/chapterPeers.ts",
+            "frontend/src/features/report-workspace/chapterTyping.ts",
+            "frontend/src/features/report-workspace/concurrentWorksheet.ts",
+            "frontend/src/features/report-workspace/editorTools.css",
+            "frontend/src/features/report-workspace/electricalReview.ts",
+            "frontend/src/features/report-workspace/previewInputs.ts",
+            "frontend/src/features/report-workspace/reportContentMode.ts",
+            "frontend/src/features/report-workspace/reportDrafts.ts",
+            "frontend/src/features/report-workspace/testedResults.ts",
+            "frontend/src/features/report-workspace/useCurrentDraft.ts",
+            "frontend/src/features/report-workspace/useEditorHandoff.ts",
+            "frontend/src/features/report-workspace/useImportRecheck.ts",
+            "frontend/src/features/report-workspace/useLiveReport.ts",
+            "frontend/src/features/report-workspace/useReportSave.tsx",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
+            "frontend/src/features/report-workspace/useWorksheetResume.ts",
+            "frontend/src/features/report-workspace/verifiedRead.ts",
+            "frontend/src/features/report-workspace/worksheetCurrent.ts",
+            "frontend/src/features/report-workspace/worksheetDirect.css",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetInput.css",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "frontend/src/features/report-workspace/worksheetViewport.ts",
+            "tests/integration/test_current_report_output.py",
+            "tests/integration/test_worksheet_direct_entry.py",
+            "tests/integration/test_worksheet_drafts.py",
+            "tests/unit/report_authoring/test_electrical_workbooks.py",
+            "tests/unit/test_quick_temperature.py"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立规划交接。按附件合并案和 15 组目标执行，沿用 UX-02 历史映射。见 tmp/rui/CHECKPOINT.md。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "19 个候选提交，最终 420 项前端定点通过。见 tmp/rui/authoring-verified.json、roll-focused.log 和 consecutive-verified.json。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立复审 4fa5350d，范围 08 的跨窗续写已修复。58 项去重通过，见 tmp/rui/review/review-4fa5350d.md。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 于 4fa5350d 同意本地集成。证据 tmp/rui/qa/QA.md、cases-5.md 和 gates-3.json。Python 全量仍有基线同样的 5 项失败，Office 仍有 RPC/COM 诊断。真实 IME、真人试用与效率、真实温升和正式签发未代验。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立核对激活基线、主仓仅登记、19 个提交、117 个变更路径、两个干净工作区、复审与 QA 签核、日志与构建摘要。仅本地串行集成。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4fa5350dc866b445b3b12852a2d12cdd81533ec1",
+            "primary_before": "273f1edd8e2553ff967de326800545dc719b2511",
+            "integrated_head": "d261205b2a87c4f58c8bab4bbe6e903f7d5f5c1e",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "check": "准确候选的独立前端回归、类型检查和构建",
+              "result": "2496 通过，1 项性能采样跳过。核对 51 个成品文件摘要。"
+            },
+            {
+              "status": "passed",
+              "check": "准确候选的独立隔离浏览器 QA",
+              "result": "22 份副本共 35 轮通过。9 轮跨章节并发 7918 次采样未见异常。005 使用受控模拟温升。"
+            },
+            {
+              "status": "passed",
+              "check": "受影响后端去重回归",
+              "result": "785d1f3d 增量 425 项通过，其后后端与 Python 测试无变更。",
+              "full_python_gate": "早期全量未通过，9253 通过、5 失败、17 跳过、33 另测。项目搬迁 1 项、项目库恢复 2 项、LLCR 1 项、UNC 1 项，与 164f1868 相同编号和断言。"
+            },
+            {
+              "status": "passed",
+              "check": "Office 单独测试及实物证据复核",
+              "result": "此前 33 项断言通过，有 RPC/COM 异常诊断。核对 005、003 待定及补齐稿与先前 Word 只读实物摘要相同，未重复计次。"
+            },
+            {
+              "status": "passed",
+              "check": "git diff --check 和独立集成前检查",
+              "result": "基线 164f1868，候选 4fa5350d，117 路径均在独占范围，主仓自基线仅看板改动。"
+            }
+          ]
+        }
       }
     }
   }
