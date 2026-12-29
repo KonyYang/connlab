@@ -58,13 +58,13 @@ export function InternalReportDialog({dialog,state,locked,begin,close,commit,ope
   }
   const common={state,locked,busy,run,install};
   if (dialog.action==='generate') return <Generate {...common} content={dialog.content}
-    render={body=><ReportDialog title={titles.generate} busy={busy} focusHeading compact
+    render={(body,backOnly)=><ReportDialog title={titles.generate} busy={busy} focusHeading compact
       returnFocusTarget={dialog.trigger} onClose={close}>
       <div className="internal-report-operation">
         {body}
         {busy && <p role="status">{progress}</p>}
         {error && <p role="alert">{error}</p>}
-        <ActionButton size="compact" disabled={busy} onClick={close}>Cancel</ActionButton>
+        <ActionButton size="compact" disabled={busy} onClick={close}>{backOnly?'Back to editor':'Cancel'}</ActionButton>
       </div>
     </ReportDialog>} error={error}/>;
   return <ReportDialog title={titles[dialog.action]} busy={busy} focusHeading compact
@@ -120,7 +120,7 @@ export function hasPendingGeneration(project:string) {
 }
 
 function Generate({state,busy,locked,run,install,content,render,error}:Common & {
-  content?:CurrentOutput; render:(body:ReactNode)=>ReactNode; error:string;
+  content?:CurrentOutput; render:(body:ReactNode,backOnly?:boolean)=>ReactNode; error:string;
 }) {
   const {project_id:project,revision}=state;
   const [target,setTarget]=useState<OutputInspection>();
@@ -129,12 +129,16 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
   const [storageError,setStorageError]=useState(false);
   const started=useRef(false);
   const [decision,showDecision]=useState(!!pending);
+  // An interrupted request is a receipt lookup, never a second authorization
+  // to render an earlier revision. Only the editor can collect a fresh view.
+  const [returnToEditor,requireFreshView]=useState(!content);
   function inspect(direct=false) {
+    if (!content || returnToEditor) return;
     setTarget(undefined);
     run('Checking output location…',async()=>{
-      if (content && content.expected_revision!==revision) throw new Error('The report changed. Return to the editor and generate from the current content.');
+      if (content.expected_revision!==revision) throw new Error('The report changed. Return to the editor and generate from the current content.');
       const review=await inspectReportOutput(project,revision,content);
-      if (direct && content && review.exists===false) {
+      if (direct && review.exists===false) {
         if (!review.target_review || !review.file_name || review.sha256 || typeof review.working_copy!=='boolean')
           throw new Error('Could not verify the current content or output location. No file was written.');
         await submit({...content,target_review:review.target_review,
@@ -181,8 +185,7 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
            code==='report_generation_missing' || code==='report_generation_review')) {
           remember();
           setTarget(undefined);
-          if (code==='report_generation_review')
-            throw new Error(cause.message+' Review the current report and check the output location again. Cancel to return to the report.');
+          if (check || code==='report_generation_review') requireFreshView(true);
         }
         throw cause;
       }
@@ -190,6 +193,8 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
   function write(request:GenerationRequest,check=false) {
     run(check?'Checking the original request…':'Generating Word report…',()=>submit(request,check));
   }
+  if (!pending && (returnToEditor || !content)) return render(
+    <p>Check the current inputs in the editor, then use Generate Report again.</p>,true);
   if (!decision && !error) return null;
   if(pending)return render(<div role="alert">
     <p>Check the original request before generating another report.</p>
@@ -202,8 +207,8 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
   const blocked=replace && (!target.replace_allowed || !target.sha256);
   const disabled=busy || locked || blocked || !target.file_name || !!(content && content.expected_revision!==revision);
   function generate(action?:ExistingReportAction) {
-    if (!target) return;
-    write({expected_revision:revision,...content,request_id:crypto.randomUUID(),target_review:target.target_review,
+    if (!target || !content || returnToEditor) return;
+    write({...content,request_id:crypto.randomUUID(),target_review:target.target_review,
       replace_sha256:replace?target.sha256:'',existing_file_action:action});
   }
   return render(<>

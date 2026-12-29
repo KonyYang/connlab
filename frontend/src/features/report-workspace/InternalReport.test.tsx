@@ -312,25 +312,50 @@ describe('Internal report · one-way output',()=>{
       {...requests[0],receipt_only:true}]);
   });
 
-  it('releases an obsolete request only on a definite conflict and requires a new inspection',async()=>{
-    const key='report-generation:demo';
-    const request={expected_revision:2,request_id:'interrupted',replace_sha256:'old'};
-    runtimeSessionStorage.setItem(key,JSON.stringify(request));
-    setup(report,route=>{
-      if(route==='generate')throw new ApiRequestError('The report has changed.',409,{code:'report_generation_review'});
-      if(route==='inspect-output')return {exists:false,replace_allowed:true,sha256:'',file_name:name,candidates:[]};
-      return {};
+  it.each(['report_generation_review','report_generation_missing'])(
+    'returns from a %s receipt to the editor before refreshing the content and target',async code=>{
+      const key='report-generation:demo';
+      const request={expected_revision:2,request_id:'interrupted',replace_sha256:'old'};
+      runtimeSessionStorage.setItem(key,JSON.stringify(request));
+      const actions:string[]=[];
+      const chapters:ReportChapter[]=[{id:'A',number:null,title:'Appendix A',
+        blocks:[{id:'p',kind:'paragraph',editable:true,text:'Initial'}]}];
+      const state={...report};
+      setup(state,(route,body)=>{
+        if(route==='generate' && body.receipt_only)throw new ApiRequestError('No installation was recorded.',409,{code});
+        if(route===root+'/save'){
+          const text=body.chapters[0].request.edits[0].text;
+          actions.push('save '+text);
+          state.revision++;
+          chapters[0].blocks[0]={...chapters[0].blocks[0],text};
+          return savedReport({...state})('demo',body);
+        }
+        if(route==='inspect-output') {
+          actions.push('inspect '+body.expected_revision+' '+body.current_content);
+          return {exists:false,target_review:'clear',file_name:name,working_copy:true};
+        }
+        if(route==='generate') {
+          actions.push('write '+body.expected_revision+' '+body.current_content);
+          return {...state,live:{...state.live,generation_id:body.request_id}};
+        }
+        return [];
+      },chapters);
+      await activate('Appendix A');
+      fireEvent.change(await screen.findByDisplayValue('Initial'),{target:{value:'Newest'}});
+      await activate('Generate Report');
+      await activate('Check receipt');
+      await screen.findByText(/No installation was recorded/);
+      expect(screen.queryByRole('button',{name:'Check receipt'})).toBeNull();
+      expect(runtimeSessionStorage.getItem(key)).toBeNull();
+      expect(actions).toEqual([]);
+      expect(screen.queryByRole('button',{name:'Check output location'})).toBeNull();
+      expect(screen.queryByRole('button',{name:'Generate Word copy'})).toBeNull();
+      expect(commands('generate').map(([,opts])=>JSON.parse(String(opts?.body)))).toEqual([{...request,receipt_only:true}]);
+      await activate('Back to editor');
+      expect(screen.getByDisplayValue('Newest')).toBeTruthy();
+      await activate('Generate Report');
+      await waitFor(()=>expect(actions).toEqual(['save Newest','inspect 4 true','write 4 true']));
     });
-    await activate('Generate Report');
-    await activate('Check receipt');
-    await screen.findByText(/The report has changed./);
-    expect(screen.queryByRole('button',{name:'Check receipt'})).toBeNull();
-    expect(runtimeSessionStorage.getItem(key)).toBeNull();
-    expect(commands('inspect-output')).toHaveLength(0);
-    await activate('Check output location');
-    await screen.findByRole('button',{name:'Generate Word copy'});
-    expect(commands('generate').map(([,opts])=>JSON.parse(String(opts?.body)))).toEqual([{...request,receipt_only:true}]);
-  });
 
   it('reports an older generation receipt without marking the current draft as generated',async()=>{
     const key='report-generation:demo';
