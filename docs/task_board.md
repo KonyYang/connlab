@@ -1976,7 +1976,70 @@
       "closed_at": "2026-12-29T01:04:06.210362Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORD_ONE_WAY_OUTPUT_EXIT": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\29\\01a2bf50-6b25-7332-91b0-9c90eb438b9c\\w1",
+      "branch": "codex/word-one-way-1229",
+      "resources": [
+        "project-library-word-migration",
+        "word-office-automation",
+        "word-work-directory"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORD_ONE_WAY_OUTPUT_EXIT",
+        "summary": "申请单与报告单向输出架构纠偏及旧 Word 副本管理退出",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "按用户授权附件实施。覆盖三种申请建项、项目申请单按需发现与字段确认、安全选择性回填、报告业务内容独立保存与一次性导入、基于当前模板重建、安全同名发布、隔离迁移、旧机制退出、项目库兼容、诊断与回归。保护原始资料、正式业务与人工成果。独立复审、QA、实测及本地集成后停在 ready_for_close。保留真实历史，禁止真实业务试写、远端推送和自动关闭。",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure/files",
+          "backend/infrastructure/office",
+          "backend/infrastructure/project_library",
+          "backend/infrastructure/storage",
+          "backend/modules/intake",
+          "frontend/src/api",
+          "frontend/src/features/intake",
+          "frontend/src/features/new-project",
+          "frontend/src/features/precheck",
+          "frontend/src/features/project-workbench",
+          "frontend/src/features/project-library",
+          "frontend/src/features/report-workspace",
+          "frontend/src/pages/IntakeInboxPage.tsx",
+          "frontend/src/pages/IntakeInboxPage.test.tsx",
+          "frontend/src/pages/IntakeCaseReviewPage.tsx",
+          "frontend/src/pages/IntakePackageDetailPage.tsx",
+          "frontend/src/pages/ProjectWorkbenchPage.tsx",
+          "frontend/src/pages/ProjectWorkbenchPage.test.tsx",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx",
+          "tests/unit",
+          "tests/integration",
+          "tests/fixtures",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/operational/rpt01.md",
+          "docs/operational/word_one_way_output.md",
+          "docs/architecture/report_authoring.md",
+          "docs/architecture/project_library.md",
+          "docs/architecture/office_diagnostics.md"
+        ],
+        "risk_reasons": [
+          "历史业务数据与完整 Word 的可恢复迁移",
+          "申请单及报告的权威来源、人工成果保护、Office 正式发布及恢复",
+          "报告内容存储与构造的跨层调整以及正式审批签发兼容"
+        ],
+        "activation_head": "eff38e4debef54c2e026ec81424a4da3e915970e",
+        "started_at": "2026-12-29T01:05:26.512617Z",
+        "updated_at": "2026-12-29T01:05:26.512617Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
