@@ -1,3 +1,4 @@
+import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from 'react';
 import { applyReportResult, getReportResultTargets, type ReportAuthoringState, type ResultTargets } from '../../api/reportAuthoring';
 
@@ -7,6 +8,7 @@ export function ReportResultUpdate({ projectId, state, disabled, onChanged, begi
   beginOperation?: () => (() => void) | null;
 }) {
   const [resultId, setResultId] = useState('');
+  const applied=useImportApplied('update');
   const [targets, setTargets] = useState<ResultTargets | null>(null);
   const [row, setRow] = useState(-1);
   const [appendix, setAppendix] = useState('');
@@ -50,12 +52,12 @@ export function ReportResultUpdate({ projectId, state, disabled, onChanged, begi
       appendix_table: destination === 'region' || appendix === 'new' ? null : Number(appendix), appendix_title: destination === 'region' ? '' : title,
       evidence_start: destination === 'region' ? Number(regionStart) : null, evidence_end: destination === 'region' ? Number(regionEnd) : null,
       evidence_selection_confirmed: destination === 'region' && confirmed });
-      if (token === epoch.current) onChanged(updated);
+      if (token === epoch.current) { onChanged(updated); applied(); }
     } catch (cause) { if (token === epoch.current) setError(cause instanceof Error ? cause.message : 'Unable to update the report.'); }
     finally { release(); if (token === epoch.current) setBusy(false); }
   }
   if (!output || !state.results?.length) return null;
-  return <section aria-label="Update confirmed report results"><h4>Update results in the report</h4>
+  return <section data-import-part="update" aria-label="Update confirmed report results"><h4>Update results in the report</h4>
     <fieldset disabled={disabled || busy}>
       <label>Confirmed measurements <select ref={selector} value={resultId} onChange={event => { setResultId(event.target.value); setTargets(null); }}>
         <option value="">Select result</option>{state.results.map(result => <option key={result.result_id} value={result.result_id}>

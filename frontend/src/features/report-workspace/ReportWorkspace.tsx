@@ -135,7 +135,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
 
   const modal = !!(internalDialog || equipmentSourceOpen || equipmentResult || preview || history || formatting || importing || pollPaused || collision);
   const busyAction = pageBusyAction ?? (authoringBusy ? "authoring" : null);
-  const unsaved = dirty || stepToolPending || toolEdited || revisionEditing || worksheetPending || !!activity.dirty || unresolved;
+  const unsaved = dirty || !!preview || stepToolPending || toolEdited || revisionEditing || worksheetPending || !!activity.dirty || unresolved;
   const saveRef=useRef<ChapterHandle>(null);
   const discardInputs=useRef<(()=>void)|undefined>(undefined);
   const discardPending=useCallback(()=>{
@@ -209,7 +209,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   useLayoutEffect(()=>{
     publish?.({...activity,quiet:internal,problem,dirty:unsaved,holdTarget});
   },[publish,activity,problem,unsaved,holdTarget,internal]);
-  const leave = useReportLeaveGuard(unresolved || stepToolPending || worksheetPending || finderError || revisionEditing || toolEdited ||
+  const leave = useReportLeaveGuard(unresolved || !!preview || stepToolPending || worksheetPending || finderError || revisionEditing || toolEdited ||
     (activeDirty && !retained),visit?projectId:undefined,unresolved);
   useEffect(() => {
     mounted.current=true;

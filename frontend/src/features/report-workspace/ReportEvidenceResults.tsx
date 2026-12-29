@@ -1,4 +1,4 @@
-import {useImportStep} from "./ReportStepTools";
+import {useImportApplied,useImportStep} from "./ReportStepTools";
 import { useEffect, useRef, useState } from 'react';
 import { confirmReportResult, getReportSourceTable, getReportSourceRegion, previewReportResult, type ReportAuthoringState,
   type ReportResult, type ReportTable, type SemanticRecord, type SemanticResultImportRequest,
@@ -20,6 +20,7 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
   const [table, setTable] = useState<ReportTable | null>(null);
   const [sheet, setSheet] = useState('');
   const pinned=useImportStep();
+  const applied=useImportApplied('multistage');
   const [selection, setStepIndex] = useState(-1);
   const stepIndex=pinned ?? selection;
   const [records, setRecords] = useState<SemanticRecord[]>([record('electrical')]);
@@ -60,7 +61,7 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
     try {
       if (confirm && preview && checked) {
         const next = await confirmReportResult(projectId, { ...request, preview_sha256: preview.preview_sha256 });
-        if (token === epoch.current) { onChanged(next); setPreview(null); }
+        if (token === epoch.current) { onChanged(next); setPreview(null); applied(); }
       } else {
         const next = await previewReportResult(projectId, request);
         if (token === epoch.current) { setPreview(next); setChecked(false); }
@@ -69,7 +70,7 @@ export function ReportEvidenceResults({ projectId, state, disabled, beginOperati
     finally { release(); setBusy(false); }
   }
   return <><RelatedReportEvidence projectId={projectId} state={state} disabled={disabled} beginOperation={beginOperation} onChanged={onChanged} />
-  {sources.length > 0 && <section aria-label="Electrical and multistage evidence" className="report-evidence-results">
+  {sources.length > 0 && <section data-import-part="multistage" aria-label="Electrical and multistage evidence" className="report-evidence-results">
     <h3>Electrical and multi-stage measurements</h3>
     <p>Read retained source cells. Add all samples, pairs and stages for one report Step together. Blank cells stay blank; no automatic Pass is assigned.</p>
     <fieldset disabled={disabled || busy}>
@@ -135,6 +136,7 @@ function RelatedReportEvidence({ projectId, state, disabled, beginOperation, onC
   const [kind, setKind] = useState<'external_reference' | 'linked_temperature'>('external_reference');
   const [sourceId, setSourceId] = useState('');
   const pinned=useImportStep();
+  const applied=useImportApplied('related');
   const [selection, setStep] = useState(-1);
   const step=pinned ?? selection;
   const [blocks, setBlocks] = useState<ReportSourceBlock[]>([]);
@@ -169,7 +171,7 @@ function RelatedReportEvidence({ projectId, state, disabled, beginOperation, onC
           ...(kind === 'linked_temperature' ? { linked_region: { start, end, freeze_external_charts: freeze } } : {}) };
         if (action === 'confirm' && checked && preview) {
           const next = await confirmReportResult(projectId, { ...request, preview_sha256: preview.preview_sha256 });
-          if (token === epoch.current) { onChanged(next); setPreview(null); }
+          if (token === epoch.current) { onChanged(next); setPreview(null); applied(); }
         } else {
           const next = await previewReportResult(projectId, request);
           if (token === epoch.current) { setPreview(next); setChecked(false); }
@@ -179,7 +181,7 @@ function RelatedReportEvidence({ projectId, state, disabled, beginOperation, onC
     finally { release(); setBusy(false); }
   }
   if (!state.sources.some(source => source.role === 'evidence')) return null;
-  return <section aria-label="Related report adoption" className="report-evidence-results">
+  return <section data-import-part="related" aria-label="Related report adoption" className="report-evidence-results">
     <h3>Related report evidence</h3><p>Adopt only a defined source scope. Its observations are not this project's Pass decision. Acceptance starts pending and requires separate project evidence.</p>
     <fieldset disabled={disabled || busy}>
       <label>Adoption mode<select value={kind} onChange={event => { setKind(event.target.value as typeof kind); setSourceId(''); setBlocks([]); }}>

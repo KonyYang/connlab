@@ -1,3 +1,4 @@
+import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from 'react';
 import { requestJson } from '../../api/client';
 import { getReportCoverage, previewReportAssembly, applyReportAssembly } from '../../api/reportAuthoringBatch';
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled, beginOperation }: Props) {
+  const savedReview=useImportApplied('electrical',true);
   const [source, setSource] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
@@ -81,6 +83,7 @@ export function ElectricalWorkbookImport({ projectId, state, onChanged, disabled
     });
     if (!active.current) return;
     onChanged(updated);
+    savedReview();
     await inspect(review.source_id, updated.revision);
   }
   const invalid = checked.some(b => {
@@ -163,6 +166,7 @@ type BatchProps = {
   run: (action: () => Promise<void>) => Promise<void>;
 };
 function ElectricalWordBatch({ projectId, state, source, onChanged, run }: BatchProps) {
+  const savedSelection=useImportApplied('electricalSelection');
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const [locations, setLocations] = useState<Record<string, ResultTargets>>({});
   const [targets, setTargets] = useState<Record<string, number>>({});
@@ -229,7 +233,7 @@ function ElectricalWordBatch({ projectId, state, source, onChanged, run }: Batch
     setLocations(found);
   }
   const internal=!!state.live?.internal;
-  return <section aria-label={internal?'Electrical results for report':'Electrical results for Word'}>
+  return <section data-import-part="electricalSelection" aria-label={internal?'Electrical results for report':'Electrical results for Word'}>
     <h4>Write reviewed measurements to Chapter 6</h4>
     {results.map(r => {
       const id = r.result_id!;
@@ -265,6 +269,7 @@ function ElectricalWordBatch({ projectId, state, source, onChanged, run }: Batch
         const next = await applyReportAssembly(projectId, { expected_revision: state.revision,
           plan_id: plan.plan_id, preview_sha256: plan.preview_sha256 });
         onChanged(next);
+        savedSelection();
       })}>{internal?'Save selected results in report':'Write selected results to Word'}</button></>}
   </section>;
 }

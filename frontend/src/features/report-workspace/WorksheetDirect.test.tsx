@@ -5,6 +5,8 @@ import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
 import {confirmExecution,getTested,recordTested,type TestedSnapshot} from '../../api/tested';
 import {InternalReportMode} from './reportContentMode';
 import ResultsWorksheet from './ResultsWorksheet';
+import {ReportResultsChapter} from './ReportResultsChapter';
+import type {ReportAuthoringState} from '../../api/reportAuthoring';
 
 vi.mock('../../api/resultsWorksheet',()=>({
   checkWorksheet:vi.fn(),getWorksheet:vi.fn(),saveWorksheetDraft:vi.fn(),submitWorksheetBatch:vi.fn(),
@@ -157,6 +159,30 @@ it('freezes accepted results once and never clears execution from a checked grou
 });
 
 const check:ThermalCheck={group_id:'g',row_id:'heat',step_token:'2',unit:'°C',max_rise:'20.0',limit:'30',source_token:'verified'};
+
+it('refreshes on adopted evidence, including multiple sources, but keeps the cell for output metadata only',async()=>{
+  rows=[blank,rise];saved=[draft(rise,'20 °C','')];
+  const chapter=(revision:number,...sources:string[])=>{
+    const state={...identity,revision,context:{matrix_id:'plan',steps:[]},outputs:[],live:{internal:true,structured_content:true},
+      results:sources.map(id=>({result_id:id,source_id:id,target:check}))} as unknown as ReportAuthoringState;
+    return <InternalReportMode.Provider value><ReportResultsChapter projectId="direct" state={state}
+      disabled={false} onPendingChange={vi.fn()}/></InternalReportMode.Provider>;
+  };
+  const {rerender}=render(chapter(1));
+  const original=await screen.findByRole('textbox',{name:'Step 2 Result'});
+  expect(field('2 Comment').placeholder).not.toBe('Pass');
+  rerender(chapter(2));
+  expect(field('2 Result')).toBe(original);
+  temperature=[check];
+  rerender(chapter(3,'one'));
+  await waitFor(()=>expect(field('2 Comment').placeholder).toBe('Pass'));
+  temperature=[check,{...check,source_token:'other',max_rise:'24'}];
+  rerender(chapter(4,'one','two'));
+  await waitFor(()=>expect(field('2 Comment').placeholder).not.toBe('Pass'));
+  expect(field('2 Result').value).toBe('20 °C');
+  expect(checkWorksheet).toHaveBeenCalledTimes(3);
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
 it.each(['clear','withdraw','management'])('invalidates the %s confirmation on a new execution snapshot',async action=>{
   saved=[{...draft(blank,'No detriment','Pass'),decision,tested_confirmation:true}];
   await show();

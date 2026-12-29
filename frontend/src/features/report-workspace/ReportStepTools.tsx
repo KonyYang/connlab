@@ -19,6 +19,11 @@ type Session={
 // in a previously displayed list is not sufficient after a plan change.
 const ImportStep=createContext<number|undefined>(undefined);
 export const useImportStep=()=>useContext(ImportStep);
+const Applied=createContext<((part:string,keepOpen:boolean)=>void)|undefined>(undefined);
+export function useImportApplied(part:string,keepOpen=false) {
+  const applied=useContext(Applied);
+  return ()=>applied?.(part,keepOpen);
+}
 
 function sameStep(a:StepLink,b:StepLink) {
   return a.matrix===b.matrix && a.projectId===b.projectId && a.group===b.group &&
@@ -28,6 +33,7 @@ function sameStep(a:StepLink,b:StepLink) {
 export function useStepTools(onPending?:(pending:boolean)=>void) {
   const [session,setSession]=useState<Session>();
   const trigger=useRef<HTMLElement|null>(null);
+  const pending=useRef(new Set<string>());
   function open(step:StepLink,group?:WorksheetGroup,tool?:Tool) {
     if (document.activeElement instanceof HTMLElement) trigger.current=document.activeElement;
     const row=group?.id===step.group ? group.rows.find(r=>r.row_id===step.row && r.token===step.token) : undefined;
@@ -40,15 +46,28 @@ export function useStepTools(onPending?:(pending:boolean)=>void) {
     });
   }
   function close(discard=false) {
-    if (discard) { setSession(undefined); onPending?.(false); }
+    if (discard) { pending.current.clear(); setSession(undefined); onPending?.(false); }
     else setSession(current=>current && {...current,expanded:false,different:false});
     if (trigger.current?.isConnected) trigger.current.focus({preventScroll:true});
   }
-  function changed() {
+  function changed(part:string) {
+    // LLCR adoption has its own modal and leave guard. The group/value
+    // selectors in its readings only change the view.
+    if (part==='llcr') return;
+    pending.current.add(part);
     onPending?.(true);
     setSession(current=>current && !current.changed?{...current,changed:true}:current);
   }
-  return {session,open,close,changed,setSession};
+  function applied(part:string,keepOpen:boolean) {
+    // A successful mapping completes just that reader. A source upload or
+    // preview must not discard a second, unrelated selection in the panel.
+    pending.current.delete(part);
+    if (pending.current.size) return;
+    if (!keepOpen || !session?.expanded) return close(true);
+    onPending?.(false);
+    setSession(current=>current && {...current,changed:false,different:false});
+  }
+  return {session,open,close,changed,applied,setSession};
 }
 
 type Contents=Record<Tool,ReactNode>;
@@ -81,7 +100,7 @@ export function ReportStepTools({state,tools,disabled,contents,addSource}:{
   const {step,expanded,name}=session;
   const order:Tool[]=['measurements','results','electrical','llcr','force'];
   const main=order.filter(key=>key===primary || key==='results');
-  const reader=(key:Tool)=><div key={key} className="report-import-section">{contents[key]}</div>;
+  const reader=(key:Tool)=><div key={key} data-import-part={key} className="report-import-section">{contents[key]}</div>;
   return <section className="report-step-import" aria-label="Data and references" ref={panel}
     onKeyDown={event=>{
       if (event.key==='Escape' && expanded && !event.defaultPrevented && !event.nativeEvent.isComposing &&
@@ -100,13 +119,14 @@ export function ReportStepTools({state,tools,disabled,contents,addSource}:{
       {index<0 && <p role="alert">This step no longer matches the Matrix. Check the step before importing.</p>}
       {session.different && <p role="alert">Finish or cancel this import before starting one for another step.</p>}
       <button type="button" className="report-editor-link" onClick={addSource}>Add or review sources</button>
-      <fieldset className="report-context-actions" disabled={disabled || index<0} onChangeCapture={changed}>
-        <ImportStep.Provider value={index}>
+      <fieldset className="report-context-actions" disabled={disabled || index<0}
+        onChangeCapture={event=>changed((event.target as Element).closest<HTMLElement>('[data-import-part]')?.dataset.importPart ?? 'other')}>
+        <ImportStep.Provider value={index}><Applied.Provider value={tools.applied}>
           {main.sort((a,b)=>Number(b===primary)-Number(a===primary)).map(reader)}
           <details className="report-import-section"><summary>Other data tools</summary>
             {order.filter(key=>!main.includes(key)).map(reader)}
           </details>
-        </ImportStep.Provider>
+        </Applied.Provider></ImportStep.Provider>
       </fieldset>
     </div>
   </section>;

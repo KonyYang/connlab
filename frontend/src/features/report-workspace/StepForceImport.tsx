@@ -1,3 +1,4 @@
+import {useImportApplied} from './ReportStepTools';
 import { useEffect, useRef, useState } from "react";
 import { requestJson } from "../../api/client";
 import { uploadReportSource, type ReportAuthoringState, type ReportMatrixStep } from "../../api/reportAuthoring";
@@ -15,6 +16,8 @@ const label = (s: ReportMatrixStep) => `Group ${s.group_label} · Step ${s.step_
 
 export function StepForceImport({ projectId, state, disabled, onChanged, beginOperation }: Props) {
   const [source, setSource] = useState("");
+  const savedReview=useImportApplied('force',true);
+  const savedSelection=useImportApplied('forceSelection');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [selections, setSelections] = useState<Record<string, Selection>>({});
   const [basis, setBasis] = useState("");
@@ -32,7 +35,11 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     setPreview(null); setSource(""); setSelections({}); setChecked([]); setBasis(""); setMessage(""); setCoverage(null);
     return () => { owner.current = ""; };
   }, [projectId]);
-  const publish = (next: ReportAuthoringState) => { if (owner.current === projectId && next.project_id === projectId) onChanged(next); };
+  const publish = (next: ReportAuthoringState,done?:()=>void) => {
+    if (owner.current !== projectId || next.project_id !== projectId) return;
+    onChanged(next);
+    done?.();
+  };
   const internal=!!state.live?.internal;
   const force = (state.results || []).filter(r => r.result_id && "force_component" in r.data);
   const forceCount = force.length;
@@ -74,7 +81,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     });
     const next = await post<ReportAuthoringState>("confirm", { expected_revision:state.revision,
       source_id:preview.source_id, preview_sha256:preview.preview_sha256, selections:rows });
-    publish(next); setPreview(null);
+    publish(next,savedReview); setPreview(null);
     const newest = [...(next.results || [])].reverse();
     const selected = rows.flatMap(row => {
       const result = newest.find(r => r.source_id === preview.source_id &&
@@ -84,10 +91,11 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
     });
     setChecked(selected); setMessage("Saved the reviewed step measurements.");
   }
-  async function write(ids: string[]) {
+  async function write(ids: string[],finishSelection=false) {
     const next = await post<ReportAuthoringState>("write", { expected_revision:state.revision,
       expected_sha256:working?.artifact?.sha256, result_ids:ids });
-    publish(next); setChecked([]); setMessage(internal?"Saved the selected measurements in the report.":"Wrote the selected measurements to the internal Word copy.");
+    publish(next,finishSelection?savedSelection:undefined);
+    setChecked(old=>old.filter(id=>!ids.includes(id))); setMessage(internal?"Saved the selected measurements in the report.":"Wrote the selected measurements to the internal Word copy.");
   }
   function change(key: string, edit: Partial<Selection>) {
     setSelections(old => ({ ...old, [key]: { ...old[key], ...edit } }));
@@ -122,7 +130,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
       <label>Report decimal places <input type="number" min={0} max={8} value={precision} onChange={e => setPrecision(Number(e.target.value))}/></label>
       <label><input type="checkbox" checked={bounded} onChange={e => setBounded(e.target.checked)}/>Show inclusive bounds (round upper bounds up and lower bounds down)</label>
       <button type="button" disabled={!preview.components.some(c => selections[c.key]?.include)} onClick={() => void perform(confirm)}>Confirm selected measurements</button></div>}
-    {force.length > 0 && <div>{force.map(r => {
+    {force.length > 0 && <div data-import-part="forceSelection">{force.map(r => {
       const id = r.result_id!; const data = r.data as typeof r.data & {display:string; source_cell:string};
       const diff = differences.find(d => d.result_id === id);
       return <div key={id}><label><input type="checkbox" checked={checked.includes(id)} onChange={e =>
@@ -132,7 +140,7 @@ export function StepForceImport({ projectId, state, disabled, onChanged, beginOp
           <button type="button" onClick={() => void perform(async () => publish(await post<ReportAuthoringState>("keep-word", {
             expected_revision:state.revision, expected_sha256:working?.artifact?.sha256, result_id:id, actual:diff.actual
           })))}>Keep {internal?'report':'Word'} wording</button><button type="button" onClick={() => void perform(() => write([id]))}>Restore source reading</button></div>}</div>;
-    })}<button type="button" disabled={!working || !checked.length} onClick={() => void perform(() => write(checked))}>{internal?'Save selected measurements in report':'Write selected measurements to Word'}</button></div>}
+    })}<button type="button" disabled={!working || !checked.length} onClick={() => void perform(() => write(checked,true))}>{internal?'Save selected measurements in report':'Write selected measurements to Word'}</button></div>}
     {message && <p role="status">{message}</p>}
   </fieldset>;
 }

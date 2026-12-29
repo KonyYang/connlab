@@ -1,3 +1,4 @@
+import {ReportStepTools,useStepTools} from './ReportStepTools';
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { requestJson } from "../../api/client";
@@ -17,7 +18,21 @@ it("keeps ambiguous steps unselected and sends the engineer's limit and target t
     {key:"force!O4",stage:"Initial",group:"3",direction:"unmating",sheet_name:"force",extreme:"8.58",source_cell:"O8",
       unit:"kgf",missing:[],candidates:steps,rows:[{sample_id:"#4",value:"8.58",cell:"O8"}]}]});
   const onChanged = vi.fn();
-  render(<StepForceImport projectId="p" state={state} onChanged={onChanged} disabled={false}/>);
+  const pending=vi.fn();
+  function Host(){
+    const tools=useStepTools(pending);
+    return <>
+      <button onClick={()=>tools.open({projectId:'p',matrix:'m',group:'g',row:'row',token:'5'})}>Open tools</button>
+      <ReportStepTools state={state} tools={tools} disabled={false} addSource={vi.fn()}
+        contents={{measurements:null,llcr:<select aria-label="LLCR view"><option>A</option><option>B</option></select>,
+          electrical:null,results:null,force:<StepForceImport projectId="p" state={state} onChanged={onChanged} disabled={false}/>}}/>
+    </>;
+  }
+  render(<Host/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  fireEvent.click(screen.getByText('Other data tools'));
+  fireEvent.change(screen.getByLabelText('LLCR view'),{target:{value:'B'}});
+  expect(pending).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Retained force workbook"), {target:{value:"wb"}});
   fireEvent.click(screen.getByText("Read workbook"));
   const target = await screen.findByLabelText("force!O4 Target step");
@@ -28,6 +43,10 @@ it("keeps ambiguous steps unselected and sends the engineer's limit and target t
   request.mockResolvedValueOnce({...state,revision:3});
   fireEvent.click(screen.getByText("Confirm selected measurements"));
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+  expect(pending).toHaveBeenCalledWith(true);
+  expect(pending).toHaveBeenLastCalledWith(false);
+  expect(screen.queryByText('Cancel import')).toBeNull();
+  expect(screen.getByText('Back to editing')).toBeTruthy();
   const [url, options] = request.mock.calls[1];
   expect(url).toContain("force-workbook/confirm");
   expect(JSON.parse(String(options?.body))).toMatchObject({expected_revision:2,source_id:"wb",preview_sha256:"hash",

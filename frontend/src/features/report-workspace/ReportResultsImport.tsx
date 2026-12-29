@@ -1,4 +1,4 @@
-import {temperatureReader,useImportStep} from "./ReportStepTools";
+import {temperatureReader,useImportApplied,useImportStep} from "./ReportStepTools";
 import { useEffect, useRef, useState } from "react";
 import { getReportSourceTable, previewReportResult, confirmReportResult,
   type ReportAuthoringState, type ReportTable, type ReportResult, type ResultImportRequest } from "../../api/reportAuthoring";
@@ -8,6 +8,7 @@ export function ReportResultsImport({ projectId, state, disabled, onChanged, beg
   beginOperation?: () => (() => void) | null;
 }) {
   const pinned=useImportStep();
+  const applied=useImportApplied('measurements');
   const [preferred]=useState(()=>{
     if (pinned===undefined || !temperatureReader(state.context.steps[pinned]?.test_item)) return "";
     const choices=state.sources.filter(s=>s.role==="temperature");
@@ -86,7 +87,7 @@ export function ReportResultsImport({ projectId, state, disabled, onChanged, beg
     try {
       if (confirm && preview) {
         const result = await confirmReportResult(projectId, { ...request(), preview_sha256: preview.preview_sha256 });
-        if (token === sequence.current) { onChanged(result); setPreview(null); }
+        if (token === sequence.current) { onChanged(result); setPreview(null); applied(); }
       } else {
         const result = await previewReportResult(projectId, request());
         if (token === sequence.current) { setPreview(result); setChecked(false); }

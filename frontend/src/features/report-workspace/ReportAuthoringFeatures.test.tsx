@@ -32,7 +32,7 @@ function TemperatureTools({count}:{count:number}) {
   return <>
     <button onClick={()=>tools.open({projectId:'P1',matrix:'matrix1',group:'g1',row:'r1',token:'2'})}>Open tools</button>
     <ReportStepTools state={state} tools={tools} disabled={false} addSource={vi.fn()}
-      contents={{force:null,llcr:null,electrical:null,results:null,
+      contents={{force:null,llcr:null,electrical:null,results:<input aria-label="Independent reference"/>,
         measurements:<details data-tool="measurements"><summary>Import measurements</summary>
           <ReportResultsImport projectId="P1" state={state} disabled={false} onChanged={vi.fn()}/>
         </details>}}/>
@@ -56,6 +56,24 @@ it('opens the relevant workbook at the exact step without adopting it or losing 
   expect(api.getReportSourceTable).toHaveBeenCalledOnce();
   expect(api.confirmReportResult).not.toHaveBeenCalled();
 });
+it.each([true,false])('releases completed measurements and respects a separate pending reference (%s)',async other=>{
+  vi.mocked(api.getReportSourceTable).mockResolvedValue({file_name:'Readings0.xlsx',sheet_name:'Sheet1',
+    sheet_names:['Sheet1'],rows:[['Sample','Peak'],['A',20],['B',19]]});
+  vi.mocked(api.previewReportResult).mockResolvedValue(result);
+  vi.mocked(api.confirmReportResult).mockResolvedValue({...initial,revision:3,results:[result]});
+  render(<TemperatureTools count={1}/>);
+  fireEvent.click(screen.getByText('Open tools'));
+  await screen.findByText('Source preview (first 20 rows)');
+  if (other) fireEvent.change(screen.getByLabelText('Independent reference'),{target:{value:'Evidence A'}});
+  fireEvent.click(screen.getByText('Preview mapped results'));
+  fireEvent.click(await screen.findByLabelText('I verified the source columns, samples, units and Matrix target'));
+  fireEvent.click(screen.getByText('Confirm result mapping'));
+  await waitFor(()=>expect(screen.queryByText('Confirm result mapping')).toBeNull());
+  expect(api.confirmReportResult).toHaveBeenCalledOnce();
+  expect(!!screen.queryByText('Cancel import')).toBe(other);
+  if (other) expect(screen.getByLabelText('Independent reference')).toHaveProperty('value','Evidence A');
+});
+
 it('leaves the workbook choice to the engineer when two temperature sources are available',()=>{
   render(<TemperatureTools count={2}/>);
   fireEvent.click(screen.getByText('Open tools'));

@@ -1,3 +1,4 @@
+import {resultChanged} from './reportEvidenceChanges';
 import type { ChapterEdit, ReportChapter } from './reportChapters';
 import { appendPhotoPlan, type PhotoPlan } from './sampleGallery';
 import { requestJson, requestBlobResponse, type EquipmentListOneClickResult } from "./client";
@@ -462,7 +463,8 @@ export const getReportSourceTable = (projectId: string, sourceId: string, sheetN
 export const previewReportResult = (projectId: string, request: ResultImportRequest | ToolsPackageImportRequest | SemanticResultImportRequest | RelatedResultImportRequest) =>
   requestJson<ReportResult>(base(projectId) + "/results/preview", { method: "POST", body: JSON.stringify(request) });
 export const confirmReportResult = (projectId: string, request: ResultImportRequest | ToolsPackageImportRequest | SemanticResultImportRequest | RelatedResultImportRequest) =>
-  requestJson<ReportAuthoringState>(base(projectId) + "/results/confirm", { method: "POST", body: JSON.stringify(request) });
+  requestJson<ReportAuthoringState>(base(projectId) + "/results/confirm", { method: "POST", body: JSON.stringify(request) })
+    .then(state=>{resultChanged(projectId); return state;});
 
 export type ResultTargets = { output_sha256: string; result_id: string;
   result_rows: { table_index: number; row_index: number; step: string; test_item: string }[];
