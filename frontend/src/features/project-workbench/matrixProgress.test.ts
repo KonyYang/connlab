@@ -73,6 +73,17 @@ it.each([
 
 
 
+it('names a verified basis difference while preserving genuine execution and text conflicts',()=>{
+  const facts={...match,verified_pass:false,decision:null,word_state:'conflict' as const,
+    body_basis_review:true,review_required:true};
+  const step=stepFor([facts]);
+  expect(stepCaption(step)).toBe('Check basis');
+  expect(reportLabel(step)).toContain('Check basis');
+  expect(reportLabel(step)).not.toContain('Conflicting result');
+  expect(stepCaption(stepFor([{...facts,restriction:'conflict'}]))).toBe('Conflict');
+  expect(stepCaption(stepFor([{...facts,body_basis_review:false}]))).toBe('Conflict');
+});
+
 it('keeps a stale Word warning visible when another source becomes linked',()=>{
   const step=stepFor([{...match,linked:true,decision:null,verified_pass:false,written:false,word_state:'outdated'}]);
   expect(reportLabel(step)).toContain('Previous result in report');

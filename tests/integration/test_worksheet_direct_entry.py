@@ -417,6 +417,50 @@ def test_supplemental_mapping_never_competes_with_a_temperature_source(lab, ther
     assert ok(client.get(RECOVER))['temperature_checks'] == before
 
 
+def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision(lab, thermal):
+    from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+
+    client, folder = thermal
+    temperature_source(lab)
+    path = PLAN + '/check?matrix_id=cmv-1'
+    first = ok(client.get(path))
+    change = typed('1', '20 °C', 'Pass', outcome='pass', basis=first['word']['basis'],
+                   source_token=first['drafts']['temperature_checks'][0]['source_token'])
+    signed = ok(client.post(CONFIRM, json=_request(client, '1') | dict(rows=[change])))
+    row = signed['confirmed'][0]
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    assert step_status(client)['verified_pass']
+    before = count(lab)
+    with lab['factory']() as db:
+        db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').condition = '500 A'
+        db.commit()
+    current = ok(client.get(path))
+    kept = current['drafts']['rows'][0]
+    assert kept['word_state'] == 'conflict' and not kept.get('decision')
+    assert '450 A' in kept['word_reason'] and '500 A' in kept['word_reason']
+    assert kept.get('body_basis_review') and kept['version'] == row['version']
+    assert kept['basis'] == current['word']['basis']
+    assert kept['base_result'] == kept['result'] == '20 °C'
+    assert kept['base_comment'] == kept['comment'] == 'Pass'
+    state = step_status(client)
+    assert state['state'] == 'tested' and state['body_basis_review'] and state['review_required']
+    assert not state['verified_pass'] and not state['decision']
+    assert 'source_token' not in current['drafts']['temperature_checks'][0]
+    retry = change | dict(expected_version=kept['version'], request_id=str(uuid4()),
+                          basis=kept['basis'], base_result=kept['result'], base_comment=kept['comment'])
+    rejected = ok(client.post(CONFIRM, json=_request(client, '1') | dict(rows=[retry])))
+    assert rejected['skipped'] and not rejected['confirmed']
+    assert not list(folder.iterdir()) and count(lab) == before
+    edit_reading = typed('1', '21 °C', 'Pass', version=kept['version'], basis=kept['basis'],
+                         base_result=kept['result'], base_comment=kept['comment'])
+    ok(client.post(DRAFTS, json=edit_reading))
+    edited = ok(client.get(path))['drafts']['rows'][0]
+    assert edited['result'] == '21 °C' and edited['base_result'] == '20 °C'
+    assert edited.get('body_basis_review') and edited['word_reason'] == kept['word_reason']
+    assert not step_status(client)['verified_pass'] and step_status(client)['body_basis_review']
+    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['20 °C', 'Pass']
+
+
 def test_changed_current_is_named_with_the_current_and_prior_value(lab, thermal):
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
 

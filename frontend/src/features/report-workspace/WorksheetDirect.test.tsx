@@ -369,6 +369,46 @@ it.each([
   }
 });
 
+it('identifies changed conditions before and after a skipped check without asking which identical text to keep',async()=>{
+  const reason='Test condition · Report 450A · Matrix 500 A. Check this step.';
+  rows=[blank,{...rise,condition:'500 A'}];
+  temperature=[{...check,source_token:undefined,issue:'Check the measured current.'}];
+  const row={...draft(rise,'20 °C','Pass'),basis:'body',base_result:'20 °C',base_comment:'Pass',
+    body_basis_review:true,word_state:'conflict' as const,word_reason:reason,
+    quick_issue:'Review the current test scope and evidence before saving.'};
+  saved=[row];
+  const data=drafts();
+  data.adoption!.basis='body';
+  vi.mocked(checkWorksheet).mockImplementation(async()=>({drafts:data,word:{
+    ...identity,status:'current',basis:'body',notice:'',file_name:'',groups:[{label:'1',
+      headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:rows.map(step=>[step.token,step.test,step.requirement,step.description,
+        step.token==='2'?row.result:'',step.token==='2'?row.comment:''])}]}}));
+  await show();
+  const expectReason=()=>{
+    expect(screen.getByText(reason).closest('tr')).toBe(field('2 Result').closest('tr'));
+    expect(screen.getByLabelText('Tested · Step 2')).toHaveProperty('checked',false);
+    expect(field('2 Result')).toHaveProperty('disabled',false);
+    expect(field('2 Comment').value).toBe('Pass');
+  };
+  expectReason();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(screen.queryByText('Use current report')).toBeNull();
+  expect(screen.queryByText('Keep my input')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Close details'}));
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  vi.mocked(confirmExecution).mockImplementationOnce(async(_,request)=>({
+    ...progress(),changed:0,request_id:request.request_id,
+    skipped:[{group_id:'g',row_id:'heat',step_token:'2',reason:'Compare the Chapter 4 samples and Chapter 5 conditions with the Matrix.'}],
+    confirmed:request.rows.filter(r=>r.step_token!=='2').map(r=>({...receipt(r),tested_confirmation:true,decision})),
+  }));
+  fireEvent.click(header());
+  await waitFor(()=>expect(screen.getByLabelText('Tested · Step 1')).toHaveProperty('checked',true));
+  expectReason();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
 it('displays a Pending skip only on the affected row and retains independent accepted rows',async()=>{
   await show();
   vi.mocked(confirmExecution).mockImplementationOnce(async(_,request)=>({

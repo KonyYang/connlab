@@ -52,8 +52,8 @@ export function stepCaption(step:StepProgress) {
   if (!facts) return "Unable to verify";
   const markers=stepMarkers(step);
   const state=execution==="unknown"?"Not recorded":executionLabels[execution];
-  const review=execution==="conflict" || facts.word_state==="conflict"?"Conflict":
-    facts.body_basis_review?"Check basis":facts.linked && facts.evidence_review_required && !facts.pending_only?"Check source":
+  const review=execution==="conflict"?"Conflict":facts.body_basis_review?"Check basis":
+    facts.word_state==="conflict"?"Conflict":facts.linked && facts.evidence_review_required && !facts.pending_only?"Check source":
     execution==="incomplete"?"Incomplete":markers.includes("review")?"Review":"";
   const retest=markers.includes("retest")?"Retest":markers.includes("recheck")?"Check retest":"";
   const risk=retest || review;
@@ -187,7 +187,7 @@ export function reportLabel(step:StepProgress) {
   const result=facts.verified_fail ? "Verified Fail" : facts.reported_fail ? "Fail reported" :
     stepMarkers(step).includes("pass") ? "Verified Pass" : facts.previous_fail ? "Previous Fail" : undefined;
   const word=facts.word_state==="outdated" ? "Review again · Previous result in report" :
-    facts.word_state==="conflict" ? "Check report · Conflicting result" :
+    facts.word_state==="conflict" ? (facts.body_basis_review ? "Check basis" : "Check report · Conflicting result") :
     written ? "Saved in report" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);

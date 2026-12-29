@@ -151,6 +151,18 @@ def _cells(item):
     return item['result'], item['comment']
 
 
+def _same_signed_base(receipt, draft, values, basis):
+    """The signed cells are still here or this draft was edited directly from them."""
+    if contains_manual_text(receipt) or receipt.get('measurement') or draft.get('measurement_id'):
+        return False
+    if receipt['version'] == draft['version']:
+        return values == _cells(draft)
+    return (draft['version'] > receipt['version'] and draft['basis'] == basis
+            and values == (draft['base_result'], draft['base_comment'])
+            and bool(draft.get('body_fields')) and not draft.get('decision')
+            and not draft.get('revocation') and not draft.get('suggestion_id'))
+
+
 def _signature(draft):
     values = [step_key(draft), draft['version'], draft.get('decision'), _cells(draft)]
     if draft.get('measurement'):
@@ -348,6 +360,12 @@ class Comparison:
             return self._conflict(draft, compatible)
         updated = dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
         if not compatible:
+            # An exact signed receipt can still identify the two cells after
+            # a Matrix change. Expose them for editing, never as a decision,
+            # a write permit or an automatic choice between different texts.
+            if (internal and owned and matches_table(row, entry) and receipt['label'] == key[0]
+                    and _same_signed_base(receipt, draft, values, self.basis)):
+                return dict(updated, decision=None, word_state='conflict', body_basis_review=True)
             if matches_table(row, entry) and original == values and not owned:
                 return dict(updated, decision=None, body_basis_review=True)
             return self._conflict(draft, compatible)
