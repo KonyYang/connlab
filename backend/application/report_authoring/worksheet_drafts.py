@@ -105,9 +105,9 @@ def _check_original(plan, group, row, word, request, *, normal=False, internal=F
         # duplicated under another test must not disappear during filtering.
         from .worksheet_adoption import check_conditions
         check_conditions(word, group, row)
-        label = _label(group)
-        sources = [g for g in word['groups'] if _label(g) == label]
-        if len(sources) != 1 or sum(_label(g) == label for g in plan['groups']) != 1:
+        group_label = _label(group)
+        sources = [g for g in word['groups'] if _label(g) == group_label]
+        if len(sources) != 1 or sum(_label(g) == group_label for g in plan['groups']) != 1:
             raise Conflict(f'The {label} group is missing or ambiguous. Review it in Report.')
         matches = [cells for cells in sources[0]['rows'] if cells[0].strip() == row['token']]
         if (len(matches) != 1 or len(matches[0]) != 6

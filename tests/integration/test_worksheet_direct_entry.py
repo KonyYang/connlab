@@ -427,6 +427,9 @@ def test_current_internal_text_can_be_confirmed_after_edit_without_replacing_obs
     row = changed | dict(request_id=str(uuid4()), outcome='pass', expected_version=2)
     wrong = dict(row, result='No visible damage', observation='No visible damage')
     assert ok(client.post(CONFIRM, json=request | dict(rows=[wrong])))['skipped']
+    wrong_base = dict(row, base_result='Not checked')
+    mismatch, = ok(client.post(CONFIRM, json=request | dict(rows=[wrong_base])))['skipped']
+    assert mismatch['reason'] == 'The current report values differ. Review Result and Comment before confirming.'
     recorded = ok(client.post(CONFIRM, json=request | dict(rows=[row])))
     assert not recorded['skipped'] and recorded['changed'] == 1
     assert step_status(client)['verified_pass']
