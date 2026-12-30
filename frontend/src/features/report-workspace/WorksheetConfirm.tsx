@@ -1,6 +1,6 @@
 import {scopeReason,useInternalReport} from './reportContentMode';
 import {ActionButton, IconButton} from '../../components/common/Actions';
-import {useTestedGroups,useHeldResults} from './TestedProgress';
+import {useTestedGroups,useHeldResults,useExecutionNotice} from './TestedProgress';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import type {ConfirmTarget} from './worksheetConfirmations';
@@ -30,10 +30,11 @@ export function WorksheetConfirm({group,items,disabled,signer,accept}:Props) {
 export function ReportCounts({counts,full,reported=0,basis=0}: {counts:Counts;full?:boolean;reported?:number;basis?:number}) {
   const internal=useInternalReport();
   const held=useHeldResults()?.size ?? 0;
+  const notice=useExecutionNotice();
   const line=<span className="c6-countline" aria-label="Report progress">
-    Report {counts.signed-held}/{counts.total} confirmed · {counts.written} {internal?'saved':'written'}
+    Report {notice?'· '+notice:<>{counts.signed-held}/{counts.total} confirmed</>} · {counts.written} {internal?'saved':'written'}
     {counts.specialist>0 && ' · '+counts.specialist+' specialist not adopted'}
-    {counts.pending+held>0 && ' · '+(counts.pending+held)+' unconfirmed'}
+    {!notice && counts.pending+held>0 && ' · '+(counts.pending+held)+' unconfirmed'}
     {reported>0 && ' · '+reported+(internal?' reported failures in the report':' reported failures in Word')}
     {basis>0 && ' · '+basis+' to review against Chapter 5'}
   </span>;

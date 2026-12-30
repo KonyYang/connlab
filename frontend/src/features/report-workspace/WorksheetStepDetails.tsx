@@ -114,11 +114,11 @@ function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetR
 
 export function WorksheetStepDetails(props:Props) {
   const {step,link,entry,value,edits,measurement,close,basis,sources,openData,openMeasurement,openEvidence,editable}=props;
-  const {record,clear,row,disabled,status,selectSource,review}=useTestedStep(rowKey(value));
+  const {record,clear,row,disabled,status,selectSource,review,executionNotice}=useTestedStep(rowKey(value));
   const [sourceOpen,showSource]=useState(false);
   const panel=useRef<HTMLDivElement>(null);
   const prior=edits.previousConfirmation(rowKey(value),entry);
-  const signed=props.signed && !entry?.status && !status.roundPending && !status.reviewCurrent;
+  const signed=props.signed && !!row && !entry?.status && !status.roundPending && !status.reviewCurrent;
   const failed=entry && (props.stale || entry.status==='conflict' || entry.status==='failed' || entry.status==='rejected');
   const decision=signed?entry?.saved?.decision:undefined;
   const heading='Step '+step.token+' · '+step.test;
@@ -142,7 +142,7 @@ export function WorksheetStepDetails(props:Props) {
       <IconButton icon="close" variant="quiet" label="Close details" onClick={close}/>
     </div>
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
-    {!na && <div>{tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded'}</div>}
+    {!na && <div>{executionNotice ?? (tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>}
     {status.roundPending && <strong>{pendingRetestLabel}</strong>}
     {failed && <ResolveEntry entry={entry} edits={edits} value={value} base={props.base} stale={props.stale}/>}
     {status.reading && <TemperatureSources check={status.reading} disabled={!editable || !!failed || signed || disabled}

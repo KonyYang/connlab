@@ -131,7 +131,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           </div>}
           {i===5 && failed && !effective && !issue?.startsWith('Fail') && <span className="c6-verdict">Fail · Unconfirmed</span>}
           {i===5 && pending && !issue && <span className="c6-note">
-            {row?.state==='tested'?'Tested · Decision pending':row?.state==='not_tested'?'Not tested':'Execution not recorded'}
+            {tested.executionNotice ?? (row?.state==='tested'?'Tested · Decision pending':row?.state==='not_tested'?'Not tested':'Execution not recorded')}
           </span>}
           {i===5 && na && <span className="c6-note">Not applicable</span>}
         </td>;
