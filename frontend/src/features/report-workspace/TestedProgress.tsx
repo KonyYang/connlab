@@ -540,13 +540,17 @@ export function TestedHeader({title}:{title:string}) {
   </label>;
 }
 
-export function TestedCell({identity,token,openReview}:{identity:string;token:string;openReview?:()=>void}) {
+export function TestedCell({identity,token,openReview,decisionPending}:{
+  identity:string;token:string;openReview?:()=>void;decisionPending?:boolean;
+}) {
   const {progress,disabled,change,pending,together,status,direct}=useContext(Progress)!;
   const row=progress?.items.get(identity);
   const checked=row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
     (!together || status(identity).confirmed);
   const blocked=!checked && row && !eligibleRow(row);
   const label=openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
+    : direct && !checked && decisionPending && row?.state==='tested'
+      ? 'Tested · Decision pending. This step was performed. Confirm the result after deciding.'
     : checked?'Tested':together?'Confirm actual completion and current results'+
       (row?.state==='tested'?' · Tested · Review pending':''):row?.state==='unknown'?'No execution record':'Not tested';
   const waiting=pending && pending.group_id===row?.group_id &&

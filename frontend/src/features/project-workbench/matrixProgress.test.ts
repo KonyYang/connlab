@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import type {ConfirmedMatrixTestRecordPreview} from '../../api/client';
 import type {GroupCompletion,StepStatus} from '../../api/client';
 import {buildMatrixProjectionViewModel} from './projectWorkbenchMatrixProjectionSelectors';
-import {buildProgress, matchesProgress, reportLabel, reports, stepMarkers, stepCaption} from './matrixProgress';
+import {buildProgress, matchesProgress, reportLabel, reports, stepMarkers, stepCaption, stepSymbols, markerLabels} from './matrixProgress';
 
 const plan=buildMatrixProjectionViewModel({
   project_id:'p',confirmed_matrix_id:'m',
@@ -41,6 +41,42 @@ function stepFor(rows:StepStatus[],scope={}) {
   const snapshot={project_id:'p',confirmed_matrix_id:'m',groups:[{group_key:'g',group_id:'g',steps:rows}],...scope} as GroupCompletion;
   return Array.from(buildProgress(plan,snapshot).steps.values())[0];
 }
+
+it.each([
+  [{saved_comment:'Pass',verified_pass:true}, '✓'],
+  [{saved_comment:'Pass'}, '◷'],
+  [{saved_comment:'Pass',state:'unknown',verified_pass:true}, '◇'],
+  [{saved_comment:'Pass',state:'not_tested'}, '○'],
+  [{saved_comment:'Fail',verified_fail:true}, '×'],
+  [{saved_comment:'Failed',verified_fail:true}, '×'],
+  [{saved_comment:'Failed',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Confirm failure']}, '×⚑'],
+  [{saved_comment:'Fail',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Basis','Confirm failure']}, '×⚑!'],
+  [{saved_comment:'Failed',reported_fail:true,review_required:true,restriction:'conflict',retest_id:'new'}, '×⚑≠↻'],
+  [{saved_comment:'Fail',reported_fail:true,review_required:true}, '×⚑'],
+  [{saved_comment:'Pending',pending:true,review_required:true,pending_only:true}, '?'],
+  [{saved_comment:'Pending',pending:true,review_required:true}, '?!'],
+  [{saved_comment:'N/A'}, '–!'],
+  [{saved_comment:'N/A',restriction:'not_applicable'}, '–'],
+  [{saved_comment:'Refer'}, '↗'],
+  [{saved_comment:' Acceptable '}, '≈'],
+  [{saved_comment:'See attached data'}, '✎'],
+  [{saved_comment:'Refer',review_required:true}, '↗!'],
+  [{saved_comment:'Pass',retest_id:'new',verified_pass:true}, '●↻'],
+  [{verified_fail:true,retest_id:'new'}, '×↻'],
+  [{previous_fail:true,retest_review:true}, '!◎'],
+  [{restriction:'conflict'}, '≠'],
+  [{restriction:'incomplete'}, '△'],
+] as [Partial<StepStatus>,string][])('shows the current wording and preserves independent risks: %o',(facts,expected)=>{
+  const step=stepFor([{...match,decision:null,verified_pass:false,...facts}]);
+  expect(stepSymbols(step).map(key=>markerLabels[key][0]).join('')).toBe(expected);
+  expect(matchesProgress(step,{filter:'fail',search:''})).toBe(!!facts.verified_fail);
+});
+
+it('retains independent management review when a failure already has its own flag',()=>{
+  const steps=[{...match,verified_pass:false,reported_fail:true,review_required:true,reasons:['Confirm failure']}];
+  const group={group_key:'g',group_id:'g',steps,management:{review:true}};
+  expect(stepSymbols(stepFor(steps,{groups:[group]}))).toEqual(['fail','reported','review']);
+});
 
 it('requires one complete matching identity for both execution and evidence',()=>{
   const step=stepFor([match]);

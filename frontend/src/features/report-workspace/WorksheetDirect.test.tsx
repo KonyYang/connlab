@@ -439,6 +439,8 @@ it('displays a Pending skip only on the affected row and retains independent acc
   fireEvent.click(header());
   await waitFor(()=>expect(vi.mocked(confirmExecution)).toHaveBeenCalledOnce());
   const reason=await screen.findByText('Tested · Decision pending');
+  expect(screen.getByLabelText('Tested · Step 2').getAttribute('aria-description'))
+    .toContain('Tested · Decision pending');
   expect(screen.queryByText(/Record testing separately/)).toBeNull();
   expect(reason.closest('tr')).toBe(field('2 Result').closest('tr'));
   expect(vi.mocked(confirmExecution).mock.calls[0][1].rows[1].outcome).toBeUndefined();
@@ -449,11 +451,21 @@ it('displays a Pending skip only on the affected row and retains independent acc
   await act(async()=>{});
 });
 
-it('preserves the seven Comment choices, native composition and identical confirmed values',async()=>{
+it.each(['Fail','Failed','FAIL','Failed.',' failed。 '])('keeps the original failure wording "%s" on menu confirmation',async word=>{
+  saved=[draft(blank,'A visible crack',word)];
+  await show();
+  key('1 Comment','ArrowDown',{altKey:true});
+  expect(screen.getByRole('option',{selected:true}).textContent).toBe('Fail');
+  key('1 Comment','Enter');
+  expect(field('1 Comment').value).toBe(word);
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('offers a single failure choice and preserves native composition and identical confirmed values',async()=>{
   saved=[{...draft(blank,'No detriment','Pass'),decision}];
   await show();
   key('1 Comment','ArrowDown',{altKey:true});
-  expect(screen.getAllByRole('option').map(item=>item.textContent)).toEqual(['Pass','Fail','N/A','Pending','Failed','Refer','Acceptable']);
+  expect(screen.getAllByRole('option').map(item=>item.textContent)).toEqual(['Pass','Fail','N/A','Pending','Refer','Acceptable']);
   key('1 Comment','Enter');
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   expect((screen.getByLabelText('Tested · Step 1') as HTMLInputElement).checked).toBe(true);

@@ -100,6 +100,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   }
   const [history,setHistory] = useState(false);
   const [internalDialog,setInternalDialog]=useState<InternalDialog>();
+  const reviewOutputStep=useRef<((step:StepLink)=>boolean)|null>(null);
   function showInternal(action:InternalAction,trigger:HTMLElement,content?:InternalDialog['content']){
     setError(null);setMessage(null);
     setInternalDialog({action,trigger,content});
@@ -558,6 +559,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
           file_sha256:live.customer_target.sha256,generated_from_internal_sha256:null,
         } : null,authoringState)}
         projectId={projectId} state={authoringState} step={evidenceStep} onDirtyChange={onDraftChanged}
+        reviewOutputStep={reviewOutputStep}
         leaveTool={() => {
           if (toolEdited && !window.confirm('Leave this section and discard unsaved tool inputs?')) return false;
           setToolEdited(false);
@@ -666,6 +668,7 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
     </details>}
     {llcrPreview}
     {internalDialog && authoringState && <InternalReportDialog dialog={internalDialog} state={authoringState}
+      reviewStep={target=>reviewOutputStep.current?.(target) ?? false}
       locked={(blocked && !retainIssued) || interruptedSave || (generating ? dirty || revisionEditing || worksheetPending ||
         !!activity.pending || !!activity.readFailed : unsaved)} begin={acquireOperation} close={()=>setInternalDialog(undefined)}
       openHistorical={workingCopy && !access.locked ? ()=>{

@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepMarkers, markerLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, stepSymbols, markerLabels, groupLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -50,8 +50,15 @@ type OverviewProps = Props & {
 };
 
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
-  const {completion,completionError,loadingGroups} = reads;
-  const progress = useMemo(() => plan && buildProgress(plan,completionError?null:completion),[plan,completion,completionError]);
+  const {completionError,loadingGroups} = reads;
+  // Keep filter membership and the exact retest link during a recheck.
+  // WorksheetBasis checks that link against the live round at the destination.
+  // Only the neutral projection may be displayed until the read finishes.
+  const snapshot = completionError ? null : reads.completion;
+  const navigation = useMemo(() => plan && buildProgress(plan,snapshot),[plan,snapshot]);
+  const completion = loadingGroups ? null : snapshot;
+  const progress = useMemo(() => loadingGroups && plan && snapshot ? buildProgress(plan,null) : navigation,
+    [loadingGroups,plan,snapshot,navigation]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
   const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
@@ -75,9 +82,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   // the exact step visible until the user changes their own view.
   const visible = useMemo(() => {
     const matches = new Set<MatrixProjectionTokenCell>();
-    for (const step of progress?.steps.values() ?? []) if (matchesProgress(step,view)) matches.add(step.cell);
+    for (const step of navigation?.steps.values() ?? []) if (matchesProgress(step,view)) matches.add(step.cell);
     return matches;
-  },[progress,view]);
+  },[navigation,view]);
   const outside = pinned && target && !visible.has(target);
   const waiting = view.filter!=="all" && loadingGroups;
   useLayoutEffect(() => {
@@ -100,19 +107,20 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     select(cell);
     const step = cell.evidenceStep;
     if (!launch) return;
-    if (!step || step.projectId !== projectId || !progress?.steps.get(cell)?.unique) {
+    const destination = navigation?.steps.get(cell);
+    if (!step || step.projectId !== projectId || !destination?.unique) {
       setBlocked("Cannot uniquely locate this step. Check the confirmed Matrix.");
       return;
     }
     if (guard()) return;
     rememberPosition({step},button,view);
-    const facts=progress.steps.get(cell)?.facts;
+    const facts=destination.facts;
     // Opening a cell means edit here. Open a comparison only from a review
     // action or when the destination must verify an explicit retest round.
     const review=facts && (facts.retest_id || inspect && (facts.review_required || facts.evidence_review_required ||
       facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
     launch(review ? {...step,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : step);
-  },[guard,launch,progress,projectId,view]);
+  },[guard,launch,navigation,projectId,view]);
 
   function renderCompletion(item:TestGroup) {
     return <GroupStatus item={item} open={button=>setDetail({item,button})}/>;
@@ -132,13 +140,17 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (wrap) wrap.scrollTop = wrap.scrollLeft = 0;
   };
   const steps = Array.from(progress?.steps.values() ?? []);
-  const markers = new Set(steps.flatMap(stepMarkers));
+  const loadingStatus = loadingGroups && !completionError;
+  const markers = new Set(steps.flatMap(step=>stepSymbols(step,loadingStatus)));
   const summary=completion?.summary;
+  // This total has the same scope as the Pending filter, even while the
+  // engineer is looking at a different subset of the Matrix.
+  const pending=steps.filter(step=>step.facts?.pending).length;
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
-  const detailGroup=detail && (progress?.groups.get(detail.item.group_key) ?? detail.item);
+  const detailGroup=detail && (navigation?.groups.get(detail.item.group_key) ?? detail.item);
   const jump=()=>{
     const row=table.current?.querySelector<HTMLElement>(".wb-group-status");
     row?.focus({preventScroll:true});
@@ -163,7 +175,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <ActionBar className="wb-progress-bar" label="Matrix progress">
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
         {summary && completion ? <>
-          <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}</span>
+          <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}
+            {pending>0 && " · "+countLabel(pending,"decision")+" pending"}</span>
           <button type="button" className="wb-jump-groups" title="Go to Test Status" onClick={jump}>
             <span>{completion.total_count?`${completion.completed_count}/${countLabel(completion.total_count,"group")} completed`:"No applicable groups"}
               {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
@@ -208,14 +221,20 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             <th>Test item</th>
             {plan.groupColumns.map(({groupKey,groupLabel}) => {
               const group = progress.groups.get(groupKey);
-              const heading=<>{groupLabel}
+              // Only the group has an In progress state. Its remaining steps
+              // can still be explicitly untested.
+              const progressMark=group?.status==="in_progress"?"◐":group?.status==="not_tested"?markerLabels.not_tested[0]:null;
+              const heading=<>
+                {progressMark && <span aria-hidden="true" className="wb-group-progress">{progressMark}</span>}
+                {groupLabel}
                 {group?.needs_review ? <span className="wb-needs-review" title="Review needed"> !</span>
                   : group?.completed ? <span className="wb-complete" title="Group completed"> ✓</span> : null}
               </>;
               const title="Open Test Status for "+(/^group\b/i.test(groupLabel)?groupLabel:"Group "+groupLabel);
               return <th key={groupKey} scope="col" aria-label={groupLabel}>
                 {group?.group_id && group.status!=="check_matrix" ?
-                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={title} aria-label={title}
+                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={groupLabels[group.status]+" · "+title}
+                    aria-label={title} aria-description={groupLabels[group.status]}
                     onClick={event=>setDetail({item:group,button:event.currentTarget})}>{heading}</button>:heading}
               </th>;
             })}
@@ -233,7 +252,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
                       const step = progress.steps.get(cell)!;
                       const key = cell.tokenReference + ":" + index;
                       return <span key={key} data-worksheet-outcome="">
-                        <MatrixStep step={step} selected={selected === cell} activate={activate} restoring={restoring}/>
+                        <MatrixStep step={step} loading={loadingStatus} selected={selected === cell} activate={activate} restoring={restoring}/>
                       </span>;
                     })}
                   </div>}
@@ -263,7 +282,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <div className="wb-key">
         {markers.size>0 && <details>
           <summary>Step status</summary>
-          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark][1]}</span>)}</div>
+          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>
+            <span aria-hidden="true">{markerLabels[mark][0]}</span> {markerLabels[mark][1]}
+          </span>)}</div>
         </details>}
         <span>F2 / right-click for details</span>
       </div>

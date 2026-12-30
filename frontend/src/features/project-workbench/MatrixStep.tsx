@@ -3,18 +3,21 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabels, markerLabels, stepCaption, stepMarkers, groupLabels, reportLabel, type StepProgress} from "./matrixProgress";
+import {executionLabels, markerLabels, stepCaption, stepSymbols, groupLabels, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
   step: StepProgress;
+  loading: boolean;
   selected: boolean;
   activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement, inspect?:boolean) => void;
   restoring: {current:boolean};
 };
 
-function StepFacts({step}: {step:StepProgress}) {
+function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
   const {cell,group,facts} = step;
+  const status=loading ? markerLabels.loading[1] : facts ? reportLabel(step) :
+    [markerLabels.unavailable[1],!step.unique && reportLabel(step)].filter(Boolean).join(" · ");
   return <>
     <strong>{cell.groupLabel} · Step {cell.rawToken} · {cell.testItem}</strong>
     <dl>
@@ -23,10 +26,10 @@ function StepFacts({step}: {step:StepProgress}) {
       <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
       <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
       <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
-      <dt>Group</dt><dd>{group ? groupLabels[group.status] : "Unknown"}{group?.historical && " · Historical"}</dd>
-      <dt>Execution</dt><dd>{executionLabels[step.execution]}
+      <dt>Group</dt><dd>{group ? groupLabels[group.status] : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
+      <dt>Execution</dt><dd>{loading ? "…" : executionLabels[step.execution]}
         {step.executionConflict && <div className="wb-execution-conflict">Tested conflict · {step.executionConflict}</div>}</dd>
-      <dt>Chapter 6</dt><dd>{reportLabel(step)}
+      <dt>Chapter 6</dt><dd>{status}
         {step.facts?.reasons.map(reason => <div key={reason}>{reason}</div>)}</dd>
       {facts?.saved_comment && <><dt>Comment</dt><dd>{facts.saved_comment}</dd></>}
       {facts?.saved_result && <><dt>Saved result</dt><dd>{facts.saved_result}</dd></>}
@@ -34,7 +37,7 @@ function StepFacts({step}: {step:StepProgress}) {
   </>;
 }
 
-function Evidence({step,close,openReport}: {step:StepProgress; close:()=>void; openReport:()=>void}) {
+function Evidence({step,loading,close,openReport}: {step:StepProgress; loading:boolean; close:()=>void; openReport:()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -54,15 +57,15 @@ function Evidence({step,close,openReport}: {step:StepProgress; close:()=>void; o
       openReport();
     }}>
     <IconButton label="Close details" icon="close" variant="quiet" onClick={close}/>
-    <StepFacts step={step}/>
+    <StepFacts step={step} loading={loading}/>
     {step.unique && link && <StepReportEvidence projectId={link.projectId} step={link}/>}
   </dialog>;
 }
 
 // The popover is outside the scrollable table. Hover and focus only use the
 // already loaded plan and worksheet summary, never the full coverage reader.
-function Hint({step,button,inspect,dismiss}: {
-  step:StepProgress; button:HTMLButtonElement; inspect:()=>void; dismiss:()=>void;
+function Hint({step,loading,button,inspect,dismiss}: {
+  step:StepProgress; loading:boolean; button:HTMLButtonElement; inspect:()=>void; dismiss:()=>void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -72,7 +75,9 @@ function Hint({step,button,inspect,dismiss}: {
     el.style.left = Math.max(8,Math.min(target.left-12,innerWidth-el.offsetWidth-8))+"px";
     el.style.maxHeight = Math.max(100,above,below)+"px";
     el.style.top = (below < el.offsetHeight && above > below ? target.top-el.offsetHeight : target.bottom)+"px";
-    const hide = (event:Event) => { if (!el.contains(event.target as Node)) dismiss(); };
+    const hide = (event:Event) => {
+      if (!(event.target instanceof Node) || !el.contains(event.target)) dismiss();
+    };
     window.addEventListener("scroll",hide,true);
     window.addEventListener("resize",hide);
     return () => {
@@ -81,13 +86,29 @@ function Hint({step,button,inspect,dismiss}: {
     };
   },[button,dismiss]);
   return <div className="wb-step-hint" ref={box} role="region" aria-label="Step summary">
-    <StepFacts step={step}/>
+    <StepFacts step={step} loading={loading}/>
     {step.unique && <ActionButton icon="reports" size="compact" variant="quiet" tabIndex={-1}
       onMouseDown={event => event.preventDefault()} onClick={inspect}>Report evidence · F2</ActionButton>}
   </div>;
 }
 
-export const MatrixStep = memo(function MatrixStep({step,selected,activate,restoring}: Props) {
+function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
+  if (loading) return markerLabels.loading[1];
+  const {execution,facts}=step;
+  const progress=step.executionConflict ? "Tested conflict · "+step.executionConflict :
+    execution==="unknown" ? "Execution unknown" : executionLabels[execution];
+  // The outcome, secondary marker and saved comment often say the same thing.
+  // Keep the authored comment intact even when it contains a separator.
+  const labels=new Set([progress,"Chapter 6",...reportLabel(step).split(" · ")]);
+  if (!facts?.pending && !facts?.verified_pass && !facts?.verified_fail && !facts?.reported_fail) {
+    labels.add(stepCaption(step));
+  }
+  for(const key of risks) labels.add(markerLabels[key][1]);
+  if(facts?.saved_comment) labels.add(facts.saved_comment);
+  return Array.from(labels).join(" · ");
+}
+
+export const MatrixStep = memo(function MatrixStep({step,loading,selected,activate,restoring}: Props) {
   const [show,setShow] = useState(false);
   const [details,setDetails] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -95,20 +116,17 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
   const hide = () => { clearTimeout(timer.current); setShow(false); };
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
-  const {cell,unique,execution} = step;
-  const label = reportLabel(step);
-  const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
-    execution === "unknown" ? "Execution unknown" : executionLabels[execution];
-  const [main,...risks]=stepMarkers(step);
-  const caption=stepCaption(step);
+  const {cell,unique} = step;
+  const [main,...risks]=stepSymbols(step,loading);
+  const description=describeStep(step,loading,risks);
   return <span className="wb-step"
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
-      ref={button} type="button" data-report={main==="pass" && execution!=="tested" ? execution : main}
+      ref={button} type="button" data-report={main}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
-      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${progress} · ${[main,...risks].map(key=>markerLabels[key][1]).join(' · ')} · ${caption} · Chapter 6 · ${label} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
+      aria-description={[cell.groupLabel,cell.testItem,description,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
       aria-keyshortcuts="F2"
       onFocus={() => { if (!restoring.current && !details) setShow(true); }}
       onBlur={hide}
@@ -119,12 +137,15 @@ export const MatrixStep = memo(function MatrixStep({step,selected,activate,resto
         if (event.key === "F2") {event.preventDefault(); inspect();}
       }}
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
-      <span className="wb-step-number">{cell.rawToken}</span>
-      <span className="wb-step-caption" aria-hidden="true">{caption}</span>
+      <span className="wb-step-core">
+        <span aria-hidden="true" data-marker={main}>{markerLabels[main][0]}</span>
+        <span className="wb-step-number">{cell.rawToken}</span>
+      </span>
+      {risks.map(key=><span key={key} aria-hidden="true" data-marker={key}>{markerLabels[key][0]}</span>)}
     </button>
     {show && !details && button.current && createPortal(
-      <Hint step={step} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}
-    {details && createPortal(<Evidence step={step} close={() => setDetails(false)}
+      <Hint step={step} loading={loading} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}
+    {details && createPortal(<Evidence step={step} loading={loading} close={() => setDetails(false)}
       openReport={() => { if (button.current) activate(cell,button.current,true); }}/>,document.body)}
   </span>;
 });

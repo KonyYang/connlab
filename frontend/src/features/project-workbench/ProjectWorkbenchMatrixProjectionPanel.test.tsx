@@ -390,6 +390,139 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     return steps;
   }
 
+  it.each([
+    ["in_progress","◐","tested","●"],
+    ["not_tested","○","not_tested","○"],
+    ["unknown","","unknown","◇"],
+  ])("keeps group progress separate from individual steps: %s",async(status,groupIcon,state,stepIcon)=>{
+    progressPreview("cm-1",["1","2"]);
+    const base={group_id:"ga",row_id:"r1",reasons:[]};
+    const steps=[{...base,step_token:"1",state},{...base,step_token:"2",state:status==="unknown"?"unknown":"not_tested"}];
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({groups:[{...initial,status,steps}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const group=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
+    expect(group.textContent?.trim()).toBe(groupIcon+"Group 1");
+    expect(screen.getByRole("button",{name:"1"}).textContent).toBe(stepIcon+"1");
+    expect(screen.getByRole("button",{name:"2"}).textContent).toBe(status==="unknown"?"◇2":"○2");
+  });
+
+  it("puts the symbol before each full step number and leaves the wording in details and the key", async()=>{
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview("cm-1",["1","3(a)","2"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",reasons:[]};
+    const steps=[
+      {...base,step_token:"1",pending:true,saved_comment:"Pending",review_required:true,reasons:["Check observation"]},
+      {...base,step_token:"3(a)",verified_pass:true,saved_comment:"Pass"},
+      {...base,step_token:"2",verified_fail:true,saved_comment:"Failed"},
+    ];
+    let deliver!:()=>void;
+    const summary={...counts,total:3,applicable:3,tested:3,unknown:0,review_required:1,verified_pass:1,verified_fail:1};
+    apiMocks.getGroupCompletion.mockImplementationOnce(()=>new Promise(resolve=>{
+      deliver=()=>resolve(snapshot({summary,groups:[{...initial,steps,summary}]}));
+    }));
+    const open=vi.fn();
+    render(<LaunchWorksheet.Provider value={open}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
+    const one=await screen.findByRole("button",{name:"1"});
+    expect(one.textContent).toBe("…1");
+    expect(screen.queryByText(/decision pending/)).toBeNull();
+    expect(one.getAttribute("aria-description")).toContain("Loading status");
+    expect(one.getAttribute("aria-description")).not.toContain("Unable to verify");
+    fireEvent.focus(one);
+    expect(screen.getByRole("region",{name:"Step summary"}).textContent).toContain("Loading status");
+    await act(async()=>deliver());
+    expect(screen.getByText("3/3 tested · 1 decision pending")).toBeTruthy();
+    expect(one.textContent).toBe("?1!");
+    expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("✓3(a)");
+    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
+    expect(one.getAttribute("aria-description")?.match(/Pending/g)).toHaveLength(1);
+    expect(one.getAttribute("aria-description")?.match(/Review required/g)).toHaveLength(1);
+    const hint=screen.getByRole("region",{name:"Step summary"});
+    expect(hint.textContent).not.toContain("Loading status");
+    expect(hint.textContent).toContain("Check observation");
+    expect(hint.textContent).toContain("Pending");
+    fireEvent.keyDown(one,{key:"Escape"});
+    expect(screen.queryByRole("region",{name:"Step summary"})).toBeNull();
+    const two=screen.getByRole("button",{name:"2"});
+    fireEvent.focus(two);
+    expect(within(screen.getByRole("region",{name:"Step summary"})).getByText("Failed")).toBeTruthy();
+    fireEvent.blur(two);
+    const key=screen.getByText("Step status");
+    fireEvent.click(key);
+    expect(key.parentElement?.textContent).toMatch(/\?\s*Pending/);
+    fireEvent.click(screen.getByRole("button",{name:"3(a)"}));
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+  });
+
+  it("dismisses the step summary on window resize without changing keyboard focus",async()=>{
+    progressPreview("cm-1",["3(a)"]);
+    apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot());
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByText("0/1 tested");
+    const step=screen.getByRole("button",{name:"3(a)"});
+    act(()=>step.focus());
+    const description=step.getAttribute("aria-description");
+    const hint=screen.getByRole("region",{name:"Step summary"});
+    fireEvent.scroll(hint);
+    expect(hint.isConnected).toBe(true);
+    fireEvent(window,new Event("resize"));
+    expect(hint.isConnected).toBe(false);
+    expect(document.activeElement).toBe(step);
+    expect(step.getAttribute("aria-description")).toBe(description);
+  });
+
+  it("keeps the filtered step in place without a stale pass or stale error during rechecks", async()=>{
+    progressPreview("cm-1",["1"]);
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"tested",verified_pass:true,reasons:[]}];
+    const summary={...counts,total:1,applicable:1,tested:1,unknown:0,verified_pass:1};
+    const current=snapshot({summary,groups:[{...initial,summary,steps}]});
+    let fail!:()=>void, recover!:()=>void;
+    apiMocks.getGroupCompletion.mockResolvedValueOnce(current)
+      .mockImplementationOnce(()=>new Promise((_,reject)=>{ fail=()=>reject(new Error("offline")); }))
+      .mockImplementationOnce(()=>new Promise(resolve=>{ recover=()=>resolve(current); }));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByText("1/1 tested");
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"tested"}});
+    const step=screen.getByRole("button",{name:"1"});
+    expect(step.textContent).toBe("✓1");
+    fireEvent(window,new Event("focus"));
+    expect(step.isConnected).toBe(true);
+    expect(step.textContent).toBe("…1");
+    expect(screen.queryByText("1/1 tested")).toBeNull();
+    await act(async()=>fail());
+    expect(screen.getByRole("alert").textContent).toContain("Refresh");
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"all"}});
+    fireEvent(window,new Event("focus"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button",{name:"1"}).textContent).toBe("…1");
+    await act(async()=>recover());
+    expect(screen.getByRole("button",{name:"1"}).textContent).toBe("✓1");
+  });
+
+  it("counts matched Pending decisions across filters and clears the count when verification fails",async()=>{
+    progressPreview("cm-1",["1","2","3"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",review_required:true,reasons:[]};
+    const steps=["1","2","3","unmatched"].map(step_token=>({...base,step_token,pending:step_token!=="3"}));
+    const summary={...counts,total:3,applicable:3,tested:3,unknown:0,review_required:3};
+    apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot({summary,groups:[{...initial,summary,steps}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const total="3/3 tested · 2 decisions pending";
+    await screen.findByText(total);
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"pending"}});
+    expect(screen.getByText("2/3 steps")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"fail"}});
+    expect(screen.getByText(total)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"all"}});
+    apiMocks.getGroupCompletion.mockRejectedValueOnce(new Error("offline"));
+    fireEvent(window,new Event("focus"));
+    await screen.findByText("Tested unavailable");
+    expect(screen.queryByText(total)).toBeNull();
+    const one=screen.getByRole("button",{name:"1"});
+    expect(one.textContent).toBe("⊘1");
+    fireEvent.focus(one);
+    expect(screen.getByRole("region",{name:"Step summary"}).textContent).toContain("Unable to verify");
+    expect(screen.getByRole("alert").textContent).toContain("Refresh");
+  });
+
   it("separates verified and reported failures from completion, preserves totals and locates a full suffix",async()=>{
     bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
     progressPreview("cm-1",["3","3(a)","4"]);
@@ -553,7 +686,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1" lifecycle={null}/>);
     const token=(name:string)=>screen.getByRole("button",{name});
     await screen.findByRole("button",{name:"3"});
-    expect(token("3").getAttribute("aria-description")).toContain("Chapter 6 · Unknown");
+    expect(token("3").getAttribute("aria-description")).toContain("Loading status");
     await act(async()=>deliver());
     expect(apiMocks.getGroupCompletion).toHaveBeenCalledOnce();
     expect(apiMocks.getWorksheetDrafts).not.toHaveBeenCalled();

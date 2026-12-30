@@ -1,4 +1,4 @@
-import {useContext} from 'react';
+import {useContext, useImperativeHandle} from 'react';
 import {ReportStepTools,useStepTools} from './ReportStepTools';
 import {EditorTools} from './EditorTools';
 import {type CurrentOutput} from './InternalReportDialog';
@@ -116,6 +116,7 @@ function ReportActionMenu({ label, trigger, children }: { label: string; trigger
 }
 
 type Props = {
+  reviewOutputStep?:RefObject<((step:StepLink)=>boolean)|null>;
   onStepToolPending?:(pending:boolean)=>void;
   internalAction?:(action:InternalAction,trigger:HTMLElement,content?:CurrentOutput)=>void;
   generating?:boolean;
@@ -155,7 +156,7 @@ type Props = {
   onRevisionEditingChange: (editing: boolean) => void;
 };
 
-export function ReportContentEditor({ onStepToolPending,internalAction, generating=false, previewing=false, onActivity, externalNotice, onCreationConflict, discardInputs, beginSave, resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
+export function ReportContentEditor({ reviewOutputStep,onStepToolPending,internalAction, generating=false, previewing=false, onActivity, externalNotice, onCreationConflict, discardInputs, beginSave, resultEpoch=0, protectedOperation, reloadReport, readOutline, initialChapter, projectId, state, disabled:workspaceDisabled, navigationBusy=workspaceDisabled, worksheetDisabled, onWorksheetPendingChange, onHeldPurpose, onFinderError, beginOperation, onChanged, llcr, equipment, fileActions, saveRef, importActions, toolEdited, retainedPreview, onPrepareAction, onOpenReportInWord, leaveTool, clearToolEdits, step, onDirtyChange, officialCustomerToCheck, deliveryHistory, onReuseReport, projectInformationAction, templateInformation, onCompareProject, information, showHeader, showImportNotice=showHeader, onHeaderShown, showEquipment, onEquipmentShown, handledLink, setHandledLink, revisionEditing, onRevisionEditingChange }: Props) {
   const output = state.outputs[state.outputs.length - 1];
   const internal=!!state.live?.internal;
   const access = reportAccess(state.live);
@@ -658,6 +659,13 @@ export function ReportContentEditor({ onStepToolPending,internalAction, generati
       ? worksheetReview.current.versions : undefined,
   });
   const navigateReceipt=useReceiptNavigation(activeId,chapterViewportRef,choose,cell=>handoff.setResumeCell(cell));
+  useImperativeHandle(reviewOutputStep,()=>target=>{
+    const results=chapters.find(item=>item.number===6);
+    if (!canNavigate || !results || numberCounts.get(6)!==1 || target.projectId!==projectId ||
+        target.matrix!==state.context.matrix_id) return false;
+    navigateReceipt(results.id,target);
+    return true;
+  });
   const independentText=internal && chapter?.number===1 && numberCounts.get(1)===1 && !headerPending &&
     !stale && !held && !toolEdited && !revisionEditing && !drafts.stale && !drafts.problem &&
     Object.keys(drafts.entries).length===1 && drafts.chapter(chapter.id) ? chapter.id : undefined;

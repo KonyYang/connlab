@@ -141,40 +141,42 @@
   color: var(--cl-paper); background: var(--cl-accent); border-color: var(--cl-paper);
 }
 .wb-progress .wb-step button[data-report] {
-  white-space: normal;
-  min-width: min-content;
-  max-width: 100%;
-  width: 100%;
-  flex-direction: column;
-  height: auto;
-  padding: 3px 4px;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  padding: 3px 6px;
   color: var(--step-ink, #172033);
 }
-.wb-progress .wb-step .wb-step-number { white-space: nowrap; font-weight: 650; }
-.wb-progress .wb-step .wb-step-caption {
+.wb-progress .wb-step .wb-step-core { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.wb-progress .wb-step .wb-step-number { font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wb-progress .wb-step [data-marker], .wb-key [data-marker] > span, .wb-progress .wb-group-progress {
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  font-weight: 700;
+  line-height: 1;
+}
+.wb-progress .wb-group-progress { margin-right: 4px; color: #000; }
+.wb-progress [data-marker="not_tested"] { --step-ink: #000; color: var(--step-ink); }
+.wb-progress .wb-step button > [data-marker] {
   font-size: var(--cl-label);
-  font-weight: 500;
-  line-height: 1.22;
-  white-space: normal;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
+  align-self: flex-start;
 }
 .wb-progress .wb-step button[data-report] > span { color: inherit; }
-.wb-progress .runtime-console-matrix-token-stack:has(.wb-step) { min-width: min-content; }
 .wb-progress :is([data-marker], button[data-report]) { color: var(--step-ink, #172033); }
-.wb-progress :is([data-marker="tested"], [data-report="tested"]) { --step-ink:#2b56ca; }
+.wb-progress :is([data-marker="tested"], [data-report="tested"], [data-marker="candidate"], [data-report="candidate"],
+  [data-marker="refer"], [data-report="refer"], [data-marker="acceptable"], [data-report="acceptable"],
+  [data-marker="comment"], [data-report="comment"]) { --step-ink:#2b56ca; }
 .wb-progress :is([data-marker="pass"], [data-report="pass"]) { --step-ink:#176341; }
-.wb-progress :is([data-marker="fail"], [data-marker="reported"], [data-report="fail"], [data-report="reported"]) {
+.wb-progress :is([data-marker="fail"], [data-marker="reported"], [data-report="fail"]) {
   --step-ink:#ad3834;
 }
-.wb-progress .wb-step :is([data-report="fail"], [data-report="reported"]) {
+.wb-progress .wb-step [data-report="fail"] {
   background:var(--cl-danger-bg); border-color:#efc4c2;
 }
-.wb-progress :is([data-marker="reported"], [data-report="reported"] > .wb-step-caption) {
-  text-decoration:underline; text-underline-offset:2px;
+.wb-progress .wb-step button:has([data-marker="reported"]) { border-style: dashed; }
+.wb-progress .wb-step :is([data-report="pending"], [data-report="conflict"], [data-report="incomplete"]) {
+  background:var(--cl-warning-bg); border-color:#ead19b;
 }
-.wb-progress :is([data-report="unknown"], [data-report="unavailable"], [data-report="not_applicable"],
-  [data-marker="unknown"], [data-marker="unavailable"], [data-marker="not_applicable"]) { --step-ink:#586579; }
+.wb-progress :is([data-report="unknown"], [data-report="loading"], [data-report="unavailable"], [data-report="not_applicable"],
+  [data-marker="unknown"], [data-marker="loading"], [data-marker="unavailable"], [data-marker="not_applicable"]) { --step-ink:#586579; }
 .wb-progress :is([data-report="pending"], [data-report="review"], [data-report="conflict"], [data-report="incomplete"],
   [data-marker="pending"], [data-marker="review"], [data-marker="conflict"], [data-marker="incomplete"]) { --step-ink:#8a540d; }
 .wb-progress :is([data-marker="retest"], [data-marker="recheck"]) {

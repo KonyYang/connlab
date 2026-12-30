@@ -91,6 +91,8 @@ export function useOverviewReads({projectId,preview:provided,lifecycle}:Overview
     management.current = -1;
     const refresh = (request?:Visit["completion"]) => {
       current?.abort();
+      setLoadingGroups(true);
+      setCompletionError(null);
       const {signal} = current = new AbortController();
       const id = ++generation.current;
       void (request ?? readCompletion(projectId,signal)).then(result => {

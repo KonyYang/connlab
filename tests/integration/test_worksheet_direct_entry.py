@@ -467,6 +467,30 @@ def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision
     assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['20 °C', 'Pass']
 
 
+@pytest.mark.parametrize('reading', ['20 °C', '21 °C'])
+def test_output_inspection_locates_changed_conditions_even_without_new_input(lab, held_temperature, reading):
+    from tests.integration.test_current_report_output import action, current
+
+    client, folder, path, *_ = held_temperature
+    if reading != '20 °C':
+        _edit_held(client, path, reading, 'Pass')
+    draft = ok(client.get(path))['drafts']['rows'][0]
+    before = count(lab)
+    state = ok(client.get(BASE))
+    blocked = action(client, 'inspect-output', state, **current(client))
+    assert blocked.status_code == 409
+    review = blocked.json()['detail']
+    assert isinstance(review, dict) and review['code'] == 'report_step_review'
+    assert review['message'].endswith(draft['word_reason'])
+    assert '450 A' in review['message'] and '500 A' in review['message']
+    assert review['project_id'] == 'P1' and review['matrix_id'] == 'cmv-1'
+    assert all(review[k] == draft[k] for k in ('group_id', 'row_id', 'step_token'))
+    assert not list(folder.iterdir()) and count(lab) == before
+    assert ok(client.get(BASE))['revision'] == state['revision']
+    assert ok(client.get(path))['drafts']['rows'][0]['result'] == reading
+    assert not step_status(client)['verified_pass']
+
+
 def _edit_held(client, path, result, comment):
     saved = ok(client.get(path))['drafts']['rows'][0]
     change = typed('1', result, comment, version=saved['version'], basis=saved['basis'],

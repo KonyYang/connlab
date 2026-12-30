@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen,within} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,within} from "@testing-library/react";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {ProjectWorkbenchMatrixProjectionPanel} from "./ProjectWorkbenchMatrixProjectionPanel";
 import {LaunchWorksheet} from "./worksheetNavigation";
@@ -98,6 +98,40 @@ it("locates a pending retest in Chapter 6 and preserves concurrent failures and 
   expect(open).toHaveBeenCalledWith({
     projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)",basis:true,retest:"round-2",
   });
+});
+
+it("keeps an open Test Status dialog neutral until the current retest is known",async()=>{
+  const summary={...counts,tested:2,unknown:0,verified_pass:2};
+  api.getGroupCompletion.mockResolvedValueOnce(snapshot({status:"completed",completed:true,summary,
+    steps:steps.map(s=>({...s,state:"tested",verified_pass:true}))}));
+  const panel=await details();
+  expect(panel.getByText("2 passed")).toBeTruthy();
+  const target={row_id:"r",step_token:"4(a)",retest_id:"round-3",reason:"Fixture replaced"};
+  let finish!:()=>void;
+  api.getGroupCompletion.mockReturnValueOnce(new Promise(resolve=>{
+    finish=()=>resolve(snapshot({steps:[steps[0],{...steps[1],...target}],management:{...management,pending:[target]}}));
+  }));
+  fireEvent.focus(window);
+  expect(panel.queryByText("2 passed")).toBeNull();
+  expect(panel.getByText(/Loading status/)).toBeTruthy();
+  expect(panel.queryByRole("button",{name:/Step 4/})).toBeNull();
+  expect(panel.queryByRole("button",{name:"Request retest"})).toBeNull();
+  await act(async()=>finish());
+  fireEvent.click(panel.getByRole("button",{name:/Step 4\(a\)/}));
+  expect(open).toHaveBeenCalledWith({projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)",basis:true,retest:"round-3"});
+});
+
+it("does not silently drop a retest target when its Matrix button is used during a refresh",async()=>{
+  const target={row_id:"r",step_token:"4(a)",retest_id:"round-4"};
+  api.getGroupCompletion.mockResolvedValueOnce(snapshot({steps:[steps[0],{...steps[1],...target}]}));
+  const panel=await details();
+  fireEvent.click(panel.getByRole("button",{name:"Close group details"}));
+  api.getGroupCompletion.mockReturnValueOnce(new Promise(()=>{}));
+  fireEvent.focus(window);
+  const step=screen.getByRole("button",{name:"4(a)"});
+  expect(step.textContent).toBe("…4(a)");
+  fireEvent.click(step);
+  expect(open).toHaveBeenCalledWith({projectId:"p",matrix:"m",group:"g",row:"r",token:"4(a)",basis:true,retest:"round-4"});
 });
 
 it("keeps a rejected backfill editable and shows the conflicting step and local time",async()=>{

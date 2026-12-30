@@ -219,7 +219,7 @@ it('skips with Escape, keeps menu focus and selects only on explicit confirmatio
   expect(field().value).toBe('');
   press(comment(),'ArrowDown',{altKey:true});
   expect(screen.getAllByRole('option').filter(el=>el.closest('[role=listbox]')).map(el=>el.textContent))
-    .toEqual(['Pass','Fail','N/A','Pending','Failed','Refer','Acceptable']);
+    .toEqual(['Pass','Fail','N/A','Pending','Refer','Acceptable']);
   press(comment(),'ArrowDown');
   press(comment(),'Tab');
   expect(comment().value).toBe('');
@@ -629,7 +629,7 @@ it('does not resurrect the automatic comment when undo follows a retest request'
 
 it('keeps mouse selections editable and does not adopt the next option while composing',async()=>{
   await open();
-  for(const text of ['Pass','Fail','N/A','Pending','Failed','Refer','Acceptable']){
+  for(const text of ['Pass','Fail','N/A','Pending','Refer','Acceptable']){
     fireEvent.click(screen.getByRole('button',{name:'Show comment options for step 3(a)'}));
     fireEvent.click(screen.getByRole('option',{name:text}));
     expect(comment().value).toBe(text);

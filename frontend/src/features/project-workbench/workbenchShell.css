@@ -104,7 +104,15 @@
   border-radius: var(--cl-radius);
   box-shadow: 0 -2px 6px #17203306;
 }
-@media (min-height: 440px) {
+/* A wrapping Report handoff and the action dock can leave only the sticky
+   table header in a short, narrow window. Let the page carry the dock there. */
+@media (max-width: 640px) and (max-height: 719px) {
+  .wb-overview:has(.wb-progress > .runtime-console-matrix-projection-table-wrap)
+    > .runtime-console-lifecycle-management.is-compact-bottom {
+    position: static;
+  }
+}
+@media (min-height: 440px) and (min-width: 641px), (min-height: 720px) {
   .app-workspace-workbench .main-work-area:has(.wb-progress > .runtime-console-matrix-projection-table-wrap) {
     min-height: 0;
     padding-bottom: 8px;
