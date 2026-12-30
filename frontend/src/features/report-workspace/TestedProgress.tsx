@@ -243,7 +243,10 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   }
 
   const snapshot=useGroupResults(project,matrix,!!data?.group_counts,evidence);
-  const results=snapshot===null?null:snapshot?.groups;
+  // A new retest can advance group management without changing Tested.
+  // Never let a late pre-retest read revive the previous decision.
+  const outdated=snapshot && data && (snapshot.management ?? 0)<(data.management_revision ?? 0);
+  const results=snapshot===null || outdated?null:snapshot?.groups;
   const progress=useMemo(()=>testedProgress(groups,data,results),[groups,data,results]);
   const current=progress?.summaries.get(group.id);
   const eligible=current?.eligible ?? 0;
@@ -540,15 +543,20 @@ export function TestedHeader({title}:{title:string}) {
   </label>;
 }
 
+export const pendingRetestLabel='Retest required · Manage in Workspace';
+
 export function TestedCell({identity,token,openReview,decisionPending}:{
   identity:string;token:string;openReview?:()=>void;decisionPending?:boolean;
 }) {
   const {progress,disabled,change,pending,together,status,direct}=useContext(Progress)!;
   const row=progress?.items.get(identity);
+  const current=status(identity);
+  const confirmationIssue=direct && together && (current.roundPending?pendingRetestLabel:row?.confirmation_issue);
   const checked=row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
-    (!together || status(identity).confirmed);
-  const blocked=!checked && row && !eligibleRow(row);
-  const label=openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
+    (!together || current.confirmed);
+  const blocked=confirmationIssue || (!checked && row && !eligibleRow(row));
+  const label=confirmationIssue?confirmationIssue
+    : openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
     : direct && !checked && decisionPending && row?.state==='tested'
       ? 'Tested · Decision pending. This step was performed. Confirm the result after deciding.'
     : checked?'Tested':together?'Confirm actual completion and current results'+

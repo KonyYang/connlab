@@ -48,7 +48,10 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
       !fact.reported_fail && !fact.verified_fail && !fact.pending && !fact.body_basis_review &&
       (temperature ? fact.linked && (!fact.evidence_review_required || currentReading) : !fact.linked) && reason!=='Duplicate step');
     const roundPending=!!fact?.retest_id;
+    // A Tested response can flag an outstanding retest before Test Status
+    // arrives. Do not promote an older standalone decision in that gap.
     const reviewCurrent=roundPending || !!fact?.retest_review ||
+      !!(view.direct && !fact && row?.confirmation_issue) ||
       !!(saved?.tested_confirmation && row && (!row.effective_tested || row.confirmation_issue));
     const confirmed=!!(clean && !entry?.status && signed && !reviewCurrent);
     state.set(key,{direct:view.direct,reading,preview,roundPending,reviewCurrent,eligible:preview && !!row?.effective_tested && row.state==='tested',

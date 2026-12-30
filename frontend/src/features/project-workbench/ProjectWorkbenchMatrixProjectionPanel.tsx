@@ -93,7 +93,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (anchor) return restorePosition(origin,anchor);
   },[origin,waiting,loadingGroups]);
 
-  const stopRestore = () => { restoring.current = false; };
+  const intent = useRef<{cell:MatrixProjectionTokenCell; button:HTMLButtonElement; inspect:boolean} | null>(null);
+  const stopRestore = () => { restoring.current = false; intent.current=null; };
   const guard = useCallback(() => {
     if (!saving.current && !dirty.current) return false;
     setBlocked(saving.current ? "Wait for the group update before leaving the Workbench."
@@ -113,14 +114,37 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       return;
     }
     if (guard()) return;
-    rememberPosition({step},button,view);
     const facts=destination.facts;
+    // A physical step alone cannot identify an outstanding retest. Use the
+    // read already in flight, retaining a known explicit round for destination checks.
+    if (!facts?.retest_id && (loadingGroups || completionError)) {
+      intent.current={cell,button,inspect};
+      if (!loadingGroups) reads.refreshGroups.current();
+      return;
+    }
+    rememberPosition({step},button,view);
     // Opening a cell means edit here. Open a comparison only from a review
     // action or when the destination must verify an explicit retest round.
     const review=facts && (facts.retest_id || inspect && (facts.review_required || facts.evidence_review_required ||
       facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
     launch(review ? {...step,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : step);
-  },[guard,launch,navigation,projectId,view]);
+  },[guard,launch,navigation,projectId,view,loadingGroups,completionError,reads.refreshGroups]);
+
+  useLayoutEffect(()=>{
+    if (loadingGroups) {
+      const cancel=()=>{intent.current=null;};
+      window.addEventListener("blur",cancel);
+      return ()=>window.removeEventListener("blur",cancel);
+    }
+    const request=intent.current;
+    intent.current=null;
+    if (!request || completionError || !request.button.isConnected || document.activeElement!==request.button) return;
+    if (!navigation?.steps.get(request.cell)?.facts) {
+      setBlocked("Cannot verify this step. Refresh the project to check Test Status.");
+      return;
+    }
+    activate(request.cell,request.button,request.inspect);
+  },[loadingGroups,completionError,navigation,activate]);
 
   function renderCompletion(item:TestGroup) {
     return <GroupStatus item={item} open={button=>setDetail({item,button})}/>;
@@ -159,8 +183,10 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const active = view.search.trim() || view.filter !== "all";
   const columnCount = plan?.groupColumns.length ?? 0;
   return <section className="runtime-console-matrix-projection wb-progress" aria-label="Matrix Projection"
-    onPointerDownCapture={stopRestore} onWheelCapture={stopRestore} onKeyDownCapture={stopRestore}
-    onBlurCapture={stopRestore} onChangeCapture={() => setBlocked("")}>
+    onPointerDownCapture={stopRestore} onWheelCapture={stopRestore}
+    onKeyDownCapture={event=>{if (!event.repeat) stopRestore();}}
+    onBlurCapture={event=>{if (!intent.current || event.target===intent.current.button) stopRestore();}}
+    onChangeCapture={() => setBlocked("")}>
     {detail && detailGroup && <GroupDetails item={detailGroup} project={projectId} reads={reads}
       dirty={dirty} saving={saving} close={()=>setDetail(undefined)}
       steps={steps.filter(step=>step.cell.groupKey===detailGroup.group_key).sort((a,b)=>a.cell.sequence-b.cell.sequence)}
