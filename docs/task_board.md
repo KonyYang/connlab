@@ -2042,7 +2042,7 @@
   "tasks": {
     "TASK_REPORT_DIRECT_EDIT_AND_GENERATE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "D:\\PythonProject\\connlab\\local\\wt\\rui",
       "branch": "codex/report-direct-1229",
       "resources": [
@@ -2093,80 +2093,17 @@
         ],
         "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
         "started_at": "2026-12-29T16:48:36.892238Z",
-        "updated_at": "2026-12-30T01:39:41.206026Z",
+        "updated_at": "2026-12-30T01:51:06.505298Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
           "stage": "revision",
           "status": "running",
-          "summary": "Continue user-authorized RUI-FR-03 acceptance in this same task. Isolated 003 first load or retry after 503 while opening Step 2 loses retest context (tmp/rsy/z105/proof). Preserve a single activation and navigate to the verified round. No new task, execution change, user trial changes, close or push.",
+          "summary": "Continue the authorized unified RUI-FR-03 Revise. Independent 003 retest details expose historical Confirmed Pass and Execution not recorded on worksheet/tested 503 (tmp/rsz/z101/proof/lost503-1798595346385116700). Show neutral unavailable until verified. Keep manual work, identity and user trials. No close or push.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
-          "subject": "4cb31034dec9205a31118684c49f220b3f297689",
-          "summary": "RUI-FR-03 追加 Revise。首次读取与 503 重试按实际步骤进入核实后的补测轮次。取消等待不重放。晚到的旧状态不能恢复过期通过，保留原文、人工补录和纠正。",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/operational/ux02.md",
-            "frontend/src/features/project-workbench/GroupManagement.test.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-            "frontend/src/features/report-workspace/testedResults.ts"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立规划确认 RUI-FR-03 补测定位适用范围及原有补录和纠正边界。只在本次原任务 Revise 内处理。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "两个增量提交。首开和重试保留一次激活，受限时不展示无效联合确认，忽略早于当前组管理修订的过期状态。见 tmp/ruf/retest/Developer-CN.md 及补修记录。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审在 b299ab10 发现 P2，4cb31034 复验通过。见 tmp/ruf/retest/Review-CN.md 和 Review-4cb31034-CN.md。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 同意本地集成，见 tmp/ruf/retest/qa/QA.md 和 audit.json。本轮未重跑 Python 全库、Office、005 温升和真人输入测试。前次全库 5 项基线失败及 Office RPC/COM 诊断仍跟踪。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立核对原分支 be62c37f 至最终候选 4cb31034 的两个提交和 7 路径、签核、构建、工作区与主仓仅看板差异。仅本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "4cb31034dec9205a31118684c49f220b3f297689",
-            "primary_before": "ed6e15d8b83d5744e3205ceb382b32948c3b3f54",
-            "integrated_head": "d1bf76c47dda1c83e2b7417dccf059d0b2e08946",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "check": "受影响前端与构建",
-              "result": "工作台 524 和报告 590，共 54 个文件 1114 项通过。TypeScript 和 Vite 通过，51 件构建输出摘要一致。"
-            },
-            {
-              "status": "passed",
-              "check": "独立隔离 Chrome 与数据核查",
-              "result": "003 三库。8 次激活各跳一次，4 种取消无跳转。补测取消和重新申请各到正确目标。旧组回复迟到未恢复旧通过。暂停和中止保留显式补录和纠正。三库文件摘要保持，导航不触发业务写入。"
-            },
-            {
-              "status": "passed",
-              "check": "独立复审和集成前核对",
-              "result": "P2 两种修订顺序复验通过，7 个路径均在范围内，无后端和 Office 改动，git diff --check 通过。"
-            }
-          ]
-        }
+        "report": null
       }
     }
   }
