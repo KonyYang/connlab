@@ -25,9 +25,10 @@ export const executionLabels = {
 export const markerLabels = {
   tested:["◐","Tested · Review pending"], not_tested:["○","Not tested"], unknown:["◇","Unknown"],
   incomplete:["△","Incomplete"], conflict:["≠","Check execution"], not_applicable:["–","N/A"],
-  unavailable:["…","Unable to verify"], pending:["?","Pending"], review:["!","Review required"],
-  pass:["✓","Verified Pass"], fail:["×","Verified Fail"], reported:["!","Fail reported"],
-  retest:["↻","Retest required"], recheck:["↻","Review after retest"],
+  loading:["…","Loading status"], unavailable:["⊘","Unable to verify"], pending:["?","Pending"], review:["!","Review required"],
+  pass:["✓","Verified Pass"], fail:["×","Fail"], failed:["⊗","Failed"], reported:["⚑","Failure awaiting confirmation"],
+  retest:["↻","Retest required"], recheck:["◎","Review after retest"],
+  candidate:["◷","Pass awaiting confirmation"], refer:["↗","Refer"], acceptable:["≈","Acceptable"], comment:["✎","Other comment"],
 } as const;
 export type StepMarker=keyof typeof markerLabels;
 
@@ -44,6 +45,44 @@ export function stepMarkers({execution,facts,group}:StepProgress):StepMarker[] {
   if(!markers.length) markers.push(facts.verified_pass && !facts.retest_id ? "pass" : execution);
   if(facts.retest_id || facts.retest_review) markers.push(facts.retest_id?"retest":"recheck");
   return markers;
+}
+
+// Keep the user's wording visible without turning a comment into a decision.
+// Only the display and its key use these symbols. Counts and filters use the facts.
+export function stepSymbols(step:StepProgress, loading=false):StepMarker[] {
+  const {facts,execution}=step;
+  if(!facts) return [loading?"loading":"unavailable"];
+  const markers=stepMarkers(step);
+  const comment=facts.saved_comment?.trim().toLowerCase();
+  if(facts.verified_fail || facts.reported_fail) {
+    const failure=comment==="failed"?"failed":"fail";
+    // A reported failure itself contributes one review reason. Keep separate
+    // warnings even when review comes from the group rather than the step.
+    const standaloneReport=facts.reported_fail && !facts.previous_fail && !facts.retest_review &&
+      !facts.body_basis_review && !step.group?.management?.review && (facts.reasons?.length ?? 0)<=1;
+    const extras=markers.filter(m=>m!=="fail" && !(m==="review" && standaloneReport));
+    return [failure,...extras];
+  }
+  if(execution==="not_applicable" || facts.pending) return markers;
+  if(markers.includes("pass") && execution!=="tested") return [execution];
+  const wording=commentSymbol(comment);
+  if(!wording) return markers;
+  if(wording==="candidate" && (markers.includes("pass") || execution!=="tested" || markers.includes("retest"))) return markers;
+  const extras=markers.filter(m=>m!=="tested" && m!=="unknown");
+  if(wording==="not_applicable" && !extras.includes("review")) extras.push("review");
+  return [wording,...extras];
+}
+
+function commentSymbol(comment?:string):StepMarker|undefined {
+  switch(comment) {
+    case "pass": return "candidate";
+    case "n/a": return "not_applicable";
+    case "pending": return "pending";
+    case "refer": return "refer";
+    case "acceptable": return "acceptable";
+    case "fail": case "failed": return undefined;
+    default: return comment?"comment":undefined;
+  }
 }
 // Keep independent facts in the detailed labels and filters. A typed word is
 // never a decision, and a prior pass must not turn a new round green.

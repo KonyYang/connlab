@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepMarkers, markerLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, stepSymbols, markerLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -132,7 +132,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (wrap) wrap.scrollTop = wrap.scrollLeft = 0;
   };
   const steps = Array.from(progress?.steps.values() ?? []);
-  const markers = new Set(steps.flatMap(stepMarkers));
+  const loadingStatus = loadingGroups && !completion && !completionError;
+  const markers = new Set(steps.flatMap(step=>stepSymbols(step,loadingStatus)));
   const summary=completion?.summary;
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
@@ -233,7 +234,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
                       const step = progress.steps.get(cell)!;
                       const key = cell.tokenReference + ":" + index;
                       return <span key={key} data-worksheet-outcome="">
-                        <MatrixStep step={step} selected={selected === cell} activate={activate} restoring={restoring}/>
+                        <MatrixStep step={step} loading={loadingStatus} selected={selected === cell} activate={activate} restoring={restoring}/>
                       </span>;
                     })}
                   </div>}
@@ -263,7 +264,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <div className="wb-key">
         {markers.size>0 && <details>
           <summary>Step status</summary>
-          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>{markerLabels[mark][1]}</span>)}</div>
+          <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>
+            <span aria-hidden="true">{markerLabels[mark][0]}</span> {markerLabels[mark][1]}
+          </span>)}</div>
         </details>}
         <span>F2 / right-click for details</span>
       </div>

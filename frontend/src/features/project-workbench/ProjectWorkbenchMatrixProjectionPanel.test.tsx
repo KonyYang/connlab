@@ -390,6 +390,42 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     return steps;
   }
 
+  it("puts the symbol before each full step number and leaves the wording in details and the key", async()=>{
+    bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
+    progressPreview("cm-1",["1","3(a)","2"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",reasons:[]};
+    const steps=[
+      {...base,step_token:"1",pending:true,saved_comment:"Pending",review_required:true,reasons:["Check observation"]},
+      {...base,step_token:"3(a)",verified_pass:true,saved_comment:"Pass"},
+      {...base,step_token:"2",verified_fail:true,saved_comment:"Fail"},
+    ];
+    let deliver!:()=>void;
+    apiMocks.getGroupCompletion.mockImplementationOnce(()=>new Promise(resolve=>{
+      deliver=()=>resolve(snapshot({groups:[{...initial,steps}]}));
+    }));
+    const open=vi.fn();
+    render(<LaunchWorksheet.Provider value={open}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
+    const one=await screen.findByRole("button",{name:"1"});
+    expect(one.textContent).toBe("…1");
+    expect(one.getAttribute("aria-description")).not.toContain("Unable to verify");
+    await act(async()=>deliver());
+    expect(one.textContent).toBe("?1!");
+    expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("✓3(a)");
+    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
+    expect(one.getAttribute("aria-description")).toContain("Pending");
+    fireEvent.focus(one);
+    const hint=screen.getByRole("region",{name:"Step summary"});
+    expect(hint.textContent).toContain("Check observation");
+    expect(hint.textContent).toContain("Pending");
+    fireEvent.keyDown(one,{key:"Escape"});
+    expect(screen.queryByRole("region",{name:"Step summary"})).toBeNull();
+    const key=screen.getByText("Step status");
+    fireEvent.click(key);
+    expect(key.parentElement?.textContent).toMatch(/\?\s*Pending/);
+    fireEvent.click(screen.getByRole("button",{name:"3(a)"}));
+    expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+  });
+
   it("separates verified and reported failures from completion, preserves totals and locates a full suffix",async()=>{
     bindRuntime({schema_version:1,environment:"development",instance_id:"test",default_output_paths:{}});
     progressPreview("cm-1",["3","3(a)","4"]);
