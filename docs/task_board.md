@@ -2093,14 +2093,14 @@
         ],
         "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
         "started_at": "2026-12-29T16:48:36.892238Z",
-        "updated_at": "2026-12-29T23:57:20.665871Z",
+        "updated_at": "2026-12-30T00:04:59.795190Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
           "stage": "revision",
           "status": "running",
-          "summary": "User acceptance on 003 requests restoring compact leading Workbench status icons with distinct Comment shapes, retaining hover and keyboard details",
+          "summary": "Unified Revise by user request. Combine 003 compact leading status icons with RUI-FR-01 execution vs pending, FR-02 both current-change messages and direct navigation, FR-03 loading vs failure (tmp/rsx/Acceptance-CN.md). One joint review, QA and integration by UX main window after all three. Preserve trials. No close or push.",
           "requires_user": false
         },
         "report": null
