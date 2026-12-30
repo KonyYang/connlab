@@ -148,11 +148,13 @@
 }
 .wb-progress .wb-step .wb-step-core { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .wb-progress .wb-step .wb-step-number { font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.wb-progress .wb-step [data-marker], .wb-key [data-marker] > span {
+.wb-progress .wb-step [data-marker], .wb-key [data-marker] > span, .wb-progress .wb-group-progress {
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
   font-weight: 700;
   line-height: 1;
 }
+.wb-progress .wb-group-progress { margin-right: 4px; color: #000; }
+.wb-progress [data-marker="not_tested"] { --step-ink: #000; color: var(--step-ink); }
 .wb-progress .wb-step button > [data-marker] {
   font-size: var(--cl-label);
   align-self: flex-start;
@@ -163,10 +165,10 @@
   [data-marker="refer"], [data-report="refer"], [data-marker="acceptable"], [data-report="acceptable"],
   [data-marker="comment"], [data-report="comment"]) { --step-ink:#2b56ca; }
 .wb-progress :is([data-marker="pass"], [data-report="pass"]) { --step-ink:#176341; }
-.wb-progress :is([data-marker="fail"], [data-marker="failed"], [data-marker="reported"], [data-report="fail"], [data-report="failed"]) {
+.wb-progress :is([data-marker="fail"], [data-marker="reported"], [data-report="fail"]) {
   --step-ink:#ad3834;
 }
-.wb-progress .wb-step :is([data-report="fail"], [data-report="failed"]) {
+.wb-progress .wb-step [data-report="fail"] {
   background:var(--cl-danger-bg); border-color:#efc4c2;
 }
 .wb-progress .wb-step button:has([data-marker="reported"]) { border-style: dashed; }

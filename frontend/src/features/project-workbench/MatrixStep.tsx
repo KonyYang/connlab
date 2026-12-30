@@ -16,6 +16,8 @@ type Props = {
 
 function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
   const {cell,group,facts} = step;
+  const status=loading ? markerLabels.loading[1] : facts ? reportLabel(step) :
+    [markerLabels.unavailable[1],!step.unique && reportLabel(step)].filter(Boolean).join(" · ");
   return <>
     <strong>{cell.groupLabel} · Step {cell.rawToken} · {cell.testItem}</strong>
     <dl>
@@ -24,10 +26,10 @@ function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
       <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
       <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
       <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
-      <dt>Group</dt><dd>{group ? groupLabels[group.status] : "Unknown"}{group?.historical && " · Historical"}</dd>
-      <dt>Execution</dt><dd>{executionLabels[step.execution]}
+      <dt>Group</dt><dd>{group ? groupLabels[group.status] : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
+      <dt>Execution</dt><dd>{loading ? "…" : executionLabels[step.execution]}
         {step.executionConflict && <div className="wb-execution-conflict">Tested conflict · {step.executionConflict}</div>}</dd>
-      <dt>Chapter 6</dt><dd>{loading ? markerLabels.loading[1] : facts ? reportLabel(step) : markerLabels.unavailable[1]}
+      <dt>Chapter 6</dt><dd>{status}
         {step.facts?.reasons.map(reason => <div key={reason}>{reason}</div>)}</dd>
       {facts?.saved_comment && <><dt>Comment</dt><dd>{facts.saved_comment}</dd></>}
       {facts?.saved_result && <><dt>Saved result</dt><dd>{facts.saved_result}</dd></>}
@@ -100,7 +102,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
   const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
     execution === "unknown" ? "Execution unknown" : executionLabels[execution];
   const [main,...risks]=stepSymbols(step,loading);
-  const description=loading ? markerLabels.loading[1]+" · Chapter 6 · Unknown" :
+  const description=loading ? markerLabels.loading[1] :
     [progress,stepCaption(step),...risks.map(key=>markerLabels[key][1]),"Chapter 6",reportLabel(step),
       step.facts?.saved_comment].filter(Boolean).join(" · ");
   return <span className="wb-step"

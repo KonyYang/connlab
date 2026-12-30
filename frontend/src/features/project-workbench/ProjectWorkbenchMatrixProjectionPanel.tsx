@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepSymbols, markerLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, stepSymbols, markerLabels, groupLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -135,6 +135,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const loadingStatus = loadingGroups && !completion && !completionError;
   const markers = new Set(steps.flatMap(step=>stepSymbols(step,loadingStatus)));
   const summary=completion?.summary;
+  // This total has the same scope as the Pending filter, even while the
+  // engineer is looking at a different subset of the Matrix.
+  const pending=steps.filter(step=>step.facts?.pending).length;
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
@@ -164,7 +167,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       <ActionBar className="wb-progress-bar" label="Matrix progress">
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
         {summary && completion ? <>
-          <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}</span>
+          <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}
+            {pending>0 && " · "+countLabel(pending,"decision")+" pending"}</span>
           <button type="button" className="wb-jump-groups" title="Go to Test Status" onClick={jump}>
             <span>{completion.total_count?`${completion.completed_count}/${countLabel(completion.total_count,"group")} completed`:"No applicable groups"}
               {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
@@ -209,14 +213,20 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             <th>Test item</th>
             {plan.groupColumns.map(({groupKey,groupLabel}) => {
               const group = progress.groups.get(groupKey);
-              const heading=<>{groupLabel}
+              // Only the group has an In progress state. Its remaining steps
+              // can still be explicitly untested.
+              const progressMark=group?.status==="in_progress"?"◐":group?.status==="not_tested"?markerLabels.not_tested[0]:null;
+              const heading=<>
+                {progressMark && <span aria-hidden="true" className="wb-group-progress">{progressMark}</span>}
+                {groupLabel}
                 {group?.needs_review ? <span className="wb-needs-review" title="Review needed"> !</span>
                   : group?.completed ? <span className="wb-complete" title="Group completed"> ✓</span> : null}
               </>;
               const title="Open Test Status for "+(/^group\b/i.test(groupLabel)?groupLabel:"Group "+groupLabel);
               return <th key={groupKey} scope="col" aria-label={groupLabel}>
                 {group?.group_id && group.status!=="check_matrix" ?
-                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={title} aria-label={title}
+                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={groupLabels[group.status]+" · "+title}
+                    aria-label={title} aria-description={groupLabels[group.status]}
                     onClick={event=>setDetail({item:group,button:event.currentTarget})}>{heading}</button>:heading}
               </th>;
             })}
