@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_LEGACY_REPORT_RESUME_METADATA",
-    "tier": "standard",
-    "subject": "6318c43ad69dd2ac79fe019c794a9d2c847904e4",
-    "summary": "Resume verified legacy reports across harmless Word statistics changes",
+    "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
+    "tier": "high_risk",
+    "subject": "46eb2fa898414cf24b2d249200e2c2e068e78a93",
+    "summary": "Report 与 Workbench 直填、自动留存、一次确认及按当前内容生成工作稿",
     "disposition": "completed",
-    "decision_ref": "User confirmed closure and network release",
-    "closed_at": "2026-12-29T16:18:20.642584Z"
+    "decision_ref": "用户明确批准仅在本地正式关闭 TASK_REPORT_DIRECT_EDIT_AND_GENERATE，保留全部验收资料、试用环境及后续跟踪事项，释放主任务名额。不推送，不启动后续专项。交付 tmp/ruf/neutral/Delivery-CN.html，独立复验 tmp/rta/RUI-FR-03-Review-CN.md。",
+    "closed_at": "2026-12-30T02:54:08.923736Z"
   },
   "retained_history": [
     {
@@ -2037,137 +2037,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确确认仅本地关闭 P1 CR，保留任务工作树和验收记录。",
       "closed_at": "2026-12-29T15:47:03.240359Z"
+    },
+    {
+      "task_id": "TASK_LEGACY_REPORT_RESUME_METADATA",
+      "tier": "standard",
+      "subject": "6318c43ad69dd2ac79fe019c794a9d2c847904e4",
+      "summary": "Resume verified legacy reports across harmless Word statistics changes",
+      "disposition": "completed",
+      "decision_ref": "User confirmed closure and network release",
+      "closed_at": "2026-12-29T16:18:20.642584Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_DIRECT_EDIT_AND_GENERATE": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab\\local\\wt\\rui",
-      "branch": "codex/report-direct-1229",
-      "resources": [
-        "report-authoring-output",
-        "report-confirmation-and-drafts",
-        "report-direct-fixtures",
-        "word-office-automation"
-      ],
-      "integrated_head": "c24815697be78155b1bd1931509494ead1c87d51",
-      "task": {
-        "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
-        "summary": "Report 与 Workbench 直填、自动留存、一次确认及按当前内容生成工作稿",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "执行 ConnLab-UI-Optimization-Notes-CN.md 合并方案和15组场景。B 依据及冲突、A1 当前稿和安全生成、A2 表内录入与 Tested、C 步骤和来源简化、交付保护、独立回归。限报告和相关工作台，英文和键盘，隔离验证，不改受控模板、真实资料或签发权限。",
-        "scope_paths": [
-          "frontend/src/features/report-workspace",
-          "frontend/src/features/project-workbench",
-          "frontend/src/api",
-          "frontend/src/pages",
-          "frontend/src/workbench.css",
-          "frontend/src/styles.css",
-          "frontend/src/App.tsx",
-          "frontend/src/App.test.tsx",
-          "frontend/src/components/common",
-          "backend/api",
-          "backend/application/report_authoring",
-          "backend/application/report_workspace_service.py",
-          "backend/application/internal_report_generation_service.py",
-          "backend/application/customer_report_source_resolver.py",
-          "backend/application/customer_report_projection_service.py",
-          "backend/application/project_customer_report_job_service.py",
-          "backend/application/current_report_update_service.py",
-          "backend/application/interfaces",
-          "backend/domain",
-          "backend/infrastructure/files",
-          "backend/infrastructure/office/report_authoring",
-          "backend/infrastructure/office/customer_report_document_gateway.py",
-          "backend/infrastructure/storage",
-          "tests/unit",
-          "tests/integration",
-          "docs/operational",
-          "docs/FRONTEND_GUIDE.md"
-        ],
-        "risk_reasons": [
-          "工程确认与执行、跨窗口协作及自动保存",
-          "Word 正文写入、预览及交付边界"
-        ],
-        "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
-        "started_at": "2026-12-29T16:48:36.892238Z",
-        "updated_at": "2026-12-30T02:15:49.553518Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
-          "stage": "revision",
-          "status": "running",
-          "summary": "Continue the authorized unified RUI-FR-03 Revise. Independent 003 retest details expose historical Confirmed Pass and Execution not recorded on worksheet/tested 503 (tmp/rsz/z101/proof/lost503-1798595346385116700). Show neutral unavailable until verified. Keep manual work, identity and user trials. No close or push.",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
-          "subject": "46eb2fa898414cf24b2d249200e2c2e068e78a93",
-          "summary": "原任务 RUI-FR-03 追加修订。执行状态读取失败、旧回复迟到和再刷新时，步骤、详情和汇总不再将历史签认作为当前通过。保留原文及已保存数。",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx"
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "独立规划核实 RUI-FR-03 执行读取失败与乱序待核的增量范围，保留原有判定及人工动作。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "两个提交。修正读取异常的步骤、详情、待判提示与汇总。见 tmp/ruf/neutral/Developer-CN.md 和 Summary-fix-CN.md。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "首轮发现 48645429 仍有汇总 P2，46eb2fa8 独立复验通过，见 tmp/ruf/neutral/Review-CN.md 和 Review-46eb2fa8-CN.md。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立 QA 同意集成，见 tmp/ruf/neutral/qa/QA.md 和 audit.json。本轮未重跑 Python 全库、Office、005 温升、真人 IME 或人工效率。既有全库 5 项基线失败和 RPC/COM 诊断仍跟踪。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "独立核对基线 4cb31034、两个提交、5 个 Report 路径、复审与 QA 签核、实机记录及构建摘要，主仓仅看板差异。仅本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "46eb2fa898414cf24b2d249200e2c2e068e78a93",
-            "primary_before": "41ded7eb44514e7e82106c4e6cc8946f44a58ddb",
-            "integrated_head": "c24815697be78155b1bd1931509494ead1c87d51",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "status": "passed",
-              "check": "受影响前端和构建",
-              "result": "报告 1017 项及工作台 126 项共 66 文件 1143 项全通过，TypeScript 与 Vite 通过，核对 51 件构建摘要。"
-            },
-            {
-              "status": "passed",
-              "check": "独立隔离 Chrome 及业务记录",
-              "result": "003 两库共 22 个观察点，2195 帧未观察到过期确认、误报执行或汇总错误。每库工作表、执行、报告修订 57、3、27 条前后内容一致，Word 摘要未变。"
-            },
-            {
-              "status": "passed",
-              "check": "独立复审和集成前核对",
-              "result": "复验汇总 10 个时点。增量 5 个路径均在登记范围，未改后端或 Office，git diff --check 通过。"
-            }
-          ]
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
