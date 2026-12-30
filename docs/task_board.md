@@ -2042,7 +2042,7 @@
   "tasks": {
     "TASK_REPORT_DIRECT_EDIT_AND_GENERATE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab\\local\\wt\\rui",
       "branch": "codex/report-direct-1229",
       "resources": [
@@ -2051,7 +2051,7 @@
         "report-direct-fixtures",
         "word-office-automation"
       ],
-      "integrated_head": "d261205b2a87c4f58c8bab4bbe6e903f7d5f5c1e",
+      "integrated_head": "79f983ef18347a73f9e19cca996edf402828e40c",
       "task": {
         "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
         "summary": "Report 与 Workbench 直填、自动留存、一次确认及按当前内容生成工作稿",
@@ -2093,7 +2093,7 @@
         ],
         "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
         "started_at": "2026-12-29T16:48:36.892238Z",
-        "updated_at": "2026-12-30T00:04:59.795190Z",
+        "updated_at": "2026-12-30T00:53:50.903134Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2103,7 +2103,93 @@
           "summary": "Unified Revise by user request. Combine 003 compact leading status icons with RUI-FR-01 execution vs pending, FR-02 both current-change messages and direct navigation, FR-03 loading vs failure (tmp/rsx/Acceptance-CN.md). One joint review, QA and integration by UX main window after all three. Preserve trials. No close or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
+          "subject": "be62c37f53a902e881dd930f94d6acc2fb4ac9b1",
+          "summary": "统一 Revise。恢复紧凑的 Workbench 步骤符号，区分执行与待判、加载与失败，生成受阻时可对照实际条件并定位对应步骤。保持原有工程核实和文件授权。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_internal_report.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/save_results.py",
+            "docs/operational/ux02.md",
+            "frontend/src/features/project-workbench/GroupManagement.test.tsx",
+            "frontend/src/features/project-workbench/GroupStatus.tsx",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/overviewReads.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/project-workbench/workbenchShell.css",
+            "frontend/src/features/report-workspace/InternalReport.test.tsx",
+            "frontend/src/features/report-workspace/InternalReportDialog.tsx",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportDialog.tsx",
+            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetQuick.test.tsx",
+            "tests/integration/test_worksheet_direct_entry.py"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立规划复核原任务的统一 Revise。以步骤事实、确认范围、输入和输出保护为边界。见 tmp/ruf/handoff.md。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "合并 003 状态图标与 RUI-FR-01、02、03。按实机反馈修正组详情、补测、评语原文及缩窗。红测与复验见 tmp/ruf/handoff.md。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "五轮独立复审，首轮退回，组详情及补测已复验。最终 be62c37f 通过，见 tmp/ruf/review/Review-be62c37f-CN.md。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 通过，见 tmp/ruf/qa/QA.md、audit.json、documents.json。原 Python 全库 5 项基线失败与 Office RPC/COM 诊断继续跟踪。本轮未重跑全库及原生 Office，未代验 Windows 真人输入法、真实温升与人工效率。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "核对合并基线 4fa5350d、8 个提交、25 路径、复审与 QA、构建和实物摘要、两工作树洁净。仅对原 ID 本地集成。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "be62c37f53a902e881dd930f94d6acc2fb4ac9b1",
+            "primary_before": "a010f69bc3a272f648fc3e7a15899d477c87f379",
+            "integrated_head": "79f983ef18347a73f9e19cca996edf402828e40c",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "check": "受影响前端和构建",
+              "result": "报告 559 项与工作台 222 项共 781 项去重通过。早期工作台 1 项首次点击未收到，复验及最终相关集通过。TypeScript 与 Vite 通过，51 个成品摘要一致。"
+            },
+            {
+              "status": "passed",
+              "check": "后端增量",
+              "result": "153 项通过，包括 os.link 权限问题后的单项隔离重跑。ef06b565 后无后端与 Python 测试改动。"
+            },
+            {
+              "status": "passed",
+              "check": "独立隔离 Chrome 和 DOCX 核对",
+              "result": "003 已执行与待判分开，005 三条受阻路径均有 450A 和 500 A 差异且返回步骤无写入。延迟、503、恢复、备注和弹窗通过。24 次尺寸检查的 216 个采样均命中。各测试候选见 tmp/ruf/qa/QA.md。"
+            },
+            {
+              "status": "passed",
+              "check": "独立集成前核对",
+              "result": "主仓激活后经首次交付和同一任务 Revise，本轮基线 4fa5350d 至集成前主仓仅看板不同，25 路径符合独占范围，git diff --check 通过。"
+            }
+          ]
+        }
       }
     }
   }
