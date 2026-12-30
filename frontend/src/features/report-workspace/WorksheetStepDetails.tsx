@@ -5,7 +5,7 @@ import type {StepLink} from './stepLink';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {decisionFor,readingMatches,type DirectDecision} from './worksheetCurrent';
 import {TemperatureSources} from './StepReportEvidence';
-import {useTestedStep} from './TestedProgress';
+import {pendingRetestLabel,useTestedStep} from './TestedProgress';
 
 const labels:Record<Outcome,string>={pass:'Pass',fail:'Fail',not_applicable:'N/A',pending:'Pending'};
 const valueOrBlank=(text:string)=>text||'(blank)';
@@ -69,7 +69,7 @@ function ResolveEntry({entry,edits,value,base,stale}:{entry:Entry;edits:Workshee
 function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetRow;value:Row;edits:WorksheetEdits;entry?:Entry;
   onException:(key?:string)=>void}) {
   const key=rowKey(value);
-  const {review,disabled}=useTestedStep(key);
+  const {review,disabled,status,row}=useTestedStep(key);
   const code=value.comment.trim().toLowerCase().replace(/[.。]+$/,'');
   const suggested=code==='n/a' || code==='not applicable'?'not_applicable':decisionFor(value.comment);
   const [choice,setChoice]=useState<DirectDecision|''>('');
@@ -104,10 +104,11 @@ function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetR
       expand(false);
       if(value.observation_mode!=='result') edits.change({...value,observation_mode:'result',observation:value.result});
     }}>{value.observation_mode==='result'?'Cancel':'Replace with Result'}</ActionButton>}
-    <ActionButton size="compact" icon="check" variant="primary" disabled={disabled || !decision || !observation.trim() || incomplete}
+    {!status.roundPending && !row?.confirmation_issue &&
+      <ActionButton size="compact" icon="check" variant="primary" disabled={disabled || !decision || !observation.trim() || incomplete}
       onClick={()=>{if(decision) review(decision);}}>
       {reason?'Confirm N/A':decision?'Confirm Tested · '+labels[decision]:'Confirm observation'}
-    </ActionButton>
+    </ActionButton>}
   </div>;
 }
 
@@ -142,6 +143,7 @@ export function WorksheetStepDetails(props:Props) {
     </div>
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
     {!na && <div>{tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded'}</div>}
+    {status.roundPending && <strong>{pendingRetestLabel}</strong>}
     {failed && <ResolveEntry entry={entry} edits={edits} value={value} base={props.base} stale={props.stale}/>}
     {status.reading && <TemperatureSources check={status.reading} disabled={!editable || !!failed || signed || disabled}
       choose={selectSource}/>}

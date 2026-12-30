@@ -17,9 +17,10 @@ vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),
 vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
 vi.mock('../../api/client',async original=>({
   ...await original<typeof import('../../api/client')>(),
-  getGroupCompletion:async()=>({...identity,confirmed_matrix_id:'plan',revision:1,management_revision:3,
+  getGroupCompletion:async()=>groupWait ?? ({...identity,confirmed_matrix_id:'plan',revision:1,management_revision:3,
     groups:[{group_id:'g',summary:{},status:'in_progress',steps:progress().rows.map(item=>({
       ...item,linked:!!temperature?.some(t=>t.row_id===item.row_id),
+      retest_id:item.row_id===pendingRetest?'round-2':undefined,
       evidence_review_required:!!temperature?.some(t=>t.row_id===item.row_id),
     }))}]}),
 }));
@@ -40,6 +41,8 @@ const draft=(row:WorksheetRow,result:string,comment:string):WorksheetDraft=>({
 });
 let rows:WorksheetRow[];
 let unrecorded:string|undefined;
+let pendingRetest:string|undefined;
+let groupWait:Promise<never>|undefined;
 let saved:WorksheetDraft[];
 type ThermalCheck=NonNullable<WorksheetDrafts['temperature_checks']>[number];
 let temperature:ThermalCheck[]|undefined;
@@ -69,6 +72,8 @@ beforeEach(()=>{
   window.history.replaceState({},'');
   sessionStorage.clear();localStorage.clear();vi.resetAllMocks();
   rows=[blank,heat,last];saved=[];temperature=undefined;unrecorded=undefined;
+  pendingRetest=undefined;
+  groupWait=undefined;
   vi.mocked(getWorksheet).mockImplementation(async()=>({...identity,revision:1,groups:[{id:'g',label:'1',rows}]}));
   vi.mocked(getTested).mockImplementation(async()=>progress());
   vi.mocked(checkWorksheet).mockImplementation(async()=>({drafts:drafts(),word:{...identity,status:'none',basis:'none',notice:'',file_name:'',groups:[]}}));
@@ -244,6 +249,41 @@ it.each([{...check,max_rise:'19'}, {...check,source_token:undefined}, {...check,
   set('2 Result',record.max_rise==='30'?'30':'20');
   expect(field('2 Comment').placeholder).toBe('');
   if(!record.unit) expect(field('2 Result').value).toBe('20');
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('keeps a pending retest editable without offering an ineffective individual confirmation',async()=>{
+  pendingRetest=blank.row_id;
+  saved=[draft(blank,'No detriment','Pass')];
+  await show();
+  fireEvent.click(await screen.findByRole('button',{name:'Review step 1'}));
+  expect(screen.queryByRole('button',{name:'Confirm Tested · Pass'})).toBeNull();
+  expect(screen.getByText('Retest required · Manage in Workspace')).toBeTruthy();
+  expect(screen.getByLabelText('Tested · Step 1')).toHaveProperty('disabled',true);
+  expect(screen.getByLabelText('Tested · Step 2')).toHaveProperty('disabled',false);
+  expect(field('1 Result').readOnly).toBe(false);
+  expect(field('1 Comment').value).toBe('Pass');
+  expect(screen.getByRole('button',{name:'Separate observation'})).toBeTruthy();
+  expect(header().disabled).toBe(false);
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
+it('does not reinstate a historical Pass while waiting for the retest details',async()=>{
+  groupWait=new Promise(()=>{});
+  const data=progress();
+  const issue='Retest required. Check the outstanding retest in Test Status.';
+  data.rows[0].confirmation_issue=issue;
+  vi.mocked(getTested).mockResolvedValue(data);
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  await show();
+  await screen.findByText(issue);
+  expect(screen.getByLabelText('Tested · Step 1')).toHaveProperty('checked',false);
+  expect(screen.getByLabelText('Tested · Step 1')).toHaveProperty('disabled',true);
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  expect(screen.queryByText(/Confirmed · Pass/)).toBeNull();
+  expect(screen.queryByRole('button',{name:'Confirm Tested · Pass'})).toBeNull();
+  expect(field('1 Result').value).toBe('No detriment');
   expect(confirmExecution).not.toHaveBeenCalled();
 });
 

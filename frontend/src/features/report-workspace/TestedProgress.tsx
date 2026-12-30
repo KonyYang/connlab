@@ -540,15 +540,20 @@ export function TestedHeader({title}:{title:string}) {
   </label>;
 }
 
+export const pendingRetestLabel='Retest required · Manage in Workspace';
+
 export function TestedCell({identity,token,openReview,decisionPending}:{
   identity:string;token:string;openReview?:()=>void;decisionPending?:boolean;
 }) {
   const {progress,disabled,change,pending,together,status,direct}=useContext(Progress)!;
   const row=progress?.items.get(identity);
+  const current=status(identity);
+  const confirmationIssue=direct && together && (current.roundPending?pendingRetestLabel:row?.confirmation_issue);
   const checked=row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
-    (!together || status(identity).confirmed);
-  const blocked=!checked && row && !eligibleRow(row);
-  const label=openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
+    (!together || current.confirmed);
+  const blocked=confirmationIssue || (!checked && row && !eligibleRow(row));
+  const label=confirmationIssue?confirmationIssue
+    : openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
     : direct && !checked && decisionPending && row?.state==='tested'
       ? 'Tested · Decision pending. This step was performed. Confirm the result after deciding.'
     : checked?'Tested':together?'Confirm actual completion and current results'+
