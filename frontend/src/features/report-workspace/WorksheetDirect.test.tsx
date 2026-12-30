@@ -451,13 +451,13 @@ it('displays a Pending skip only on the affected row and retains independent acc
   await act(async()=>{});
 });
 
-it('does not turn a historical Failed into Pass or rewrite its spelling on menu confirmation',async()=>{
-  saved=[draft(blank,'A visible crack','Failed')];
+it.each(['Fail','Failed','FAIL','Failed.',' failed。 '])('keeps the original failure wording "%s" on menu confirmation',async word=>{
+  saved=[draft(blank,'A visible crack',word)];
   await show();
   key('1 Comment','ArrowDown',{altKey:true});
   expect(screen.getByRole('option',{selected:true}).textContent).toBe('Fail');
   key('1 Comment','Enter');
-  expect(field('1 Comment').value).toBe('Failed');
+  expect(field('1 Comment').value).toBe(word);
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
 

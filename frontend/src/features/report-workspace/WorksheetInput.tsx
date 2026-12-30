@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {IconButton} from '../../components/common/Actions';
 import {rowKey,type Row,type WorksheetEdits} from './worksheetEdits';
 import type {Field} from './worksheetQuick';
-import {displayReading} from './worksheetCurrent';
+import {decisionFor,displayReading} from './worksheetCurrent';
 import type {QuickFillSource,TemperatureCheck} from '../../api/resultsWorksheet';
 import './worksheetInput.css';
 
@@ -81,9 +81,8 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   const opened=active!==undefined && active<items.length && !locked;
   const accepting=quick && source && hint && !opened && !skip;
   const label=comment?'Comment options':'Result options';
-  // Offer one failure choice. Opening and accepting it on a historical
-  // "Failed" must neither default to Pass nor change the author's wording.
-  const menuValue=comment && value.comment.trim().toLowerCase()==='failed'?'Fail':value[field];
+  // Match the worksheet's failure aliases without rewriting the original text.
+  const menuValue=comment && decisionFor(value.comment)==='fail'?'Fail':value[field];
   const open=()=>setActive(Math.max(0,items.indexOf(menuValue)));
   const autoUnit=useRef(false);
   const cursor=useRef<number|undefined>(undefined);
