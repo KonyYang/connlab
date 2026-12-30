@@ -453,6 +453,23 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
   });
 
+  it("dismisses the step summary on window resize without changing keyboard focus",async()=>{
+    progressPreview("cm-1",["3(a)"]);
+    apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot());
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByText("0/1 tested");
+    const step=screen.getByRole("button",{name:"3(a)"});
+    act(()=>step.focus());
+    const description=step.getAttribute("aria-description");
+    const hint=screen.getByRole("region",{name:"Step summary"});
+    fireEvent.scroll(hint);
+    expect(hint.isConnected).toBe(true);
+    fireEvent(window,new Event("resize"));
+    expect(hint.isConnected).toBe(false);
+    expect(document.activeElement).toBe(step);
+    expect(step.getAttribute("aria-description")).toBe(description);
+  });
+
   it("keeps the filtered step in place without a stale pass or stale error during rechecks", async()=>{
     progressPreview("cm-1",["1"]);
     const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"tested",verified_pass:true,reasons:[]}];

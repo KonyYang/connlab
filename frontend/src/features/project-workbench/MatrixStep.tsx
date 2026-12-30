@@ -75,7 +75,9 @@ function Hint({step,loading,button,inspect,dismiss}: {
     el.style.left = Math.max(8,Math.min(target.left-12,innerWidth-el.offsetWidth-8))+"px";
     el.style.maxHeight = Math.max(100,above,below)+"px";
     el.style.top = (below < el.offsetHeight && above > below ? target.top-el.offsetHeight : target.bottom)+"px";
-    const hide = (event:Event) => { if (!el.contains(event.target as Node)) dismiss(); };
+    const hide = (event:Event) => {
+      if (!(event.target instanceof Node) || !el.contains(event.target)) dismiss();
+    };
     window.addEventListener("scroll",hide,true);
     window.addEventListener("resize",hide);
     return () => {
