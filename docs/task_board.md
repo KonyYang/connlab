@@ -2042,7 +2042,7 @@
   "tasks": {
     "TASK_REPORT_DIRECT_EDIT_AND_GENERATE": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "D:\\PythonProject\\connlab\\local\\wt\\rui",
       "branch": "codex/report-direct-1229",
       "resources": [
@@ -2051,7 +2051,7 @@
         "report-direct-fixtures",
         "word-office-automation"
       ],
-      "integrated_head": "d1bf76c47dda1c83e2b7417dccf059d0b2e08946",
+      "integrated_head": "c24815697be78155b1bd1931509494ead1c87d51",
       "task": {
         "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
         "summary": "Report 与 Workbench 直填、自动留存、一次确认及按当前内容生成工作稿",
@@ -2093,7 +2093,7 @@
         ],
         "activation_head": "164f1868fbfc394f04216b88fa3b68314a4ec0d8",
         "started_at": "2026-12-29T16:48:36.892238Z",
-        "updated_at": "2026-12-30T01:51:06.505298Z",
+        "updated_at": "2026-12-30T02:15:49.553518Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2103,7 +2103,68 @@
           "summary": "Continue the authorized unified RUI-FR-03 Revise. Independent 003 retest details expose historical Confirmed Pass and Execution not recorded on worksheet/tested 503 (tmp/rsz/z101/proof/lost503-1798595346385116700). Show neutral unavailable until verified. Keep manual work, identity and user trials. No close or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_DIRECT_EDIT_AND_GENERATE",
+          "subject": "46eb2fa898414cf24b2d249200e2c2e068e78a93",
+          "summary": "原任务 RUI-FR-03 追加修订。执行状态读取失败、旧回复迟到和再刷新时，步骤、详情和汇总不再将历史签认作为当前通过。保留原文及已保存数。",
+          "scope_ok": true,
+          "changed_paths": [
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx"
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "独立规划核实 RUI-FR-03 执行读取失败与乱序待核的增量范围，保留原有判定及人工动作。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "两个提交。修正读取异常的步骤、详情、待判提示与汇总。见 tmp/ruf/neutral/Developer-CN.md 和 Summary-fix-CN.md。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "首轮发现 48645429 仍有汇总 P2，46eb2fa8 独立复验通过，见 tmp/ruf/neutral/Review-CN.md 和 Review-46eb2fa8-CN.md。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 同意集成，见 tmp/ruf/neutral/qa/QA.md 和 audit.json。本轮未重跑 Python 全库、Office、005 温升、真人 IME 或人工效率。既有全库 5 项基线失败和 RPC/COM 诊断仍跟踪。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立核对基线 4cb31034、两个提交、5 个 Report 路径、复审与 QA 签核、实机记录及构建摘要，主仓仅看板差异。仅本地集成。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "46eb2fa898414cf24b2d249200e2c2e068e78a93",
+            "primary_before": "41ded7eb44514e7e82106c4e6cc8946f44a58ddb",
+            "integrated_head": "c24815697be78155b1bd1931509494ead1c87d51",
+            "recovered": false
+          },
+          "validation": [
+            {
+              "status": "passed",
+              "check": "受影响前端和构建",
+              "result": "报告 1017 项及工作台 126 项共 66 文件 1143 项全通过，TypeScript 与 Vite 通过，核对 51 件构建摘要。"
+            },
+            {
+              "status": "passed",
+              "check": "独立隔离 Chrome 及业务记录",
+              "result": "003 两库共 22 个观察点，2195 帧未观察到过期确认、误报执行或汇总错误。每库工作表、执行、报告修订 57、3、27 条前后内容一致，Word 摘要未变。"
+            },
+            {
+              "status": "passed",
+              "check": "独立复审和集成前核对",
+              "result": "复验汇总 10 个时点。增量 5 个路径均在登记范围，未改后端或 Office，git diff --check 通过。"
+            }
+          ]
+        }
       }
     }
   }
