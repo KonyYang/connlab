@@ -51,10 +51,14 @@ type OverviewProps = Props & {
 
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
   const {completionError,loadingGroups} = reads;
-  // Preserve the current filter's membership during a recheck, without
-  // presenting a previous decision as verified or unmounting the focused step.
-  const completion = loadingGroups || completionError ? null : reads.completion;
-  const progress = useMemo(() => plan && buildProgress(plan,completion),[plan,completion]);
+  // Keep filter membership and the exact retest link during a recheck.
+  // WorksheetBasis checks that link against the live round at the destination.
+  // Only the neutral projection may be displayed until the read finishes.
+  const snapshot = completionError ? null : reads.completion;
+  const navigation = useMemo(() => plan && buildProgress(plan,snapshot),[plan,snapshot]);
+  const completion = loadingGroups ? null : snapshot;
+  const progress = useMemo(() => loadingGroups && plan && snapshot ? buildProgress(plan,null) : navigation,
+    [loadingGroups,plan,snapshot,navigation]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
   const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
@@ -78,11 +82,9 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   // the exact step visible until the user changes their own view.
   const visible = useMemo(() => {
     const matches = new Set<MatrixProjectionTokenCell>();
-    const source = loadingGroups && plan && reads.completion && view.filter!=="all"
-      ? buildProgress(plan,reads.completion) : progress;
-    for (const step of source?.steps.values() ?? []) if (matchesProgress(step,view)) matches.add(step.cell);
+    for (const step of navigation?.steps.values() ?? []) if (matchesProgress(step,view)) matches.add(step.cell);
     return matches;
-  },[progress,view,loadingGroups,plan,reads.completion]);
+  },[navigation,view]);
   const outside = pinned && target && !visible.has(target);
   const waiting = view.filter!=="all" && loadingGroups;
   useLayoutEffect(() => {
@@ -105,19 +107,20 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     select(cell);
     const step = cell.evidenceStep;
     if (!launch) return;
-    if (!step || step.projectId !== projectId || !progress?.steps.get(cell)?.unique) {
+    const destination = navigation?.steps.get(cell);
+    if (!step || step.projectId !== projectId || !destination?.unique) {
       setBlocked("Cannot uniquely locate this step. Check the confirmed Matrix.");
       return;
     }
     if (guard()) return;
     rememberPosition({step},button,view);
-    const facts=progress.steps.get(cell)?.facts;
+    const facts=destination.facts;
     // Opening a cell means edit here. Open a comparison only from a review
     // action or when the destination must verify an explicit retest round.
     const review=facts && (facts.retest_id || inspect && (facts.review_required || facts.evidence_review_required ||
       facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
     launch(review ? {...step,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : step);
-  },[guard,launch,progress,projectId,view]);
+  },[guard,launch,navigation,projectId,view]);
 
   function renderCompletion(item:TestGroup) {
     return <GroupStatus item={item} open={button=>setDetail({item,button})}/>;
@@ -147,7 +150,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
-  const detailGroup=detail && (progress?.groups.get(detail.item.group_key) ?? detail.item);
+  const detailGroup=detail && (navigation?.groups.get(detail.item.group_key) ?? detail.item);
   const jump=()=>{
     const row=table.current?.querySelector<HTMLElement>(".wb-group-status");
     row?.focus({preventScroll:true});

@@ -122,6 +122,9 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
   const conflict=changed && (edit.event!==item.event_id || edit.base!==saved);
   const commands=useGroupCommands(project,item,reads,saving);
   const {writable,base,history}=commands;
+  // Keep local note and form edits mounted, but never pair the old group's
+  // totals with unverified rows or allow a jump using an incomplete round.
+  const current=reads.completion && !reads.loadingGroups;
   const unlinked=reads.completion?.unlinked_history ?? [];
   const hasHistory=!!item.management?.history.length || !!unlinked.length;
   useLayoutEffect(()=>{
@@ -194,9 +197,10 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
       </>}</p>}
     {commands.backup && <p role="alert">Saved. Library backup pending.
       <ActionButton size="compact" icon="refresh" busy={commands.busy} onClick={()=>void commands.retryBackup()}>Retry backup</ActionButton></p>}
+    {reads.loadingGroups && <p role="status">Loading status…</p>}
     {history?<ManagementHistory item={item} commands={commands} unlinked={unlinked}/>:
       base?<ManagementForm item={item} commands={commands} unlinked={unlinked} steps={steps}/>:<>
-    {reads.completion && <><div className="wb-group-heading" data-state={item.status}><strong>{groupLabels[item.status]}{item.historical && " · Historical"}</strong>
+    {current && <><div className="wb-group-heading" data-state={item.status}><strong>{groupLabels[item.status]}{item.historical && " · Historical"}</strong>
       {!!s.applicable && <span>{s.tested}/{s.applicable} tested</span>}</div>
     {item.historical && <p>Earlier completion{item.completed_at && " · "+item.completed_at.slice(0,10)} counts. Missing step records do not need to be re-entered.</p>}
     {item.status==="check_completion" && <p>Earlier completion conflicts with current records. Check the steps below.</p>}
@@ -204,7 +208,7 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
       s.not_applicable && s.not_applicable+" N/A",s.unknown && s.unknown+" unknown"].filter(Boolean).join(" · ")}</p>
     {!edit && <ManagementActions item={item} commands={commands}/>}
     </>}
-    {!reads.completion && <p role="alert">{reads.completionError || "Test Status unavailable. Refresh the project."}</p>}
+    {!reads.completion && !reads.loadingGroups && <p role="alert">{reads.completionError || "Test Status unavailable. Refresh the project."}</p>}
     {reads.completion?.read_only && <p>{reads.completion.read_only}</p>}
     {edit?<section className="wb-edit-note">
       <label>Management note<textarea aria-label={groupName(item)+" description"} ref={input} maxLength={2000} rows={4}
@@ -226,7 +230,7 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
         onClick={()=>setEdit({base:saved,event:item.event_id,value:saved})}>Edit note</ActionButton>}
     </>}
     {error && !conflict && <p role="alert">{error}</p>}
-    {reads.completion && !edit && <GroupSteps item={item} steps={steps} disabled={commands.busy} open={step=>leave(()=>open(step))}/>}
+    {current && !edit && <GroupSteps item={item} steps={steps} disabled={commands.busy} open={step=>leave(()=>open(step))}/>}
     </>}
   </dialog>,document.body);
 }
