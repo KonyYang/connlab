@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabels, markerLabels, stepCaption, stepSymbols, groupLabels, reportLabel, type StepProgress} from "./matrixProgress";
+import {executionLabels, markerLabels, stepCaption, stepSymbols, groupLabels, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -90,6 +90,22 @@ function Hint({step,loading,button,inspect,dismiss}: {
   </div>;
 }
 
+function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
+  if (loading) return markerLabels.loading[1];
+  const {execution,facts}=step;
+  const progress=step.executionConflict ? "Tested conflict · "+step.executionConflict :
+    execution==="unknown" ? "Execution unknown" : executionLabels[execution];
+  // The outcome, secondary marker and saved comment often say the same thing.
+  // Keep the authored comment intact even when it contains a separator.
+  const labels=new Set([progress,"Chapter 6",...reportLabel(step).split(" · ")]);
+  if (!facts?.pending && !facts?.verified_pass && !facts?.verified_fail && !facts?.reported_fail) {
+    labels.add(stepCaption(step));
+  }
+  for(const key of risks) labels.add(markerLabels[key][1]);
+  if(facts?.saved_comment) labels.add(facts.saved_comment);
+  return Array.from(labels).join(" · ");
+}
+
 export const MatrixStep = memo(function MatrixStep({step,loading,selected,activate,restoring}: Props) {
   const [show,setShow] = useState(false);
   const [details,setDetails] = useState(false);
@@ -98,13 +114,9 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
   const hide = () => { clearTimeout(timer.current); setShow(false); };
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
-  const {cell,unique,execution} = step;
-  const progress = step.executionConflict ? "Tested conflict · "+step.executionConflict :
-    execution === "unknown" ? "Execution unknown" : executionLabels[execution];
+  const {cell,unique} = step;
   const [main,...risks]=stepSymbols(step,loading);
-  const description=loading ? markerLabels.loading[1] :
-    [progress,stepCaption(step),...risks.map(key=>markerLabels[key][1]),"Chapter 6",reportLabel(step),
-      step.facts?.saved_comment].filter(Boolean).join(" · ");
+  const description=describeStep(step,loading,risks);
   return <span className="wb-step"
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
@@ -112,7 +124,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
       ref={button} type="button" data-report={main}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
-      aria-description={`${cell.groupLabel} · ${cell.testItem} · ${description} · ${cell.method} · ${cell.condition} · ${cell.requirement}`}
+      aria-description={[cell.groupLabel,cell.testItem,description,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
       aria-keyshortcuts="F2"
       onFocus={() => { if (!restoring.current && !details) setShow(true); }}
       onBlur={hide}

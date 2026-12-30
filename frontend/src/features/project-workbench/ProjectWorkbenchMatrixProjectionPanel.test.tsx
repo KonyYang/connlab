@@ -434,7 +434,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(one.textContent).toBe("?1!");
     expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("✓3(a)");
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
-    expect(one.getAttribute("aria-description")).toContain("Pending");
+    expect(one.getAttribute("aria-description")?.match(/Pending/g)).toHaveLength(1);
+    expect(one.getAttribute("aria-description")?.match(/Review required/g)).toHaveLength(1);
     const hint=screen.getByRole("region",{name:"Step summary"});
     expect(hint.textContent).not.toContain("Loading status");
     expect(hint.textContent).toContain("Check observation");
