@@ -429,8 +429,15 @@ export function useHeldResults() {
   return useContext(Progress)?.held;
 }
 
+export function useExecutionNotice() {
+  const context=useContext(Progress);
+  return context?.direct?context.executionNotice:undefined;
+}
+
 export function CurrentResultLabel({identity,children}:{identity?:string;children:ReactNode}) {
   const held=useHeldResults();
+  const notice=useExecutionNotice();
+  if(notice) return <>{notice}</>;
   return identity && held?.has(identity)?<>Review again</>:children;
 }
 

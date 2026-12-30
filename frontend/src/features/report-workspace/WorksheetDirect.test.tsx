@@ -314,8 +314,17 @@ it.each([0,1])('rejects a late pre-retest group even with an execution revision 
   expect(recordTested).not.toHaveBeenCalled();
 });
 
+async function openProgress(){
+  fireEvent.click(screen.getByText('Group tools'));
+  fireEvent.click(await screen.findByText('Report progress'));
+  return screen.getByLabelText('Report progress');
+}
+
 function noCurrentPass(){
   const box=screen.getByLabelText('Tested · Step 2') as HTMLInputElement;
+  const report=screen.getByLabelText('Report progress');
+  expect(report.textContent).not.toContain('1/3 confirmed');
+  expect(report.textContent).toContain('saved');
   expect(box.checked).toBe(false);
   expect(box.disabled).toBe(true);
   expect(box.closest('tr')?.getAttribute('data-outcome')).toBeNull();
@@ -334,6 +343,7 @@ it('waits for the first execution read before presenting a saved standalone deci
     target={null}/></InternalReportMode.Provider>);
   fireEvent.click(await screen.findByRole('button',{name:'Details for step 2'}));
   expect(screen.getByText('Checking Tested progress…')).toBeTruthy();
+  await openProgress();
   noCurrentPass();
   await act(async()=>send(progress()));
   expect(await screen.findByText(/Confirmed · Pass/)).toBeTruthy();
@@ -346,6 +356,7 @@ it('distinguishes an unavailable Tested read from real unknown execution and ret
   await show();
   fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
   await screen.findByText('Retest required · Manage in Workspace');
+  expect((await openProgress()).textContent).toContain('0/3 confirmed');
   const active=field('2 Result');
   act(()=>active.focus());
   active.setSelectionRange(1,4,'backward');
@@ -353,6 +364,7 @@ it('distinguishes an unavailable Tested read from real unknown execution and ret
   fireEvent.focus(window);
   const retry=await screen.findByRole('button',{name:'Refresh progress'});
   noCurrentPass();
+  expect(screen.getByLabelText('Report progress').textContent).toContain('Tested unavailable');
   expect(screen.queryByText('Execution not recorded')).toBeNull();
   expect(screen.getByLabelText('Tested · Step 2').getAttribute('aria-description')).toBe('Tested unavailable');
   expect([active.selectionStart,active.selectionEnd,active.selectionDirection]).toEqual([1,4,'backward']);
@@ -360,6 +372,7 @@ it('distinguishes an unavailable Tested read from real unknown execution and ret
   fireEvent.click(retry);
   await screen.findByText('Retest required · Manage in Workspace');
   expect(screen.getByText('Execution not recorded')).toBeTruthy();
+  expect(screen.getByLabelText('Report progress').textContent).toContain('0/3 confirmed');
   noCurrentPass();
   expect(recordTested).not.toHaveBeenCalled();
   expect(confirmExecution).not.toHaveBeenCalled();
@@ -370,6 +383,7 @@ it('holds an observed retest across a stale execution response and the next focu
   await show();
   fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
   expect(await screen.findByText(/Confirmed · Pass/)).toBeTruthy();
+  expect((await openProgress()).textContent).toContain('1/3 confirmed');
   const old=progress();
   const latest={...progress(),management_revision:4};
   latest.rows[1].confirmation_issue='Retest required. Check the outstanding retest in Test Status.';
@@ -388,6 +402,7 @@ it('holds an observed retest across a stale execution response and the next focu
   delay();
   fireEvent.focus(window);
   noCurrentPass();
+  expect(screen.getByLabelText('Report progress').textContent).toContain('Checking Tested progress…');
   await act(async()=>send(latest));
   noCurrentPass();
   await act(async()=>respond(group));
