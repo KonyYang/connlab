@@ -329,6 +329,21 @@ describe('Internal report · one-way output',()=>{
     expect(receipt.queryByText('Appendix A')).toBeNull();
   });
 
+  it.each(['M1','another'])('offers a direct step link only for the active Matrix on a rejected output (%s)',async matrix=>{
+    const reason='Group 1 · Step 2 · Test condition · Report 450A · Matrix 500 A. Check this step.';
+    setup({...report,context:{...report.context,matrix_id:'M1'}},route=>{
+      if(route==='inspect-output') throw new ApiRequestError(reason,409,{code:'report_step_review',message:reason,
+        project_id:'demo',matrix_id:matrix,group_id:'group1',row_id:'heat',step_token:'2'});
+      return [];
+    },[{id:'purpose',number:1,title:'Purpose',blocks:[]},{id:'results-id',number:6,title:'Test results',blocks:[]}]);
+    await activate('Generate Report');
+    const panel=within(await screen.findByRole('dialog',{name:'Generate Report'}));
+    expect(await panel.findByText(reason)).toBeTruthy();
+    expect(!!panel.queryByRole('button',{name:'Review step'})).toBe(matrix==='M1');
+    await activate('Back to editor');
+    expect(commands('generate')).toHaveLength(0);
+  });
+
   it('returns to current inputs on a rejected inspection without asking to recheck the folder',async()=>{
     const reason='Group 1 · Step 2 · Test condition · Report 450A · Matrix 500 A. Check this step.';
     setup(report,route=>{

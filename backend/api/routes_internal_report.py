@@ -9,6 +9,7 @@ from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
 from backend.application.report_authoring import internal_output, internal_state, internal_transfer, version_comparison
+from backend.application.report_authoring.current_projection import OutputStepReview, OutputView
 from backend.application.report_authoring.live import ReceiptPending
 from backend.shared.office_trace import phase, trace_scope
 
@@ -30,7 +31,6 @@ class Destination(Version):
 
     def view(self, isolated):
         if self.current_content:
-            from backend.application.report_authoring.current_projection import OutputView
             versions = self.worksheet_versions
             return OutputView(isolated.open_preparation, None if versions is None else [r.model_dump() for r in versions])
         if self.worksheet_versions is not None:
@@ -62,6 +62,9 @@ def _run(service, project, operation, *, read=False):
     try:
         value = operation()
         return value if read else _state(service, project)
+    except OutputStepReview as exc:
+        raise HTTPException(409, dict(code='report_step_review', message=str(exc),
+                                      project_id=project, **exc.target)) from exc
     except internal_output.GenerationReview as exc:
         raise HTTPException(409, dict(code='report_generation_review', message=str(exc))) from exc
     except internal_output.GenerationMissing as exc:

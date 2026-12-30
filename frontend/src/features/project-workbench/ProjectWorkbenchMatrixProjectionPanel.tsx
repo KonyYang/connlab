@@ -50,8 +50,11 @@ type OverviewProps = Props & {
 };
 
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
-  const {completion,completionError,loadingGroups} = reads;
-  const progress = useMemo(() => plan && buildProgress(plan,completionError?null:completion),[plan,completion,completionError]);
+  const {completionError,loadingGroups} = reads;
+  // Preserve the current filter's membership during a recheck, without
+  // presenting a previous decision as verified or unmounting the focused step.
+  const completion = loadingGroups || completionError ? null : reads.completion;
+  const progress = useMemo(() => plan && buildProgress(plan,completion),[plan,completion]);
   const launch = useContext(LaunchWorksheet);
   const [selected,select] = useState(() => target ?? Object.values(plan?.rows[0]?.cellsByGroupKey ?? {})[0]?.[0]);
   const sameVisit=!!target || !!(origin?.matrix && origin.matrix===plan?.confirmedMatrixId);
@@ -75,9 +78,11 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   // the exact step visible until the user changes their own view.
   const visible = useMemo(() => {
     const matches = new Set<MatrixProjectionTokenCell>();
-    for (const step of progress?.steps.values() ?? []) if (matchesProgress(step,view)) matches.add(step.cell);
+    const source = loadingGroups && plan && reads.completion && view.filter!=="all"
+      ? buildProgress(plan,reads.completion) : progress;
+    for (const step of source?.steps.values() ?? []) if (matchesProgress(step,view)) matches.add(step.cell);
     return matches;
-  },[progress,view]);
+  },[progress,view,loadingGroups,plan,reads.completion]);
   const outside = pinned && target && !visible.has(target);
   const waiting = view.filter!=="all" && loadingGroups;
   useLayoutEffect(() => {
@@ -132,7 +137,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (wrap) wrap.scrollTop = wrap.scrollLeft = 0;
   };
   const steps = Array.from(progress?.steps.values() ?? []);
-  const loadingStatus = loadingGroups && !completion && !completionError;
+  const loadingStatus = loadingGroups && !completionError;
   const markers = new Set(steps.flatMap(step=>stepSymbols(step,loadingStatus)));
   const summary=completion?.summary;
   // This total has the same scope as the Pending filter, even while the

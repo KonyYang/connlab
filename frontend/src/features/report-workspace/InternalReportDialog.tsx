@@ -9,6 +9,7 @@ import {
 import {runtimeSessionStorage} from '../../runtimeEnvironment';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {ReportDialog} from './ReportDialog';
+import type {StepLink} from './stepLink';
 import {downloadBlob} from './downloadBlob';
 import './internalReport.css';
 
@@ -28,11 +29,26 @@ type PanelProps={
   dialog:InternalDialog;state:ReportAuthoringState;locked:boolean;
   close:()=>void;begin:()=>null|(()=>void);commit:(next:ReportAuthoringState)=>void;
   openHistorical?:()=>void;
+  reviewStep?:(step:StepLink)=>boolean;
 };
 
-export function InternalReportDialog({dialog,state,locked,begin,close,commit,openHistorical}:PanelProps) {
+function outputStep(error:Error|undefined,state:ReportAuthoringState):StepLink|undefined {
+  if (!(error instanceof ApiRequestError) || error.status!==409) return;
+  const d=error.detail as Record<string,unknown>|null;
+  if (d?.code!=='report_step_review' || d.project_id!==state.project_id ||
+      !state.context.matrix_id || d.matrix_id!==state.context.matrix_id) return;
+  const {group_id:group,row_id:row,step_token:token}=d;
+  if (typeof group==='string' && group.trim() && typeof row==='string' && row.trim() &&
+      typeof token==='string' && token.trim())
+    return {projectId:state.project_id,matrix:state.context.matrix_id,group,row,token};
+}
+
+export function InternalReportDialog({dialog,state,locked,begin,close,commit,openHistorical,reviewStep}:PanelProps) {
   const [progress,setProgress]=useState('');
-  const [error,setError]=useState('');
+  const [failure,setFailure]=useState<Error>();
+  const error=failure?.message ?? '';
+  const focus=useRef<HTMLElement|null>(dialog.trigger);
+  const step=dialog.content?.expected_revision===state.revision ? outputStep(failure,state) : undefined;
   const active=useRef(true);
   useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   const busy=!!progress;
@@ -40,10 +56,10 @@ export function InternalReportDialog({dialog,state,locked,begin,close,commit,ope
     if (busy) return;
     const release=begin();
     if (!release) return;
-    setError('');
+    setFailure(undefined);
     setProgress(label);
     void task().catch(cause=>{
-      if (active.current) setError(cause instanceof Error ? cause.message : 'Unable to complete this action. Check the report and try again.');
+      if (active.current) setFailure(cause instanceof Error ? cause : new Error('Unable to complete this action. Check the report and try again.'));
     }).finally(()=>{
       release();
       if (active.current) setProgress('');
@@ -59,11 +75,18 @@ export function InternalReportDialog({dialog,state,locked,begin,close,commit,ope
   const common={state,locked,busy,run,install};
   if (dialog.action==='generate') return <Generate {...common} content={dialog.content}
     render={(body,backOnly)=><ReportDialog title={titles.generate} busy={busy} focusHeading compact
-      returnFocusTarget={dialog.trigger} onClose={close}>
+      returnFocusTarget={focus} onClose={close}>
       <div className="internal-report-operation">
         {body}
         {busy && <p role="status">{progress}</p>}
         {error && <p role="alert">{error}</p>}
+        {backOnly && step && reviewStep && <ActionButton size="compact" variant="primary" disabled={busy || locked}
+          onClick={()=>{
+            if (!reviewStep(step)) return;
+            // The verified worksheet cell now owns focus, not Generate Report.
+            focus.current=null;
+            close();
+          }}>Review step</ActionButton>}
         <ActionButton size="compact" disabled={busy} onClick={close}>{backOnly?'Back to editor':'Cancel'}</ActionButton>
       </div>
     </ReportDialog>} error={error}/>;

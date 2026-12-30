@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactElement } from "react";
 export function ReportDialog({ title, busy, compact = false, focusHeading = false, onClose, returnFocusTarget, children }: {
   title: string; busy: boolean; onClose: () => void;
   compact?: boolean; focusHeading?: boolean;
-  returnFocusTarget: HTMLElement | null; children: import("react").ReactNode;
+  returnFocusTarget: HTMLElement | null | import("react").RefObject<HTMLElement|null>; children: import("react").ReactNode;
 }): ReactElement {
   const dialog = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -12,7 +12,8 @@ export function ReportDialog({ title, busy, compact = false, focusHeading = fals
     return () => {
       window.setTimeout(() => {
         // React may replay this effect while the dialog is still mounted.
-        if (!panel?.isConnected && returnFocusTarget?.isConnected) returnFocusTarget.focus();
+        const target=returnFocusTarget && 'current' in returnFocusTarget ? returnFocusTarget.current : returnFocusTarget;
+        if (!panel?.isConnected && target?.isConnected) target.focus();
       }, 0);
     };
   }, [returnFocusTarget, focusHeading]);

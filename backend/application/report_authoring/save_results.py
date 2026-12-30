@@ -132,7 +132,10 @@ def select_rows(service, inputs, data, info):
         if (row and row.get('quick_issue') and not row.get('body_written')
                 and row.get('word_state') != 'written'):
             ready.pop(key, None)
-            info['excluded'].append(_notice(item, 'stale', row['quick_issue']))
+            # Use the same verified comparison as the worksheet. A changed
+            # scope can invalidate the confirmation even before the user edits.
+            reason = row.get('body_basis_review') and row.get('word_reason')
+            info['excluded'].append(_notice(item, 'stale', reason or row['quick_issue']))
             continue
         measure = measurements.get(key)
         specialist = key in linked or measure or (row and row.get('measurement_id'))

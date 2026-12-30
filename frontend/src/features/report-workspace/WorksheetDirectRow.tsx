@@ -137,7 +137,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
         </td>;
       })}
       <td className="c6-sign" data-label="Tested">
-        <div><TestedCell identity={key} token={step.token}
+        <div><TestedCell identity={key} token={step.token} decisionPending={pending}
           openReview={status.reading?.after_retest && !status.confirmed?
             ()=>{if (!detail) toggle();}:undefined}/></div>
       </td>

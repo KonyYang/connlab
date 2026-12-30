@@ -7,7 +7,7 @@ import {displayReading} from './worksheetCurrent';
 import type {QuickFillSource,TemperatureCheck} from '../../api/resultsWorksheet';
 import './worksheetInput.css';
 
-export const comments=['Pass','Fail','N/A','Pending','Failed','Refer','Acceptable'];
+export const comments=['Pass','Fail','N/A','Pending','Refer','Acceptable'];
 
 function OptionMenu({anchor,id,index,select,items,label}:{
   anchor:HTMLTextAreaElement;id:string;index:number;select:(text:string)=>void;items:string[];label:string;
@@ -81,7 +81,10 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   const opened=active!==undefined && active<items.length && !locked;
   const accepting=quick && source && hint && !opened && !skip;
   const label=comment?'Comment options':'Result options';
-  const open=()=>setActive(Math.max(0,items.indexOf(value[field])));
+  // Offer one failure choice. Opening and accepting it on a historical
+  // "Failed" must neither default to Pass nor change the author's wording.
+  const menuValue=comment && value.comment.trim().toLowerCase()==='failed'?'Fail':value[field];
+  const open=()=>setActive(Math.max(0,items.indexOf(menuValue)));
   const autoUnit=useRef(false);
   const cursor=useRef<number|undefined>(undefined);
   useLayoutEffect(()=>{
@@ -91,7 +94,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   });
   const select=(text:string)=>{
     setActive(undefined);
-    if (text===value[field] && (direct || !comment)) return;
+    if (text===menuValue && (direct || !comment || menuValue!==value[field])) return;
     edits.editCell(value,field,text,{menu:true,withdraw:!comment && withdraw});
   };
   useLayoutEffect(()=>{

@@ -453,6 +453,34 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
   });
 
+  it("keeps the filtered step in place without a stale pass or stale error during rechecks", async()=>{
+    progressPreview("cm-1",["1"]);
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"tested",verified_pass:true,reasons:[]}];
+    const summary={...counts,total:1,applicable:1,tested:1,unknown:0,verified_pass:1};
+    const current=snapshot({summary,groups:[{...initial,summary,steps}]});
+    let fail!:()=>void, recover!:()=>void;
+    apiMocks.getGroupCompletion.mockResolvedValueOnce(current)
+      .mockImplementationOnce(()=>new Promise((_,reject)=>{ fail=()=>reject(new Error("offline")); }))
+      .mockImplementationOnce(()=>new Promise(resolve=>{ recover=()=>resolve(current); }));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByText("1/1 tested");
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"tested"}});
+    const step=screen.getByRole("button",{name:"1"});
+    expect(step.textContent).toBe("✓1");
+    fireEvent(window,new Event("focus"));
+    expect(step.isConnected).toBe(true);
+    expect(step.textContent).toBe("…1");
+    expect(screen.queryByText("1/1 tested")).toBeNull();
+    await act(async()=>fail());
+    expect(screen.getByRole("alert").textContent).toContain("Refresh");
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"all"}});
+    fireEvent(window,new Event("focus"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button",{name:"1"}).textContent).toBe("…1");
+    await act(async()=>recover());
+    expect(screen.getByRole("button",{name:"1"}).textContent).toBe("✓1");
+  });
+
   it("counts matched Pending decisions across filters and clears the count when verification fails",async()=>{
     progressPreview("cm-1",["1","2","3"]);
     const base={group_id:"ga",row_id:"r1",state:"tested",review_required:true,reasons:[]};

@@ -32,8 +32,13 @@ def result_identity(service, state):
                    ws.store.merge_facts(project, matrix)])
 
 
-def _review(group, step, message):
-    raise Conflict(f"Group {group['label']} · Step {step['token']} · {message}")
+class OutputStepReview(Conflict):
+    """Only an unambiguous physical row can offer a jump back to the editor."""
+
+    def __init__(self, plan, group, step, reason):
+        super().__init__(f"Group {group['label']} · Step {step['token']} · {reason}")
+        self.target = dict(matrix_id=plan['matrix_id'], group_id=group['id'],
+                           row_id=step['row_id'], step_token=step['token'])
 
 
 def _check_omissions(inputs, info, cells, drafts):
@@ -47,7 +52,7 @@ def _check_omissions(inputs, info, cells, drafts):
         draft = drafts.get(step_key(notice))
         if (notice['status'] in {'editing', 'figure_pending', 'protected_row'} or not draft or not entry
                 or _cells(draft) != entry[2] or not _compatible(step, entry)):
-            _review(group, step, notice['reason'])
+            raise OutputStepReview(plan, group, step, notice['reason'])
 
 
 def _confirmed(fact, evidence):
