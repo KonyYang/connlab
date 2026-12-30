@@ -42,7 +42,7 @@ const draft=(row:WorksheetRow,result:string,comment:string):WorksheetDraft=>({
 let rows:WorksheetRow[];
 let unrecorded:string|undefined;
 let pendingRetest:string|undefined;
-let groupWait:Promise<never>|undefined;
+let groupWait:Promise<unknown>|undefined;
 let saved:WorksheetDraft[];
 type ThermalCheck=NonNullable<WorksheetDrafts['temperature_checks']>[number];
 let temperature:ThermalCheck[]|undefined;
@@ -285,6 +285,33 @@ it('does not reinstate a historical Pass while waiting for the retest details',a
   expect(screen.queryByRole('button',{name:'Confirm Tested · Pass'})).toBeNull();
   expect(field('1 Result').value).toBe('No detriment');
   expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it.each([0,1])('rejects a late pre-retest group even with an execution revision gap of %i',async gap=>{
+  saved=[{...draft(blank,'No detriment','Pass'),decision}];
+  await show();
+  const checkbox=screen.getByLabelText('Tested · Step 1');
+  await waitFor(()=>expect(checkbox).toHaveProperty('checked',true));
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  expect(screen.getByText(/Confirmed · Pass/)).toBeTruthy();
+  const data=progress();
+  data.management_revision=4;
+  data.revision=1+gap;
+  data.rows[0].confirmation_issue='Retest required. Check the outstanding retest in Test Status.';
+  vi.mocked(getTested).mockResolvedValue(data);
+  let release!:(old:unknown)=>void;
+  groupWait=new Promise(resolve=>{release=resolve;});
+  fireEvent.focus(window);
+  await waitFor(()=>expect(checkbox).toHaveProperty('checked',false));
+  await act(async()=>release({...identity,confirmed_matrix_id:'plan',revision:1,management_revision:3,
+    groups:[{group_id:'g',summary:{},status:'in_progress',steps:progress().rows}]}));
+  expect(checkbox).toHaveProperty('checked',false);
+  expect(checkbox).toHaveProperty('disabled',true);
+  expect(screen.queryByText(/Confirmed · Pass/)).toBeNull();
+  expect(screen.queryByRole('button',{name:'Confirm Tested · Pass'})).toBeNull();
+  expect(field('1 Comment').value).toBe('Pass');
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(recordTested).not.toHaveBeenCalled();
 });
 
 it('opens a completed retest at the current measurement and confirms only that explicit reading',async()=>{

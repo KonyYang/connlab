@@ -243,7 +243,10 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   }
 
   const snapshot=useGroupResults(project,matrix,!!data?.group_counts,evidence);
-  const results=snapshot===null?null:snapshot?.groups;
+  // A new retest can advance group management without changing Tested.
+  // Never let a late pre-retest read revive the previous decision.
+  const outdated=snapshot && data && (snapshot.management ?? 0)<(data.management_revision ?? 0);
+  const results=snapshot===null || outdated?null:snapshot?.groups;
   const progress=useMemo(()=>testedProgress(groups,data,results),[groups,data,results]);
   const current=progress?.summaries.get(group.id);
   const eligible=current?.eligible ?? 0;
