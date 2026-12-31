@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2084,89 +2084,17 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T14:45:08.146281Z",
+        "updated_at": "2026-12-31T14:46:36.448711Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
           "stage": "revision",
           "status": "running",
-          "summary": "User pre-close follow-up for full non-Office validation and isolated Word preview COM cleanup in word_document_gateway.py. No close, push or business data changes.",
+          "summary": "User approved a local revision after Word verification, correcting scope to Done confirmation, matrix status, chapter 6 history templates and automatic extrema comments. Preserve release gates. No close or push.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
-          "subject": "46c49c762868c6262bf36fc05faba4911688591a",
-          "summary": "Pre-close follow-up releases Word preview COM proxies before teardown, retains actionable step conflicts and rejects incomplete UNC destinations. Updated scoped workflow and professional calculation regressions. Full Python gate and real Word preview passed. Older recovery files retained. Local only, leave ready_for_close.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/infrastructure/files/windows_io_path.py",
-            "backend/infrastructure/office/word_document_gateway.py",
-            "tests/integration/test_current_matrix_sequence.py",
-            "tests/integration/test_official_project_workspace_api.py",
-            "tests/integration/test_r1_result_safety.py",
-            "tests/integration/test_worksheet_direct_entry.py",
-            "tests/unit/report_authoring/test_visual_preview.py",
-            "tests/unit/test_llcr_result_workbook_gateway.py",
-            "tests/unit/test_windows_io_path.py"
-          ],
-          "validation": [
-            {
-              "suite": "Non-Office Python",
-              "status": "passed",
-              "result": "Standard scripts/run_tests.ps1 -Suite Python on the final 46c49c76, project Python 3.11.9, unset PYTEST_ADDOPTS and fresh short roots. Exit 0 in 5146.85 s. 9572 passed, 17 skipped, 34 Office deselected. Matched all 9589 selected items against 727 files. Eight first-run failures were reproduced and resolved; both full logs retained under logs/validation-p6-27."
-            },
-            {
-              "suite": "Report, sample scope and downstream records",
-              "status": "passed",
-              "result": "Three public paths retain the specific changed-condition reason at 20/21 C and do not publish. Inspection and generation return report_step_review with the exact target. Chapter 4/5 numeric conflict checks retained. Updated superseded sample scopes, relocation and LLCR test fixtures without weakening original file, provenance or corrected-value checks. Targeted independent QA batches of 107, 107, 124 and 264 passed, with overlap."
-            },
-            {
-              "suite": "Installed Word and ownership",
-              "status": "passed",
-              "result": "Three final 3-page previews at 20.5/21.5/22.5, then new value 23.5 verified in the generated DOCX. Verified process exits 3.98/4.05/2.72 s after return, interface counts 0 to 0, handles and scratch released. Neither RPC code occurred on final run. Both reproduced in delayed-release control. No suppression. Other Office tests not run."
-            },
-            {
-              "suite": "Windows paths and coverage limits",
-              "status": "passed",
-              "result": "Python 3.11.9 and 3.13.3 passed 23 path cases each. All 9 additional feedback cases passed on 3.13, including the three CopyFile2 skips on 3.11. Remaining gate skips: eight symlink permission, five local template or data and one manual Excel. Warnings: Starlette TestClient deprecation and duplicate OpenAPI operation ID. No real project migration, shared drive, delivery or History cleanup. Earlier recovery copies may persist past seven days."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "result": "Independent read-only baseline and safety analysis for COM lifetime, step conflict priority, migrated outputs, LLCR and Windows path boundaries."
-            },
-            "developer": {
-              "status": "passed",
-              "result": "Seven focused commits. Verified isolated reproductions, pre-P0 control and correction tests. Protected originals, unknown ownership and first exception. No real project migration or external output."
-            },
-            "reviewer": {
-              "status": "passed",
-              "result": "Independent review of all eleven files approved 46c49c76 after addressing an additional bound Documents property failure. No outstanding finding."
-            },
-            "qa": {
-              "status": "passed",
-              "result": "Independent QA on the reviewed revisions verified targeted suites and reconciled 9589 items in 727 files, all eight failures closed. Reviewed installed Word, portable data and both Windows Python runtimes."
-            },
-            "integrator": {
-              "status": "passed",
-              "result": "Independent preflight confirmed 755a52fd clean primary and 46c49c76 clean registered tree, base 077dd76b, activation ancestry, exact eleven files and test logs. Serial local finish only."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "46c49c762868c6262bf36fc05faba4911688591a",
-            "primary_before": "755a52fde7a6182387abc9a09c6615c9b3cf3b8c",
-            "integrated_head": "cd8a18eb782ecc77a128d736743cda2ae86545c2",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
