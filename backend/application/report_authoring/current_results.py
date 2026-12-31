@@ -3,7 +3,7 @@ from decimal import Decimal
 import re
 from uuid import UUID, uuid5
 
-from backend.domain.results_worksheet import inspection_conflict, measurement_text, selected_comment
+from backend.domain.results_worksheet import current_inspection, inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
 from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression
@@ -19,7 +19,7 @@ def supports_current_result(step):
 
 def supports_ordinary_entry(step):
     """Display and project the same ordinary results, without expanding N/A eligibility."""
-    return supports_current_result(step) or bool(step.get('qualitative') and not step.get('metrics'))
+    return supports_current_result(step) or bool(current_inspection(step).get('qualitative') and not step.get('metrics'))
 
 
 def _reading(value):
@@ -100,7 +100,7 @@ def result_conflict(step, draft):
                 return f'Measured values indicate {expected}. Check the readings and Comment against the requirement.'
             # A matched reading is complete. In particular nA is not an N/A marker.
             return None
-    return inspection_conflict(step, draft['result'], 'pass' if passing else 'fail')
+    return inspection_conflict(current_inspection(step), draft['result'], 'pass' if passing else 'fail')
 
 
 _NA_LABELS = ('n/a', 'not applicable')
@@ -164,8 +164,8 @@ def apply_current_edit(step, values, previous, request, *, linked=False):
         if (not linked and values.get('observation_mode') != 'separate'
                 and not any(previous.get(k) for k in ('decision', 'measurement_id', 'temperature_basis', 'revocation'))):
             calculated = _temperature_comment(step, result) or measured_comment(step, result)
-        if request.get('result_selected') and result and not calculated:
-            calculated = selected_comment(step, result) or 'Pending'
+            if request.get('result_selected') and result and not calculated:
+                calculated = selected_comment(current_inspection(step), result) or 'Pending'
         if calculated:
             values.update(comment=calculated, auto_comment=True)
         elif automatic:
@@ -211,7 +211,10 @@ def adopt_inspection_results(service, read, changes, request_id, saved_at, prese
     for group in plan['groups']:
         for step in group['rows']:
             key = (group['id'], step['row_id'], step['token'])
-            if key not in targets or selected_comment(step, step.get('normal_result')) != 'Pass':
+            if key not in targets:
+                continue
+            step = current_inspection(step)
+            if selected_comment(step, step.get('normal_result')) != 'Pass':
                 continue
             result = step['normal_result']
             row = dict(group_id=key[0], row_id=key[1], step_token=key[2], result=result,

@@ -6,6 +6,9 @@ from unicodedata import normalize
 
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import is_mis_mating
+from backend.domain.inspection_presets import (
+    check_combined_observation, conflicting_context, observation_pair, remaining_context, unperformed_observation,
+)
 from backend.domain.worksheet_exposure import (
     check_exposure, check_sample_exposure, conflicting_sample_exposure, partial_cycles,
 )
@@ -567,9 +570,9 @@ _ALLOCATION = re.compile(r'(?:[1-9][0-9]*(?:\s*\([a-z]+\))*|\([1-9][0-9]*[a-z]+\
 _PHASE = re.compile(r'\b(initial|final|after|intermediate)\b|初始|最终|中间', re.I)
 
 
-def _normal_context(step, sample_note):
+def _normal_context(condition, description, method, sample_note):
     # An explicit exception in Matrix prose takes precedence over a familiar title.
-    texts = tuple(_phrase(s) for s in (step.condition, step.description, step.method, sample_note))
+    texts = tuple(_phrase(s) for s in (condition, description, method, sample_note))
     # Conflicting history still needs individual review, even when it is clearly quoted.
     if any(_NOT_OBSERVED.search(match[0]) for text in texts for match in _HISTORY_QUOTE.finditer(text)):
         return False
@@ -611,12 +614,44 @@ def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
                else ENGAGEMENT_WORDINGS[kind][0])
     if (wording and phase != 'Unspecified'
             and all(_ALLOCATION.fullmatch(part.strip()) for part in _normalized(samples).split('+'))
-            and _normal_context(step, sample_note)):
+            and _normal_context(step.condition, step.description, step.method, sample_note)):
         fields['normal_result'] = wording
         fields['normal_alternatives'] = [wording]
         if _phrase(step.requirement) == 'no detrimental condition':
             fields['normal_alternatives'].append('No detrimental condition observed.')
     return fields
+
+
+def current_inspection(step):
+    """Enrich only the current editor's view. Keep signed scopes and Matrix identities unchanged."""
+    if step.get('metrics') or step.get('execution_issue'):
+        return step
+    context = {key: step.get(key, '') for key in ('condition', 'description', 'method', 'sample_note')}
+    if unperformed_observation(_phrase(value) for value in context.values()):
+        # A previously signed inspection keeps its original basis, but cannot supply a new suggestion.
+        return {k: v for k, v in step.items() if k not in ('normal_result', 'normal_alternatives')}
+    if step.get('qualitative'):
+        return step
+    title = _phrase(step.get('test'))
+    wording = observation_pair(title, _phrase(step.get('requirement')))
+    if not wording:
+        return step
+    samples = _normalized(step.get('samples'))
+    if not all(_ALLOCATION.fullmatch(part.strip()) for part in samples.split('+')):
+        return step
+    # A repeated test label such as Mixed Flowing Gas corrosion is not a finding.
+    if _phrase(context['description']) == title:
+        context['description'] = ''
+    phases = {m[0].casefold() for field in ('condition', 'description') for m in _PHASE.finditer(context[field])}
+    if len(phases) > 1 or conflicting_context(title, tuple(_phrase(s) for s in context.values())):
+        return step
+    if _execution_issue(**context, qualitative=True) or not _normal_context(**context):
+        return step
+    for field, raw in context.items():
+        text = _phrase(raw)
+        if PLACEHOLDER.search(text) or _INDETERMINATE.search(text) or _specialist(remaining_context(title, field, text)):
+            return step
+    return dict(step, qualitative=True, normal_result=wording)
 
 
 def selected_comment(step, result):
@@ -661,6 +696,7 @@ def inspection_conflict(step, result, verdict):
             return f'The selected observation conflicts with {verdict.title()}. Check Result and Comment.'
         return None
     try:
+        text = check_combined_observation(step.get('normal_result'), text, verdict)
         _check_verdict(verdict, (text,), engagement=bool(step.get('wordings')))
     except ValueError as error:
         return str(error)

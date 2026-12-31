@@ -13,7 +13,7 @@ from backend.application.test_report_template_resource import TestReportTemplate
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportTemplateContentConflict
 from backend.domain.force_review_mapping import force_kind
 from .resistance_targets import RESISTANCE, step_metrics
-from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
+from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, current_inspection, inspection_intent, normal_inspection
 from .result_templates import result_templates
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .first_report import check_folder, preparing
@@ -31,6 +31,13 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None, include_template
             for row in group['rows']:
                 if choices := result_templates(row):
                     row['result_templates'] = choices
+                    continue
+                current = current_inspection(row)
+                if not row['qualitative'] and current.get('normal_result'):
+                    row['current_normal_result'] = current['normal_result']
+                elif row['qualitative'] and not current.get('normal_result'):
+                    row.pop('normal_result', None)
+                    row.pop('normal_alternatives', None)
     return plan
 
 
