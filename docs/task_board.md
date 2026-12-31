@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2091,127 +2091,17 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T02:09:13.439346Z",
+        "updated_at": "2026-12-31T03:52:31.269271Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
           "stage": "revision",
           "status": "running",
-          "summary": "User requests correction of sample allocations, deleted labels, inherited N/A, measurement links and batched progress reads. Verify all four before proceeding to P2 within scope. No close or push.",
+          "summary": "User requests R06 and R07 note preservation fixes and verification first, then R08 current notes, R09 execution without prose restrictions, R10 ordinary N/A. No close or push.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
-          "subject": "01f0fb9fd4c508aca4766af686d2068f6f7e3465",
-          "summary": "P1 audit corrections and first P2 slice for ordinary Chapter 6. Preserve explicit sample assignments, labels, exclusions and professional links across reordering. Save current execution independently of approval, protect manual decisions and blanks, and generate ordinary Word from current inputs. Earlier storage adapters remain until P3 and P4. No live migration, closure or publication.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/group_completion_service.py",
-            "backend/application/matrix_step_identity.py",
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/internal_output.py",
-            "backend/application/report_authoring/save_inputs.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/domain/worksheet_sample_notes.py",
-            "backend/infrastructure/storage/repositories/progress_reads.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "backend/infrastructure/storage/repositories/step_continuity.py",
-            "docs/architecture/current_matrix_baseline.md",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/api/tested.ts",
-            "frontend/src/features/report-workspace/InternalReport.test.tsx",
-            "frontend/src/features/report-workspace/InternalReportDialog.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
-            "frontend/src/features/report-workspace/WorksheetInput.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-            "frontend/src/features/report-workspace/concurrentWorksheet.ts",
-            "frontend/src/features/report-workspace/useCurrentExecution.ts",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetReplies.ts",
-            "tests/integration/test_current_execution.py",
-            "tests/integration/test_current_execution_output.py",
-            "tests/integration/test_current_report_output.py",
-            "tests/integration/test_current_step_applicability.py",
-            "tests/integration/test_current_step_batch_reads.py",
-            "tests/integration/test_current_step_portability.py",
-            "tests/integration/test_current_step_samples.py",
-            "tests/integration/test_internal_report_revision.py",
-            "tests/integration/test_worksheet_drafts.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "suite": "P1 gates and portable project library",
-              "result": "All four reproduced issues fixed before P2. Independent 640 cases passed. Registry reads for 1, 10, 40 synthetic projects stayed at 9 without results and 10 with entries. Six portability cases passed again including current decisions and exemptions in two independent restores."
-            },
-            {
-              "status": "passed",
-              "suite": "P2 backend",
-              "result": "Independent QA 67/67 on current execution, output, old route rejection, recovery, release and protected replacement. Verified current API and real DOCX from synthetic projects. No changes to real business data."
-            },
-            {
-              "status": "passed",
-              "suite": "Additional regression",
-              "result": "Initial 143-case run had 133 passes and 10 sandbox failures in internal report generation. Reran the whole failing file plus incremental save and one-way Word tests in authorized local temporary directories: 93 passed, including installed Word. Windows RPC diagnostics surfaced during COM cleanup. No full Office suite."
-            },
-            {
-              "status": "passed",
-              "suite": "Frontend",
-              "result": "First full focused run had one R1Worksheet timing failure. Separate 28 tests passed. Repeated full focused suite passed 1103/1103 in 64 files. Final dialog wording and assertions: 35 passed. TypeScript and Vite build passed. React act and large chunk warnings."
-            },
-            {
-              "status": "passed",
-              "suite": "Browser and final scope",
-              "result": "Local isolated SQLite with a synthetic registered project. Validated visual Tested, Pending on suggestion edit, manual Fail, temperature conflict and exemption, reopen, ordinary output, same-name choices and cancellation at desktop and 833px. Diff check and local baseline links passed."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "result": "Independent revision plan and phase gate."
-            },
-            "developer": {
-              "status": "passed",
-              "result": "P1 audit fixes then P2 vertical slice in the registered checkout."
-            },
-            "reviewer": {
-              "status": "passed",
-              "result": "Independent P1 review and P2 backend and frontend reviews, followed by verification of fixes."
-            },
-            "qa": {
-              "status": "passed",
-              "result": "Independent P1 and P2 regression including additional reproduction of old generation and unadopted verdict issues."
-            },
-            "integrator": {
-              "status": "passed",
-              "result": "Independent integration check passed. Merge base 4c6ad125, primary 9c14c684 has board changes only. All 44 paths in scope, both trees clean. Diff check and 12 baseline links passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "01f0fb9fd4c508aca4766af686d2068f6f7e3465",
-            "primary_before": "9c14c68449869e120f015b666e88458cf408e229",
-            "integrated_head": "6ae2f7a7a403552c4d3d10c8a417a76e3ac48860",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
