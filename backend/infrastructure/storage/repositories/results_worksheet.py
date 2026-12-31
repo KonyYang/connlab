@@ -100,7 +100,7 @@ class WorksheetRepository:
     def professional_exclusions(self, project_id, matrix_id):
         from .progress_reads import report_index
         prior = {project_id: self.current_step_references(project_id, matrix_id)}
-        _, linked, retained = report_index(self.session, {project_id: matrix_id}, prior=prior)
+        _, _, linked, retained = report_index(self.session, {project_id: matrix_id}, prior=prior)
         return linked[project_id], retained[project_id]
 
     def last_exclusions(self, project_id, matrix_id):

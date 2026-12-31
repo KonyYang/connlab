@@ -55,10 +55,10 @@ def cells(data):
     return [row[-2:] for group in groups for row in group['rows']]
 
 
-def assert_no_release(lab):
+def assert_no_release(lab, reason='before delivery'):
     with lab['factory']() as db:
         service = dependencies.get_report_authoring_service(db, lab['settings'])
-        with pytest.raises(ReportAuthoringConflict, match='before delivery'):
+        with pytest.raises(ReportAuthoringConflict, match=reason):
             verify_output(service.live, service.repository.get('P1'))
 
 
@@ -86,6 +86,41 @@ def test_current_results_preview_and_generate_latest_input_without_granting_rele
                         lambda *args: pytest.fail('Preview must not read the generated file.'))
     assert not preview(lab)['working_copy']
     assert cells(render.docs[-1]) == cells(data)
+
+
+def test_done_ongoing_is_still_working_copy(lab, render):
+    client, state, folder = begin(lab)
+    temperature(client, 0, '20', 'On-going', comment_edited=True)
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['20', 'On-going']
+    target, request = reviewed(client, state)
+    assert target['working_copy']
+    ok(action(client, 'generate', state, **request))
+    assert watermark((folder / target['file_name']).read_bytes())
+    assert_no_release(lab, 'working copy cannot be released')
+
+
+def test_done_environment_preview_uses_only_active_authored_results(lab, render):
+    with lab['factory']() as session:
+        row = session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-2')
+        row.test_item, row.method = 'Thermal Shock', 'USCAR-2 5.6.1'
+        row.condition, row.requirement = '100 cycles', 'No damage'
+        visual = session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1')
+        visual.test_item, visual.requirement = 'Visual Examination', 'No detriment'
+        session.commit()
+    empty(lab)
+    client = lab['client']
+    enter(client)
+    for n in (1, 2):
+        ok(client.post(TESTED, json=command(n - 1, **step(n))))
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['No damage', 'Pass']
+    ok(client.post(TESTED, json=command(2, 'clear', **step(2))))
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['', '']
+    ok(client.post(TESTED, json=command(3, **step(2))))
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['No damage', 'Pass']
 
 
 def test_current_temperature_conflict_stays_draft_until_exemption(lab, render):
@@ -136,6 +171,11 @@ def test_progress_without_a_result_cannot_generate_an_unmarked_copy_via_legacy_r
     state = enter(client)
     assert not ok(client.post(TESTED, json=command(0, **step(2))))['adopted']
     assert not ok(client.get(RECOVER))['rows']
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][1]
+    assert not group['completed'] and group['summary']['finished'] == 0
+    assert group['steps'][0]['outcome'] == 'pending'
+    project = next(row for row in ok(client.get('/api/projects/registry')) if row['project_id'] == 'P1')
+    assert project['completed_group_count'] == 0
     assert reviewed(client, state)[0]['working_copy']
     inspected = action(client, 'inspect-output', state)
     generated = action(client, 'generate', state, request_id=str(uuid4()),
@@ -157,6 +197,60 @@ def test_clearing_tested_retains_manual_text_only_in_editor_and_rechecking_resto
     assert cells(render.docs[-1])[1] == ['32', 'Fail']
     temperature(client, 2, '', '', comment_edited=True)
     assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+
+
+def test_placeholder_reading_is_not_an_observation_even_if_done(lab, render):
+    client, _, _ = begin(lab)
+    for n, text in enumerate(('Pending', 'On-going', 'Enter result', 'TBD')):
+        temperature(client, n, text, 'Pass', comment_edited=True)
+        group = ok(client.get('/api/projects/P1/group-completion'))['groups'][1]
+        assert not group['completed'] and not group['passed']
+        assert group['steps'][0]['result_conflict']
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['TBD', 'Pass']
+
+
+def test_template_requires_a_reading_and_done_before_appearing_in_output(lab, render):
+    client, _, _ = begin(lab, mark_temperature=False)
+    saved = temperature(client, 0, '< 23 °C')
+    assert saved.get('auto_comment') and saved['comment'] == 'Pass'
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+    ok(client.post(TESTED, json=command(1, **step(2))))
+    assert not preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['< 23 °C', 'Pass']
+    temperature(client, 1, '< \u2007 °C', 'Pass', comment_edited=True)
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+
+
+@pytest.mark.parametrize('name,requirement,reading', [
+    ('Dielectric Withstanding Voltage', 'No evidence of arc-over, insulation breakdown, or leakage current >1mA',
+     'No arc-over or insulation breakdown, leakage current = 14 nA'),
+    ('Mating/Un-mating Force', 'Mating Force ≤75N, Un-mating Force ≥8N',
+     'Mating Force ≤ 34 N; Un-mating Force ≥ 18 N'),
+])
+def test_specialist_template_draft_is_not_a_measurement_or_a_confirmed_observation(
+        lab, render, name, requirement, reading):
+    with lab['factory']() as session:
+        item = session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-2')
+        item.test_item, item.requirement = name, requirement
+        session.commit()
+    empty(lab)
+    client = lab['client']
+    enter(client)
+    temperature(client, 0, reading, 'Pass', comment_edited=True)
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+    ok(client.post(TESTED, json=command(0, **step(2))))
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == [reading, 'Pass']
+    incomplete = reading.replace('14 nA', '\u2007 nA').replace('18 N', '\u2007 N')
+    temperature(client, 1, incomplete, 'Pass')
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+    group = ok(client.get('/api/projects/P1/group-completion'))['groups'][1]
+    assert not group['passed'] and group['steps'][0]['result_conflict']
+    # Deleting the reading after a reload can leave ordinary spaces rather than the original slot.
+    for version, fragment in enumerate(('', '-', '.'), 2):
+        temperature(client, version, incomplete.replace('\u2007', fragment), 'Pass')
+        assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+        group = ok(client.get('/api/projects/P1/group-completion'))['groups'][1]
+        assert not group['passed'] and group['steps'][0]['result_conflict']
 
 
 def test_ordinary_preview_uses_current_versions_even_if_a_previous_adoption_token_remains(lab, render):

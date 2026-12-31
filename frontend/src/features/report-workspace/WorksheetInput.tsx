@@ -4,13 +4,15 @@ import {IconButton} from '../../components/common/Actions';
 import {rowKey,type Row,type WorksheetEdits} from './worksheetEdits';
 import type {Field} from './worksheetQuick';
 import {decisionFor,displayReading} from './worksheetCurrent';
+import {gap,restoreBlank,selectBlank,startReading} from './worksheetResultTemplates';
 import type {QuickFillSource,TemperatureCheck} from '../../api/resultsWorksheet';
 import './worksheetInput.css';
 
 export const comments=['Pass','Fail','N/A','Pending','Refer','Acceptable'];
+const currentComments=[...comments,'On-going'];
 
 function OptionMenu({anchor,id,index,select,items,label}:{
-  anchor:HTMLTextAreaElement;id:string;index:number;select:(text:string)=>void;items:string[];label:string;
+  anchor:HTMLTextAreaElement;id:string;index:number;select:(item:string)=>void;items:string[];label:string;
 }) {
   const menu=useRef<HTMLDivElement>(null);
   // Portal out of the scroll grid. Keep keyboard ownership in the original
@@ -21,7 +23,8 @@ function OptionMenu({anchor,id,index,select,items,label}:{
       const rect=anchor.getBoundingClientRect();
       const below=window.innerHeight-rect.bottom;
       const above=below<list.scrollHeight+12 && rect.top>below;
-      const width=Math.min(window.innerWidth-16,Math.max(items===comments?152:278,rect.width));
+      const compact=items===comments || items===currentComments;
+      const width=Math.min(window.innerWidth-16,Math.max(compact?152:278,rect.width));
       list.style.width=width+'px';
       list.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-width-8))+'px';
       list.style.maxHeight=Math.max(40,(above?rect.top:below)-12)+'px';
@@ -44,8 +47,8 @@ function OptionMenu({anchor,id,index,select,items,label}:{
   },[index,items]);
   return createPortal(<div className="c6-comments" ref={menu} id={id} role="listbox"
     aria-label={label} onMouseDown={event=>event.preventDefault()}>
-    {items.map((text,i)=><div key={text} role="option" aria-selected={i===index} id={id+'-'+i}
-      onClick={()=>select(text)}>{text}</div>)}
+    {items.map((item,i)=><div key={item} role="option" aria-selected={i===index} id={id+'-'+i}
+      onClick={()=>select(item)}>{item}</div>)}
   </div>,document.body);
 }
 
@@ -66,11 +69,12 @@ function move(event:KeyboardEvent<HTMLTextAreaElement>,column:Field) {
 
 type Props={
   field:Field;hint?:string;value:Row;edits:WorksheetEdits;locked:boolean;
-  direct?:boolean;help?:string;wordings?:string[];reading?:TemperatureCheck;
-  onExclude?:()=>void;excluded?:boolean;
+  direct?:boolean;help?:string;wordings?:string[];reading?:TemperatureCheck;templates?:string[];cleared?:boolean;
+  onExclude?:()=>void;excluded?:boolean;onChoice?:()=>void;normalResult?:string;
   quick:boolean;source?:QuickFillSource;withdraw:boolean;
 };
-export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading,onExclude,excluded}:Props) {
+export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading,
+    onExclude,excluded,onChoice,normalResult,templates=[],cleared}:Props) {
   const input=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false);
   const commentStart=useRef<number|undefined>(undefined);
@@ -81,26 +85,59 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   const comment=field==='comment';
   // Keep the authored fields available for restoration without presenting them as current outcomes.
   const display=excluded ? (comment?'N/A':'') : value[field];
-  const items=excluded?[]:comment?comments:wordings??[];
+  const current=direct && edits.currentExecution;
+  const [focused,setFocused]=useState(false);
+  const [chosen,setChosen]=useState<string|null>();
+  const formatted=current && !comment && !excluded && !!templates.length;
+  // Never put an untouched format into the worksheet draft. Once any real
+  // text exists, a template cannot replace it without an explicit clear.
+  const preview=formatted && !display && chosen!==null ?
+    (chosen && templates.includes(chosen)?chosen:cleared?undefined:templates[0]):undefined;
+  const partial=formatted && display.includes(gap);
+  const visible=focused && preview || display;
+  const items=excluded?[]:comment?(current?currentComments:comments):
+    formatted && !display?[...templates,...(wordings??[])]:wordings??[];
   const opened=active!==undefined && active<items.length && !locked;
   const accepting=quick && source && hint && !opened && !skip;
   const label=comment?'Comment options':'Result options';
   // Match the worksheet's failure aliases without rewriting the original text.
   const menuValue=comment && decisionFor(value.comment)==='fail'?'Fail':value[field];
-  const open=()=>setActive(Math.max(0,items.indexOf(menuValue)));
+  const open=()=>setActive(Math.max(0,items.indexOf(menuValue || preview || (current && hint) || '')));
   const autoUnit=useRef(false);
-  const cursor=useRef<number|undefined>(undefined);
+  const cursor=useRef<[number,number]|undefined>(undefined);
   useLayoutEffect(()=>{
     const at=cursor.current;
     cursor.current=undefined;
-    if (at!==undefined && input.current===document.activeElement) input.current?.setSelectionRange(at,at);
+    if (at && input.current===document.activeElement) input.current?.setSelectionRange(...at);
   });
+  useLayoutEffect(()=>{
+    if (focused && preview && input.current) selectBlank(input.current,false,true);
+  },[focused,preview]);
   const select=(text:string)=>{
     setActive(undefined);
+    if (locked || composing.current) return;
+    if (formatted && templates.includes(text)) {
+      const area=input.current;
+      if (!area || display) return;
+      setChosen(text);
+      area.focus({preventScroll:true});
+      if (text===preview) selectBlank(area,false,true);
+      return;
+    }
     if (comment && text==='N/A' && onExclude) return onExclude();
-    const explicit=comment && edits.currentExecution && edits.snapshot.get(key)?.saved?.auto_comment;
-    if (text===menuValue && !explicit && (direct || !comment || menuValue!==value[field])) return;
-    edits.editCell(value,field,text,{menu:true,withdraw:!comment && withdraw});
+    if (text===menuValue && (direct || !comment || menuValue!==value[field])) {
+      if (!current) return;
+      const saved=edits.snapshot.get(key)?.saved;
+      // A repeated choice can confirm execution without replacing an
+      // unchanged signed observation or rewriting a human failure alias.
+      if (saved?.decision || comment && !saved?.auto_comment) {
+        if (text!=='N/A') onChoice?.();
+        return;
+      }
+    }
+    const selected=edits.editCell(value,field,text,{menu:true,withdraw:!comment && withdraw,
+      resultSelected:current && !comment,normalResult:current && comment && text==='Pass'?normalResult:undefined});
+    if (selected && text!=='N/A') onChoice?.();
   };
   useLayoutEffect(()=>{
     const node=input.current;
@@ -112,7 +149,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
     resize();
     window.addEventListener('resize',resize);
     return ()=>window.removeEventListener('resize',resize);
-  },[display,hint]);
+  },[visible,hint,preview]);
 
   function keyDown(event:KeyboardEvent<HTMLTextAreaElement>) {
     if (composing.current || event.nativeEvent.isComposing || event.keyCode===229 || locked) return;
@@ -149,6 +186,11 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
       return;
     }
     if (direct && event.key==='Tab' && event.repeat) {event.preventDefault();return;}
+    if (formatted && event.key==='Tab' && !event.altKey && !event.metaKey && !event.ctrlKey &&
+        selectBlank(event.currentTarget,event.shiftKey)) {
+      event.preventDefault();
+      return;
+    }
     if (quick && event.key==='Escape' && hint) {
       setSkip(true);
       event.stopPropagation();
@@ -169,16 +211,47 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   const textarea=<textarea ref={input} data-field={field} data-edit-key={key} disabled={locked} rows={1} maxLength={16384}
     aria-label={name} aria-describedby={help} aria-keyshortcuts={items.length?'Alt+ArrowDown':undefined}
     data-quick={accepting?true:undefined}
-    aria-description={direct && hint && !value[field]?'Suggestion only: '+hint+'. Tab moves without accepting. Check Tested only after verifying this result.':accepting?'Press Tab to accept '+hint+'. Press Esc before Tab to skip.':undefined}
+    data-template={preview?'preview':partial?'partial':undefined}
+    aria-description={preview || partial?'Enter a reading in each blank. Tab moves to the next blank.':
+      direct && hint && !value[field]?'Suggestion only: '+hint+'. Tab moves without accepting. '+
+      (current?(comment?'Choosing a decision marks Done.':'Choosing a complete result marks Done.'):
+        'Check Tested only after verifying this result.'):accepting?'Press Tab to accept '+hint+'. Press Esc before Tab to skip.':undefined}
     aria-autocomplete={items.length?'list':undefined} aria-controls={opened?listId:undefined}
     aria-activedescendant={opened?listId+'-'+active:undefined}
-    value={display} placeholder={skip || excluded?undefined:hint}
+    value={visible} placeholder={skip || excluded || chosen===null?undefined:preview ?? hint}
+    onMouseDown={event=>{
+      if (event.button===0 && (preview || partial) && event.currentTarget!==document.activeElement) {
+        event.preventDefault();
+        event.currentTarget.focus();
+      }
+    }}
+    onFocus={event=>{
+      if (formatted) setFocused(true);
+      if (partial) selectBlank(event.currentTarget,false,true);
+    }}
     onPaste={locked?event=>event.preventDefault():undefined}
     onChange={event=>{
       if (locked) return;
       setActive(undefined);
       let next=event.target.value;
       const position=event.target.selectionStart;
+      if (preview && !composing.current) {
+        const reading=startReading(preview,next);
+        next=reading.text;
+        setChosen(preview);
+        if (reading.cursor!==undefined) cursor.current=[reading.cursor,reading.cursor];
+      } else if (formatted && next.length<display.length && !composing.current) {
+        const restored=restoreBlank(templates,next,position);
+        if (restored!==undefined) {
+          next=restored;
+          if (restored) cursor.current=[position,position+1];
+        }
+      }
+      if (partial && !chosen) setChosen(templates[0]);
+      if (formatted && !next) {
+        setChosen(null);
+        if (!display) return;
+      }
       // Keep a reliable unit in the same editable value. The next digit
       // belongs before that suffix. A typed unit always takes precedence.
       if (!comment && reading?.unit && !composing.current) {
@@ -191,7 +264,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
         }
         const shown=displayReading(next,reading);
         if (shown!==next) {
-          cursor.current=position;
+          cursor.current=[position,position];
           autoUnit.current=true;
           next=shown;
         } else if (!next.endsWith(' °C')) autoUnit.current=false;
@@ -205,17 +278,17 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
         // The prior edit may still be waiting for its one outstanding receipt.
         commentStart.current=(entry?.saved?.version ?? 0)+(entry?.status==='saving'?1:0);
       }
-      edits.editCell(value,field,next,{menu:next!==event.target.value,withdraw:!comment && withdraw,
+      edits.editCell(value,field,next,{menu:!!preview || partial || next!==event.target.value,withdraw:!comment && withdraw,
         commentStart:commentStart.current});
     }}
     onCompositionStart={()=>{composing.current=true;edits.compose(key,true);}}
     onCompositionEnd={()=>{composing.current=false;edits.compose(key,false);}}
     onKeyDown={keyDown}
-    onBlur={()=>{commentStart.current=undefined;setActive(undefined);setSkip(false);composing.current=false;edits.compose(key,false);edits.flush(key);}}/>;
-  if (!items.length) return textarea;
+    onBlur={()=>{setFocused(false);commentStart.current=undefined;setActive(undefined);setSkip(false);composing.current=false;edits.compose(key,false);edits.flush(key);}}/>;
+  if (!items.length && !formatted) return textarea;
   return <div className="c6-comment-field">
     {textarea}
-    <IconButton icon="chevron-down" className="c6-comment-trigger" tabIndex={-1} variant="quiet"
+    {!!items.length && <IconButton icon="chevron-down" className="c6-comment-trigger" tabIndex={-1} variant="quiet"
       label={'Show '+label.toLowerCase()+' for step '+value.step_token} title={label+' · Alt+↓'}
       aria-haspopup="listbox" aria-expanded={opened} aria-controls={opened?listId:undefined} disabled={locked}
       onMouseDown={event=>event.preventDefault()} onClick={()=>{
@@ -223,7 +296,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
         input.current?.focus();
         if (opened) setActive(undefined);
         else open();
-      }}/>
+      }}/>}
     {opened && input.current && <OptionMenu anchor={input.current} label={label} items={items} id={listId} index={active} select={select}/>}
   </div>;
 }

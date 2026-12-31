@@ -95,11 +95,14 @@ export type ProjectRegistryRow = {
 };
 
 export type TestSummary = import("./tested").ExecutionCounts & {
+  finished?:number;
   on_hold?:number; stopped?:number; retest_required?:number; management_review?:boolean;
   verified_pass:number; verified_fail:number; reported_fail:number; review_required:number;
   historical:number; na_groups:number; pending_review:number;
 };
 export type StepStatus = import("./tested").TestedRow & {
+  outcome?:"not_started"|"ongoing"|"refer"|"pending"|"pass"|"acceptable"|"fail"|"not_applicable"|"incomplete"|"review";
+  finished?:boolean; result_conflict?:string;
   can_retest?:boolean; retest_id?:string|null; retest_review?:boolean;
   verified_pass:boolean; verified_fail:boolean; reported_fail:boolean; review_required:boolean;
   evidence_review_required:boolean;

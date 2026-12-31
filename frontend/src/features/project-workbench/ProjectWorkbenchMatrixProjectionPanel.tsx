@@ -4,9 +4,10 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepSymbols, markerLabels, groupLabels, executionSummary, filters, matchesProgress, type Filter, type MatrixView} from "./matrixProgress";
+import {buildProgress, defaultView, stepSymbols, markerLabels, groupLabel as groupStatusLabel, groupProgress,
+  executionSummary, reviewCount, filters, matchesProgress, stepConflict, hasCurrentFailure, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
-import {MatrixStep} from "./MatrixStep";
+import {MatrixStep,StepSymbol} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
 import {useGroupEditGuard} from "./groupEditGuard";
 import {useOverviewReads, type OverviewSource} from "./overviewReads";
@@ -169,10 +170,12 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const summary=completion?.summary;
   // This total has the same scope as the Pending filter, even while the
   // engineer is looking at a different subset of the Matrix.
-  const pending=steps.filter(step=>step.facts?.pending).length;
+  const pending=steps.filter(step=>matchesProgress(step,{search:"",filter:"pending"})).length;
+  const filterLabels=summary?.finished==null ? filters : {...filters,tested:"Done",not_tested:"Not started"};
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
+  const conflict = steps.find(step=>stepConflict(step));
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
   const detailGroup=detail && (navigation?.groups.get(detail.item.group_key) ?? detail.item);
   const jump=()=>{
@@ -202,7 +205,8 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         <strong><UiIcon name="grid"/>{active ? `${visible.size}/` : ""}{countLabel(plan.totalTokenCount,"step")}</strong>
         {summary && completion ? <>
           <span className="wb-tested" aria-live="polite">{executionSummary(summary,completion.total_count)}
-            {pending>0 && " · "+countLabel(pending,"decision")+" pending"}</span>
+            {pending>0 && " · "+(summary.finished==null ? countLabel(pending,"decision") : pending)+" pending"}</span>
+          {summary.finished!=null && !!summary.applicable && <span>{summary.verified_pass} passed</span>}
           <button type="button" className="wb-jump-groups" title="Go to Test Status" onClick={jump}>
             <span>{completion.total_count?`${completion.completed_count}/${countLabel(completion.total_count,"group")} completed`:"No applicable groups"}
               {!!summary.historical && " · "+summary.historical+" historical"}</span><UiIcon name="arrow-down"/>
@@ -219,14 +223,14 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onClick={()=>setFilter({search:"",filter:view.filter==="attention"?"all":"attention"})}
             aria-pressed={view.filter==="attention"}>{countLabel(attention,"step")} to review</ActionButton></>}
           {completion.estimated_completion_date && <span>Est. {completion.estimated_completion_date}</span>}
-        </>:<span>{loadingGroups?"Tested · …":"Tested unavailable"}</span>}
+        </>:<span>{loadingGroups?"Progress · …":"Progress unavailable"}</span>}
         <details className="wb-chapter-progress">
           <summary>Details</summary>
           <span>Ch. 6{completion ? ` · ${countLabel(signed,"decision")} · ${countLabel(draftCount,"draft")}` : loadingGroups?" · …":" · Unknown"}</span>
           {completion && !completion.word_unverified && <span>{written} saved in report</span>}
           {summary && <span>{[summary.unknown && summary.unknown+" unknown",summary.not_applicable && summary.not_applicable+" N/A",
             summary.incomplete && summary.incomplete+" incomplete",summary.conflict && countLabel(summary.conflict,"conflict"),
-            summary.verified_pass && summary.verified_pass+" passed",summary.pending_review && summary.pending_review+" pending review"
+            summary.finished==null && summary.verified_pass && summary.verified_pass+" passed",reviewCount(summary)
           ].filter(Boolean).join(" · ")}</span>}
         </details>
         <div className="wb-step-filters">
@@ -234,10 +238,13 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             onChange={event => setFilter({...view,search:event.target.value})}/>
           <select className="cl-select" aria-label="Filter steps" value={view.filter}
             onChange={event => setFilter({...view,filter:event.target.value as Filter})}>
-            {Object.entries(filters).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+            {Object.entries(filterLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </div>
       </ActionBar>
+      {conflict && <p className="wb-result-conflict" role="status">
+        {conflict.cell.groupLabel} · Step {conflict.cell.rawToken} · {stepConflict(conflict)}
+      </p>}
       {outside && !waiting && <span role="status">Returned step is outside the filter. Change the filter to hide it.</span>}
       <div className="runtime-console-matrix-projection-table-wrap" role="region" aria-label="Matrix steps" tabIndex={0}>
         <table className="runtime-console-matrix-projection-table" ref={table}
@@ -247,21 +254,15 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
             <th>Test item</th>
             {plan.groupColumns.map(({groupKey,groupLabel}) => {
               const group = progress.groups.get(groupKey);
-              // Only the group has an In progress state. Its remaining steps
-              // can still be explicitly untested.
-              const progressMark=group?.status==="in_progress"?"◐":group?.status==="not_tested"?markerLabels.not_tested[0]:null;
-              const heading=<>
-                {progressMark && <span aria-hidden="true" className="wb-group-progress">{progressMark}</span>}
-                {groupLabel}
-                {group?.needs_review ? <span className="wb-needs-review" title="Review needed"> !</span>
-                  : group?.completed ? <span className="wb-complete" title="Group completed"> ✓</span> : null}
-              </>;
+              const failed=group && hasCurrentFailure(group);
+              const description=group && groupStatusLabel(group)+(failed?" · Fail":"");
               const title="Open Test Status for "+(/^group\b/i.test(groupLabel)?groupLabel:"Group "+groupLabel);
               return <th key={groupKey} scope="col" aria-label={groupLabel}>
                 {group?.group_id && group.status!=="check_matrix" ?
-                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={groupLabels[group.status]+" · "+title}
-                    aria-label={title} aria-description={groupLabels[group.status]}
-                    onClick={event=>setDetail({item:group,button:event.currentTarget})}>{heading}</button>:heading}
+                  <button type="button" className="wb-group-trigger" aria-haspopup="dialog" title={description+" · "+title}
+                    data-progress={groupProgress(group)} data-current-fail={failed || undefined}
+                    aria-label={title} aria-description={description}
+                    onClick={event=>setDetail({item:group,button:event.currentTarget})}>{groupLabel}</button>:groupLabel}
               </th>;
             })}
           </tr></thead>
@@ -309,7 +310,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
         {markers.size>0 && <details>
           <summary>Step status</summary>
           <div>{Array.from(markers,mark=><span key={mark} data-marker={mark}>
-            <span aria-hidden="true">{markerLabels[mark][0]}</span> {markerLabels[mark][1]}
+            <StepSymbol marker={mark}/> {markerLabels[mark][1]}
           </span>)}</div>
         </details>}
         <span>F2 / right-click for details</span>

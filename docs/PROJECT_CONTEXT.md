@@ -349,7 +349,9 @@ route is separate from the live editor. Step Actions remains during the transiti
 through 3C-2. The full-width overview in 3C-3 removes it while preserving folder,
 LTR and group completion actions.
 A later LLCR reading can still be absolute. Mis-mating is independent
-of insertion and withdrawal force. New report result and verdict fields start empty.
+of insertion and withdrawal force. New report result and verdict fields start empty in storage.
+The current Chapter 6 editor shows italic suggestions until Done acknowledges the row.
+See [current progress and result entry](operational/ux02.md) for the completion rules.
 
 ### Report Workspace presentation
 

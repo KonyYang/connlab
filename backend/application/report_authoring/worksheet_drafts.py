@@ -84,7 +84,7 @@ def same_body_edit(previous, values):
             and _values(previous) == _values(values))
 
 
-def record_body(values, previous, *, comment_edited=False):
+def record_body(values, previous, *, comment_edited=False, result_selected=False):
     """Persist authorship separately from the decision. Missing keys are untouched."""
     edits = {}
     for field in ('result', 'comment'):
@@ -92,6 +92,7 @@ def record_body(values, previous, *, comment_edited=False):
         # Writing the same value to the internal text must not erase its origin.
         maintained = values.get('current_execution') and (
             field in (previous or {}).get('body_fields', {})
+            or field == 'result' and result_selected
             or field == 'comment' and (comment_edited or values.get('auto_comment')))
         if maintained or value != values['base_' + field]:
             edits[field] = 'set' if value else 'clear'
@@ -411,7 +412,9 @@ class WorksheetDrafts:
         current_edit = not confirm and request.get('current_execution')
         if current_edit:
             from .current_results import apply_current_edit
-            apply_current_edit(row, values, previous, request)
+            from .result_templates import result_templates
+            linked = bool(result_templates(row)) and key in self.store.associated_steps(project_id, matrix_id)
+            apply_current_edit(row, values, previous, request, linked=linked)
         else:
             previous = draft_baseline(self, plan)(previous, request)
         previous = retest_evidence.observation(previous, limits)
@@ -420,7 +423,8 @@ class WorksheetDrafts:
             SuggestionCheck(self, plan, limits).record_edit(values, request, previous)
         unchanged = same_body_edit(previous, values)
         if current_edit:
-            record_body(values, previous, comment_edited=request.get('comment_edited'))
+            record_body(values, previous, comment_edited=request.get('comment_edited'),
+                        result_selected=request.get('result_selected'))
         if unchanged and current_edit:
             unchanged = all(previous.get(k) == values.get(k)
                             for k in ('auto_comment', 'customer_exemption', 'temperature_conflict',

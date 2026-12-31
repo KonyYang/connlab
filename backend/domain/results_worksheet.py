@@ -619,6 +619,54 @@ def normal_inspection(step, intent, position, size, samples, *, sample_note=''):
     return fields
 
 
+def selected_comment(step, result):
+    """Only an exact, approved menu wording supplies a verdict."""
+    if not result or not step.get('qualitative') or step.get('metrics') or step.get('execution_issue'):
+        return None
+    if result == step.get('normal_result') or result in step.get('normal_alternatives', ()):
+        return 'Pass'
+    kind = engagement_criterion(step.get('requirement', ''))
+    if kind and result in step.get('wordings', ()) and result == ENGAGEMENT_WORDINGS[kind][1]:
+        return 'Fail'
+    return None
+
+
+_UNIT = re.compile(
+    r'°[cf]|[μumkgt]?ω|[nμumk]?a|[mk]?v(?:ac|dc)?|[mk]?n|lbf|kgf|'
+    r'[nμumc]?m|[kmg]?hz|[nμum]?s|min|h|k?w|%')
+
+
+def _input_fragments_only(text):
+    # Tokens are inserted individually. A lone bound or a unit is never a reading.
+    parts = re.split(r'[\s≥≤><=±+\-−]+', re.sub(r'°\s+', '°', text))
+    return bool(text) and all(_UNIT.fullmatch(part) for part in parts if part)
+
+
+def inspection_conflict(step, result, verdict):
+    """Warn about contradictory text without changing the engineer's observation."""
+    if 'dwv' in step.get('metrics', ()):
+        # Keep a numeric unit attached before case folding so nA cannot become
+        # the standalone exclusion marker NA. Preserve actual N/A text.
+        result = re.sub(r'(?<=\d)\s+nA\b', 'nA', result)
+    text = _phrase(result)
+    if _input_fragments_only(text):
+        return 'Result contains only a symbol or unit. Enter the reading or choose Pending.'
+    if PLACEHOLDER.search(text) or _INDETERMINATE.search(text) or text in ('enter result', 'on-going', 'ongoing'):
+        return 'Result is a placeholder. Enter the observation or choose Pending or On-going.'
+    if not step.get('qualitative') or step.get('metrics') or not text:
+        return None
+    expected = selected_comment(step, result)
+    if expected:
+        if expected.casefold() != verdict:
+            return f'The selected observation conflicts with {verdict.title()}. Check Result and Comment.'
+        return None
+    try:
+        _check_verdict(verdict, (text,), engagement=bool(step.get('wordings')))
+    except ValueError as error:
+        return str(error)
+    return None
+
+
 def check_normal_observation(row, values):
     """Approve only equivalent suggested wording. Keep the exact signed input intact."""
     allowed = row.get('normal_alternatives') or [row.get('normal_result')]

@@ -7,8 +7,8 @@ import {runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {renumbered,rowKey} from './worksheetReplies';
 import type {Confirmation} from './testedResults';
 
-type Attempt={command:TestedCommand;error?:string;refresh?:boolean};
-const uncertain='Tested was not verified. Retry the same change.';
+type Attempt={command:TestedCommand;error?:string;refresh?:boolean;waitingForSave?:boolean};
+const uncertain='Done was not verified. Retry the same change.';
 
 function recover(scope:string):Attempt[] {
   try {
@@ -32,7 +32,7 @@ export function useCurrentExecution(scope:string,project:string,enabled:boolean,
   const editor=view?.edits;
   useLayoutEffect(()=>{
     if (!enabled) return;
-    const retry=attempts.filter(item=>!item.refresh).map(item=>item.command);
+    const retry=attempts.filter(item=>!item.refresh && !item.waitingForSave).map(item=>item.command);
     try {
       if (retry.length) tab.setItem(storage,JSON.stringify(retry));
       else tab.removeItem(storage);
@@ -47,17 +47,24 @@ export function useCurrentExecution(scope:string,project:string,enabled:boolean,
   }
   async function submit(command:TestedCommand) {
     if (!enabled || !view || view.locked || !editor) return;
-    replace(command,{command});
     const finish=beginProgressChange(project,command.request_id);
     let sent=false;
     try {
       const affected=()=>[...editor.snapshot.values()].filter(item=>concerns(command,item.value));
       if (view.flush && affected().some(item=>item.status==='pending' || item.status==='saving')) {
+        replace(command,{command,waitingForSave:true});
         flushing.current??=view.flush(new AbortController().signal).finally(()=>{flushing.current=undefined;});
         await flushing.current;
       }
+      // Failed drafts already show their own retry action in the row. Never
+      // persist or replay a confirmation on a different or unsaved revision.
+      if (editor.matrixMoved || affected().some(item=>item.status==='failed' || item.status==='rejected' || item.status==='conflict')) {
+        replace(command);
+        return;
+      }
       if (affected().some(item=>item.status || item.needsRefresh || item.uncertainWrite))
-        throw new Error('Save or resolve the affected result before changing Tested.');
+        throw new Error('Save or resolve the affected result before changing Done.');
+      replace(command,{command});
       sent=true;
       const {adopted=[],...receipt}=await recordTested(project,command);
       if (receipt.project_id!==project || !receipt.matrix_id || !Number.isSafeInteger(receipt.revision) ||

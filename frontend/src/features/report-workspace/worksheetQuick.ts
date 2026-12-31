@@ -6,7 +6,7 @@ import {rowKey,sameText,sameSource,type Row} from './worksheetReplies';
 
 export type Field='result'|'comment';
 export type QuickStatus={
-  direct?:boolean; reading?:TemperatureCheck;
+  direct?:boolean; reading?:TemperatureCheck; resultConflict?:string;
   roundPending?:boolean; reviewCurrent?:boolean; preview:boolean; eligible:boolean; confirmed:boolean; temperature:boolean;
   revision:number; managementRevision:number; scope:string;
 };

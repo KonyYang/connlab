@@ -212,7 +212,8 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
 
 
 def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
-    from .current_results import supports_current_result, temperature_conflict
+    from .current_results import result_conflict, supports_ordinary_entry
+    from .result_templates import missing_reading
     by_key = {step_key(d): d for d in drafts}
     groups = Counter(group['id'] for group in plan['groups'])
     former = {(r['label'], r['step_token']): r for r in (
@@ -231,18 +232,37 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             if draft and draft.get('excluded_from_execution') and draft.get('current_execution') and not row['linked']:
                 row.update(not_applicable=True, saved_result='', saved_comment='N/A')
                 continue
-            if (draft and draft.get('current_execution') and not row['linked'] and not draft.get('decision')
-                    and supports_current_result(step) and _verdict(draft['comment']) != 'not_applicable'):
+            if draft and draft.get('current_execution') and not row['linked'] and missing_reading(step, draft['result']):
+                row.update(saved_result=draft['result'], saved_comment=draft['comment'], draft=True, pending=True)
+                if reason := result_conflict(step, draft):
+                    row['result_conflict'] = reason
+                    _review(row, reason)
+                continue
+            if (draft and draft.get('current_execution') and not row['linked']
+                    and not any(draft.get(k) for k in ('decision', 'suggestion_id', 'revocation', 'temperature_basis'))
+                    and supports_ordinary_entry(step)
+                    and _verdict(draft['comment']) != 'not_applicable'):
                 # Keep the ordinary workspace separate from signed or imported evidence.
-                row.update(saved_result=draft['result'], saved_comment=draft['comment'], draft=True,
-                           current_result={'result', 'comment'} <= authored_fields(draft).keys())
-                if temperature_conflict(step, draft):
-                    _review(row, 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.')
-                elif draft['comment'].strip().casefold() == 'pending':
+                fields = authored_fields(draft)
+                row.update(saved_result=draft['result'] if 'result' in fields else '',
+                           saved_comment=draft['comment'] if 'comment' in fields else '',
+                           draft=True, current_result='comment' in fields)
+                if {'result', 'comment'} <= fields.keys() and (reason := result_conflict(step, draft)):
+                    row['result_conflict'] = reason
+                    _review(row, reason)
+                elif row['saved_comment'].strip().casefold() == 'pending':
                     row.update(pending=True)
                 continue
             original = _word_cells(row, comparison, group, step, key, former)
             changed = _observation(row, group, step, draft, linked, comparison, has_word)
+            # An automatic Comment is only worksheet wording. Preserve all the
+            # specialist checks and do not make this a verified measurement.
+            if (draft and draft.get('current_execution') and not row['linked']
+                    and not draft.get('decision') and not draft.get('temperature_basis')
+                    and {'result', 'comment'} <= authored_fields(draft).keys()
+                    and (reason := result_conflict(step, draft))):
+                row['result_conflict'] = reason
+                _review(row, reason)
             # Applicability follows an unchanged execution scope, not a new signature.
             if draft and draft.get('excluded_from_execution'):
                 row['not_applicable'] = True

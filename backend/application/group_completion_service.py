@@ -11,7 +11,7 @@ from backend.modules.test_plan.matrix_step_sequence_validation import parse_step
 from backend.application.report_authoring.results_worksheet import plan_for_snapshot
 from backend.application.report_authoring.step_execution import execution_snapshot
 from backend.application.report_authoring.delivery_scope import step_key
-from backend.domain.group_progress import group_progress, project_progress
+from backend.domain.group_progress import group_progress, project_progress, step_progress
 from backend.domain.step_execution import validate_history
 
 logger = logging.getLogger(__name__)
@@ -248,12 +248,12 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
         # Undo can restore Unknown. Only joint confirmations depend on
         # positive execution evidence, unlike standalone engineering reviews.
         joint = {step_key(d) for d in facts['drafts'] if d.get('tested_confirmation')}
+        # A pre-switch group with only historical Tested events has no Done records.
+        current_groups = {d['group_id'] for d in facts['drafts'] if d.get('current_execution')}
         for row in execution['rows']:
             identity = step_key(row)
             result = evidence[identity]
             item = dict(row, evidence_review_required=result['review_required'], **result)
-            if item.pop('current_result', False):
-                _current_progress(item)
             if row['restriction'] in ('incomplete', 'conflict'):
                 item.update(review_required=True, verified_pass=False, reasons=[row['blocked'], *item['reasons']])
             cleared = row['state'] == 'not_tested'
@@ -262,6 +262,8 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
                           else 'Check Tested before using the previous joint confirmation.')
                 item.update(verified_pass=False, review_required=True, evidence_review_required=True,
                             reasons=[reason, *item['reasons']])
+            if facts.get('current_plan') or facts.get('internal_editor') or row['group_id'] in current_groups:
+                _current_progress(item)
             grouped[row['group_id']].append(item)
     groups = []
     for group in snapshot.groups:
@@ -290,13 +292,19 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
 
 
 def _current_progress(item):
-    """Count the executed result for progress only. Delivery decisions remain independent."""
-    if (not item['effective_tested'] or not item['draft'] or item['linked'] or item['review_required']
-            or not item['saved_result'].strip()):
-        return
-    verdict = item['saved_comment'].strip().rstrip('.。').casefold()
-    if verdict in ('pass', 'fail'):
-        item.update(verified_pass=verdict == 'pass', verified_fail=verdict == 'fail', draft=False)
+    """Use current authored cells for progress only. No release or engineering signature is created."""
+    ordinary = item.pop('current_result', False)
+    if (item['effective_tested'] and not item['has_entry'] and not item['linked']
+            and not item['written'] and not item['review_required']):
+        # The blank editor shows Pending. Never persist the prompt as a reading.
+        item['pending'] = True
+    outcome = step_progress(item, ordinary=ordinary)
+    if ordinary and item['effective_tested'] and not item['review_required']:
+        if outcome in ('pass', 'acceptable', 'fail'):
+            item.update(verified_pass=outcome != 'fail', verified_fail=outcome == 'fail')
+        if outcome in ('pass', 'acceptable', 'fail', 'refer', 'pending', 'ongoing'):
+            item['draft'] = False
+    item.update(outcome=outcome, finished=outcome in ('pass', 'acceptable', 'fail', 'refer'))
 
 
 def _evidence(plan, facts, detailed):

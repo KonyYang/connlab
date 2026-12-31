@@ -43,8 +43,16 @@ def report_index(session, active, *, prior=None):
     current = select(Report.project_id, Report.payload_json).where(
         tuple_(Report.project_id, Report.revision).in_(last)).cte()
     payload = current.c.payload_json
-    has_word = set(session.scalars(select(current.c.project_id).where(
-        func.json_array_length(payload, '$.outputs') > 0)))
+    # The internal editor accepts Done even before a measurement has any draft.
+    # Read only the flags, so the registry uses the same rules without a document read.
+    has_word, internal = set(), set()
+    for project, outputs, editor in session.execute(select(
+            current.c.project_id, func.json_array_length(payload, '$.outputs'),
+            func.json_extract(payload, '$.live.internal'))):
+        if outputs:
+            has_word.add(project)
+        if editor:
+            internal.add(project)
     linked = defaultdict(set)
     exclusions = defaultdict(dict)
     for path, prefix in (('$.results', '$.target.'), ('$.mappings', '$.')):
@@ -66,7 +74,7 @@ def report_index(session, active, *, prior=None):
                 linked[project].add(key)
                 if path == '$.results' and outcome == 'not_applicable' and at:
                     exclusions[project][key] = max(at, exclusions[project].get(key, ''))
-    return has_word, linked, exclusions
+    return has_word, internal, linked, exclusions
 
 
 def progress_inputs(session, active, matrices, *, detailed):
@@ -108,7 +116,7 @@ def progress_inputs(session, active, matrices, *, detailed):
     ):
         events[project, matrix].append((revision, request, payload))
 
-    reports, linked, professional = report_index(session, active, prior=prior)
+    reports, internal, linked, professional = report_index(session, active, prior=prior)
     sources = set() if detailed else set(session.scalars(
         select(Source.project_id).where(Source.project_id.in_(list(active))).union(
             select(Dataset.project_id).where(Dataset.confirmed_matrix_id.in_(active_ids)))))
@@ -123,7 +131,7 @@ def progress_inputs(session, active, matrices, *, detailed):
         initial.update(initial_progress(session, legacy, inconsistent=inconsistent, loaded=histories, scopes=scopes))
     return {
         project: dict(inconsistent=project in inconsistent, histories=histories[project], initial=initial,
-                      current_plan=matrix not in legacy,
+                      current_plan=matrix not in legacy, internal_editor=project in internal,
                       drafts=drafts[project], linked=linked[project],
                       previous_failures=previous_failures[project], professional=professional[project],
                       exclusions=exclusions.get((project, matrix), {}), has_word=project in reports,

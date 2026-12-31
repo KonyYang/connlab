@@ -54,7 +54,8 @@ export function statuses(view:Confirmation|undefined,data:TestedSnapshot|undefin
       !!(view.direct && !fact && row?.confirmation_issue) ||
       !!(saved?.tested_confirmation && row && (!row.effective_tested || row.confirmation_issue));
     const confirmed=!!(clean && !entry?.status && signed && !reviewCurrent);
-    state.set(key,{direct:view.direct,reading,preview,roundPending,reviewCurrent,eligible:preview && !!row?.effective_tested && row.state==='tested',
+    state.set(key,{direct:view.direct,reading,preview,roundPending,reviewCurrent,resultConflict:fact?.result_conflict,
+      eligible:preview && !!row?.effective_tested && row.state==='tested',
       confirmed,temperature,revision:data?.revision ?? -1,managementRevision:data?.management_revision ?? -1,scope:scope ?? ''});
    });
   });
