@@ -11,7 +11,7 @@ from .current_results import supports_current_result, temperature_conflict, unfi
 from .delivery_scope import step_key
 from .internal_state import is_internal
 from .project_information import digest
-from .save_plan import _construct
+from .save_plan import _check_summary_tables, _construct
 from .save_results import include_receipt_values, protected_rows
 from .status_evidence import _verdict, step_evidence
 from .step_execution import read_execution
@@ -190,12 +190,16 @@ def project(preparation, project_id, editor):
         raise Conflict('Finish saving the current worksheet inputs before previewing.')
     read = read_execution(service.worksheet(), project_id, matrix['matrix_id']) if matrix else None
     current_rows = _execution_rows(inputs, read) if read else {}
-    data, info, _, comparison = _construct(preparation, inputs, current_rows=current_rows)
+    data, info, _, comparison, summary = _construct(preparation, inputs, current_rows=current_rows)
     if current_rows:
         # An ordinary report never supplies a release receipt, even when its text was saved before.
         info['projection_only'] = True
     include_receipt_values(inputs, comparison, info)
     working, hints, written = _unconfirmed(service, inputs, info, data, read, current_rows)
+    if summary is not None:
+        from backend.infrastructure.office.report_authoring.chapters import WordChapters
+        chapters, _ = WordChapters().report_outline(None, data)
+        _check_summary_tables(chapters, summary)
     if hints:
         data = _mark_suggestions(service, state, matrix, data, hints, info)
     if working:

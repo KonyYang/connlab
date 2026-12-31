@@ -8,6 +8,7 @@ from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import ok
 from tests.integration.test_internal_authoring import enter
 from tests.integration.test_incremental_report_save import BASE, SAVE, empty, snapshot, submit
+from tests.integration.test_report_preview_api import PREVIEW, render
 from tests.integration.test_results_worksheet import PLAN, WORD
 from tests.integration.test_worksheet_batch import BATCH, count, leader, scope
 from tests.integration.test_worksheet_drafts import DRAFTS, RECOVER, edit
@@ -468,7 +469,7 @@ def test_matching_signed_cells_show_a_changed_basis_without_reusing_the_decision
 
 
 @pytest.mark.parametrize('reading', ['20 °C', '21 °C'])
-def test_output_inspection_locates_changed_conditions_even_without_new_input(lab, held_temperature, reading):
+def test_output_inspection_locates_changed_conditions_even_without_new_input(lab, held_temperature, reading, render):
     from tests.integration.test_current_report_output import action, current
 
     client, folder, path, *_ = held_temperature
@@ -485,6 +486,11 @@ def test_output_inspection_locates_changed_conditions_even_without_new_input(lab
     assert '450 A' in review['message'] and '500 A' in review['message']
     assert review['project_id'] == 'P1' and review['matrix_id'] == 'cmv-1'
     assert all(review[k] == draft[k] for k in ('group_id', 'row_id', 'step_token'))
+    preview = client.post(PREVIEW, json=snapshot(lab, **current(client)))
+    assert preview.status_code == 409 and preview.json()['detail'] == review['message']
+    assert not render.docs
+    generation = action(client, 'generate', state, request_id=str(uuid4()), **current(client))
+    assert generation.status_code == 409 and generation.json()['detail'] == review
     assert not list(folder.iterdir()) and count(lab) == before
     assert ok(client.get(BASE))['revision'] == state['revision']
     assert ok(client.get(path))['drafts']['rows'][0]['result'] == reading
