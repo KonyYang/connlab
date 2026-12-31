@@ -79,18 +79,25 @@ def test_legacy_notes_track_only_proven_surviving_cells(editor, missing, operati
     assert reopened(client, factory) == (set(), {})
 
 
+@pytest.mark.parametrize("single", [False, True])
 @pytest.mark.parametrize("new_text", [
     "Step 1: SN 2; Step 2: SN3",
     "Step 1: SN2.; Step 2: SN3",
     "STEP 1: SN2; Step 2: SN3",
     "Step 1: SN2; Step 2: SN3; Step 1: Photos optional",
+    "Step 1: SN2 (photos optional); Step 2: SN3",
+    "Step 1: SN2, Photos optional; Step 2: SN3",
 ])
-def test_formatting_on_reorder_does_not_reassign_samples(editor, new_text):
+def test_formatting_on_reorder_does_not_reassign_samples(editor, new_text, single):
     from backend.domain.worksheet_sample_notes import explicit_samples
     from backend.application.matrix_step_identity import current_step_keys
     from tests.integration.test_current_step_portability import _map_source, png
+    from backend.infrastructure.storage.repositories.current_matrix import enable_current_copy
 
     client, factory = editor
+    if single:
+        with factory.begin() as db:
+            enable_current_copy(db, 'P1')
     set_notes(client, "Step 1: SN2; Step 2: SN3")
     old = snapshot(factory)
     record(client, old, 1, 2)
@@ -113,8 +120,16 @@ def test_formatting_on_reorder_does_not_reassign_samples(editor, new_text):
     with factory() as db:
         photo, = ReportAuthoringRepository(db).get("P1").mappings
         assert (photo.kind, photo.sample_ids) == ("photo", ("SN2",))
-    assert current_step_keys(old, current)[photo.group_id, photo.row_id, photo.step_token] == (
-        second["group_id"], second["row_id"], "2")
+    reference = photo.group_id, photo.row_id, photo.step_token
+    actual = reference if single else current_step_keys(old, current)[reference]
+    assert actual == (second["group_id"], second["row_id"], "2")
+
+
+def test_only_numbers_in_the_explicit_sample_list_are_assigned():
+    from backend.domain.worksheet_sample_notes import explicit_samples
+    assert explicit_samples("Step 1: SN2, SN5 (take 3 photos); Step 2: SN9，拍照2次") == {
+        1: {"2", "5"}, 2: {"9"}}
+    assert not explicit_samples("Step 1: SN2-5; Step 2: SN3 (or SN7); Step 3: SN10, 11")
 
 
 def test_reorder_with_edited_allocation_keeps_submitted_numbers_and_isolates_changed_steps(editor):

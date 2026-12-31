@@ -306,7 +306,10 @@ _SAMPLE_COUNT = re.compile(
 # Only a complete coverage declaration can restrict Tested. A fraction in a
 # narrative can still suppress an automatic suggestion, without denying execution.
 _COVERAGE_STATEMENT = re.compile(
-    rf'(?:only |仅|只)?(?:{_SAMPLE_COUNT.pattern})(?:\s*(?:{_SAMPLE_UNIT}|(?:were )?(?:tested|inspected)|已测试))?')
+    rf'(?:only |仅|只)?(?:{_SAMPLE_COUNT.pattern})(?:\s*(?:{_SAMPLE_UNIT}|(?:were )?(?:tested|inspected)|已测试))?'
+    r'(?: only)?')
+_CURRENT_RUN = re.compile(r'^(?:current run\b|本次)\s*[:,]?\s*')
+_RUN_COMMA = re.compile(r'(\b(?:previous|prior|current) run|上次测试|本次)\s*,\s*')
 _PARTIAL_SAMPLES = re.compile(
     rf'only some {_SAMPLE_UNIT} (?:were )?(?:tested|inspected)|partial(?:ly)? (?:testing|tested|samples? tested)'
     r'|未覆盖全部|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)')
@@ -396,8 +399,11 @@ def execution_restriction(step, sample_note):
     for label, text in (('Sample note', note), ('Condition', condition),
                         ('Method', _current_text(step.get('method'))),
                         ('Step description', _current_text(step.get('description')))):
-        for clause in re.split(r'[;。!?]|\.(?!\d)|,(?!\d)', text):
-            clause = clause.strip()
+        # Keep the scope with the count. A comma after "Previous run" must
+        # not turn the rest of the sentence into a new execution declaration.
+        scoped = _RUN_COMMA.sub(r'\1 ', text)
+        for clause in re.split(r'[;。!?]|\.(?!\d)|,(?!\d)', scoped):
+            clause = _CURRENT_RUN.sub('', clause.strip())
             coverage = _COVERAGE_STATEMENT.fullmatch(clause)
             if _PARTIAL_SAMPLES.fullmatch(clause) or (coverage and _partial_fraction(coverage)):
                 return 'incomplete', f'{label} indicates partial sample coverage. Check the Matrix.'

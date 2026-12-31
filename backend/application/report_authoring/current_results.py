@@ -40,20 +40,31 @@ def temperature_conflict(step, draft):
             and not (draft.get('customer_exemption') or '').strip())
 
 
+_NA_LABELS = ('n/a', 'not applicable')
+
+
 def na_placeholder(text):
-    return ' '.join(text.casefold().split()).rstrip('.。') in ('n/a', 'not applicable')
+    return ' '.join(text.casefold().split()).rstrip('.。') in _NA_LABELS
 
 
 def _entering_na(text):
     # Autosave may run between keystrokes. Fragments remain ordinary text.
-    return text.strip().casefold() in ('n', 'n/') or na_placeholder(text)
+    fragment = ' '.join(text.casefold().split())
+    return na_placeholder(text) or bool(fragment and any(label.startswith(fragment) for label in _NA_LABELS))
+
+
+def unfinished_na(text):
+    # A short standalone verdict such as "No" remains valid on its own.
+    return len(text.strip()) >= 3 and _entering_na(text) and not na_placeholder(text)
 
 
 def _keep_masked_comment(step, values, previous):
     # Typing N/A is still ordinary text. Keep just the verdict it masks until
     # the operator either replaces that text or restores applicability.
     prior = previous.get('comment', '')
-    masked = _entering_na(prior)
+    # A standalone saved "No" can itself be the user's verdict. If "No" was
+    # typed over an existing verdict, that earlier value still takes priority.
+    masked = _entering_na(prior) and (prior.strip().casefold() != 'no' or 'na_previous_comment' in previous)
     if masked:
         prior = previous.get('na_previous_comment')
     elif not prior and 'comment' not in previous.get('body_fields', {}):

@@ -1093,7 +1093,8 @@ class _ConfirmedStore:
     def list_by_project(self, project_id: str):
         return (self._active,) if project_id == "P1" and self._active is not None else ()
 
-    def supersede_active_and_create_snapshot(self, *, previous_active_confirmed_matrix_id: str, snapshot, superseded_reason=None):
+    def supersede_active_and_create_snapshot(self, *, previous_active_confirmed_matrix_id: str, snapshot,
+                                            superseded_reason=None, condition_action=None, condition_token=None):
         self._active = snapshot
         return snapshot
 

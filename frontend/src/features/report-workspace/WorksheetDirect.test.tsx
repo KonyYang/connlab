@@ -4,7 +4,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
   type WorksheetDraft,type WorksheetDrafts,type WorksheetWrite,type WorksheetRow} from '../../api/resultsWorksheet';
 import {confirmExecution,getTested,recordTested,type TestedSnapshot} from '../../api/tested';
-import {InternalReportMode} from './reportContentMode';
+import {DraftListener,InternalReportMode} from './reportContentMode';
+import {readStepLink} from './stepLink';
 import ResultsWorksheet from './ResultsWorksheet';
 import {retainedWorksheetInput} from './worksheetEdits';
 import {ReportResultsChapter} from './ReportResultsChapter';
@@ -487,6 +488,100 @@ it.each(['draft','tested'])('acknowledges a moved %s without applying its new ro
   expect(tested(2).disabled).toBe(true);
   expect(field('2 Result').disabled || field('2 Result').readOnly).toBe(true);
   expect(mode==='draft'?save:write).toHaveBeenCalledOnce();
+});
+
+it.each(['draft','tested'])('refreshes the same Matrix after a renumbered %s without retry or wrong-row input',async mode=>{
+  const {state,write}=currentExecution();
+  const moved={...blank,token:'2'};
+  const destination={group_id:'g',row_id:blank.row_id,step_token:'2'};
+  const reorder=()=>{
+    rows=[{...heat,token:'1'},moved,last];
+    state.rows=progress().rows.map(item=>({...item,state:'unknown',effective_tested:false}));
+  };
+  const save=vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    reorder();
+    saved=[{...receipt(row),...destination}];
+    return {...saved[0],matrix_id:'plan',retargeted_request_id:row.request_id};
+  });
+  write.mockImplementation(async(_,command)=>{
+    reorder();
+    state.rows[1]={...state.rows[1],state:'tested',effective_tested:true};
+    state.revision++;
+    saved=[draft(moved,'No detriment','Pass')];
+    return {...state,current_execution:true,changed:1,adopted:saved,
+      retargeted_request_id:command.request_id,retargeted_step:destination};
+  });
+  await show();
+  if(mode==='draft') set('1 Result','Housing cracked');
+  else fireEvent.click(tested(1));
+  await waitFor(()=>expect(field('2 Result').value).toBe(mode==='draft'?'Housing cracked':'No detriment'));
+  expect(field('1 Result').value).toBe('');
+  expect(tested(1).checked).toBe(false);
+  await waitFor(()=>expect(tested(2).checked).toBe(mode==='tested'));
+  expect(field('2 Result').readOnly).toBe(false);
+  expect(retainedWorksheetInput('direct','plan')).toEqual([]);
+  expect(screen.queryByRole('button',{name:/Retry/})).toBeNull();
+  expect(mode==='draft'?save:write).toHaveBeenCalledOnce();
+});
+
+it.each(['clean','unsaved','ambiguous','same revision'])('verifies a changed peer plan before refreshing a %s step',async mode=>{
+  const {state}=currentExecution();
+  const listener:{current:(()=>void)|undefined}={current:undefined};
+  const target={projectId:'direct',matrix:'plan',group:'g',row:'v1',token:'1'};
+  window.history.replaceState({},'','/projects/direct/report-workspace?matrix=plan&group=g&row=v1&step=1&chapter=6');
+  const sheet=()=>render(<InternalReportMode.Provider value><DraftListener.Provider value={listener}>
+    <ResultsWorksheet projectId="direct" matrixId="plan" target={readStepLink(target.projectId,location.search)}/>
+  </DraftListener.Provider></InternalReportMode.Provider>);
+  sheet();
+  await waitFor(()=>expect(tested(1).disabled).toBe(false));
+  if(mode==='unsaved') {
+    vi.mocked(saveWorksheetDraft).mockRejectedValue(new Error('Offline'));
+    set('1 Result','My unsaved note');
+    await screen.findByText('Offline');
+  }
+  const moved={...blank,token:'2'};
+  rows=[{...heat,token:'1'},moved,mode==='ambiguous'?{...moved,token:'3'}:last];
+  state.rows=progress().rows.map((item,i)=>({...item,state:i===0?'tested':'unknown',effective_tested:i===0}));
+  state.revision++;
+  saved=[draft(rows[0],'No detriment','Pass')];
+  const revision=mode==='same revision'?1:2;
+  vi.mocked(getWorksheet).mockImplementation(async()=>({...identity,revision,groups:[{id:'g',label:'1',rows}]}));
+  vi.mocked(getTested).mockImplementation(async()=>({...state,current_execution:true,matrix_revision:revision}));
+  await act(async()=>{listener.current?.();window.dispatchEvent(new Event('focus'));});
+  if (mode!=='clean') {
+    await screen.findByText(/Tested steps do not match/);
+    expect(getWorksheet).toHaveBeenCalledOnce();
+    if (mode==='unsaved') expect(field('1 Result').value).toBe('My unsaved note');
+    return;
+  }
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(field('1 Result').value).toBe('No detriment');
+  expect(tested(2).disabled).toBe(false);
+  expect(field('2 Result').value).toBe('');
+  expect(screen.queryByText(/draft from another window|Tested steps do not match/)).toBeNull();
+  expect(new URLSearchParams(location.search).get('step')).toBe('2');
+  await act(async()=>{window.dispatchEvent(new Event('focus'));});
+  expect(getWorksheet).toHaveBeenCalledTimes(2);
+  cleanup();
+  sheet();
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(tested(2).disabled).toBe(false);
+  expect(getWorksheet).toHaveBeenCalledTimes(3);
+});
+
+it.each(['wrong request','wrong row','not saved'])('rejects same-plan Tested relocation with %s',async problem=>{
+  const {state,write}=currentExecution();
+  write.mockImplementation(async(_,command)=>{
+    const target={group_id:'g',row_id:problem==='wrong row'?heat.row_id:blank.row_id,step_token:'2'};
+    return {...state,changed:1,revision:2,adopted:[],retargeted_step:target,
+      rows:[{...target,state:problem==='not saved'?'unknown':'tested'}],
+      retargeted_request_id:problem==='wrong request'?'unexpected':command.request_id};
+  });
+  await show();
+  fireEvent.click(tested(1));
+  expect(await screen.findByText(/Tested was not verified/)).toBeTruthy();
+  expect(field('2 Result').value).toBe('');
+  expect(getWorksheet).toHaveBeenCalledOnce();
 });
 
 it('recovers a failed manual clear after leaving Chapter 6 and retries the current row',async()=>{

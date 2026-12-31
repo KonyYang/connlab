@@ -102,6 +102,7 @@ import {
 import { ActionBar, ActionButton } from "../../components/common/Actions";
 import { matrixImpact, type MatrixImpact } from "../../api/matrixDefinition";
 import { MatrixRevisionReview } from "./MatrixRevisionReview";
+import { MatrixConditionDecision, readConditionChange, type ConditionAction, type ConditionChange } from "./MatrixConditionDecision";
 import "../../workbench.css";
 import "./matrixEditor.css";
 
@@ -401,6 +402,8 @@ function MatrixEditorSession({
   ), [currentSavePayload, importPreview, activeConfirmedMatrixId, activeConfirmedRevision,
     sessionSourceImportId, draftPersistence.sourceSnapshotId, durationAuthorities]);
   const [review, setReview] = useState<MatrixImpact | null>(null);
+  const [currentPlan, setCurrentPlan] = useState(false);
+  const [conditionChange, setConditionChange] = useState<ConditionChange | null>(null);
   const [checking, setChecking] = useState(false);
   const reviewRequest = useRef<AbortController | null>(null);
 
@@ -415,6 +418,7 @@ function MatrixEditorSession({
         if (cancelled) {
           return;
         }
+        setCurrentPlan(seed.current_plan === true);
         setPointProfileWarning(seed.point_profile_warning ?? null);
         if (seed.editor_draft) {
           const loadedSchedulePlan = schedulePlanFromSeed(seed);
@@ -893,6 +897,7 @@ function MatrixEditorSession({
   const isPublishBusy = confirming || isCancelling || updatingMatrix;
   useLayoutEffect(() => {
     setReview(null);
+    setConditionChange(null);
     setChecking(false);
     return () => {
       reviewRequest.current?.abort();
@@ -969,7 +974,7 @@ function MatrixEditorSession({
     scheduleMessage ||
     publishBlockingMessage ||
     (saveState === "saving" ? "Saving draft…" : saveState === "saved" ? "Draft saved" :
-      activeConfirmedRevision ? "Review changes before confirming" : "Confirm to return to Workbench");
+      activeConfirmedRevision && !currentPlan ? "Review changes before confirming" : "Confirm to return to Workbench");
 
   const beginEdit = (): boolean => {
     if (editReadOnly || submitting.current) return false;
@@ -1495,13 +1500,14 @@ function MatrixEditorSession({
     }
   };
 
-  const onConfirmMatrix = async (reviewed?: MatrixImpact): Promise<void> => {
+  const onConfirmMatrix = async (reviewed?: MatrixImpact, action?: ConditionAction): Promise<void> => {
     if (standalone) {if (await draftPersistence.retainPlanning()) onEvaluateFees?.(); return;}
     if (isLifecycleReadonly) {
       setConfirmActiveMessage(lifecycleReadonlyView.message);
       return;
     }
     if (submitting.current || reviewRequest.current || (review && reviewed !== review)) return;
+    if (Boolean(conditionChange) !== Boolean(action)) return;
     if (!canPublishActiveMatrix) {
       if (
         publishDisabledReason &&
@@ -1512,7 +1518,7 @@ function MatrixEditorSession({
       return;
     }
     let signature = reviewed?.review_signature;
-    if (activeConfirmedMatrixId && !reviewed) {
+    if (!currentPlan && activeConfirmedMatrixId && !reviewed) {
       const request = new AbortController();
       reviewRequest.current = request;
       setChecking(true);
@@ -1549,21 +1555,21 @@ function MatrixEditorSession({
       }
     }
     setReview(null);
-    const authority = activeConfirmedMatrixId
-      ? { reviewed_matrix_id: activeConfirmedMatrixId, reviewed_signature: signature } : {};
-    const buildUnifiedConfirmRequest = (
-      expectedMatrixId: string | null,
-      expectedRevision: number | null,
-    ) => ({
-      ...draftPersistence.buildConfirmRequest(
-        MVP_REVISION_CONFIRMED_BY,
-        expectedMatrixId,
-        expectedRevision,
-      ),
-      ...authority,
+    setConditionChange(null);
+    const confirmationChecks = {
+      ...(!currentPlan && activeConfirmedMatrixId
+        ? { reviewed_matrix_id: activeConfirmedMatrixId, reviewed_signature: signature } : {}),
       expected_legacy_schedule_revision_id: scheduleWorkspace?.confirmed_revision?.revision_id ?? null,
       expected_legacy_schedule_fingerprint: scheduleWorkspace?.confirmed_revision?.fingerprint ?? null,
-    });
+    };
+    const promptConditionChange = (error: unknown): boolean => {
+      const change = currentPlan && readConditionChange(error);
+      if (!change) return false;
+      setConditionChange(change);
+      setConfirmActiveState("idle");
+      setConfirmActiveMessage("");
+      return true;
+    };
     const handleConfirmResponse = (
       response: MatrixEditorSessionConfirmResponse
     ): void => {
@@ -1585,14 +1591,14 @@ function MatrixEditorSession({
     setConfirmActiveState("loading");
     setConfirmActiveMessage("Confirming matrix...");
     try {
-      const response: MatrixEditorSessionConfirmResponse =
-        await confirmMatrixEditorSession(
-          projectId,
-          buildUnifiedConfirmRequest(activeConfirmedMatrixId, activeConfirmedRevision)
-        );
+      const response = await confirmMatrixEditorSession(projectId, {
+        ...draftPersistence.buildConfirmRequest(MVP_REVISION_CONFIRMED_BY),
+        ...confirmationChecks,
+        ...(action && conditionChange ? { condition_action: action, condition_token: conditionChange.change_token } : {}),
+      });
       handleConfirmResponse(response);
     } catch (error) {
-      if (!submitting.current) return;
+      if (!submitting.current || promptConditionChange(error)) return;
       if (
         error instanceof ApiRequestError &&
         error.status === 409 &&
@@ -1601,22 +1607,31 @@ function MatrixEditorSession({
         "code" in error.detail &&
         (error.detail as { code?: unknown }).code === "matrix_editor_draft_conflict"
       ) {
-        setConfirmActiveMessage("Recovering Matrix draft before confirmation...");
+        setConfirmActiveMessage(currentPlan ? "Checking the saved Matrix draft..." : "Recovering Matrix draft before confirmation...");
         try {
           const latestSeed = await fetchMatrixEditorSession(projectId);
           if (!submitting.current) return;
+          if ((latestSeed.current_plan === true) !== currentPlan) {
+            throw new Error("Reload the current Matrix before confirming.");
+          }
+          // Protected records also return a draft conflict. Keep that reason when the draft still matches.
+          if (currentPlan && savedEditorDraftId && latestSeed.editor_draft_id === savedEditorDraftId &&
+              latestSeed.saved_payload_signature === draftPersistence.savedPayloadSignature) {
+            setConfirmActiveState("error");
+            setConfirmActiveMessage(parseRequestError(error, "Confirm failed."));
+            return;
+          }
           const recoveredRequest = await draftPersistence.recoverSavedDraft(latestSeed, MVP_REVISION_CONFIRMED_BY);
           if (!submitting.current) return;
+          // A recovered draft has new credentials. Never replay an earlier condition choice.
           const retryResponse = await confirmMatrixEditorSession(projectId, {
             ...recoveredRequest,
-            ...authority,
-            expected_legacy_schedule_revision_id: scheduleWorkspace?.confirmed_revision?.revision_id ?? null,
-            expected_legacy_schedule_fingerprint: scheduleWorkspace?.confirmed_revision?.fingerprint ?? null,
+            ...confirmationChecks,
           });
           handleConfirmResponse(retryResponse);
           return;
         } catch (retryError) {
-          if (!submitting.current) return;
+          if (!submitting.current || promptConditionChange(retryError)) return;
           setConfirmActiveState("error");
           setConfirmActiveMessage(`Matrix confirmation could not complete. Your edits remain here. ${parseRequestError(retryError, "Retry confirmation after checking the connection.")}`);
           return;
@@ -2327,7 +2342,7 @@ function MatrixEditorSession({
         aria-label="Matrix editor completion actions"
         className="matrix-editor-completion-dock"
       >
-        {!standalone && <span className="mx-revision">{activeConfirmedRevision ? "v" + activeConfirmedRevision : "Draft"}</span>}
+        {!standalone && !currentPlan && <span className="mx-revision">{activeConfirmedRevision ? "v" + activeConfirmedRevision : "Draft"}</span>}
         <span aria-live="polite" role={confirmActiveState === "error" ? "alert" : undefined}>{checking ? "Checking revision…" : standalone ? "Planning session — export files to keep a copy." : completionStatusMessage}</span>
         <ActionBar label="Matrix decision" className="matrix-editor-completion-actions">
           {!standalone && !isLifecycleReadonly && (savedEditorDraftId || hasUnsavedChanges) &&
@@ -2345,6 +2360,8 @@ function MatrixEditorSession({
       </footer>
       {review && <MatrixRevisionReview impact={review} cancel={() => setReview(null)}
         disabled={!canPublishActiveMatrix} confirm={() => void onConfirmMatrix(review)} />}
+      {conditionChange && <MatrixConditionDecision change={conditionChange} cancel={() => setConditionChange(null)}
+        disabled={!canPublishActiveMatrix} confirm={action => void onConfirmMatrix(undefined, action)} />}
     </section>
   );
 }

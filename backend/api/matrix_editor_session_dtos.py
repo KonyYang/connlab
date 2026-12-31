@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Literal
 from pydantic import BaseModel, Field
 
 from backend.api.project_matrix_draft_dtos import (
@@ -111,6 +112,7 @@ class MatrixEditorSessionDraftResponse(BaseModel):
 class MatrixEditorSessionSeedResponse(BaseModel):
     """Matrix Editor session seed response model."""
 
+    current_plan: bool = False
     project_id: str
     active_confirmed_matrix_id: str | None
     active_confirmed_revision: int | None
@@ -199,6 +201,8 @@ class MatrixEditorSessionConfirmRequest(BaseModel):
 
     reviewed_matrix_id: str | None = None
     reviewed_signature: str | None = None
+    condition_action: Literal["correct", "retest"] | None = None
+    condition_token: str | None = None
     expected_active_confirmed_matrix_id: str | None = None
     expected_active_confirmed_revision: int | None = None
     source_document_path: str | None = None

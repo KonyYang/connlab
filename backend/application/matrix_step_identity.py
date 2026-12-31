@@ -138,16 +138,53 @@ def _apply_sample_assignments(active, result, groups, labels):
     return replace(result, groups=tuple(updated), step_quantities=steps)
 
 
-def current_step_keys(previous, current):
+def current_step_keys(previous, current, *, require_same_scope=True):
     """Translate retained step references, including photos, without changing the source record."""
     if previous.version.project_id != current.version.project_id:
         return {}
-    sources = Counter(binding(q) for q in previous.step_quantities)
+
+    def identity(q):
+        return binding(q) if require_same_scope else binding(q)[0]
+
+    sources = Counter(identity(q) for q in previous.step_quantities)
     targets = defaultdict(list)
     for q in current.step_quantities:
-        targets[binding(q)].append(quantity_key(q))
-    return {quantity_key(q): targets[binding(q)][0] for q in previous.step_quantities
-            if sources[binding(q)] == 1 and len(targets[binding(q)]) == 1}
+        targets[identity(q)].append(quantity_key(q))
+    return {quantity_key(q): targets[identity(q)][0] for q in previous.step_quantities
+            if sources[identity(q)] == 1 and len(targets[identity(q)]) == 1}
+
+
+def changed_conditions(previous, current, affected):
+    """Offer a choice only for the same test and samples with just the condition changed."""
+    def details(matrix):
+        conditions, _ = _conditions(matrix)
+        notes = {g.confirmed_group_id: explicit_samples(g.sample_note) for g in matrix.groups}
+        steps = {(s.confirmed_group_id, s.confirmed_row_id, str(s.sequence) + (s.suffix_note or '')): s
+                 for g in project_confirmed_matrix(matrix).groups for s in g.steps}
+        details = {}
+        for q in matrix.step_quantities:
+            key = quantity_key(q)
+            if key not in conditions:
+                continue
+            fields = conditions[key]
+            samples = notes[key[0]].get(q.step_sequence)
+            details[key] = steps[key], (fields[:2], fields[3:], _measurement(q), samples)
+        return details
+
+    before, after = details(previous), details(current)
+    groups = {g.confirmed_group_id: g.group_label or g.group_key for g in current.groups}
+    result = {}
+    for key, target in affected.items():
+        if key not in before or target not in after:
+            continue
+        old, origin = before[key]
+        new, destination = after[target]
+        if origin == destination and _display_text(old.condition) != _display_text(new.condition):
+            group = groups[target[0]]
+            label = f"Group {group}" if group.isdigit() else group
+            result[key] = (f"{label} · Step {target[2]} · {new.test_item} · "
+                           f"{old.condition or '—'} → {new.condition or '—'}", old.condition)
+    return result
 
 
 def current_plan_snapshot(previous, published):

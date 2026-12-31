@@ -49,9 +49,14 @@ function checkedInput(saved:WorksheetDraft,request:WorksheetWrite,previous?:Work
   return {...request,...(saved.auto_comment && !request.comment_edited && {comment:saved.comment}),
     customer_exemption:cleared?'':request.customer_exemption?.trim()};
 }
+export function renumbered(original:WorksheetIdentity, target:WorksheetIdentity) {
+  return original.group_id===target.group_id && original.row_id===target.row_id &&
+    !!target.step_token?.trim() && original.step_token!==target.step_token;
+}
 export function checkWrite(saved:WorksheetDraft, request:WorksheetWrite | WorksheetConfirmation, previous?:WorksheetDraft) {
-  const moved=!!saved.matrix_id && saved.matrix_id!==request.matrix_id;
-  if (moved && (!request.current_execution || saved.retargeted_request_id!==request.request_id)) mismatch();
+  const moved=!!saved.matrix_id && (saved.matrix_id!==request.matrix_id || renumbered(request,saved));
+  if ((moved || saved.retargeted_request_id!==undefined) && (!moved || !request.current_execution ||
+      !request.request_id || saved.retargeted_request_id!==request.request_id)) mismatch();
   if (!('outcome' in request) && !sameSource(request.quick_fill,saved.quick_fill)) mismatch();
   const unchanged=previous && saved.version===previous.version && sameText(previous,saved) &&
     saved.decision?.outcome===previous.decision?.outcome &&

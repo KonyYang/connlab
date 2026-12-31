@@ -5,10 +5,12 @@ from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportTemplateContentConflict
+from backend.infrastructure.office.report_authoring.project_word import project_matrix_tables
 from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
 from . import save_replan, worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
+from .internal_state import generated_tables, ordinary_template_workspace
 from .isolated_preview import _base
 from .project_information import digest
 from .report_composition import _conclusions
@@ -106,9 +108,19 @@ def _status(info):
     return 'ready' if changed else 'verify_only' if verify else 'unchanged'
 
 
+def _check_legacy_conditions(state, project):
+    """An older edited table has no cell ownership. Never overwrite it or certify stale conditions."""
+    from .table_comparison import compare_tables
+    methods = [deepcopy(c) for c in state.live['content']['chapters'] if c['number'] == 5]
+    compare_tables(methods, project.report.groups, project.table_signature, ())
+    if (len(methods) != 1 or methods[0].get('table_notice') or
+            any(d['column'] == 2 and d.get('impact') for b in methods[0]['blocks'] for d in b.get('differences', ()))):
+        raise Conflict('Check the existing Chapter 5 test conditions against the current Matrix.')
+
+
 def _construct(preparation, inputs, *, current_rows=None):
     service = preparation.authoring
-    state, live, _, _, _ = inputs.snapshot
+    state, live, matrix, _, _ = inputs.snapshot
     data, info = _base(preparation, inputs.snapshot, require_matrix=False)
     if info['mode'] == 'source_only':
         raise Unavailable('protected', info['reason'])
@@ -126,7 +138,16 @@ def _construct(preparation, inputs, *, current_rows=None):
     info.update(input_id=inputs.input_id, action='create' if create else 'update',
                 file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
                 warnings=[], issues=[], body_review=[], excluded=list(inputs.excluded), mode='working')
-    candidate, publication, comparison = _combine(service, inputs, data, info, current_rows)
+    source = data
+    if (current_rows is not None and matrix and ordinary_template_workspace(state)
+            and service.worksheet().matrices.is_current_copy(matrix['matrix_id'])):
+        project = service.read_information(state.project_id, service.project_context(state.project_id))
+        generated = generated_tables(state)
+        if not generated:
+            _check_legacy_conditions(state, project)
+        elif project.table_signature != generated['signature']:
+            source = project_matrix_tables(data, service.assets.approved_template(), project.report, generated)
+    candidate, publication, comparison = _combine(service, inputs, source, info, current_rows)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions

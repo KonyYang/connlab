@@ -7,7 +7,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict,
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
 
 from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
-from .current_results import supports_current_result, temperature_conflict
+from .current_results import supports_current_result, temperature_conflict, unfinished_na
 from .delivery_scope import step_key
 from .internal_state import is_internal
 from .project_information import digest
@@ -77,7 +77,9 @@ def _execution_rows(inputs, read):
                 or draft.get('measurement_id') or draft.get('temperature_basis')):
             continue
         _, step = _target(plan, draft)
-        if not supports_current_result(step):
+        # Explicit partial coverage can itself prevent Visual classification.
+        # Keep the same exclusion from output even in that case.
+        if not supports_current_result(step) and facts[key]['restriction'] not in ('incomplete', 'conflict'):
             continue
         if draft.get('excluded_from_execution'):
             # Only the applicability marker is public. Keep the original cells and reason in the editor.
@@ -94,7 +96,8 @@ def _execution_rows(inputs, read):
 
 
 def _complete(step, row, fact):
-    if not fact['effective_tested'] or not {'result', 'comment'} <= authored_fields(row).keys():
+    if (not fact['effective_tested'] or unfinished_na(row.get('comment', ''))
+            or not {'result', 'comment'} <= authored_fields(row).keys()):
         return False
     for value in _cells(row):
         if value.strip().casefold().rstrip('.。') in ('', 'pending', 'pending*') or _verdict(value) == 'not_applicable':

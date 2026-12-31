@@ -242,8 +242,6 @@ def update_tested_progress(request: Request, project_id: str, command: TestedCom
     preserve = payload.pop('preserve_values', False)
     saved = _request(change_progress, service, project_id, payload, current_execution=current,
                      preserve_values=preserve)
-    if current and saved['matrix_id'] != command.matrix_id:
-        saved = dict(saved, retargeted_request_id=str(command.request_id))
     return _receipt(request, project_id, saved)
 
 

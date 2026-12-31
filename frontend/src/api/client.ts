@@ -1935,6 +1935,7 @@ export type MatrixStepTextOverride = {
 
 export type MatrixEditorSessionSeed = {
   project_id: string;
+  current_plan?: boolean;
   point_profile_warning?: string | null;
   point_profile_prefilled_from_legacy?: boolean;
   active_confirmed_matrix_id?: string | null;
@@ -1962,6 +1963,8 @@ export type MatrixEditorSessionSeed = {
 };
 
 export type MatrixEditorSessionConfirmRequest = {
+  condition_action?: "correct" | "retest";
+  condition_token?: string;
   reviewed_matrix_id?: string;
   reviewed_signature?: string;
   expected_active_confirmed_matrix_id?: string | null;
@@ -1993,6 +1996,7 @@ export type MatrixEditorSessionConfirmRequest = {
 
 export type MatrixEditorSessionDraftSaveRequest = Omit<
   MatrixEditorSessionConfirmRequest,
+  "condition_action" | "condition_token" |
   "reviewed_matrix_id" | "reviewed_signature" | "confirmed_by" | "expected_editor_draft_id" | "expected_saved_payload_signature" |
   "expected_legacy_schedule_revision_id" | "expected_legacy_schedule_fingerprint"
 >;

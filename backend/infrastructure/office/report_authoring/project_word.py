@@ -1,5 +1,6 @@
 """Build a reviewed working copy while preserving the source and unrelated package parts."""
 from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 import re
 import shutil
@@ -13,14 +14,19 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
+from backend.application.matrix_step_output_fields import report_methods
 from backend.application.report_authoring.conclusion_draft import DRAFT
+from backend.application.report_authoring.methods import method_item_key
+from backend.application.report_authoring.project_information import digest
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.infrastructure.office.office_protected_document_gateway import (
     OfficeProtectedDocumentError, ProtectedWordPackageGateway,
 )
 from backend.infrastructure.office.test_report_document_gateway import _resize_rows, _set_cell_text
 from .historical_layout import reuse_history, sections, startup_purpose
 from .selective_import import startup_samples
-from .matrix_sync import _chapters, guard_method_edit, sync_matrix
+from .matrix_fields import protected
+from .matrix_sync import _chapters, _method_table, _rows, guard_method_edit, sync_matrix
 from .pagination import keep_closing_note
 from .project_word_fields import FieldPlan, replace_text, update_headers, update_narrative, update_purpose, update_samples
 
@@ -78,6 +84,55 @@ def _save_package(source, target, replacements):
             data = (archive.read(info) if root is None
                     else etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True))
             output.writestr(info, data)
+
+
+def _align_methods(document, report, edits):
+    """Move whole summary rows only for a unique permutation. No step results are matched here."""
+    table = _method_table(_chapters(document.element.body))
+    before = [method_item_key(row[0]) for row in _rows(table)[1:]] if table is not None else []
+    after = [method_item_key(name) for name, _, _ in report_methods(report.groups)]
+    if not edits or not before:
+        raise Conflict('Check the edited Chapter 5 method table against the current Matrix.')
+    if before != after:
+        if (len(set(before)) != len(before) or sorted(before) != sorted(after) or protected(table)
+                or len(table.tr_lst) != len(before) + 1 or table.xpath('.//w:vMerge|.//w:gridSpan')):
+            raise Conflict('Chapter 5 method rows cannot be matched safely. Check the edited test items.')
+        rows = dict(zip(before, table.tr_lst[1:]))
+        for name in after:
+            table.append(rows[name])
+        edits = [(after.index(before[i - 1]) + 1, j, stamp) for i, j, stamp in edits]
+    return {f'matrix:5:r{i}:c{j}': stamp for i, j, stamp in edits}
+
+
+def project_matrix_tables(source, template, report, generated):
+    """Rebuild generated tables in an isolated candidate, leaving the saved chapters intact."""
+    document, approved = Document(BytesIO(source)), Document(BytesIO(template))
+    chapters = generated['chapters']
+    authored = {} if 5 in chapters else _align_methods(document, report, generated.get('method_cells'))
+    issues = []
+    changes, _ = sync_matrix(document, approved, report, blocking_issues=issues)
+    for issue in issues:
+        if issue['chapter'] in chapters or issue['chapter'] == 5:
+            raise ValueError(issue['message'])
+    # Summary tables are independently editable. Never replace a manual chapter
+    # just because a different, still-generated table needs the new step order.
+    selected = {item['id'] for item in changes} - {f'matrix:{n}' for n in (4, 5) if n not in chapters}
+    for item in changes:
+        if item['id'] != 'matrix:5' or not authored:
+            continue
+        if not item.get('fields'):
+            raise Conflict('Check the edited Chapter 5 method table against the current Matrix.')
+        for field in item['fields']:
+            if field['id'] not in authored:
+                selected.add(field['id'])
+            elif authored[field['id']] != digest(field['proposed'].strip()):
+                raise Conflict(f"{field['label']} changed in both Chapter 5 and the Matrix. Check this cell.")
+    if not selected:
+        return source
+    sync_matrix(document, approved, report, selected)
+    candidate = BytesIO()
+    _save_package(BytesIO(source), candidate, {'word/document.xml': document.element})
+    return candidate.getvalue()
 
 
 def _read_document(path):

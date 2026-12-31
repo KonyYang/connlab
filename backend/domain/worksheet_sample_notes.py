@@ -15,14 +15,26 @@ def _key(token):
     return normalize('NFKC', token).casefold()
 
 
+def _assigned_serials(text):
+    """Only the leading list is an assignment. Numbers in a caption are not samples."""
+    match = _SERIALS.match(text)
+    if not match:
+        return ()
+    tail = text[match.end():].strip()
+    if tail and (not re.fullmatch(r'(?:\([^()]*\)|（[^（）]*）|[,，]\s*[^\d\s].*)[.。]?', tail)
+                 or _ANOTHER_SCOPE.search(tail) or re.search(r'SN\s*\d', tail, re.I)):
+        return ()
+    return re.findall(r'\d+', match[0])
+
+
 def explicit_samples(note):
-    """Recognize only a complete labelled list such as 'Step 2: SN4, SN5'."""
+    """Recognize the labelled list even if a separate caption follows it."""
     selections = {}
     for part in _SEPARATOR.split(note or ''):
         label = _LABEL.match(part)
-        if label and _SERIALS.fullmatch(part[label.end():].strip()):
+        if label and (serials := _assigned_serials(part[label.end():])):
             number = int(re.match(r'\d+', label[1])[0])
-            selections.setdefault(number, set()).update(re.findall(r'\d+', part[label.end():]))
+            selections.setdefault(number, set()).update(serials)
     return selections
 
 
@@ -43,7 +55,7 @@ def renumber_sample_note(note, targets, *, original):
         label = _LABEL.match(part)
         if label and not _ANOTHER_SCOPE.search(part[label.end():]):
             number = int(re.match(r'\d+', label[1])[0])
-            formatted = (_SERIALS.fullmatch(part[label.end():].strip())
+            formatted = (_assigned_serials(part[label.end():])
                          and before.get(number) == submitted.get(number))
             if part.strip() in inherited or formatted:
                 target = targets.get(number)

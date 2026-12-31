@@ -68,11 +68,11 @@ it('combines independent fields once against the rechecked draft without accepti
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
-it('preserves newer input in flight across a Matrix move without reusing the new step key',async()=>{
+it.each(['M','next'])('preserves newer input in flight across a Matrix move to %s without reusing the new step key',async matrix=>{
   const edits=new WorksheetEdits({...empty,current_execution:true},true);
   const save=vi.mocked(saveWorksheetDraft).mockImplementation(async(_,request)=>{
     if (!request.expected_version) edits.change({...row(1),comment:'Pending'},'comment');
-    return {...respond(request),matrix_id:'next',step_token:'3',retargeted_request_id:request.request_id};
+    return {...respond(request),matrix_id:matrix,step_token:'3',retargeted_request_id:request.request_id};
   });
   edits.subscribe(()=>{});
   edits.change(row(1),'result');
@@ -84,10 +84,10 @@ it('preserves newer input in flight across a Matrix move without reusing the new
   expect(edits.snapshot.get(rowKey(row(1)))?.status).toBeUndefined();
 });
 
-it('retains local input when a new Matrix replies to a different request for the same row',async()=>{
+it.each(['M','next'])('retains local input when Matrix %s replies to a different request',async matrix=>{
   const edits=new WorksheetEdits({...empty,current_execution:true},true);
   vi.mocked(saveWorksheetDraft).mockImplementation(async(_,request)=>({
-    ...respond(request),matrix_id:'next',retargeted_request_id:'unexpected',
+    ...respond(request),matrix_id:matrix,step_token:'3',retargeted_request_id:'unexpected',
   }));
   edits.subscribe(()=>{});
   edits.change(row(1),'result');

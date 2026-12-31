@@ -25,6 +25,18 @@ export function stepQuery(step: StepLink) {
   return params;
 }
 
+// A verified move must survive F5 without replacing a different navigation or review target.
+export function followStepLink(origin: StepLink|null, next: StepLink) {
+  if (!origin || origin.projectId!==next.projectId || origin.matrix!==next.matrix) return;
+  const url=new URL(window.location.href);
+  const link=readStepLink(next.projectId,url.search);
+  if (!link || link.basis || link.matrix!==origin.matrix || link.group!==origin.group ||
+      link.row!==origin.row || link.token!==origin.token) return;
+  stepQuery(next).forEach((value,key)=>url.searchParams.set(key,value));
+  try { window.history.replaceState(window.history.state,'',url); }
+  catch { /* A restricted webview can still reopen the saved step in this sheet. */ }
+}
+
 export function isResultsRoute(search: string) {
   const params = new URLSearchParams(search);
   return params.get('chapter') === '6' || params.get('worksheet') === '6' || hasStepIdentity(search);
