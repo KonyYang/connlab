@@ -16,9 +16,24 @@ _FIELDS = {*_KEY, 'state', 'tested_at', 'last_changed'}
 
 def decode_start(raw):
     """A saved execution time belongs only to a real, still recorded Tested action."""
+    return read_current(raw)[0]
+
+
+def read_current(raw):
+    """Retired exclusions are private receipts, never steps or inputs to progress."""
     if not isinstance(raw, str):
         raise ValueError('Invalid current Matrix execution data.')
     entries = json.loads(raw)
+    floor, withdrawn = 0, []
+    if isinstance(entries, dict) and entries.keys() == {'steps', 'counter', 'withdrawn_exclusions'}:
+        floor, withdrawn, entries = entries['counter'], entries['withdrawn_exclusions'], entries['steps']
+        if type(floor) is not int or not 0 <= floor < 2**53:
+            raise ValueError('Invalid current Matrix execution counter.')
+        if not isinstance(withdrawn, list) or any(
+            not isinstance(item, dict) or item.keys() != {*_KEY, 'request_id', 'saved_at', 'reason'}
+            or not all(isinstance(v, str) and v.strip() for v in item.values()) for item in withdrawn
+        ):
+            raise ValueError('Invalid withdrawn applicability note.')
     if not isinstance(entries, list):
         raise ValueError('Invalid current Matrix execution data.')
     states, times, changed = {}, {}, {}
@@ -40,13 +55,16 @@ def decode_start(raw):
         if type(revision) is not int or not 0 < revision < 2**53:
             raise ValueError('Invalid step change counter.')
         changed[key] = revision
-    return ExecutionStart(states, times, changed)
+    return ExecutionStart(states, times, changed, floor), withdrawn
 
 
-def encode_start(start):
+def encode_start(start, withdrawn=()):
     entries = [dict(zip(_KEY, key, strict=True), state=state, tested_at=start.tested_at.get(key),
                     last_changed=start.last_changed[key])
                for key, state in sorted(start.states.items())]
+    # Keep the compact list unless deletion removed the highest change counter or a private note.
+    if withdrawn or start.revision > max(start.last_changed.values(), default=0):
+        entries = dict(steps=entries, counter=start.revision, withdrawn_exclusions=list(withdrawn))
     raw = json.dumps(entries, ensure_ascii=False, separators=(',', ':'))
     decode_start(raw)
     return raw

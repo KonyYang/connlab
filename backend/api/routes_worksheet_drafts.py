@@ -60,6 +60,7 @@ class DraftEdit(BaseModel):
 
 
 class WorksheetEdit(DraftEdit):
+    comment_continues: bool | None = Field(default=None, strict=True)
     applicability: Literal['exclude', 'restore'] | None = None
     exclusion_reason: str | None = Field(default=None, max_length=2000)
 

@@ -129,6 +129,23 @@ function currentExecution() {
   return {write,state};
 }
 
+it('edits current results when an empty generated layout still has the old step order',async()=>{
+  rows=[{...rise,token:'1'},{...blank,token:'2'}];
+  currentExecution();
+  saved=[{...draft(rows[0],'22.5','Pass'),current_execution:true}];
+  vi.mocked(checkWorksheet).mockImplementation(async()=>({drafts:drafts(),word:{
+    ...identity,status:'current',basis:'none',notice:'',file_name:'',generated_layout:true,
+    groups:[{label:'1',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:[blank,rise].map(step=>[step.token,step.test,step.requirement,step.description,'',''])}],
+  }}));
+  await show();
+  expect(field('1 Result').value).toContain('22.5');
+  expect(screen.queryByText(/rows differ/)).toBeNull();
+  set('1 Result','23');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalled());
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({row_id:rise.row_id,step_token:'1'});
+});
+
 function applicabilityFixture() {
   rows=[blank,rise].map(step=>({...step,current_applicability:true}));
   const {state}=currentExecution();
@@ -185,6 +202,29 @@ it('shows the ordinary N/A reason only on request and accepts a first visual Tes
   expect(field('1 Result').value).toBe('No detriment');
   expect(tested(1).checked).toBe(true);
   expect(save).toHaveBeenCalledTimes(2);
+});
+
+it.each([[true,false],[false,false],[true,true],[false,true]])(
+ 'distinguishes a saved verdict from typing across autosaves (continuation %s, delayed %s)',async (continues,delayed)=>{
+  const save=applicabilityFixture();
+  let release:()=>void=()=>{};
+  if (delayed) save.mockImplementationOnce(async(_,row)=>{
+    await new Promise<void>(resolve=>{release=resolve;});
+    return receipt(row);
+  });
+  await show();
+  const input=field('1 Comment');
+  fireEvent.focus(input);
+  set('1 Comment','No');
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  if (!continues) {
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+  }
+  set('1 Comment','Not applicable');
+  await act(async()=>release());
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  expect(save.mock.calls[1][1]).toMatchObject({expected_version:1,comment_continues:continues});
 });
 
 it.each(['','Fail','Pending'])('removes a typed N/A marker after reopening and restores "%s"',async original=>{

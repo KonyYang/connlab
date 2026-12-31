@@ -392,6 +392,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
   usePreviewReader('worksheet',()=>({
+    generatedLayout:internal && word?.generated_layout,
     pending:edits?Array.from(entries.values()).filter(entry=>entry.status)
       .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})):undefined,
     peer:internal && selected && edits && !importing && !batch && !detail && !reportSave?.uncertain && !readOnly ?

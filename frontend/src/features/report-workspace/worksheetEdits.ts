@@ -369,10 +369,11 @@ export class WorksheetEdits {
     });
     void this.drain();
   }
-  editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean}={}) {
+  editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean;commentStart?:number}={}) {
     const current=this.entries.get(rowKey(before));
     if (this.locked || current?.needsRefresh || current?.status==='confirming' || conflictLocked(current)) return;
-    const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{})});
+    const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{}),
+      ...(options.commentStart!==undefined && {commentStart:options.commentStart})});
     const keep=field==='result' && current?.quick && current.quick.field!=='result' && after.comment==='Pass';
     const source=keep?{...current.quick!,field:'retained' as const}:options.source;
     this.history.add({before,after,field,prior:current?.quick,source,initial:!current},!!options.menu || !!source);
@@ -563,7 +564,9 @@ export class WorksheetEdits {
   private request(entry:Entry,current=false):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
       ...(current && {current_execution:true as const,customer_exemption:entry.value.customer_exemption,
-        ...(entry.commentEdited && {comment_edited:true as const})}),
+        ...(entry.commentEdited && {comment_edited:true as const}),
+        ...(entry.commentEdited && entry.saved && entry.value.commentStart!==undefined &&
+          {comment_continues:entry.saved.version>entry.value.commentStart})}),
       ...(entry.quick?{quick_fill:entry.quick}:entry.saved?.quick_fill && entry.value.comment==='Pass'
         ?{comment_edited:true as const}:{}),
       expected_version:entry.saved?.version ?? 0,request_id:crypto.randomUUID()};

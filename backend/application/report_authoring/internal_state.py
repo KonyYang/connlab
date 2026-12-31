@@ -33,22 +33,34 @@ def _matrix_grids(content, number):
             for block in chapter['blocks'] if block['kind'] == 'table']
 
 
-def _authored_methods(generated, before, after):
-    """Remember only the original fingerprint of each manually changed method cell."""
+def _authored_cells(generated, number, field, before, after, groups=()):
+    """Track the Matrix value behind an edit. A correction sets the new baseline for that cell only."""
     from .project_information import digest
+    from .table_comparison import _method_cells, _sequence_cells
+    from backend.infrastructure.office.report_authoring.project_word import same_sequence_value
     if len(before) != 1 or len(after) != 1 or len(before[0]) != len(after[0]):
         return None
-    if 5 not in generated['chapters'] and not generated.get('method_cells'):
+    if number not in generated['chapters'] and not generated.get(field):
         return None
-    cells = {(i, j): stamp for i, j, stamp in generated.get('method_cells', ())}
+    cells = {(i, j): stamp for i, j, stamp in generated.get(field, ())}
+    locate = _sequence_cells if number == 4 else _method_cells
+    plan = {entry[:2]: str(entry[2] or '').strip() for entry in locate(after[0], groups)
+            if entry} if groups and len(after[0]) > 1 else {}
     for i, (old, new) in enumerate(zip(before[0], after[0])):
-        if len(old) != 4 or len(new) != 4 or old[0] != new[0] or (not i and old != new):
+        if not old or len(old) != len(new) or old[0] != new[0] or (not i and old != new):
+            return None
+        if number == 5 and len(old) != 4:
             return None
         for j, value in enumerate(new):
             if old[j] != value:
-                original = cells.setdefault((i, j), digest(old[j].strip()))
-                if digest(value.strip()) == original:
-                    del cells[i, j]
+                expected = plan.get((i, j))
+                if expected is not None and (value.strip() == expected or
+                        number == 4 and same_sequence_value(new[0], value, expected)):
+                    cells[i, j] = digest(expected)
+                else:
+                    original = cells.setdefault((i, j), digest(old[j].strip()))
+                    if not groups and digest(value.strip()) == original:
+                        del cells[i, j]
     return [[i, j, stamp] for (i, j), stamp in cells.items()]
 
 
@@ -250,7 +262,8 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
         raise Conflict('This project is protected.')
     service = live.service
     item = latest(updated)
-    number = service.project_context(previous.project_id)['dl_number']
+    context = service.project_context(previous.project_id)
+    number = context['dl_number']
     if not number or item.report_dl and item.report_dl.upper() != number.upper():
         raise Conflict('The report and registered project must match.')
     old = previous.live or {}
@@ -305,11 +318,21 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
     if template_origin and (generated := generated_tables(previous)):
         unchanged = [n for n in generated['chapters'] if _matrix_grids(old['content'], n) == _matrix_grids(content, n)]
         if 6 in unchanged:
-            if 5 not in unchanged:
-                cells = _authored_methods(generated, _matrix_grids(old['content'], 5), _matrix_grids(content, 5))
+            groups = None
+            for chapter, field in ((4, 'sequence_cells'), (5, 'method_cells')):
+                before = _matrix_grids(old['content'], chapter)
+                after = _matrix_grids(content, chapter)
+                if before == after:
+                    continue
+                if groups is None:
+                    groups = ()
+                    if (service.read_information and context.get('matrix_id')
+                            and service.worksheet().matrices.is_current_copy(context['matrix_id'])):
+                        groups = service.read_information(previous.project_id, context).report.groups
+                cells = _authored_cells(generated, chapter, field, before, after, groups)
                 if cells == []:
-                    unchanged.append(5)
-                generated = dict(generated, method_cells=cells)
+                    unchanged.append(chapter)
+                generated = {**generated, field: cells}
             marker['generated_tables'] = dict(generated, chapters=unchanged)
     if withdrawing or new_revision or previous.base_source_id != updated.base_source_id:
         marker.pop('generation', None)

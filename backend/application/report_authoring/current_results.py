@@ -58,18 +58,25 @@ def unfinished_na(text):
     return len(text.strip()) >= 3 and _entering_na(text) and not na_placeholder(text)
 
 
-def _keep_masked_comment(step, values, previous):
+def _keep_masked_comment(step, values, previous, request):
     # Typing N/A is still ordinary text. Keep just the verdict it masks until
     # the operator either replaces that text or restores applicability.
     prior = previous.get('comment', '')
     # A standalone saved "No" can itself be the user's verdict. If "No" was
     # typed over an existing verdict, that earlier value still takes priority.
-    masked = _entering_na(prior) and (prior.strip().casefold() != 'no' or 'na_previous_comment' in previous)
+    masked = _entering_na(prior)
+    if prior.strip().casefold() == 'no':
+        masked = request.get('comment_continues', 'na_previous_comment' in previous)
     if masked:
         prior = previous.get('na_previous_comment')
     elif not prior and 'comment' not in previous.get('body_fields', {}):
         return
     if prior is None:
+        # A null origin is distinct from an explicitly cleared verdict ("").
+        # With no focus hint, only an extension of the text is continuous.
+        extends = values['comment'].casefold().startswith(previous['comment'].casefold())
+        if request.get('comment_continues', extends):
+            values['na_previous_comment'] = None
         return
     automatic = previous.get('na_previous_auto' if masked else 'auto_comment')
     current, old = values['result'], previous.get('result', '')
@@ -90,7 +97,7 @@ def apply_current_edit(step, values, previous, request):
     result = values['result']
     comment = values['comment']
     if supports_current_result(step) and _entering_na(comment):
-        _keep_masked_comment(step, values, previous)
+        _keep_masked_comment(step, values, previous, request)
         return
     edited = request.get('comment_edited') or (comment != previous.get('comment', '') and bool(previous or comment))
     automatic = previous.get('auto_comment')

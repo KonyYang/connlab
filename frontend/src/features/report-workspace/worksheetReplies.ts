@@ -8,7 +8,7 @@ export function sameSource(a?:QuickFillSource,b?:QuickFillSource) {
     a.management_revision===b.management_revision && a.scope===b.scope && a.review_token===b.review_token;
 }
 
-export type Row = WorksheetIdentity & WorksheetBase & WorksheetText & {customer_exemption?:string};
+export type Row = WorksheetIdentity & WorksheetBase & WorksheetText & {customer_exemption?:string;commentStart?:number};
 export const rowKey = (row: WorksheetIdentity) => JSON.stringify([row.group_id,row.row_id,row.step_token]);
 export const isExclusionMarker=(text:string)=>/^(n\/a|not\s+applicable)[.。]*$/i.test(text.trim());
 export function rowValues(row:Row):Row {

@@ -2,6 +2,10 @@ import '../../api/runtime.testHelpers';
 import {runtimeLocalStorage,storageNamespace} from '../../runtimeEnvironment';
 import {draftIdentity} from './reportDrafts';
 import {saveReport} from '../../api/reportSave';
+import {inspectReportOutput} from '../../api/internalReport';
+vi.mock('../../api/internalReport',async actual=>({
+  ...await actual<typeof import('../../api/internalReport')>(),inspectReportOutput:vi.fn(),
+}));
 import {savedReport} from './reportSave.testHelpers';
 vi.mock('../../api/reportSave',()=>({saveReport:vi.fn()}));
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
@@ -241,6 +245,37 @@ it('keeps an unsent worksheet clear in scope after reopening directly in a diffe
   fireEvent.click(button('Save report'));
   await waitFor(()=>expect(saveReport).toHaveBeenCalledWith('P',expect.objectContaining({worksheet:[{...value,version:9}]})));
   expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+async function editCurrentRow() {
+  photosChapter();
+  vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,internal:true,structured_content:true}});
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({...publishedWorksheet(),generated_layout:true});
+  vi.mocked(inspectReportOutput).mockRejectedValue(new Error('Stop at output inspection'));
+  render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
+  const field=await result();
+  fireEvent.change(field,{target:{value:'Latest observation'}});
+  return field;
+}
+
+it.each([false,true])('generates from current cells without installing the old template (already saved %s)',async saved=>{
+  await editCurrentRow();
+  if (saved) await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
+  fireEvent.click(button('Generate Report'));
+  await waitFor(()=>expect(inspectReportOutput).toHaveBeenCalledOnce());
+  expect(saveReport).not.toHaveBeenCalled();
+  expect(vi.mocked(inspectReportOutput).mock.calls[0][2]).toMatchObject({current_content:true,
+    worksheet_versions:[{group_id:'b',row_id:'v',step_token:'3(a)',version:1}]});
+});
+
+it('does not generate from stale values when saving current cells fails',async()=>{
+  vi.mocked(worksheet.saveWorksheetDraft).mockRejectedValueOnce(new Error('Cannot save this reading'));
+  const field=await editCurrentRow();
+  fireEvent.click(button('Generate Report'));
+  await screen.findByText(/No file was generated/);
+  expect(inspectReportOutput).not.toHaveBeenCalled();
+  expect(saveReport).not.toHaveBeenCalled();
+  expect(field).toHaveProperty('value','Latest observation');
 });
 
 it('persists focused internal cells on Ctrl+S without dropping the next character or remounting the group',async()=>{

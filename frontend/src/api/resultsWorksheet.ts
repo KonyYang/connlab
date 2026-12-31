@@ -18,6 +18,7 @@ export type WorksheetBodyReceipt = WorksheetIdentity & {
   draft_version:number|null; written:boolean; reported_fail:boolean; body_basis_review:boolean;
 };
 export type WorksheetWord = {
+  generated_layout?:boolean;
   body_receipts?:WorksheetBodyReceipt[];
   project_id: string; matrix_id: string;
   status: 'none' | 'current' | 'changed' | 'preparing' | 'unavailable' | 'unbound' | 'saved_content';
@@ -56,7 +57,7 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   temperature_conflict?:boolean;
   excluded_from_execution?:boolean;
   exclusion_reason?:string;
-  na_previous_comment?:string;
+  na_previous_comment?:string|null;
   temperature_basis?:{result_id:string; source_sha256:string; matrix_id:string};
   retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
@@ -100,6 +101,7 @@ export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase &
   merge_token?:string;
   quick_fill?:QuickFillSource;
   comment_edited?:true;
+  comment_continues?:boolean;
   matrix_id: string; expected_version: number; request_id: string;
 };
 export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string; review_token?:string};

@@ -113,9 +113,12 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     affected = set(pending)
     _review_measurements(measurements.values(), affected)
     linked = {step_key(item) for item in result['blocked']}
+    # A chapter save must not install independently saved results into the template's
+    # original step order. Preview and generation project them onto the current plan.
+    independent = comparison.independent_steps(result) if current_rows is None and live['status'] == 'current' else set()
     checked = [_projection_row(comparison, current_rows[step_key(row)])
                if current_rows and step_key(row) in current_rows else comparison.check(row)
-               for row in result['rows']]
+               for row in result['rows'] if step_key(row) not in independent]
     if live['status'] != 'current':
         # Match B1 creation_projection: no prior binding can grant authority on a new document.
         for original, projected in zip(result['rows'], checked, strict=True):
@@ -132,7 +135,7 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     info['excluded'].extend(pending.values())
     for item in [*selected, *retained]:
         key = step_key(item)
-        if key in pending:
+        if key in pending or key in independent:
             ready.pop(key, None)
             continue
         if measurement := specialist_rows.get(key):

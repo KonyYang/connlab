@@ -732,7 +732,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const emphasizeRelease = !releaseBlocked && !interruptedSave;
   const filenameReview=internal && state.live?.filename_review;
   const current=useCurrentDraft({state,drafts,saving,independentText,active:internal && !!shared && viewActive && !customer && !previewing,
-    saveButton:worksheetSave,blocked:!!saveBlocked,dirty,needsSave,equipment:rawEquipment.current,generating,
+    saveButton:worksheetSave,blocked:!!saveBlocked,dirty,headerPending,equipment:rawEquipment.current,generating,
     generate:(trigger,content)=>internalAction?.('generate',trigger,content)});
   const generatingNow=generating || current.preparing;
   const generateBlocked=filenameReview || (!saving.automatic && (saveBlocked || saving.busy)) ||

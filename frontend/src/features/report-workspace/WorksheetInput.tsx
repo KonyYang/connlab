@@ -73,6 +73,7 @@ type Props={
 export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading,onExclude,excluded}:Props) {
   const input=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false);
+  const commentStart=useRef<number|undefined>(undefined);
   const [skip,setSkip]=useState(false);
   const listId=useId();
   const [active,setActive]=useState<number>();
@@ -197,12 +198,20 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
       }
       // A normalized unit is a synthetic text change just like a list
       // selection. Keep it in the editor's undo history once.
-      edits.editCell(value,field,next,{menu:next!==event.target.value,withdraw:!comment && withdraw});
+      // One edit can span multiple autosaves. Blur starts a new edit even
+      // when the next text happens to extend the previously saved word.
+      if (comment && edits.currentExecution && commentStart.current===undefined) {
+        const entry=edits.snapshot.get(key);
+        // The prior edit may still be waiting for its one outstanding receipt.
+        commentStart.current=(entry?.saved?.version ?? 0)+(entry?.status==='saving'?1:0);
+      }
+      edits.editCell(value,field,next,{menu:next!==event.target.value,withdraw:!comment && withdraw,
+        commentStart:commentStart.current});
     }}
     onCompositionStart={()=>{composing.current=true;edits.compose(key,true);}}
     onCompositionEnd={()=>{composing.current=false;edits.compose(key,false);}}
     onKeyDown={keyDown}
-    onBlur={()=>{setActive(undefined);setSkip(false);composing.current=false;edits.compose(key,false);edits.flush(key);}}/>;
+    onBlur={()=>{commentStart.current=undefined;setActive(undefined);setSkip(false);composing.current=false;edits.compose(key,false);edits.flush(key);}}/>;
   if (!items.length) return textarea;
   return <div className="c6-comment-field">
     {textarea}

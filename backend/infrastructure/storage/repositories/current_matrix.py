@@ -25,7 +25,7 @@ from ..models_report_authoring import (
     MeasurementReviewRevisionModel, ReportAuthoringRevisionModel as Report,
 )
 from ..models_result_dataset import ResultDatasetRevisionModel, ReportDraftRevisionModel
-from .current_execution import decode_start, encode_start
+from .current_execution import read_current, encode_start
 from .project_matrix_draft import ProjectMatrixDraftRepository
 from .report_authoring import ReportAuthoringRepository
 from .results_worksheet import WorksheetRepository
@@ -59,25 +59,26 @@ def enable_current_copy(session, project_id):
 def _execution(store, root, retained):
     """Close the working journal at publication. Carry real times, never inferred decisions."""
     history = store.progress_history(root.project_id, root.confirmed_matrix_id)
-    initial = decode_start(root.current_execution_json)
+    initial, withdrawn = read_current(root.current_execution_json)
     states = validate_history(history, initial=initial)
     times = test_times(history, initial=initial)
-    if any(key not in retained for key in states):
+    if any(key not in retained and state == 'tested' for key, state in states.items()):
         raise Conflict('A changed step has recorded execution. The plan and its data have been kept.')
     changes = dict(initial.last_changed)
     for revision, event in enumerate(history, start=initial.revision + 1):
         for change in event['changes']:
             changes[change['group_id'], change['row_id'], change['step_token']] = revision
-    return ExecutionStart(states, times, changes)
+    return ExecutionStart(states, times, changes, initial.revision + len(history)), withdrawn
 
 
-def _remap_execution(facts, targets, retained):
+def _remap_execution(facts, targets, retained, withdrawn):
     return encode_start(ExecutionStart(
         # A cancelled check contributes only its concurrency counter to a new condition.
-        {retained[k]: v if k in targets else 'unknown' for k, v in facts.states.items()},
+        {retained[k]: v if k in targets else 'unknown' for k, v in facts.states.items() if k in retained},
         {targets[k]: v for k, v in facts.tested_at.items() if v and k in targets},
-        {retained[k]: v for k, v in facts.last_changed.items()},
-    ))
+        {retained[k]: v for k, v in facts.last_changed.items() if k in retained},
+        facts.revision,
+    ), withdrawn)
 
 
 def _check_retired_references(session, previous, snapshot):
@@ -125,15 +126,41 @@ def _check_links(store, previous, snapshot, targets):
         reports.save(replace(report, mappings=tuple(mappings)), report.revision)
 
 
-def _worksheet_moves(session, root, targets, retained=None):
+def _release_empty_row(session, record, payload, *, later_marker, withdrawn):
+    """Remove only an empty edit buffer. No substantive record may become detached."""
+    from backend.application.report_authoring.current_results import na_placeholder
+    metadata = {'group_id', 'row_id', 'step_token', 'version', 'basis', 'current_execution', 'observation_mode'}
+    comment = ' '.join(payload.get('comment', '').casefold().split())
+    if later_marker is not None and payload.get('excluded_from_execution') and payload.get('exclusion_reason'):
+        metadata.update(('excluded_from_execution', 'exclusion_reason'))
+        withdrawn.append(dict(group_id=record.group_id, row_id=record.row_id, step_token=record.step_token,
+                              request_id=record.request_id, saved_at=record.saved_at, reason=payload['exclusion_reason']))
+        later_marker = comment if na_placeholder(comment) else ''
+    # Records arrive newest first. Only a restored blank followed backwards by
+    # its confirmed marker permits releasing the matching autosaved fragments.
+    if (comment and later_marker and later_marker.startswith(comment)
+            and payload.get('body_fields') == {'comment': 'set'} and payload.get('na_previous_comment') is None):
+        metadata.update(('comment', 'body_fields'))
+    if payload.get('basis') not in ('none', None) or any(value for key, value in payload.items() if key not in metadata):
+        raise Conflict('This change would detach a recorded result. Its original plan has been kept.')
+    session.delete(record)
+    return comment
+
+
+def _worksheet_moves(session, root, targets, retained=None, withdrawn=None):
     """Protect signed and professional data before offering any ordinary condition choice."""
     moves = []
     changed = {}
+    removed = {}
     rows = select(Worksheet).where(Worksheet.matrix_id == root.confirmed_matrix_id).order_by(Worksheet.version.desc())
     for record in session.scalars(rows):
         key = record.group_id, record.row_id, record.step_token
         target = targets.get(key) or (retained or {}).get(key)
         payload = json.loads(record.payload_json)
+        if not target and withdrawn is not None:
+            removed[key] = _release_empty_row(session, record, payload,
+                                              later_marker=removed.get(key), withdrawn=withdrawn)
+            continue
         if not target or any(payload.get(field) for field in (
                 'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
             raise Conflict('This change would detach a recorded result. Its original plan has been kept.')
@@ -214,12 +241,12 @@ def publish_current(repository, root, published, condition_action=None, conditio
     if locked.rowcount != 1:
         raise LookupError('The current plan changed during publication.')
     store = WorksheetRepository(session)
-    facts = _execution(store, root, retained)
-    moves, changed = _worksheet_moves(session, root, targets, retained)
+    facts, withdrawn = _execution(store, root, retained)
+    moves, changed = _worksheet_moves(session, root, targets, retained, withdrawn)
     _check_links(store, previous, snapshot, targets)
     retests = _resolve_conditions(previous, snapshot, facts, changed, targets, retained,
                                   condition_action, condition_token)
-    start = _remap_execution(facts, targets, retained)
+    start = _remap_execution(facts, targets, retained, withdrawn)
     old_draft = session.get(Scratch, root.project_matrix_draft_id)
     scratch = session.get(Scratch, snapshot.version.project_matrix_draft_id)
     scratch.base_confirmed_matrix_id = None
