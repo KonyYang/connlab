@@ -57,7 +57,7 @@ type ReleaseAccess = {
   issued?:boolean; protection_reason?:string; can_revise?:boolean;
 };
 export type LiveReport = ReleaseAccess & {
-  internal?:boolean; structured_content?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
+  internal?:boolean; current_workspace?:boolean; structured_content?:boolean; generated_current?:boolean; generated_name?:string; generation_id?:string;
   generated_working_copy?:boolean;
   migration_required?:boolean; has_retained?:boolean; can_rollback?:boolean; legacy_adoptable?:boolean; template_unavailable?:boolean;
   content_migration_available?:boolean; legacy_template_allowed?:boolean;

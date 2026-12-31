@@ -1,4 +1,4 @@
-"""Application service for immutable Confirmed Matrix authority creation."""
+"""Application service for the first confirmation of a project's current Matrix."""
 
 from __future__ import annotations
 
@@ -76,8 +76,8 @@ class ConfirmedMatrixAuthorityStore(Protocol):
     def get_active_by_project(self, project_id: str) -> ConfirmedMatrixSnapshot | None:
         """Return one active confirmed authority aggregate in one project."""
 
-    def create_snapshot(self, snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixSnapshot:
-        """Persist one confirmed authority aggregate."""
+    def create_current_plan(self, snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixSnapshot:
+        """Start the project's single current plan and its empty execution set."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +90,7 @@ class ConfirmProjectMatrixDraftCommand:
 
 
 class ConfirmedMatrixAuthorityService:
-    """Confirm one saved Project Matrix draft into immutable active authority state."""
+    """Confirm a saved Project Matrix draft for a project without an active plan."""
 
     def __init__(
         self,
@@ -104,7 +104,7 @@ class ConfirmedMatrixAuthorityService:
         self._confirmed = confirmed_store
 
     def confirm_draft(self, command: ConfirmProjectMatrixDraftCommand) -> ConfirmedMatrixSnapshot:
-        """Create one immutable confirmed Matrix authority snapshot from a saved draft."""
+        """Create the project's first Matrix from a saved draft."""
         confirmed_by = command.confirmed_by.strip()
         if not confirmed_by:
             raise ConfirmedMatrixAuthorityError("confirmed_by is required.")
@@ -167,7 +167,7 @@ class ConfirmedMatrixAuthorityService:
             confirmed_by=confirmed_by,
         )
         try:
-            return self._confirmed.create_snapshot(snapshot)
+            return self._confirmed.create_current_plan(snapshot)
         except IntegrityError as exc:
             raise ConfirmedMatrixAuthorityConflictError(
                 "Project already has an active confirmed matrix authority."

@@ -1,4 +1,4 @@
-"""Append-only project report preparation snapshots; old LLCR rows stay unchanged."""
+"""Current workspace and retained preparation records. Signed and old LLCR rows stay unchanged."""
 from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.infrastructure.storage.database import Base

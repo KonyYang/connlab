@@ -39,7 +39,7 @@ import {adoptCurrentReportWorkingCopy, liveReportAction, syncLiveReport, updateW
   downloadReportArtifact, downloadReportDraft, openReportOutput, type LiveAction, type ReportAuthoringState} from "../../api/reportAuthoring";
 import {useLiveReport} from "./useLiveReport";
 import {ReportHistory} from "./ReportHistory";
-import {InternalReportDialog,type InternalAction,type InternalDialog} from './InternalReportDialog';
+import {InternalReportDialog,recoveryOptions,type InternalAction,type InternalDialog} from './InternalReportDialog';
 import {ReportTableFormat, type TableFormatReview} from "./ReportTableFormat";
 import {
   buildLlcrConfirmationDecisions, buildEquipmentSelectionInput, createLlcrDecisionDrafts,
@@ -164,6 +164,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
   const migrating=!!live?.migration_required;
   const retainIssued=migrating && !!live?.issued && !!live.has_retained;
   const recovering=migrating || !!authoringState?.workingRecovery;
+  const recovery=recoveryOptions(live);
+  const canRecover=recovery.retained || recovery.template;
   const access = reportAccess(live);
   const blocked = !!session.notice || !live || access.locked || ['blocked','changed','folder'].includes(live.status);
   const preparing = live?.status==='preparing';
@@ -523,8 +525,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       disabled={unsaved || !!busyAction || session.loading} reload={session.reload}/>}
     {recovering && <section className="report-entry report-migration">
       <h2>Report recovery</h2>
-      <ActionButton icon="folder" variant="primary" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
-        onClick={e=>showInternal('recovery',e.currentTarget)}>Recover or import…</ActionButton>
+      {canRecover && <ActionButton icon="folder" variant="primary" disabled={navigationBusy || !!session.notice || (locked && !retainIssued)}
+        onClick={e=>showInternal('recovery',e.currentTarget)}>Recovery options…</ActionButton>}
       {!!authoringState?.workingRecovery && !access.locked &&
         <ActionButton icon="refresh" disabled={locked} onClick={session.reload}>Retry opening</ActionButton>}
       {authoringState && (live?.issued || authoringState.delivery?.status==='completed') &&
@@ -584,8 +586,8 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
         llcr={llcrControls} equipment={equipmentControls}
         deliveryHistory={<DeliveryHistory projectId={projectId} revision={authoringState.revision} versions={live?.history}/>}
         internalAction={internal?showInternal:undefined} generating={generating} previewing={previewing || !!internalDialog}
-        importActions={hasStaleEdits=>internal ? <ActionButton icon="folder" size="compact" disabled={!canChange || hasStaleEdits}
-          onClick={e=>showInternal('recovery',e.currentTarget)}>Recover or import…</ActionButton> :
+        importActions={hasStaleEdits=>internal ? canRecover && <ActionButton icon="folder" size="compact" disabled={!canChange || hasStaleEdits}
+          onClick={e=>showInternal('recovery',e.currentTarget)}>Recovery options…</ActionButton> :
           <ActionButton icon="templates" type="button" disabled={templateImportLocked || hasStaleEdits || !!collision}
           onClick={event=>void preparation.importTemplate(event.currentTarget,equipmentDraftRaw.current)}>Import Word template…</ActionButton>}
         onPrepareAction={prepareAction} toolEdited={toolEdited}
@@ -671,17 +673,12 @@ function ProjectReport({initialChapter,projectId,onBack,onOpenBasicInformation,r
       reviewStep={target=>reviewOutputStep.current?.(target) ?? false}
       locked={(blocked && !retainIssued) || interruptedSave || (generating ? dirty || revisionEditing || worksheetPending ||
         !!activity.pending || !!activity.readFailed : unsaved)} begin={acquireOperation} close={()=>setInternalDialog(undefined)}
-      openHistorical={workingCopy && !access.locked ? ()=>{
-        setError(null);
-        setImporting({trigger:internalDialog.trigger});
-        setInternalDialog(undefined);
-      } : undefined}
       commit={next=>{
         acceptAuthoringState(next);
         setInternalDialog(undefined);
         if(internalDialog.action==='generate' && next.live?.checked_generation_id &&
           (!next.live.generated_current || next.live.checked_generation_id!==next.live.generation_id))
-          setMessage('The original report was generated. That receipt belongs to a previous version or output.');
+          setMessage('The original report was generated. This receipt does not cover the latest changes.');
       }}/>}
     {collision && <ReplaceReportDialog trigger={collision.trigger} busy={!!busyAction} name={collision.name}
       previewWord={()=>liveReportAction(projectId,'preview',collision.revision,collision.outputId)}

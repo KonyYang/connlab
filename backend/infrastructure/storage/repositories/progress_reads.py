@@ -123,6 +123,7 @@ def progress_inputs(session, active, matrices, *, detailed):
         initial.update(initial_progress(session, legacy, inconsistent=inconsistent, loaded=histories, scopes=scopes))
     return {
         project: dict(inconsistent=project in inconsistent, histories=histories[project], initial=initial,
+                      current_plan=matrix not in legacy,
                       drafts=drafts[project], linked=linked[project],
                       previous_failures=previous_failures[project], professional=professional[project],
                       exclusions=exclusions.get((project, matrix), {}), has_word=project in reports,

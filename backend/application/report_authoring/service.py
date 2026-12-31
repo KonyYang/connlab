@@ -18,6 +18,7 @@ from backend.domain.report_authoring import (
 class ReportAuthoringService:
     def __init__(self, *, repository, assets, inspect_upload, project_context, drafts=None, writer=None, results=None, result_writer=None, photos=None, customer=None, sections=None, tools_packages=None, batch_writer=None, inventory=None, document_inspector=None, visual_renderer=None, delivery_workspace=None, delivery_receipts=None, delivery_files=None, read_information=None):
         self.read_information = read_information
+        self.preparation = None
         self.live = None
         self.repository = repository
         self.assets = assets
@@ -396,6 +397,9 @@ class ReportAuthoringService:
 
     @staticmethod
     def _equipment_ancestors(state, output):
+        if (state.live or {}).get('current_workspace'):
+            yield output
+            return
         by_id = {item['output_id']: item for item in state.outputs}
         seen = set()
         while output and output['output_id'] not in seen:
@@ -843,10 +847,26 @@ class ReportAuthoringService:
         if stored['source_id'] != artifact.source_id or stored['source_sha256'] != artifact.sha256:
             raise ReportAuthoringConflict('The saved report content changed. Reload before customer conversion.')
         template = self.assets.approved_template()
-        content = self.assets.compose_report(stored, template_bytes=template)
-        source = self.assets.stage_report(state.project_id, artifact, content)
+        basis = {}
+        if state.live.get('current_workspace'):
+            from contextlib import nullcontext
+            from .current_projection import OutputView
+
+            # The saved layout alone lacks the latest Matrix and Chapter 6. A review
+            # copy can use their current projection, but it grants no release receipt.
+            view = OutputView(lambda: nullcontext(self.preparation), None)
+            content, info = view.render(state.project_id, state.revision)
+            if info['working_copy']:
+                raise ReportAuthoringConflict('Check the outstanding Chapter 6 results before generating a customer report. '
+                                              'You can still preview or generate a working copy.')
+            basis.update(input_id=info['input_id'], result_stamp=info['result_stamp'])
+        else:
+            content = self.assets.compose_report(stored, template_bytes=template)
         checksum = sha256(content).hexdigest()
-        basis = dict(content_sha256=checksum, internal_template_sha256=sha256(template).hexdigest(),
+        # Staging caches by source checksum. Never reuse the unprojected layout's path.
+        candidate = replace(artifact, sha256=checksum, size_bytes=len(content))
+        source = self.assets.stage_report(state.project_id, candidate, content)
+        basis.update(content_sha256=checksum, internal_template_sha256=sha256(template).hexdigest(),
                      customer_template_sha256=self.customer.template_digest())
         if sha256(source.read_bytes()).hexdigest() != checksum:
             raise ReportAuthoringConflict('The approved report layout changed during preparation.')
@@ -959,12 +979,14 @@ class ReportAuthoringService:
                 self._confirmed_results(current, authority, (r['result_id'] for r in temperatures))
 
         def verify_publication():
+            from .current_projection import result_identity
             from backend.shared.office_trace import event
 
             # The report revision is reserved here. Other evidence streams can
             # change independently, so read them against the captured report state.
             authority = self.project_context(project_id)
-            if authority != context or project_facts(authority) != reviewed_facts:
+            if (authority != context or project_facts(authority) != reviewed_facts
+                    or 'result_stamp' in basis and result_identity(self, state) != basis['result_stamp']):
                 event('report_output_generation', channel='report_generation', operation='customer_output',
                       operation_id=customer.source_id, stage='customer_publication_authority', status='failed',
                       reason='project_evidence_changed')
@@ -1009,6 +1031,8 @@ class ReportAuthoringService:
             'issues': ['Customer review copy only. Not formally released.'], 'temperature_result_ids': [item['result_id'] for item in temperatures]}
         if external_word:
             record.update(external_word=True, review_layout_sha256=conversion_sha256)
+            if 'result_stamp' in basis:
+                record['result_stamp'] = basis['result_stamp']
         if decisions is not None:
             record.update(review_source_sha256=artifact.sha256, customer_decisions=decisions,
                           review_notices=self.customer.review_notices(generated.file_path))
@@ -1150,7 +1174,13 @@ class ReportAuthoringService:
                 active = {k: v for k, v in active.items() if k[:3] not in replaced or (
                     include_retained_regions and results[v]['kind'] in {
                         'external_reference', 'linked_temperature', 'temperature'})}
-            if operation == 'prepare_base':
+            if 'current_result_ids' in evidence:
+                ids = list(evidence['current_result_ids'])
+                if include_retained_regions:
+                    ids.extend(evidence.get('disclosure_only_ids', ()))
+                if track_history:
+                    history.update(evidence.get('withdrawn_result_ids', ()))
+            elif operation == 'prepare_base':
                 active.clear()
                 rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
                 ids = [row['result_id'] for row in rows

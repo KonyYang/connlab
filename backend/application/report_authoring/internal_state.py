@@ -1,10 +1,10 @@
-"""Versioned internal editing authority. No lookup of a project file or its availability."""
+"""Current workspace and compatibility with retained records. No external file lookup."""
 from dataclasses import asdict, replace
 import logging
 from pathlib import Path
 from uuid import uuid4
 
-from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource, report_file_revision
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_file_revision
 from .live import latest
 
 
@@ -37,7 +37,7 @@ def _authored_cells(generated, number, field, before, after, groups=()):
     """Track the Matrix value behind an edit. A correction sets the new baseline for that cell only."""
     from .project_information import digest
     from .table_comparison import _method_cells, _sequence_cells
-    from backend.infrastructure.office.report_authoring.project_word import same_sequence_value
+    from .summary_values import same_sequence_value
     if len(before) != 1 or len(after) != 1 or len(before[0]) != len(after[0]):
         return None
     if number not in generated['chapters'] and not generated.get(field):
@@ -52,15 +52,17 @@ def _authored_cells(generated, number, field, before, after, groups=()):
         if number == 5 and len(old) != 4:
             return None
         for j, value in enumerate(new):
-            if old[j] != value:
-                expected = plan.get((i, j))
-                if expected is not None and (value.strip() == expected or
-                        number == 4 and same_sequence_value(new[0], value, expected)):
-                    cells[i, j] = digest(expected)
-                else:
-                    original = cells.setdefault((i, j), digest(old[j].strip()))
-                    if not groups and digest(value.strip()) == original:
-                        del cells[i, j]
+            if old[j] == value:
+                continue
+            expected = plan.get((i, j))
+            original = cells.setdefault((i, j), digest(old[j].strip()))
+            # An exact undo releases only this cell, even if the Matrix row has gone.
+            # Correcting to a different plan value must still guard the next plan change.
+            if digest(value.strip()) == original and expected in (None, value.strip()):
+                del cells[i, j]
+            elif expected is not None and (value.strip() == expected or
+                    number == 4 and same_sequence_value(new[0], value, expected)):
+                cells[i, j] = digest(expected)
     return [[i, j, stamp] for (i, j), stamp in cells.items()]
 
 
@@ -103,17 +105,18 @@ def destination(service, state, name):
     return location.binding(location.path(name))
 
 
-def _version_item(state, label, *, issued=False):
+def _issued_item(state, label):
     artifact = latest(state)
     return dict(revision=state.revision, output_id=artifact.source_id, label=label,
                 file_name=artifact.file_name, sha256=artifact.sha256, created_at=artifact.created_at,
-                issued=bool(issued), source=state.base_source_id or '',
+                issued=True, source=state.base_source_id or '',
                 draft_id=(state.live or {}).get('draft_id'),
                 revision_branch=(state.live or {}).get('revision_branch'))
 
 
 def legacy_adoptable(state):
-    return (is_internal(state) and 'migration' not in state.live and not state.live.get('generation')
+    return (is_internal(state) and not state.live.get('current_workspace')
+            and 'migration' not in state.live and not state.live.get('generation')
             and not state.live.get('imported_issued') and not state.live.get('revision_branch')
             and state.outputs[0].get('live_reason') == 'Created from the approved template')
 
@@ -171,9 +174,10 @@ def name_draft(service, state, title):
     name = named_report(state.live['dl_number'], title)
     current = state.outputs[-1]
     record = dict(current, artifact=dict(current['artifact'], file_name=name))
-    history = [dict(v, file_name=name) if v['output_id'] == current['output_id'] else v
-               for v in state.live['history']]
-    marker = dict(state.live, relative_path=name, history=history)
+    marker = dict(state.live, relative_path=name)
+    if 'history' in marker:
+        marker['history'] = [dict(v, file_name=name) if v['output_id'] == current['output_id'] else v
+                             for v in marker['history']]
     service.live.repo.save_durable(replace(state, live=marker, outputs=(*state.outputs[:-1], record)), state.revision)
 
 
@@ -195,31 +199,15 @@ def generated_current(live, state):
 
 
 def describe(live, state):
-    from .version_comparison import comparable_outputs
-
     release = live.release(state)
     marker = state.live
     current = latest(state)
     generation = marker.get('generation', {})
-    history = []
-    structured = uses_report_content(state)
     needs_migration = live.content_migration_required(state)
+    workspace = marker.get('current_workspace', False)
+    # Only signed originals belong in Delivery history. Keep legacy archives intact.
+    history = [] if workspace else [entry for entry in reversed(marker.get('history', ())) if entry['issued']]
     migration = marker.get('migration') or {}
-    earlier_template_draft = migration.get('previous_id') if migration.get('choice') == 'template' else None
-    retained = {v['output_id'] for v in state.outputs
-                if not structured or v.get('content_storage') or v['output_id'] == current.source_id}
-    withdrawn = {v['output_id'] for archive in marker.get('archived_revisions', ())
-                 for v in archive['outputs'] if v.get('content_storage')}
-    comparable = comparable_outputs(live, state, release)
-    for version in reversed(marker.get('history', [])):
-        if (structured and version['output_id'] not in retained | withdrawn
-                and version['output_id'] != earlier_template_draft and not version['issued']):
-            continue
-        # Re-importing can change the name. Restores remain within the same draft branch.
-        same = version.get('revision_branch') == marker.get('revision_branch')
-        history.append(dict(version, can_compare=bool(version['output_id'] in comparable and not version['issued']),
-            can_restore=bool(same and version['output_id'] in retained and not release['protected']
-            and not needs_migration and not version['issued'] and version['output_id'] != current.source_id)))
     naming = filename_review(state) or {}
     compatibility_reason = migration.get('compatibility_reason', '')
     compatibility = ('Migrate the saved report before editing or generating Word. '
@@ -227,7 +215,8 @@ def describe(live, state):
                      if needs_migration else '')
     return dict(revision=state.revision, status='current',
                 message=release['protection_reason'] or naming.get('message') or compatibility,
-                internal=True, structured_content=uses_report_content(state), filename_review=bool(naming),
+                internal=True, current_workspace=workspace, structured_content=uses_report_content(state),
+                filename_review=bool(naming),
                 file_name=naming.get('proposed', current.file_name), busy=False, can_restore_missing=False,
                 legacy_adoptable=legacy_adoptable(state),
                 legacy_template_allowed=legacy_template_allowed(state, release),
@@ -236,8 +225,7 @@ def describe(live, state):
                 generated_current=generated_current(live, state),
                 generated_working_copy=bool(generation.get('working_copy')),
                 generated_name=generation.get('file_name', ''), generation_id=generation.get('id', ''),
-                history=history, can_rollback=any(v['can_restore'] for v in history),
-                versions=[dict(v, reason=v['label'], can_restore=False) for v in history],
+                history=history, can_rollback=False, versions=[],
                 candidates=[], legacy_purpose='', legacy_source=None, customer_target=None, selected_legacy=False,
                 **release)
 
@@ -251,7 +239,7 @@ def require_revision(live, project, expected):
 
 def persist(live, previous, updated, label, *, check=None, new_revision=False, new_draft=False, adoption=False,
             content_storage=False, saved_projection=None, accepted_content_source_id=None, table_signature=None):
-    """Append a report version and its structured projection under one optimistic reservation."""
+    """Save the editable projection under one optimistic reservation."""
     from .internal_content import project_content
     if updated.project_id != previous.project_id or not updated.outputs:
         raise Conflict('Choose a complete report in the current project.')
@@ -293,16 +281,15 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
     if stored:
         stored = dict(stored, template_origin_source_id=template_origin,
                       accepted_content_source_id=accepted_content_source_id)
-    marker = {key: old[key] for key in ('history', 'generation', 'generations', 'imported_issued',
+    marker = {key: old[key] for key in ('history', 'generation', 'generations', 'checked_installation', 'imported_issued',
               'archived_revisions', 'backups', 'origin', 'migration', 'draft_id', 'revision_branch') if key in old}
     for key in ('imported_issued', 'origin', 'migration', 'draft_id', 'archived_revisions'):
         if key in (updated.live or {}):
             marker[key] = updated.live[key]
-    history = list(marker.get('history', ()))
-    if previous.outputs and not history and latest(previous).source_id != item.source_id:
-        history.append(_version_item(previous, 'Before migration', issued=issued))
-    if issued and history:
-        history[-1] = dict(history[-1], issued=True)
+    if (stored and template_origin and not (new_revision or new_draft or adoption or issued)
+            and (old.get('current_workspace') or not previous.outputs and context.get('matrix_id')
+                 and service.worksheet().matrices.is_current_copy(context['matrix_id']))):
+        marker['current_workspace'] = True
     withdrawing = len(updated.outputs) < len(previous.outputs)
     if withdrawing or new_revision or new_draft:
         marker['revision_branch'] = uuid4().hex
@@ -316,11 +303,12 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
     elif old.get('initial_template_id') == item.source_id and not marker.get('generation'):
         marker['initial_template_id'] = item.source_id
     if template_origin and (generated := generated_tables(previous)):
-        unchanged = [n for n in generated['chapters'] if _matrix_grids(old['content'], n) == _matrix_grids(content, n)]
+        generated, baseline = (updated.live or {}).get('_summary_base', (generated, old['content']))
+        unchanged = [n for n in generated['chapters'] if _matrix_grids(baseline, n) == _matrix_grids(content, n)]
         if 6 in unchanged:
             groups = None
             for chapter, field in ((4, 'sequence_cells'), (5, 'method_cells')):
-                before = _matrix_grids(old['content'], chapter)
+                before = _matrix_grids(baseline, chapter)
                 after = _matrix_grids(content, chapter)
                 if before == after:
                     continue
@@ -339,11 +327,23 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
         if withdrawing and updated.live.get('generation'):
             marker['generation'] = updated.live['generation']
     marker.setdefault('draft_id', uuid4().hex)
-    effective = replace(updated, revision=previous.revision + 1, live=marker)
-    current = _version_item(effective, label, issued=live.release(effective)['issued'])
-    history.append(current)
-    marker.update(internal=True, format_version=1, dl_number=number, relative_path=item.file_name,
-                  history=history, content=content)
+    if marker.get('current_workspace'):
+        if previous.outputs and len(updated.outputs) > 1:
+            from .internal_content import current_record
+            updated = replace(updated, outputs=(current_record(updated),))
+    else:
+        effective = replace(updated, revision=previous.revision + 1, live=marker)
+        for record, reason, released in ((previous, 'Before migration', issued),
+                                         (effective, label, live.release(effective)['issued'])):
+            if released and record.outputs:
+                identity = latest(record).source_id
+                retained = marker.get('history', ())
+                if any(row['output_id'] == identity for row in retained):
+                    marker['history'] = [dict(row, issued=True) if row['output_id'] == identity else row
+                                         for row in retained]
+                else:
+                    marker['history'] = [*retained, _issued_item(record, reason)]
+    marker.update(internal=True, format_version=1, dl_number=number, relative_path=item.file_name, content=content)
     if stored:
         marker['document_content'] = stored
         output = dict(updated.outputs[-1], content_storage=True)
@@ -425,25 +425,3 @@ def migration_status(live, state):
                 legacy_purpose='', legacy_source=None, customer_target=None, selected_legacy=False,
                 legacy_template_allowed=legacy_template_allowed(state, release),
                 message='Review retained content and choose a source for this report.', **release)
-
-
-def restore(live, project, expected, revision):
-    state = require_revision(live, project, expected)
-    if not is_internal(state):
-        raise Conflict('Choose an internal report first.')
-    live.require_write(state)
-    row = next((v for v in describe(live, state)['history'] if v['revision'] == revision and v['can_restore']), None)
-    if not row:
-        raise Conflict('This version cannot be restored into the current revision.')
-    version = next((v for v in state.outputs if v['output_id'] == row['output_id']), None)
-    if not version or version['artifact']['sha256'] != row['sha256']:
-        raise Conflict('The selected version could not be verified.')
-    artifact = ReportSource(**version['artifact'])
-    data = live.service.assets.read(project, artifact)
-    source = live.service._source(state, version['base_source_id'])
-    if row.get('source') != source.source_id or row['file_name'] != artifact.file_name:
-        raise Conflict('The selected draft and its source do not match.')
-    updated = live._restore(state, Path(artifact.file_name), version, data)
-    marker = dict(updated.live, origin=asdict(source), draft_id=row.get('draft_id') or uuid4().hex)
-    updated = replace(updated, live=marker, assembly_plan=None)
-    return persist(live, state, updated, 'Restored internal version ' + str(revision))

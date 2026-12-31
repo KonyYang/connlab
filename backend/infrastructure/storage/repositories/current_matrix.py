@@ -51,7 +51,10 @@ def enable_current_copy(session, project_id):
         _require_complete_bindings(plan)
         targets = current_step_keys(plan, plan)
         _worksheet_moves(session, roots[0], targets)
-        _check_links(WorksheetRepository(session), plan, plan, targets)
+        store = WorksheetRepository(session)
+        if store.group_records(project_id) or store.management_events(project_id):
+            raise Conflict('Preserve the original group completion records. Prepare a separate current-only copy.')
+        _check_links(store, plan, plan, targets)
         roots[0].current_execution_json = '[]'
         session.flush()
 
@@ -101,8 +104,16 @@ def _check_retired_references(session, previous, snapshot):
 def _check_links(store, previous, snapshot, targets):
     from backend.application.report_authoring.internal_state import ordinary_template_workspace
     project = previous.version.project_id
-    if store.management_events(project) or store.group_records(project):
-        raise Conflict('This copy contains group records or retests. Keep the existing plan.')
+    management = store.management_events(project)
+    if management:
+        from backend.application.group_management import unchanged_closed_groups
+        if not unchanged_closed_groups(previous, snapshot, management, targets):
+            raise Conflict('This copy contains group records or retests. Keep the existing plan.')
+    records = store.group_records(project)
+    if records:
+        from backend.application.group_completion_service import current_group_records_match
+        if not current_group_records_match(previous, snapshot, records):
+            raise Conflict('This edit would change a group with recorded completion or notes. Keep its scope unchanged.')
     for model in (ResultDatasetRevisionModel, ReportDraftRevisionModel, MeasurementReviewRevisionModel):
         if store.session.scalar(select(model.project_id).where(model.project_id == project).limit(1)):
             raise Conflict('This copy contains protected measurements or records. Keep the existing plan.')

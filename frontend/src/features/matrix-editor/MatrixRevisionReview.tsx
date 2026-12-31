@@ -15,11 +15,11 @@ export function MatrixRevisionReview({ impact, cancel, confirm, disabled }: Prop
   return (
     <dialog ref={dialog} className="mx-review" aria-labelledby="mx-review-title" onCancel={cancel}>
       <header>
-        <h2 id="mx-review-title">Review Matrix revision</h2>
-        <p>Compared with v{impact.active_confirmed_revision} · {impact.before_steps} → {impact.after_steps} steps</p>
+        <h2 id="mx-review-title">Review Matrix changes</h2>
+        <p>{impact.before_steps} → {impact.after_steps} steps</p>
       </header>
       <div className="mx-review-body" tabIndex={0}>
-        <p>Previous documents and results stay with their version. Links reflect registered data only. Files have not been inspected.</p>
+        <p>Existing documents and results are preserved. Only links recorded in ConnLab are shown.</p>
         {impact.warnings.map((warning, i) => <p key={i} className="mx-warning">{warning}</p>)}
         <dl className="mx-output">
           {impact.inventory.map(({ label, detail }, i) => <div key={i}><dt>{label}</dt><dd>{detail}</dd></div>)}
@@ -41,9 +41,9 @@ export function MatrixRevisionReview({ impact, cancel, confirm, disabled }: Prop
           ))}
         </table>}
       </div>
-      <ActionBar label="Revision decision">
+      <ActionBar label="Matrix changes">
         <ActionButton icon="arrow-left" onClick={cancel}>Back to editing</ActionButton>
-        <ActionButton variant="primary" icon="save" onClick={confirm} disabled={disabled}>Confirm revision</ActionButton>
+        <ActionButton variant="primary" icon="save" onClick={confirm} disabled={disabled}>Confirm changes</ActionButton>
       </ActionBar>
     </dialog>
   );

@@ -55,6 +55,13 @@ class ReportDocumentReview:
 
     @staticmethod
     def _ancestors(state, output):
+        if (state.live or {}).get('current_workspace'):
+            yield output
+            return
+        yield from ReportDocumentReview._retained_chain(state, output)
+
+    @staticmethod
+    def _retained_chain(state, output):
         outputs = {item['output_id']: item for item in state.outputs}
         seen = set()
         while output and output['output_id'] not in seen:

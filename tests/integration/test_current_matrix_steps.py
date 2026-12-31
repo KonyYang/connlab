@@ -6,7 +6,7 @@ import pytest
 from backend.api.main import app
 from backend.infrastructure.storage.repositories import ConfirmedMatrixAuthorityRepository
 from tests.integration.test_matrix_editor_session_api import (
-    _client, _matrix_editor_payload, _seed_project, _valid_matrix_dates,
+    _client, _legacy_first_confirmation, _matrix_editor_payload, _seed_project, _valid_matrix_dates,
 )
 from tests.integration.test_worksheet_drafts import DRAFTS, edit
 from tests.integration.test_worksheet_tested import TESTED, command
@@ -36,6 +36,8 @@ def editor(tmp_path):
         saved = ok(client.put(EDITOR + '/draft', json=data))
         data.update(source_import_id=saved['source_import_id'], source_snapshot_id=saved['source_snapshot_id'])
         ok(client.post(EDITOR + '/confirm', json=dict(data, confirmed_by='operator')))
+        # This fixture emulates a pre-switch plan for legacy continuity and explicit extraction.
+        _legacy_first_confirmation(factory)
         yield client, factory
     finally:
         app.dependency_overrides.clear()

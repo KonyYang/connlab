@@ -47,7 +47,7 @@ async function discover(projectId:string):Promise<Entry> {
     try {
       const opened=await resumeSavedReportDraft(projectId,state.revision);
       if (!verifiedEditorVersion(opened,projectId,state.revision)) {
-        throw new Error('Check the current editor version and try opening it again.');
+        throw new Error('Could not verify the saved project content. Try opening it again.');
       }
       if (opened.context.matrix_id!==state.context.matrix_id) {
         const current=await syncLiveReport(projectId);
@@ -66,7 +66,7 @@ async function discover(projectId:string):Promise<Entry> {
           if (verifiedEditorVersion(current,projectId,state.revision)) return current;
         } catch { /* Keep the first read and its recovery options. */ }
       }
-      return {...state,workingRecovery:cause instanceof Error?cause.message:'The saved editor version could not be opened.'};
+      return {...state,workingRecovery:cause instanceof Error?cause.message:'The saved project content could not be opened.'};
     }
   }
   if (state.live?.internal!==undefined || state.live?.status !== 'new' || reportAccess(state.live).locked || state.live.legacy_source) return state;

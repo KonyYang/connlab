@@ -15,6 +15,7 @@ from .group_photos import show_sources, reviewed_target, prepare_group, verify_g
 from .conclusion_draft import conclusion_draft
 from .purpose_wording import purpose_suggestions
 from .internal_state import imported_revision
+from .summary_workspace import chapter_source, current_summary
 from .header import apply_header_source, check_header_source, header_view
 from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.interim_scope import historical_step_outcomes
@@ -344,6 +345,9 @@ def directory(service, project_id, output_id, revision):
                    and any(chapter['number'] in (0, 1, 2, 4, 5) for chapter in chapters) else None)
     if information and any(c['number'] in (4, 5) for c in chapters):
         from .table_comparison import compare_tables, retained
+        if base := current_summary(service, state, context, information=information):
+            tables = {c['number']: c for c in base.chapters if c['number'] in (4, 5)}
+            chapters = [tables.get(c['number'], c) for c in chapters]
         compare_tables(chapters, information.report.groups, information.table_signature,
                        retained(service.document_review._ancestors(state, output)))
     for chapter in chapters:
@@ -604,13 +608,14 @@ def prepare_chapter(service, state, context, output, path, request, *, files=(),
 def save_chapter(service, project_id, output_id, request, *, files=()):
     rev = request['expected_revision']
     state, context, output, path = _read(service, project_id, output_id, rev)
-    plan = prepare_chapter(service, state, context, output, path, request, files=files)
+    state, base = chapter_source(service, state, context, request)
+    plan = prepare_chapter(service, state, context, output, base or path, request, files=files)
     if plan is None:
         return state
     evidence = plan.evidence
     if plan.generate:
         def generate(source, target):
-            changed = plan.generate(source, target)
+            changed = plan.generate(base or source, target)
             if plan.retain:
                 plan.retain()
             return changed

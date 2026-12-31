@@ -1,5 +1,4 @@
-import {CurrentResultLabel,TestedProvider,TestedCount,TestedHeader,TestedFeedback,NextUntested,GroupRestrictions,GroupRecordTools} from './TestedProgress';
-import {WorksheetBasis} from './WorksheetBasis';
+import {CurrentResultLabel,TestedProvider,RetestTarget,TestedCount,TestedHeader,TestedFeedback,NextUntested,GroupRestrictions,GroupRecordTools} from './TestedProgress';
 import {worksheetAction} from './worksheetState';
 import {useReportVisit,useWorksheetChoice} from './ReportVisit';
 import {useWorksheetResume} from './useWorksheetResume';
@@ -42,7 +41,6 @@ type Props = {
   sources?:(step:StepLink)=>ReactNode;
   onDataTools?:(step:StepLink)=>void;
 };
-type BasisVisit={initial?:string;returned?:ReportSave['resumeCell']};
 type ScrollPosition = {top:number;left:number};
 type WorksheetField = 'result' | 'comment';
 type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:WorksheetField};
@@ -50,14 +48,15 @@ type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:Workshe
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
   const [move,follow]=useState<{scope:string;step:StepLink;revision?:number}>();
-  const basisVisit=useRef<BasisVisit>({});
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   const scope=JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision]);
   const destination=move?.scope===scope?move.step:undefined;
+  const onMatrixMove=props.reportSave?.onMatrixMove;
   const onMove=useCallback((step:StepLink,revision?:number)=>{
     follow({scope,step,revision});
-  },[scope]);
-  const sheet=<Sheet key={JSON.stringify([scope,destination,move?.revision,attempt])} basisVisit={basisVisit}
+    onMatrixMove?.();
+  },[scope,onMatrixMove]);
+  const sheet=<Sheet key={JSON.stringify([scope,destination,move?.revision,attempt])}
     {...props} target={destination ?? props.target} onMove={onMove}
     retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
   // A previously staged read still contains the old step numbers.
@@ -96,7 +95,7 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
 }
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
-  openEvidence,sources,onDataTools,restoredImport,basisVisit}: Props & {basisVisit:RefObject<BasisVisit>;retry:()=>void;
+  openEvidence,sources,onDataTools,restoredImport}: Props & {retry:()=>void;
     onMove:(step:StepLink,revision?:number)=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
@@ -124,7 +123,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
   // An explicit chapter issue jump takes precedence over an earlier visit to the same link.
   const initial=useMemo(()=>{
     if (!plan) return;
-    if (origin?.basis && basisVisit.current.initial!==JSON.stringify(origin)) return origin;
+    if (origin?.basis) return origin;
     const previous=startAtTarget && origin ? origin : initialStep(plan,origin);
     const restored=restorePhotos && restorePhotos!==previous?.group && plan.groups.find(item=>item.id===restorePhotos);
     if (!restored || !restored.rows.length) return previous;
@@ -139,14 +138,6 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
   const active=comparison?.rows.find(row=>row.step===location?.row);
   const activeKey=group && active && rowKey(identify(group.id,active));
   const current=activeKey?entries.get(activeKey):undefined;
-  // A fresh explicit Matrix jump has a new cell request even when the URL
-  // is identical. An ordinary save or Resume editing has no basis intent.
-  const resume=reportSave?.resumeCell;
-  const returning=resume?.step.basis && !reportSave?.onResume ? resume : undefined;
-  const destination=returning?.step ?? origin;
-  const requestedBasis=destination?.basis && destination.projectId===projectId && destination.matrix===plan?.matrix_id &&
-    destination.group===group?.id && destination.row===active?.step.row_id && destination.token===active.step.token
-    ? destination : undefined;
   const confirmed=current?.saved?.word_state!=='conflict' && !!current?.saved?.decision && !!word?.basis && current.value.basis===word.basis &&
     !!active && !active.unmatched && !active.differences.includes(2) &&
     current.value.base_result===active.values[4] && current.value.base_comment===active.values[5];
@@ -428,20 +419,6 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
         {label==='Draft saved'?<><span>Draft saved</span> · Worksheet only</>:label==='Result confirmed'
           ?<CurrentResultLabel identity={activeKey}>{label}</CurrentResultLabel>:label}</span>}
   </div>;
-  const basisControl=plan && group && active && activeKey && progress && word && <WorksheetBasis
-            step={requestedBasis ?? {projectId,matrix:plan.matrix_id,group:group.id,row:active.step.row_id,token:active.step.token}}
-            autoOpen={!!(requestedBasis && visible && !reportSave?.uncertain && (returning
-              ? basisVisit.current.returned!==returning
-              : !resume && basisVisit.current.initial!==JSON.stringify(requestedBasis)))}
-            onVisit={()=>{
-              // A new chapter can receive the same jump as its initial
-              // target and its resume cell. Consume both in a single visit.
-              basisVisit.current.initial=JSON.stringify(origin);
-              if (returning) basisVisit.current.returned=returning;
-            }}
-            basis={word.basis} result={current?.value.result ?? active.values[4]}
-            comment={current?.value.comment ?? active.values[5]} version={current?.saved?.version}
-            measurement={progress.measurementFor(activeKey)} review={edits?.data.review_token} input={lastWorksheetInput}/>;
   const sharedSamples=group?.rows.every(row=>row.samples?.trim()===group.rows[0]?.samples?.trim());
   return <section className="c6-page" data-direct={internal} aria-label="Chapter 6 · Test Results">
     <div className="c6-sheet" data-worksheet="" data-word-state={state} data-batch-busy={!!edits?.batchBusy}>
@@ -479,6 +456,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
         onExecuting={setExecuting} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
           locked:!!(readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
+        {selected?.retest && <RetestTarget id={selected.retest} identity={activeKey}/>}
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
         {word?.notice && (!internal || unreadable) && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
         {edits && <BatchNotice edits={edits} plan={plan} unsaved={unsaved || importing || !!edits.applying} retry={retry}/>}
@@ -627,7 +605,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                     value={state.value} edits={edits} signed={!!targetRow?.signed} stale={state.stale}
                     editable={state.allowed && !state.locked} measurement={common.measurements} applicability={applicability}
                     showReason={open.showReason}
-                    basis={basisControl} close={closeInline} onException={setException}
+                    close={closeInline} onException={setException}
                     sources={sources} openEvidence={openEvidence} openData={onDataTools}
                     openMeasurement={!pending && importAvailable?()=>startImport('step'):undefined}
                     onReviewBasis={basisReview && !pending?reportSave?.onReviewBasis:undefined}
@@ -655,11 +633,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
             })}</tbody>
           </table>
         </div>
-        {internal && requestedBasis && !open && <div hidden>{basisControl}</div>}
         {!internal && <>
         <WorksheetTools key={activeKey+batch} batchOpen={!!batch || importing} openEvidence={openEvidence} onException={setException}
           open={open} full={wide} toggleFull={()=>setWide(v=>!v)} closeDetail={closeInline}
-          basis={basisControl}
           signable={!!targetRow?.proposal && !targetRow.individual}
           confirm={targetRow && !targetRow.reason && (targetRow.proposal || targetRow.signed) ? {
             signed:targetRow.signed, disabled:!canSign, act:()=>sign(comparison.rows.indexOf(active)),

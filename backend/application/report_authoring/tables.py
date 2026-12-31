@@ -5,6 +5,7 @@ from backend.infrastructure.office.report_authoring.matrix_sync import guard_met
 from backend.infrastructure.office.report_authoring.table_document import write_tables
 from .chapters import ChapterEdit, _read
 from .methods import check_method_sources
+from .summary_workspace import chapter_source
 from .table_comparison import compare_tables, retained
 
 
@@ -79,6 +80,11 @@ def prepare_tables(service, state, context, output, path, request, *, projected_
 def save_tables(service, project_id, output_id, request):
     revision = request['expected_revision']
     state, context, output, path = _read(service, project_id, output_id, revision)
-    plan = prepare_tables(service, state, context, output, path, request)
-    return service._updated_copy(state, context, output, 'chapter_update', revision, plan.generate,
+    state, base = chapter_source(service, state, context, request)
+    plan = prepare_tables(service, state, context, output, base or path, request)
+
+    def generate(source, target):
+        return plan.generate(base or source, target)
+
+    return service._updated_copy(state, context, output, 'chapter_update', revision, generate,
                                  plan.revalidate, plan.evidence, before_commit=plan.before_commit)

@@ -19,7 +19,7 @@ export function ReportReceiptFeedback({current,state,chapters,navigate,history,a
   const [trigger,setTrigger]=useState<HTMLElement|null>(null);
   const latest=history[0];
   useEffect(()=>{if(!active)show(undefined);},[active]);
-  if(!latest)return null;
+  if(!latest || state.live?.internal && !current)return null;
   const selected=shown ?? (current && ready && autoOpen===latest.requestId?latest:undefined);
   const live=selected===latest && current;
   function close(){
@@ -57,7 +57,7 @@ export function ReportReceiptFeedback({current,state,chapters,navigate,history,a
           Previous receipt. These values belong to an earlier version or input. Check the current report before editing.
         </p>}
         <strong>{selected.summary}</strong>
-        <small>Revision {selected.data.revision} → {selected.revision} · Request {selected.requestId}</small>
+        <small>{!state.live?.internal && <>Revision {selected.data.revision} → {selected.revision} · </>}Request {selected.requestId}</small>
         <ReceiptDetails data={selected.data} state={state} chapters={chapters}
           navigate={live && ready?(...args)=>{close();navigate(...args);}:undefined}/>
       </section>

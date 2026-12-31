@@ -391,10 +391,7 @@ def apply_table_format(project_id: str, request: TableFormatApply,
 
 
 def get_working_report_preparation(authoring=Depends(get_report_authoring_service)):
-    from backend.application.report_authoring.project_information import WorkingReportPreparation
-    from backend.infrastructure.office.report_authoring.project_word import prepare_word
-
-    return WorkingReportPreparation(authoring, prepare_word)
+    return authoring.preparation
 
 
 @router.get('/project-information')

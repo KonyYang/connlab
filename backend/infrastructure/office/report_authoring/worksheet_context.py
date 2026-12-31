@@ -75,19 +75,18 @@ def _sequences(tables, sole_group):
 
 def _methods(tables):
     by_test = defaultdict(list)
-    for table_number, table in enumerate(tables, 1):
+    for table in tables:
         rows = _visible_table(table)
         if not rows or not method_headers([cell_text(cell) for cell in rows[0]]):
             continue
-        for row_number, row in enumerate(rows[1:], 2):
+        for row in rows[1:]:
             title = _fact(row[0])
             if title:
-                values = [_fact(cell) for cell in row[1:]]
-                by_test[method_item_key(title)].append((values, table_number, row_number))
+                by_test[method_item_key(title)].append([_fact(cell) for cell in row[1:]])
     return by_test
 
 
-def step_context(root, groups, *, locate=False):
+def step_context(root, groups):
     tables = _tables(root)
     labels = Counter(group_key(g['label']) for g in groups)
     sole = groups[0]['label'] if len(groups) == 1 else None
@@ -100,7 +99,6 @@ def step_context(root, groups, *, locate=False):
             key = label, token.strip()
             # Missing chapters in historical files differ from an existing table with a cleared field.
             method = condition = requirement = samples = None
-            location = {}
             problems = []
             if key in result or labels[label] != 1 or not all(key):
                 problems.append('Chapter 6 step is ambiguous.')
@@ -112,13 +110,10 @@ def step_context(root, groups, *, locate=False):
                     samples = sizes[label][0]
             if tables[5]:
                 candidates = methods[method_item_key(test)]
-                if len(candidates) != 1 or len(candidates[0][0]) != 3 or None in candidates[0][0]:
+                if len(candidates) != 1 or len(candidates[0]) != 3 or None in candidates[0]:
                     problems.append('Check Chapter 5 method, condition and requirement.')
                 else:
-                    values, table_number, row_number = candidates[0]
-                    method, condition, requirement = values
-                    if locate:
-                        location = dict(method_table=table_number, method_row=row_number)
+                    method, condition, requirement = candidates[0]
             result[key] = dict(test=test.strip(), method=method, condition=condition,
-                               requirement=requirement, samples=samples, issue=' '.join(problems), **location)
+                               requirement=requirement, samples=samples, issue=' '.join(problems))
     return result

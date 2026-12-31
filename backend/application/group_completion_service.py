@@ -20,7 +20,10 @@ logger = logging.getLogger(__name__)
 _UNSET = object()
 
 
-def _latest_record(records, snapshot, group):
+def _latest_record(records, snapshot, group, *, current):
+    if current:
+        # A later revocation must win even if an older draft lineage is reused.
+        return next((r for r in records if r.group_key == group.group_key), None)
     record = next((r for r in records if r.group_lineage == group_lineage(snapshot, group)), None)
     return record or next((r for r in records if r.group_key == group.group_key), None)
 
@@ -32,7 +35,10 @@ def group_lineage(snapshot, group):
     return group.draft_group_id
 
 
-def group_signature(snapshot, group):
+def group_signature(snapshot, group, *, current=False):
+    def row_key(row):
+        return row.confirmed_row_id if current else row.source_row_snapshot_id or row.draft_row_id
+
     rows = {row.confirmed_row_id: row for row in snapshot.rows}
     rows_by_draft = {row.draft_row_id: row for row in snapshot.rows}
     content = []
@@ -40,10 +46,10 @@ def group_signature(snapshot, group):
         if cell.confirmed_group_id != group.confirmed_group_id:
             continue
         row = rows[cell.confirmed_row_id]
-        content.append({"row": [row.source_row_snapshot_id or row.draft_row_id, row.test_item, row.source_section, row.method,
+        content.append({"row": [row_key(row), row.test_item, row.source_section, row.method,
                                  row.condition, row.requirement, row.day_expression],
                         "value": cell.cell_value})
-    overrides = [{"row": rows[item.confirmed_row_id].source_row_snapshot_id or rows[item.confirmed_row_id].draft_row_id, "sequence": item.step_sequence,
+    overrides = [{"row": row_key(rows[item.confirmed_row_id]), "sequence": item.step_sequence,
                   "suffix": item.step_suffix_note, "description": item.description,
                   "requirement": item.requirement} for item in snapshot.step_text_overrides
                  if item.confirmed_group_id == group.confirmed_group_id]
@@ -54,7 +60,7 @@ def group_signature(snapshot, group):
             for key in ("step_id", "execution_scope_id", "confirmed_step_quantity_id", "confirmed_matrix_id", "confirmed_group_id",
                         "confirmed_row_id", "draft_group_id", "draft_row_id", "confirmed_at", "source"):
                 value.pop(key, None)
-            value["row_lineage"] = rows[item.confirmed_row_id].source_row_snapshot_id or rows[item.confirmed_row_id].draft_row_id
+            value["row_lineage"] = row_key(rows[item.confirmed_row_id])
             quantities.append(value)
     durations = []
     for item in snapshot.duration_authorities:
@@ -71,9 +77,9 @@ def group_signature(snapshot, group):
         value = asdict(item)
         value.pop("draft_group_id", None)
         row = rows_by_draft.get(value.pop("draft_row_id"))
-        value["row_lineage"] = (row.source_row_snapshot_id or row.draft_row_id) if row else None
+        value["row_lineage"] = row_key(row) if row else None
         point_overrides.append(value)
-    body = {"lineage": group_lineage(snapshot, group),
+    body = {"lineage": group.confirmed_group_id if current else group_lineage(snapshot, group),
             "samples": [group.sample_quantity_expression, group.sample_note],
             "cells": sorted(content, key=lambda item: json.dumps(item, sort_keys=True)),
             "overrides": sorted(overrides, key=lambda item: json.dumps(item, sort_keys=True)),
@@ -84,13 +90,34 @@ def group_signature(snapshot, group):
     return sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _historical_basis(snapshot, group, record, history, prior_conflicts):
+def current_group_records_match(previous, updated, records):
+    """Keep notes on their group. Only a live attestation protects its tested scope."""
+    before = {group.group_key: group for group in previous.groups}
+    after = {group.group_key: group for group in updated.groups}
+    latest = {}
+    for record in records:  # GroupCompletionRepository returns newest first.
+        latest.setdefault(record.group_key, record)
+    for key, record in latest.items():
+        if not record.completed and not (record.description or '').strip():
+            continue
+        if key not in before or key not in after or before[key].confirmed_group_id != after[key].confirmed_group_id:
+            return False
+        if record.completed and (group_signature(previous, before[key], current=True)
+                                 != group_signature(updated, after[key], current=True)):
+            return False
+    return True
+
+
+def _historical_basis(snapshot, group, record, history, prior_conflicts, current):
     """Notes retain the original attestation's revision. Verify every link from that point."""
     if not record or not record.completed:
         return False, False
     lineage = group_lineage(snapshot, group)
     if not record.completed_at:
         return False, False
+    if current:
+        return (record.matrix_revision <= snapshot.version.confirmed_revision
+                and record.signature == group_signature(snapshot, group, current=True)), False
     # Manual groups get a fresh physical draft key on publication. A group-only
     # attestation still covers an exact, complete set of continuing steps.
     if snapshot.version.confirmed_revision > record.matrix_revision:
@@ -148,9 +175,9 @@ def _retained_group_fact(snapshot, group, record, history, prior_conflicts):
     return original, contrary
 
 
-def _group(snapshot, group, records, history, prior_conflicts, steps, reliable):
-    record = _latest_record(records, snapshot, group)
-    attested, contrary = _historical_basis(snapshot, group, record, history, prior_conflicts) if reliable else (False, False)
+def _group(snapshot, group, records, history, prior_conflicts, steps, reliable, *, current):
+    record = _latest_record(records, snapshot, group, current=current)
+    attested, contrary = _historical_basis(snapshot, group, record, history, prior_conflicts, current) if reliable else (False, False)
     stale = bool(record and record.completed and not attested)
     progress = group_progress(steps, attested=attested, prior_conflict=contrary, stale=stale, reliable=reliable)
     return dict(group_id=group.confirmed_group_id, group_key=group.group_key, group_label=group.group_label,
@@ -241,7 +268,8 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
         unique = group.group_key and sum(g.group_key == group.group_key for g in snapshot.groups) == 1
         valid = reliable and bool(unique) and group.confirmed_group_id not in uncertain
         steps = grouped[group.confirmed_group_id]
-        groups.append(_group(snapshot, group, records, history, prior_conflicts if valid else set(), steps, valid))
+        groups.append(_group(snapshot, group, records, history, prior_conflicts if valid else set(), steps, valid,
+                             current=facts.get('current_plan', False)))
     from .group_management import project_management
     management = project_management(snapshot, history, groups, facts.get('management', []))
     if facts.get('management_error'):
@@ -295,8 +323,9 @@ class GroupCompletionService:
         management = self.records.management([project_id]).get(project_id, [])
         need_history = any(r.completed for r in records) or any(
             e['matrix_id'] != snapshot.version.confirmed_matrix_id for e in management)
-        history = self.matrices.list_by_project(project_id) if need_history else [snapshot]
         matrix = snapshot.version.confirmed_matrix_id
+        history = (self.matrices.list_by_project(project_id)
+                   if need_history and not self.matrices.is_current_copy(matrix) else [snapshot])
         facts = self.records.progress_inputs({project_id: matrix}, [s.version.confirmed_matrix_id for s in history],
                                             detailed=bool(self.detailed))
         facts[project_id]['management'] = management
@@ -353,7 +382,8 @@ class GroupCompletionService:
         if len(matches) != 1:
             raise LookupError("Confirmed Matrix group was not found.")
         group = matches[0]
-        record = _latest_record(self.records.list_by_project(project_id), snapshot, group)
+        current = self.matrices.is_current_copy(matrix_id)
+        record = _latest_record(self.records.list_by_project(project_id), snapshot, group, current=current)
         if expected_event_id is not _UNSET and expected_event_id != (record.event_id if record else None):
             raise ValueError('Group note changed in another window. Reload and compare your changes.')
         saved_description = (record.description if record else None) if description is _UNSET else description
@@ -363,12 +393,13 @@ class GroupCompletionService:
             self.records.save(project_id, record.group_lineage, record.group_key, record.matrix_revision,
                               record.signature, record.completed, record.completed_at, saved_description)
         else:
-            self.records.save(project_id, group_lineage(snapshot, group), group.group_key, snapshot.version.confirmed_revision, group_signature(snapshot, group),
+            signature = group_signature(snapshot, group, current=current)
+            self.records.save(project_id, group_lineage(snapshot, group), group.group_key, snapshot.version.confirmed_revision, signature,
                               bool(completed), self.clock() if completed else None, saved_description)
         return self.read(project_id)
 
 
-def navigation(result, versions, records, prior, events):
+def navigation(result, versions, records, prior, events, *, current=False):
     """Share the execution projection without loading engineering evidence on Tested writes."""
     from .group_management import project_management
     from .report_authoring.worksheet_drafts import _digest
@@ -392,7 +423,7 @@ def navigation(result, versions, records, prior, events):
                                               reported_fail=False, review_required=False))
     groups = [_group(snapshot, g, records, versions, prior, grouped[g.confirmed_group_id],
                      g.confirmed_group_id not in uncertain and bool(g.group_key)
-                     and sum(item.group_key == g.group_key for item in snapshot.groups) == 1)
+                     and sum(item.group_key == g.group_key for item in snapshot.groups) == 1, current=current)
               for g in snapshot.groups]
     project_management(snapshot, versions, groups, events)
     skip = set()

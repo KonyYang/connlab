@@ -1674,6 +1674,10 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
     service.read_worksheet = get_worksheet_reader().with_context
     service.write_worksheet = write_worksheet
     service.measurement_store = get_measurement_store(session)
+    from backend.application.report_authoring.project_information import WorkingReportPreparation
+    from backend.infrastructure.office.report_authoring.project_word import prepare_word
+
+    service.preparation = WorkingReportPreparation(service, prepare_word)
     service.worksheet = lambda: get_worksheet_drafts(
         session, get_worksheet_matrices(session), service, get_worksheet_reader(), settings)
     return service
@@ -1687,10 +1691,6 @@ class WorksheetReader:
     def __call__(self, data):
         from backend.infrastructure.office.report_authoring.results_worksheet import read_result_tables
         return read_result_tables(data)
-
-    def with_positions(self, data):
-        from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet
-        return read_worksheet(data, locate=True)
 
     def with_context(self, data):
         from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet

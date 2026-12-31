@@ -149,7 +149,8 @@ export function useReportSave({independentText,worksheetScope,editorLocked=false
         if(!unchanged(origin,typing) || !drafts.advance(next,moved))return hold(conflict);
         if (typing) resumeTyping.current=resumeText(typing);
       } catch {
-        return hold('Report saved. Check the earlier draft. Some edits could not be matched safely to the new report version.');
+        return hold(internal?'Saved content changed. Keep your unsaved inputs and check the highlighted edits.':
+          'Report saved. Check the earlier draft. Some edits could not be matched safely to the new report version.');
       }
       const index=request.chapters.findIndex(p=>p.kind==='equipment');
       finishEquipmentDraftImport(project,priorEquipment.current,next,index>=0 && !verified.excluded.some(i=>i.index===index) &&
@@ -272,13 +273,13 @@ export function useReportSave({independentText,worksheetScope,editorLocked=false
         throw new Error('Could not verify the save receipt. Check the original request before saving again.');
       }
       // Save scope, submitted text and source labels are immutable once verified.
-      // The session history retains only display data, never uploads or PDF bytes.
+      // Ordinary editing needs only the receipt for the current save.
       const data=receiptModel(verified,request,chapters,state);
       const status=summary(verified,internal),stats=receiptSummary(data);
       const requestId=body.request_id;
       const receipt={plan:verified,data,status,stats,summary:[status,stats].filter(Boolean).join(' '),
         revision:next.revision,requestId};
-      setHistory(previous=>[receipt,...previous.slice(0,9)]);
+      setHistory(previous=>internal?[receipt]:[receipt,...previous.slice(0,9)]);
       if (!internal && data.missing && (!lastReceipt || partialKey(data)!==partialKey(lastReceipt.data)))setAutoOpen(requestId);
       retry.current=undefined;
       plan.current=undefined;
@@ -297,7 +298,7 @@ export function useReportSave({independentText,worksheetScope,editorLocked=false
             'No save receipt was found. Word is unchanged. Review your edits and save again.');
         } else {
           setSuperseded(retry.current?.request_id);
-          setError('Could not verify this save. Your edits are still here. Copy them before reloading. Reopen the report to compare versions.');
+          setError('Could not verify this save. Your edits are still here. Copy them first. Reopen the report to check the saved content.');
         }
         setDetail(cause.message);
         return;
@@ -318,7 +319,7 @@ export function useReportSave({independentText,worksheetScope,editorLocked=false
       }
       const action=refreshed ? 'Review the refreshed header and save again.' :
         !internal && /occupied|in use|locked|close .*word|word is using/i.test(message) ? 'Close the open file and save again.' :
-        rejected ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
+        rejected && !internal ? 'Compare the current report and drafts before saving again.' : 'Review the highlighted edit and try again.';
       if (active.current) setError(receiptOnly && pending ?
         'The original request is still pending. Check the receipt again.' : receiptOnly && unknown ?
         'Connection lost again. The save has not been verified. Check the receipt before saving again.' : unknown ?
@@ -365,7 +366,7 @@ export function useReportSave({independentText,worksheetScope,editorLocked=false
   const feedback=<>
     {!!error && <div className="report-save-feedback" role="alert">
       <span>{error}</span>
-      {pendingRequestId && <small>Revision {retry.current?.expected_revision} · Request {pendingRequestId}</small>}
+      {pendingRequestId && <small>{!internal && <>Revision {retry.current?.expected_revision} · </>}Request {pendingRequestId}</small>}
       {internal && !pendingRequestId && !rereadRequired && <button type="button" className="report-editor-link"
         disabled={busy || navigationBusy} onClick={e=>void save(e.currentTarget)}>Retry save</button>}
       {detail && <details><summary>Details</summary><span>{detail}</span></details>}

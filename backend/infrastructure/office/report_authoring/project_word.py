@@ -16,7 +16,8 @@ from docx.text.paragraph import Paragraph
 from lxml import etree
 
 from backend.application.report_authoring.conclusion_draft import DRAFT
-from backend.application.report_authoring.methods import SAMPLE_QUANTITY, method_item_key, sequence_item_key
+from backend.application.report_authoring.methods import method_item_key
+from backend.application.report_authoring.summary_values import plan_numbers, same_sequence_value
 from backend.application.report_authoring.project_information import digest
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.infrastructure.office.office_protected_document_gateway import (
@@ -97,40 +98,47 @@ def _method_cells(table):
             for i, name in enumerate(names, 1) if name and counts[name] == 1 for j in range(1, 4)}
 
 
-def same_sequence_value(item, current, proposed):
-    if current.strip() == proposed.strip():
-        return True
-    count = re.fullmatch(r'(\d+)\s*pcs?\.?', current.strip(), re.I)
-    return sequence_item_key(item) == SAMPLE_QUANTITY and count is not None and count[1] == proposed.strip()
+def _summary_index(document, number):
+    chapters = _chapters(document.element.body)
+    if number == 4:
+        tables = [node for node in chapters.get(4, ()) if node.tag == TABLE]
+        return _description_cells(tables[0]) if len(tables) == 1 else {}
+    table = _method_table(chapters)
+    return _method_cells(table) if table is not None else {}
 
 
 def _keep_summary_cells(document, number, proposed, edits):
     """Carry edits to the matching test and group/column in this output candidate only."""
-    chapters = _chapters(document.element.body)
-    if number == 4:
-        tables = [node for node in chapters.get(4, ()) if node.tag == TABLE]
-        table = tables[0] if len(tables) == 1 else None
-        index = _description_cells
-    else:
-        table = _method_table(chapters)
-        index = _method_cells
-    if not edits or table is None or proposed is None:
+    if not edits or proposed is None:
         raise Conflict(f'Check the edited Chapter {number} table against the current Matrix.')
-    before = {(i, j): (key, cell) for key, (i, j, _, _, cell) in index(table).items() if j}
-    after = index(proposed)
+    before = {(i, j): (key, item, column, cell)
+              for key, (i, j, item, column, cell) in _summary_index(document, number).items() if j}
+    after = _description_cells(proposed) if number == 4 else _method_cells(proposed)
+    moved = []
     for i, j, stamp in edits:
-        if (i, j) not in before or before[i, j][0] not in after:
-            raise Conflict(f'A Chapter {number} edit has no unique destination. Check removed or repeated items.')
-        key, original = before[i, j]
+        if (i, j) not in before:
+            raise Conflict(f'Chapter {number} · Row {i + 1} · Column {j + 1} cannot be matched. Check this cell.')
+        key, item, column, original = before[i, j]
+        if key not in after:
+            raise Conflict(f'Chapter {number} · {item} · {column} has no unique destination. '
+                           'Check removed or repeated items or restore the original cell value.')
         _, _, item, column, target = after[key]
-        value = cell_text(target).strip()
-        if digest(value) != stamp and value != cell_text(original).strip():
-            if number != 4 or not same_sequence_value(item, cell_text(original), value):
-                raise Conflict(f'Chapter {number} · {item} · {column} changed in the table and Matrix. Check this cell.')
+        value, authored = cell_text(target).strip(), cell_text(original).strip()
+        if number == 4:
+            if not column.casefold().startswith('group '):
+                column = 'Group ' + column
+            conflict = not same_sequence_value(item, authored, value)
+        else:
+            conflict = ((digest(value) != stamp and value != authored)
+                        or j in (2, 3) and plan_numbers(authored) != plan_numbers(value))
+        if conflict:
+            raise Conflict(f'Chapter {number} · {item} · {column} differs from the current Matrix. Check this cell.')
         write_cell(target, cell_text(original))
+        moved.append((key, stamp))
+    return moved
 
 
-def project_matrix_tables(source, template, report, generated):
+def project_matrix_tables(source, template, report, generated, *, remap=None):
     """Rebuild generated tables in an isolated candidate, leaving the saved chapters intact."""
     document, approved = Document(BytesIO(source)), Document(BytesIO(template))
     chapters = generated['chapters']
@@ -143,13 +151,21 @@ def project_matrix_tables(source, template, report, generated):
     # Summary tables are independently editable. Never replace a manual chapter
     # just because a different, still-generated table needs the new step order.
     selected = {item['id'] for item in changes} - {f'matrix:{n}' for n in (4, 5) if n not in chapters}
+    edits = {}
     for number, field in ((4, 'sequence_cells'), (5, 'method_cells')):
         if number not in chapters and (number == 5 or generated.get(field)):
-            _keep_summary_cells(document, number, tables.get(number), generated.get(field))
+            edits[number, field] = _keep_summary_cells(document, number, tables.get(number), generated.get(field))
             selected.add(f'matrix:{number}')
     if not selected:
         return source
     sync_matrix(document, approved, report, selected, initial_tables=tables)
+    if remap is not None:
+        # The approved layout can preserve the existing physical row order.
+        for (number, field), moved in edits.items():
+            final = _summary_index(document, number)
+            if any(key not in final for key, _ in moved):
+                raise Conflict(f'Check the edited Chapter {number} table against the current Matrix.')
+            remap[field] = [[*final[key][:2], stamp] for key, stamp in moved]
     candidate = BytesIO()
     _save_package(BytesIO(source), candidate, {'word/document.xml': document.element})
     return candidate.getvalue()

@@ -33,6 +33,7 @@ from backend.domain import (
     ConfirmedMatrixSnapshot,
     Project,
     ProjectMatrixDraftSnapshot,
+    ProjectMatrixDraftStatus,
 )
 
 
@@ -162,6 +163,9 @@ class MatrixRevisionFlowService:
         draft = self._drafts.get(command.project_matrix_draft_id)
         if draft is None or draft.record.project_id != command.project_id:
             raise MatrixRevisionFlowNotFoundError("Project matrix draft not found.")
+        # A current plan keeps its ID and clears the draft base after publishing.
+        if draft.record.status == ProjectMatrixDraftStatus.SUPERSEDED:
+            raise MatrixRevisionFlowConflictError("This Matrix draft has already been confirmed.")
         base_confirmed_matrix_id = (draft.record.base_confirmed_matrix_id or "").strip()
         if not base_confirmed_matrix_id:
             raise MatrixRevisionFlowError(
@@ -192,6 +196,7 @@ class MatrixRevisionFlowService:
                 format_sample_quantity_violation_message(sample_violations)
             )
         _validate_draft_schedule(draft, selected_groups)
+        from .matrix_editor_session_contracts import MatrixConditionChange, MatrixEditorSessionDraftConflictError
         snapshot = _build_confirmed_snapshot_from_revision_draft(
             draft=draft,
             selected_groups=selected_groups,
@@ -205,6 +210,8 @@ class MatrixRevisionFlowService:
                 snapshot=continue_steps(active, snapshot),
                 superseded_reason=command.superseded_reason,
             )
+        except (MatrixConditionChange, MatrixEditorSessionDraftConflictError) as exc:
+            raise MatrixRevisionFlowConflictError(str(exc)) from exc
         except IntegrityError as exc:
             raise MatrixRevisionFlowConflictError(
                 "Revision confirmation conflicts with active authority state."

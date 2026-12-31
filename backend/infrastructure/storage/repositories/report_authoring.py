@@ -1,9 +1,9 @@
-"""Persist immutable report preparation revisions with optimistic concurrency."""
+"""Save current information atomically and retain immutable legacy and issued records."""
 from contextlib import closing, contextmanager
 from dataclasses import asdict, replace
 import json
 import sqlite3
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 import logging
 from backend.domain.report_authoring import ReportAuthoringState, ReportSource, ReportMapping, ReportAuthoringConflict
@@ -81,9 +81,17 @@ class ReportAuthoringRepository:
             tuple(data.get('customer_outputs', [])), data.get('assembly_plan'), data.get('delivery'), data.get('live'))
 
     def report_content(self, project_id, checksum, *, origin=None):
-        """Resolve the saved report revision by logical document identity, including previous drafts."""
+        """Only legacy documents may resolve a working copy by a previous checksum."""
         model = ReportAuthoringRevisionModel
         payload = func.json_extract(model.payload_json, '$.live.document_content')
+        marker = func.json_extract(model.payload_json, '$.live.current_workspace')
+        latest = self._session.execute(select(marker, payload).where(model.project_id == project_id)
+                                       .order_by(model.revision.desc()).limit(1)).first()
+        if latest and latest[0]:
+            saved = json.loads(latest[1])
+            if saved['source_sha256'] != checksum or origin and saved.get('template_origin_source_id') != origin:
+                return None
+            return saved
         query = select(payload).where(
             model.project_id == project_id,
             func.json_extract(model.payload_json, '$.live.document_content.source_sha256') == checksum,
@@ -100,7 +108,7 @@ class ReportAuthoringRepository:
         """Reserve the next revision before touching Word. Disk wins after a commit interruption."""
         try:
             # SQLite can commit an outermost SAVEPOINT on release before the file write.
-            # Start with the actual INSERT and hold its transaction until publication succeeds.
+            # Reserve the row and hold its transaction until publication succeeds.
             updated = self._next_revision(state, expected_revision)
             with _allow_independent_guard_read(self._session):
                 self._insert(updated)
@@ -166,8 +174,24 @@ class ReportAuthoringRepository:
         return replace(state, revision=expected_revision + 1)
 
     def _insert(self, updated):
+        payload = json.dumps(asdict(updated), ensure_ascii=False)
+        # Never update legacy snapshots or formal delivery evidence in place.
+        if (updated.revision > 1 and (updated.live or {}).get('current_workspace')
+                and not updated.delivery and not updated.customer_outputs):
+            model = ReportAuthoringRevisionModel
+            result = self._session.execute(update(model).where(
+                model.project_id == updated.project_id, model.revision == updated.revision - 1,
+                func.json_extract(model.payload_json, '$.live.current_workspace') == 1,
+                func.json_extract(model.payload_json, '$.delivery').is_(None),
+                func.json_array_length(model.payload_json, '$.customer_outputs') == 0,
+            ).values(revision=updated.revision, payload_json=payload).execution_options(synchronize_session=False))
+            if result.rowcount == 1:
+                return
+            # An initial template may follow a pre-existing source or formal record.
+            if self.get(updated.project_id).revision != updated.revision - 1:
+                raise ReportAuthoringConflict("Another edit completed first. Reload before saving.")
         self._session.add(ReportAuthoringRevisionModel(project_id=updated.project_id,
-            revision=updated.revision, payload_json=json.dumps(asdict(updated), ensure_ascii=False)))
+            revision=updated.revision, payload_json=payload))
         self._session.flush()
 
     def save(self, state: ReportAuthoringState, expected_revision: int) -> ReportAuthoringState:

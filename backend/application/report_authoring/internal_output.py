@@ -148,29 +148,49 @@ def _expire_overwrite_backups(assets, project, completed):
             event('recovery_cleanup', status='failed')
 
 
+def _receipts(state):
+    if state.live.get('current_workspace'):
+        current = state.live.get('generation')
+        return (current,) if current else ()
+    return state.live.get('generations', ())
+
+
 def _historical_receipt(live, state, journal, expected, request_id, replaced, existing_file_action, content_request):
+    from .project_information import digest
+    request = (request_id, expected, replaced, existing_file_action, content_request)
+    checked = digest([state.project_id, *request])
+    if state.live.get('current_workspace') and state.live.get('checked_installation') == checked:
+        return dict(id=request_id)
     proof = journal.read()
     if not proof:
         raise GenerationReview('The saved version changed. No installation was recorded. Review the destination.')
     record = proof['output']
     if (record['id'], record['expected_revision'], record['replaced'], record.get('existing_file_action'),
-            record.get('content_request')) != (request_id, expected, replaced, existing_file_action, content_request):
-        raise Conflict('The saved generation request does not match the pending receipt.')
+            record.get('content_request')) != request:
+        raise GenerationReview('This request does not match the installation receipt. Check the output location.')
     artifact = next((o['artifact'] for o in state.outputs if o['output_id'] == record['output_id']), None)
-    if (not artifact or record.get('source_sha256', record['sha256']) != artifact['sha256']
+    # A newer edit replaces the sole working document. The local journal
+    # binds the original reviewed request to its actual installed file.
+    replaced_content = (not artifact and state.live.get('current_workspace') and content_request
+                        and record.get('source_sha256') and record.get('result_stamp'))
+    if not replaced_content and (not artifact or record.get('source_sha256', record['sha256']) != artifact['sha256']
             or record['file_name'] != _name(artifact['file_name'], record.get('working_copy'))):
-        raise Conflict('Cannot verify the original generation. Keep both files for review.')
+        raise GenerationReview('Cannot verify the original output. Keep the file and check the destination again.')
 
     def verify():
         path = live._location(state).bound(record['binding'])
         if (path.name != record['file_name'] or not journal.installed(path, proof)
                 or _hash(_read(live, path) or b'') != record['sha256']):
-            raise Conflict('Cannot verify the original installation. Keep both files for review.')
+            raise GenerationReview('The original output could not be verified. Keep the existing file and check the destination again.')
 
     # Reconcile a completed installation without publishing again, or declaring
     # that the *current* draft matches an earlier Word output.
     record = dict(record, created_at=live.service._now())
-    marker = dict(state.live, generations=[*state.live.get('generations', []), record])
+    marker = dict(state.live)
+    if marker.get('current_workspace'):
+        marker['checked_installation'] = checked
+    else:
+        marker['generations'] = [*_receipts(state), record]
     live.repo.save_with_file(replace(state, live=marker), state.revision, verify)
     journal.clear()
     return record
@@ -230,20 +250,20 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
     if not is_internal(state):
         raise Conflict('Save an internal report first.')
     content_request = view.request(target_review) if view else None
-    for record in reversed(state.live.get('generations', [])):
+    for record in reversed(_receipts(state)):
         if record['id'] != request_id:
             continue
         if (record['expected_revision'] != expected or record['replaced'] != replace_sha256 or
                 record.get('existing_file_action') != existing_file_action or record.get('content_request') != content_request or
                 (not receipt_only and state.live.get('generation') != record)):
-            raise Conflict('This request belongs to a different generation. Review History.')
+            raise Conflict('This request belongs to a different output. Check the destination and try again.')
         return record
     journal = live.service.assets.worksheet_publication(project, 'generation:' + request_id)
     if state.revision != expected:
         if receipt_only:
             return _historical_receipt(live, state, journal, expected, request_id, replace_sha256,
                                        existing_file_action, content_request)
-        raise Conflict('This internal version changed. Verify the original request in History.')
+        raise Conflict('The current information changed. Check the destination before generating again.')
     live.require_write(state)
     source = latest(state)
     # An installation can succeed before the SQL commit. Never infer its identity
@@ -279,7 +299,7 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
             record['sha256'] = _hash(current)
         if (proof.get('output') != record or not journal.installed(path, proof)
                 or current is None or _hash(current) != record['sha256']):
-            raise Conflict('Cannot verify the original generation. Keep the current file and download the internal version from History. Review both before any replacement.')
+            raise Conflict('Cannot verify the original generation. Keep the existing file and check the destination.')
     else:
         identity = _review_destination(live, state, location, path, record, target_review,
                                        info.get('input_id'), receipt_only)
@@ -297,7 +317,9 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
         live.service.inspect_upload(path.name, content, 'original', location.number)
         record['sha256'] = _hash(content)
     record = dict(record, created_at=live.service._now())
-    marker = dict(state.live, generation=record, generations=[*state.live.get('generations', []), record])
+    marker = dict(state.live, generation=record)
+    if not marker.get('current_workspace'):
+        marker['generations'] = [*_receipts(state), record]
     updated = replace(state, live=marker)
     def write():
         live.require_write(state)
@@ -321,5 +343,5 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
         raise
     journal.clear()
     if not receipt_only:
-        _expire_overwrite_backups(live.service.assets, project, state.live.get('generations', ()))
+        _expire_overwrite_backups(live.service.assets, project, _receipts(state))
     return record

@@ -9,7 +9,7 @@ import pytest
 
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.api.dependencies import (
@@ -51,6 +51,7 @@ from backend.infrastructure.storage.database import (
     init_db,
 )
 from backend.infrastructure.storage.models_matrix_source import SourceMatrixSnapshotModel
+from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixVersionModel
 from backend.infrastructure.storage.repositories import (
     ConfirmedMatrixAuthorityRepository,
     FeeEvaluationPricingDraftEditRepository,
@@ -61,7 +62,15 @@ from backend.infrastructure.storage.repositories import (
 from backend.shared.config import Settings
 
 
-def test_step_text_edits_are_durable_local_drafts_and_versioned_only_on_confirm(tmp_path: Path) -> None:
+def _legacy_first_confirmation(factory):
+    """Simulate pre-switch storage in a fresh isolated project, before the first execution."""
+    with factory.begin() as session:
+        plan = session.scalars(select(ConfirmedMatrixVersionModel)).one()
+        assert plan.current_execution_json == '[]' and plan.confirmed_revision == 1
+        plan.current_execution_json = None
+
+
+def test_step_text_edits_are_durable_local_drafts_and_published_only_on_confirm(tmp_path: Path) -> None:
     client, engine, _ = _client(tmp_path)
     try:
         _seed_project("P1", tmp_path)
@@ -128,7 +137,7 @@ def test_step_text_edits_are_durable_local_drafts_and_versioned_only_on_confirm(
         assert confirmed.status_code in (200, 201), confirmed.text
         assert confirmed.json()["publish_status"] != "no_change"
         final = client.get("/api/projects/P1/matrix-editor/session").json()
-        assert final["active_confirmed_matrix_id"] != active_id
+        assert final["current_plan"] and final["active_confirmed_matrix_id"] == active_id
         assert final["active_confirmed_revision"] == authority["active_confirmed_revision"] + 1
         assert len(final["editor_draft"]["step_text_overrides"]) == 1
         assert final["editor_draft"]["step_text_overrides"][0]["description"] == "Revised step"
@@ -504,8 +513,10 @@ def test_matrix_editor_session_confirm_no_change_returns_http200_no_change(
         engine.dispose()
 
 
+@pytest.mark.parametrize("legacy", [False, True])
 def test_matrix_editor_session_autosave_restore_confirm_and_discard(
     tmp_path: Path,
+    legacy: bool,
 ) -> None:
     client, engine, session_factory = _client(tmp_path)
     try:
@@ -523,6 +534,8 @@ def test_matrix_editor_session_autosave_restore_confirm_and_discard(
             json={"confirmed_by": "operator"},
         )
         assert confirmed.status_code == 201
+        if legacy:
+            _legacy_first_confirmation(session_factory)
         _seed_previous_pricing_draft(session_factory, "P1")
 
         seed = client.get("/api/projects/P1/matrix-editor/session")
@@ -643,8 +656,8 @@ def test_matrix_editor_session_autosave_restore_confirm_and_discard(
         assert confirmed_saved.status_code == 200
         confirmed_payload = confirmed_saved.json()
         assert confirmed_payload["publish_status"] == "published"
-        # An unconfirmed Fee edit is not authority for a new Matrix revision.
-        assert confirmed_payload["fee_rebase_promotion_status"] == "default_promoted"
+        # A current plan carries the pending pricing draft. Legacy revisions start from approved fees.
+        assert confirmed_payload["fee_rebase_promotion_status"] == ("default_promoted" if legacy else "fallback_promoted")
         assert (
             confirmed_payload["confirmed_snapshot"]["rows"][0]["method"]
             == "Updated autosaved method"
@@ -664,8 +677,8 @@ def test_matrix_editor_session_autosave_restore_confirm_and_discard(
         assert promoted.edited_values.rows[0].source_line_id.startswith(
             confirmed_payload["confirmed_snapshot"]["version"]["confirmed_matrix_id"]
         )
-        assert promoted.edited_values.rows[0].notes != "previous pricing note"
-        assert promoted.edited_values.summary.external_cost_note != "previous summary"
+        assert (promoted.edited_values.rows[0].notes == "previous pricing note") is not legacy
+        assert (promoted.edited_values.summary.external_cost_note == "previous summary") is not legacy
 
         latest_seed = client.get("/api/projects/P1/matrix-editor/session")
         assert latest_seed.status_code == 200
@@ -766,7 +779,7 @@ def test_date_only_matrix_confirm_publishes_matrix_without_new_schedule_revision
         assert response.status_code == 200, response.text
         assert response.json()["publish_status"] == "published"
         after = client.get("/api/projects/P1/matrix-editor/session").json()
-        assert after["active_confirmed_matrix_id"] != seed["active_confirmed_matrix_id"]
+        assert after["current_plan"] and after["active_confirmed_matrix_id"] == seed["active_confirmed_matrix_id"]
         assert after["active_confirmed_revision"] == seed["active_confirmed_revision"] + 1
         assert client.get("/api/projects/P1/project-schedule").json()["confirmed_revision"] is None
         with session_factory() as session:
@@ -1300,10 +1313,12 @@ def test_matrix_editor_session_discard_removes_imported_source_replacement_draft
         engine.dispose()
 
 
-def test_matrix_editor_session_confirm_allows_stale_expected_when_source_is_unchanged(
+@pytest.mark.parametrize("legacy", [False, True])
+def test_matrix_editor_session_accepts_stale_same_source_only_for_legacy_plans(
     tmp_path: Path,
+    legacy: bool,
 ) -> None:
-    client, engine, _ = _client(tmp_path)
+    client, engine, factory = _client(tmp_path)
     try:
         _seed_project("P1", tmp_path)
         source_import_id = _seed_source_import("P1", tmp_path)
@@ -1320,6 +1335,8 @@ def test_matrix_editor_session_confirm_allows_stale_expected_when_source_is_unch
         )
         assert confirmed.status_code == 201
 
+        if legacy:
+            _legacy_first_confirmation(factory)
         seed = client.get("/api/projects/P1/matrix-editor/session")
         assert seed.status_code == 200
         stale_seed = seed.json()
@@ -1375,6 +1392,11 @@ def test_matrix_editor_session_confirm_allows_stale_expected_when_source_is_unch
             "/api/projects/P1/matrix-editor/session/draft",
             json={key: value for key, value in stale_expected_payload.items() if key != "confirmed_by"},
         )
+        if not legacy:
+            assert stale_saved.status_code == 409 and stale_saved.json()["detail"]["code"] == "active_matrix_changed"
+            assert client.post("/api/projects/P1/matrix-editor/session/confirm", json=stale_expected_payload).status_code == 409
+            assert client.get("/api/projects/P1/matrix-editor/session").json()["active_confirmed_revision"] == 2
+            return
         assert stale_saved.status_code == 200
         stale_saved_payload = stale_saved.json()
         response = client.post(

@@ -40,7 +40,7 @@ async function activate(name:string) {
   await act(async()=>{fireEvent.click(button);});
 }
 async function recover(name:string) {
-  await activate('Recover or import…');
+  await activate('Recovery options…');
   await activate(name);
 }
 const unavailableEditorVersion = 'The saved editor version could not be opened.';
@@ -325,6 +325,8 @@ describe('Internal report · one-way output',()=>{
     expect(commands('generate')).toHaveLength(0);
     click('View receipt');
     const receipt=within(screen.getByRole('dialog',{name:'Save receipt'}));
+    expect(receipt.queryByText(/^Revision \d/)).toBeNull();
+    expect(receipt.queryByLabelText('Session receipts')).toBeNull();
     expect(receipt.getByText('Appendix B')).toBeTruthy();
     expect(receipt.queryByText('Appendix A')).toBeNull();
   });
@@ -373,7 +375,7 @@ describe('Internal report · one-way output',()=>{
   it('keeps an imported report editable but requires a revision for generation',async()=>{
     setup({...report,live:{...report.live!,imported_revision:true}});
     await openTools();
-    await screen.findByRole('button',{name:'Recover or import…'});
+    expect(screen.queryByRole('button',{name:'Import published report…'})).toBeNull();
     expect(screen.getByRole('button',{name:'Generate Report'}).hasAttribute('disabled')).toBe(true);
     await waitFor(()=>expect(screen.getByRole('button',{name:'Save report'}).hasAttribute('disabled')).toBe(false));
     expect(commands('generate')).toHaveLength(0);
@@ -436,7 +438,7 @@ describe('Internal report · one-way output',()=>{
       {...requests[0],receipt_only:true}]);
   });
 
-  it.each(['report_generation_review','report_generation_missing'])(
+  it.each(['report_generation_review','report_generation_missing',undefined])(
     'returns from a %s receipt to the editor before refreshing the content and target',async code=>{
       const key='report-generation:demo';
       const request={expected_revision:2,request_id:'interrupted',replace_sha256:'old'};
@@ -446,7 +448,8 @@ describe('Internal report · one-way output',()=>{
         blocks:[{id:'p',kind:'paragraph',editable:true,text:'Initial'}]}];
       const state={...report};
       setup(state,(route,body)=>{
-        if(route==='generate' && body.receipt_only)throw new ApiRequestError('No installation was recorded.',409,{code});
+        if(route==='generate' && body.receipt_only)throw new ApiRequestError('No installation was recorded.',409,
+          code?{code}:'Cannot verify the original installation.');
         if(route===root+'/save'){
           const text=body.chapters[0].request.edits[0].text;
           actions.push('save '+text);
@@ -493,66 +496,41 @@ describe('Internal report · one-way output',()=>{
     expect(runtimeSessionStorage.getItem(key)).toBeNull();
   });
 
-  it('previews a full published report, defaults to a new draft and binds review to the selected file',async()=>{
-    setup(report,(route)=>route==='import-preview'?response:{...report,revision:4});
+  it('offers current editing and delivery without internal versions or a Word import',async()=>{
+    setup({...report,live:{...report.live!,structured_content:true,current_workspace:true}});
     await openTools();
-    await recover('Import published report…');
-    const file=new File(['example'],'issued.docx');
-    const picker=screen.getByLabelText('Published report (.docx)');
-    expect(picker.hasAttribute('hidden')).toBe(true);
-    const browse=screen.getByRole('button',{name:'Choose file'});
-    const cancel=within(screen.getByRole('dialog')).getByRole('button',{name:'Cancel'});
-    cancel.focus();
-    fireEvent.keyDown(cancel,{key:'Tab'});
-    expect(document.activeElement).toBe(browse);
-    fireEvent.keyDown(browse,{key:'Tab',shiftKey:true});
-    expect(document.activeElement).toBe(cancel);
-    const opened=vi.fn();
-    picker.addEventListener('click',opened);
-    await activate('Choose file');
-    expect(opened).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('No file selected')).toBeTruthy();
-    fireEvent.change(picker,{target:{files:[file]}});
-    expect(screen.getByText(file.name)).toBeTruthy();
-    expect(screen.queryByText('No file selected')).toBeNull();
-    await activate('Review import');
-    await screen.findByText('One protected drawing');
-    expect(commands('import-report')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('radio',{name:'Replace current editor version'}));
-    expect(screen.queryByText('One protected drawing')).toBeNull();
-    fireEvent.click(screen.getByRole('radio',{name:'Create new editor version'}));
-    await activate('Review import');
-    await activate('Import report');
-    await waitFor(()=>expect(commands('import-report')).toHaveLength(1));
-    const data=commands('import-report')[0][1]?.body as FormData;
-    expect([data.get('review'),data.get('replace'),data.get('file')]).toEqual(['verified','false',file]);
+    for (const label of ['Recover or import…','Recovery options…','Editor versions','Import wording from reports']) {
+      expect(screen.queryByRole('button',{name:label})).toBeNull();
+    }
+    expect(screen.queryByText(/Editor version 3/)).toBeNull();
+    expect(screen.getByRole('button',{name:'Save report'})).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Generate Report'})).toBeTruthy();
+    expect(commands('inspect-output')).toHaveLength(0);
   });
 
-  it('never adopts legacy files on entry, and binds the migration preview to its exact candidate',async()=>{
+  it('can recover retained data without looking for project Word files',async()=>{
     const legacy={...report,live:{...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true}};
     setup(legacy,(route)=>{
       if(route==='resume-saved-draft')return failToResume();
-      if(route==='inspect-output')return {candidates:[{file_name:'old.docx',sha256:'abc'}]};
       if(route==='migration-preview')return response;
       if(route==='adopt-internal')return {...report,revision:4};
       return {};
     });
-    await screen.findByRole('button',{name:'Recover or import…'});
+    await screen.findByRole('button',{name:'Recovery options…'});
     expect(commands('inspect-output')).toHaveLength(0);
     expect(screen.queryByText('Use previous report')).toBeNull();
     expect(screen.queryByRole('button',{name:'Import published report…'})).toBeNull();
-    await recover('Review previous report…');
-    expect(screen.getByRole('radio',{name:'Saved editor version'})).toBeTruthy();
-    expect(screen.queryByRole('radio',{name:'Start from the approved template'})).toBeNull();
-    click('Find project reports');
-    fireEvent.click(await screen.findByRole('radio',{name:/old.docx/}));
+    await recover('Recover saved content…');
+    expect(screen.queryByRole('button',{name:'Find project reports'})).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
     click('Preview migration');
     await screen.findByText('All chapters and appendices');
     expect(commands('adopt-internal')).toHaveLength(0);
-    click('Use selected report');
+    click('Use saved content');
     await screen.findByRole('button',{name:'Generate Report'});
     expect(JSON.parse(String(commands('adopt-internal')[0][1]?.body))).toEqual({
-      choice:'project',file_name:'old.docx',sha256:'abc',expected_revision:3,review:'verified'});
+      choice:'retained',expected_revision:3,review:'verified'});
+    expect(commands('inspect-output')).toHaveLength(0);
   });
 
   it('automatically opens the saved working report without looking for an output Word file',async()=>{
@@ -562,7 +540,7 @@ describe('Internal report · one-way output',()=>{
     await openTools();
     await screen.findByRole('button',{name:'Save report'});
     expect(commands('resume-saved-draft')).toHaveLength(1);
-    expect(screen.queryByRole('button',{name:'Review previous report…'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Recover saved content…'})).toBeNull();
     expect(JSON.parse(String(commands('resume-saved-draft')[0][1]?.body))).toEqual({expected_revision:3});
     expect(commands('inspect-output')).toHaveLength(0);
     expect(commands('generate')).toHaveLength(0);
@@ -612,11 +590,11 @@ describe('Internal report · one-way output',()=>{
       return {};
     });
     await screen.findByText(unavailableEditorVersion);
-    expect(screen.queryByRole('button',{name:'Review previous report…'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Recover saved content…'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Start from approved template…'})).toBeNull();
-    await activate('Recover or import…');
-    const recovery=within(screen.getByRole('dialog',{name:'Recover or import report'}));
-    expect(recovery.getByRole('button',{name:'Review previous report…'})).toBeTruthy();
+    await activate('Recovery options…');
+    const recovery=within(screen.getByRole('dialog',{name:'Recovery options'}));
+    expect(recovery.getByRole('button',{name:'Recover saved content…'})).toBeTruthy();
     expect(recovery.getByRole('button',{name:'Start from approved template…'})).toBeTruthy();
     expect(commands('inspect-output')).toHaveLength(0);
     expect(commands('adopt-internal')).toHaveLength(0);
@@ -648,8 +626,8 @@ describe('Internal report · one-way output',()=>{
     const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:true,
       issued:true,protected:true,protection_reason:'This report has been issued.'};
     setup({...report,live});
-    await activate('Recover or import…');
-    expect(screen.getByRole('button',{name:'Review previous report…'})).toBeTruthy();
+    await activate('Recovery options…');
+    expect(screen.getByRole('button',{name:'Recover saved content…'})).toBeTruthy();
     expect(screen.queryByRole('button',{name:'Start from approved template…'})).toBeNull();
     expect(commands('resume-saved-draft')).toHaveLength(0);
   });
@@ -689,35 +667,14 @@ describe('Internal report · one-way output',()=>{
     expect(reviews).toBe(2);
   });
 
-  it('allows reviewed import without any output or usable template, and never offers to replace a nonexistent draft',async()=>{
+  it('keeps a missing template actionable without a Word import fallback',async()=>{
     const live={...report.live!,internal:false,status:'legacy' as const,migration_required:true,has_retained:false,
       template_unavailable:true,file_name:'',message:'The approved template is unavailable.'};
-    setup({...report,revision:0,base_source_id:null,outputs:[],live},route=>{
-      if(route==='import-preview')return response;
-      if(route==='import-report')return {...report,revision:1,live:{...report.live!,imported_revision:true}};
-      return {};
-    });
+    setup({...report,revision:0,base_source_id:null,outputs:[],live});
     await screen.findByText(live.message);
-    await recover('Review previous report…');
-    expect(screen.queryByRole('radio',{name:'Start from the approved template'})).toBeNull();
-    expect(screen.getByRole('button',{name:'Find project reports'})).toBeTruthy();
-    click('Cancel');
-    await recover('Import published report…');
-    expect(screen.queryByRole('radio',{name:'Replace current editor version'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Recovery options…'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Import published report…'})).toBeNull();
     expect(commands('inspect-output')).toHaveLength(0);
-    const file=new File(['issued'],'issued.docx');
-    fireEvent.change(screen.getByLabelText('Published report (.docx)'),{target:{files:[file]}});
-    await activate('Review import');
-    await screen.findByText('One protected drawing');
-    expect(commands('import-report')).toHaveLength(0);
-    await activate('Import report');
-    await openTools();
-    await screen.findByRole('button',{name:'Recover or import…'});
-    const data=commands('import-report')[0][1]?.body as FormData;
-    expect([data.get('expected_revision'),data.get('replace'),data.get('review'),data.get('file')])
-      .toEqual(['0','false','verified',file]);
-    expect(commands('adopt-internal')).toHaveLength(0);
-    expect(commands('generate')).toHaveLength(0);
   });
 
   it('keeps older issued evidence out of Editor versions and downloads it through Delivery history',async()=>{
@@ -727,60 +684,12 @@ describe('Internal report · one-way output',()=>{
     setup({...report,live:{...report.live!,history:[version,{...version,revision:0,issued:false}]}},
       route=>route.endsWith('/delivery/history')?[]:{});
     await openTools();
-    await activate('Editor versions');
-    expect(screen.queryByText('A.docx')).toBeNull();
-    click('Close');
+    expect(screen.queryByRole('button',{name:'Editor versions'})).toBeNull();
     fireEvent.click(screen.getByText('Delivery history'));
     await activate('Download issued version 1');
     await waitFor(()=>expect(downloadBlob).toHaveBeenCalledWith(blob,version.file_name));
     expect(requestBlobResponse).toHaveBeenCalledWith(root+'/outputs/original/download');
     expect(commands('restore-draft')).toHaveLength(0);
     expect(commands('generate')).toHaveLength(0);
-  });
-
-  it('protects issued history and keeps an internal conflict visible when restoring',async()=>{
-    const version={revision:1,label:'A',file_name:'A.docx',sha256:'aaa',source:'archive',can_restore:false,issued:true};
-    setup({...report,live:{...report.live!,history:[version,{...version,revision:2,can_compare:true,can_restore:true,issued:false}]}},route=>{
-      if(route==='compare-version')return {current_revision:3,revision:2,other_changes:false,
-        sections:[{id:'purpose',title:'Purpose',change:'changed',before:'Earlier observation',after:'Current observation'}]};
-      if(route==='restore-draft')throw new ApiRequestError('Editor version changed. Reload before continuing.',409,{});
-      return {};
-    });
-    await openTools();
-    await activate('Editor versions');
-    const dialog=within(screen.getByRole('dialog'));
-    expect(dialog.getAllByRole('button',{name:'Compare version 2'})).toHaveLength(1);
-    expect(dialog.queryByRole('button',{name:'Compare version 1'})).toBeNull();
-    expect(dialog.queryByRole('button',{name:'Restore as new editor version'})).toBeNull();
-    await activate('Compare version 2');
-    const comparison=await screen.findByRole('region',{name:'Editor version comparison'});
-    await waitFor(()=>expect(document.activeElement).toBe(within(comparison).getByRole('heading',{level:3})));
-    expect(within(comparison).getByText('Earlier observation')).toBeTruthy();
-    expect(within(comparison).getByText('Current observation')).toBeTruthy();
-    expect(new URL(commands('compare-version')[0][0],'http://localhost').searchParams.toString())
-      .toBe('expected_revision=3&revision=2');
-    expect(commands('restore-draft')).toHaveLength(0);
-    await activate('Restore as new editor version');
-    await screen.findByText('Editor version changed. Reload before continuing.');
-    expect(JSON.parse(String(commands('restore-draft')[0][1]?.body))).toEqual({expected_revision:3,revision:2});
-  });
-
-  it('keeps explicit restoration available for a prior editor version without a comparison',async()=>{
-    const version={revision:2,label:'Saved editor version',file_name:'A.docx',sha256:'aaa',source:'archive',
-      output_id:'older',can_compare:false,can_restore:true,issued:false};
-    setup({...report,live:{...report.live!,imported_revision:true,history:[version]}},route=>{
-      if(route==='restore-draft')return {...report,revision:4};
-      return {};
-    });
-    await openTools();
-    await activate('Editor versions');
-    expect(screen.queryByRole('button',{name:'Compare version 2'})).toBeNull();
-    await activate('Review restore of version 2');
-    const review=screen.getByRole('region',{name:'Restore review'});
-    await waitFor(()=>expect(document.activeElement).toBe(within(review).getByRole('heading')));
-    expect(commands('restore-draft')).toHaveLength(0);
-    await activate('Restore as new editor version');
-    await waitFor(()=>expect(commands('restore-draft')).toHaveLength(1));
-    expect(commands('compare-version')).toHaveLength(0);
   });
 });

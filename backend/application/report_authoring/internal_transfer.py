@@ -192,6 +192,8 @@ def transfer(preparation, project, expected_revision, choice, *, file_name='', s
     structured = uses_report_content(state)
     if resume and structured:
         return state
+    if (state.live or {}).get('current_workspace'):
+        raise Conflict('Edit the current information in ConnLab. Generated files cannot replace it.')
     migrate_retained = choice == 'retained' and not structured
     restart_from_template = choice == 'template' and not structured
     if (choice != 'published' and is_internal(state) and not (migrate_retained or restart_from_template)

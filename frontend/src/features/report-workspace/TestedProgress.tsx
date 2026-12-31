@@ -112,7 +112,7 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
     // Group Test Status combines execution and evidence issues. Engineering
     // review lists steps excluded from normal confirmation independently.
     const scope=Object.values(issues).some(Boolean)?'Test Status':'';
-    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,managed,retests,
+    return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,managed,retests,retestsKnown:!!result,
       checkScope:result?.management?.review,
       issues:{scope,...issues},checked,eligible:eligible.length,legacy:!counts}];
   }));
@@ -473,10 +473,13 @@ export function useTestedGroups() {
   return useContext(Progress)!.progress?.summaries;
 }
 
-// Pending and cancelled retests can change without a new evidence token.
-// Reuse the verified progress revision, not every focus refresh.
-export function useManagementRevision() {
-  return useContext(Progress)?.data?.management_revision;
+// Old Workbench links include the specific retest round. Never present a
+// replacement round as the requested one, even for an identical step.
+export function RetestTarget({id,identity}:{id:string;identity:string}) {
+  const {current}=useContext(Progress)!;
+  if (!current?.retestsKnown) return null;
+  if (current.retests.some(({step})=>rowKey(step)===identity && step.retest_id===id)) return null;
+  return <div className="c6-warning" role="alert">This retest has changed. Open the current request in Workspace.</div>;
 }
 
 export function TestedCount({locate}:{locate:(index:number)=>void}) {

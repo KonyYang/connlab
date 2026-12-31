@@ -117,15 +117,19 @@ def test_reasons_and_guarded_stop_with_backfill(lab):
 @pytest.mark.parametrize('family,field,value', [('rows', 'method', 'different method'),
                                                 ('groups', 'sample_quantity_expression', '13'),
                                                 ('rows', 'requirement', 'No damage')])
-def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_path, family, field, value):
+@pytest.mark.parametrize('legacy', [False, True], ids=['current', 'legacy'])
+def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_path, family, field, value, legacy):
     from backend.api.main import app
     from backend.api.dependencies import get_settings
     from backend.api.routes_local_identity import get_profile_service
     from tests.integration.test_group_completion_api import _client, _confirm_group
+    from tests.integration.test_matrix_editor_session_api import _legacy_first_confirmation
 
-    client, engine, _ = _client(tmp_path)
+    client, engine, factory = _client(tmp_path)
     try:
         _confirm_group(client, tmp_path)
+        if legacy:
+            _legacy_first_confirmation(factory)
         get_profile_service(app.dependency_overrides[get_settings]()).save('Engineer')
         first = ok(client.get(STATUS))['groups'][0]
         retest = field == 'requirement'
@@ -136,7 +140,9 @@ def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_pat
             manage(client, 'request', [row['step_token']], group_id=first['group_id'], reason='Recheck')
         else:
             manage(client, 'hold', group_id=first['group_id'], reason='Customer request')
-        for i in range(3):
+        before = ok(client.get(STATUS))['groups'][0]
+        # Legacy plans can keep the historical scope. A single plan must not detach active records.
+        for i in (range(3) if legacy else [1]):
             revision = ok(client.post('/api/projects/P1/matrix-revisions'))
             draft = revision['record']['project_matrix_draft_id']
             if i == 1:
@@ -148,7 +154,12 @@ def test_scope_changes_never_reactivate_hold_and_history_remains_visible(tmp_pat
             ok(client.put(endpoint, json=dict(post_test_buffer_days='0', planned_test_start_date='2026-06-02',
                planned_test_complete_date='2026-06-04', estimated_completion_date=f'2026-06-0{i+5}',
                groups=revision['groups'], rows=revision['rows'], cells=revision['cells'])))
-            ok(client.post(endpoint + '/confirm-revision', json=dict(confirmed_by='owner', superseded_reason='Review')))
+            response = client.post(endpoint + '/confirm-revision', json=dict(confirmed_by='owner', superseded_reason='Review'))
+            if not legacy:
+                assert response.status_code == 409 and 'retests' in response.text
+                assert ok(client.get(STATUS))['groups'][0] == before
+                return
+            ok(response)
             group = ok(client.get(STATUS))['groups'][0]
             expected = 'retest_required' if retest else 'on_hold'
             assert group['status'] == (expected if not i else 'review_required')

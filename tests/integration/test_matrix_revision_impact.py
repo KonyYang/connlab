@@ -18,7 +18,7 @@ from backend.infrastructure.storage.repositories.project_output_record import Pr
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.infrastructure.storage.repositories.result_dataset import ResultDatasetRepository
 from tests.integration.test_matrix_editor_session_api import (
-    _client, _fill_matrix_dates, _matrix_editor_payload, _seed_project, _seed_source_import, _valid_matrix_dates,
+    _client, _fill_matrix_dates, _legacy_first_confirmation, _matrix_editor_payload, _seed_project, _seed_source_import, _valid_matrix_dates,
 )
 from tests.unit.test_result_dataset_repository import _dataset
 
@@ -47,6 +47,7 @@ def project(tmp_path):
         _fill_matrix_dates(client, draft)
         assert client.post(f"/api/projects/P1/matrix-drafts/{draft}/confirm",
                            json={"confirmed_by": "QA"}).status_code == 201
+        _legacy_first_confirmation(factory)
         with factory() as session:
             active = ConfirmedMatrixAuthorityRepository(session).get_active_by_project("P1")
         yield client, factory, active

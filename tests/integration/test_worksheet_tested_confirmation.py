@@ -278,19 +278,21 @@ def test_temperature_adoption_has_one_authoritative_source_and_no_extra_delivery
     preview = ok(client.post(BASE + '/results/preview', json=record))
     signed = ok(client.post(BASE + '/results/confirm', json=dict(
         record, preview_sha256=preview['preview_sha256'], outcome='pass', confirmed_by='Test Owner')))
-    result_id = signed['results'][0]['result_id']
-    from tests.integration.test_worksheet_basis import basis
-    sources = ok(basis(client))['measurements']
-    assert len(sources) == 1 and sources[0]['result_id'] == result_id
-    assert sources[0]['sample_ids'] == ['S1', 'S2', 'S3'] and sources[0]['summary'] == 'source.csv'
+    result, = signed['results']
+    result_id = result['result_id']
+    assert result['target']['row_id'] == row['row_id'] and result['target']['step_token'] == '1'
+    assert result['data']['sample_ids'] == ['S1', 'S2', 'S3']
+    original, = [s for s in signed['sources'] if s['source_id'] == result['source_id']]
+    assert original['file_name'] == 'source.csv' and original['sha256'] == result['source_sha256']
+    step, = [r for g in ok(client.get(PLAN))['groups'] if g['id'] == GROUP for r in g['rows'] if r['token'] == '1']
     saved = ok(client.post(CONFIRM, json=body))
     if blocked:
         assert not saved['confirmed'] and not saved['changed'] and len(saved['skipped']) == 1
         assert 'sample allocation' in saved['skipped'][0]['reason']
-        assert ok(basis(client))['matrix']['sample_note'] == note
+        assert step['sample_note'] == note
         assert not ok(client.get(RECOVER))['rows']
         return
-    assert not ok(basis(client))['matrix']['sample_note']
+    assert not step.get('sample_note')
     assert not saved['skipped'], saved['skipped']
     assert saved['confirmed'][0]['temperature_basis']['result_id'] == result_id
     current = coverage(client)
@@ -363,7 +365,8 @@ def test_quick_source_is_recoverable_after_manual_override_and_undo(client):
     assert ok(client.get(PROGRESS))['revision'] == 1
 
 
-def test_continuity_is_explicit_and_binds_current_and_previous_matrix_versions(lab):
+@pytest.mark.parametrize('changed_back', [False, True])
+def test_continuity_is_explicit_and_binds_current_and_previous_matrix_versions(lab, changed_back):
     from tests.integration.test_worksheet_adoption import WORD, adopt, command as apply_command
     from tests.integration.test_worksheet_basis import supersede, with_scope
     from tests.integration.test_worksheet_drafts import CONFIRM as SIGN, confirm
@@ -373,23 +376,33 @@ def test_continuity_is_explicit_and_binds_current_and_previous_matrix_versions(l
     signed = ok(client.post(SIGN, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
     assert ok(adopt(client, apply_command(client)))['written'] == 1
     before = path.read_bytes()
-    identity = supersede(lab)
-    progress = ok(client.get(TESTED, params=dict(matrix_id='cmv-2')))
-    review = ok(client.get(DRAFTS, params=dict(matrix_id='cmv-2')))
+    if changed_back:
+        supersede(lab, sample_note='Use specimens B1–B5')
+        identity = supersede(lab, 3)
+    else:
+        identity = supersede(lab)
+    params = dict(matrix_id=identity['matrix_id'])
+    progress = ok(client.get(TESTED, params=params))
+    review = ok(client.get(DRAFTS, params=params))
     assert not review['rows']
-    word = ok(client.get(PLAN + '/word', params=dict(matrix_id='cmv-2')))
+    word = ok(client.get(PLAN + '/word', params=params))
     row = edit(**identity, result=signed['result'], comment='Pass', observation=signed['result'],
                observation_mode='result', base_result=signed['result'], base_comment='Pass', basis=word['basis'])
-    request = dict(matrix_id='cmv-2', group_id=row['group_id'], mode='group', request_id=str(uuid4()),
+    request = dict(**params, group_id=row['group_id'], mode='group', request_id=str(uuid4()),
                    revision=progress['revision'], management_revision=progress['management_revision'],
                    scope=progress['scopes'][row['group_id']], review_token=review['review_token'],
                    rows=[row], confirmed_by='Engineer')
     result = ok(client.post(CONFIRM, json=request))
+    if changed_back:
+        assert result['skipped'] and not result['confirmed']
+        assert not ok(client.get(DRAFTS, params=params))['rows']
+        assert path.read_bytes() == before
+        return
     assert not result['skipped'], result['skipped']
     new = result['confirmed'][0]
     assert new['continued_from']['matrix_id'] == 'cmv-1'
     assert new['continued_from']['version'] == signed['version']
     assert new['observation'] == signed['observation']
-    current = ok(client.get(DRAFTS, params=dict(matrix_id='cmv-2')))['rows'][0]
+    current = ok(client.get(DRAFTS, params=params))['rows'][0]
     assert current['decision'] == new['decision'] and current['word_state'] == 'ready'
     assert path.read_bytes() == before

@@ -254,7 +254,6 @@ function ObservationReview({value,match,locked,ready,entry,edits,onException}:{
 }
 
 export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=>void;signable:boolean;full:boolean;toggleFull:()=>void;
-  basis?:React.ReactNode;
   onException:(key?:string)=>void;
   confirm?:{signed:boolean;disabled:boolean;act:()=>void};
   open?:{mode:'withdraw'|'review'|'source'};closeDetail:()=>void;openEvidence?:()=>void;}) {
@@ -311,7 +310,6 @@ export function WorksheetTools(props:Common & {batchOpen:boolean;openImport?:()=
           aria-expanded={expanded} disabled={locked} onClick={()=>{props.closeDetail();expand(!expanded);}}>
           {expanded?'Close review':'Review step'}
         </ActionButton>}
-      {props.basis}
       {allowed && !match.step.qualitative && !match.step.metrics?.length && !blocked && !props.measurements &&
         <span className="c6-note">Check test criteria before engineering review.</span>}
       {props.openEvidence && <ActionButton icon="list" variant="quiet" size="compact"

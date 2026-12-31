@@ -634,9 +634,10 @@ def rebind_project_paths(session, project_id, source, target, extra_maps=()):
 
 
 def _validate_management(rows):
-    from backend.domain.group_management import decode_events
+    from backend.domain.group_management import closed_management_ids, decode_events
     records = sorted(rows["group_management_events"], key=lambda r: r["sequence"])
     events = decode_events(rows["projects"][0]["project_id"], records)
+    closed = closed_management_ids(events)
     versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
     groups = {(g["confirmed_matrix_id"], g["confirmed_group_id"]) for g in rows["confirmed_matrix_groups"]}
     keys = {}
@@ -644,8 +645,10 @@ def _validate_management(rows):
         matrix = event["matrix_id"]
         group = event["group_id"]
         version = versions[matrix]
+        earlier_closed = (version.get("current_execution_json") is not None and event["request_id"] in closed
+                          and 0 < event["matrix_revision"] < version["confirmed_revision"])
         if ((matrix, group) not in groups or version["project_id"] != event["project_id"]
-                or event["matrix_revision"] != version["confirmed_revision"]):
+                or (not earlier_closed and event["matrix_revision"] != version["confirmed_revision"])):
             raise ValueError("Group event does not belong to its recorded Matrix.")
         if matrix not in keys:
             keys[matrix] = _execution_step_keys(rows, version)

@@ -56,6 +56,8 @@ def coverage_results(dataset):
 def applied_dataset_evidence(outputs):
     for output in reversed(outputs):
         evidence = output.get('evidence', {})
+        if 'current_dataset' in evidence:
+            return evidence['current_dataset']
         if output.get('operation') == 'prepare_base':
             return evidence.get('llcr_dataset_reconciliation')
         if output.get('operation') == 'llcr_update':
@@ -87,6 +89,22 @@ def _worksheet_steps(receipt):
             for key in ('worksheet_rows', 'worksheet_body') for row in receipt.get(key, ())}
 
 
+def current_dataset_receipt(previous, edit, results):
+    """Carry only the current dataset reference and the targets superseded since adoption."""
+    if (new := applied_dataset_evidence([edit])) or edit.get('operation') == 'prepare_base':
+        return new
+    receipt = applied_dataset_evidence([previous])
+    if not receipt:
+        return None
+    evidence = edit.get('evidence', {})
+    replaced = {tuple(v) for v in receipt.get('replaced_steps', ())} | _worksheet_steps(evidence)
+    ids = set(evidence.get('result_ids', ())) | {evidence.get('result_id')}
+    replaced.update(tuple(r['target'][k] for k in ('group_id', 'row_id', 'step_token'))
+                    for r in results if r['result_id'] in ids)
+    retired = {tuple(v) for v in receipt.get('retired_steps', ())} | invalidated_steps(evidence)
+    return dict(receipt, replaced_steps=sorted(replaced), retired_steps=sorted(retired))
+
+
 def _retained_entries(state, dataset, digest, source_sha):
     """Find the last receipt for these exact bytes, then follow only its own parents."""
     outputs = {item['output_id']: item for item in state.outputs}
@@ -107,7 +125,12 @@ def _retained_entries(state, dataset, digest, source_sha):
         if previous:
             if previous['dataset_id'] != dataset.dataset_id or previous['sha256'] not in {None, digest}:
                 return set()
-            if operation == 'prepare_base':
+            replaced = {tuple(v) for v in previous.get('replaced_steps', ())}
+            retired = {tuple(v) for v in previous.get('retired_steps', ())}
+            remaining.difference_update(key for key, target in entries.items() if target in replaced)
+            remaining.difference_update(entry_id(dataset, item) for item in dataset.payload.entries
+                                        if word_step(item.group_label, item.matrix_step_token) in retired)
+            if operation == 'prepare_base' or 'rows' in previous:
                 if previous.get('appendix_issues'):
                     return set()
                 return remaining & {row['result_id'] for row in previous.get('rows', []) if not row['issues']}
@@ -203,7 +226,11 @@ def coverage_adoption(state, dataset, applied, projected):
         adopted = {key for key in steps if key in details and not problems[key]}
     else:
         adopted, problems = set(steps), {}
-    replaced = set()
+    replaced = {tuple(v) for v in evidence.get('replaced_steps', ())}
+    retired = {tuple(v) for v in evidence.get('retired_steps', ())}
+    if retired:
+        replaced.update(target(item) for item in projected
+                        if word_step(item['target']['group_label'], item['target']['step_token']) in retired)
     for output in reversed(state.outputs):
         if applied_dataset_evidence([output]) or output.get('operation')=='prepare_base':
             break

@@ -27,10 +27,6 @@ def action(client, name, state, **fields):
     return client.post(LIVE + '/' + name, json=dict(expected_revision=state['revision'], **fields))
 
 
-def compare_version(client, state, revision):
-    return client.get(LIVE + '/compare-version', params=dict(expected_revision=state['revision'], revision=revision))
-
-
 def adopt(lab):
     client = lab['client']
     previous = enter(client)
@@ -54,72 +50,21 @@ def test_without_a_project_file_or_office(lab):
     assert enter(client)['revision'] == state['revision']
 
 
-def test_compare_working_history_from_saved_chapters_without_words_or_template(lab, monkeypatch):
-    from backend.api.main import app
-    from backend.api.project_registry_access_guard import require_registry_write_access
-    from backend.application.report_authoring.live import LiveReports
-    from backend.infrastructure.files.generation_journal import GenerationJournal
-    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
-    from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
-    from tests.integration.test_live_report import edit as chapter_edit
-
+def test_internal_comparison_and_rollback_are_not_public_actions(lab):
     empty(lab)
-    doc = Document(lab['template'])
-    doc.add_heading('Appendix Local Observations', level=1)
-    table = doc.add_table(rows=1, cols=2)
-    table.cell(0, 0).text = 'Observation'
-    table.cell(0, 1).text = 'Earlier table text'
-    doc.save(lab['template'])
     client = lab['client']
-    earlier = ok(chapter_edit(client, enter(client), 'Earlier purpose text'))
-
-    lab['template'].unlink()
-    path, purpose = chapter_edit(client, earlier, 'Current purpose text', send=False)
-    chapters = ok(client.get(path, params={'expected_revision': earlier['revision']}))['chapters']
-    appendix = next(chapter for chapter in chapters if chapter['title'] == 'Appendix Local Observations')
-    table = next(block for block in appendix['blocks'] if block['kind'] == 'table')
-    edited_table = dict(expected_revision=earlier['revision'], chapter_id=appendix['id'],
-                        edits=[dict(id=table['id'], rows=[['Observation', 'Current table text']])])
-    frozen = snapshot(lab, dict(kind='chapter', request=purpose), dict(kind='chapter', request=edited_table))
-    current = ok(client.post(SAVE, json=submit(frozen)))['state']
-    assert current['revision'] > earlier['revision']
-
-    def no_word(*args, **kwargs):
-        pytest.fail('A working-history comparison must not read or render Word files.')
-
-    release = LiveReports.release
-
-    def protected(live, state, **options):
-        return dict(release(live, state, **options), protected=True, protection_reason='Project is protected.')
-
-    stored = _stored(lab)
-    with monkeypatch.context() as scoped:
-        scoped.setattr(ReportAuthoringAssets, 'read', no_word)
-        scoped.setattr(ReportAuthoringAssets, 'compose_report', no_word)
-        scoped.setattr(LiveReportFiles, 'read', no_word)
-        scoped.setattr(GenerationJournal, 'lock', no_word)
-        scoped.setitem(app.dependency_overrides, require_registry_write_access, no_word)
-        scoped.setattr(LiveReports, 'release', protected)
-        review = ok(compare_version(client, current, earlier['revision']))
-    assert (review['current_revision'], review['revision']) == (current['revision'], earlier['revision'])
-    changed = review['sections']
-    assert len(changed) == 2
-    purpose_change = next(section for section in changed if 'purpose' in section['title'].lower())
-    table_change = next(section for section in changed if section['title'] == 'Appendix Local Observations')
-    assert purpose_change['change'] == table_change['change'] == 'changed'
-    assert 'Earlier purpose text' in purpose_change['before'] and 'Current purpose text' in purpose_change['after']
-    assert 'Earlier table text' in table_change['before'] and 'Current table text' in table_change['after']
-    assert not review['other_changes']
-    history = next(row for row in current['live']['history'] if row['revision'] == earlier['revision'])
-    assert history['can_compare']
-    assert compare_version(client, earlier, earlier['revision'] - 1).status_code == 409
-    assert compare_version(client, current, current['revision'] + 1).status_code == 409
-    monkeypatch.setattr(LiveReports, 'release', protected)
-    assert action(client, 'restore-draft', current, revision=earlier['revision']).status_code == 409
-    assert _stored(lab) == stored
+    state = enter(client)
+    before = _stored(lab)
+    # The remaining /live/{action} route accepts only named compatibility operations.
+    assert client.get(LIVE + '/compare-version', params=dict(
+        expected_revision=state['revision'], revision=state['revision'])).status_code == 405
+    response = action(client, 'restore-draft', state, revision=state['revision'])
+    assert response.status_code == 422
+    assert any(error['loc'] == ['path', 'action'] for error in response.json()['detail'])
+    assert _stored(lab) == before
 
 
-def test_compare_working_history_reports_formatting_and_routes_issued_content_to_delivery(lab):
+def test_issued_content_stays_protected_without_a_working_history(lab):
     from dataclasses import replace
 
     from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
@@ -137,9 +82,6 @@ def test_compare_working_history_reports_formatting_and_routes_issued_content_to
     choice = dict(choice='project', file_name=path.name, sha256=sha256(path.read_bytes()).hexdigest())
     preview = ok(action(client, 'migration-preview', earlier, **choice))
     current = ok(action(client, 'adopt-internal', earlier, **choice, review=preview['review']))
-    review = ok(compare_version(client, current, earlier['revision']))
-    assert review['sections'] == [] and review['other_changes']
-
     working = current['outputs'][-1]
     issue = dict(status='completed', formal_release=True, scope={'kind': 'final'},
                  output_id=working['output_id'], output_sha256=working['artifact']['sha256'])
@@ -149,9 +91,7 @@ def test_compare_working_history_reports_formatting_and_routes_issued_content_to
         repository.save_durable(replace(row, delivery=issue), row.revision)
     locked = enter(client)
     assert locked['live']['issued']
-    assert not any(version['can_compare'] for version in locked['live']['history'])
-    rejected = compare_version(client, locked, earlier['revision'])
-    assert rejected.status_code == 409 and 'Delivery history' in rejected.json()['detail']
+    assert locked['live']['protected'] and not locked['live'].get('versions')
     assert _stored(lab).delivery == issue
 
 
@@ -371,7 +311,7 @@ def test_migration_project_difference_review_avoids_ordinary_word_restore_and_no
     assert path.read_bytes() == chosen
     assert action(client, 'adopt-internal', before, **choice, review=preview['review']).status_code == 409
     path.unlink()
-    assert action(client, 'restore-draft', state, revision=before['revision']).status_code == 409
+    assert not state['live'].get('can_rollback')
     assert not path.exists()
     assert client.get(state['outputs'][-1]['download_url']).content == migrated
     assert enter(client)['revision'] == state['revision']
@@ -609,8 +549,7 @@ def test_unavailable_legacy_draft_can_start_from_current_template_without_old_wo
     assert draft.is_success, draft.text
     xml = Document(BytesIO(draft.content))._element.xml
     assert 'Latest Connector' in xml and 'Retained draft observation' not in xml
-    history = next(row for row in current['live']['history'] if row['output_id'] == previous['output_id'])
-    assert not history['can_restore']
+    assert not current['live'].get('can_rollback')
     assert output_path.read_bytes() == external_bytes
     assert not list(old_assets.rglob('*.docx'))
     recovered = ok(client.get(RECOVER))['rows'][0]
@@ -748,7 +687,7 @@ def test_unmigrated_internal_report_reads_and_migrates_without_creating_word_cop
     save = client.post(SAVE, json=submit(snapshot(lab, {'kind': 'chapter', 'request': request})))
     assert save.status_code == 409 and 'Migrate' in str(save.json())
     assert action(client, 'inspect-output', adopted).status_code == 409
-    assert action(client, 'restore-draft', adopted, revision=before['revision']).status_code == 409
+    assert not adopted['live'].get('can_rollback')
     generated = action(client, 'generate', adopted, request_id=str(uuid4()))
     assert generated.status_code == 409 and 'Migrate' in str(generated.json())
     assert retained == {p.relative_to(data_dir) for folder in ('report_authoring_assets', 'report_working_drafts')
@@ -893,7 +832,7 @@ def test_superseded_generation_recovers_original_identity_without_replay(lab, mo
     assert (path.read_bytes(), path.stat().st_mtime_ns) == witness
 
 
-def test_independent_published_draft_can_return_to_prior_edition(lab):
+def test_legacy_import_preserves_previous_original_without_offering_a_rollback(lab):
     client = lab['client']
     original_path = original(lab)
     state = adopt(lab)
@@ -906,15 +845,10 @@ def test_independent_published_draft_can_return_to_prior_edition(lab):
     imported = ok(client.post(LIVE + '/import-report', data=dict(data, review=review['review']), files=files))
     assert imported['live']['file_name'] != name
     assert prior.live['draft_id'] != _stored(lab).live['draft_id']
-    assert not any(version['can_compare'] for version in imported['live']['history'])
-    assert compare_version(client, imported, state['revision']).status_code == 409
-    restored = ok(action(client, 'restore-draft', imported, revision=state['revision']))
-    current = _stored(lab)
-    assert current.live['draft_id'] == prior.live['draft_id'] and current.base_source_id == prior.base_source_id
-    assert restored['live']['file_name'] == name and not restored['live']['imported_revision']
-    assert not restored['live']['generated_current']
-    assert compare_version(client, restored, imported['revision']).status_code == 409
-    assert ok(action(client, 'restore-draft', restored, revision=imported['revision']))['live']['imported_revision']
+    assert imported['live']['imported_revision']
+    assert not imported['live'].get('history') and not imported['live'].get('can_rollback')
+    assert prior.outputs[-1]['output_id'] in {item['output_id'] for item in _stored(lab).outputs}
+    assert enter(client)['live']['file_name'] == new_name
 
 
 def test_migration_resolves_prior_installation_before_source_selection(lab, monkeypatch):
@@ -1120,6 +1054,6 @@ def test_unknown_installation_followed_by_external_edit_never_republishes(lab, m
     manual = path.read_bytes()
     for _ in range(2):
         pending = action(client, 'generate', state, **request, receipt_only=True)
-        assert pending.status_code == 409 and 'History' in pending.text
+        assert pending.status_code == 409 and 'check the destination' in pending.text
         assert path.read_bytes() == manual and _stored(lab).revision == state['revision']
     assert client.get(state['outputs'][-1]['download_url']).content == original_version

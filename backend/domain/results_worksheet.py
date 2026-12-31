@@ -302,7 +302,7 @@ _SAMPLE_UNIT = r'(?:(?:samples?|specimens?|pcs?|pieces?|units?)(?![a-z])|(?:[件
 _COUNT = rf'(\d{{1,6}})\s*(?:{_SAMPLE_UNIT}\s*)?(?:/|(?:out )?of)\s*(\d{{1,6}})(?![\d/])'
 _SAMPLE_COUNT = re.compile(
     rf'(?<![\d/]){_COUNT}\s*(?:{_SAMPLE_UNIT}|(?:tested|inspected)\b)'
-    rf'|(?:已?(?:完成|测试|实测|检验)了?|已测了?|tested|inspected)\s*{_COUNT}')
+    rf'|(?:已?(?:完成|测试?|实测|检验)了?|tested|inspected)\s*{_COUNT}')
 # Only a complete coverage declaration can restrict Tested. A fraction in a
 # narrative can still suppress an automatic suggestion, without denying execution.
 _COVERAGE_STATEMENT = re.compile(
@@ -402,7 +402,9 @@ def execution_restriction(step, sample_note):
         # Keep the scope with the count. A comma after "Previous run" must
         # not turn the rest of the sentence into a new execution declaration.
         scoped = _PAST_RUN_COMMA.sub(r'\1 ', text)
-        for clause in re.split(r'[;。!?]|\.(?!\d)|,(?!\d)', scoped):
+        # A second fraction can follow a sample unit without a space. Keep
+        # commas inside numeric values, including thousands separators.
+        for clause in re.split(r'[;。!?]|\.(?!\d)|,(?!\d)|(?<=\D),(?=\d{1,6}\s*/)', scoped):
             clause = _CURRENT_RUN.sub('', clause.strip())
             coverage = _COVERAGE_STATEMENT.fullmatch(clause)
             if _PARTIAL_SAMPLES.fullmatch(clause) or (coverage and _partial_fraction(coverage)):

@@ -7,7 +7,7 @@ from docx import Document
 
 from tests.integration.test_current_matrix_sequence import edit_size, preview
 from tests.integration.test_current_matrix_workspace import (
-    TESTED, _current, action, chapter, command, edit_method, editor, enter, ok, publish, render,
+    TESTED, _current, action, chapter, command, edit_method, editor, enter, generate, ok, publish, render,
     snapshot, target, workspace,
 )
 
@@ -86,6 +86,46 @@ def test_edit_method_then_add_or_remove_an_unrelated_item(workspace, render, cha
         assert [r.cells[-1].text for r in results.rows[1:3]] == ['Pass', 'Pass']
 
 
+def test_method_correction_to_changed_plan_is_not_an_undo(workspace, render):
+    client = workspace['client']
+    edit_method(client, enter(client), 2, 1, 'Temporary caption')
+    publish(client, lambda plan: plan['rows'][2].update(method='Changed method'))
+    edit_method(client, enter(client), 2, 1, 'Changed method')
+    ok(preview(workspace))
+    publish(client, lambda plan: plan['rows'][2].update(method='EIA-364-70D'))
+    blocked = preview(workspace)
+    assert blocked.status_code == 409 and 'T-rise' in blocked.text and 'Test Method' in blocked.text
+    assert action(client, 'inspect-output', enter(client), **_current(workspace)).status_code == 409
+
+
+@pytest.mark.parametrize('delete_first', [False, True])
+def test_restore_original_method_releases_the_removed_item(workspace, render, delete_first):
+    client = workspace['client']
+    edit_size(client, '5 pcs')
+    plan = snapshot(workspace['factory'])
+    for i in (1, 2):
+        ok(client.post(TESTED, json=command(i - 1, **target(plan, i), current_execution=True)))
+    if delete_first:
+        edit_method(client, enter(client))
+    edit_method(client, enter(client), 2, 1, 'Temporary caption')
+    if delete_first:
+        publish(client, delete_rise)
+        assert preview(workspace).status_code == 409
+    edit_method(client, enter(client), 2, 1, 'EIA-364-70D')
+    if not delete_first:
+        publish(client, delete_rise)
+    enter(client)
+    assert not ok(preview(workspace))['working_copy']
+    for doc in (Document(BytesIO(render.docs[-1])), Document(generate(workspace))):
+        methods, = [t for t in doc.tables if t.cell(0, 1).text == 'Test Method']
+        assert len(methods.rows) == 2
+        expected = 'Entered by the operator' if delete_first else 'EIA-364-18B'
+        assert methods.rows[1].cells[1].text == expected
+        assert '5 pcs' in doc.element.xml and 'T-rise' not in doc.element.xml
+        results, = [t for t in doc.tables if t.cell(0, 0).text == 'Step']
+        assert [r.cells[-1].text for r in results.rows[1:]] == ['Pass', 'Pass']
+
+
 @pytest.mark.parametrize('change, row', [(delete_rise, 2), (duplicate_visual, 1)])
 def test_removed_or_ambiguous_authored_method_keeps_the_original(workspace, render, change, row):
     client = workspace['client']
@@ -99,4 +139,5 @@ def test_removed_or_ambiguous_authored_method_keeps_the_original(workspace, rend
     _, methods = chapter(client, state, 5)
     table, = [b for b in methods['blocks'] if b['kind'] == 'table']
     assert table['rows'][row][1] == 'Entered by the operator'
+    assert table['rows'][row][0] in blocked.text and 'Test Method' in blocked.text
     assert not list(workspace['folder'].iterdir())

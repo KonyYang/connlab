@@ -184,7 +184,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const canCheckChapters = !preparing && !interruptedSave && !!output.artifact;
   const hasNotes = output.issues.length > 0;
   const moreTools: Section[] = ["progress", ...(canCheckChapters ? ["consistency" as const] : []),
-    "template", ...(!interruptedSave ? ["wordingImport" as const, "archivedPurpose" as const] : []), ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
+    "template", ...(!internal && !interruptedSave ? ["wordingImport" as const] : []),
+    ...(!interruptedSave ? ["archivedPurpose" as const] : []), ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
   const canWriteDraft = replacing ? !!state.live?.can_create && !!state.live.creation_replace_sha256 : state.live?.can_create!==false;
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
@@ -203,6 +204,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
   const selection = unavailableSelection ? "" : selected;
   const [attempt, setAttempt] = useState(0);
+  // Moving a current Matrix step changes the plan tables without changing the workspace revision.
+  const refreshMatrixChapters=useCallback(()=>setAttempt(value=>value+1),[]);
   const [conclusionRefreshAttempt, setConclusionRefreshAttempt] = useState<number>();
   const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
   const written=useRef<{revision:number;output:string;chapter?:number} | undefined>(undefined);
@@ -309,8 +312,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const appendicesInTools = !internal && chapters.some(item => item.number !== null && item.number >= 3 && item.number <= 7);
   const desktopOptions = appendicesInTools ? options.filter(option => option.number) : options;
   const extraChapters = appendicesInTools ? options.filter(option => !option.number) : [];
-  const refreshingConclusion = chapter?.number===2 && attempt===conclusionRefreshAttempt && outline?.attempt!==attempt;
-  const unavailableConclusion = chapter?.number===2 && attempt===conclusionRefreshAttempt && !!outline?.error;
+  const needsFreshOutline = (chapter?.number===2 && attempt===conclusionRefreshAttempt) ||
+    ((chapter?.number===4 || chapter?.number===5) && attempt>0);
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
   const tables = useReportTables({drafts:shared,projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
@@ -551,6 +554,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           expectedWord:afterWrite && !contentOnlySave && state.live?.status==='current' && output.artifact ?
             {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
+          onMatrixMove:refreshMatrixChapters,
           onReviewBasis:chapters.filter(c=>c.number===5).length===1 ? ()=>void choose(chapters.find(c=>c.number===5)!.id) : undefined,
           onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,onAuthored:saving.recordAuthored,
           blocked:dirty || held?internal?'Review the draft before replacing manual report text':'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
@@ -778,7 +782,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           </div>}
         </div>;
   const documentName=<div className="report-editor-document-name">
-              <small>{internal?(state.live?.issued?`Issued report · Version ${state.revision}`:`Editor version ${state.revision}`):'Internal report'}
+              <small>{internal?(state.live?.issued?'Issued report':'Project content'):'Internal report'}
                 {access.label && <> · <b>{access.label}</b></>}{preparing && <> · <b>{replacing?'Changes not saved to Word':'Not created yet'}</b></>}
                 {internal && <> · {state.live?.generated_current?'Word output generated':state.live?.generated_name?'Previous Word output':'Word output not generated'}</>}
               </small>
@@ -793,8 +797,6 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
               label={'Open customer report in Word: ' + savedCustomer.file_name} title="Open customer report in Word"
               disabled={customerBlocked || interruptedSave} onClick={() => onOpenReportInWord(savedCustomer.output_id)} />
           </section>;
-  const editorVersions=<ActionButton icon="clock" size="compact" disabled={navigationBusy || !internalAction}
-                onClick={e=>internalAction?.('history',e.currentTarget)}>Editor versions</ActionButton>;
   const toolList=<>{fileActions}
               {extraChapters.length > 0 && <div className="report-section-tools report-extra-chapters">
                 {extraChapters.map(option => sectionButton(option.id, option.name))}
@@ -852,10 +854,9 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
         {!customer && <ReportSectionPicker options={options} activeId={activeId} disabled={!canNavigate} choose={choose} currentTool={currentTool}/>}
         {reportActions}
         {!customer && <EditorTools>
-          <div className="current-tool-group" aria-label="File and history">
-            <strong>File and history</strong>
+          <div className="current-tool-group" aria-label="Project content">
+            <strong>Project content</strong>
             {importButton}
-            {editorVersions}
             {saveAction}
             {saving.receiptFeedback}
             {deliveryHistory}
@@ -930,8 +931,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           {outline?.output === output.output_id && outline.error && <p role="status">{internal?'Report':'Word'} outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry {internal?'report':'Word'} outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this {internal?'report':'Word report'}. Its report tools are available below.</p>}
           {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the {internal?'report':'Word'} headings and select a chapter.</p>
-            : refreshingConclusion ? <p role="status">{internal?'Reading report chapters…':'Reading Word chapters…'}</p>
-            : unavailableConclusion ? null
+            : needsFreshOutline && outline.attempt!==attempt ? <p role="status">{internal?'Reading report chapters…':'Reading Word chapters…'}</p>
+            : needsFreshOutline && outline.error ? null
             : chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
       </ReportLayout>}

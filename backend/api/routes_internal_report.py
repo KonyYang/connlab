@@ -2,13 +2,13 @@
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_report_authoring_service
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
-from backend.application.report_authoring import internal_output, internal_state, internal_transfer, version_comparison
+from backend.application.report_authoring import internal_output, internal_transfer
 from backend.application.report_authoring.current_projection import OutputStepReview, OutputView
 from backend.application.report_authoring.live import ReceiptPending
 from backend.shared.office_trace import phase, trace_scope
@@ -53,10 +53,6 @@ class Selection(Version):
     review: str = Field('', max_length=64)
 
 
-class Restore(Version):
-    revision: int = Field(ge=0)
-
-
 def _run(service, project, operation, *, read=False):
     from .routes_report_authoring import _error, _state
     try:
@@ -95,19 +91,6 @@ def generate(project_id: str, request: Generation, service: Service, isolated=De
     state = _run(service, project_id, publish)
     state['live']['checked_generation_id'] = str(request.request_id)
     return state
-
-
-@router.post('/restore-draft', dependencies=write)
-def restore(project_id: str, request: Restore, service: Service):
-    return _run(service, project_id, lambda:internal_state.restore(
-        service.live, project_id, request.expected_revision, request.revision))
-
-
-@router.get('/compare-version')
-def compare_version(project_id: str, service: Service, expected_revision: Annotated[int, Query(ge=0)],
-                    revision: Annotated[int, Query(ge=0)]):
-    return _run(service, project_id, lambda:version_comparison.compare(
-        service.live, project_id, expected_revision, revision), read=True)
 
 
 def _transfer(service, project, preview, *, resume=False, **values):

@@ -131,6 +131,37 @@ def active_events(events):
     return open_items
 
 
+def closed_management_ids(events):
+    """Identify closed intervals and rounds after validating the event stream.
+
+    A request may name several tests, completed or cancelled separately. A
+    resolution of an uncertain scope is not proof of a matching retest.
+    """
+    def same_scope(start, end):
+        return all(start[key] == end[key] for key in ('matrix_id', 'group_id', 'matrix_revision', 'signature', 'lineage'))
+
+    holds = {e['request_id']: e for e in events if e['action'] == 'hold'}
+    requested = {s['retest_id']: (e, s['row_id']) for e in events if e['action'] == 'request' for s in e['steps']}
+    closed, finished = set(), set()
+    for event in events:
+        if event['action'] == 'resume' and len(event['closes']) == 1:
+            hold = holds.get(event['closes'][0])
+            if hold and same_scope(hold, event):
+                closed.update((hold['request_id'], event['request_id']))
+        elif event['action'] in ('complete', 'cancel'):
+            # decode_events already matches each retest ID and step token.
+            for step in event['steps']:
+                request, row = requested[step['retest_id']]
+                if row != step['row_id'] or not same_scope(request, event):
+                    break
+            else:
+                finished.update(event['closes'])
+                closed.add(event['request_id'])
+    closed.update(e['request_id'] for e in events if e['action'] == 'request'
+                  and all(s['retest_id'] in finished for s in e['steps']))
+    return closed
+
+
 def _validate_targets(event, requested):
     action = event['action']
     steps = event['steps']

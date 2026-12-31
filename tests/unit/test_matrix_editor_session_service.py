@@ -221,7 +221,7 @@ def test_first_matrix_confirmation_rejects_saved_step_point_exceptions() -> None
         draft_store=SimpleNamespace(get=lambda _id: draft),
         confirmed_store=SimpleNamespace(
             get_active_by_project=lambda _id: None,
-            create_snapshot=lambda snapshot: snapshot,
+            create_current_plan=lambda snapshot: snapshot,
         ),
     )
 
@@ -242,7 +242,7 @@ def test_first_confirmation_persists_canonical_point_authority_not_raw_draft() -
         draft_store=SimpleNamespace(get=lambda _id: draft),
         confirmed_store=SimpleNamespace(
             get_active_by_project=lambda _id: None,
-            create_snapshot=lambda snapshot: snapshot,
+            create_current_plan=lambda snapshot: snapshot,
         ),
     )
 

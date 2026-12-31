@@ -52,7 +52,7 @@ type OverviewProps = Props & {
 function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewProps) {
   const {completionError,loadingGroups} = reads;
   // Keep filter membership and the exact retest link during a recheck.
-  // WorksheetBasis checks that link against the live round at the destination.
+  // RetestTarget checks that link against the live round at the destination.
   // Only the neutral projection may be displayed until the read finishes.
   const snapshot = completionError ? null : reads.completion;
   const navigation = useMemo(() => plan && buildProgress(plan,snapshot),[plan,snapshot]);
