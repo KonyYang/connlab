@@ -8,6 +8,7 @@ from backend.domain.force_review_limits import Limit
 from backend.domain.force_semantics import force_directions, is_mis_mating
 from backend.domain.inspection_presets import change_test
 from backend.domain.report_result_semantics import electrical_measurement
+from backend.domain.resistance_review_limits import voltage_drop_rule
 from backend.domain.results_worksheet import measurement_text
 from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
 
@@ -216,15 +217,11 @@ def _contact(text):
 
 
 def _voltage_drop(step):
-    """Only the independent contact test has an mV limit. Profiling records curves."""
-    if (step.get('execution_issue') or step.get('qualitative')
-            or not re.fullmatch(r'Contact Resistance(?:\s*\(Voltage Drop\))?', step.get('test', '').strip(), re.I)):
+    if step.get('execution_issue') or step.get('qualitative'):
         return None
-    text = measurement_text(step.get('requirement')).replace('<=', '≤')
-    limit = re.fullmatch(rf'(?:(?i:Voltage Drop):?)?([≤<])({_NUMBER})mV', text)
-    current = re.fullmatch(rf'({_NUMBER})A(?:\s*DC)?', measurement_text(step.get('condition')))
-    if limit and current and Decimal(current[1]) > 0:
-        return _limit(limit[1], limit[2], 'mV'), current[1]
+    if rule := voltage_drop_rule(step):
+        op, value, current = rule
+        return Limit(op, value, 'mV'), current
     return None
 
 

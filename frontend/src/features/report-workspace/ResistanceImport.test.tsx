@@ -183,6 +183,24 @@ it('shows the correction and measured current together for CR voltage measuremen
   expect(grid.textContent).toContain('0.8 mΩ');
 });
 
+it('shows the measured voltage as the basis of a drop limit and keeps the derived resistance separate',async()=>{
+  const record={sample_id:'#1',pair:'P1',category:'CR',unit:'mΩ',quantity:'absolute',
+    raw_value:'13.8',source_unit:'mV',value:'0.184',current_a:'75',current_source:'measured',
+    source_cells:{value:'D6',current:'D2'}};
+  const drop={...cr,preview:'≤13.8mV @75A',statistics:[{...power,quantity:'voltage_drop',unit:'mV',max:'13.8'}]};
+  vi.mocked(api.requestJson).mockResolvedValueOnce({...data,rows:[drop]}).mockResolvedValueOnce({records:[record]});
+  open();
+  await table();
+  press('Review CR · Contact resistance!C4 · Lab.xlsx v1');
+  expect(screen.getByRole('table',{name:'Appendix statistics'}).textContent).toContain('Voltage drop · mV');
+  press('View readings · 1');
+  const grid=await screen.findByRole('table',{name:'Measurements at Contact resistance!C4'});
+  expect(within(grid).getByRole('columnheader',{name:'Voltage used'})).toBeTruthy();
+  expect(within(grid).getByRole('columnheader',{name:'Derived R'})).toBeTruthy();
+  expect(grid.textContent).toContain('13.8 mV');
+  expect(grid.textContent).toContain('0.184 mΩ');
+});
+
 it('makes long calculated decimals readable and restores every digit without another request',async()=>{
   const value='9.043333333333333333333333333';
   const record={sample_id:'#1',pair:'S6',category:'Signal',unit:'mΩ',quantity:'delta',

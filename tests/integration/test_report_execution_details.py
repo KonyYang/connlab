@@ -433,6 +433,48 @@ def test_partial_samples_and_wrong_professional_or_thermal_readings_never_publis
     assert ok(client.post(DETAILS, json=save(plan, rows, 2)))['done']
 
 
+def test_refer_does_not_authorize_a_placeholder_or_contradictory_measurement(workspace, render):
+    client = workspace['client']
+    enter(client)
+    rise = target(read(client), 3)
+    for i, (value, comment) in enumerate([('TBD', 'Ref.'), ('Not tested', 'Refer.'), ('35°C', 'Refer'),
+                                          ('See Table 2', 'Ref.')]):
+        put(client, rise, i, value, comment, comment_edited=True)
+        if not i:
+            for j in (1, 2, 3):
+                mark(client, j - 1, target(read(client), j))
+        item = progress(client)['steps'][2]
+        valid = value == 'See Table 2'
+        assert item['outcome'] == ('refer' if valid else 'review')
+        assert ok(preview(workspace))['working_copy'] is not valid
+
+
+def test_named_temperature_stages_and_references_are_checked_before_output(case, render):
+    client = case['client']
+    plan = read(client)
+    rows = [
+        detail(RISE, '35°C @75A', 'Pass', condition='After MFG 96h, Method 2, 75A'),
+        detail('Temperature rise (Via current cycling)', '13°C @75A', 'Pass', condition='75A and 85A'),
+        detail('Temperature rise', '35°C @75A', 'Ref.'),
+        detail('LLCR', 'Initial ≤12mΩ', 'Refer', requirement='Initial ≤0.25mΩ'),
+        detail('Voltage Drop Profiling', 'TBD', 'Ref.', requirement='Record test data'),
+        detail('Voltage Drop Profiling', 'No test performed', 'Refer.', requirement='Record test data'),
+    ]
+    invalid = ok(client.post(DETAILS, json=save(plan, rows)))
+    assert invalid['detail_summary']['review'] == len(rows)
+    assert not invalid['done'] and all(r['issue'] for r in invalid['execution_details'])
+    ok(preview(case))
+    assert all(row[4:] == ['', ''] for row in tables(render.docs[-1])[0][2:-2])
+    rows[0].update(result='12.6°C @75A')
+    rows[1].update(condition='Current cycling, Method 2, 75A')
+    for row in rows[2:]:
+        row.update(result='See Table 2')
+    assert not ok(client.post(DETAILS, json=save(plan, rows, 1)))['done']
+    assert ok(client.post(DETAILS, json=save(plan, rows, 2)))['done']
+    ok(preview(case))
+    assert tables(render.docs[-1])[0][2][1] == RISE
+
+
 def test_restoring_an_excluded_detail_does_not_accept_an_old_condition(case):
     plan, client = read(case['client']), case['client']
     rows = seven()

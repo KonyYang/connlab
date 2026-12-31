@@ -3,7 +3,6 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 
 from backend.domain.report_authoring import ReportAuthoringConflict
-from backend.infrastructure.office.report_authoring.chapters import WordChapters
 from backend.infrastructure.office.report_authoring.project_word import project_matrix_tables
 from .internal_state import generated_tables
 from .live import latest
@@ -104,8 +103,19 @@ def current_summary(service, state, context, *, information=None, source=None, s
         # Keep the original editable for correction of orphaned or conflicting
         # cells. The output path still reports the exact conflict.
         return None
-    chapters, _ = WordChapters().report_outline(None, data)
-    return SummaryBase(data, chapters, remapped)
+    return SummaryBase(data, service.report_chapters(data), remapped)
+
+
+def current_result_tables(service, state, *, source=None):
+    """Check specialist input against the same generated blank grid as the output candidate."""
+    from .internal_state import blank_result_grid
+    if not blank_result_grid(state):
+        return None
+    projected = current_summary(service, state, service.project_context(state.project_id),
+                                source=source, strict=True)
+    if projected:
+        return service.read_worksheet(projected.data)
+    return None
 
 
 def chapter_source(service, state, context, request):

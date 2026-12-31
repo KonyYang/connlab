@@ -184,22 +184,40 @@ def _release_empty_row(session, record, payload, *, later_marker, withdrawn):
     return comment
 
 
+def _protected_entry(session, key, kind):
+    group, row, token = key
+    label = session.get(Group, group).group_label.strip()
+    prefix = label if label.casefold().startswith('group ') else f'Group {label}'
+    test = session.get(Row, row).test_item
+    return Conflict(f'{prefix} · Step {token} · {test} has a protected {kind} tied to this Matrix. '
+                    'Review the original entry in Chapter 6. The plan has been kept.')
+
+
 def _worksheet_moves(session, root, targets, retained=None, withdrawn=None):
     """Protect signed and professional data before offering any ordinary condition choice."""
     moves = []
     changed = {}
     removed = {}
+    protected = None
     rows = select(Worksheet).where(Worksheet.matrix_id == root.confirmed_matrix_id).order_by(Worksheet.version.desc())
     for record in session.scalars(rows):
         key = record.group_id, record.row_id, record.step_token
         target = targets.get(key) or (retained or {}).get(key)
         payload = json.loads(record.payload_json)
+        if any(payload.get(field) for field in (
+                'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
+            kind = 'measurement' if payload.get('measurement_id') or payload.get('temperature_basis') else 'result'
+            # Name the affected entry first. Historical signatures remain bound
+            # to the original Matrix even when the requested edit is elsewhere.
+            if key not in targets or target != key:
+                raise _protected_entry(session, key, kind)
+            protected = protected or (key, kind)
+            continue
         if not target and withdrawn is not None:
             removed[key] = _release_empty_row(session, record, payload,
                                               later_marker=removed.get(key), withdrawn=withdrawn)
             continue
-        if not target or any(payload.get(field) for field in (
-                'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
+        if not target:
             raise Conflict('This change would detach a recorded result. Its original plan has been kept.')
         if key not in targets and key not in changed:
             if any(payload.get(field) for field in (
@@ -209,6 +227,8 @@ def _worksheet_moves(session, root, targets, retained=None, withdrawn=None):
             changed[key] = payload
         if target != key:
             moves.append((record, payload, target))
+    if protected:
+        raise _protected_entry(session, *protected)
     return moves, changed
 
 

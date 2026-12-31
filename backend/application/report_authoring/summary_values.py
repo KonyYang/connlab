@@ -23,13 +23,26 @@ def same_sequence_value(item, current, proposed):
 
 
 _QUANTITY = re.compile(
-    r'([<>]=?|=)?([+-]?\d+(?:\.\d+)?)(°\s*[CF]|[µμumkMG]?(?:Ω|A|V|W|N|Hz|s|m)\b|%|×)?')
+    r'([<>]=?|=)?([+-]?\d+(?:\.\d+)?)'
+    r'(°\s*[CF]|[µμumkMG]?(?:Ω|[AV](?:\s*(?i:AC|DC))?|W|N|Hz|s|m)\b|'
+    r'(?i:h(?:rs?|ours?)?|min(?:ute)?s?|sec(?:ond)?s?)\b|%|×)?')
+
+
+def _unit(text):
+    unit = text.replace(' ', '')
+    if re.fullmatch('h(?:rs?|ours?)?', unit, re.I):
+        return 'h'
+    if unit.lower().startswith('min'):
+        return 'min'
+    if unit.lower().startswith('sec'):
+        return 's'
+    return re.sub(r'(?i:ac|dc)$', lambda m: m[0].upper(), unit)
 
 
 def plan_numbers(text):
     """Keep signs, comparators and units. No comparison of method names or prose."""
     text = measurement_text(text).replace('≤', '<=').replace('≥', '>=')
-    return [(op, Decimal(value), unit.replace(' ', '')) for op, value, unit in _QUANTITY.findall(text)]
+    return [(op, Decimal(value), _unit(unit)) for op, value, unit in _QUANTITY.findall(text)]
 
 
 def method_value_conflict(column, authored, planned):

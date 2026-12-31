@@ -688,6 +688,11 @@ def inspection_conflict(step, result, verdict):
         return 'Result contains only a symbol or unit. Enter the reading or choose Pending.'
     if PLACEHOLDER.search(text) or _INDETERMINATE.search(text) or text in ('enter result', 'on-going', 'ongoing'):
         return 'Result is a placeholder. Enter the observation or choose Pending or On-going.'
+    if verdict == 'refer':
+        if (result.strip() and (not re.search(r'\w', text) or text in ('ref', 'refer') or
+                                _NOT_OBSERVED.search(text) or _explicit_incomplete(text))):
+            return 'Enter the referenced result or choose Pending.'
+        return None
     if not step.get('qualitative') or step.get('metrics') or not text:
         return None
     expected = selected_comment(step, result)

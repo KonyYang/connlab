@@ -204,7 +204,6 @@ def _mark_suggestions(service, state, matrix, data, hints, info):
 
 
 def _expand_details(service, state, matrix, rows, data, written):
-    from backend.infrastructure.office.report_authoring.worksheet_writer import expand_details
     from .detail_outcomes import output_values
     from .internal_state import generated_tables
     expansions, options = {}, None
@@ -221,9 +220,7 @@ def _expand_details(service, state, matrix, rows, data, written):
         if any(item.get('references') for item in entries):
             from .detail_references import catalog, check_manual_numbers, resolve_references
             if options is None:
-                from backend.infrastructure.office.report_authoring.chapters import WordChapters
-                chapters, _ = WordChapters().report_outline(None, data)
-                options = catalog(state, service.measurement_store, chapters=chapters)
+                options = catalog(state, service.measurement_store, chapters=service.report_chapters(data))
             try:
                 resolve_references(options, entries)
             except Conflict as exc:
@@ -239,7 +236,7 @@ def _expand_details(service, state, matrix, rows, data, written):
             if item['outcome'] in ('pending', 'ongoing'):
                 written[key[0], token] = dict(result=result, comment=comment)
         expansions[key] = values
-    return expand_details(data, expansions) if expansions else data
+    return service.expand_worksheet_details(data, expansions) if expansions else data
 
 
 def project(preparation, project_id, editor):
@@ -261,9 +258,7 @@ def project(preparation, project_id, editor):
     include_receipt_values(inputs, comparison, info)
     working, hints, written = _unconfirmed(service, inputs, info, data, read, current_rows)
     if summary is not None:
-        from backend.infrastructure.office.report_authoring.chapters import WordChapters
-        chapters, _ = WordChapters().report_outline(None, data)
-        _check_summary_tables(chapters, summary)
+        _check_summary_tables(service.report_chapters(data), summary)
     if hints:
         data = _mark_suggestions(service, state, matrix, data, hints, info)
     data = _expand_details(service, state, matrix, current_rows, data, written)

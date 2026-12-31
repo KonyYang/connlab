@@ -250,3 +250,18 @@ def test_method_wording_cannot_change_the_standard_revision(case, render):
     plan = read(client)
     ok(apply(client, plan, **insert(plan)))
     assert rows(summaries(client, enter(client))[2])[1][1] == 'Per ANSI/EIA-364-18B'
+
+
+@pytest.mark.parametrize('test,bad,wording', [
+    (RISE, 'After MFG 96 min, Method 2, 75A', 'After MFG 96 h, Method 2, 75 A'),
+    (VOLTAGE, '75AAC', '75 A DC'),
+])
+def test_method_wording_preserves_duration_and_current_type(case, render, test, bad, wording):
+    from tests.integration.test_current_matrix_workspace import edit_method
+    client = case['client']
+    table = rows(summaries(client, enter(client))[2])
+    row = next(i for i, entry in enumerate(table) if entry[0] == test)
+    edit_method(client, enter(client), row=row, column=2, value=bad)
+    assert preview(case).status_code == 409
+    edit_method(client, enter(client), row=row, column=2, value=wording)
+    ok(preview(case))

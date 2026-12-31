@@ -222,8 +222,19 @@ def _assert_same_authority(authoring, state, matrix_id):
 
 
 def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
-    word, _, _ = read_word_source(authoring, reader, project_id, matrix_id,
-                                  confirming=confirming, include_context=include_context)
+    word, state, source = read_word_source(authoring, reader, project_id, matrix_id,
+                                          confirming=confirming, include_context=include_context)
+    if (include_context or confirming) and source and word['status'] == 'current':
+        from .summary_workspace import current_result_tables
+        # Preserve the exact source receipt. The target separately binds the
+        # current test, position, condition, sample and measurement scope.
+        if grid := current_result_tables(authoring, state, source=source[2]):
+            word['groups'], word['contexts'] = grid
+            _assert_same_authority(authoring, state, matrix_id)
+        if include_context and (state.live or {}).get('current_workspace'):
+            from .worksheet_adoption import _index, measurement_grid_stamp
+            word['measurement_grid'] = measurement_grid_stamp(
+                state, matrix_id, _index(word['groups'], word.get('contexts', {})))
     return word
 
 

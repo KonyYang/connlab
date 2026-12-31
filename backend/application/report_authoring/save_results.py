@@ -103,11 +103,18 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     ws = service.worksheet()
     basis = sha256(data).hexdigest()
     result = deepcopy(inputs.drafts)
+    comparison = Comparison(ws, state, matrix, data, basis)
+    if current_rows is None and any(r.get('execution_details') for r in result['rows']):
+        # A chapter edit, e.g. an MFG footnote, must not write unrelated
+        # signed measurements into the generated blank grid. Project them
+        # together with the execution details on preview and generation.
+        if changes or not comparison.generated_layout:
+            raise Conflict('Review the current Chapter 6 worksheet before saving these changes.')
+        return [], comparison
     # Execution details are rendered only on the verified output copy. Their
     # empty parent may never overwrite a manually filled six-column row.
     result['rows'] = [r for r in result['rows'] if not r.get('execution_details')]
     pending = _buffer_status(matrix, result['rows'], changes, basis if live['status'] == 'current' else 'none')
-    comparison = Comparison(ws, state, matrix, data, basis)
     # In a preparation there is no current Word to rebase the measurement against.
     # Keep its actual revalidated signature distinct from permission to adopt it.
     if live['status'] == 'current':

@@ -215,6 +215,8 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
     from .current_results import result_conflict, supports_ordinary_entry
     from .result_templates import missing_reading
     by_key = {step_key(d): d for d in drafts}
+    if comparison and any(d.get('measurement_id') for d in by_key.values()):
+        comparison.check_measurement_grid()
     groups = Counter(group['id'] for group in plan['groups'])
     former = {(r['label'], r['step_token']): r for r in (
         *comparison.records.values(), *comparison.text.values()

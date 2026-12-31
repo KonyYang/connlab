@@ -1680,8 +1680,18 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         from backend.infrastructure.office.report_authoring.worksheet_writer import write_worksheet
         return write_worksheet(data, rows)
 
+    def expand_worksheet_details(data, expansions):
+        from backend.infrastructure.office.report_authoring.worksheet_writer import expand_details
+        return expand_details(data, expansions)
+
+    def report_chapters(data):
+        from backend.infrastructure.office.report_authoring.chapters import WordChapters
+        return WordChapters().report_outline(None, data)[0]
+
     service.read_worksheet = get_worksheet_reader().with_context
     service.write_worksheet = write_worksheet
+    service.expand_worksheet_details = expand_worksheet_details
+    service.report_chapters = report_chapters
     service.measurement_store = get_measurement_store(session)
     from backend.application.report_authoring.project_information import WorkingReportPreparation
     from backend.infrastructure.office.report_authoring.project_word import prepare_word

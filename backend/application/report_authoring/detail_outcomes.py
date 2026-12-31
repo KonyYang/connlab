@@ -9,6 +9,7 @@ from backend.domain.results_worksheet import current_inspection, execution_restr
 from .current_results import _temperature_comment, na_placeholder, result_conflict
 from .electrical_workbooks import matrix_families
 from .result_templates import measured_comment, missing_reading, result_templates, thermal_expression
+from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
 
 _TECHNICAL = ('test', 'method', 'condition', 'requirement', 'samples')
 _THERMAL_STAGE = re.compile(r'(?:steady[- ]state current|current cycling)', re.I)
@@ -27,10 +28,12 @@ def detail_step(item, parent):
         _, issue = execution_restriction(step, allocation)
     if issue:
         step['execution_issue'] = issue
-    if _THERMAL_STAGE.fullmatch(name) and thermal_expression(step.get('requirement')):
+    thermal = (_THERMAL_STAGE.fullmatch(name) or TEMPERATURE_RISE.search(name)
+               or CURRENT_RATING.fullmatch(name) or name == '温升')
+    if thermal and thermal_expression(step.get('requirement')):
         # Stage labels and actual descriptions remain unchanged in both documents.
         # A single stated load is usable even if the stage includes hours or cycles.
-        currents = re.findall(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', item['condition'])
+        currents = re.findall(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', item['condition'], re.I)
         step['test'] = 'Temperature rise'
         if len(currents) == 1:
             step['condition'] = currents[0] + 'A'

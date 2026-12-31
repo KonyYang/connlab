@@ -12,7 +12,9 @@ from backend.domain.report_result_semantics import display, number
 from backend.domain.resistance_import import resistance_metric_conflict, resistance_stage
 from backend.domain.resistance_import_layout import numeric
 from backend.domain.resistance_import_statistics import statistics_for
-from backend.domain.resistance_review_limits import category_key, cr_specified_currents, resistance_limits
+from backend.domain.resistance_review_limits import (
+    category_key, cr_specified_currents, measured_millivolts, resistance_limits,
+)
 from backend.domain.results_worksheet import _execution_issue
 
 _METRIC_CONFLICT = "The Matrix test does not match this measurement."
@@ -189,52 +191,67 @@ def _location(cells):
     return " · ".join(addresses)
 
 
-def _preview(block, groups, partial):
+def _preview(block, groups, partial, drop_current=None):
     # The body and Appendix A share the three-place convention of the Word
     # adapter. Neither the display value nor an Excel cache decides compliance.
     stage = re.sub(r"\s+LLCR$", "", block["stage"].strip(), flags=re.I)
     if block["quantity"] == "delta":
         stage = "∆R"
     body, table = [], []
-    sources = {item["category"]: item for item in block.get("statistics", [])}
+    # Cached resistance summaries are in mΩ, even for a source voltage grid.
+    sources = {} if drop_current else {item["category"]: item for item in block.get("statistics", [])}
     for category, readings in groups.items():
         values = [value for _, value in readings]
         stats = statistics_for(values)
         row = {k: f"{Decimal(v):.3f}" for k, v in stats.items()}
         prefix = f"{category} " if len(groups) > 1 else ""
-        if partial:
+        if drop_current:
+            row.update(min=stats["min"], max=stats["max"])
+            prefix = "Partial · " if partial else ""
+            body.append(f"{prefix}≤{stats['max']}mV @{drop_current}A")
+        elif partial:
             body.append(f"Partial · {prefix}{stage} · max {row['max']} mΩ")
         else:
             body.append(f"{prefix}{stage} ≤{row['max']}mΩ")
         source = sources.get(category, {})
         cache = "cached" if source.get("cached") or not source.get("local_cached") else "local_cached"
         cells = (source.get("summary_cells") if cache == "cached" else None) or source.get("statistic_cells")
-        table.append(dict(category=category, quantity=block["quantity"], unit="mΩ", count=len(values),
+        table.append(dict(category=category, quantity="voltage_drop" if drop_current else block["quantity"],
+                          unit="mV" if drop_current else "mΩ", count=len(values),
                           values=stats, recorded=source.get(cache, {}), source=_location(cells or {}), **row))
     return "\n".join(body), table
 
 
-def _check_limits(block, target, groups, issues, notes):
-    # Strip any Step reference only for resolving the applicable requirement.
-    # The original caption and complete token remain on the evidence.
-    phase = _phase(block["stage"])
-    limits = resistance_limits(dict(block, stage=phase or block["stage"]), target, groups, issues, notes)
+def _check_limits(groups, limits, unit):
     if not limits:
-        return "", {}
+        return ""
     for category, readings in groups.items():
         _, op, threshold = limits[category_key(category)]
         for row, value in readings:
             if value > threshold or op == "<" and value == threshold:
                 return (f"Outside limit at {row['sheet_name']}!{row['source_cells']['value']} · "
-                        f"{category} {display(value)} mΩ · required {op} {display(threshold)} mΩ"), limits
-    return "", limits
+                        f"{category} {display(value)} {unit} · required {op} {display(threshold)} {unit}")
+    return ""
 
 
 def evaluate_resistance(block, target, review):
     issues, notes = list(block["issues"]), []
     _identity(block, target, review, issues)
     groups = _readings(block, issues)
-    warning, limits = _check_limits(block, target, groups, issues, notes)
+    # Resolve the limit against the original measured records and current provenance first.
+    stage = _phase(block["stage"]) or block["stage"]
+    limits = resistance_limits(dict(block, stage=stage), target, groups, issues, notes)
+    specified = cr_specified_currents(target, groups) if block["metric"] == "cr" else {}
+    drop_current = None
+    if any(rule[0] == "voltage_drop" for rule in limits.values()):
+        try:
+            groups = {name: [(row, measured_millivolts(row)) for row, _ in values]
+                      for name, values in groups.items()}
+            drop_current = display(next(iter(specified.values())))
+        except ValueError as exc:
+            issues.append(str(exc))
+            limits = {}
+    warning = _check_limits(groups, limits, "mV" if drop_current else "mΩ")
     ids, parts, allocation_issues = _coverage(block, target, review, issues, notes)
     retest = bool(block.get("retest"))
     normal = not issues and not warning and not retest
@@ -246,11 +263,10 @@ def evaluate_resistance(block, target, review):
     verify = bool(notes) and not review.get("verify_scope")
     if verify:
         issues.append("Verify the specimen scope, test conditions and stated assumptions.")
-    preview, statistics = _preview(block, groups, partial=bool(issues))
+    preview, statistics = _preview(block, groups, partial=bool(issues), drop_current=drop_current)
     outcome = "pending" if issues else ("fail" if warning else "pass")
     criteria = {category: [quantity, operator, display(threshold)]
                 for category, (quantity, operator, threshold) in limits.items()}
-    specified = cr_specified_currents(target, groups) if block["metric"] == "cr" else {}
     return dict(summary=preview, preview=preview, statistics=statistics, suggested=outcome, criteria=criteria,
                 specified_currents={category: display(amperes) for category, amperes in specified.items()},
                 issues=list(dict.fromkeys(issues)), notes=notes, observation="", needs_observation=False,

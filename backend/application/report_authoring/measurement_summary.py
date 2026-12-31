@@ -139,6 +139,8 @@ def measurement_rows(ws, store, plan, drafts, blocked, *, overview=False, limits
                            confirmed_at=previous['confirmed_at'] if valid else '')
         if valid and (reference := report_reference(previous)):
             measurement['measurement'] = reference
+        if valid and previous.get('measurement_grid'):
+            measurement['measurement_grid'] = previous['measurement_grid']
         if valid and initial:
             measurement['baseline'] = dict(_ident(initial), draft_version=initial['draft_version'])
         measurements.append(measurement)

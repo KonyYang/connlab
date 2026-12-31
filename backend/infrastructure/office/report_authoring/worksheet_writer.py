@@ -188,10 +188,12 @@ def _replace_parent(physical, values):
         raise ValueError('Keep the protected formatting and objects in the original Chapter 6 row.')
     for fields in values:
         clone = deepcopy(row)
-        for cell, text in zip(clone.findall('w:tc', NS), fields, strict=True):
+        for column, (cell, text) in enumerate(zip(clone.findall('w:tc', NS), fields, strict=True)):
             write_cell(cell, text)
             for p in cell.findall('w:p', NS):
-                format_cell_text(p, fallback=True)
+                # Keep the template's plan columns. Only Result and Comment
+                # use the same empty-cell fallback as ordinary worksheet entry.
+                format_cell_text(p, fallback=column >= 4)
         row.addprevious(clone)
     row.getparent().remove(row)
 

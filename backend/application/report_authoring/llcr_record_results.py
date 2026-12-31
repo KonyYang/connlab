@@ -10,7 +10,7 @@ from backend.domain.llcr_record_results import (
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.report_result_semantics import number
 from backend.domain.resistance_review import evaluate_resistance, resistance_point_key
-from backend.domain.resistance_review_limits import category_key
+from backend.domain.resistance_review_limits import category_key, measured_millivolts
 from backend.shared.operation_diagnostics import emit
 
 from . import retest_evidence
@@ -199,9 +199,14 @@ def _reading(row, criteria, historical_requirement, *, specified=None):
     outcome = ""
     if limit:
         quantity, operator, threshold = limit
-        marker = "\u0394R" if quantity == "delta" else "R"
-        criterion = f"{marker} {operator} {threshold} {row['unit']}"
-        value, maximum = number(row["value"]), number(threshold)
+        maximum = number(threshold)
+        if quantity == "voltage_drop":
+            criterion = f"Voltage drop {operator} {threshold} mV"
+            value = measured_millivolts(row)
+        else:
+            marker = "\u0394R" if quantity == "delta" else "R"
+            criterion = f"{marker} {operator} {threshold} {row['unit']}"
+            value = number(row["value"])
         outcome = "fail" if value > maximum or (operator == "<" and value == maximum) else "pass"
     values = (
         row["sample_id"], row["category"], row["pair"], row["value"], row["unit"], row["raw_value"],

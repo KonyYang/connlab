@@ -26,6 +26,12 @@ Duplicate 和 Copy from step 仅复用结构。Paste rows 接受 Excel 的制表
 5. [输出](../../backend/application/report_authoring/current_projection.py) 基于同一份候选内容展开六列结果并核对回读。第 4、5 章保留父步骤，第 6 章有明细时只输出明细。普通编辑不写已有 Word。空白 E-036 默认按计划输出，选中 Expand in Test Record 才在匹配当前计划的生成路径中展开。计划视图仍显示父步骤，旧记录和报告的子号不互相匹配。
 6. 入口面向单份当前 Matrix 和可追踪的模板表格。已签发、已有正文结果、自定义布局、旧格式及不可判定的单元格保留保护。项目库导入核对身份与明细归属。没有新增独立执行库或历史版本选择器，含明细项目应使用支持明细的客户端继续编辑。
 
+## 专业测量和签认
+
+独立的压降步骤使用计划指定的电流和电压限值。以本例为例，确认 CR 表中的实测电流为 75 A，把 V 或 mV 换算成 mV 后，按未舍入的各点读数与 15 mV 比较。仅标称电流、电流不符或无法确定单位时需要复核。换算电阻另列，曲线引用和 LLCR 均不提供这一步的判定。
+
+需要改序时，先改计划再签认。专业确认记录绑定当前计划和结果表上下文，改号或条件调整涉及签认时保留原计划并提示具体步骤。在同一份自动生成的空白结果表上补脚注，保留已核对的专业读数。含明细时统一使用当前报告的预览和生成入口，阻止旧的独立工作表写回破坏原表结构。
+
 ## 完成与判定
 
 [明细规则](../../backend/application/report_authoring/detail_outcomes.py) 将 Done、完成和合格分开。父步骤在工作台计一次，显示已完成明细数和适用总数。
@@ -47,4 +53,4 @@ Duplicate 和 Copy from step 仅复用结构。Paste rows 接受 Excel 的制表
 | P4 | Group 8 有 5 项计划和 9 行输出。Step 3 展开温升、压降曲线、初始稳态、循环、循环后稳态。两次稳态的 12.8°C 和 13.2°C 共用 Table 6，区分 Initial 和 After cycling |
 | P5 | 核对两窗写入、草稿、保护、重新打开、项目库恢复、工作台、客户副本、预览与真实 Word 分页。检查已生成文件的内容不随后续编辑变化 |
 
-定向回归入口为 [计划](../../tests/integration/test_report_plan_steps.py)、[明细](../../tests/integration/test_report_execution_details.py)、[引用](../../tests/unit/test_report_detail_references.py)、[客户副本](../../tests/integration/test_current_workspace_customer.py) 和 [前端操作](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。完整验证按仓库测试脚本依次运行 Python、Frontend 和 Office 套件，Office 需要安装桌面版。
+定向回归入口为 [计划](../../tests/integration/test_report_plan_steps.py)、[明细](../../tests/integration/test_report_execution_details.py)、[压降和签认](../../tests/integration/test_report_voltage_drop.py)、[引用](../../tests/unit/test_report_detail_references.py)、[客户副本](../../tests/integration/test_current_workspace_customer.py) 和 [前端操作](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。完整验证按仓库测试脚本依次运行 Python、Frontend 和 Office 套件，Office 需要安装桌面版。

@@ -74,6 +74,15 @@ def saved_row_index(content):
     return _index(content.get('groups', ()), contexts)
 
 
+def measurement_grid_stamp(state, matrix_id, index):
+    """Bind a review to an exact generated layout without retaining unrelated chapter prose."""
+    from .internal_state import blank_result_grid
+    if (not (state.live or {}).get('current_workspace') or not blank_result_grid(state)
+            or not index or any(not row or any(row[2]) for row in index.values())):
+        return None
+    return _digest([state.project_id, state.base_source_id, matrix_id, sorted(index.items())])
+
+
 def contains_manual_text(record):
     # Updating just Comment must not delegate consent for an untouched manual Result.
     if 'signature' in record:
@@ -192,12 +201,34 @@ class Comparison:
             current_index = self._read(data) if data else {}
         self.cache = {basis: current_index}
         self.artifacts = {i['artifact']['sha256']: i['artifact'] for i in state.outputs}
+        self._measurement_grid_checked = False
 
     def _read(self, data):
         try:
             return _index(*self.ws.authoring.read_worksheet(data))
         except _ERRORS:
             return {}
+
+    def check_measurement_grid(self):
+        """Resolve only the current, untouched layout. Never rebase an older signed receipt."""
+        from .internal_state import blank_result_grid
+        from .summary_workspace import current_result_tables
+        if self._measurement_grid_checked:
+            return
+        self._measurement_grid_checked = True
+        if not self.basis or self.records or self.text or not blank_result_grid(self.state):
+            return
+        original = latest(self.state).sha256
+        index = self.cache.get(original)
+        if index and all(_compatible(row, index.get(_key(group, row)))
+                         for group in self.plan['groups'] for row in group['rows']):
+            return
+        try:
+            if grid := current_result_tables(self.ws.authoring, self.state):
+                self.cache[original] = _index(*grid)
+        except (*_ERRORS, Conflict):
+            # Keep the evidence for review. Do not credit a stale physical row.
+            self.cache[original] = {}
 
     def _previous(self, basis, key):
         if basis not in self.cache and basis in self.artifacts:
@@ -214,12 +245,22 @@ class Comparison:
         return saved_worksheet_basis(self.state, content), saved_row_index(content)
 
     def _draft_original(self, draft, key):
+        if draft.get('measurement_id') and self.same_measurement_grid(draft):
+            return self.cache[self.basis].get(key)
         previous = self._previous(draft['basis'], key)
         if previous is not None or any(draft.get(field) for field in (
                 'decision', 'measurement_id', 'temperature_basis', 'tested_confirmation', 'fill_scope', 'quick_fill')):
             return previous
         basis, index = self.saved_draft_projection
         return index.get(key) if basis == draft['basis'] else None
+
+    @cached_property
+    def measurement_stamp(self):
+        self.check_measurement_grid()
+        return measurement_grid_stamp(self.state, self.plan['matrix_id'], self.cache[self.basis])
+
+    def same_measurement_grid(self, item):
+        return bool(item.get('measurement_grid') and item['measurement_grid'] == self.measurement_stamp)
 
     def unchanged(self, item, basis):
         if not self.basis:
@@ -229,10 +270,11 @@ class Comparison:
         except Conflict:
             return False
         key = _key(group, row)
+        verified_layout = self.same_measurement_grid(item)
         current = self.cache[self.basis].get(key)
         if not _compatible(row, current):
             return False
-        return not any(current[2]) if basis == 'none' else current == self._previous(basis, key)
+        return not any(current[2]) if basis == 'none' or verified_layout else current == self._previous(basis, key)
 
     def reviewed_cells(self, item, previous):
         """Same-time autosave may change the internal revision, never the engineer's selection."""
@@ -432,6 +474,8 @@ class Comparison:
                     'tested_confirmation', 'quick_fill', 'fill_scope', 'retest_review'))}
 
     def editor_rows(self, result):
+        if result.get('measurements'):
+            self.check_measurement_grid()
         independent = self.independent_steps(result)
         return [dict(row, basis=self.basis) if step_key(row) in independent else self.check(row)
                 for row in result['rows']]
@@ -452,6 +496,8 @@ def managed_cells(service, project_id, matrix_id):
 
 def _professional(result, comparison):
     items = result.get('measurements', [])
+    if items:
+        comparison.check_measurement_grid()
     verified = set()
     for item in items:
         if item['status'] != 'confirmed':
@@ -620,6 +666,8 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
     reason = result.get('reason') or ''
     if status != 'current' or not bound(state):
         reason = reason or message or 'Open Report and check or create the project Word first.'
+    elif any(row.get('execution_details') for row in rows):
+        reason = reason or 'Preview or generate the report to include the reviewed measurements and execution details.'
     elif path and not (state.live or {}).get('internal') and service.authoring.live.files.busy(path):
         reason = reason or 'Save and close the report in Word, then retry.'
     write_blocker = reason
