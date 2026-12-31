@@ -56,7 +56,8 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
         counts[group['id']] = execution_counts(rows[start:])
     if not states.keys() <= {step_key(row) for row in rows}:
         raise Conflict('Tested history no longer matches the Matrix. Review the saved project.')
-    return dict(project_id=plan['project_id'], matrix_id=plan['matrix_id'], revision=len(history),
+    return dict(project_id=plan['project_id'], matrix_id=plan['matrix_id'],
+                revision=len(history) + (initial.revision if initial else 0),
                 rows=rows, scopes=scopes, group_counts=counts)
 
 
@@ -163,11 +164,11 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
     batch = command['action'] != 'undo' and 'row_id' not in command and 'step_token' not in command
     if batch != ('scope' in command) or (batch and not command['scope']):
         raise ValueError('A current group scope is required only for whole-group changes.')
-    reordered = original['matrix_id'] != command['matrix_id']
+    reordered = command is not original
     retry = (service.store.applied_step_action(command, history) if current_execution and not batch
              and 'row_id' in command and 'step_token' in command else previous)
     if retry and command['request_id'] == retry['command']['request_id']:
-        if reordered or current_execution:
+        if reordered or current_execution or current['revision'] > len(history):
             command = dict(command, revision=retry['command']['revision'])
         if command != retry['command']:
             raise Conflict('This Tested request ID has already been used.')
@@ -202,7 +203,9 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
             raise Conflict('Restore applicability before changing Tested.')
         if (change['after'] == 'tested' or command['action'] == 'undo') and row['blocked']:
             raise Conflict(row['blocked'])
-    event = dict(command=command, changes=changes, actor=_actor(service), saved_at=service.authoring._now())
+    # The public counter survives publication. Only the local undo journal starts at zero.
+    event = dict(command=dict(command, revision=len(history)), changes=changes,
+                 actor=_actor(service), saved_at=service.authoring._now())
     updated = project([*history, event])
     if command['action'] == 'undo':
         affected = {step_key(change) for change in changes}

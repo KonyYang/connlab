@@ -1084,6 +1084,9 @@ class _ConfirmedStore:
     def __init__(self, active: ConfirmedMatrixSnapshot | None) -> None:
         self._active = active
 
+    def is_current_copy(self, matrix_id: str) -> bool:
+        return False
+
     def get_active_by_project(self, project_id: str):
         return self._active if project_id == "P1" else None
 

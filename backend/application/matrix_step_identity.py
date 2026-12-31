@@ -150,10 +150,54 @@ def current_step_keys(previous, current):
             if sources[binding(q)] == 1 and len(targets[binding(q)]) == 1}
 
 
+def current_plan_snapshot(previous, published):
+    """Keep the root and cloned objects. A changed execution scope needs fresh write coordinates."""
+    root = previous.version.confirmed_matrix_id
+    draft = published.version.project_matrix_draft_id
+    groups = {cloned_group_id(draft, g.draft_group_id): g.confirmed_group_id for g in previous.groups}
+    rows = {cloned_row_id(draft, r.draft_row_id): r.confirmed_row_id for r in previous.rows}
+    # A retired occurrence must not accept a delayed request, even if its number is reused.
+    continuing = current_step_keys(previous, published)
+    retired = {q.confirmed_row_id for q in previous.step_quantities if quantity_key(q) not in continuing}
+    # A new sibling could reuse a number from an earlier screen on the same row.
+    retained = set(continuing.values())
+    expanded = {q.confirmed_row_id for q in published.step_quantities if quantity_key(q) not in retained}
+    group_ids = {g.confirmed_group_id: groups.get(g.draft_group_id, g.confirmed_group_id)
+                 for g in published.groups}
+    row_ids = {}
+    for row in published.rows:
+        old = rows.get(row.draft_row_id)
+        new = row.confirmed_row_id
+        row_ids[new] = old if old and old not in retired and new not in expanded else new
+
+    def remap(items, **fields):
+        return tuple(replace(item, confirmed_group_id=group_ids[item.confirmed_group_id],
+                             confirmed_row_id=row_ids[item.confirmed_row_id], **fields) for item in items)
+
+    return replace(published, version=replace(published.version, confirmed_matrix_id=root),
+                   groups=tuple(replace(g, confirmed_matrix_id=root, confirmed_group_id=group_ids[g.confirmed_group_id])
+                                for g in published.groups),
+                   rows=tuple(replace(r, confirmed_matrix_id=root, confirmed_row_id=row_ids[r.confirmed_row_id])
+                              for r in published.rows),
+                   cells=remap(published.cells, confirmed_matrix_id=root),
+                   step_quantities=remap(published.step_quantities, confirmed_matrix_id=root),
+                   duration_authorities=remap(published.duration_authorities, confirmed_matrix_id=root),
+                   step_text_overrides=remap(published.step_text_overrides))
+
+
 def current_target(matrices, project_id, request):
     """Translate only an ordinary single-step write. Never redirect a batch or signature."""
     current = matrices.get_active_by_project(project_id)
-    if not current or current.version.confirmed_matrix_id == request['matrix_id']:
+    if not current:
+        return request
+    if current.version.confirmed_matrix_id == request['matrix_id']:
+        # Only a single, uninterrupted occurrence can be located by its stable group and row.
+        matches = [q for q in current.step_quantities if q.confirmed_group_id == request['group_id']
+                   and q.confirmed_row_id == request['row_id']]
+        if (len(matches) == 1 and matches[0].execution_scope_id
+                and quantity_key(matches[0])[2] != request['step_token']
+                and matrices.is_current_copy(request['matrix_id'])):
+            return dict(request, step_token=quantity_key(matches[0])[2])
         return request
     previous = matrices.get(request['matrix_id'])
     if previous and previous.version.project_id == current.version.project_id == project_id:

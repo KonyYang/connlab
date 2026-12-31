@@ -44,6 +44,11 @@ def editor(tmp_path):
 
 
 def publish(client, change):
+    result = ok(confirm_response(client, change))
+    assert result['publish_status'] == 'published'
+
+
+def confirm_response(client, change):
     opened = ok(client.get(EDITOR))
     data = dict(opened['editor_draft'], **_valid_matrix_dates(), source_import_id=opened['editor_source_import_id'],
                 source_snapshot_id=opened['editor_source_snapshot_id'],
@@ -52,10 +57,9 @@ def publish(client, change):
     change(data)
     ok(client.put(EDITOR + '/draft', json=data))
     saved = ok(client.get(EDITOR))
-    result = ok(client.post(EDITOR + '/confirm', json=dict(data, confirmed_by='operator',
+    return client.post(EDITOR + '/confirm', json=dict(data, confirmed_by='operator',
                 expected_editor_draft_id=saved['editor_draft_id'],
-                expected_saved_payload_signature=saved['saved_payload_signature'])))
-    assert result['publish_status'] == 'published'
+                expected_saved_payload_signature=saved['saved_payload_signature']))
 
 
 def snapshot(factory):
@@ -203,10 +207,13 @@ def test_migrate_existing_quantity_table_twice_without_changing_original_row(tmp
         with engine.begin() as db:
             db.exec_driver_sql('CREATE TABLE confirmed_matrix_step_quantities (confirmed_step_quantity_id TEXT)')
             db.exec_driver_sql("INSERT INTO confirmed_matrix_step_quantities VALUES ('existing')")
+            db.exec_driver_sql('CREATE TABLE confirmed_matrix_versions (confirmed_matrix_id TEXT)')
+            db.exec_driver_sql("INSERT INTO confirmed_matrix_versions VALUES ('old-format')")
         for _ in range(2):
             migrate_step_identity_columns(engine)
         with engine.connect() as db:
             assert db.exec_driver_sql('SELECT * FROM confirmed_matrix_step_quantities').all() == [('existing', None, None)]
+            assert db.exec_driver_sql('SELECT * FROM confirmed_matrix_versions').all() == [('old-format', None)]
     finally:
         engine.dispose()
 

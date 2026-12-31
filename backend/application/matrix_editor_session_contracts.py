@@ -125,6 +125,9 @@ class ProjectStore(Protocol):
 class ConfirmedStore(Protocol):
     """Confirmed matrix lookup operations required by this service."""
 
+    def is_current_copy(self, matrix_id: str) -> bool:
+        """A single-plan store reuses its root ID across confirmations."""
+
     def get_active_by_project(self, project_id: str) -> ConfirmedMatrixSnapshot | None:
         """Return one active confirmed matrix snapshot."""
 

@@ -171,7 +171,10 @@ def capture(session, project_id, *, validate_history=True):
         for row in result["application_forms"]:
             if row.get("transfer_time_hint") is None:
                 row.pop("transfer_time_hint", None)
-        # Keep the byte-level shape of restored pre-identity project packets.
+        # Keep the byte-level shape of restored packets from earlier storage formats.
+        for row in result["confirmed_matrix_versions"]:
+            if row.get("current_execution_json") is None:
+                row.pop("current_execution_json", None)
         for row in result["confirmed_matrix_step_quantities"]:
             for column in ("step_id", "execution_scope_id"):
                 if row.get(column) is None:
@@ -322,17 +325,67 @@ def validate_explicit_references(rows):
             _validate_management(rows)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             issues.append("Invalid group management history: " + str(exc))
-    if rows.get("confirmed_matrix_step_quantities"):
+    current = any(v.get("current_execution_json") is not None for v in rows.get("confirmed_matrix_versions", ()))
+    if current:
+        try:
+            _validate_current_plan(rows)
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            issues.append("Invalid current Matrix step data: " + str(exc))
+    elif rows.get("confirmed_matrix_step_quantities"):
         try:
             _validate_step_bindings(rows)
         except (KeyError, TypeError, ValueError) as exc:
             issues.append("Invalid Matrix step binding: " + str(exc))
-    if rows.get("step_execution_revisions"):
+    if not current and rows.get("step_execution_revisions"):
         try:
             _validate_step_execution(rows)
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
             issues.append("Invalid step execution history: " + str(exc))
     return issues
+
+
+def _validate_current_plan(rows):
+    """A self-contained plan owns every step, execution and worksheet coordinate directly."""
+    from backend.domain.step_execution import validate_history
+    from backend.infrastructure.storage.repositories.current_execution import decode_start
+
+    versions = rows["confirmed_matrix_versions"]
+    if len(versions) != 1:
+        raise ValueError("A current project must contain exactly one Matrix.")
+    version = versions[0]
+    matrix = version["confirmed_matrix_id"]
+    if (version["is_active_authority"] is not True or version["status"] != "confirmed"
+            or type(version["confirmed_revision"]) is not int or version["confirmed_revision"] < 1
+            or version.get("superseded_by_confirmed_matrix_id") is not None):
+        raise ValueError("The current Matrix is not active.")
+    groups = {g["confirmed_group_id"]: g["draft_group_id"] for g in rows["confirmed_matrix_groups"]}
+    lines = {r["confirmed_row_id"]: r["draft_row_id"] for r in rows["confirmed_matrix_rows"]}
+    keys, identities, scopes = set(), set(), set()
+    for item in rows["confirmed_matrix_step_quantities"]:
+        physical = item["confirmed_step_quantity_id"]
+        identity = item.get("step_id", physical)
+        scope = item.get("execution_scope_id", physical)
+        group, line = item["confirmed_group_id"], item["confirmed_row_id"]
+        key = group, line, str(item["step_sequence"]) + (item["step_suffix_note"] or "").strip()
+        if (not all(isinstance(value, str) and value.strip() for value in (identity, scope, physical))
+                or (item.get("execution_scope_id") is not None and not item.get("step_id"))
+                or identity in identities or scope in scopes or key in keys
+                or (groups[group], lines[line]) != (item["draft_group_id"], item["draft_row_id"])):
+            raise ValueError("A step has an invalid or duplicate identity, scope or position.")
+        keys.add(key)
+        identities.add(identity)
+        scopes.add(scope)
+    if keys != _execution_step_keys(rows, version):
+        raise ValueError("The current step bindings do not match the Matrix cells.")
+    start = decode_start(version["current_execution_json"])
+    history = _execution_histories(rows, {matrix: version}).get(matrix, ())
+    if validate_history(history, initial=start).keys() - keys:
+        raise ValueError("An execution does not belong to the current Matrix.")
+    for record in rows.get("results_worksheet_revisions", ()):
+        key = record["group_id"], record["row_id"], record["step_token"]
+        data = json.loads(record["payload_json"])
+        if key not in keys or key != (data["group_id"], data["row_id"], data["step_token"]):
+            raise ValueError("A worksheet entry does not belong to its current step.")
 
 
 def _validate_step_bindings(rows):
@@ -423,12 +476,9 @@ def _execution_step_keys(rows, version):
             for token in parse_step_tokens(value)[0]}
 
 
-def _validate_step_execution(rows):
-    from backend.domain.step_execution import replay_bound_steps
-
-    versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
+def _execution_histories(rows, versions):
     histories, receipts = {}, set()
-    for record in sorted(rows["step_execution_revisions"], key=lambda row: row["revision"]):
+    for record in sorted(rows.get("step_execution_revisions", ()), key=lambda row: row["revision"]):
         matrix_id = record["matrix_id"]
         if matrix_id not in versions or versions[matrix_id]["project_id"] != record["project_id"]:
             raise ValueError("The Matrix does not belong to this project.")
@@ -441,6 +491,14 @@ def _validate_step_execution(rows):
             raise ValueError("An execution revision or request is missing, duplicated or inconsistent.")
         receipts.add(record["request_id"])
         history.append(event)
+    return histories
+
+
+def _validate_step_execution(rows):
+    from backend.domain.step_execution import replay_bound_steps
+
+    versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
+    histories = _execution_histories(rows, versions)
     bindings = {}
     for q in rows["confirmed_matrix_step_quantities"]:
         key = q["confirmed_group_id"], q["confirmed_row_id"], str(q["step_sequence"]) + (q["step_suffix_note"] or "")

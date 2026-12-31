@@ -341,7 +341,7 @@ class WorksheetDrafts:
             from backend.application.matrix_step_identity import current_target
             request = current_target(self.matrices, project_id, request)
         saved = self._save_target(project_id, request, confirm, digest)
-        if request.get('current_execution') and request['matrix_id'] != original['matrix_id']:
+        if request.get('current_execution') and request is not original:
             return dict(saved, matrix_id=request['matrix_id'], retargeted_request_id=request['request_id'])
         return saved
 

@@ -1,4 +1,4 @@
-"""Repository for immutable Confirmed Matrix authority persistence."""
+"""Confirmed Matrix authority and compatibility reader for older libraries."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ from backend.infrastructure.storage.models_project_matrix_draft import (
 
 
 class ConfirmedMatrixAuthorityRepository:
-    """Persist and load immutable Confirmed Matrix authority snapshots."""
+    """Persist and load the active plan and any existing legacy snapshots."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -56,6 +56,9 @@ class ConfirmedMatrixAuthorityRepository:
         self._session.add(_to_version_model(snapshot.version))
         self._session.add_all(_to_group_models(snapshot.groups))
         self._session.add_all(_to_row_models(snapshot.rows))
+        return self._store_details(snapshot)
+
+    def _store_details(self, snapshot):
         self._session.add_all(_to_cell_models(snapshot.cells))
         self._session.add_all(_to_step_quantity_models(snapshot.step_quantities))
         self._session.add_all(_to_duration_authority_models(snapshot.duration_authorities))
@@ -87,6 +90,9 @@ class ConfirmedMatrixAuthorityRepository:
         )
         if previous_active is None or not previous_active.is_active_authority:
             raise LookupError("Previous active confirmed matrix not found.")
+        if previous_active.current_execution_json is not None:
+            from .current_matrix import publish_current
+            return publish_current(self, previous_active, snapshot)
         previous_active.status = ConfirmedMatrixStatus.SUPERSEDED.value
         previous_active.is_active_authority = False
         previous_active.superseded_by_confirmed_matrix_id = snapshot.version.confirmed_matrix_id
@@ -107,6 +113,10 @@ class ConfirmedMatrixAuthorityRepository:
         if version_row is None:
             return None
         return self._build_snapshot(version_row)
+
+    def is_current_copy(self, matrix_id):
+        from .current_execution import is_current_plan
+        return is_current_plan(self._session, matrix_id)
 
     def list_active_project_ids(self) -> set[str]:
         """Read registry authority presence without loading each Matrix aggregate."""
@@ -178,6 +188,9 @@ class ConfirmedMatrixAuthorityRepository:
         overrides = children(text, override, text.confirmed_group_id, text.step_sequence)
         snapshots = []
         for version in versions:
+            if version.current_execution_json is not None:
+                from .current_execution import observe_current_plan
+                observe_current_plan(self._session, version)
             key = version.confirmed_matrix_id
             snapshots.append(ConfirmedMatrixSnapshot(
                 version=_to_version_domain(version), groups=tuple(groups[key]), rows=tuple(rows[key]),

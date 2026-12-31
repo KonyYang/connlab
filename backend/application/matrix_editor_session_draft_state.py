@@ -280,22 +280,17 @@ class MatrixEditorSessionDraftStateMixin:
             raise MatrixEditorSessionActiveChangedError(
                 "Matrix was updated. Reload the latest Matrix to continue."
             )
-        if active.version.confirmed_matrix_id != expected_active_id:
-            if _is_same_source_lineage(command, active):
+        same_id = active.version.confirmed_matrix_id == expected_active_id
+        expected = command.expected_active_confirmed_revision
+        if same_id and active.version.confirmed_revision == expected:
+            return
+        # A stable ID or an unchanged import cannot prove which plan the editor saw.
+        if not self._confirmed.is_current_copy(active.version.confirmed_matrix_id):
+            if (same_id and expected is None) or _is_same_source_lineage(command, active):
                 return
-            raise MatrixEditorSessionActiveChangedError(
-                "Matrix was updated. Reload the latest Matrix to continue."
-            )
-        if (
-            command.expected_active_confirmed_revision is not None
-            and active.version.confirmed_revision
-            != command.expected_active_confirmed_revision
-        ):
-            if _is_same_source_lineage(command, active):
-                return
-            raise MatrixEditorSessionActiveChangedError(
-                "Matrix was updated. Reload the latest Matrix to continue."
-            )
+        raise MatrixEditorSessionActiveChangedError(
+            "Matrix was updated. Reload the latest Matrix to continue."
+        )
 
     def _require_project(self, project_id: str) -> None:
         project = self._projects.get(project_id)
