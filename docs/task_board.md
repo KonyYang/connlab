@@ -2069,6 +2069,7 @@
         "scope_paths": [
           "backend/infrastructure/office/word_document_gateway.py",
           "tests/integration/test_current_matrix_sequence.py",
+          "tests/integration/test_official_project_workspace_api.py",
           "tests/unit/report_authoring/test_visual_preview.py"
         ],
         "risk_reasons": [
@@ -2076,7 +2077,7 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T10:12:58.919649Z",
+        "updated_at": "2026-12-31T10:30:33.205793Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
