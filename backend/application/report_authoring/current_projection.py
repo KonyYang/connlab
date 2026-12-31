@@ -204,7 +204,7 @@ def _mark_suggestions(service, state, matrix, data, hints, info):
 
 
 def _expand_details(service, state, matrix, rows, data, written):
-    from .detail_outcomes import output_values
+    from .detail_outcomes import checked_detail, output_values
     from .internal_state import generated_tables
     expansions, options = {}, None
     for draft in rows.values():
@@ -216,7 +216,7 @@ def _expand_details(service, state, matrix, rows, data, written):
         key = _key(group, step)
         if key in expansions:
             raise OutputStepReview(matrix, group, step, 'Check the duplicate Chapter 6 step.')
-        entries = [dict(item) for item in draft['execution_details']]
+        entries = [checked_detail(dict(item), step) for item in draft['execution_details']]
         if any(item.get('references') for item in entries):
             from .detail_references import catalog, check_manual_numbers, resolve_references
             if options is None:

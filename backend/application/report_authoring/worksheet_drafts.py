@@ -320,6 +320,9 @@ class WorksheetDrafts:
         rows = []
         for draft in self.store.rows(project_id, matrix_id):
             group, row = _target(plan, draft)
+            if draft.get('execution_details'):
+                from .detail_outcomes import recheck_details
+                recheck_details(draft, row)
             from .quick_temperature import current_temperature
             checked = current_temperature(self, plan, group, row, draft)
             current = _current_decision(draft, row, linked, temperature_checked=checked)

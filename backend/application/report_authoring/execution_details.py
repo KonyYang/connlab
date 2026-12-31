@@ -5,7 +5,7 @@ from backend.application.matrix_step_identity import binding, quantity_key
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
-from .detail_outcomes import detail_complete, detail_summary, evaluate_detail
+from .detail_outcomes import detail_complete, detail_summary, evaluate_detail, recheck_details
 from .internal_state import blank_result_grid
 from .measurement_summary import measurement_rows
 from .resistance_targets import retained_dataset_steps
@@ -83,6 +83,9 @@ def save_details(ws, store, project, request):
     if old_id == request_id:
         if old_digest != digest:
             raise Conflict('This request ID was used for another edit. Reload the saved row.')
+        if previous.get('execution_details'):
+            _, parent = _target(ws._plan(project, matrix), request)
+            recheck_details(previous, parent)
         return previous
     if previous.get('version', 0) != request['expected_version']:
         raise Conflict('Another edit was saved first. Compare the saved details before retrying.')

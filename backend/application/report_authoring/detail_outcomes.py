@@ -1,18 +1,54 @@
 """One execution detail uses the same reading and outcome rules as an ordinary result."""
 from collections import Counter
+from decimal import Decimal
 import re
 from uuid import uuid4
 
 from backend.domain.force_review_mapping import force_kind
 from backend.domain.group_progress import FINISHED_OUTCOMES, step_progress
-from backend.domain.results_worksheet import current_inspection, execution_restriction, selected_comment
+from backend.domain.results_worksheet import current_inspection, execution_restriction, measurement_text, selected_comment
 from .current_results import _temperature_comment, na_placeholder, result_conflict
 from .electrical_workbooks import matrix_families
 from .result_templates import measured_comment, missing_reading, result_templates, thermal_expression
-from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
+from .thermal_conditions import TEMPERATURE_RISE
 
 _TECHNICAL = ('test', 'method', 'condition', 'requirement', 'samples')
-_THERMAL_STAGE = re.compile(r'(?:steady[- ]state current|current cycling)', re.I)
+_THERMAL_STAGE = re.compile(r'\b(?:steady[- ]+state[- ]+current|current[- ]+(?:cycling|rating))\b', re.I)
+_CURRENT = re.compile(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', re.I)
+_PROFILE = re.compile(r'\bvoltage[- ]+drop[- ]+(?:profil(?:e|ing)|curve)\b|压降曲线', re.I)
+_CITATION = re.compile(r'(?:(?:details?\s+)?(?:see|refer to)\s+)?(?:table|fig(?:ure)?\.?)\s*-?\s*\d+',
+                       re.I)
+
+
+def _rise(name):
+    return bool(TEMPERATURE_RISE.search(name) or '温升' in name)
+
+
+def _thermal_context(step, parent):
+    """Build comparison inputs only. Stage labels, conditions and readings remain operator text."""
+    name = measurement_text(step['test'])
+    stage = _THERMAL_STAGE.search(name)
+    requirement = measurement_text(step.get('requirement'))
+    if not (stage or _rise(name) or _rise(requirement) or re.match(r'[Δ∆]\s*T\b', requirement, re.I)):
+        return
+    # Recognition must survive a stage suffix or a limit we cannot evaluate.
+    step['test'] = 'Temperature rise'
+    limit = re.sub(r'\s+max\.?$', '', requirement, flags=re.I)
+    step['requirement'] = TEMPERATURE_RISE.sub('T-Rise', limit, count=1)
+    currents = _CURRENT.findall(measurement_text(step['condition']))
+    # A direct rise measurement follows the one load in its Matrix step.
+    # Separate steady-state and cycling stages have their own test currents.
+    if _rise(name) and not (stage and stage.start() == 0) and _rise(parent.get('test', '')):
+        loads = _CURRENT.findall(measurement_text(parent.get('condition')))
+        if len(loads) == 1:
+            if currents and any(Decimal(a) != Decimal(loads[0]) for a in currents):
+                step['execution_issue'] = f"Check Condition and Result against the parent step's {loads[0]} A."
+            elif not currents:
+                currents = loads
+    if len(currents) == 1:
+        step['condition'] = currents[0] + 'A'
+    elif currents:
+        step['execution_issue'] = 'Check the current for this stage.'
 
 
 def detail_step(item, parent):
@@ -28,17 +64,8 @@ def detail_step(item, parent):
         _, issue = execution_restriction(step, allocation)
     if issue:
         step['execution_issue'] = issue
-    thermal = (_THERMAL_STAGE.fullmatch(name) or TEMPERATURE_RISE.search(name)
-               or CURRENT_RATING.fullmatch(name) or name == '温升')
-    if thermal and thermal_expression(step.get('requirement')):
-        # Stage labels and actual descriptions remain unchanged in both documents.
-        # A single stated load is usable even if the stage includes hours or cycles.
-        currents = re.findall(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', item['condition'], re.I)
-        step['test'] = 'Temperature rise'
-        if len(currents) == 1:
-            step['condition'] = currents[0] + 'A'
-        elif currents:
-            step['execution_issue'] = 'Check the current for this stage.'
+    if not issue and not metrics:
+        _thermal_context(step, parent)
     return current_inspection(step)
 
 
@@ -64,15 +91,19 @@ def _status(item, step):
         return 'incomplete', 'Complete Result and Comment or choose Pending.'
     if issue := result_conflict(step, item):
         return 'review', issue
+    if step['test'] == 'Temperature rise' and (
+            comment not in ('refer', 'ref') or re.search(r'[°℃@]|^\s*[<>≤≥=+-]?\s*\d', result)):
+        if not thermal_expression(step['requirement']):
+            return 'review', 'Check the temperature rise limit and unit in Requirement.'
+        if _temperature_comment(step, result) is None:
+            return 'review', 'Check the temperature reading and test current.'
     if comment not in ('refer', 'ref'):
         if step.get('metrics') and measured_comment(step, result) not in ('Pass', 'Fail'):
             return 'review', 'Check the measurement format, units and requirement before marking Done.'
-        if (step['test'].strip().casefold() == 'temperature rise' and thermal_expression(step['requirement'])
-                and _temperature_comment(step, result) is None):
-            return 'review', 'Check the temperature reading and test current.'
-        if (item['test'].strip().casefold() == 'voltage drop profiling'
-                and item['requirement'].strip().rstrip('.').casefold() == 'record test data'):
+        if _PROFILE.search(measurement_text(item['test'])):
             return 'review', 'Use Refer for this profile and check the voltage limit on its own test step.'
+        if _CITATION.fullmatch(measurement_text(result)):
+            return 'review', 'Use Refer for a reference alone or enter the observed result.'
     outcome = step_progress(dict(
         restriction=None, effective_tested=True, verified_pass=False, verified_fail=False,
         review_required=False, saved_comment=comment, saved_result=result, pending=False,
@@ -91,13 +122,13 @@ def evaluate_detail(item, parent, previous=None):
     result = item['result']
     changed = previous and any((previous.get(k) or '') != (item.get(k) or '') for k in _TECHNICAL)
     reading_changed = previous.get('result') != result
-    if not item.get('exclusion_reason') and (item.get('auto_comment') or (
+    if not item.get('exclusion_reason') and not step.get('execution_issue') and (item.get('auto_comment') or (
             not item['comment'] and 'auto_comment' not in item and reading_changed)):
         calculated = _temperature_comment(step, result) or measured_comment(step, result) or selected_comment(step, result)
         if calculated or item.get('auto_comment'):
             item.update(comment=calculated or ('Pending' if result.strip() else ''), auto_comment=True)
     if (item['comment'].strip().casefold().rstrip('.。') not in ('pass', 'acceptable')
-            or _temperature_comment(step, result) != 'Fail'
+            or step.get('execution_issue') or _temperature_comment(step, result) != 'Fail'
             or (changed or reading_changed) and previous.get('customer_exemption') == item.get('customer_exemption')):
         item.pop('customer_exemption', None)
     if changed and previous.get('done') and item['done']:
@@ -127,6 +158,23 @@ def detail_complete(summary):
     return summary['applicable'] > 0 and summary['finished'] == summary['applicable'] and not summary['review']
 
 
+def checked_detail(item, parent):
+    """Only downgrade a cached verdict. Reading a draft must never suggest or replace its Comment."""
+    if item['outcome'] in FINISHED_OUTCOMES:
+        outcome, issue = _status(item, detail_step(item, parent))
+        if outcome != item['outcome']:
+            return dict(item, outcome='review', issue=issue or 'Check the saved reading and Comment.')
+    return item
+
+
+def recheck_details(draft, parent):
+    """Refresh a detached worksheet view, including rows with no managed references."""
+    entries = [checked_detail(item, parent) for item in draft['execution_details']]
+    summary = detail_summary(entries)
+    draft.update(execution_details=entries, detail_summary=summary, done=detail_complete(summary))
+    return summary
+
+
 def parent_outcome(summary):
     if summary['review']:
         return 'review'
@@ -150,7 +198,8 @@ def changed_detail_scope(draft, parent, identity, *, retest=None):
             data.update(done=False, auto_comment=False)
         item = evaluate_detail(data, parent)
         if not retest and not item.get('exclusion_reason') and (old['done'] or old['result'] or old['comment']):
-            item.update(outcome='review', issue='Check the reading against the corrected parent condition, then mark Done.')
+            issue = detail_step(item, parent).get('execution_issue')
+            item.update(outcome='review', issue=issue or 'Check the reading against the corrected parent condition, then mark Done.')
         items.append(item)
     fields = dict(step_id=identity[0], execution_scope_id=identity[1], execution_details=items,
                   detail_summary=detail_summary(items), done=False, expand_record=draft.get('expand_record', False))

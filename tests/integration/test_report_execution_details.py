@@ -94,7 +94,8 @@ def test_completed_details_publish_once_and_later_edits_leave_output_untouched(w
     for number in (1, 2):
         mark(client, number - 1, target(plan, number))
     children = seven()
-    children[1]['samples'] = '1-2'
+    assert plan['groups'][0]['steps'][2]['condition'] == '450 A'
+    children[1].update(samples='1-2', condition='450A', result='≤12.6°C @450A')
     saved = ok(client.post(DETAILS, json=save(plan, children)))
     assert saved['execution_details'][1]['samples'] == '1-2'
     group = progress(client)
@@ -490,12 +491,13 @@ def test_restoring_an_excluded_detail_does_not_accept_an_old_condition(case):
 
 
 @pytest.mark.parametrize('decision', ['correct', 'retest'])
-def test_change_composite_condition_requires_explicit_choice_and_keeps_previous_observations(case, decision):
+def test_change_composite_condition_requires_explicit_choice_and_keeps_previous_observations(case, render, decision):
     from sqlalchemy import select
     from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel as Worksheet
 
     client, plan = case['client'], read(case['client'])
     children = seven()
+    children.append(detail('Steady State Current (Initial)', '11°C @50A. Table 6', 'Pass', condition='50A, 96h'))
     ok(client.post(DETAILS, json=save(plan, children)))
     original = plan['groups'][0]['steps'][2]
     change = dict(action='edit', step_ids=[original['step_id']], condition='After MFG 96h, Method 2, 80A')
@@ -512,7 +514,7 @@ def test_change_composite_condition_requires_explicit_choice_and_keeps_previous_
     assert [d['test'] for d in row['execution_details']] == [d['test'] for d in children]
     if decision == 'correct':
         assert row['execution_details'][1]['result'] == '≤12.6°C @75A'
-        assert row['execution_details'][1]['issue']
+        assert '80' in row['execution_details'][1]['issue']
     else:
         assert not any(d['result'] or d['comment'] or d.get('references') for d in row['execution_details'])
         assert row['prior_execution']['condition'] == original['condition']
@@ -520,9 +522,26 @@ def test_change_composite_condition_requires_explicit_choice_and_keeps_previous_
         old = db.scalar(select(Worksheet).where(Worksheet.version == 1))
         assert '12.6°C' in old.payload_json and old.row_id == row['row_id']
     for i, detail_row in enumerate(row['execution_details']):
+        assert (detail_row['detail_id'] == children[i]['detail_id']) == (decision == 'correct')
         children[i]['detail_id'] = detail_row['detail_id']
+    rejected = ok(client.post(DETAILS, json=save(updated, children, 2)))
+    assert not rejected['done'] and rejected['detail_summary']['review'] == 1
+    recovered, = drafts(client, updated)
+    reading = recovered['execution_details'][1]
+    assert reading['outcome'] == 'review' and '80' in reading['issue']
+    assert (reading['condition'], reading['result'], reading['comment']) == ('75A', '≤12.6°C @75A', 'Pass')
+    assert not progress(client)['steps'][2]['finished']
+    assert ok(preview(case))['working_copy']
+    rows = tables(render.docs[-1])[0]
+    assert rows[3][4:] == ['', ''] and rows[5][4:] == ['11°C @50A. Table 6', 'Pass']
+    children[1]['condition'] = '80A'
+    assert not ok(client.post(DETAILS, json=save(updated, children, 3)))['done']
+    assert not ok(client.post(DETAILS, json=save(updated, children, 4)))['done']
     children[1].update(condition='80A', result='13°C @80A')
-    assert ok(client.post(DETAILS, json=save(updated, children, 2)))['done']
+    assert ok(client.post(DETAILS, json=save(updated, children, 5)))['done']
+    assert progress(client)['steps'][2]['finished']
+    ok(preview(case))
+    assert tables(render.docs[-1])[0][3][4:] == ['13°C @80A', 'Pass']
 
 
 def test_reorder_shared_table_rows_preserves_origins_and_rechecks_only_changed_sample(case, render):
