@@ -396,6 +396,9 @@ class ReportAuthoringService:
 
     @staticmethod
     def _equipment_ancestors(state, output):
+        if (state.live or {}).get('current_workspace'):
+            yield output
+            return
         by_id = {item['output_id']: item for item in state.outputs}
         seen = set()
         while output and output['output_id'] not in seen:
@@ -1150,7 +1153,13 @@ class ReportAuthoringService:
                 active = {k: v for k, v in active.items() if k[:3] not in replaced or (
                     include_retained_regions and results[v]['kind'] in {
                         'external_reference', 'linked_temperature', 'temperature'})}
-            if operation == 'prepare_base':
+            if 'current_result_ids' in evidence:
+                ids = list(evidence['current_result_ids'])
+                if include_retained_regions:
+                    ids.extend(evidence.get('disclosure_only_ids', ()))
+                if track_history:
+                    history.update(evidence.get('withdrawn_result_ids', ()))
+            elif operation == 'prepare_base':
                 active.clear()
                 rows = [*evidence.get('force_reconciliation', []), *evidence.get('electrical_reconciliation', [])]
                 ids = [row['result_id'] for row in rows

@@ -24,7 +24,8 @@ def active_photos(ancestors):
         matrices = {g['group_id']: g['matrix_id'] for g in evidence.get('result_groups', ())}
         for assignment in evidence.get('assignments', []):
             key = assignment['slot_id']
-            active[key] = (assignment, slots.get(key), matrices.get(assignment.get('group_id')) if matrices else matrix)
+            binding = matrices.get(assignment.get('group_id')) if matrices else matrix
+            active[key] = (assignment, slots.get(key), evidence.get('photo_matrices', {}).get(key, binding))
     return active
 
 

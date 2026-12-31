@@ -871,6 +871,7 @@ it('scopes a read-only confirmed step to the row, without a blank decision, and 
   expect(within(detail).queryByText('Insert wording…')).toBeNull();
   expect(within(detail).queryByText(/Pending/)).toBeNull();
   expect(sources).not.toHaveBeenCalled();
+  expect(within(detail).queryByText('Engineering basis')).toBeNull();
   fireEvent.click(within(detail).getByText('View result sources'));
   expect(within(detail).getByText('Observed at step 2')).toBeTruthy();
   fireEvent.click(within(detail).getByRole('button',{name:'Close details'}));

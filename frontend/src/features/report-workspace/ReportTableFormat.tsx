@@ -19,7 +19,7 @@ export function ReportTableFormat({internal,review, busy, current, close, apply}
     {!current ? <p role="alert">The report changed. Close this preview and review the current version.</p> :
       cells ? <>
         <p>Fill missing fonts and sizes in Chapters 3–6. Text and explicit formatting stay intact. The standard closing note stays with the end marker.</p>
-        <p>{internal?'This updates the saved internal report. The previous version stays in History. Generated files stay unchanged.':'This updates the project Word file. Restore the previous copy from Version history.'}</p>
+        <p>{internal?'This updates the saved formatting. Generated files stay unchanged.':'This updates the project Word file. Restore the previous copy from Version history.'}</p>
       </> : <p>No eligible cells need repair in Chapters 3–6.</p>}
     <div className="report-workspace-action-row">
       <ActionButton disabled={busy} onClick={close}>{cells && current ? 'Cancel' : 'Close'}</ActionButton>

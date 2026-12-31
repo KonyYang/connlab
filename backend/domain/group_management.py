@@ -131,6 +131,19 @@ def active_events(events):
     return open_items
 
 
+def resumed_hold_ids(events):
+    """Only an explicit resume of the same hold closes a portable pause interval."""
+    holds = {e['request_id']: e for e in events if e['action'] == 'hold'}
+    closed = set()
+    for event in events:
+        if event['action'] != 'resume' or len(event['closes']) != 1:
+            continue
+        hold = holds.get(event['closes'][0])
+        if hold and all(hold[key] == event[key] for key in ('matrix_id', 'group_id', 'matrix_revision', 'signature', 'lineage')):
+            closed.update((hold['request_id'], event['request_id']))
+    return closed
+
+
 def _validate_targets(event, requested):
     action = event['action']
     steps = event['steps']

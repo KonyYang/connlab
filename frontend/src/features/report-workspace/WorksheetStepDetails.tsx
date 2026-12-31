@@ -15,7 +15,7 @@ type Props={
   step:WorksheetRow; link:StepLink; base:Row; value:Row; edits:WorksheetEdits; entry?:Entry;
   measurement?:WorksheetMeasurement;
   editable:boolean; stale:boolean; signed:boolean; applicability?:boolean; showReason?:boolean;
-  basis?:ReactNode; sources?:(step:StepLink)=>ReactNode; openData?:(step:StepLink)=>void;
+  sources?:(step:StepLink)=>ReactNode; openData?:(step:StepLink)=>void;
   openMeasurement?:()=>void; openEvidence?:()=>void;
   onWithdraw?:()=>void; close:()=>void; onReviewBasis?:()=>void;
   onException:(key?:string)=>void; manualReview?:ReactNode;
@@ -140,7 +140,7 @@ function Applicability({entry,edits,value,disabled}:Pick<Props,'entry'|'edits'|'
 }
 
 export function WorksheetStepDetails(props:Props) {
-  const {step,link,entry,value,edits,measurement,close,basis,sources,openData,openMeasurement,openEvidence,editable}=props;
+  const {step,link,entry,value,edits,measurement,close,sources,openData,openMeasurement,openEvidence,editable}=props;
   const {currentExecution,record,clear,row,disabled,savingExecution,status,selectSource,review,executionNotice}=useTestedStep(rowKey(value));
   const [sourceOpen,showSource]=useState(false);
   const panel=useRef<HTMLDivElement>(null);
@@ -212,7 +212,6 @@ export function WorksheetStepDetails(props:Props) {
     {!props.applicability && editable && !failed && !signed && !measurement && <ReviewObservation
       key={JSON.stringify([value.result,value.comment])} value={value} step={step} entry={entry} edits={edits} onException={props.onException}/>}
     <div className="c6-direct-actions">
-      {!currentExecution && basis}
       {hasSources && <ActionButton size="compact" icon="list" aria-expanded={sourceOpen}
         onClick={()=>sources?showSource(!sourceOpen):openEvidence?.()}>{sourceOpen?'Hide result sources':'View result sources'}</ActionButton>}
       {!currentExecution && props.onReviewBasis && <ActionButton size="compact" icon="arrow-right" onClick={props.onReviewBasis}>Go to Chapter 5</ActionButton>}

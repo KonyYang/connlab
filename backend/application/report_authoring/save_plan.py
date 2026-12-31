@@ -19,6 +19,7 @@ from .save_evidence import Publication
 from .save_inputs import Unavailable, capture
 from .save_results import check_targets, include_receipt_values, protected_rows, recheck_preserved, select_rows
 from .summary_values import plan_numbers, same_sequence_value
+from .summary_workspace import current_summary, edits_summary
 
 
 def _same_package(before, after):
@@ -66,10 +67,17 @@ def _project(service, inputs, source, items):
 
 def _combine(service, inputs, source, info, current_rows):
     items, comparison = select_rows(service, inputs, source, info, current_rows=current_rows)
+    base = None
+    if current_rows is None and inputs.chapters:
+        state = inputs.snapshot[0]
+        if any(edit['kind'] in ('chapter', 'tables') and edits_summary(state, edit['request'])
+               for _, edit in inputs.chapters):
+            base = current_summary(service, state, service.project_context(state.project_id), source=source)
     # Rebuild from the untouched base if a method or photo edit changed applicability.
     # Each retry removes credit or an unsafe target. Never undo in-place XML changes.
     while True:
-        data, targets, applied, excluded, warnings, invalid, publication = _project(service, inputs, source, items)
+        data, targets, applied, excluded, warnings, invalid, publication = _project(
+            service, inputs, base.data if base else source, items)
         if not invalid:
             break
         by_key = {step_key(item): item for item in items}
@@ -85,6 +93,11 @@ def _combine(service, inputs, source, info, current_rows):
                 del by_key[key]
         items = list(by_key.values())
     info.update(targets=targets, applied=applied, warnings=warnings)
+    if base:
+        if data == base.data:
+            data = source
+        else:
+            publication.state = base.for_save(publication.state)
     # Each operation describes its own XML coordinates. Subsequent edits may
     # shift the same slots again. Do not expose intermediate IDs as final ones.
     for i, update in enumerate(applied):

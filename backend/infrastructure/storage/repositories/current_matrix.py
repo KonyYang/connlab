@@ -52,7 +52,7 @@ def enable_current_copy(session, project_id):
         targets = current_step_keys(plan, plan)
         _worksheet_moves(session, roots[0], targets)
         store = WorksheetRepository(session)
-        if store.group_records(project_id):
+        if store.group_records(project_id) or store.management_events(project_id):
             raise Conflict('Preserve the original group completion records. Prepare a separate current-only copy.')
         _check_links(store, plan, plan, targets)
         roots[0].current_execution_json = '[]'
@@ -104,8 +104,11 @@ def _check_retired_references(session, previous, snapshot):
 def _check_links(store, previous, snapshot, targets):
     from backend.application.report_authoring.internal_state import ordinary_template_workspace
     project = previous.version.project_id
-    if store.management_events(project):
-        raise Conflict('This copy contains group records or retests. Keep the existing plan.')
+    management = store.management_events(project)
+    if management:
+        from backend.application.group_management import unchanged_resumed_groups
+        if not unchanged_resumed_groups(previous, snapshot, management):
+            raise Conflict('This copy contains group records or retests. Keep the existing plan.')
     records = store.group_records(project)
     if records:
         from backend.application.group_completion_service import current_group_records_match

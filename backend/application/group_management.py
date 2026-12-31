@@ -3,13 +3,33 @@ from collections import defaultdict
 from uuid import uuid4
 
 from backend.domain.group_management import (
-    active_events, apply_management, digest, validate_completion_time, validate_reason,
+    active_events, apply_management, digest, resumed_hold_ids, validate_completion_time, validate_reason,
 )
 from backend.domain.results_worksheet import checked_leader
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.shared.operation_diagnostics import stage
 from .group_completion_service import _project, group_lineage, group_signature
 from .report_authoring.worksheet_drafts import WorksheetLocked
+
+
+def unchanged_resumed_groups(previous, updated, events):
+    """Date-only edits preserve a resumed hold. Keep open restrictions and retest evidence intact."""
+    if len(resumed_hold_ids(events)) != len(events):
+        return False
+    before = {g.confirmed_group_id: g for g in previous.groups}
+    after = {g.confirmed_group_id: g for g in updated.groups}
+    for matrix, group in {(e['matrix_id'], e['group_id']) for e in events}:
+        if matrix != previous.version.confirmed_matrix_id or group not in before or group not in after:
+            return False
+        if group_signature(previous, before[group], current=True) != group_signature(updated, after[group], current=True):
+            return False
+    return True
+
+
+def _prior_pause(event, snapshot, resumed):
+    # Only the current storage format reuses the Matrix ID across confirmations.
+    return (event['request_id'] in resumed and event['matrix_id'] == snapshot.version.confirmed_matrix_id
+            and event['matrix_revision'] < snapshot.version.confirmed_revision)
 
 
 def _continuous(event, history):
@@ -36,14 +56,17 @@ def _public(event):
 
 def project_management(snapshot, history, groups, events):
     active = active_events(events)
+    resumed = resumed_hold_ids(events)
     by_lineage = defaultdict(list)
     for group in snapshot.groups:
         by_lineage[group_lineage(snapshot, group)].append(group.confirmed_group_id)
+    present = {g.confirmed_group_id for g in snapshot.groups}
     linked = defaultdict(list)
     missing = []
     for event in events:
-        candidates = by_lineage.get(event['lineage'], [])
-        if len(candidates) == 1:
+        candidates = ([event['group_id']] if _prior_pause(event, snapshot, resumed)
+                      else by_lineage.get(event['lineage'], []))
+        if len(candidates) == 1 and candidates[0] in present:
             linked[candidates[0]].append(event)
         else:
             missing.append(event)
@@ -112,11 +135,15 @@ def _targets(command, group):
     return result
 
 
-def _same_scope_events(events, history, lineage, signature):
+def _same_scope_events(events, history, lineage, signature, group_id):
     # Revisions can change row and group IDs. Verify continuity once per source
     # scope, including any intervening revision that changed then reverted.
     verified = {}
+    resumed = resumed_hold_ids(events)
     for event in events:
+        if _prior_pause(event, history[-1], resumed) and event['group_id'] == group_id:
+            yield event
+            continue
         if event['lineage'] != lineage or event['signature'] != signature:
             continue
         key = event['matrix_revision'], event['matrix_id'], event['group_id']
@@ -151,7 +178,8 @@ def _event(command, group, snapshot, history, events, actor, now, user):
     signature = group_signature(snapshot, original)
     if action == 'complete' and (not management['mode'] or 'occurred_at' in command):
         with stage('check_retest_time'):
-            validate_completion_time(occurred, now, targets, _same_scope_events(events, history, lineage, signature))
+            validate_completion_time(occurred, now, targets,
+                                     _same_scope_events(events, history, lineage, signature, original.confirmed_group_id))
     return dict(command, steps=targets, closes=closes, project_id=snapshot.version.project_id,
                 matrix_revision=snapshot.version.confirmed_revision, lineage=lineage,
                 group_label=group['group_label'], signature=signature,

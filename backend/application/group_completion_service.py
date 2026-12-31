@@ -20,7 +20,10 @@ logger = logging.getLogger(__name__)
 _UNSET = object()
 
 
-def _latest_record(records, snapshot, group):
+def _latest_record(records, snapshot, group, *, current):
+    if current:
+        # A later revocation must win even if an older draft lineage is reused.
+        return next((r for r in records if r.group_key == group.group_key), None)
     record = next((r for r in records if r.group_lineage == group_lineage(snapshot, group)), None)
     return record or next((r for r in records if r.group_key == group.group_key), None)
 
@@ -88,13 +91,19 @@ def group_signature(snapshot, group, *, current=False):
 
 
 def current_group_records_match(previous, updated, records):
-    """An unchanged group can retain its attestation without a previous Matrix."""
+    """Keep notes on their group. Only a live attestation protects its tested scope."""
     before = {group.group_key: group for group in previous.groups}
     after = {group.group_key: group for group in updated.groups}
-    for key in {record.group_key for record in records}:
-        if key not in before or key not in after:
+    latest = {}
+    for record in records:  # GroupCompletionRepository returns newest first.
+        latest.setdefault(record.group_key, record)
+    for key, record in latest.items():
+        if not record.completed and not (record.description or '').strip():
+            continue
+        if key not in before or key not in after or before[key].confirmed_group_id != after[key].confirmed_group_id:
             return False
-        if group_signature(previous, before[key], current=True) != group_signature(updated, after[key], current=True):
+        if record.completed and (group_signature(previous, before[key], current=True)
+                                 != group_signature(updated, after[key], current=True)):
             return False
     return True
 
@@ -167,7 +176,7 @@ def _retained_group_fact(snapshot, group, record, history, prior_conflicts):
 
 
 def _group(snapshot, group, records, history, prior_conflicts, steps, reliable, *, current):
-    record = _latest_record(records, snapshot, group)
+    record = _latest_record(records, snapshot, group, current=current)
     attested, contrary = _historical_basis(snapshot, group, record, history, prior_conflicts, current) if reliable else (False, False)
     stale = bool(record and record.completed and not attested)
     progress = group_progress(steps, attested=attested, prior_conflict=contrary, stale=stale, reliable=reliable)
@@ -373,7 +382,8 @@ class GroupCompletionService:
         if len(matches) != 1:
             raise LookupError("Confirmed Matrix group was not found.")
         group = matches[0]
-        record = _latest_record(self.records.list_by_project(project_id), snapshot, group)
+        current = self.matrices.is_current_copy(matrix_id)
+        record = _latest_record(self.records.list_by_project(project_id), snapshot, group, current=current)
         if expected_event_id is not _UNSET and expected_event_id != (record.event_id if record else None):
             raise ValueError('Group note changed in another window. Reload and compare your changes.')
         saved_description = (record.description if record else None) if description is _UNSET else description
@@ -383,7 +393,7 @@ class GroupCompletionService:
             self.records.save(project_id, record.group_lineage, record.group_key, record.matrix_revision,
                               record.signature, record.completed, record.completed_at, saved_description)
         else:
-            signature = group_signature(snapshot, group, current=self.matrices.is_current_copy(matrix_id))
+            signature = group_signature(snapshot, group, current=current)
             self.records.save(project_id, group_lineage(snapshot, group), group.group_key, snapshot.version.confirmed_revision, signature,
                               bool(completed), self.clock() if completed else None, saved_description)
         return self.read(project_id)

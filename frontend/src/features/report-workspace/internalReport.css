@@ -69,25 +69,6 @@
 .internal-report-operation ul[role="alert"] { padding-inline-start:26px; }
 .internal-report-operation .cl-action { white-space:normal; max-width:100%; }
 .internal-report-operation .cl-bar { flex-wrap:wrap; }
-.report-version-comparison {
-  display:grid;
-  gap:var(--cl-gap);
-  padding:var(--cl-inset);
-  border:1px solid var(--color-border,#d8e0ea);
-  border-radius:var(--cl-radius);
-}
-.report-version-comparison :is(h3,h4) { margin:0; }
-.report-version-comparison summary { cursor:pointer; }
-.report-version-comparison-values {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:var(--cl-gap);
-  padding-block:var(--cl-gap);
-}
-.report-version-comparison-values p { white-space:pre-wrap; }
-@media (max-width:640px) {
-  .report-version-comparison-values { grid-template-columns:minmax(0,1fr); }
-}
 @media (max-width: 1050px) {
   .report-editor-file[data-internal] .report-editor-filename { grid-template-columns:minmax(0,1fr); gap:var(--cl-gap); }
   .report-editor-file[data-internal] .report-editor-documents { border-inline-start:0; padding-inline-start:0; }

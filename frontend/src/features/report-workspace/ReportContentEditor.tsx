@@ -184,7 +184,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const canCheckChapters = !preparing && !interruptedSave && !!output.artifact;
   const hasNotes = output.issues.length > 0;
   const moreTools: Section[] = ["progress", ...(canCheckChapters ? ["consistency" as const] : []),
-    "template", ...(!interruptedSave ? ["wordingImport" as const, "archivedPurpose" as const] : []), ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
+    "template", ...(!internal && !interruptedSave ? ["wordingImport" as const] : []),
+    ...(!interruptedSave ? ["archivedPurpose" as const] : []), ...(hasNotes ? ["notes" as const] : []), "sources", "batch", "review"];
   const canWriteDraft = replacing ? !!state.live?.can_create && !!state.live.creation_replace_sha256 : state.live?.can_create!==false;
   const [pending,setPending]=useState(()=>readPending(projectId,output.output_id,state.revision));
   useEffect(()=>setPending(readPending(projectId,output.output_id,state.revision)),[projectId,output.output_id,state.revision,preparing]);
@@ -778,7 +779,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           </div>}
         </div>;
   const documentName=<div className="report-editor-document-name">
-              <small>{internal?(state.live?.issued?`Issued report · Version ${state.revision}`:`Editor version ${state.revision}`):'Internal report'}
+              <small>{internal?(state.live?.issued?'Issued report':'Project content'):'Internal report'}
                 {access.label && <> · <b>{access.label}</b></>}{preparing && <> · <b>{replacing?'Changes not saved to Word':'Not created yet'}</b></>}
                 {internal && <> · {state.live?.generated_current?'Word output generated':state.live?.generated_name?'Previous Word output':'Word output not generated'}</>}
               </small>
@@ -793,8 +794,6 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
               label={'Open customer report in Word: ' + savedCustomer.file_name} title="Open customer report in Word"
               disabled={customerBlocked || interruptedSave} onClick={() => onOpenReportInWord(savedCustomer.output_id)} />
           </section>;
-  const editorVersions=<ActionButton icon="clock" size="compact" disabled={navigationBusy || !internalAction}
-                onClick={e=>internalAction?.('history',e.currentTarget)}>Editor versions</ActionButton>;
   const toolList=<>{fileActions}
               {extraChapters.length > 0 && <div className="report-section-tools report-extra-chapters">
                 {extraChapters.map(option => sectionButton(option.id, option.name))}
@@ -852,10 +851,9 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
         {!customer && <ReportSectionPicker options={options} activeId={activeId} disabled={!canNavigate} choose={choose} currentTool={currentTool}/>}
         {reportActions}
         {!customer && <EditorTools>
-          <div className="current-tool-group" aria-label="File and history">
-            <strong>File and history</strong>
+          <div className="current-tool-group" aria-label="Project content">
+            <strong>Project content</strong>
             {importButton}
-            {editorVersions}
             {saveAction}
             {saving.receiptFeedback}
             {deliveryHistory}
