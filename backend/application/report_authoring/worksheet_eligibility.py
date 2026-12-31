@@ -14,7 +14,7 @@ from .results_worksheet import read_word_source
 def execution_issue(fact, *, require_tested):
     if not fact:
         return 'Check the current Matrix step identity.'
-    if not fact['eligible']:
+    if fact.get('detail_summary') or not fact['eligible']:
         return fact.get('blocked') or 'Check the current execution scope.'
     if fact.get('confirmation_issue'):
         return fact['confirmation_issue']

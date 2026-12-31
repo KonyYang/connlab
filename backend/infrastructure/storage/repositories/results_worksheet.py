@@ -141,6 +141,10 @@ class WorksheetRepository:
     def append(self, project_id, matrix_id, row, request_id, digest, saved_at):
         self.append_many(project_id, matrix_id, [(row, request_id, digest)], saved_at)
 
+    def append_details(self, project_id, matrix_id, row, request_id, digest, saved_at):
+        """Only the details command validates an explicit return to an ordinary step."""
+        self.append_many(project_id, matrix_id, [(row, request_id, digest)], saved_at, editing_details=True)
+
     def group_records(self, project_id):
         from .group_completion import GroupCompletionRepository
         return GroupCompletionRepository(self.session).list_by_project(project_id)
@@ -235,14 +239,14 @@ class WorksheetRepository:
             project_id=project_id, matrix_id=command['matrix_id'], revision=command['revision'] + 1,
             request_id=command['request_id'], payload_json=json.dumps(payload, ensure_ascii=False))])
 
-    def append_many(self, project_id, matrix_id, changes, saved_at):
+    def append_many(self, project_id, matrix_id, changes, saved_at, *, editing_details=False):
         self.reserve(project_id, matrix_id, [Revision(
             project_id=project_id, matrix_id=matrix_id, group_id=row['group_id'], row_id=row['row_id'],
             step_token=row['step_token'], version=row['version'], request_id=request_id,
             request_sha256=digest, saved_at=saved_at, payload_json=json.dumps(row, ensure_ascii=False))
-            for row, request_id, digest in changes])
+            for row, request_id, digest in changes], editing_details=editing_details)
 
-    def reserve(self, project_id, matrix_id, records):
+    def reserve(self, project_id, matrix_id, records, *, editing_details=False):
         """Reserve all accepted row versions. The registry guard owns the single commit."""
         version = ConfirmedMatrixVersionModel
         try:
@@ -257,6 +261,8 @@ class WorksheetRepository:
                 raise ReportAuthoringConflict('The Matrix changed. Reopen this step from Workbench.')
             if active[2]:
                 self._check_current_targets(matrix_id, active[1], records)
+                if not editing_details:
+                    self._protect_details(project_id, matrix_id, records)
         except IntegrityError as exc:
             self.session.rollback()
             raise ReportAuthoringConflict('This request or version was already saved. Reload this step.') from exc
@@ -268,6 +274,34 @@ class WorksheetRepository:
         except Exception:
             self.session.rollback()
             raise
+
+    def _protect_details(self, project_id, matrix_id, records):
+        """Recheck concurrent splits under the same write lock as batch, review and Done edits."""
+        previous, progress = [], []
+        for record in records:
+            if isinstance(record, Revision) and record.version > 1:
+                previous.append((record.group_id, record.row_id, record.step_token, record.version - 1))
+            if isinstance(record, Execution):
+                for item in json.loads(record.payload_json)['changes']:
+                    progress.append((item['group_id'], item['row_id'], item['step_token']))
+        # An edit just inserted its new row, whereas Done only appended to the
+        # progress log. Check the exact previous or latest version respectively.
+        scope = (Revision.project_id == project_id, Revision.matrix_id == matrix_id)
+        keys = (Revision.group_id, Revision.row_id, Revision.step_token)
+        versioned = tuple_(*keys, Revision.version)
+        for candidates, use_latest in ((previous, False), (progress, True)):
+            for start in range(0, len(candidates), 200):
+                batch = candidates[start:start + 200]
+                versions = batch
+                if use_latest:
+                    versions = select(*keys, func.max(Revision.version)).where(
+                        *scope, tuple_(*keys).in_(batch)).group_by(*keys)
+                token = self.session.scalar(select(Revision.step_token).where(
+                    *scope, versioned.in_(versions),
+                    func.json_array_length(Revision.payload_json, '$.execution_details') > 0).limit(1))
+                if token is None:
+                    continue
+                raise ReportAuthoringConflict(f'Step {token} has execution details. Edit its individual rows.')
 
     def _check_current_targets(self, matrix_id, revision, records):
         """A publication can change the steps under a stable Matrix ID while we acquire the lock."""

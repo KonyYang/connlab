@@ -4,7 +4,8 @@ import {ActionBar, IconButton, SearchField} from '../../components/common/Action
 
 export const isResistance=(row:MeasurementBlock)=>row.metric==='llcr' || row.metric==='cr';
 
-const quantity=(kind?:string)=>kind==='absolute'?'R':kind==='delta' || kind==='delta_from_absolute'?'ΔR':kind;
+const quantity=(kind?:string)=>kind==='voltage_drop'?'Voltage drop':
+  kind==='absolute'?'R':kind==='delta' || kind==='delta_from_absolute'?'ΔR':kind;
 const displayed=(value?:string|null,unit='')=>value==null || value===''?'—':[value,unit].filter(Boolean).join(' ');
 
 const measures=['min','max','average','stdev'] as const;
@@ -89,8 +90,9 @@ export function ResistanceReadings({row,records}:{row:MeasurementBlock;records:R
   const [full,precision]=useState(false);
   const long=useMemo(()=>records.some(r=>[r.bulk_value,r.corrected_value,r.baseline,r.value].some(longDecimal)),[records]);
   const cr=row.metric==='cr';
-  const columns=['Category','Sample / point','Source cell',cr?'Raw reading':'Raw R',
-    ...(cr?['Specified I','Measured I']:['Bulk R','Corrected R','Initial R']),'Value used'];
+  const drop=cr && row.statistics?.some(s=>s.quantity==='voltage_drop');
+  const columns=['Category','Sample / point','Source cell',drop?'Voltage used':cr?'Raw reading':'Raw R',
+    ...(cr?['Specified I','Measured I']:['Bulk R','Corrected R','Initial R']),drop?'Derived R':'Value used'];
   const categories=useMemo(()=>[...new Set(records.map(r=>r.category).filter(Boolean))],[records]);
   const matches=useMemo(()=>{
     const term=query.trim().toLowerCase();

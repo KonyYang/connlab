@@ -232,7 +232,18 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
             for key, state in validate_history(entries, initial=facts.get('initial', {}).get(mid)).items()
             if state == 'not_tested'
         }
+        from .report_authoring.detail_references import has_references, refresh_references
+        if has_references(facts['drafts']) and (detailed or worksheet):
+            refresh_references(detailed[0] if detailed else worksheet(), version.project_id, facts['drafts'])
         evidence, word_unverified = _evidence(plan, facts, detailed)
+        if (detailed or worksheet) and any(d.get('execution_details') for d in facts['drafts']):
+            from .report_authoring.resistance_targets import retained_dataset_steps
+            claims = retained_dataset_steps(detailed[0] if detailed else worksheet(), plan)
+            for draft in facts['drafts']:
+                if draft.get('execution_details') and step_key(draft) in claims:
+                    fact = evidence[step_key(draft)]
+                    fact.update(linked=True, review_required=True)
+                    fact['reasons'].append('Review this step with its existing LLCR dataset.')
         if not detailed and worksheet:
             active = checked_exclusions(worksheet, plan, facts['drafts'], facts['linked'], facts['professional'])
         else:
@@ -293,6 +304,14 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
 
 def _current_progress(item):
     """Use current authored cells for progress only. No release or engineering signature is created."""
+    if summary := item.get('detail_summary'):
+        from .report_authoring.detail_outcomes import detail_complete, parent_outcome
+        blocked = bool(item['restriction'] or item['review_required'] or item['linked'])
+        outcome = 'review' if blocked else parent_outcome(summary)
+        item.update(outcome=outcome, finished=not blocked and detail_complete(summary),
+                    verified_pass=outcome == 'pass', verified_fail=bool(item.get('verified_fail') or summary['failed']),
+                    pending=outcome == 'pending', review_required=outcome == 'review')
+        return
     ordinary = item.pop('current_result', False)
     if (item['effective_tested'] and not item['has_entry'] and not item['linked']
             and not item['written'] and not item['review_required']):

@@ -1,6 +1,7 @@
 import {ApiRequestError} from '../../api/client';
 import {
-  confirmWorksheetResult, getWorksheetDrafts, retryWorksheetSnapshot, saveWorksheetDraft, submitWorksheetBatch,
+  confirmWorksheetResult, getWorksheetDrafts, retryWorksheetSnapshot, saveWorksheetDraft, saveWorksheetDetails, submitWorksheetBatch,
+  type DetailWrite, type ExecutionDetail,
   type Outcome, type WorksheetBatch, type WorksheetBatchResult, type WorksheetConfirmation, type WorksheetDraft,
   type WorksheetDrafts, type WorksheetIdentity, type WorksheetReviewAction, type WorksheetSkip, type WorksheetWrite, type QuickFillSource,
 } from '../../api/resultsWorksheet';
@@ -8,6 +9,7 @@ import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEn
 import {checkBatch, checkWrite, rowKey, rowValues, sameText, sameSource, type Row} from './worksheetReplies';
 import {acceptedBatch, checkUndo, currentAcceptance, type Acceptance} from './worksheetUndo';
 import {combineFields,independentEdit} from './concurrentWorksheet';
+import {checkDetailReceipt,inputOnly,mergeDetailInput} from './executionDetails';
 import {QuickHistory,verifyComment,batchTesting,quickSource,type QuickLookup,type Field} from './worksheetQuick';
 
 export {rowKey,rowValues,type Row};
@@ -24,6 +26,7 @@ export function retainedWorksheetInput(project:string,matrix:string) {
 }
 type Submission = WorksheetWrite | WorksheetConfirmation;
 type LocalInput = {
+  detailWrite?:DetailWrite;
   value:Row;version:number;quick?:QuickFillSource;commentEdited?:boolean;resultSelected?:boolean;
   applicability?:WorksheetWrite['applicability'];exclusion_reason?:string;request_id?:string;
 };
@@ -41,6 +44,8 @@ export function candidateOnly(draft?:ProjectedDraft) {
     (draft.measurement_id || draft.suggestion_id && !draft.body_fields));
 }
 export type Entry = {
+  detailWrite?:DetailWrite;
+  detachedDetail?:boolean;
   commentEdited?:boolean;
   resultSelected?:boolean;
   value: Row;
@@ -116,7 +121,7 @@ export class WorksheetEdits {
   onCellAction?:(value:Row,field:Field,latest?:boolean)=>void;
   // Per-mounted-editor acknowledgements only. Loading a remote row never emits one.
   onAuthored?:(receipt:import('../../api/reportPreview').DraftReceipt)=>void;
-  private recordAuthored(sent:WorksheetWrite[], saved:WorksheetDraft[]) {
+  private recordAuthored(sent:(WorksheetWrite|DetailWrite)[], saved:WorksheetDraft[]) {
     if (!this.onAuthored) return;
     const requests=new Map(sent.map(item=>[rowKey(item),item]));
     for (const row of saved) {
@@ -166,7 +171,8 @@ export class WorksheetEdits {
   snapshotBusy=false;
   applying=false;
 
-  constructor(readonly data: WorksheetDrafts,internal=false) {
+  constructor(readonly data: WorksheetDrafts,internal=false,readonly matrixRevision?:number,
+      private readonly generatedBasis?:string) {
     // Editing rules belong to the loaded worksheet, even while the separate Tested read is pending.
     this.currentExecution=internal && !!data.current_execution;
     this.backup = backupKey(data.project_id,data.matrix_id);
@@ -232,9 +238,17 @@ export class WorksheetEdits {
     if (!raw) return;
     const copies:LocalInput[] = JSON.parse(raw);
     let acknowledged=false;
-    for (const {value,version,quick,commentEdited,resultSelected,applicability,exclusion_reason,request_id} of copies) {
+    for (const {value,version,quick,commentEdited,resultSelected,applicability,exclusion_reason,request_id,detailWrite} of copies) {
       const key=rowKey(value);
       const saved=this.entries.get(key)?.saved;
+      if (detailWrite) {
+        const detachedDetail=!this.currentExecution || detailWrite.matrix_id!==this.data.matrix_id ||
+          rowKey(detailWrite)!==key || this.matrixRevision!==undefined && detailWrite.matrix_revision!==this.matrixRevision;
+        const conflict=detachedDetail || (saved?.version ?? 0)!==detailWrite.expected_version;
+        this.entries.set(key,{value,saved,detailWrite,detachedDetail,status:conflict?'conflict':'failed',latest:conflict?saved:undefined,
+          message:conflict?'The saved step changed. Compare its details before continuing.':'Unsent execution details recovered. Check them before retrying.'});
+        continue;
+      }
       // The result is deliberately unchanged by an applicability command.
       // Equal text alone therefore cannot acknowledge a lost response.
       if (applicability && request_id) {
@@ -267,7 +281,8 @@ export class WorksheetEdits {
   }
   private localInput() {
     return Array.from(this.entries.values()).filter(e=>e.status)
-      .map(({value,saved,quick,commentEdited,resultSelected,retry})=>({value,version:retry?.applicability?retry.expected_version:saved?.version ?? 0,quick,commentEdited,resultSelected,
+      .map(({value,saved,quick,commentEdited,resultSelected,retry,detailWrite})=>({value,version:retry?.applicability?retry.expected_version:saved?.version ?? 0,quick,commentEdited,resultSelected,
+        ...(detailWrite && {detailWrite:{...detailWrite,execution_details:detailWrite.execution_details.map(inputOnly)}}),
         ...(retry?.applicability && {applicability:retry.applicability,exclusion_reason:retry.exclusion_reason,request_id:retry.request_id})}));
   }
   get canRecheckInput() {
@@ -375,7 +390,8 @@ export class WorksheetEdits {
   editCell(before:Row,field:Field,text:string,options:{source?:QuickFillSource;withdraw?:boolean;menu?:boolean;
     commentStart?:number;resultSelected?:boolean;normalResult?:string}={}) {
     const current=this.entries.get(rowKey(before));
-    if (this.locked || current?.needsRefresh || current?.status==='confirming' || conflictLocked(current)) return;
+    if (this.locked || current?.needsRefresh || current?.status==='confirming' || conflictLocked(current) ||
+        current?.detailWrite || current?.saved?.execution_details?.length) return;
     const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{}),
       ...(!before.result && options.normalResult && {result:options.normalResult}),
       ...(options.commentStart!==undefined && {commentStart:options.commentStart})});
@@ -454,6 +470,83 @@ export class WorksheetEdits {
     this.update(key,{value,quick,commentEdited,resultSelected,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
     if (!saving && !this.composing.has(key)) this.schedule();
   }
+  changeDetails(value:Row,revision:number,details:ExecutionDetail[],options:{
+    adopt_into?:string;expected_done?:boolean;expand_record?:boolean;apply?:boolean;
+  }={}) {
+    const key=rowKey(value);
+    const current=this.entries.get(key);
+    const saving=current?.status==='saving';
+    if (!this.currentExecution || !this.data.plan_editable || this.locked || this.matrixMoved || current?.needsRefresh ||
+        current?.detachedDetail || this.matrixRevision!==undefined && revision!==this.matrixRevision ||
+        current?.status==='confirming' || conflictLocked(current) || this.history.checking(key) ||
+        (current?.status && !current.detailWrite) || options.apply && saving) return false;
+    this.history.clear();
+    const {group_id,row_id,step_token}=value;
+    const detailWrite:DetailWrite={group_id,row_id,step_token,matrix_id:this.data.matrix_id,matrix_revision:revision,
+      execution_details:details,request_id:crypto.randomUUID(),expected_version:current?.saved?.version ?? 0,
+      adopt_into:options.adopt_into ?? current?.detailWrite?.adopt_into,
+      expected_done:options.expected_done ?? current?.detailWrite?.expected_done,
+      expand_record:options.expand_record ?? current?.detailWrite?.expand_record ?? current?.saved?.expand_record ?? false};
+    this.update(key,{value,saved:current?.saved,detailWrite,status:saving?'saving':'pending'});
+    if (options.apply) this.queueDetails(detailWrite);
+    else if (!saving && !this.composing.has(key)) this.schedule();
+    return true;
+  }
+  keepDetailChanges(key:string) {
+    const entry=this.entries.get(key);
+    if (!entry?.detailWrite || !this.data.plan_editable || this.locked || entry.status!=='conflict' || !entry.latest ||
+        !entry.saved || entry.saved.version>=entry.latest.version) return;
+    const {detailWrite,latest,saved}=entry;
+    const merged=mergeDetailInput(saved.execution_details ?? [],detailWrite.execution_details,latest.execution_details ?? []);
+    if (!merged) return;
+    const request={...detailWrite,request_id:crypto.randomUUID(),expected_version:latest.version,execution_details:merged,
+      expand_record:detailWrite.expand_record===saved.expand_record?latest.expand_record:detailWrite.expand_record};
+    this.update(key,{...loaded(latest),detailWrite:request,status:'pending'});
+    this.queueDetails(request);
+  }
+  private queueDetails(request:DetailWrite) {
+    const key=rowKey(request);
+    const current=this.entries.get(key);
+    if (!current || current.detailWrite!==request || current.detachedDetail || !this.data.plan_editable ||
+        !this.currentExecution || this.matrixMoved) return;
+    this.update(key,{value:current.value,saved:current.saved,detailWrite:request,status:'saving'});
+    this.writes.push(async()=>{
+      try {
+        const receipt=await saveWorksheetDetails(this.data.project_id,{...request,
+          execution_details:request.execution_details.map(inputOnly)});
+        if (this.stopped) return;
+        checkDetailReceipt(request,receipt);
+        // /details stores observations independently. Match /check's projection
+        // only for the verified, empty generated table this user is editing.
+        const saved=this.generatedBasis && current.value.basis===this.generatedBasis &&
+          !current.value.base_result && !current.value.base_comment &&
+          receipt.basis==='none' && !receipt.base_result && !receipt.base_comment ?
+          {...receipt,basis:this.generatedBasis}:receipt;
+        this.recordSnapshot(saved.snapshot_failed);
+        this.recordAuthored([request],[saved]);
+        this.progressEpoch++;
+        const latest=this.entries.get(key)?.detailWrite;
+        if (!latest || latest===request) this.update(key,loaded(saved));
+        else {
+          // A keystroke while saving belongs to the acknowledged version.
+          const rows=mergeDetailInput(request.execution_details,latest.execution_details,saved.execution_details ?? []);
+          this.update(key,{...loaded(saved),detailWrite:{...latest,adopt_into:undefined,
+            execution_details:rows ?? latest.execution_details,expected_version:saved.version},status:'pending'});
+          if (!this.composing.has(key)) this.schedule();
+        }
+      } catch (cause) {
+        const {message,conflict,retryable}=failure(cause);
+        const remote=conflict || retryable ? await this.latestRows():undefined;
+        const latest=remote?.get(key);
+        const changed=latest && latest.version>request.expected_version ? latest : undefined;
+        const entry=this.entries.get(key);
+        if (!entry?.detailWrite || this.stopped) return;
+        this.update(key,{...entry,status:changed || conflict?'conflict':retryable?'failed':'rejected',
+          latest:changed,message,correctable:!changed && conflict,uncertainWrite:retryable && !remote});
+      }
+    });
+    void this.drain();
+  }
   private clearTimers() {
     window.clearTimeout(this.idle);
     window.clearTimeout(this.deadline);
@@ -494,6 +587,11 @@ export class WorksheetEdits {
   }
   retry(key:string) {
     const entry=this.entries.get(key);
+    if (!this.locked && entry?.detailWrite && (entry.status==='failed' || entry.status==='rejected' ||
+        entry.status==='conflict' && !entry.latest)) {
+      this.queueDetails(entry.detailWrite);
+      return;
+    }
     if (this.locked || entry?.status!=='failed') return;
     const batch=entry.saveBatch;
     if (batch && batch.rows.every(r=>this.entries.get(rowKey(r))?.saveBatch===batch)) {
@@ -531,6 +629,10 @@ export class WorksheetEdits {
     const entry=this.entries.get(key);
     if (entry?.status==='failed' || entry?.status==='rejected' || entry?.status==='conflict') {
       const saved=entry.latest ?? entry.saved;
+      if (entry.detailWrite) {
+        this.update(key,saved?{...loaded(saved),needsRefresh:entry.uncertainWrite}:undefined);
+        return;
+      }
       // A missing acknowledgement can hide a committed edit. Never restore
       // a previously signed result until the project has been rechecked.
       if (entry.latest && entry.savedChoice) {
@@ -546,6 +648,7 @@ export class WorksheetEdits {
   }
   keepMine(key:string) {
     const entry=this.entries.get(key);
+    if (entry?.detailWrite) return;
     if (this.locked || entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis ||
         this.currentExecution && (entry.latest.excluded_from_execution || entry.retry?.applicability)) return;
     const value=!entry.saved || entry.saved.version<entry.latest.version ?
@@ -614,7 +717,11 @@ export class WorksheetEdits {
         this.due=false;
         const pending=Array.from(this.entries.values()).filter(e=>e.status==='pending' &&
           !this.history.checking(rowKey(e.value)) && !this.composing.has(rowKey(e.value)));
-        const rows=pending.map(e=>this.request(e,this.currentExecution));
+        const rows:WorksheetWrite[]=[];
+        for (const entry of pending) {
+          if (entry.detailWrite) this.queueDetails(entry.detailWrite);
+          else rows.push(this.request(entry,this.currentExecution));
+        }
         if (this.currentExecution) rows.forEach(row=>this.queue(row));
         else if (rows.length) this.queue(rows.length===1 ? rows[0] : this.batchRequest('save',rows));
       }

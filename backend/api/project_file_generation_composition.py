@@ -14,6 +14,7 @@ def build_components(session, settings):
     schedules = d.get_project_schedule_output_reader(session)
     outputs = d.get_project_output_record_service(session)
     test_record = d.ConfirmedMatrixTestRecordDocumentGenerationService(
+        record_details=d._record_details(session),
         preview_service=d.ConfirmedMatrixTestRecordPreviewService(confirmed_store=confirmed),
         project_store=projects, writer=d.TestRecordDocumentGateway(), folder_store=None,
         ltr_store=d.LtrRecordRepository(session), intake_case_store=d.IntakeCaseRepository(session),

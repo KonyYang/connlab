@@ -3,7 +3,8 @@ import type { ChapterPattern, ReportTableNote, TableDifference, TablePosition } 
 import { UiIcon } from '../../components/common/UiIcon';
 import { protectionHint, ReadOnlyTable } from './TableProtection';
 import {useInternalReport} from './reportContentMode';
-import { ActionButton } from '../../components/common/Actions';
+import { ActionButton,IconButton } from '../../components/common/Actions';
+import {useTablePlan} from './ReportTablePlan';
 import { isMethodTable, MethodSourcePicker } from './MethodTable';
 import { displayText } from './wordingBody';
 import { ReportDialog } from './ReportDialog';
@@ -11,15 +12,21 @@ import { alignMarker, at, linkedNote, sameCell, tableGeometry, updateCellRows, u
   type TableBlock, type TableDraft } from './reportTables';
 
 type TextProps = {
+  submit?:(anchor:HTMLElement)=>void;
   label:string; value:string; change:(text:string)=>void; focus?:()=>void;
   leave?:()=>void; placeholder?:string; rows?:number;
 };
 
 // The mirror fits the visible Word paragraphs without measuring every textarea on each keypress.
-export function ReportTableText({label,value,change,focus,leave,placeholder,rows=1}:TextProps) {
+export function ReportTableText({label,value,change,focus,leave,placeholder,rows=1,submit}:TextProps) {
   const visible=displayText(value);
   function key(event:KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
+    if (submit && event.key==='Enter' && !event.shiftKey) {
+      event.preventDefault();
+      submit(event.currentTarget);
+      return;
+    }
     if (event.key==='Escape' && leave) {event.preventDefault();leave();}
     if (event.key!=='Enter' || !event.shiftKey) return;
     event.preventDefault();
@@ -89,6 +96,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
   const [history,setHistory]=useState<ChapterPattern[]>([]);
   const [reuse,setReuse]=useState<{row:number;trigger:HTMLElement}>();
   const edit=draft.edits[block.id];
+  const plan=useTablePlan(draft,block,rows);
   const {spans,headers,columns}=geometry;
   const title=sequence ? 'Test sequence' : 'Test methods';
   const linked=highlighted?.links ?? [];
@@ -132,6 +140,8 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
     const hint=!writable && block.editable ? protectionHint(block.protection?.[r]?.[c],internal) : undefined;
     const expanded=sameCell(protectedCell,position);
     const edited=value!==block.rows[r][c];
+    const step=sequence && plan.edit && !header && c>0 && writable && sameCell(active,position) &&
+      !/^samples?\s+(size|qty|quantity)\b/i.test(test.trim());
     const differenceLabel=d && ('Matrix '+differenceKind(d,edited)+' · '+label);
     const warn=d && (d.impact || edited);
     return <Tag key={c} colSpan={width} rowSpan={height} aria-label={header ? label : undefined}
@@ -144,6 +154,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
       }}>
       <div className="rt-value">
         {writable ? <ReportTableText label={label} value={text} change={next=>setValue(r,c,withMarker(next))}
+          submit={step && edited ? anchor=>plan.edit?.(position,anchor):undefined}
           focus={()=>choose(position)} /> : hint ?
           <button type="button" className="rt-locked" title={hint} aria-label={'Read-only · '+(header ? label : label+' · '+value)}
             aria-expanded={expanded} onClick={()=>showProtection(expanded ? undefined : position)}
@@ -159,7 +170,14 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
           <span aria-hidden="true">{warn?'!':'≠'}</span>
         </button>}
       </div>
+      {step && <IconButton icon={edited?'check':'plus'} variant="quiet" className="rs-sequence"
+        label={(edited?'Review sequence change':'Edit test plan')+' · '+label}
+        title={edited?'Review sequence change · Enter':'Insert, move or edit a test step'}
+        onClick={event=>plan.edit?.(position,event.currentTarget)}/>}
       {hint && expanded && <small role="status">{hint}</small>}
+      {methods && !header && !c && active?.row===r && block.editable && plan.edit &&
+        <ActionButton icon="edit" variant="quiet" size="compact" aria-label={'Edit plan for '+test}
+          onClick={event=>plan.edit?.(position,event.currentTarget)}>Edit plan</ActionButton>}
       {methods && !header && !c && active?.row===r && block.editable && block.editable_cells[r]?.slice(1).some(Boolean) &&
         <ActionButton icon="library" variant="quiet" size="compact" aria-label={'Reuse method for '+test}
           onClick={event=>setReuse({row:r,trigger:event.currentTarget})}>Reuse method…</ActionButton>}
@@ -192,6 +210,7 @@ export function ReportTablesGrid({draft,block,rows,notes,index,active,choose,hig
       </table>
     </div>
     {difference && difference.row<headers && review}
+    {plan.editor}
     {reuse && <ReportDialog title={'Reuse method for '+rows[reuse.row][0]} busy={false}
       returnFocusTarget={reuse.trigger} onClose={()=>setReuse(undefined)}>
       <MethodSourcePicker projectId={draft.projectId} cancel={<ActionButton onClick={()=>setReuse(undefined)}>Cancel</ActionButton>}

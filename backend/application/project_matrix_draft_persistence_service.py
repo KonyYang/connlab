@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Protocol
 
 from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTextOverride
+from backend.application.matrix_draft_identity import PlanOrigins
 from backend.domain.matrix_contact_measurement_models import MatrixPointProfile, MatrixStepPointOverride
 
 from backend.application.project_matrix_duration_authority_payload import (
@@ -160,6 +161,7 @@ class UpdateProjectMatrixDraftCommand:
     step_text_overrides: tuple[ProjectMatrixDraftStepTextOverride, ...] | None = None
     point_profile: MatrixPointProfile | None = None
     point_overrides: tuple[MatrixStepPointOverride, ...] | None = None
+    plan_origins: PlanOrigins | None = None
 
 
 class ProjectMatrixDraftPersistenceService:

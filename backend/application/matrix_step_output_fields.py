@@ -1,5 +1,6 @@
 """Office-free field rules shared between the draft preview and the two Word writers."""
 
+from collections import defaultdict
 import re
 
 from backend.application.confirmed_matrix_test_record_preview_service import (
@@ -31,13 +32,50 @@ def report_sequences(group) -> dict[str, str]:
 
 def report_methods(groups) -> dict[tuple[str, str, str], str]:
     methods: dict[tuple[str, str, str], list[str]] = {}
+    scopes = defaultdict(list)
+    variants = defaultdict(set)
+    scoped = False
     for group in groups:
+        scoped |= getattr(group, 'scoped_methods', False)
         for step in group.steps:
             key = (step.test_item, step.method, step.condition)
+            label = _test_sequence_group_label(group.group_label)
+            scopes[key].append((label, step.display_token, step.requirement))
+            variants[step.test_item].add(key)
             requirements = methods.setdefault(key, [])
             if step.requirement and step.requirement not in requirements:
                 requirements.append(step.requirement)
-    return {key: "; ".join(values) for key, values in methods.items()}
+    result = {}
+    for key, values in methods.items():
+        rows = scopes[key]
+        # Keep traditional Initial/Final wording for a single method in one group.
+        # A scoped change must identify exactly which occurrences use each alternative.
+        if scoped and (len(variants[key[0]]) > 1 or len({r for _, _, r in rows}) > 1):
+            result[key] = "\n".join(f"Group {g} · Step {t} — {r or ''}".rstrip() for g, t, r in rows)
+        else:
+            result[key] = "; ".join(values)
+    return result
+
+
+def scoped_requirements(value):
+    """Read a complete set of unambiguous generated scope labels or leave manual text alone."""
+    lines = (value or '').splitlines()
+    if not lines or not lines[0].startswith('Group ') or ' · Step ' not in lines[0]:
+        return None
+    result = {}
+    key = None
+    for line in lines:
+        match = re.fullmatch(r'Group (.+?) · Step (.+?) —(?: (.*))?', line)
+        if not match:
+            if key is None or line.startswith('Group ') and ' · Step' in line:
+                return {}
+            result[key] += '\n' + line
+            continue
+        key = ' '.join(match[1].casefold().split()), match[2].strip()
+        if key in result:
+            return {}
+        result[key] = match[3] or ''
+    return result
 
 
 def report_results(group):
@@ -119,6 +157,8 @@ def _normalize_group_number_label(group_label: str) -> str:
 
 def _step_display_text(step: object) -> str:
     sequence = getattr(step, "sequence", None)
+    if index := getattr(step, "record_index", None):
+        return f"{sequence}{step.suffix_note or ''}-{index}"
     if isinstance(sequence, int):
         return str(sequence)
     raw_token = _as_text(getattr(step, "raw_token", "")).strip()

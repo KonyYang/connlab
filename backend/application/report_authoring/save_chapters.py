@@ -39,7 +39,7 @@ def _locations(edit, by_id, counts, context):
             raise Conflict('Select the appropriate chapter once for this edit.')
     if kind == 'notes':
         from .report_notes import resolve_notes
-        resolve_notes(by_id[request['chapter_id']], context, request)
+        resolve_notes(by_id[request['chapter_id']], context, request, generated=edit.get('generated_notes', False))
         edit['note_chapter'] = numbers[0]
         return [(numbers[0], 'notes', request.get('group_id'))]
     if kind == 'group':
@@ -61,6 +61,9 @@ def _select(service, source, state, context, edits, excluded, retry):
         try:
             _validate(state, edit)
             try:
+                if edit['kind'] == 'notes':
+                    from .report_notes import projects_current_steps
+                    edit['generated_notes'] = projects_current_steps(service, state, context)
                 targets = _locations(edit, by_id, counts, context)
                 if edit['kind'] == 'tables':
                     edit['original_chapters'] = [c['chapter_id'] for c in edit['request']['chapters']]

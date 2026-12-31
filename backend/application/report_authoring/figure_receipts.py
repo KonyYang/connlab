@@ -15,6 +15,10 @@ def pending_references(service, state, context, moves):
     matrix = context['matrix_id']
     published, texts = current_receipts(state)
     for row in service.worksheet().store.rows(state.project_id, matrix):
+        for index, item in enumerate(row.get('execution_details', ()), 1):
+            if any(has_changed_reference(item.get(field, ''), moves)
+                   for field in ('description', 'requirement', 'result', 'comment')):
+                yield {**{k: row[k] for k in STEP_KEYS}, 'detail': index}
         text = texts.get(step_key(row))
         if (text and text['matrix_id'] == matrix and text['version'] == row['version']
                 and text['draft_hash'] == _digest(_cells(row))):
@@ -28,9 +32,13 @@ def pending_references(service, state, context, moves):
 
 def guard_drafts(service, state, context, evidence, *, projected=()):
     pending = next((row for row in pending_references(service, state, context, evidence.get('figure_remap'))
-                    if step_key(row) not in projected), None)
+                    if row.get('detail') or step_key(row) not in projected), None)
     if pending:
         group = next((s['group_label'] for s in context['steps'] if s['group_id'] == pending['group_id']), '')
+        if pending.get('detail'):
+            raise ReportAuthoringConflict(
+                f"Group {group} Step {pending['step_token']}-{pending['detail']} mentions a moved figure. "
+                "Review its text or link the figure before moving photos.")
         raise ReportAuthoringConflict(
             f"Group {group} Step {pending['step_token']} has an unpublished figure reference. "
             "Save the reviewed result to Word or edit the reference before moving photos.")

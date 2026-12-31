@@ -4,6 +4,7 @@ import re
 
 from docx.oxml import parse_xml
 from lxml import etree
+from backend.application.matrix_step_output_fields import scoped_requirements
 
 from backend.application.report_authoring.methods import (
     SAMPLE_QUANTITY, method_headers, method_item_key, sequence_item_key,
@@ -109,7 +110,13 @@ def step_context(root, groups):
                 else:
                     samples = sizes[label][0]
             if tables[5]:
-                candidates = methods[method_item_key(test)]
+                candidates = []
+                for fields in methods[method_item_key(test)]:
+                    scoped = scoped_requirements(fields[2]) if len(fields) == 3 else None
+                    if scoped is None:
+                        candidates.append(fields)
+                    elif key in scoped:
+                        candidates.append([*fields[:2], scoped[key]])
                 if len(candidates) != 1 or len(candidates[0]) != 3 or None in candidates[0]:
                     problems.append('Check Chapter 5 method, condition and requirement.')
                 else:

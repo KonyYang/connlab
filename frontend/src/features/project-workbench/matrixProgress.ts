@@ -21,6 +21,11 @@ export const executionLabels = {
   incomplete:"Incomplete", conflict:"Check execution", not_applicable:"N/A",
 };
 export function executionLabel(step:StepProgress) {
+  if (step.facts?.detail_summary && !step.facts.restriction) {
+    const {finished,applicable}=step.facts.detail_summary;
+    return (applicable?finished+'/'+applicable+' details complete':'Check N/A details')+
+      (step.facts.finished?' · Done':'');
+  }
   if (step.facts?.outcome) {
     if (step.execution==="tested") return "Done";
     if (step.execution==="not_tested" || step.execution==="unknown") return "Not started";

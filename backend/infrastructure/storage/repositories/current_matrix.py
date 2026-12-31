@@ -101,6 +101,29 @@ def _check_retired_references(session, previous, snapshot):
             raise Conflict('This change would detach a source record. Its original plan has been kept.')
 
 
+def _photo_links(report, matrix, targets):
+    """Move step coordinates in the current template's photo slots. Preserve original files and receipts."""
+    if not report.outputs:
+        return report.outputs
+    output = report.outputs[-1]
+    evidence = output.get('evidence', {})
+    assignments = []
+    for item in evidence.get('assignments', ()):
+        binding = evidence.get('photo_matrices', {}).get(item['slot_id'])
+        if not binding:
+            binding = (evidence.get('photo_plan') or evidence.get('result_group') or {}).get('matrix_id')
+        if item.get('row_id') and binding in (None, matrix):
+            key = (item.get('group_id'), item['row_id'], item.get('step_token'))
+            target = targets.get(key)
+            if not target or (target != key and not (report.live or {}).get('current_workspace')):
+                raise Conflict(f'Step {key[2]} has a photo assignment. Keep its test conditions and scope.')
+            item = dict(item, group_id=target[0], row_id=target[1], step_token=target[2])
+        assignments.append(item)
+    if assignments and assignments != evidence['assignments']:
+        return (*report.outputs[:-1], dict(output, evidence=dict(evidence, assignments=assignments)))
+    return report.outputs
+
+
 def _check_links(store, previous, snapshot, targets):
     from backend.application.report_authoring.internal_state import ordinary_template_workspace
     project = previous.version.project_id
@@ -123,7 +146,6 @@ def _check_links(store, previous, snapshot, targets):
             or report.delivery or report.results or report.customer_outputs or report.assembly_plan
             or any(d.get('formal_release') is True for d in reports.completed_deliveries(project))):
         raise Conflict('This copy contains protected report records. Keep the existing plan.')
-    _check_retired_references(store.session, previous, snapshot)
     mappings = []
     for item in report.mappings:
         if item.matrix_id == previous.version.confirmed_matrix_id and item.row_id:
@@ -131,10 +153,14 @@ def _check_links(store, previous, snapshot, targets):
             target = targets.get(key)
             if not target or (target != key and (item.report_target or item.kind not in ('photo', 'temperature'))):
                 raise Conflict('This change would detach a linked source. Its original plan has been kept.')
-            item = replace(item, step_token=target[2])
+            item = replace(item, group_id=target[0], row_id=target[1], step_token=target[2])
         mappings.append(item)
-    if tuple(mappings) != report.mappings:
-        reports.save(replace(report, mappings=tuple(mappings)), report.revision)
+    outputs = _photo_links(report, previous.version.confirmed_matrix_id, targets)
+    if tuple(mappings) != report.mappings or outputs is not report.outputs:
+        reports.save(replace(report, mappings=tuple(mappings), outputs=outputs), report.revision)
+    # Current, editable references now have their new address in this transaction.
+    # Immutable older receipts still pointing at a retired row must block the whole change.
+    _check_retired_references(store.session, previous, snapshot)
 
 
 def _release_empty_row(session, record, payload, *, later_marker, withdrawn):
@@ -158,22 +184,40 @@ def _release_empty_row(session, record, payload, *, later_marker, withdrawn):
     return comment
 
 
+def _protected_entry(session, key, kind):
+    group, row, token = key
+    label = session.get(Group, group).group_label.strip()
+    prefix = label if label.casefold().startswith('group ') else f'Group {label}'
+    test = session.get(Row, row).test_item
+    return Conflict(f'{prefix} · Step {token} · {test} has a protected {kind} tied to this Matrix. '
+                    'Review the original entry in Chapter 6. The plan has been kept.')
+
+
 def _worksheet_moves(session, root, targets, retained=None, withdrawn=None):
     """Protect signed and professional data before offering any ordinary condition choice."""
     moves = []
     changed = {}
     removed = {}
+    protected = None
     rows = select(Worksheet).where(Worksheet.matrix_id == root.confirmed_matrix_id).order_by(Worksheet.version.desc())
     for record in session.scalars(rows):
         key = record.group_id, record.row_id, record.step_token
         target = targets.get(key) or (retained or {}).get(key)
         payload = json.loads(record.payload_json)
+        if any(payload.get(field) for field in (
+                'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
+            kind = 'measurement' if payload.get('measurement_id') or payload.get('temperature_basis') else 'result'
+            # Name the affected entry first. Historical signatures remain bound
+            # to the original Matrix even when the requested edit is elsewhere.
+            if key not in targets or target != key:
+                raise _protected_entry(session, key, kind)
+            protected = protected or (key, kind)
+            continue
         if not target and withdrawn is not None:
             removed[key] = _release_empty_row(session, record, payload,
                                               later_marker=removed.get(key), withdrawn=withdrawn)
             continue
-        if not target or any(payload.get(field) for field in (
-                'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
+        if not target:
             raise Conflict('This change would detach a recorded result. Its original plan has been kept.')
         if key not in targets and key not in changed:
             if any(payload.get(field) for field in (
@@ -183,12 +227,15 @@ def _worksheet_moves(session, root, targets, retained=None, withdrawn=None):
             changed[key] = payload
         if target != key:
             moves.append((record, payload, target))
+    if protected:
+        raise _protected_entry(session, *protected)
     return moves, changed
 
 
 def _resolve_conditions(previous, plan, facts, changed, targets, retained, action, token):
     affected = {key for key, state in facts.states.items() if state == 'tested' and key not in targets}
-    affected.update(k for k, row in changed.items() if any(row.get(f) for f in ('result', 'comment', 'observation')))
+    affected.update(k for k, row in changed.items() if any(
+        row.get(f) for f in ('result', 'comment', 'observation', 'execution_details')))
     if not affected:
         if action or token:
             raise Conflict('The affected tests changed. Check the current plan before confirming.')
@@ -211,13 +258,26 @@ def _resolve_conditions(previous, plan, facts, changed, targets, retained, actio
             for k, (_, old) in changes.items()}
 
 
-def _start_retests(session, plan, retests):
-    # Keep the original entry and execution time. Only this blank row is current for the new condition.
-    for (group, row, step), prior in retests.items():
-        version = prior['worksheet_version'] + 1
+def _start_changed_conditions(session, plan, retests, changed, retained):
+    """A composite correction needs a new checked scope even when observations are retained."""
+    updates = {key: (prior['worksheet_version'], dict(prior_execution=prior)) for key, prior in retests.items()}
+    if any(row.get('execution_details') for row in changed.values()):
+        from backend.application.matrix_step_identity import binding
+        from backend.application.report_authoring.detail_outcomes import changed_detail_scope
+        from backend.application.report_authoring.results_worksheet import plan_for_snapshot
+        projected = plan_for_snapshot(plan)
+        parents = {(g['id'], s['row_id'], s['token']): s for g in projected['groups'] for s in g['rows']}
+        identities = {quantity_key(q): binding(q) for q in plan.step_quantities}
+        for key, previous in changed.items():
+            if previous.get('execution_details'):
+                new = retained[key]
+                fields = changed_detail_scope(previous, parents[new], identities[new], retest=retests.get(new))
+                updates[new] = previous['version'], fields
+    for (group, row, step), (previous_version, fields) in updates.items():
+        version = previous_version + 1
         payload = dict(group_id=group, row_id=row, step_token=step, version=version, current_execution=True,
-                       prior_execution=prior, result='', comment='', observation='', observation_mode='result',
-                       decision=None, basis='none', base_result='', base_comment='', body_fields={})
+                       result='', comment='', observation='', observation_mode='result',
+                       decision=None, basis='none', base_result='', base_comment='', body_fields={}, **fields)
         raw = json.dumps(payload, ensure_ascii=False)
         session.add(Worksheet(project_id=plan.version.project_id, matrix_id=plan.version.confirmed_matrix_id,
                               group_id=group, row_id=row, step_token=step, version=version,
@@ -274,7 +334,7 @@ def publish_current(repository, root, published, condition_action=None, conditio
         record.group_id, record.row_id, record.step_token = target
         payload.update(group_id=target[0], row_id=target[1], step_token=target[2])
         record.payload_json = json.dumps(payload, ensure_ascii=False)
-    _start_retests(session, snapshot, retests)
+    _start_changed_conditions(session, snapshot, retests, changed, retained)
     session.flush()
     for model, order in ((Group, Group.group_order), (Row, Row.row_order)):
         session.execute(delete(model).where(model.confirmed_matrix_id == matrix, order < 0))

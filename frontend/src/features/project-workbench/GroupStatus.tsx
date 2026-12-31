@@ -4,7 +4,7 @@ import {noteChanged} from "../../api/reportEvidenceChanges";
 import {ApiRequestError,updateGroupCompletion,type TestGroup} from "../../api/client";
 import {ActionButton,IconButton} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
-import {executionLabels,groupLabel,countProgress,isRemaining,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
+import {executionLabel,executionLabels,groupLabel,countProgress,isRemaining,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
 import type {useOverviewReads} from "./overviewReads";
 import {actionLabels,useGroupCommands} from "./groupCommands";
 import {ManagementActions,ManagementForm,ManagementHistory} from "./GroupManagement";
@@ -78,7 +78,7 @@ function actionReason(step:StepProgress) {
     facts?.outcome ? !facts.verified_fail && !facts.reported_fail && stepCaption(step) :
       step.execution!=="tested" && executionLabels[step.execution],
     facts?.result_conflict,
-    facts?.blocked,
+    facts?.detail_summary && !facts.restriction?executionLabel(step):facts?.blocked,
     ...facts?.reasons ?? [],
   ].filter(Boolean))].join(" · ");
 }

@@ -85,7 +85,7 @@ def step_progress(step, *, ordinary=False):
     if not ordinary:
         return 'review'
     return {'pass': 'pass', 'acceptable': 'acceptable', 'fail': 'fail',
-            'failed': 'fail', 'refer': 'refer'}.get(comment, 'review')
+            'failed': 'fail', 'refer': 'refer', 'ref': 'refer'}.get(comment, 'review')
 
 
 def group_progress(steps, *, attested, stale, prior_conflict, reliable):

@@ -365,6 +365,7 @@ def _validate_current_plan(rows):
     groups = {g["confirmed_group_id"]: g["draft_group_id"] for g in rows["confirmed_matrix_groups"]}
     lines = {r["confirmed_row_id"]: r["draft_row_id"] for r in rows["confirmed_matrix_rows"]}
     keys, identities, scopes = set(), set(), set()
+    bindings = {}
     for item in rows["confirmed_matrix_step_quantities"]:
         physical = item["confirmed_step_quantity_id"]
         identity = item.get("step_id", physical)
@@ -379,17 +380,27 @@ def _validate_current_plan(rows):
         keys.add(key)
         identities.add(identity)
         scopes.add(scope)
+        bindings[key] = identity, scope
     if keys != _execution_step_keys(rows, version):
         raise ValueError("The current step bindings do not match the Matrix cells.")
     start = decode_start(version["current_execution_json"])
     history = _execution_histories(rows, {matrix: version}).get(matrix, ())
     if validate_history(history, initial=start).keys() - keys:
         raise ValueError("An execution does not belong to the current Matrix.")
+    details, latest = [], {}
     for record in rows.get("results_worksheet_revisions", ()):
         key = record["group_id"], record["row_id"], record["step_token"]
         data = json.loads(record["payload_json"])
         if key not in keys or key != (data["group_id"], data["row_id"], data["step_token"]):
             raise ValueError("A worksheet entry does not belong to its current step.")
+        latest[key] = max(latest.get(key, 0), record["version"])
+        if "execution_details" in data:
+            if data["version"] != record["version"]:
+                raise ValueError("Execution detail revision mismatch.")
+            details.append((key, data))
+    if details:
+        from .worksheet_details import validate_details
+        validate_details(rows, details, bindings, latest)
 
 
 def _validate_step_bindings(rows):

@@ -33,6 +33,7 @@ class ProjectInformation:
     matrix_basis_conflict: bool = False
     application_notes: tuple[str, ...] = ()
     application_sources: tuple[str, ...] = ()
+    matrix_revision: int | None = None
 
     @property
     def approver(self):

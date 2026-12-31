@@ -1,7 +1,7 @@
 """Compose a fresh read of project authority for each preview and write check."""
-from backend.application.confirmed_matrix_test_record_preview_service import (
-    BuildConfirmedMatrixTestRecordPreviewCommand, ConfirmedMatrixTestRecordPreviewService,
-)
+from dataclasses import replace
+
+from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.report_authoring.project_information import ProjectInformation
 from backend.application.report_authoring.plan_review import specification_review
 from backend.infrastructure.storage.repositories.records import FileAssetRepository
@@ -47,9 +47,9 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
         raise ReportAuthoringConflict('The active Matrix changed. Reload the report.')
     groups = ()
     if current:
-        preview = ConfirmedMatrixTestRecordPreviewService(confirmed_store=matrix).build_preview(
-            BuildConfirmedMatrixTestRecordPreviewCommand(project_id=project_id))
-        groups = preview.groups
+        groups = project_confirmed_matrix(current).groups
+        if matrix.is_current_copy(context['matrix_id']):
+            groups = tuple(replace(g, scoped_methods=True) for g in groups)
     if not groups:
         warnings.append('Update project information after confirming the Matrix to fill chapters 4–6.')
     schedule = schedule_reader.get_latest_confirmed(project_id)
@@ -75,5 +75,6 @@ def read_information(session, project_id, context, *, basic_reader, basic_inform
     except (ValueError, OSError) as exc:
         template, template_error = None, str(exc)
     return ProjectInformation(report, bool(confirmed), template, template_error, tuple(warnings),
+                              matrix_revision=current.version.confirmed_revision if current else None,
                               schedule=schedule, basis_review=basis_review,
                               matrix_basis_conflict=bool(matrix_conflict), **header_defaults)

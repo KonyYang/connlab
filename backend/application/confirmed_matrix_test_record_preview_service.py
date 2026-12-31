@@ -59,6 +59,7 @@ class ConfirmedMatrixTestRecordPreviewStep:
     requirement_is_override: bool = False
     confirmed_group_id: str | None = None
     confirmed_row_id: str | None = None
+    record_index: int | None = None
 
     @property
     def display_token(self) -> str:
@@ -74,6 +75,7 @@ class ConfirmedMatrixTestRecordPreviewGroup:
     sample_quantity_expression: str
     step_count: int
     steps: tuple[ConfirmedMatrixTestRecordPreviewStep, ...]
+    scoped_methods: bool = False
 
 
 @dataclass(frozen=True, slots=True)

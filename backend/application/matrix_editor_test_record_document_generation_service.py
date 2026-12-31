@@ -1,6 +1,7 @@
 """Generate Word Test Record previews from current Matrix Editor UI state."""
 
 from __future__ import annotations
+from backend.application.test_record_details import RecordDetails
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -109,7 +110,9 @@ class MatrixEditorTestRecordDocumentGenerationService:
         intake_draft_store: IntakeDraftLookup | None = None,
         application_form_store: ApplicationFormLookup | None = None,
         basic_information_reader: ConfirmedBasicInformationReader | None = None,
+        record_details: RecordDetails | None = None,
     ) -> None:
+        self._record_details = record_details
         self._project_store = project_store
         self._writer = writer
         self._ltrs = ltr_store
@@ -136,6 +139,8 @@ class MatrixEditorTestRecordDocumentGenerationService:
                 groups=command.groups, rows=command.rows,
                 step_text_overrides=command.step_text_overrides,
             )
+            if self._record_details:
+                preview_groups = self._record_details.editor_groups(command, preview_groups)
         except ValueError as exc:
             raise MatrixEditorTestRecordDocumentGenerationError(str(exc)) from exc
         if not preview_groups:

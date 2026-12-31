@@ -63,10 +63,11 @@ export function useReportTables({projectId,state,drafts,disabled,beginOperation,
       release();
     }
   }
-  function render(chapter:ReportChapter,locked:boolean) {
+  function render(chapter:ReportChapter,locked:boolean,plan?:TableDraft['plan']) {
     const shared=drafts?.chapter(chapter.id);
     const entry=shared?.table ? {edits:shared.edits,cells:shared.methodCells} : !stale && draft?.entries[chapter.id];
     const model:TableDraft={
+      plan,
       projectId,chapter,source:{source_name:current.file_name,source_sha256:current.artifact?.sha256 || ''},
       edits:entry ? entry.edits : {},cells:entry ? entry.cells : [],
       change(edits,cells) {

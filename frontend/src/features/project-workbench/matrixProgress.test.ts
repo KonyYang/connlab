@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import type {ConfirmedMatrixTestRecordPreview} from '../../api/client';
 import type {GroupCompletion,StepStatus} from '../../api/client';
 import {buildMatrixProjectionViewModel} from './projectWorkbenchMatrixProjectionSelectors';
-import {buildProgress, matchesProgress, reportLabel, reports, stepMarkers, stepCaption, stepSymbols, markerLabels} from './matrixProgress';
+import {buildProgress, executionLabel, matchesProgress, reportLabel, reports, stepMarkers, stepCaption, stepSymbols, markerLabels} from './matrixProgress';
 
 const plan=buildMatrixProjectionViewModel({
   project_id:'p',confirmed_matrix_id:'m',
@@ -37,6 +37,16 @@ it('does not present missing evidence as explicit non-execution or a pass',()=>{
 });
 
 const match={group_id:'g',row_id:'r',step_token:'2(a)',state:'tested',verified_pass:true,decision:'pass',written:true} as StepStatus;
+it('keeps a compound test as one plan step while showing the detail count',()=>{
+  const detail_summary={finished:2,applicable:3,total:3,passed:2,failed:0,references:0,review:0};
+  const pending=stepFor([{...match,verified_pass:false,state:'not_tested',outcome:'pending',finished:false,detail_summary}]);
+  expect(executionLabel(pending)).toBe('2/3 details complete');
+  expect(matchesProgress(pending,{search:'',filter:'remaining'})).toBe(true);
+  const complete=stepFor([{...match,verified_pass:false,outcome:'refer',finished:true,
+    detail_summary:{...detail_summary,finished:3,references:1}}]);
+  expect(executionLabel(complete)).toBe('3/3 details complete · Done');
+  expect(matchesProgress(complete,{search:'',filter:'remaining'})).toBe(false);
+});
 function stepFor(rows:StepStatus[],scope={}) {
   const snapshot={project_id:'p',confirmed_matrix_id:'m',groups:[{group_key:'g',group_id:'g',steps:rows}],...scope} as GroupCompletion;
   return Array.from(buildProgress(plan,snapshot).steps.values())[0];

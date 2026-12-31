@@ -68,12 +68,13 @@ function move(event:KeyboardEvent<HTMLTextAreaElement>,column:Field) {
 }
 
 type Props={
+  detail?:{token:string;change:(field:Field,text:string,chosen:boolean)=>void};
   field:Field;hint?:string;value:Row;edits:WorksheetEdits;locked:boolean;
   direct?:boolean;help?:string;wordings?:string[];reading?:TemperatureCheck;templates?:string[];cleared?:boolean;
   onExclude?:()=>void;excluded?:boolean;onChoice?:()=>void;normalResult?:string;
   quick:boolean;source?:QuickFillSource;withdraw:boolean;
 };
-export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading,
+export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading,detail,
     onExclude,excluded,onChoice,normalResult,templates=[],cleared}:Props) {
   const input=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false);
@@ -125,6 +126,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
       return;
     }
     if (comment && text==='N/A' && onExclude) return onExclude();
+    if (detail) return detail.change(field,text,true);
     if (text===menuValue && (direct || !comment || menuValue!==value[field])) {
       if (!current) return;
       const saved=edits.snapshot.get(key)?.saved;
@@ -175,7 +177,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
         return;
       }
     }
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase()==='z') {
+    if (!detail && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase()==='z') {
       const prior=edits.undoCell(value.group_id);
       if (prior) {
         event.preventDefault();
@@ -207,7 +209,8 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
     }
     move(event,field);
   }
-  const name='Step '+value.step_token+' '+(comment?'Comment':'Result');
+  const token=detail?.token ?? value.step_token;
+  const name='Step '+token+' '+(comment?'Comment':'Result');
   const textarea=<textarea ref={input} data-field={field} data-edit-key={key} disabled={locked} rows={1} maxLength={16384}
     aria-label={name} aria-describedby={help} aria-keyshortcuts={items.length?'Alt+ArrowDown':undefined}
     data-quick={accepting?true:undefined}
@@ -273,6 +276,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
       // selection. Keep it in the editor's undo history once.
       // One edit can span multiple autosaves. Blur starts a new edit even
       // when the next text happens to extend the previously saved word.
+      if (detail) return detail.change(field,next,false);
       if (comment && edits.currentExecution && commentStart.current===undefined) {
         const entry=edits.snapshot.get(key);
         // The prior edit may still be waiting for its one outstanding receipt.
@@ -289,7 +293,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   return <div className="c6-comment-field">
     {textarea}
     {!!items.length && <IconButton icon="chevron-down" className="c6-comment-trigger" tabIndex={-1} variant="quiet"
-      label={'Show '+label.toLowerCase()+' for step '+value.step_token} title={label+' · Alt+↓'}
+      label={'Show '+label.toLowerCase()+' for step '+token} title={label+' · Alt+↓'}
       aria-haspopup="listbox" aria-expanded={opened} aria-controls={opened?listId:undefined} disabled={locked}
       onMouseDown={event=>event.preventDefault()} onClick={()=>{
         if (composing.current) return;

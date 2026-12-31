@@ -149,6 +149,27 @@ def keep_closing_note(body):
         _pagination_flag(p, 'pPr', 'keepNext', True)
 
 
+def _keep_simple_rows(rows, columns):
+    for row in rows:
+        if row.xpath('./w:trPr/w:cantSplit|.//w:vMerge|.//w:gridSpan|.//w:tbl|.//w:drawing|.//w:object'
+                     '|.//w:pict|.//w:ins|.//w:del|.//w:pageBreakBefore|.//w:br[@w:type="page"]', namespaces=NS):
+            continue
+        cells = row.findall('w:tc', NS)
+        if len(cells) == columns and all(len(text(c)) < 750 and len(c.findall('w:p', NS)) <= 8 for c in cells):
+            _pagination_flag(row, 'trPr', 'cantSplit', True)
+
+
+def protect_expanded_results(table):
+    """Detail rows may push ordinary tests onto the next page of the same generated table."""
+    from .group_photos import protect_result_openings
+
+    protect_result_openings([table])
+    rows = table.findall('w:tr', NS)
+    if rows[0].find('w:trPr/w:tblHeader', NS) is None:
+        _pagination_flag(rows[0], 'trPr', 'tblHeader', True)
+    _keep_simple_rows(rows[2:], 6)
+
+
 def protect_method_rows(root):
     """Keep ordinary customer method rows intact. Preserve explicit and complex layout."""
     from backend.application.report_authoring.methods import method_headers
@@ -163,10 +184,4 @@ def protect_method_rows(root):
         rows = node.findall('w:tr', NS)
         if not rows or not method_headers([text(c) for c in rows[0].findall('w:tc', NS)]):
             continue
-        for row in rows[2:]:
-            if row.xpath('./w:trPr/w:cantSplit|.//w:vMerge|.//w:gridSpan|.//w:tbl|.//w:drawing|.//w:object'
-                         '|.//w:pict|.//w:ins|.//w:del|.//w:pageBreakBefore|.//w:br[@w:type="page"]', namespaces=NS):
-                continue
-            cells = row.findall('w:tc', NS)
-            if len(cells) == 4 and all(len(text(c)) < 750 and len(c.findall('w:p', NS)) <= 8 for c in cells):
-                _pagination_flag(row, 'trPr', 'cantSplit', True)
+        _keep_simple_rows(rows[2:], 4)

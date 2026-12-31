@@ -6,7 +6,7 @@ from uuid import UUID, uuid5
 from backend.domain.results_worksheet import current_inspection, inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
-from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression
+from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression, voltage_drop_comment
 from .thermal_conditions import TEMPERATURE_RISE
 
 _READING = re.compile(r'([+-]?\d+(?:\.\d+)?)\s*(?:°\s*C|℃)?', re.I)
@@ -83,9 +83,25 @@ def result_conflict(step, draft):
     comment = draft['comment'].strip().rstrip('.。').casefold()
     if missing_reading(step, draft['result']) and comment not in ('', 'pending', 'on-going'):
         return 'Complete the missing reading or choose Pending.'
+    if comment in ('ref', 'refer'):
+        result = draft['result']
+        if issue := inspection_conflict(step, result, 'refer'):
+            return issue
+        # A table number is not a reading. A measured failure still needs
+        # its own decision even when the operator also names a table.
+        thermal, problem = _temperature_check(step, result)
+        measured = thermal or measured_comment(step, result)
+        if measured == 'Fail':
+            return 'Measured values indicate Fail. Check Result and Comment before using Refer.'
+        if (problem or measured == 'Pending') and re.search(
+                r'\d\s*(?:°|℃|[μµumkMG]?(?:Ω|V|A|N|Hz)\b)|^[\s<>≤≥=+-]*\d', result):
+            return problem or 'Check the reading and requirement before using Refer.'
+        return None
     if comment not in ('pass', 'acceptable', 'fail', 'failed'):
         return None
     passing = comment in ('pass', 'acceptable')
+    if voltage_drop_comment(step, draft['result']) == 'Pending':
+        return 'Check the voltage drop in mV and test current against the contact resistance condition.'
     thermal, issue = _temperature_check(step, draft['result'])
     exempt = (draft.get('customer_exemption') or '').strip()
     if passing:

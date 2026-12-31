@@ -293,12 +293,16 @@ def _save_row(ctx, row, signing, now):
     draft_change = None
     if signing:
         record.update(status='confirmed', confirmed_at=now, confirmed_by=ctx.leader)
+        if stamp := ctx.word.get('measurement_grid'):
+            record['measurement_grid'] = stamp
         draft = ctx.drafts.get(step_key(target))
         # Even an intentionally cleared manual draft is the engineer's property.
         if not (row.get('word_result') or row.get('word_comment')) and (not draft or draft.get('measurement_id')):
             draft = dict(_ident(target), version=row['draft_version'] + 1, basis=row['word_basis'],
                          result=row['summary'], comment=row['suggested'].title(), observation='',
                          base_result='', base_comment='', decision=None, measurement_id=row['id'])
+            if stamp:
+                draft['measurement_grid'] = stamp
             draft_change = (draft, str(uuid4()), _digest(draft))
             record['draft_version'] = draft['version']
     else:

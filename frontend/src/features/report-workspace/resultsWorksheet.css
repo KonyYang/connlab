@@ -406,18 +406,18 @@
   }
   .c6-grid[data-full=false] thead th:last-child { display: block; position: static; width: 100%; height: auto; }
   .c6-grid[data-full=false] .c6-confirm { flex-direction: row; min-height: 32px; gap: var(--cl-gap); }
-  .c6-grid[data-full=false] tr[data-step-row] {
+  .c6-grid[data-full=false] tr:is([data-step-row],.rs-child) {
     display: grid;
     grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
     gap: 6px 10px;
     padding: 10px;
     border-bottom: 1px solid var(--cl-line);
   }
-  .c6-grid[data-full=false] tr[data-step-row]:is(.is-target,:focus-within) {
+  .c6-grid[data-full=false] tr:is([data-step-row],.rs-child):is(.is-target,:focus-within) {
     box-shadow: inset 3px 0 var(--cl-accent);
     background: var(--cl-tint);
   }
-  .c6-grid[data-full=false] tr[data-step-row] > td[data-label] {
+  .c6-grid[data-full=false] tr:is([data-step-row],.rs-child) > td[data-label] {
     width: auto; height: auto; min-width: 0; position: static; text-align: left;
     padding: 0; border: none; box-shadow: none; background: transparent;
   }

@@ -5,6 +5,7 @@ from decimal import Decimal
 from backend.domain.electrical_workbook_blocks import clean
 from backend.domain.report_result_semantics import number
 from backend.domain.resistance_import_layout import category_name
+from backend.domain.results_worksheet import measurement_text
 from backend.domain.step_semantics import llcr_limit, llcr_quantity
 
 
@@ -101,9 +102,33 @@ def _currents(text, channels):
     return currents if currents.keys() == channels else {}
 
 
+def voltage_drop_rule(step):
+    """A standalone contact test with one stated current and an explicit mV limit."""
+    name = step.get("test_item") or step.get("test") or ""
+    if not re.fullmatch(r"Contact Resistance(?:\s*\(Voltage Drop\))?", name.strip(), re.I):
+        return None
+    text = measurement_text(step.get("requirement")).replace("<=", "≤")
+    decimal = r"(\d+(?:\.\d+)?|\.\d+)"
+    limit = re.fullmatch(rf"(?:(?i:Voltage Drop):?)?([≤<]){decimal}mV", text)
+    current = re.fullmatch(rf"{decimal}A(?:\s*DC)?", measurement_text(step.get("condition")))
+    if limit and current and Decimal(current[1]) > 0:
+        return ("<=" if limit[1] == "≤" else "<"), Decimal(limit[2]), current[1]
+    return None
+
+
+def measured_millivolts(row):
+    """Use source voltage directly. A rounded derived resistance must never decide a drop limit."""
+    if row.get("source_unit") not in ("mV", "V") or number(row.get("bulk_value") or 0):
+        raise ValueError("Check the measured voltage unit and bulk correction for the voltage drop.")
+    return number(row["raw_value"]) * (1000 if row["source_unit"] == "V" else 1)
+
+
 def cr_specified_currents(target, categories):
     """The specified amperes come from the confirmed Matrix, by measured category."""
-    return _currents(target["condition"], {category_key(category) for category in categories})
+    channels = {category_key(category) for category in categories}
+    if len(channels) == 1 and (rule := voltage_drop_rule(target)):
+        return {next(iter(channels)): Decimal(rule[2])}
+    return _currents(target["condition"], channels)
 
 
 def _actual_cr(row, value, current):
@@ -143,7 +168,16 @@ def resistance_limits(block, target, groups, issues, notes):
     phase = target["stage_index"] or int(bool(_FOLLOW.match(clean(block["stage"]))))
     channels = {category_key(label) for label in groups}
     if block["metric"] == "cr":
+        prior = len(issues)
         _check_cr(block, target, groups, channels, issues)
+        if rule := voltage_drop_rule(target):
+            if len(issues) > prior:
+                return {}
+            for cell, text in block.get("specifications", {}).items():
+                if voltage_drop_rule(dict(target, requirement=text)) != rule:
+                    issues.append(f"Check the voltage limit at {cell} against the Matrix.")
+                    return {}
+            return {category: ("voltage_drop", *rule[:2]) for category in channels}
     final = target["stage_index"] == target["stage_count"] - 1
     limits = _limits(target["requirement"], phase, channels, final)
     if not limits or any(quantity != block["quantity"] for quantity, _, _ in limits.values()):

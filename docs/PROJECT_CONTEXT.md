@@ -167,14 +167,17 @@ Do not use a dated snapshot as a substitute for the code.
   confirmed authority; first confirmation reuses the imported draft and preserves source lineage.
 - Registry Matrix confirmation is derived from active confirmed authority, not legacy Project status;
   it does not imply that all prerequisites for test execution are satisfied.
-- Confirming a Matrix archives its source draft as `superseded`; confirmed authority keeps that
-  lineage record and its immutable confirmed snapshot.
+- First confirmation retains source lineage. On the current-copy path a subsequent plan edit
+  updates the same current Matrix and advances its revision. Legacy confirmed snapshots remain
+  readable under the compatibility rules.
 - Startup reconciliation may physically remove only stale draft aggregates that are not referenced by
   any confirmed Matrix version. Source-import snapshots and confirmed Matrix history remain intact.
 - Archived drafts are read-only and cannot be reactivated by a stale save request.
 - Step numbers are numeric. Suffixes such as (a) label footnotes. Existing physical references retain
   their original spelling. Editing a marker on an unambiguous number preserves the step's content.
-  Saving leaves the active plan unchanged. Confirm currently publishes a snapshot. See the
+  Saving a draft leaves the active plan unchanged. Apply in Report Editor uses the same Matrix
+  confirmation transaction. Execution detail numbers such as 3-2 exist only in output projections
+  and the worksheet. See the
   [current Matrix migration baseline](architecture/current_matrix_baseline.md) for the compatibility
   boundary and the P3 exit checks.
 - An excluded group keeps its text in the working draft. Null inherits defaults; an explicit empty
@@ -341,6 +344,10 @@ Do not use a dated snapshot as a substitute for the code.
   Office background processing retain their existing behavior.
 
 ### Test steps and report evidence
+
+For ordinary current reports see [Matrix and Report Editor](architecture/report_matrix_details.md).
+Chapters 4 and 5 summarize the plan. Chapter 6 can expand one step into several executions.
+Count the parent once, and keep condition-dependent evidence with its original execution scope.
 
 [Step semantics and report safety](operational/ui3a_step_semantics.md) covers the three workspaces,
 state ownership, Matrix revision handling and legacy evidence. Follow the approved

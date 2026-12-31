@@ -4,6 +4,7 @@ import {requestJson} from './client';
 import type {WorksheetIdentity,WorksheetDraft,WorksheetWrite} from './resultsWorksheet';
 
 export type TestedRow = WorksheetIdentity & {
+  detail_summary?:WorksheetDraft['detail_summary'];
   state:'unknown'|'tested'|'not_tested';
   blocked?:string|null;
   restriction?:'not_applicable'|'incomplete'|'conflict'|null;

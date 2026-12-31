@@ -8,6 +8,7 @@ from backend.domain.force_review_limits import Limit
 from backend.domain.force_semantics import force_directions, is_mis_mating
 from backend.domain.inspection_presets import change_test
 from backend.domain.report_result_semantics import electrical_measurement
+from backend.domain.resistance_review_limits import voltage_drop_rule
 from backend.domain.results_worksheet import measurement_text
 from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
 
@@ -70,7 +71,7 @@ def _result_key(text):
         text = re.sub(r'\s*@\s*', '@', text)
     if '°' in text:
         # Ignore the table number only in the comparison. Keep the test current.
-        text = re.sub(r'(?<=[CA])\s*[,;]?\s*Details see Table[ -]\d+$', '', text, flags=re.I)
+        text = re.sub(r'(?<=[CA])\s*[,;.]?\s*(?:Details see )?Table[ -]\d+$', '', text, flags=re.I)
     text = re.sub(r'\s*~\s*', '~', text)
     return re.sub(r'\s*[,;]\s*(?=Un-mating\b|ΔR|No )', '; ', text)
 
@@ -215,6 +216,28 @@ def _contact(text):
     return [_Format(f'{label}≤ {SLOT} {limit[4]}{change}', checks)]
 
 
+def _voltage_drop(step):
+    if step.get('execution_issue') or step.get('qualitative'):
+        return None
+    if rule := voltage_drop_rule(step):
+        op, value, current = rule
+        return Limit(op, value, 'mV'), current
+    return None
+
+
+def voltage_drop_comment(step, result):
+    rule = _voltage_drop(step)
+    if not rule:
+        return None
+    limit, current = rule
+    text = measurement_text(result).replace('<=', '≤')
+    reading = re.fullmatch(rf'(?:≤|<|=)?({_NUMBER})mV\s*(?:@|at\s+)\s*({_NUMBER})A(?:\s*DC)?'
+                           r'(?:\s*[,;]?\s*(?i:(?:Details see )?Table[ -]\d+))?', text)
+    if not reading or Decimal(reading[2]) != Decimal(current):
+        return 'Pending'
+    return 'Pass' if limit.satisfies(Decimal(reading[1])) else 'Fail'
+
+
 def _formats(step):
     """Keep a short allowlist. Unclear, compound or incompatible criteria get no default."""
     if step.get('execution_issue') or step.get('qualitative'):
@@ -222,6 +245,9 @@ def _formats(step):
     text = measurement_text(step.get('requirement')).replace('>=', '≥').replace('<=', '≤')
     test = step.get('test', '').strip()
     metrics = set(step.get('metrics', ()))
+    if check := _voltage_drop(step):
+        limit, current = check
+        return [_Format(f'≤ {SLOT} mV @ {current} A', (limit,))]
     if metrics == {'ir'}:
         return _insulation(text)
     if metrics == {'dwv'}:
@@ -253,6 +279,8 @@ def result_templates(step):
 def measured_comment(step, result):
     if not result.strip():
         return None
+    if outcome := voltage_drop_comment(step, result):
+        return outcome
     if 'ir' in step.get('metrics', ()):
         result = re.sub(r'(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=\s*[MG]Ω)',
                         lambda match: match[0].replace(',', ''), result)

@@ -215,6 +215,8 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
     from .current_results import result_conflict, supports_ordinary_entry
     from .result_templates import missing_reading
     by_key = {step_key(d): d for d in drafts}
+    if comparison and any(d.get('measurement_id') for d in by_key.values()):
+        comparison.check_measurement_grid()
     groups = Counter(group['id'] for group in plan['groups'])
     former = {(r['label'], r['step_token']): r for r in (
         *comparison.records.values(), *comparison.text.values()
@@ -228,6 +230,10 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             row = results[key] = _empty(draft, key in linked)
             if groups[key[0]] != 1 or tokens[key[2]] != 1:
                 _review(row, 'Check the Matrix group and step identity.')
+                continue
+            if draft and draft.get('execution_details'):
+                if row['linked']:
+                    _review(row, 'Check linked evidence against the execution details.')
                 continue
             if draft and draft.get('excluded_from_execution') and draft.get('current_execution') and not row['linked']:
                 row.update(not_applicable=True, saved_result='', saved_comment='N/A')

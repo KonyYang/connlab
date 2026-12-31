@@ -16,6 +16,7 @@ from backend.application.matrix_editor_test_record_document_generation_service i
     MatrixEditorTestRecordRowInput,
 )
 from backend.application.matrix_step_text_output import MatrixStepTextOutputOverride
+from backend.application.test_record_details import RecordDetails
 from backend.application.project_basic_information_output import (
     ConfirmedBasicInformationReader,
 )
@@ -139,7 +140,9 @@ class MatrixEditorTestRecordPublicationService:
         document_generation_service: MatrixEditorTestRecordGenerator,
         file_gateway: TestRecordPublicationFileGateway,
         lifecycle_write_guard: ProjectLifecycleWriteGuard | None = None,
+        record_details: RecordDetails | None = None,
     ) -> None:
+        self._record_details = record_details
         self._workspaces = workspace_store
         self._authority_matcher = authority_matcher
         self._basic_information = basic_information_reader
@@ -426,6 +429,8 @@ class MatrixEditorTestRecordPublicationService:
             "basic_information_source_hash": source_hash,
             "blockers": list(blockers),
         }
+        if self._record_details and authority_status == 'confirmed':
+            payload['execution_details'] = self._record_details.structure(command.project_id)
         token = sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()

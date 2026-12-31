@@ -1,0 +1,175 @@
+import {Fragment,useState,type ReactNode} from 'react';
+import type {ExecutionDetail,WorksheetRow} from '../../api/resultsWorksheet';
+import {ActionButton} from '../../components/common/Actions';
+import {UiIcon} from '../../components/common/UiIcon';
+import {ExecutionDetailReview} from './ExecutionDetailReview';
+import {mergeDetailInput} from './executionDetails';
+import {CellInput} from './WorksheetInput';
+import {PlanActions,StepPlus,type LaunchStep} from './WorksheetStepActions';
+import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
+import {resultTemplates} from './worksheetResultTemplates';
+import {isExclusionMarker} from './worksheetReplies';
+
+type Props={
+  index:number;headers:string[];entry:Entry;edits:WorksheetEdits;revision:number;
+  value:Row;step:WorksheetRow;selected:boolean;full:boolean;locked:boolean;select:()=>void;
+  open?:LaunchStep;sources?:ReactNode;
+};
+
+function CompareDetails({entry,edits}:{entry:Entry;edits:WorksheetEdits}) {
+  const key=rowKey(entry.value);
+  const {latest,saved,detailWrite,message}=entry;
+  if (!detailWrite) return null;
+  const canMerge=latest && saved && saved.version<latest.version && !!mergeDetailInput(saved.execution_details ?? [],
+    detailWrite.execution_details,latest.execution_details ?? []);
+  return <div role="alert" className="rs-error">
+    <strong>{message || 'These details were not saved.'}</strong>
+    {latest && <div>
+      Saved in another window
+      {latest.execution_details?.length?latest.execution_details.map((row,i)=><div key={row.detail_id}>
+        {[latest.step_token+'-'+(i+1),row.test,row.method,row.condition,row.requirement,row.samples,row.result,row.comment,row.done?'Done':'',
+          row.exclusion_reason,row.customer_exemption,...(row.references ?? []).map(r=>[r.label,r.section].filter(Boolean).join(' '))]
+          .filter(Boolean).join(' · ')}</div>):' · '+[latest.result,latest.comment].filter(Boolean).join(' · ')}
+    </div>}
+    {!latest && <ActionButton size="compact" icon="refresh" onClick={()=>edits.retry(key)}>Retry details</ActionButton>}
+    {canMerge && <ActionButton size="compact" onClick={()=>edits.keepDetailChanges(key)}>Keep my changes</ActionButton>}
+    <ActionButton size="compact" variant="quiet" onClick={()=>edits.discard(key)}>{latest?'Use saved details':'Discard unsaved details'}</ActionButton>
+  </div>;
+}
+
+export function RetainedDetails({entry,edits}:{entry:Entry;edits:WorksheetEdits}) {
+  const request=entry.detailWrite!;
+  return <div role="alert" className="rs-error">
+    <strong>Unsent details from a different plan · Step {request.step_token}</strong>
+    <p>The Matrix changed. Copy any information you need before discarding this local input.</p>
+    <textarea readOnly rows={3} aria-label="Unsent details" value={request.execution_details.map((d,i)=>
+      [request.step_token+'-'+(i+1),d.test,d.method,d.requirement,d.description,d.condition,d.samples,d.result,d.comment,
+        d.done?'Done':'',d.exclusion_reason,d.customer_exemption,
+        ...d.references?.map(r=>[r.label,r.section].filter(Boolean).join(' ')) ?? []].join('\t')).join('\n')}/>
+    <ActionButton size="compact" variant="quiet" onClick={()=>edits.discard(rowKey(entry.value))}>Discard unsent details</ActionButton>
+  </div>;
+}
+
+function cellChange(row:ExecutionDetail,field:'result'|'comment',text:string,chosen:boolean):Partial<ExecutionDetail> {
+  if (field==='comment') return {comment:text,auto_comment:false,...(chosen && {done:true}),
+    ...(chosen && text==='Pass' && !row.result && row.normal_result && {result:row.normal_result})};
+  const suggest=chosen && (!row.comment || row.auto_comment) && text===row.normal_result;
+  return {result:text,...(chosen && {done:true}),...(suggest?{comment:'Pass',auto_comment:true}:
+    row.auto_comment?{comment:'',auto_comment:true}:{})};
+}
+
+function Summary({entry,rows,step,review}:{
+  entry:Entry;rows:ExecutionDetail[];step:WorksheetRow;review:(row:ExecutionDetail)=>void;
+}) {
+  const summary=entry.saved?.detail_summary;
+  const first=rows.findIndex(row=>row.issue || row.outcome==='review');
+  const index=first>=0?first:rows.findIndex(row=>row.outcome==='fail');
+  const finished=summary?.finished ?? rows.filter(d=>!d.exclusion_reason && d.done &&
+    d.outcome && ['pass','acceptable','fail','refer'].includes(d.outcome)).length;
+  const applicable=summary?.applicable ?? rows.filter(d=>!d.exclusion_reason).length;
+  const failed=summary?.failed ?? rows.filter(d=>!d.exclusion_reason && d.outcome==='fail').length;
+  const references=summary?.references ?? rows.filter(d=>!d.exclusion_reason && d.outcome==='refer').length;
+  return <div className="rs-summary">
+    <span>{applicable?finished+'/'+applicable+' complete':'Review N/A'}</span>
+    {rows.length>applicable && <small>{rows.length-applicable} N/A</small>}
+    {failed>0 && <strong className="rs-fail">{failed} Fail</strong>}
+    {references>0 && <span>{references} {references===1?'reference':'references'}</span>}
+    {finished<applicable && <span>Pending</span>}
+    {index>=0 && <button type="button" className="c6-step-open c6-direct-problem" onClick={()=>review(rows[index])}>
+      Check {step.token}-{index+1}</button>}
+  </div>;
+}
+
+export function ExecutionDetailRows({index,headers,entry,edits,revision,value,step,selected,full,locked,select,open,sources}:Props) {
+  const [expanded,expand]=useState(true);
+  const [menu,toggle]=useState(false);
+  const [active,show]=useState<{id:string;exclude?:boolean}>();
+  const rows=entry.detailWrite?.execution_details ?? entry.saved?.execution_details ?? [];
+  const problem=entry.status==='failed' || entry.status==='conflict' || entry.status==='rejected';
+  const attention=rows.some(row=>!!row.issue || row.outcome==='review' || row.outcome==='fail');
+  const width=full?7:6;
+  const busy=entry.status==='saving' || entry.status==='pending';
+  function review(row:ExecutionDetail,exclude=false) {
+    expand(true);show({id:row.detail_id,exclude});
+  }
+  return <>
+    <tr data-step-row="" data-step-index={index} className={'rs-parent'+(selected?' is-target':'')}
+      data-attention={attention || undefined} onFocus={select} onClick={select}>
+      <td data-label={headers[0]}>
+        <span className="rs-step">{step.token}
+          {open && <StepPlus open={open} token={step.token} disabled={locked || busy}/>}</span>
+        <button type="button" className="c6-step-open" aria-label={'Details for step '+step.token}
+          aria-expanded={menu} onClick={()=>toggle(!menu)}>Details</button>
+      </td>
+      <td data-label={headers[1]} colSpan={full?3:2}>
+        <button type="button" className="rs-parent-test" aria-expanded={expanded}
+          aria-label={(expanded?'Collapse':'Expand')+' step '+step.token+' execution details'} onClick={()=>expand(!expanded)}>
+          <UiIcon name={expanded?'chevron-down':'arrow-right'}/><strong>{step.test}</strong>
+        </button>
+        {step.condition && <span className="c6-step-condition">{step.condition}</span>}
+      </td>
+      <td data-result="" colSpan={3} tabIndex={-1}>
+        <Summary {...{entry,rows,step,review}}/>
+      </td>
+    </tr>
+    {problem && <tr className="c6-detail-row"><td colSpan={width}><CompareDetails {...{entry,edits}}/></td></tr>}
+    {menu && <tr className="c6-detail-row"><td colSpan={width}>
+      {open && <PlanActions open={open} disabled={locked || busy} details/>}
+      {sources}
+    </td></tr>}
+    {expanded && rows.map((row,i)=>{
+      const token=step.token+'-'+(i+1);
+      const visible=active?.id===row.detail_id;
+      const excluded=!!row.exclusion_reason;
+      const issue=excluded?'':isExclusionMarker(row.comment)?'Add a reason to confirm N/A.':row.issue;
+      const change=(patch:Partial<ExecutionDetail>)=>{
+        const {detail_id}=row;
+        const current=edits.snapshot.get(rowKey(value));
+        const base=current?.detailWrite?.execution_details ?? current?.saved?.execution_details;
+        if (!base?.some(item=>item.detail_id===detail_id) || locked) return;
+        edits.changeDetails(value,revision,base.map(item=>item.detail_id===detail_id?{...item,...patch}:item));
+      };
+      function input(field:'result'|'comment') {
+        const result=field==='result';
+        const detail={token,change:(key:'result'|'comment',text:string,chosen:boolean)=>change(cellChange(row,key,text,chosen))};
+        return <td data-label={headers[result?4:5]} data-column={field} className="c6-entry">
+          <CellInput field={field} value={{...value,result:row.result,comment:row.comment}} edits={edits}
+            detail={detail} excluded={excluded} locked={locked || excluded} quick={false} withdraw={false} direct
+            hint={result?row.normal_result || 'Enter result':'Pending'} wordings={result && row.normal_result?[row.normal_result]:undefined}
+            templates={result?resultTemplates(row.result_templates):undefined}
+            onExclude={()=>review(row,true)}/>
+          {result && !excluded && row.references?.map((link,j)=><button type="button" key={link.kind+link.id+j}
+            className="c6-step-open rs-reference" onClick={()=>review(row)}>
+            {link.label}{link.section?' · '+link.section:''}</button>)}
+          {result && issue && <div className="c6-direct-problem c6-difference">
+            <span>{issue}</span>{!visible && <button type="button" className="c6-step-open"
+              aria-label={'Review step '+token} onClick={()=>review(row)}>Review step</button>}
+          </div>}
+        </td>;
+      }
+      return <Fragment key={row.detail_id}>
+        <tr className="rs-child" data-outcome={excluded?undefined:row.outcome==='fail'?'Fail':row.outcome==='pass'?'Pass':undefined}
+          data-conflict={!!issue || undefined} onFocus={select} onClick={select}>
+          <td data-label={headers[0]}>{token}
+            <button type="button" className="c6-step-open" aria-label={'Details for step '+token} aria-expanded={visible}
+              onClick={()=>visible?show(undefined):review(row)}>Details</button></td>
+          <td data-label={headers[1]}><strong>{row.test}</strong>
+            {row.condition && <span className="c6-step-condition">{row.condition}</span>}
+            {!full && row.description && <span className="c6-step-description">{row.description}</span>}</td>
+          <td data-label={headers[2]}>{row.requirement}</td>
+          {full && <td data-label={headers[3]}>{row.description}</td>}
+          {input('result')}{input('comment')}
+          <td className="c6-sign" data-label="Done"><div>{excluded?<span title={row.exclusion_reason}>N/A</span>:
+            <label className="c6-row-check" data-execution="">
+              <input type="checkbox" aria-label={'Done · Step '+token} disabled={locked || isExclusionMarker(row.comment)}
+                checked={row.done} onChange={event=>change({done:event.target.checked})}/>
+            </label>}</div></td>
+        </tr>
+        {visible && <tr className="c6-detail-row"><td colSpan={width}>
+          <ExecutionDetailReview edits={edits} identity={value} token={token} detail={row}
+            exclude={!!active.exclude} disabled={locked} change={change} close={()=>show(undefined)}/>
+        </td></tr>}
+      </Fragment>;
+    })}
+  </>;
+}

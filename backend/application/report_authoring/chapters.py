@@ -350,10 +350,14 @@ def directory(service, project_id, output_id, revision):
             chapters = [tables.get(c['number'], c) for c in chapters]
         compare_tables(chapters, information.report.groups, information.table_signature,
                        retained(service.document_review._ancestors(state, output)))
+        for table_chapter in chapters:
+            if table_chapter['number'] in (4, 5) and information.matrix_revision:
+                table_chapter.update(matrix_id=information.report.confirmed_matrix_id,
+                                     matrix_revision=information.matrix_revision)
     for chapter in chapters:
         if chapter['number'] == 6:
-            from .report_notes import check_note_groups
-            check_note_groups(chapter, context)
+            from .report_notes import check_note_groups, projects_current_steps
+            check_note_groups(chapter, context, generated=projects_current_steps(service, state, context))
         if chapter['number'] in (3, 6):
             show_sources(service, state, output, chapter)
         if chapter['number'] == 5:

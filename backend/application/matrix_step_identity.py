@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from dataclasses import replace
 
 from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item, project_confirmed_matrix
-from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
+from backend.application.matrix_draft_identity import PlanOrigins, cloned_group_id, cloned_row_id
 from backend.application.matrix_step_cell_projection import occurrence_counts
 from backend.application.matrix_test_points_authority import step_point_selection
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -57,13 +57,45 @@ def _by_cell(quantities):
     return groups
 
 
-def continue_steps(active, published):
+def _explicit_steps(active, published, origins, groups, before, after):
+    """The operation specifies a one-to-one mapping, even when two siblings swap numbers."""
+    from backend.application.matrix_editor_session_contracts import MatrixEditorSessionDraftConflictError
+
+    old = {binding(q)[0]: q for q in active.step_quantities}
+    labels = defaultdict(dict)
+    remaining = dict(origins)
+    result = []
+    for new in published.step_quantities:
+        group = groups.get(new.draft_group_id)
+        slot = group, new.step_sequence
+        if slot not in remaining:
+            raise MatrixEditorSessionDraftConflictError('The plan changed. Check the step sequence again.')
+        source = remaining.pop(slot)
+        if source:
+            prior = old.pop(source.step_id, None)
+            if (not prior or prior.draft_group_id != group or prior.draft_row_id != source.draft_row_id
+                    or prior.step_sequence != source.sequence):
+                raise MatrixEditorSessionDraftConflictError('The selected step has changed. Reopen this group.')
+            identity, scope = binding(prior)
+            key = quantity_key(new)
+            unchanged = before[quantity_key(prior)] == after[key] and _measurement(prior) == _measurement(new)
+            new = replace(new, step_id=identity, execution_scope_id=scope if unchanged else None)
+            labels[new.confirmed_group_id][prior.step_sequence] = key[2]
+        result.append(new)
+    if remaining:
+        raise MatrixEditorSessionDraftConflictError('A planned step is missing. Check the sequence in Matrix.')
+    return _apply_sample_assignments(active, replace(published, step_quantities=tuple(result)), groups, labels)
+
+
+def continue_steps(active, published, *, origins: PlanOrigins | None = None):
     """Only exact clones can continue. Imported replacements never enter here."""
     draft = published.version.project_matrix_draft_id
     groups = {cloned_group_id(draft, g.draft_group_id): g.draft_group_id for g in active.groups}
     rows = {cloned_row_id(draft, r.draft_row_id): r.draft_row_id for r in active.rows}
     before, old_counts = _conditions(active)
     after, new_counts = _conditions(published)
+    if origins is not None:
+        return _explicit_steps(active, published, origins, groups, before, after)
     original = _by_cell(active.step_quantities)
     updated = []
     for new in published.step_quantities:
@@ -201,6 +233,15 @@ def current_plan_snapshot(previous, published):
     expanded = {q.confirmed_row_id for q in published.step_quantities if quantity_key(q) not in retained}
     group_ids = {g.confirmed_group_id: groups.get(g.draft_group_id, g.confirmed_group_id)
                  for g in published.groups}
+    # An address can be reused by a different sibling two or more edits later.
+    # Retire the row whenever an occurrence in a repeated cell moves.
+    old_keys = {quantity_key(q) for q in previous.step_quantities}
+    counts = Counter(key[:2] for key in old_keys)
+    prior_rows = {r.confirmed_row_id: rows.get(r.draft_row_id) for r in published.rows}
+    for key, (group, row, token) in continuing.items():
+        address = group_ids[group], prior_rows[row], token
+        if address != key and (address in old_keys or counts[key[:2]] > 1):
+            expanded.add(row)
     row_ids = {}
     for row in published.rows:
         old = rows.get(row.draft_row_id)

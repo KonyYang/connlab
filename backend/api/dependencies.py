@@ -875,12 +875,19 @@ def get_confirmed_matrix_authority_history_service(
     )
 
 
+def _record_details(session):
+    from backend.application.test_record_details import RecordDetails
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+    return RecordDetails(ConfirmedMatrixAuthorityRepository(session), WorksheetRepository(session))
+
+
 def get_confirmed_matrix_test_record_document_generation_service(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ConfirmedMatrixTestRecordDocumentGenerationService:
     """Build confirmed-authority Test Record Word generation service."""
     return ConfirmedMatrixTestRecordDocumentGenerationService(
+        record_details=_record_details(session),
         preview_service=ConfirmedMatrixTestRecordPreviewService(
             confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         ),
@@ -1107,6 +1114,7 @@ def get_matrix_editor_test_record_document_generation_service(
 ) -> MatrixEditorTestRecordDocumentGenerationService:
     """Build Matrix-Editor-current-state Test Record preview generation service."""
     return MatrixEditorTestRecordDocumentGenerationService(
+        record_details=_record_details(session),
         project_store=ProjectRepository(session),
         writer=TestRecordDocumentGateway(),
         ltr_store=LtrRecordRepository(session),
@@ -1123,6 +1131,7 @@ def get_matrix_editor_test_record_publication_service(
 ) -> MatrixEditorTestRecordPublicationService:
     """Build direct publication for a current-state Matrix Test Record."""
     return MatrixEditorTestRecordPublicationService(
+        record_details=_record_details(session),
         workspace_store=ProjectOfficialWorkspaceRepository(session),
         authority_matcher=ConfirmedMatrixTestRecordAuthorityMatcher(
             ConfirmedMatrixAuthorityRepository(session)
@@ -1671,8 +1680,18 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         from backend.infrastructure.office.report_authoring.worksheet_writer import write_worksheet
         return write_worksheet(data, rows)
 
+    def expand_worksheet_details(data, expansions):
+        from backend.infrastructure.office.report_authoring.worksheet_writer import expand_details
+        return expand_details(data, expansions)
+
+    def report_chapters(data):
+        from backend.infrastructure.office.report_authoring.chapters import WordChapters
+        return WordChapters().report_outline(None, data)[0]
+
     service.read_worksheet = get_worksheet_reader().with_context
     service.write_worksheet = write_worksheet
+    service.expand_worksheet_details = expand_worksheet_details
+    service.report_chapters = report_chapters
     service.measurement_store = get_measurement_store(session)
     from backend.application.report_authoring.project_information import WorkingReportPreparation
     from backend.infrastructure.office.report_authoring.project_word import prepare_word
@@ -2639,6 +2658,7 @@ def _build_project_folder_required_forms_service(session, settings):
         output_store=ProjectOutputRecordRepository(session),
     )
     test_record_service = ConfirmedMatrixTestRecordDocumentGenerationService(
+        record_details=_record_details(session),
         preview_service=ConfirmedMatrixTestRecordPreviewService(
             confirmed_store=confirmed_store,
         ),
