@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2059,7 +2059,7 @@
         "project-library-portability",
         "test-workspace"
       ],
-      "integrated_head": "cd8a18eb782ecc77a128d736743cda2ae86545c2",
+      "integrated_head": "4974ace2aac202667de868bb0591af25792fd477",
       "task": {
         "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
         "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
@@ -2121,7 +2121,7 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T14:48:01.554999Z",
+        "updated_at": "2026-12-31T14:49:55.678953Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2131,7 +2131,116 @@
           "summary": "User approved a local revision after Word verification, correcting scope to Done confirmation, matrix status, chapter 6 history templates and automatic extrema comments. Preserve release gates. No close or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+          "subject": "3dadbf50ef155a4fdf2eea1a809666ec5e4a9002",
+          "summary": "Confirm Chapter 6 entries through Done. Use history-backed empty formats and measured extrema for suggested comments, preserve manual decisions and specialist release safeguards, and show group progress independently of failures. Local integration only.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/group_completion_service.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/current_results.py",
+            "backend/application/report_authoring/result_templates.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/group_management.py",
+            "backend/domain/group_progress.py",
+            "backend/domain/results_worksheet.py",
+            "backend/infrastructure/storage/repositories/progress_reads.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/architecture/current_matrix_baseline.md",
+            "docs/operational/ux02.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/project-workbench/GroupManagement.tsx",
+            "frontend/src/features/project-workbench/GroupStatus.tsx",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/groupManagement.css",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "frontend/src/features/project-workbench/workbenchMatrix.css",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
+            "frontend/src/features/report-workspace/testedResults.ts",
+            "frontend/src/features/report-workspace/useCurrentExecution.ts",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/worksheetCurrent.ts",
+            "frontend/src/features/report-workspace/worksheetDirect.css",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetInput.css",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "frontend/src/features/report-workspace/worksheetResultTemplates.ts",
+            "tests/integration/test_current_execution_output.py",
+            "tests/integration/test_done_progress.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Independent QA ran 692 relevant Python tests in 17 files. One dependency warning. Included 29 Done tests passed again on the task worktree. No installed Office run for this revision."
+            },
+            {
+              "status": "passed",
+              "summary": "3362 checks across 34 specifications and 52 formats, including 252 numeric boundaries and preservation of manual and specialist decisions. No mismatches."
+            },
+            {
+              "status": "passed",
+              "summary": "Frontend 2662 passed, one optional profile test skipped. TypeScript and Vite build passed with a chunk size warning."
+            },
+            {
+              "status": "passed",
+              "summary": "Developer verified wide and narrow isolated browser fixtures, including 40 degrees against a strict 30 degree limit and paired force values of 32.5 and 14 N."
+            },
+            {
+              "status": "passed",
+              "summary": "Independent integration preflight matched all 48 committed paths, task tree and isolated QA copy to the reviewed digest manifest. Both worktrees clean, only board changes on primary."
+            }
+          ],
+          "roles": {
+            "qa": {
+              "status": "passed",
+              "summary": "Independent QA verified the reviewed file set, Python suite, boundary and frontend evidence."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented Chapter 6 worksheet, templates, verdicts and matrix progress with tests and documentation."
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "Independent review completed with findings resolved and 30 focused checks passing."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified exact scope and subject, base, clean worktrees, full manifest and validation evidence before serial integration."
+            },
+            "planner": {
+              "status": "passed",
+              "summary": "Independent plan delimited Done, measured extrema, manual decisions and source/release safeguards."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "3dadbf50ef155a4fdf2eea1a809666ec5e4a9002",
+            "primary_before": "3e4533de767351d8a45f3548624a366cdb90700a",
+            "integrated_head": "4974ace2aac202667de868bb0591af25792fd477",
+            "recovered": false
+          }
+        }
       }
     }
   }
