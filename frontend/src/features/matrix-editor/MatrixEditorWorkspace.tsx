@@ -1530,13 +1530,13 @@ function MatrixEditorSession({
         if (impact.active_confirmed_matrix_id !== activeConfirmedMatrixId ||
             impact.active_confirmed_revision !== activeConfirmedRevision) {
           setConfirmActiveState("error");
-          setConfirmActiveMessage("Matrix authority changed. Reload before reviewing this revision.");
+          setConfirmActiveMessage("Matrix authority changed. Reload before reviewing your changes.");
           return;
         }
         signature = impact.review_signature;
         if (!signature) {
           setConfirmActiveState("error");
-          setConfirmActiveMessage("Incomplete revision check. Reload before confirming.");
+          setConfirmActiveMessage("Incomplete Matrix check. Reload before confirming.");
           return;
         }
         if (impact.changes.length || impact.warnings.length || impact.before_steps !== impact.after_steps) {
@@ -1546,7 +1546,7 @@ function MatrixEditorSession({
       } catch (error) {
         if (!request.signal.aborted) {
           setConfirmActiveState("error");
-          setConfirmActiveMessage(parseRequestError(error, "Could not check the Matrix revision. Try again."));
+          setConfirmActiveMessage(parseRequestError(error, "Could not check the Matrix changes. Try again."));
         }
         return;
       } finally {
@@ -2342,7 +2342,7 @@ function MatrixEditorSession({
         aria-label="Matrix editor completion actions"
         className="matrix-editor-completion-dock"
       >
-        {!standalone && !currentPlan && <span className="mx-revision">{activeConfirmedRevision ? "v" + activeConfirmedRevision : "Draft"}</span>}
+        {!standalone && !activeConfirmedRevision && <span className="mx-revision">Draft</span>}
         <span aria-live="polite" role={confirmActiveState === "error" ? "alert" : undefined}>{checking ? "Checking revision…" : standalone ? "Planning session — export files to keep a copy." : completionStatusMessage}</span>
         <ActionBar label="Matrix decision" className="matrix-editor-completion-actions">
           {!standalone && !isLifecycleReadonly && (savedEditorDraftId || hasUnsavedChanges) &&

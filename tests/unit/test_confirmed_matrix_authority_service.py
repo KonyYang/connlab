@@ -359,7 +359,7 @@ class _ConfirmedStore:
             return self.created_snapshots[0] if self.created_snapshots else object()
         return None
 
-    def create_snapshot(self, snapshot):
+    def create_current_plan(self, snapshot):
         if self.raise_integrity_error:
             raise IntegrityError("insert", {}, Exception("unique conflict"))
         self.created_snapshots.append(snapshot)

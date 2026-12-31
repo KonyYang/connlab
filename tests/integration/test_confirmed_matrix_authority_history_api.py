@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from backend.api.main import app
 from tests.integration.test_confirmed_matrix_authority_api import _fill_matrix_dates
+from tests.integration.test_matrix_editor_session_api import _legacy_first_confirmation
 from tests.integration.test_matrix_revision_flow_api import (
     _client,
     _seed_project,
@@ -26,7 +27,7 @@ def test_confirmed_matrix_authority_history_api_returns_empty_entries_without_hi
 def test_confirmed_matrix_authority_history_api_returns_desc_history_with_recommendation(
     tmp_path,
 ) -> None:
-    client, engine, _ = _client(tmp_path)
+    client, engine, factory = _client(tmp_path)
     try:
         _seed_project("P1", tmp_path)
         source_import_id = _seed_source_import("P1", tmp_path)
@@ -43,6 +44,7 @@ def test_confirmed_matrix_authority_history_api_returns_desc_history_with_recomm
             json={"confirmed_by": "operator"},
         )
         assert confirmed_base.status_code == 201
+        _legacy_first_confirmation(factory)
 
         revision_create = client.post("/api/projects/P1/matrix-revisions")
         assert revision_create.status_code == 201

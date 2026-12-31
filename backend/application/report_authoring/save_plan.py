@@ -5,7 +5,7 @@ from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportTemplateContentConflict
-from backend.infrastructure.office.report_authoring.project_word import project_matrix_tables, same_sequence_value
+from backend.infrastructure.office.report_authoring.project_word import project_matrix_tables
 from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
 from . import save_replan, worksheet_publish
@@ -18,6 +18,7 @@ from .save_chapters import compose_edits
 from .save_evidence import Publication
 from .save_inputs import Unavailable, capture
 from .save_results import check_targets, include_receipt_values, protected_rows, recheck_preserved, select_rows
+from .summary_values import plan_numbers, same_sequence_value
 
 
 def _same_package(before, after):
@@ -108,25 +109,31 @@ def _status(info):
     return 'ready' if changed else 'verify_only' if verify else 'unchanged'
 
 
-def _check_legacy_conditions(state, project, *, sequence_only=False):
-    """An older edited table has no cell ownership. Never overwrite it or certify stale conditions."""
+def _check_summary_tables(chapters, project, *, strict=False, sequence_only=False):
+    """Check comparable values. An untracked current-plan table also needs an unambiguous layout."""
     from .table_comparison import compare_tables
-    chapters = [deepcopy(c) for c in state.live['content']['chapters'] if c['number'] in (4, 5)]
+    chapters = [deepcopy(c) for c in chapters if c['number'] in (4, 5)]
     compare_tables(chapters, project.report.groups, project.table_signature, ())
-    sequences = [c for c in chapters if c['number'] == 4]
-    if len(sequences) != 1 or sequences[0].get('table_notice'):
-        raise Conflict('Check the existing Chapter 4 test sequence against the current Matrix.')
-    for block in sequences[0]['blocks']:
-        for difference in block.get('differences', ()):
-            row = block['rows'][difference['row']]
-            if not same_sequence_value(row[0], row[difference['column']], difference['proposed']):
-                raise Conflict(f"Chapter 4 · {row[0]} differs from the current Matrix. Check this row.")
-    if sequence_only:
-        return
-    methods = [c for c in chapters if c['number'] == 5]
-    if (len(methods) != 1 or methods[0].get('table_notice') or
-            any(d['column'] == 2 and d.get('impact') for b in methods[0]['blocks'] for d in b.get('differences', ()))):
-        raise Conflict('Check the existing Chapter 5 test conditions against the current Matrix.')
+    for number in ((4,) if sequence_only else (4, 5)):
+        section = [c for c in chapters if c['number'] == number]
+        if strict and (len(section) != 1 or section[0].get('table_notice')):
+            raise Conflict(f'Check the existing Chapter {number} table against the current Matrix.')
+        if len(section) != 1:
+            continue
+        for block in section[0]['blocks']:
+            for difference in block.get('differences', ()):
+                row, col = block['rows'][difference['row']], difference['column']
+                current, proposed = row[col], difference['proposed']
+                column = block['rows'][0][col]
+                if number == 4:
+                    if same_sequence_value(row[0], current, proposed):
+                        continue
+                    if column.strip().casefold() == 'test sequence':
+                        column = 'Group ' + block['rows'][1][col]
+                elif not (strict and col == 2 and difference.get('impact')
+                          or col in (2, 3) and plan_numbers(current) != plan_numbers(proposed)):
+                    continue
+                raise Conflict(f'Chapter {number} · {row[0]} · {column} differs from the current Matrix. Check this cell.')
 
 
 def _construct(preparation, inputs, *, current_rows=None):
@@ -150,18 +157,27 @@ def _construct(preparation, inputs, *, current_rows=None):
                 file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
                 warnings=[], issues=[], body_review=[], excluded=list(inputs.excluded), mode='working')
     source = data
-    if (current_rows is not None and matrix and ordinary_template_workspace(state)
-            and service.worksheet().matrices.is_current_copy(matrix['matrix_id'])):
+    project, current_plan = None, False
+    if current_rows is not None and matrix and ordinary_template_workspace(state):
         project = service.read_information(state.project_id, service.project_context(state.project_id))
+        current_plan = service.worksheet().matrices.is_current_copy(matrix['matrix_id'])
+    if current_plan:
         generated = generated_tables(state)
         if not generated:
-            _check_legacy_conditions(state, project)
+            _check_summary_tables(state.live['content']['chapters'], project, strict=True)
         elif (project.table_signature != generated['signature'] or 4 not in generated['chapters']
               or 5 not in generated['chapters']):
             if 4 not in generated['chapters'] and not generated.get('sequence_cells'):
-                _check_legacy_conditions(state, project, sequence_only=True)
+                _check_summary_tables(state.live['content']['chapters'], project, strict=True, sequence_only=True)
             source = project_matrix_tables(data, service.assets.approved_template(), project.report, generated)
     candidate, publication, comparison = _combine(service, inputs, source, info, current_rows)
+    # Unsaved table edits are applied after Matrix projection. Inspect only the
+    # candidate in memory. Legacy plans keep their own saved layout untouched.
+    if project and (not current_plan or any(item['kind'] == 'tables' or item.get('chapter') in (4, 5)
+                                           for item in info['applied'])):
+        from backend.infrastructure.office.report_authoring.chapters import WordChapters
+        chapters, _ = WordChapters().report_outline(None, candidate)
+        _check_summary_tables(chapters, project)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions

@@ -6,9 +6,12 @@ from uuid import uuid4
 
 import pytest
 from docx import Document
+from sqlalchemy import select
 
+from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixVersionModel
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from tests.integration.test_incremental_report_save import SAVE, _text, submit
+from tests.integration.test_matrix_editor_session_api import _legacy_first_confirmation
 from tests.integration.test_results_worksheet import PLAN
 from tests.integration.test_current_matrix_workspace import (
     DRAFTS, PREVIEW, TESTED, _current, _stored, action, chapter, command, edit, edit_method, editor, enter, generate,
@@ -16,11 +19,11 @@ from tests.integration.test_current_matrix_workspace import (
 )
 
 
-def edit_size(client, value):
+def edit_size(client, value, row=-1):
     state = enter(client)
     url, sequence = chapter(client, state, 4)
     block, = [b for b in sequence['blocks'] if b['kind'] == 'table']
-    block['rows'][-1][1] = value
+    block['rows'][row][1] = value
     ok(client.post(url, json=dict(expected_revision=state['revision'], chapter_id=sequence['id'],
                                   edits=[dict(id=block['id'], rows=block['rows'])])))
 
@@ -175,6 +178,98 @@ def test_edited_size_survives_two_reorders_with_matching_sequence_methods_and_re
         for doc in (Document(BytesIO(render.docs[-1])), Document(output)):
             check_document(doc, rise_first)
         output.rename(workspace['root'] / f'generated-{rise_first}.docx')
+
+
+@pytest.mark.parametrize('number, row, column, value, corrected', [
+    (4, -1, 1, '8 pcs', '5 pcs'),
+    (4, 2, 1, '2,1', '1, 2'),
+    (5, 2, 3, '< 10°C', '<30.0 ℃'),
+    (5, 2, 3, '≤ 30°C', '<30°C'),
+    (5, 2, 2, '500 A', '450.0 A at ambient'),
+])
+def test_edited_summary_cannot_change_plan_numbers(workspace, render, number, row, column, value, corrected):
+    client = workspace['client']
+    edit_method(client, enter(client))
+
+    def write(text):
+        if number == 4:
+            edit_size(client, text, row)
+        else:
+            edit_method(client, enter(client), row, column, text)
+
+    write(value)
+    plan = snapshot(workspace['factory'])
+    for i in (1, 2, 3):
+        ok(client.post(TESTED, json=command(i - 1, **target(plan, i), current_execution=True)))
+    ok(client.post(DRAFTS, json=edit(**target(plan, 3), result='20', observation='', comment='', current_execution=True)))
+    state = enter(client)
+    _, chapter_data = chapter(client, state, number)
+    table, = [b for b in chapter_data['blocks'] if b['kind'] == 'table']
+    assert table['rows'][row][column] == value
+    blocked = preview(workspace)
+    refused = action(client, 'inspect-output', state, **_current(workspace))
+    for response in (blocked, refused):
+        assert response.status_code == 409, response.text[:250]
+        assert f'Chapter {number}' in response.text and table['rows'][row][0] in response.text
+        assert (table['rows'][0][column] if number == 5 else 'Group 1') in response.text
+    assert not list(workspace['folder'].iterdir())
+    write(corrected)
+    assert not ok(preview(workspace))['working_copy']
+    for doc in (Document(BytesIO(render.docs[-1])), Document(generate(workspace))):
+        assert corrected in [c.text for t in doc.tables for r in t.rows for c in r.cells]
+        assert 'Entered by the operator' in doc.element.xml
+        results, = [t for t in doc.tables if t.cell(0, 0).text == 'Step']
+        assert [c.text for c in results.rows[-1].cells[-2:]] == ['20', 'Pass']
+
+
+@pytest.mark.parametrize('kind, number', [('chapter', 5), ('tables', 5), ('tables', 4)])
+def test_pending_summary_edit_cannot_bypass_current_preview(workspace, render, kind, number):
+    client = workspace['client']
+    state = enter(client)
+    plan = snapshot(workspace['factory'])
+    for i in (1, 2, 3):
+        ok(client.post(TESTED, json=command(i - 1, **target(plan, i), current_execution=True)))
+    ok(client.post(DRAFTS, json=edit(**target(plan, 3), result='20', observation='', comment='', current_execution=True)))
+    _, summary = chapter(client, state, number)
+    block, = [b for b in summary['blocks'] if b['kind'] == 'table']
+    row, col, wrong, correct = (2, 3, '< 10°C', '<30.0 ℃') if number == 5 else (-1, 1, '8 pcs', '5 pcs')
+    block['rows'][row][col] = wrong
+    section = dict(chapter_id=summary['id'], edits=[dict(id=block['id'], rows=block['rows'])])
+    payload = dict(chapters=[section]) if kind == 'tables' else section
+    change = dict(kind=kind, request=dict(expected_revision=state['revision'], **payload))
+    body = request(workspace, 'save', matrix_id=plan.version.confirmed_matrix_id, chapters=[change], **_current(workspace))
+    blocked = client.post(PREVIEW, json=body)
+    assert blocked.status_code == 409 and block['rows'][row][0] in blocked.text
+    assert ('Requirement' if number == 5 else 'Group 1') in blocked.text
+    assert not render.docs
+    block['rows'][row][col] = correct
+    assert not ok(client.post(PREVIEW, json=body))['working_copy']
+    doc = Document(BytesIO(render.docs[-1]))
+    assert correct in [c.text for t in doc.tables for r in t.rows for c in r.cells]
+
+
+def test_legacy_plan_keeps_its_storage_and_checks_both_saved_tables(workspace, render):
+    _legacy_first_confirmation(workspace['factory'])
+    client = workspace['client']
+    edit_size(client, '8 pcs')
+    edit_method(client, enter(client), 2, 3, '< 10°C')
+    plan = snapshot(workspace['factory'])
+    for i in (1, 2, 3):
+        ok(client.post(TESTED, json=command(i - 1, **target(plan, i), current_execution=True)))
+    ok(client.post(DRAFTS, json=edit(**target(plan, 3), result='20', observation='', comment='', current_execution=True)))
+    for number in (4, 5):
+        blocked = preview(workspace)
+        refused = action(client, 'inspect-output', enter(client), **_current(workspace))
+        for response in (blocked, refused):
+            assert response.status_code == 409 and f'Chapter {number}' in response.text
+        if number == 4:
+            edit_size(client, '5 pcs')
+        else:
+            edit_method(client, enter(client), 2, 3, '<30.0°C')
+    assert not ok(preview(workspace))['working_copy']
+    assert generate(workspace).is_file()
+    with workspace['factory']() as db:
+        assert db.scalar(select(ConfirmedMatrixVersionModel)).current_execution_json is None
 
 
 def test_changed_sample_count_cannot_silently_keep_wrong_authored_quantity(workspace, render):

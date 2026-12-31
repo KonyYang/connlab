@@ -119,7 +119,7 @@ class MatrixEditorSessionPublicationMixin:
         )
         return MatrixEditorSessionConfirmResult(
             publish_status="published",
-            message=f"Matrix confirmed (v{confirmed.version.confirmed_revision}).",
+            message="Matrix confirmed.",
             confirmed_snapshot=confirmed,
             fee_rebase_promotion_status=promotion.status,
             fee_rebase_promotion_summary=promotion.summary,

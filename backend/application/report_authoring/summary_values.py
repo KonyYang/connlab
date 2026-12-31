@@ -1,0 +1,31 @@
+"""Compare explicit plan values without interpreting an engineer's wording."""
+from decimal import Decimal
+import re
+
+from backend.domain.results_worksheet import measurement_text
+from .methods import SAMPLE_QUANTITY, sequence_item_key
+
+
+def same_sequence_value(item, current, proposed):
+    quantity = sequence_item_key(item) == SAMPLE_QUANTITY
+
+    def value(text):
+        text = measurement_text(text)
+        if quantity:
+            count = re.fullmatch(r'(\d+(?:\.0+)?)(?:pcs?)?', text, re.I)
+            return Decimal(count[1]) if count else text
+        # Parenthesized footnotes are not part of a numeric step number.
+        text = re.sub(r'(?<=\d)\s*\([a-zA-Z]\)', '', text)
+        return re.sub(r'\s*([,;])\s*', ',', text)
+
+    return value(current) == value(proposed)
+
+
+_QUANTITY = re.compile(
+    r'([<>]=?|=)?([+-]?\d+(?:\.\d+)?)(°\s*[CF]|[µμumkMG]?(?:Ω|A|V|W|N|Hz|s|m)\b|%|×)?')
+
+
+def plan_numbers(text):
+    """Keep signs, comparators and units. No comparison of method names or prose."""
+    text = measurement_text(text).replace('≤', '<=').replace('≥', '>=')
+    return [(op, Decimal(value), unit.replace(' ', '')) for op, value, unit in _QUANTITY.findall(text)]

@@ -41,7 +41,7 @@ async function startConfirmation(first: boolean) {
   change("Samples", "3+3");
   await waitFor(() => expect(button("Confirm Matrix").disabled).toBe(false), { timeout: 2000 });
   await act(async () => { fireEvent.click(button("Confirm Matrix")); });
-  if (!first) fireEvent.click(button("Confirm revision"));
+  if (!first) fireEvent.click(button("Confirm changes"));
   expect(button("Confirming...").disabled).toBe(true);
   return { pending, onBack, view };
 }

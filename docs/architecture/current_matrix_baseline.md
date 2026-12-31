@@ -1,6 +1,6 @@
 # 当前 Matrix 的迁移与回归基线
 
-覆盖 P0、P1、P2 日常录入及普通输出，以及 P3 单份当前计划的隔离验证。P3 尚未在存量库默认启用。
+覆盖日常录入、当前计划、工作区及单向输出。新建计划采用单份当前 Matrix，存量计划不在启动、打开或编辑时自动迁移。
 
 ## 数据归属及现有入口
 
@@ -62,11 +62,11 @@
 - R12 在[覆盖范围与输出回归](../../tests/integration/test_current_coverage.py)中，上次测试 2/5 的叙述不阻止本次外观与温升勾选。样品备注、条件、方法中的独立当前部分覆盖声明保留已录入的事实，不计全测和通过。核对工作台、预览和实际生成的 DOCX，部分覆盖只输出带标记的工作稿，其他有效步骤保留。
 - R13 在[适用性回归](../../tests/integration/test_current_applicability.py)与[页面交互回归](../../frontend/src/features/report-workspace/WorksheetDirect.test.tsx)中，分别用下拉和键盘逐字填写 N/A。恢复适用撤去本次占位，原人工判定、主动清空、观察和私有说明的披露范围不变。空白外观在恢复后保持空白，首次主动勾选才采用正常值。
 
-## P3 第一批隔离验证
+## P3 当前计划
 
 ### 写入和读取
 
-1. 用临时项目库创建仅有一份有效计划的副本。[当前计划存储](../../backend/infrastructure/storage/repositories/current_matrix.py)只在明确启用的副本或恢复的新格式包上运行。启动时只兼容增加可空列。旧库的 `current_execution_json` 保持空值，旧格式包省略此字段。没有向用户开放转换入口。
+1. [手工与 Excel 首次确认](../../tests/integration/test_current_matrix_first_confirm.py)直接写入一份计划与空执行集合。后续确认与隔离提取、恢复的新包共用[当前计划存储](../../backend/infrastructure/storage/repositories/current_matrix.py)。旧库的 `current_execution_json` 保持空值，旧格式包省略此字段。启动只兼容增加可空列，不按项目名称或日期推断迁移状态。
 2. Matrix 编辑器只写待确认草稿。确认在同一事务中更新唯一有效计划、组行、步骤和引用，消费草稿并释放位置。根 ID 保持不变，计数用于并发控制。来源相同也不能覆盖其他窗口刚确认的计划。普通排序复用可靠的组行身份，新出现的同号步骤或改变实验条件会隔离旧坐标。
 3. Chapter 6 仍负责写当前结果和执行。确认计划时将该副本本次编辑期间的 Tested 操作合入当前执行事实，保留实际时间和最后变动计数，清空本轮临时撤销日志。不会将上轮日志重新作为输入。普通结果按存续步骤迁移坐标，无需沿旧 Matrix 搜索。人工费用沿用当前报价草稿。照片和温升来源仅调整当前映射中的展示步号，不修改原件和原确认凭据。
 4. 用[独立读取](../../tests/integration/test_current_step_batch_reads.py)禁用跨计划映射、反查和事件重放。用[连续确认](../../tests/integration/test_current_matrix_publication.py)覆盖旧编号复用、迟到写入、条件改回原值、保存冲突回退。用[费用与测量](../../tests/integration/test_current_matrix_links.py)核对人工金额、说明、原始 CSV 和照片。用[项目库往返](../../tests/integration/test_current_matrix_roundtrip.py)在第二个库恢复后编辑并再次导出，在第三个库验证结果和执行状态，同时核对旧包兼容与损坏包拦截。
@@ -94,6 +94,14 @@
 - [R19 空白步骤删除](../../tests/integration/test_current_matrix_deletion.py)允许在取消勾选、撤销、恢复适用或保存空白后删掉没有实际资料的步骤。真实执行、独立观察、主动清空、有效排除及原始资料仍受保护。仅在需要保留并发计数下限或已撤回的排除说明时，试点副本把原执行数组放入 `steps`，并保存 `counter` 和 `withdrawn_exclusions`。仍能读取旧数组。撤回说明只随项目库迁移，不参与进度、同号重建或客户报告。验收包括重开、旧请求、跨库恢复再编辑及再次导出。
 - [R20 覆盖范围](../../tests/integration/test_current_coverage.py)只处理有明确范围和样品数量的声明。上次记录不限制本次执行。本次只测 2/5 时保留录入，相关步骤不计全测，不因手填 Pass 解除工作稿标记。组备注和单步声明分开验收，比较进度、预览候选与落盘 DOCX。
 - [R21 恢复适用](../../tests/integration/test_current_applicability.py)区分同一次编辑中自动保存的 `No` 和独立填写的判定。原来空白的外观行恢复后仍为空，首次主动勾选才采用正常建议。原有人工判定、清空与独立观察继续保留。[界面测试](../../frontend/src/features/report-workspace/WorksheetDirect.test.tsx)覆盖连续输入及离开后重新编辑。
+
+### P3 输出与计划的交叉验收
+
+- [整组完成](../../tests/integration/test_group_completion_api.py)只改日期时按稳定组行身份和实际范围保留。整组完成不生成任何逐步记录。暂停、复测和已有实质记录继续保护，不能通过重用编号改变原对象。旧版本接口遇到保护冲突返回 409，保留原计划。
+
+- R22、R24 在[步骤表](../../tests/integration/test_current_matrix_sequence.py)和[方法表](../../tests/integration/test_current_matrix_method_changes.py)验证样品数、数字步号和明确数值以计划为准。`5 pcs`、等值单位排版、备注标注号及人工方法措辞保留。数值冲突保留输入并定位字段，修正后再生成。撤回改动后允许删除空项目，仍有人工内容且无法唯一定位时保留原件。
+- 预览还需覆盖未保存的单章及多章表格输入，检查合成后的临时内容。旧计划的普通模板采用相同的明确数字保护，保留原格式。此检查只用于内部候选内容，不打开交付目录中的 Word 进行对照。
+- R23 在[执行范围](../../tests/integration/test_current_coverage.py)核对组级和步骤级声明。明确本次部分覆盖的步骤不能计全测，预览与实际输出均为工作稿。历史说明不阻止新执行。识别范围限于已有数量声明，任意叙述不作为自动判定依据。
 
 ## 阶段退出条件
 

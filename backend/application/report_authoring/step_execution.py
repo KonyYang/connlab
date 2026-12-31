@@ -98,7 +98,8 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     management = store.management_events(project_id)
     records = store.group_records(project_id)
     history_needed = any(r.completed for r in records) or any(e['matrix_id'] != matrix_id for e in management)
-    versions = service.matrices.list_by_project(project_id) if history_needed else [snapshot]
+    current_plan = history_needed and service.matrices.is_current_copy(matrix_id)
+    versions = service.matrices.list_by_project(project_id) if history_needed and not current_plan else [snapshot]
     previous = [v.version.confirmed_matrix_id for v in versions if v.version.confirmed_matrix_id != matrix_id]
     prior = {key[0] for entries in store.prior_progress(project_id, previous)
              for key, state in entries.items() if state == 'not_tested'}
@@ -110,7 +111,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
         result['result_confirmation'] = True
         result['current_execution'] = True
         from ..group_completion_service import navigation
-        navigation(result, versions, records, prior, management)
+        navigation(result, versions, records, prior, management, current=current_plan)
         return result
 
     notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}

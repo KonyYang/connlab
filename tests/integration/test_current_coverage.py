@@ -19,6 +19,7 @@ from tests.integration.test_current_step_samples import set_notes
 
 
 @pytest.mark.parametrize('label', ['本次仅测试了2/5样品', '本次已测2/5样品', '本次已测试2/5样品',
+                                   '本次仅测了2/5样品', '本次已测2/5样品，3/5未测',
                                    '本次仅测试了2/5个样品', '本次仅测试了 2/5 件样品', '本次仅测试了 2/5 的样品',
                                    '本次，已测试了 2/5 样品。', 'This run: tested 2/5 samples.',
                                    'Current run, tested 2/5 samples.', '本次仅测试2/5样品',
@@ -29,6 +30,8 @@ def test_counts_for_this_run_in_notes_conditions_and_methods(label):
 
 
 @pytest.mark.parametrize('note', ['上次，已测2/5样品', 'Last run, tested 2/5 samples.',
+                                  '上次，仅测了2/5样品，3/5未测', '上次已测2/5样品，3/5未测',
+                                  '本次已测1,000/1,000样品', '示例中本次仅测了2/5样品',
                                   '上次测试，已测试了2/5样品；本次已测试5/5样品',
                                   'This run: tested 5/5 samples.', 'Figure 2/5.'])
 def test_past_or_complete_counts_do_not_block_execution(note):
@@ -36,6 +39,9 @@ def test_past_or_complete_counts_do_not_block_execution(note):
 
 
 @pytest.mark.parametrize('note,partial', [
+    ('本次仅测了2/5样品', {1, 2, 3}),
+    ('本次已测2/5样品，3/5未测', {1, 2, 3}),
+    ('Step 1: 上次，仅测了2/5样品，3/5未测; Step 3: 本次已测2/5样品，3/5未测', {3}),
     ('本次仅测试了2/5样品', {1, 2, 3}),
     ('本次仅测试了2/5个样品', {1, 2, 3}),
     ('Step 1: This run: tested 2/5 samples.; Step 3: 上次，已测2/5样品', {1}),

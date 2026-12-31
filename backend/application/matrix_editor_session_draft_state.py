@@ -171,7 +171,10 @@ class MatrixEditorSessionDraftStateMixin:
         self,
         project_id: str,
         project_matrix_draft_id: str,
+        active: ConfirmedMatrixSnapshot | None,
     ) -> bool:
+        if active is not None and self._confirmed.is_current_copy(active.version.confirmed_matrix_id):
+            return active.version.project_matrix_draft_id == project_matrix_draft_id
         return any(
             snapshot.version.project_matrix_draft_id == project_matrix_draft_id
             for snapshot in self._confirmed.list_by_project(project_id)

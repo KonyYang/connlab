@@ -377,6 +377,7 @@ class MatrixEditorSessionService(
         if self._is_draft_referenced_by_confirmed_authority(
             command.project_id,
             draft.record.project_matrix_draft_id,
+            active,
         ):
             raise MatrixEditorSessionDraftConflictError(
                 "Matrix draft is referenced by confirmed authority and cannot be discarded."
@@ -545,7 +546,7 @@ class MatrixEditorSessionService(
                 )
                 return MatrixEditorSessionConfirmResult(
                     publish_status="published",
-                    message=f"Matrix confirmed (v{confirmed.version.confirmed_revision}).",
+                    message="Matrix confirmed.",
                     confirmed_snapshot=confirmed,
                 )
             saved_draft = self._load_expected_saved_draft(command, active)
@@ -568,7 +569,7 @@ class MatrixEditorSessionService(
         )
         return MatrixEditorSessionConfirmResult(
             publish_status="published",
-            message=f"Matrix confirmed (v{confirmed.version.confirmed_revision}).",
+            message="Matrix confirmed.",
             confirmed_snapshot=confirmed,
             fee_rebase_promotion_status=promotion.status,
             fee_rebase_promotion_summary=promotion.summary,

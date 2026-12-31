@@ -81,8 +81,9 @@ it("reviews changed values and existing associations before publishing the revie
   await startReview();
   expect(await screen.findByText("Original limit")).toBeTruthy();
   expect(screen.getByText("Mapped evidence")).toBeTruthy();
+  expect(screen.queryByText(/\bv3\b/)).toBeNull();
   expect(apiMocks.confirmMatrixEditorSession).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.click(screen.getByRole("button",{name:"Confirm revision"})); });
+  await act(async () => { fireEvent.click(screen.getByRole("button",{name:"Confirm changes"})); });
   await waitFor(() => expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledWith("P1",
     expect.objectContaining({reviewed_matrix_id:"confirmed-1",reviewed_signature:"verified-plan"})));
 });
@@ -97,7 +98,7 @@ it("does not confirm when the comparison belongs to a different version", async 
 it("rejects an incomplete review even if the matrix id is the same", async () => {
   apiMocks.matrixImpact.mockResolvedValueOnce({...impact, review_signature:""});
   await startReview();
-  expect(await screen.findByText(/Incomplete revision check/)).toBeTruthy();
+  expect(await screen.findByText(/Incomplete Matrix check/)).toBeTruthy();
   expect(apiMocks.confirmMatrixEditorSession).not.toHaveBeenCalled();
 });
 
@@ -106,7 +107,7 @@ it("does not retry or overwrite when measurements changed after review", async (
   apiMocks.confirmMatrixEditorSession.mockRejectedValueOnce(
     new ApiRequestError("Stale", 409, {code:"matrix_review_changed"}));
   await startReview();
-  fireEvent.click(await screen.findByRole("button", {name:"Confirm revision"}));
+  fireEvent.click(await screen.findByRole("button", {name:"Confirm changes"}));
   expect(await screen.findByText(/plan changed after review/)).toBeTruthy();
   expect(apiMocks.confirmMatrixEditorSession).toHaveBeenCalledTimes(1);
   expect(screen.getByLabelText("Step 1 requirement")).toHaveProperty("value","Check again");

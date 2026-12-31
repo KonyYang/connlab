@@ -37,7 +37,7 @@ def _authored_cells(generated, number, field, before, after, groups=()):
     """Track the Matrix value behind an edit. A correction sets the new baseline for that cell only."""
     from .project_information import digest
     from .table_comparison import _method_cells, _sequence_cells
-    from backend.infrastructure.office.report_authoring.project_word import same_sequence_value
+    from .summary_values import same_sequence_value
     if len(before) != 1 or len(after) != 1 or len(before[0]) != len(after[0]):
         return None
     if number not in generated['chapters'] and not generated.get(field):
@@ -52,15 +52,17 @@ def _authored_cells(generated, number, field, before, after, groups=()):
         if number == 5 and len(old) != 4:
             return None
         for j, value in enumerate(new):
-            if old[j] != value:
-                expected = plan.get((i, j))
-                if expected is not None and (value.strip() == expected or
-                        number == 4 and same_sequence_value(new[0], value, expected)):
-                    cells[i, j] = digest(expected)
-                else:
-                    original = cells.setdefault((i, j), digest(old[j].strip()))
-                    if not groups and digest(value.strip()) == original:
-                        del cells[i, j]
+            if old[j] == value:
+                continue
+            expected = plan.get((i, j))
+            original = cells.setdefault((i, j), digest(old[j].strip()))
+            # An exact undo releases only this cell, even if the Matrix row has gone.
+            # Correcting to a different plan value must still guard the next plan change.
+            if digest(value.strip()) == original and expected in (None, value.strip()):
+                del cells[i, j]
+            elif expected is not None and (value.strip() == expected or
+                    number == 4 and same_sequence_value(new[0], value, expected)):
+                cells[i, j] = digest(expected)
     return [[i, j, stamp] for (i, j), stamp in cells.items()]
 
 

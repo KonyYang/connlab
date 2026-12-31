@@ -51,9 +51,20 @@ class ConfirmedMatrixAuthorityRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def create_current_plan(self, snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixSnapshot:
+        """First confirmation only. Existing plans retain their original storage format."""
+        from .current_matrix import _require_complete_bindings
+        _require_complete_bindings(snapshot)
+        root = _to_version_model(snapshot.version)
+        root.current_execution_json = '[]'
+        return self._insert(snapshot, root)
+
     def create_snapshot(self, snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixSnapshot:
-        """Persist one confirmed authority aggregate in one transaction scope."""
-        self._session.add(_to_version_model(snapshot.version))
+        """Persist a legacy snapshot without switching storage formats."""
+        return self._insert(snapshot, _to_version_model(snapshot.version))
+
+    def _insert(self, snapshot: ConfirmedMatrixSnapshot, root: ConfirmedMatrixVersionModel):
+        self._session.add(root)
         self._session.add_all(_to_group_models(snapshot.groups))
         self._session.add_all(_to_row_models(snapshot.rows))
         return self._store_details(snapshot)

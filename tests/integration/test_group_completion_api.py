@@ -6,6 +6,12 @@ import pytest
 from backend.api.main import app
 from tests.integration.test_confirmed_matrix_authority_api import _fill_matrix_dates
 from tests.integration.test_confirmed_matrix_runtime_projection_api import _client, _seed_project, _seed_source_import
+from tests.integration.test_matrix_editor_session_api import _legacy_first_confirmation
+
+
+class _LegacyMatrices:
+    def is_current_copy(self, matrix_id):
+        return False
 
 
 def _confirm_group(client, tmp_path):
@@ -82,7 +88,7 @@ def test_mark_and_revoke_group_completion_visible_in_registry(tmp_path: Path):
         with sessions() as session:
             original = ConfirmedMatrixAuthorityRepository(session).get(matrix_id)
             reimported = replace(original, version=replace(original.version, confirmed_revision=2), groups=(replace(original.groups[0], source_group_snapshot_id="other-source"),))
-            class Matrices:
+            class Matrices(_LegacyMatrices):
                 def get_active_by_project(self, project_id): return reimported
                 def list_by_project(self, project_id): return (original, reimported)
             status = GroupCompletionService(Matrices(), GroupCompletionRepository(session), lambda _: None, lambda: "now").read("P1")
@@ -108,6 +114,7 @@ def test_changed_group_does_not_regain_completion_if_later_reverted(tmp_path: Pa
         _fill_matrix_dates(client, draft)
         result = client.post(f"/api/projects/P1/matrix-drafts/{draft}/confirm", json={"confirmed_by": "operator"}).json()
         matrix_id = result["version"]["confirmed_matrix_id"]
+        _legacy_first_confirmation(sessions)
         marked = client.put("/api/projects/P1/group-completion/g1", json={"confirmed_matrix_id": matrix_id, "completed": True})
         assert marked.status_code == 200
         original_completed_at = marked.json()["groups"][0]["completed_at"]
@@ -116,14 +123,14 @@ def test_changed_group_does_not_regain_completion_if_later_reverted(tmp_path: Pa
             changed = replace(first, version=replace(first.version, confirmed_revision=2),
                               rows=(replace(first.rows[0], condition="Changed condition"), *first.rows[1:]))
             reverted = replace(first, version=replace(first.version, confirmed_revision=3))
-            class ChangedMatrices:
+            class ChangedMatrices(_LegacyMatrices):
                 def get_active_by_project(self, project_id): return changed
                 def list_by_project(self, project_id): return (first, changed)
             changed_service = GroupCompletionService(ChangedMatrices(), GroupCompletionRepository(session), lambda _: None, lambda: "now")
             changed_edit = changed_service.update("P1", matrix_id, "g1", description="Changed content; inspect again")
             assert changed_edit["groups"][0]["needs_review"] is True
             assert changed_edit["groups"][0]["completed"] is False
-            class Matrices:
+            class Matrices(_LegacyMatrices):
                 def get_active_by_project(self, project_id): return reverted
                 def list_by_project(self, project_id): return (first, changed, reverted)
             service = GroupCompletionService(Matrices(), GroupCompletionRepository(session), lambda _: None, lambda: "now")
@@ -134,13 +141,13 @@ def test_changed_group_does_not_regain_completion_if_later_reverted(tmp_path: Pa
             assert edited["groups"][0]["needs_review"] is True
             assert edited["groups"][0]["completed"] is False
             assert edited["groups"][0]["description"] == "Changed and reverted; inspect again"
-            class UnchangedMatrices:
+            class UnchangedMatrices(_LegacyMatrices):
                 def get_active_by_project(self, project_id): return reverted
                 def list_by_project(self, project_id): return (first, replace(first, version=replace(first.version, confirmed_revision=2)), reverted)
             unchanged_service = GroupCompletionService(UnchangedMatrices(), GroupCompletionRepository(session), lambda _: None, lambda: "now")
             assert unchanged_service.read("P1")["completed_count"] == 1
             uncertain = replace(reverted, groups=(replace(reverted.groups[0], source_group_snapshot_id="new-lineage"),))
-            class UncertainMatrices:
+            class UncertainMatrices(_LegacyMatrices):
                 def get_active_by_project(self, project_id): return uncertain
                 def list_by_project(self, project_id): return (first, changed, uncertain)
             uncertain_service = GroupCompletionService(UncertainMatrices(), GroupCompletionRepository(session), lambda _: None, lambda: "now")
@@ -155,7 +162,8 @@ def test_changed_group_does_not_regain_completion_if_later_reverted(tmp_path: Pa
 
 
 @pytest.mark.parametrize("cancelled", [False, True])
-def test_date_only_revision_preserves_attestation_unless_explicitly_contradicted(tmp_path: Path, cancelled):
+def test_date_only_revision_preserves_attestation_unless_explicitly_contradicted(tmp_path: Path, cancelled, monkeypatch):
+    from backend.infrastructure.storage.repositories import ConfirmedMatrixAuthorityRepository
     from tests.integration.test_worksheet_tested import TESTED, command
 
     client, engine, _ = _client(tmp_path)
@@ -167,6 +175,9 @@ def test_date_only_revision_preserves_attestation_unless_explicitly_contradicted
         first = client.post(f"/api/projects/P1/matrix-drafts/{draft}/confirm", json={"confirmed_by": "operator"}).json()
         matrix_id = first["version"]["confirmed_matrix_id"]
         assert client.put("/api/projects/P1/group-completion/g1", json={"confirmed_matrix_id": matrix_id, "completed": True}).status_code == 200
+        def no_history(*args):
+            raise AssertionError("Current group completion must not replay Matrix history.")
+        monkeypatch.setattr(ConfirmedMatrixAuthorityRepository, "list_by_project", no_history)
         if cancelled:
             progress = client.get(TESTED, params={"matrix_id": matrix_id}).json()
             row = progress["rows"][0]
@@ -188,6 +199,8 @@ def test_date_only_revision_preserves_attestation_unless_explicitly_contradicted
         assert saved.status_code == 200, saved.text
         revised = client.post(f"/api/projects/P1/matrix-drafts/{revision_id}/confirm-revision", json={"confirmed_by": "operator", "superseded_reason": "Dates"})
         assert revised.status_code == 201, revised.text
+        assert revised.json()["version"]["confirmed_matrix_id"] == matrix_id
+        assert client.get(TESTED, params={"matrix_id": matrix_id}).status_code == 200
         status = client.get("/api/projects/P1/group-completion").json()
         assert status["summary"]["tested"] == 0
         assert status["completed_count"] == int(not cancelled)
@@ -211,6 +224,7 @@ def test_other_group_point_changes_do_not_clear_completed_group(tmp_path: Path):
         _fill_matrix_dates(client, draft)
         first = client.post(f"/api/projects/P1/matrix-drafts/{draft}/confirm", json={"confirmed_by": "operator"}).json()
         matrix_id = first["version"]["confirmed_matrix_id"]
+        _legacy_first_confirmation(sessions)
         assert client.put("/api/projects/P1/group-completion/g1", json={"confirmed_matrix_id": matrix_id, "completed": True}).status_code == 200
         with sessions() as session:
             original = ConfirmedMatrixAuthorityRepository(session).get(matrix_id)
@@ -219,7 +233,7 @@ def test_other_group_point_changes_do_not_clear_completed_group(tmp_path: Path):
                 draft_row_id=original.rows[0].draft_row_id, step_sequence=1, step_suffix_note="",
                 categories=(MatrixStepPointCategory(prefix="HP", point_expression="1,2"),))
             revised = replace(original, version=replace(original.version, confirmed_revision=2, point_overrides=(override,)))
-            class Matrices:
+            class Matrices(_LegacyMatrices):
                 def get_active_by_project(self, project_id): return revised
                 def list_by_project(self, project_id): return (original, revised)
             service = GroupCompletionService(Matrices(), GroupCompletionRepository(session), lambda _: None, lambda: "now")
