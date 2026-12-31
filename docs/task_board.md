@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2059,7 +2059,7 @@
         "project-library-portability",
         "test-workspace"
       ],
-      "integrated_head": "6ae2f7a7a403552c4d3d10c8a417a76e3ac48860",
+      "integrated_head": "6cda631671e65ac1d84333d4ce4fade4252048ed",
       "task": {
         "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
         "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
@@ -2091,7 +2091,7 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T03:52:31.269271Z",
+        "updated_at": "2026-12-31T04:17:37.707387Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2101,7 +2101,96 @@
           "summary": "User requests R06 and R07 note preservation fixes and verification first, then R08 current notes, R09 execution without prose restrictions, R10 ordinary N/A. No close or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+          "subject": "2010bbd072d0d4f012b7dbf26114f61b89e56da1",
+          "summary": "R06-R07 keep legacy labels and explicit sample edits on reorder. R08 shows current Matrix sample notes. R09 separates ordinary Tested from narrative cautions. R10 adds reversible ordinary N/A with internal reasons, progress, preview and DOCX coverage. No live migration, P3/P4 rewrite, task closure or push.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/group_completion_service.py",
+            "backend/application/matrix_step_identity.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/results_worksheet.py",
+            "backend/domain/worksheet_sample_notes.py",
+            "backend/infrastructure/storage/repositories/step_continuity.py",
+            "docs/architecture/current_matrix_baseline.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.editing.test.tsx",
+            "frontend/src/features/matrix-editor/matrixStepWorkspaceModel.ts",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
+            "frontend/src/features/report-workspace/concurrentWorksheet.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetReplies.ts",
+            "tests/integration/test_current_applicability.py",
+            "tests/integration/test_current_execution_output.py",
+            "tests/integration/test_current_step_samples.py",
+            "tests/unit/test_matrix_draft_identity.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "suite": "R06 and R07 gate",
+              "result": "Reproduced lost legacy labels and duplicate assignment on swap. Passed 52 focused cases before P2, including step recovery and two library restores. Independent 29 cases and 5038 label movement combinations."
+            },
+            {
+              "status": "passed",
+              "suite": "Python current execution, worksheet, matrix and project portability",
+              "result": "244 passed on final source including stale requests, partial coverage, linked temperature, retest, workspace, restoration and ordinary output. Additional overlapping 488-pass regression earlier in the revision. Independent 28 latest applicability and output cases passed on temporary SQLite/real DOCX. Preview render stub, no installed Office suite or live project."
+            },
+            {
+              "status": "passed",
+              "suite": "Frontend matrix-editor and report-workspace",
+              "result": "1287 passed. One opt-in Matrix profiling test skipped in main run and passed separately. TypeScript and Vite production build passed. React act warnings and Vite chunk size warning."
+            },
+            {
+              "status": "passed",
+              "suite": "Isolated browser",
+              "result": "Verified surviving Step 1 SN3 in Matrix and Chapter 6 after legacy quantity loss and removal of former step 1. 833x821 and desktop: visual adoption, temperature Tested despite previous interruption, 20 / Pass, explicit N/A, reopen, restore, cancel and unchanged execution. No output Word readback or real project data."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "result": "Independent revision plan with P1 gate before R08-R10."
+            },
+            "developer": {
+              "status": "passed",
+              "result": "11e8f7b8 then 2010bbd0. Isolated test data and a single current draft path."
+            },
+            "reviewer": {
+              "status": "passed",
+              "result": "Independent P1 and P2 review and follow-up covering late writes, pending retest, conflict recovery and late linked sources."
+            },
+            "qa": {
+              "status": "passed",
+              "result": "Independent isolated QA reproduced and verified corrections to reopen receipts and late-link restoration. Verified generated DOCX disclosure and restoration."
+            },
+            "integrator": {
+              "status": "passed",
+              "result": "Independent preflight found both trees clean, merge base 01f0fb9f, primary f70b51a8 board only. All 28 paths in scope, 17 links valid and diff check clean."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2010bbd072d0d4f012b7dbf26114f61b89e56da1",
+            "primary_before": "f70b51a8e004adcc96a4a299e8ec90548b24cf1a",
+            "integrated_head": "6cda631671e65ac1d84333d4ce4fade4252048ed",
+            "recovered": false
+          }
+        }
       }
     }
   }
