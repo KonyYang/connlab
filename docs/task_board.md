@@ -2060,7 +2060,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2099,199 +2099,17 @@
         ],
         "activation_head": "34dacac23aa87ca971ba0b13740a9d20d6bc66fd",
         "started_at": "2026-12-31T16:18:06.095769Z",
-        "updated_at": "2026-12-31T20:09:00.793972Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2026-12-31T23:42:19.839885Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_MATRIX_DETAILS",
-          "subject": "6065454f056e58cba25fb47700844041a4df64b3",
-          "summary": "P0–P5 在 Report Editor 调整当前 Matrix 与第 4–6 章，新增单层执行明细、身份与资料保护，联动进度、测试记录和单向报告输出。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/main.py",
-            "backend/api/project_file_generation_composition.py",
-            "backend/api/report_edit_diagnostics.py",
-            "backend/api/report_information_dependencies.py",
-            "backend/api/routes_report_plan_steps.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/confirmed_matrix_test_record_document_generation_service.py",
-            "backend/application/confirmed_matrix_test_record_preview_service.py",
-            "backend/application/group_completion_service.py",
-            "backend/application/matrix_draft_identity.py",
-            "backend/application/matrix_editor_session_contracts.py",
-            "backend/application/matrix_editor_session_draft_state.py",
-            "backend/application/matrix_editor_session_projection.py",
-            "backend/application/matrix_editor_session_publication.py",
-            "backend/application/matrix_editor_session_service.py",
-            "backend/application/matrix_editor_test_record_document_generation_service.py",
-            "backend/application/matrix_editor_test_record_publication_service.py",
-            "backend/application/matrix_step_identity.py",
-            "backend/application/matrix_step_output_fields.py",
-            "backend/application/project_matrix_draft_persistence_service.py",
-            "backend/application/project_matrix_duration_authority_payload.py",
-            "backend/application/report_authoring/chapter_projection.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/detail_outcomes.py",
-            "backend/application/report_authoring/detail_references.py",
-            "backend/application/report_authoring/execution_details.py",
-            "backend/application/report_authoring/figure_receipts.py",
-            "backend/application/report_authoring/internal_state.py",
-            "backend/application/report_authoring/llcr_record_results.py",
-            "backend/application/report_authoring/measurement_review.py",
-            "backend/application/report_authoring/measurement_summary.py",
-            "backend/application/report_authoring/project_information.py",
-            "backend/application/report_authoring/report_notes.py",
-            "backend/application/report_authoring/resistance_targets.py",
-            "backend/application/report_authoring/result_templates.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/save_chapters.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/summary_values.py",
-            "backend/application/report_authoring/summary_workspace.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/application/report_authoring/worksheet_eligibility.py",
-            "backend/application/report_plan_steps.py",
-            "backend/application/test_record_details.py",
-            "backend/domain/group_progress.py",
-            "backend/domain/resistance_review.py",
-            "backend/domain/resistance_review_limits.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/pagination.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/worksheet_context.py",
-            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
-            "backend/infrastructure/office/test_record_document_gateway.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/project_library/worksheet_details.py",
-            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/current_matrix.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "backend/modules/test_plan/standard_method_version_parser.py",
-            "docs/FRONTEND_GUIDE.md",
-            "docs/PROJECT_CONTEXT.md",
-            "docs/architecture/report_matrix_details.md",
-            "frontend/src/api/reportChapters.ts",
-            "frontend/src/api/reportStepPlan.ts",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/api/tested.ts",
-            "frontend/src/features/matrix-editor/MatrixConditionDecision.tsx",
-            "frontend/src/features/matrix-editor/MatrixRevisionReview.tsx",
-            "frontend/src/features/matrix-editor/matrixEditor.css",
-            "frontend/src/features/matrix-editor/matrixReview.css",
-            "frontend/src/features/project-workbench/GroupStatus.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.test.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts",
-            "frontend/src/features/report-workspace/ExecutionDetailReview.tsx",
-            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
-            "frontend/src/features/report-workspace/ExecutionStructure.tsx",
-            "frontend/src/features/report-workspace/PlanStepFields.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportPlanEditor.tsx",
-            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
-            "frontend/src/features/report-workspace/ReportTablePlan.tsx",
-            "frontend/src/features/report-workspace/ReportTablesGrid.tsx",
-            "frontend/src/features/report-workspace/ResistanceImport.test.tsx",
-            "frontend/src/features/report-workspace/ResistanceMeasurements.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/StepPanel.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
-            "frontend/src/features/report-workspace/WorksheetInput.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepActions.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-            "frontend/src/features/report-workspace/executionDetails.test.ts",
-            "frontend/src/features/report-workspace/executionDetails.ts",
-            "frontend/src/features/report-workspace/reportChapterViewport.css",
-            "frontend/src/features/report-workspace/reportStepPlan.test.ts",
-            "frontend/src/features/report-workspace/reportStepPlan.ts",
-            "frontend/src/features/report-workspace/reportSteps.css",
-            "frontend/src/features/report-workspace/reportTables.ts",
-            "frontend/src/features/report-workspace/resultsWorksheet.css",
-            "frontend/src/features/report-workspace/useReportTables.tsx",
-            "frontend/src/features/report-workspace/useWorksheet.ts",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/worksheetDirect.css",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetScope.ts",
-            "tests/integration/test_current_step_portability.py",
-            "tests/integration/test_current_workspace_customer.py",
-            "tests/integration/test_report_execution_details.py",
-            "tests/integration/test_report_plan_steps.py",
-            "tests/integration/test_report_voltage_drop.py",
-            "tests/unit/test_report_detail_references.py"
-          ],
-          "validation": [
-            {
-              "name": "Python non-Office",
-              "status": "passed",
-              "evidence": "logs/pytest_qa_final.log：9685 通过，17 跳过（选用外部资料或主机能力），34 项 Office 另测。httpx 弃用与 OpenAPI 重复操作 ID 警告。"
-            },
-            {
-              "name": "Office",
-              "status": "passed",
-              "evidence": "logs/pytest_office_last.log：34 通过。COM 清理时有断连诊断，结束后未发现 Excel 或 Word 残留。"
-            },
-            {
-              "name": "Frontend",
-              "status": "passed",
-              "evidence": "logs/frontend_matrix_qa_final.log：2701 通过，1 项性能用例默认跳过。单独启用 80×8 性能检查通过。tsc 及 Vite 构建通过，报告主包 864.49 kB 有体积提示。"
-            },
-            {
-              "name": "Browser",
-              "status": "passed",
-              "evidence": "独立 QA 于 6065454f 复测菜单、宽窄窗条件调整和改后复核，见工作树同级 output/playwright/qa-final-*.png。"
-            },
-            {
-              "name": "Isolated Word and project verification",
-              "status": "passed",
-              "evidence": "合成夹具预览及真实 Word 插入前后均为 5 页，G7 从 7 行到 8 行，G8 保持 9 行，Table 6 两个阶段保留。签认阻止改号，项目库保留 4 项专业测量和 8 条明细。复用 output/word-checks/final 与 final-after，后续改动未涉及 Word 输出模块。"
-            },
-            {
-              "name": "Integration preflight",
-              "status": "passed",
-              "evidence": "主仓从 34dacac2 到 09a5cecd 仅改看板。任务提交精确匹配评审与 QA，119 条路径均在预留范围内，未动看板。两处工作树干净，git diff --check 通过。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "独立规划核对单份 Matrix、稳定身份、受保护资料、章节联动及单向输出边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "实施 P0–P5，修复旧工作表契约、专业测量和双窗冲突。末轮开发定向后端 32 项，前端 134 及 46 项通过。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "独立复审 6065454f 全部差异，先前 P1 已修复。核对旧工作表契约、共享表分阶段引用和两种窗口宽度。"
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "独立 QA 在 6065454f 通过 Python、Office、前端、构建、性能和浏览器检查。跳过项与提示见 validation。"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "独立核实基线、同一评审与验证提交、看板、工作树、授权路径、日志和界面及 Word 输出证据。仅由原生 finish 在本地集成并记录实际父提交。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "6065454f056e58cba25fb47700844041a4df64b3",
-            "primary_before": "09a5cecd4c5d6e8c46ed8fdc5e1f3c0923ea1392",
-            "integrated_head": "5498d5f97bb43cd66c0b39c8ffcc0dc675250791",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "用户验收反馈：修复温升阶段和曲线引用误判，核查父电流变更后重新勾选，补回归并重新验收。",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
