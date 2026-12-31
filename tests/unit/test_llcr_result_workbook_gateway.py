@@ -208,8 +208,15 @@ def test_mixed_stages_calculate_change_from_initial_only_and_respect_explicit_la
     LlcrCrSpecializedRecordWorkbookGateway().write(output_path=source, projection=projection)
     workbook = load_workbook(source)
     sheet = workbook["SIG"]
-    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.18, 0.19, 0.34, 0.35
-    sheet["D14"], sheet["D15"] = 0.40, 0.16
+    # The raw readings include the same 0.05 mΩ cable contribution at all three stages.
+    sheet["D10"], sheet["D11"], sheet["D12"], sheet["D13"] = 0.23, 0.24, 0.39, 0.40
+    sheet["D14"], sheet["D15"] = 0.45, 0.21
+    workbook.save(source)
+    incomplete = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
+    assert [issue.code for issue in incomplete.diagnostics] == ["bulk_resistance_missing"]
+    assert not incomplete.entries
+
+    sheet["B2"], sheet["B3"], sheet["B4"] = 0.04, 0.05, 0.06
     workbook.save(source)
     workbook.close()
     inspection = LlcrResultWorkbookGateway().inspect(source_path=source, projection=projection)
