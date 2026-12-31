@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2059,7 +2059,7 @@
         "project-library-portability",
         "test-workspace"
       ],
-      "integrated_head": "c5390eba923474f0e5bf3de1df317e7161fe3da8",
+      "integrated_head": "ef2524fefc5b56dc590a3f99778b54e460700217",
       "task": {
         "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
         "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
@@ -2091,7 +2091,7 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T07:39:53.673636Z",
+        "updated_at": "2026-12-31T08:19:08.416090Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2101,7 +2101,97 @@
           "summary": "User revision R17 and R20 report accuracy first, then R18 R19 R21 and isolated P3 verification. No real conversion or P4.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+          "subject": "ae89be10ba4ed9e868b50b79a99af5a1ef45bddb",
+          "summary": "R17 and R20 verified first, then R18, R19 and R21. Current Matrix pilot aligns generated tables and edited cells, rejects ambiguous and stale output, preserves real execution and measurements, distinguishes partial coverage, and removes only empty steps. Reopened Chapter 6 remains editable after reordering. Generation uses acknowledged rows without installing them into the old template. Local isolated validation only. No production conversion, P4, closure or push.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/report_authoring/current_results.py",
+            "backend/application/report_authoring/internal_state.py",
+            "backend/application/report_authoring/save_plan.py",
+            "backend/application/report_authoring/save_results.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/domain/results_worksheet.py",
+            "backend/domain/step_execution.py",
+            "backend/infrastructure/office/report_authoring/project_word.py",
+            "backend/infrastructure/storage/repositories/current_execution.py",
+            "backend/infrastructure/storage/repositories/current_matrix.py",
+            "docs/architecture/current_matrix_baseline.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/previewInputs.ts",
+            "frontend/src/features/report-workspace/useCurrentDraft.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.ts",
+            "frontend/src/features/report-workspace/worksheetReplies.ts",
+            "tests/integration/test_current_applicability.py",
+            "tests/integration/test_current_coverage.py",
+            "tests/integration/test_current_matrix_deletion.py",
+            "tests/integration/test_current_matrix_method_changes.py",
+            "tests/integration/test_current_matrix_sequence.py",
+            "tests/integration/test_results_worksheet.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "suite": "Python targeted regressions",
+              "result": "178 passed in a broader current-plan run. Overlapping focused reruns included 31 deletion/blank/restore/reads, 49 applicability and execution/output, and 103 worksheet/coverage/method/sequence checks. A missing current_applicability test expectation reproduced on primary, corrected and rerun. Final 19 scoped save, output and sequence regressions passed. No full non-Office or installed Office gate."
+            },
+            {
+              "status": "passed",
+              "suite": "Frontend tests and build",
+              "result": "305 tests in 6 worksheet, editor and output suites. TypeScript and Vite passed with a large bundle warning. Includes immediate and delayed receipts, separate No, latest generation input, and failed autosave blocking stale generation."
+            },
+            {
+              "status": "passed",
+              "suite": "Browser and ordinary Word",
+              "result": "Isolated browser 833x821, two tabs. Changed temperature from step 3 to 1. Original tab submitted 22.5, all 3 rows editable after reload. Preview followed by edit and Generate produced 23.5 C, both visual results, correct sequence, 5 pcs and manual method in physical DOCX. Same-name inspection showed three options. Cancel preserved the file. Slow typing N, No, Not, Not applicable, restore and first Tested verified. Substitute PDF renderer."
+            },
+            {
+              "status": "passed",
+              "suite": "Portability and protection",
+              "result": "Independent API and SQLite QA with two successive library transfers, re-edit, re-export, old-window conflicts and same-number recreation. Current snapshot only, no cross-plan replay. Linked CSV, independent observations, clear intent, private notes and manual cells protected. Separate local libraries simulate computers."
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "result": "Independent analysis of current storage and output ownership, partial coverage and staged regression scope."
+            },
+            "developer": {
+              "status": "passed",
+              "result": "Focused P3 plan/worksheet, template projection, autosave and coverage fixes. Formal protection, customer disclosure and one-way output retained."
+            },
+            "reviewer": {
+              "status": "passed",
+              "result": "Independent review identified and rechecked corrected-cell reversals, delayed focus, protected deletion and latest worksheet display. Final save and generation paths reviewed."
+            },
+            "qa": {
+              "status": "passed",
+              "result": "Independent QA verified repeated transfers, real API and DOCX, sequence changes, blank deletion, protected measurements, current coverage, and preview followed by unrelated chapter save and re-edit."
+            },
+            "integrator": {
+              "status": "passed",
+              "result": "Independent preflight: clean master 2267e97f and registered task ae89be10, parent and merge base fd618a8e, primary board-only difference, all 29 paths reserved. git diff --check passed. No closure or push."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ae89be10ba4ed9e868b50b79a99af5a1ef45bddb",
+            "primary_before": "2267e97f911253bd145a40171d80563daa786edf",
+            "integrated_head": "ef2524fefc5b56dc590a3f99778b54e460700217",
+            "recovered": false
+          }
+        }
       }
     }
   }
