@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from backend.application.matrix_step_identity import continue_steps
+
 from backend.application.confirmed_matrix_authority_service import (
     ConfirmProjectMatrixDraftCommand,
     ConfirmedMatrixAuthorityConflictError,
@@ -139,7 +141,7 @@ class MatrixEditorSessionPublicationMixin:
         try:
             return self._confirmed.supersede_active_and_create_snapshot(
                 previous_active_confirmed_matrix_id=active.version.confirmed_matrix_id,
-                snapshot=revision_snapshot,
+                snapshot=continue_steps(active, revision_snapshot),
                 superseded_reason="Matrix Editor saved draft confirm.",
             )
         except LookupError as exc:
@@ -180,7 +182,7 @@ class MatrixEditorSessionPublicationMixin:
         try:
             return self._confirmed.supersede_active_and_create_snapshot(
                 previous_active_confirmed_matrix_id=active.version.confirmed_matrix_id,
-                snapshot=revision_snapshot,
+                snapshot=continue_steps(active, revision_snapshot),
                 superseded_reason="Matrix Editor session confirm.",
             )
         except LookupError as exc:

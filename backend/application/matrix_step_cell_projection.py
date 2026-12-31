@@ -1,9 +1,19 @@
 """Read a Matrix cell with the suffix spelling registered by its own snapshot."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import chain
 
-from backend.modules.test_plan.matrix_step_sequence_validation import step_cell_for_projection
+from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens, step_cell_for_projection
+
+
+def occurrence_counts(cells):
+    """Count actual tokens. A legacy cell may have fewer quantity records than steps."""
+    counts = defaultdict(Counter)
+    for group, row, value in cells:
+        tokens, errors = parse_step_tokens(value, normalize_editor_suffix=True)
+        if not errors:
+            counts[group, row].update(token.sequence for token in tokens)
+    return counts
 
 
 def confirmed_cell_values(snapshot):

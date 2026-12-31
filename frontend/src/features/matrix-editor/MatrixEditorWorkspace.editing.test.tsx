@@ -1477,6 +1477,76 @@ describe("MatrixEditorWorkspace editing behavior", () => {
     expect(screen.queryByRole("checkbox", { name: "Include group Group 8a" })).toBeNull();
   });
 
+  it("keeps notes and manual text with the original source rows when identical tests swap numbers", async () => {
+    const seed = buildSessionSeed();
+    const preview = buildImportPreview();
+    preview.groups[0].steps = ["Top side", "Bottom side"].map((note, index) => ({
+      sequence: index + 1, raw_token: String(index + 1), source_note: note,
+      source_row_snapshot_id: `sr-${index + 1}`, source_row_index: index + 1, source_table_index: 0,
+      test_item: "Visual Examination", duration_status: "deferred", warnings: [],
+    }));
+    const { rows, cells } = seed.editor_draft;
+    rows.push({ ...rows[0], draft_row_id: "row-2", source_row_snapshot_id: "sr-2", row_order: 2 });
+    cells.push({ ...cells[0], draft_row_id: "row-2", cell_value: "2" });
+    seed.editor_draft.duration_authorities = [{
+      draft_group_id: "group-1", draft_row_id: "row-1", step_sequence: 1, step_suffix_note: "",
+      duration_value: "2", duration_unit: "days", normalized_hours: "48", source_kind: "import_structured",
+      source_field: "duration_authorities[0]", source_fingerprint: "source", lineage_fingerprint: "lineage",
+      authority_revision: "1", status: "usable",
+    }];
+    apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce({ ...seed, source_preview_payload: preview });
+    render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("Step 1 description"), { target: { value: "Manual" } });
+    fireEvent.change(screen.getByLabelText("Row 1 1"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Row 1 1"), { target: { value: "2(a)" } });
+    fireEvent.change(screen.getByLabelText("Row 2 1"), { target: { value: "1" } });
+    expect((screen.getByLabelText("Step 2 description") as HTMLTextAreaElement).value).toBe("Manual");
+    expect(screen.getByText("2(a) Top side")).toBeTruthy();
+    expect(screen.getByText("1 Bottom side")).toBeTruthy();
+    await waitFor(() => expect(apiMocks.saveMatrixEditorSessionDraft.mock.lastCall?.[1].duration_authorities)
+      .toEqual([expect.objectContaining({ step_sequence: 2, step_suffix_note: "(a)", normalized_hours: "48" })]),
+      { timeout: 1800 });
+  });
+
+  it("does not resurrect a removed occurrence when a new edit reuses its number", async () => {
+    const seed = buildSessionSeed();
+    seed.editor_draft.cells[0].cell_value = "1,2";
+    apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce(seed);
+    render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("Step 1 description"), { target: { value: "Removed" } });
+    const cell = screen.getByLabelText("Row 1 1");
+    fireEvent.change(cell, { target: { value: "2" } });
+    fireEvent.blur(cell);
+    fireEvent.change(cell, { target: { value: "1,2" } });
+    expect((screen.getByLabelText("Step 1 description") as HTMLTextAreaElement).value).toBe("Visual Examination");
+  });
+
+  it("links footnotes only to the imported row and marker, including after renumbering", async () => {
+    const preview = buildImportPreview();
+    preview.rows[0].source_row_index = 42;
+    preview.groups[0].steps = [{
+      sequence: 1, raw_token: "1(a)", source_note: "(a) Only the original",
+      source_row_index: 42, source_table_index: 0, test_item: "Visual Examination",
+      duration_status: "deferred", warnings: [],
+    }];
+    const response = buildCommitResponse(preview);
+    response.project_matrix_draft.cells[0].cell_value = "1(a)";
+    apiMocks.previewProjectTestPlanMatrixFromUpload.mockResolvedValueOnce(preview);
+    apiMocks.commitMatrixImport.mockResolvedValueOnce(response);
+    render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Import Matrix" }));
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(["docx"], "replacement.docx")] },
+    });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Replace" }))[0]);
+    expect(await screen.findByText("1(a) Only the original")).toBeTruthy();
+    expect(preview.groups[0].steps[0]).not.toHaveProperty("source_row_snapshot_id");
+    fireEvent.change(screen.getByLabelText("Row 1 1"), { target: { value: "2(a)" } });
+    expect(screen.getByText("2(a) Only the original")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Row 1 1"), { target: { value: "2(b)" } });
+    expect(screen.queryByText(/Only the original/)).toBeNull();
+  });
+
   it("allows numeric parenthetical step note tokens and shows their note", async () => {
     const seed = buildSessionSeed();
     apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce({

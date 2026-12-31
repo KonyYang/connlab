@@ -51,7 +51,7 @@ def group_signature(snapshot, group):
     for item in snapshot.step_quantities:
         if item.confirmed_group_id == group.confirmed_group_id:
             value = asdict(item)
-            for key in ("confirmed_step_quantity_id", "confirmed_matrix_id", "confirmed_group_id",
+            for key in ("step_id", "execution_scope_id", "confirmed_step_quantity_id", "confirmed_matrix_id", "confirmed_group_id",
                         "confirmed_row_id", "draft_group_id", "draft_row_id", "confirmed_at", "source"):
                 value.pop(key, None)
             value["row_lineage"] = rows[item.confirmed_row_id].source_row_snapshot_id or rows[item.confirmed_row_id].draft_row_id
@@ -89,7 +89,15 @@ def _historical_basis(snapshot, group, record, history, prior_conflicts):
     if not record or not record.completed:
         return False, False
     lineage = group_lineage(snapshot, group)
-    if record.group_lineage != lineage or not record.completed_at:
+    if not record.completed_at:
+        return False, False
+    # Manual groups get a fresh physical draft key on publication. A group-only
+    # attestation still covers an exact, complete set of continuing steps.
+    if snapshot.version.confirmed_revision > record.matrix_revision:
+        retained = _retained_group_fact(snapshot, group, record, history, prior_conflicts)
+        if retained is not None:
+            return retained
+    if record.group_lineage != lineage:
         return False, False
     revision = record.matrix_revision
     contrary = False
@@ -101,10 +109,43 @@ def _historical_basis(snapshot, group, record, history, prior_conflicts):
                 or group_signature(old, matches[0]) != record.signature):
             return False, False
         revision += 1
-        # A superseded Matrix cannot donate Tested facts. A later explicit cancellation
-        # still contradicts the older manual completion unless it was actually undone.
+        # An explicit cancellation contradicts a group-only completion unless undone.
         contrary |= matches[0].confirmed_group_id in prior_conflicts
     return revision == snapshot.version.confirmed_revision + 1, contrary
+
+
+def _retained_group_fact(snapshot, group, record, history, prior_conflicts):
+    from .matrix_step_identity import binding
+    target = [q for q in snapshot.step_quantities if q.confirmed_group_id == group.confirmed_group_id]
+    if not target or not all(q.execution_scope_id for q in target):
+        return None
+    expected = {binding(q) for q in target}
+    contrary = False
+    original = False
+    for plan in history:
+        if plan.version.confirmed_revision < record.matrix_revision:
+            continue
+        by_group = defaultdict(set)
+        for q in plan.step_quantities:
+            by_group[q.confirmed_group_id].add(binding(q))
+        matching = [g for g in plan.groups if by_group[g.confirmed_group_id] == expected]
+        if len(matching) != 1:
+            return False, False
+        retained = matching[0]
+        # Old packages can omit quantity rows. A subset of the original
+        # group cannot carry an attestation for every test in that group.
+        members = [(row, token.sequence) for (gid, row), value in confirmed_cell_values(plan).items()
+                   if gid == retained.confirmed_group_id and value
+                   for token in parse_step_tokens(value)[0]]
+        covered = [(q.confirmed_row_id, q.step_sequence) for q in plan.step_quantities
+                   if q.confirmed_group_id == retained.confirmed_group_id]
+        if sorted(members) != sorted(covered) or len(members) != len(expected):
+            return False, False
+        if plan.version.confirmed_revision == record.matrix_revision:
+            original = (group_lineage(plan, retained) == record.group_lineage
+                        and group_signature(plan, retained) == record.signature)
+        contrary |= retained.confirmed_group_id in prior_conflicts
+    return original, contrary
 
 
 def _group(snapshot, group, records, history, prior_conflicts, steps, reliable):
@@ -160,15 +201,18 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
         plan = plan_for_snapshot(snapshot, execution_only=execution_only)
         prior_conflicts = {
             key[0] for mid, entries in histories.items() if mid != matrix
-            for key, state in validate_history(entries).items() if state == 'not_tested'
+            for key, state in validate_history(entries, initial=facts.get('initial', {}).get(mid)).items()
+            if state == 'not_tested'
         }
         evidence, word_unverified = _evidence(plan, facts, detailed)
         if not detailed and worksheet:
             active = checked_exclusions(worksheet, plan, facts['drafts'], facts['linked'], facts['professional'])
         else:
             active = {key for key, row in evidence.items() if row['not_applicable']}
+        active.update(step_key(d) for d in facts['drafts'] if d.get('excluded_from_execution'))
         notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
-        execution = execution_snapshot(plan, events, notes, active, facts['exclusions'], facts['professional'])
+        execution = execution_snapshot(plan, events, notes, active, facts['exclusions'], facts['professional'],
+                                       initial=facts.get('initial', {}).get(matrix))
     except ValueError:
         logger.warning('Cannot match execution history to the confirmed Matrix for %s', version.project_id,
                        exc_info=True)

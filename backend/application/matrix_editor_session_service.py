@@ -10,6 +10,7 @@ from typing import Callable, Literal
 from backend.application.confirmed_matrix_authority_service import (
     ConfirmedMatrixAuthorityService,
 )
+from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
 from backend.application.matrix_import_commit_service import (
     MatrixImportCommitService,
 )
@@ -216,11 +217,8 @@ class MatrixEditorSessionService(
                 point_profile_warning=point_profile_warning,
                 point_profile_prefilled_from_legacy=point_profile_prefilled_from_legacy,
             )
-        import_record = (
-            self._sources.get_import(editor_source_import_id)
-            if editor_source_import_id
-            else None
-        )
+        # Cloned drafts reference the source snapshot without owning the import.
+        import_record = self._sources.get_import(source_snapshot.import_id)
         source_preview_payload = _resolve_source_preview_payload(
             source_snapshot=source_snapshot,
             import_record=import_record,
@@ -512,7 +510,8 @@ class MatrixEditorSessionService(
                 elif _has_expected_saved_draft(command):
                     saved_draft = self._load_expected_saved_draft(command, active)
                     require_review_signature(command, active, saved_draft)
-                    if not step_quantity_authority_matches(saved_draft, active):
+                    if (_editor_identity_changed(command, active, saved_draft)
+                            or not step_quantity_authority_matches(saved_draft, active)):
                         if build_matrix_editor_saved_payload_signature(command) != (
                             command.expected_saved_payload_signature or ""
                         ).strip():
@@ -527,6 +526,8 @@ class MatrixEditorSessionService(
                         )
                 else:
                     require_review_signature(command, active)
+                    if not _is_source_lineage_replaced(command, active) and _editor_identity_changed(command, active):
+                        raise MatrixEditorSessionDraftConflictError("Save Matrix changes before confirming.")
                 return MatrixEditorSessionConfirmResult(
                     publish_status="no_change",
                     message="No Matrix changes to confirm.",
@@ -584,8 +585,8 @@ class MatrixEditorSessionService(
             current = self._get_current_editor_draft(active)
             previous = (_build_editor_draft_from_project_draft(current) if current is not None
                         else _build_editor_draft_from_active(active))
-            group_map = _map_preserved_editor_ids(previous.groups, command.groups, "draft_group_id", "source_group_snapshot_id")
-            row_map = _map_preserved_editor_ids(previous.rows, command.rows, "draft_row_id", "source_row_snapshot_id")
+            draft_id = current.record.project_matrix_draft_id if current else None
+            group_map, row_map = _editor_id_maps(previous, command, draft_id)
             command = replace(command, step_text_overrides=updated_step_text_overrides(
                 existing=previous.step_text_overrides, incoming=None, groups=command.groups,
                 rows=command.rows, cells=command.cells, group_id_map=group_map, row_id_map=row_map,
@@ -683,6 +684,35 @@ def _validate_session_group_identities(
 _build_signature_from_project_draft = build_project_matrix_draft_payload_signature
 
 
+def _editor_identity_changed(
+    command: MatrixEditorSessionConfirmCommand,
+    active: ConfirmedMatrixSnapshot,
+    saved: ProjectMatrixDraftSnapshot | None = None,
+) -> bool:
+    """Equal display values can conceal a replacement or two identical rows changing places."""
+    draft_id = saved.record.project_matrix_draft_id if saved else None
+    original = (
+        tuple(g.draft_group_id for g in sorted(active.groups, key=lambda g: g.group_order)),
+        tuple(r.draft_row_id for r in sorted(active.rows, key=lambda r: r.row_order)),
+    )
+
+    def retained(payload):
+        group_ids, row_ids = _editor_id_maps(payload, active, draft_id)
+        return (
+            tuple(group_ids.get(g.draft_group_id)
+                  for g in sorted(payload.groups, key=lambda g: g.group_order) if g.is_selected),
+            tuple(row_ids.get(r.draft_row_id)
+                  for r in sorted(payload.rows, key=lambda r: r.row_order) if not r.is_sample_row),
+        )
+
+    incoming = retained(command)
+    if saved and retained(saved) != incoming:
+        raise MatrixEditorSessionDraftConflictError(
+            "Confirm payload differs from the saved Matrix draft. Save again before confirming."
+        )
+    return incoming != original
+
+
 def _require_reviewed_version(
     command: MatrixEditorSessionConfirmCommand, active: ConfirmedMatrixSnapshot | None,
 ) -> None:
@@ -698,13 +728,29 @@ def _require_reviewed_version(
         )
 
 
-def _map_preserved_editor_ids(previous, incoming, id_field, source_field):
-    incoming_ids = {getattr(item, id_field) for item in incoming}
-    by_source = {getattr(item, source_field): getattr(item, id_field) for item in incoming
-                 if getattr(item, source_field)}
-    return {getattr(item, id_field): (getattr(item, id_field) if getattr(item, id_field) in incoming_ids
-                                    else by_source.get(getattr(item, source_field), getattr(item, id_field)))
-            for item in previous}
+def _editor_id_maps(items, originals, draft_id):
+    """Match seeded IDs or their saved clones. Older imports can have an exact source link."""
+    def resolve(entries, origins, clone):
+        by_id, by_source = {}, {}
+        for key, source in origins:
+            by_id[key] = key
+            if draft_id:
+                by_id[clone(draft_id, key)] = key
+            if source:
+                by_source[source] = key
+        matches = {}
+        for key, source in entries:
+            origin = by_id.get(key) or by_source.get(source)
+            if origin:
+                matches[key] = origin
+        return matches
+
+    return (
+        resolve(((g.draft_group_id, g.source_group_snapshot_id) for g in items.groups),
+                ((g.draft_group_id, g.source_group_snapshot_id) for g in originals.groups), cloned_group_id),
+        resolve(((r.draft_row_id, r.source_row_snapshot_id) for r in items.rows),
+                ((r.draft_row_id, r.source_row_snapshot_id) for r in originals.rows), cloned_row_id),
+    )
 
 
 def _generation_from_updated_at(updated_at: str) -> int:

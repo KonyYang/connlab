@@ -39,6 +39,7 @@ from backend.infrastructure.storage.matrix_draft_lifecycle_migration import (
     reconcile_project_matrix_draft_lifecycle,
 )
 from backend.infrastructure.storage.database_matrix_migrations import (
+    migrate_step_identity_columns,
     _migrate_confirmed_matrix_supersession_columns,
     _migrate_project_matrix_draft_lineage_columns_optional,
     _migrate_project_matrix_draft_record_revision_columns,
@@ -155,6 +156,7 @@ def init_db(engine: Engine) -> None:
     _migrate_project_matrix_draft_row_detail_columns(engine)
     migrate_matrix_schedule_planning_columns(engine)
     migrate_matrix_contact_measurement_columns(engine)
+    migrate_step_identity_columns(engine)
     migrate_contact_measurement_plan_authority_schema(engine)
     bootstrap_contact_point_profile_schema(engine)
     _migrate_source_matrix_import_commit_fingerprint(engine)

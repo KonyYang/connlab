@@ -670,8 +670,12 @@ def test_internal_save_between_review_and_confirmation_checks_the_actual_step(la
     assert receipt['changed'] == 2
     assert [s['step_token'] for s in receipt['skipped']] == ['10(a)']
     assert step_status(client, '10(a)')['reported_fail']
-    before = count(lab)
+    drafts_before, _ = count(lab)
     ok(client.post(SAVE, json=submit(snapshot(lab))))
+    # Saving the internal document advances the registry. The following
+    # repeated confirmation must not advance either the registry or drafts.
+    before = count(lab)
+    assert before[0] == drafts_before
     replay = ok(client.post(CONFIRM, json=request))
     assert [s['step_token'] for s in replay['confirmed']] == ['1', '10(b)']
     assert count(lab) == before

@@ -7,6 +7,18 @@ from typing import Any
 from sqlalchemy.engine import Engine
 
 
+def migrate_step_identity_columns(engine: Engine) -> None:
+    """Legacy Step keys remain valid. No result, revision or packet is rewritten."""
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.begin() as connection:
+        table = "confirmed_matrix_step_quantities"
+        columns = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+        for name in ("step_id", "execution_scope_id"):
+            if columns and name not in columns:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} VARCHAR(64)")
+
+
 def _migrate_project_matrix_draft_lineage_columns_optional(engine: Engine) -> None:
     """Relax source lineage columns to nullable for local-added draft rows/groups."""
     if engine.dialect.name != "sqlite":

@@ -30,3 +30,17 @@ def active_photos(ancestors):
 
 def photo_dependencies(ancestors):
     return {assignment['source_id'] for assignment, _, _ in active_photos(ancestors).values()}
+
+
+def project_photo_steps(service, project_id, matrix_id, mappings):
+    """Relocate display references only. Never rewrite a photo, signature or formal evidence."""
+    stale = [item for item in mappings if item['kind'] == 'photo' and item.get('group_id')
+             and item.get('matrix_id') and item['matrix_id'] != matrix_id]
+    if not matrix_id or not stale:
+        return
+    targets = service.worksheet().store.current_step_references(project_id, matrix_id)
+    for item in stale:
+        key = item['matrix_id'], item['group_id'], item['row_id'], item['step_token']
+        if key in targets:
+            group, row, token = targets[key]
+            item.update(matrix_id=matrix_id, group_id=group, row_id=row, step_token=token)

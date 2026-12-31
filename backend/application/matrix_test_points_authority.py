@@ -45,6 +45,10 @@ def _validated_electrical_count(value: str | None, kind: str) -> str | None:
     return str(int(text))
 
 
+def electrical_labels(text: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in re.split(r"[,，;；、\r\n]", text) if part.strip())
+
+
 def electrical_point_count(profile: MatrixPointProfile | None, kind: str) -> str | None:
     """Count measurement pairs as opaque labels; retain legacy count-only authority."""
     if profile is None:
@@ -56,7 +60,7 @@ def electrical_point_count(profile: MatrixPointProfile | None, kind: str) -> str
         return None
     # Pair operators belong to the label, not the list grammar. Empty separators
     # never create extra measurements, including a pasted trailing delimiter.
-    count = sum(bool(part.strip()) for part in re.split(r"[,，;；、\r\n]", text))
+    count = len(electrical_labels(text))
     if not count or count > 8192 or len(text) > 65536:
         raise ValueError("IR / DWV test points must contain 1 to 8192 measurement pairs (maximum 65536 characters).")
     return str(count)
@@ -181,6 +185,23 @@ def _contact_row_kind(test_item: str) -> str | None:
     if text == "CR" or text.startswith("CR ") or "CONTACT RESISTANCE" in text:
         return "cr"
     return None
+
+
+def step_point_selection(profile, test_item, override=None):
+    """Equal point counts do not imply equal terminals or contact coverage."""
+    if profile is None:
+        return None
+    electrical = electrical_test_kind(test_item)
+    if electrical:
+        pairs = profile.electrical_point_pairs
+        return electrical_labels(pairs) if pairs else electrical_point_count(profile, electrical)
+    kind = _contact_row_kind(test_item)
+    if not kind or not profile.categories:
+        return None
+    categories = override.categories if override else profile.categories
+    selected = {c.prefix.casefold() for c in profile.categories if c.cr_selected} if kind == "cr" else None
+    return tuple((c.prefix.casefold(), c.point_expression) for c in categories
+                 if selected is None or c.prefix.casefold() in selected)
 
 
 def effective_matrix_point_profile(

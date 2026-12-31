@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../tests/fixtures/matrix_step_semantics.json";
 import type { EditableMatrixRow, GroupColumn } from "./matrixEditorDraftModel";
-import { buildSelectedGroupStepPreviewRows as preview, restoreStepTextOverrides } from "./matrixStepWorkspaceModel";
+import { buildSelectedGroupStepPreviewRows as preview, buildStepTextOverrides, remapStepCell, restoreStepTextOverrides } from "./matrixStepWorkspaceModel";
 
 const group: GroupColumn = { id: "g", name: "Aa", draftGroupId: null, sourceGroupSnapshotId: null,
   groupKey: "g", isSelected: true, isSourceBacked: false, sampleNote: null };
@@ -22,6 +22,54 @@ describe("step intent before Matrix confirmation", () => {
     const steps = preview([row("Visual", "Retain", "1(a), 1(b)")], group, {});
     expect(steps.map(s => s.rawToken)).toEqual(["1(a)", "1(b)"]);
     expect(new Set(steps.map(s => s.key)).size).toBe(2);
+  });
+  it.each(["(b)", ""])("keeps only matching text, points and duration when removing duplicate 10%s", suffix => {
+    const item = row("LLCR", "Retain", "10(a),10" + suffix);
+    const edits = ["(a)", suffix].map(step_suffix_note => ({
+      draft_group_id: "g", draft_row_id: item.id, step_sequence: 10, step_suffix_note,
+      description: "Inspect " + step_suffix_note, requirement: "",
+    }));
+    const overrides = restoreStepTextOverrides(edits, [item], [group]);
+    const durations = edits.map((entry, i) => ({
+      ...entry, duration_value: String(i + 1), duration_unit: "hours", normalized_hours: String(i + 1),
+      source_kind: "import_structured", source_field: "duration", source_fingerprint: "source",
+      lineage_fingerprint: "lineage", authority_revision: "1", status: "usable",
+    }));
+    const pointOverrides = edits.map(entry => ({ ...entry, categories: [{prefix: "HP", point_expression: "1"}] }));
+    const result = remapStepCell({ row: item, groupId: group.id, overrides, durations, pointOverrides }, "10(a)");
+    item.groups.g = "10(a)";
+    expect(buildStepTextOverrides([item], [group], result.overrides)).toEqual([edits[0]]);
+    expect(result.durations).toEqual([durations[0]]);
+    expect(result.pointOverrides).toEqual([pointOverrides[0]]);
+    const moved = remapStepCell({ row: item, groupId: group.id, ...result }, "12(b)");
+    expect(moved.pointOverrides).toEqual([{ ...pointOverrides[0], step_sequence: 12, step_suffix_note: "(b)" }]);
+    expect(moved.durations).toEqual([{ ...durations[0], step_sequence: 12, step_suffix_note: "(b)" }]);
+  });
+  it.each([["10(a)", "9,10(a)"], ["9,10(a)", "10(a)"]])(
+    "keeps edited step text and explicit blanks when the cell changes from %s to %s", (from, to) => {
+      const rows = [row("Visual", "Retain", from)];
+      const entry = {
+        draft_group_id: "g", draft_row_id: "Visual", step_sequence: 10, step_suffix_note: "(a)",
+        description: "Inspect both sides", requirement: "",
+      };
+      const manual = restoreStepTextOverrides([entry], rows, [group]);
+      rows[0].groups.g = to;
+      expect(buildStepTextOverrides(rows, [group], manual)).toEqual([entry]);
+    },
+  );
+  it.each(["10(a)", "9,10(a)"])("keeps a manual requirement when only the marker changes in %s", cell => {
+    const rows = [row("Visual", "Retain", cell)];
+    const manual = restoreStepTextOverrides([{
+      draft_group_id: "g", draft_row_id: "Visual", step_sequence: 10, step_suffix_note: "(a)",
+      description: "Inspect", requirement: "No damage",
+    }], rows, [group]);
+    rows[0].groups.g = cell.replace("(a)", "(b)");
+    expect(preview(rows, group, manual).find(s => s.stepNo === 10)).toMatchObject({
+      requirementValue: "No damage", descriptionValue: "Inspect", suffixNote: "(b)",
+    });
+    expect(buildStepTextOverrides(rows, [group], manual)).toEqual([
+      expect.objectContaining({step_sequence: 10, step_suffix_note: "(b)", requirement: "No damage"}),
+    ]);
   });
   it.each(["2 (a)", "2（a）"])("keeps a canonical suffix for %s and follows a manual final limit", token => {
     const rows = [row("LLCR", "Initial ≤0.2 mΩ; After ≤0.35 mΩ", "1," + token)];

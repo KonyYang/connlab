@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
 from backend.application.matrix_step_text_overrides import updated_step_text_overrides
 from backend.application.matrix_group_identity import (
     find_duplicate_matrix_group_keys,
@@ -9,6 +10,8 @@ from backend.application.matrix_group_identity import (
 )
 
 from datetime import UTC, datetime
+from dataclasses import replace
+from backend.modules.test_plan.matrix_step_sequence_validation import parse_step_tokens
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -197,6 +200,11 @@ def _build_updated_snapshot(
         rows.append(row)
     row_ids = {row.draft_row_id for row in rows}
     group_ids = {group.draft_group_id for group in groups}
+    # An editor can submit either the original ID or its saved clone, never both.
+    if len(row_ids) != len(rows):
+        raise ProjectMatrixDraftPersistenceError("Duplicate draft row identity after mapping.")
+    if len(group_ids) != len(groups):
+        raise ProjectMatrixDraftPersistenceError("Duplicate draft group identity after mapping.")
     cells: list[ProjectMatrixDraftCell] = []
     seen_cell_identity: set[tuple[str, str]] = set()
     for cell_input in command.cells:
@@ -245,9 +253,21 @@ def _build_updated_snapshot(
         planned_test_complete_date=_normalize_optional_text(command.planned_test_complete_date),
         estimated_completion_date=_normalize_optional_text(command.estimated_completion_date),
     )
+    changes = _step_changes(existing.cells, cells)
+
+    def moved(item):
+        key = item.draft_group_id, item.draft_row_id, item.step_sequence
+        token = changes.get(key)
+        if token is None:
+            return item
+        if hasattr(item, 'raw_token'):
+            return replace(item, step_sequence=token.sequence, step_suffix_note=token.suffix_note,
+                           raw_token=token.raw_token)
+        return replace(item, step_sequence=token.sequence, step_suffix_note=token.suffix_note or '')
+
     try:
         step_text_overrides = updated_step_text_overrides(
-            existing=existing.step_text_overrides, incoming=command.step_text_overrides,
+            existing=tuple(map(moved, existing.step_text_overrides)), incoming=command.step_text_overrides,
             groups=groups, rows=rows, cells=cells,
             group_id_map=group_id_map, row_id_map=row_id_map,
         )
@@ -259,8 +279,9 @@ def _build_updated_snapshot(
         groups=tuple(groups),
         rows=tuple(rows),
         cells=tuple(cells),
-        step_quantities=existing.step_quantities,
-        duration_authorities=_updated_duration_authorities(
+        step_quantities=tuple(moved(item) for item in existing.step_quantities
+                              if item.draft_group_id in group_ids and item.draft_row_id in row_ids),
+        duration_authorities=tuple(map(moved, _updated_duration_authorities(
             existing=existing,
             command=command,
             group_id_map=group_id_map,
@@ -268,8 +289,27 @@ def _build_updated_snapshot(
             valid_group_ids=group_ids,
             valid_row_ids=row_ids,
             now=now,
-        ),
+        ))),
     )
+
+
+def _step_changes(previous, current):
+    """Keep per-step setup when the same cell is renumbered or its footnote is edited."""
+    before = {(c.draft_group_id, c.draft_row_id): c.cell_value for c in previous}
+    changes = {}
+    for cell in current:
+        pair = cell.draft_group_id, cell.draft_row_id
+        if pair not in before or before[pair] == cell.cell_value:
+            continue
+        old, old_errors = parse_step_tokens(before[pair], normalize_editor_suffix=True)
+        new, new_errors = parse_step_tokens(cell.cell_value, normalize_editor_suffix=True)
+        if old_errors or new_errors:
+            continue
+        for token in old:
+            matches = new if len(old) == len(new) == 1 else [t for t in new if t.sequence == token.sequence]
+            if len(matches) == 1 and sum(t.sequence == token.sequence for t in old) == 1:
+                changes[*pair, token.sequence] = matches[0]
+    return changes
 
 
 def _reject_duplicate_row_identities(
@@ -474,6 +514,8 @@ def _normalized_group(
     raw_group_id = (group_input.draft_group_id or "").strip()
     raw_source_id = (group_input.source_group_snapshot_id or "").strip()
     candidate = existing_group_by_id.get(raw_group_id) if raw_group_id else None
+    if candidate is None and raw_group_id:
+        candidate = existing_group_by_id.get(cloned_group_id(draft_id, raw_group_id))
     if candidate is None and raw_source_id:
         candidate = existing_group_by_source.get(raw_source_id)
     draft_group_id = candidate.draft_group_id if candidate else f"pmdg-{uuid4().hex}"
@@ -509,6 +551,8 @@ def _normalized_row(
     raw_row_id = (row_input.draft_row_id or "").strip()
     raw_source_id = (row_input.source_row_snapshot_id or "").strip()
     candidate = existing_row_by_id.get(raw_row_id) if raw_row_id else None
+    if candidate is None and raw_row_id:
+        candidate = existing_row_by_id.get(cloned_row_id(draft_id, raw_row_id))
     if candidate is None and raw_source_id:
         candidate = existing_row_by_source.get(raw_source_id)
     draft_row_id = candidate.draft_row_id if candidate else f"pmdr-{uuid4().hex}"

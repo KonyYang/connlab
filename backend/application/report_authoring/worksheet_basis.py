@@ -3,7 +3,6 @@ from hashlib import sha256
 
 from backend.application.group_completion_service import group_lineage, group_signature
 from backend.domain.group_management import active_events
-from backend.domain.step_execution import validate_history
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
 
 from .delivery_scope import step_key
@@ -108,8 +107,7 @@ def _prior_matrix(ws, plan, group, step, history):
     revision = snapshot.version.confirmed_revision
     signature = group_signature(snapshot, original)
     current_key = group['id'], step['row_id'], step['token']
-    stable = validate_history(ws.store.progress_history(
-        plan['project_id'], plan['matrix_id'])).get(current_key) != 'not_tested'
+    stable = ws.store.progress_states(plan['project_id'], plan['matrix_id']).get(current_key) != 'not_tested'
     for old in reversed(history[:-1]):
         revision -= 1
         target = _previous_target(old, lineage, row_source, step['token'])
@@ -121,7 +119,7 @@ def _prior_matrix(ws, plan, group, step, history):
         matrix = old.version.confirmed_matrix_id
         key = projected['id'], old_step['row_id'], old_step['token']
         saved = ws.store.current(plan['project_id'], matrix, key)[2]
-        if validate_history(ws.store.progress_history(plan['project_id'], matrix)).get(key) == 'not_tested':
+        if ws.store.progress_states(plan['project_id'], matrix).get(key) == 'not_tested':
             stable = False
         if saved or not stable or revision == history[0].version.confirmed_revision:
             return dict(matrix_id=matrix, revision=revision, stable=stable, key=key, lineage=lineage,

@@ -608,6 +608,7 @@ export function buildAuthorityComparableSignatureFromDraftPayload(
     plannedTestCompleteDate: (payload.planned_test_complete_date ?? "").trim(),
     estimatedCompletionDate: (payload.estimated_completion_date ?? "").trim(),
     groups: groups.map((group) => ({
+      draftGroupId: group.draftGroupId,
       groupOrder: group.groupOrder,
       groupKey: group.groupKey.trim(),
       groupLabel: group.groupLabel.trim(),
@@ -616,6 +617,7 @@ export function buildAuthorityComparableSignatureFromDraftPayload(
       isSelected: group.isSelected,
     })),
     rows: rows.map((row, rowIndex) => ({
+      draftRowId: row.draftRowId,
       rowOrder: row.rowOrder,
       testItem: row.testItem.trim(),
       sourceSection: row.sourceSection.trim(),

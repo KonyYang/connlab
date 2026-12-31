@@ -9,7 +9,7 @@ import json
 import re
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
-from backend.domain.results_worksheet import checked_leader, validate_observation
+from backend.domain.results_worksheet import authored_fields as authored_fields, checked_leader, validate_observation
 from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import worksheet_plan, worksheet_word
@@ -42,17 +42,6 @@ def same_body_edit(previous, values):
         previous.get('suggestion_id') and 'body_fields' not in previous))
     return (previous and not candidate and previous.get('quick_fill') == values.get('quick_fill')
             and _values(previous) == _values(values))
-
-
-def authored_fields(row):
-    if 'body_fields' in row:
-        return row['body_fields']
-    # Before B3-B.1 plain autosaves carried no origin flag. Never adopt a
-    # legacy suggestion, inferred deletion, or unedited professional projection.
-    if row.get('suggestion_id') or row.get('removed_from') or row.get('undo_of'):
-        return {}
-    return {name: 'set' for name in ('result', 'comment')
-            if row[name] and row[name] != row['base_' + name] and not row['base_' + name]}
 
 
 def record_body(values, previous):
@@ -302,6 +291,10 @@ class WorksheetDrafts:
         return result
 
     def save(self, project_id, request, *, confirm=False):
+        digest = _digest(request)
+        if not confirm and not request.get('merge_token') and not request.get('quick_fill'):
+            from backend.application.matrix_step_identity import current_target
+            request = current_target(self.matrices, project_id, request)
         matrix_id = request['matrix_id']
         plan = self._plan(project_id, matrix_id)
         if reason := self._protection(project_id):
@@ -309,7 +302,6 @@ class WorksheetDrafts:
         group, row = _target(plan, request)
         key = step_key(request)
         values = _values(request)
-        digest = _digest(request)
         previous_id, previous_digest, previous = self.store.current(project_id, matrix_id, key)
         version = previous['version'] if previous else 0
         retry = previous_id == request['request_id']

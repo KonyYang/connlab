@@ -1,19 +1,28 @@
-"""Portable Tested history must stay bound to each exact Matrix step."""
+"""Preserve legacy records, including ambiguous duplicate step numbers with different footnotes."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.orm import Session
 
+from backend.api.dependencies import _group_completion, get_report_authoring_service
+from backend.application.report_authoring.step_execution import progress
 from backend.infrastructure.project_library.files import PORTABLE_FILE, fingerprint
-from backend.infrastructure.storage.models import ProjectPublicFolderWorkflowStateModel
+from backend.infrastructure.storage.models import FileAssetModel, ProjectPublicFolderWorkflowStateModel
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixCellModel, ConfirmedMatrixStepTextOverrideModel,
 )
 from backend.infrastructure.storage.models_report_authoring import StepExecutionRevisionModel
-from tests.fixtures.project_library.full_graph import AT, MATRIX_ID, PROJECT_ID, seed_full_graph
+from backend.infrastructure.storage.repositories.fee_evaluation_pricing_draft_edit import (
+    FeeEvaluationPricingDraftEditRepository,
+)
+from backend.infrastructure.storage.repositories.result_dataset import ResultDatasetRepository
+from tests.fixtures.project_library.full_graph import AT, GROUP_ID, MATRIX_ID, PROJECT_ID, ROW_ID, seed_full_graph
 from tests.integration.test_project_library_portability import app_at, confirm
+from tests.integration.test_worksheet_drafts import DRAFTS, edit
 from tests.integration.test_worksheet_tested import GROUP, ROW, TESTED, command, group_command, states
 
 
@@ -30,13 +39,13 @@ def _historical_revision():
                                       request_id=request["request_id"], payload_json=json.dumps(payload))
 
 
-def _prepare(client, member):
+def _prepare(client, member, expected_records=3):
     endpoint = f"{LIBRARY}/members/{member}"
     info = client.get(endpoint + "/portable").json()
     response = client.post(endpoint + "/prepare", json={"fingerprint": info["fingerprint"]})
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "current"
-    assert response.json()["record_counts"][FAMILY] == 3
+    assert response.json()["record_counts"].get(FAMILY, 0) == expected_records
 
 
 @pytest.fixture(scope="module")
@@ -48,6 +57,7 @@ def source(tmp_path_factory):
             workflow = session.get(ProjectPublicFolderWorkflowStateModel, PROJECT_ID)
             workflow.auto_sync_enabled = False
             workflow.submitted_at = workflow.submit_operation_id = None
+            # Old physical records must round-trip losslessly. Footnotes do not define new steps.
             session.get(ConfirmedMatrixCellModel, "cmc-cmv-1-1").cell_value = "1,10 (a),10 (b)"
             for suffix in ("(a)", "(b)"):
                 session.add(ConfirmedMatrixStepTextOverrideModel(
@@ -62,6 +72,9 @@ def source(tmp_path_factory):
         marked = client.put(endpoint + "/" + key, json=note)
         assert marked.status_code == 200, marked.text
         assert marked.json()["groups"][0]["historical"]
+        result = client.post(DRAFTS, json=edit(step_token="10(b)", result="Housing cracked",
+                                              comment="Fail", observation="样品 2 有裂纹"))
+        assert result.status_code == 200, result.text
         for request in (group_command(client, 0), command(1, "clear", "10(a)")):
             result = client.post(TESTED, json=request)
             assert result.status_code == 200, result.text
@@ -81,14 +94,74 @@ def _write_packet(folder, body):
     (folder / PORTABLE_FILE).write_text(json.dumps(packet), encoding="utf-8")
 
 
-def test_restore_and_reexport_preserve_step_history_and_detect_legacy_conflict(source, tmp_path):
-    client, _, engine = app_at(tmp_path / "target")
+def _restore_and_prepare(client, folder, expected_records=3):
+    review = client.post(LIBRARY + "/restore-plan", json={"folder": str(folder)}).json()
+    assert review["status"] == "ready", review
+    member = confirm(client, LIBRARY + "/restore", review)["member"]
+    assert member["snapshot_status"] == "current"
+    _prepare(client, member["member_id"], expected_records)
+    return member
+
+
+def _check_restored_project(engine, settings, *, historical):
+    with Session(engine) as session:
+        worksheet = get_report_authoring_service(session, settings).worksheet()
+        current = states(progress(worksheet, PROJECT_ID, MATRIX_ID))
+        assert current == ({"1": "unknown", "10(a)": "unknown", "10(b)": "unknown"} if historical else
+                           {"1": "tested", "10(a)": "not_tested", "10(b)": "tested"})
+        rows = worksheet.recover(PROJECT_ID, MATRIX_ID)["rows"]
+        assert [(r["group_id"], r["row_id"], r["step_token"], r["result"], r["comment"], r["observation"])
+                for r in rows] == [(GROUP, ROW, "10(b)", "Housing cracked", "Fail", "样品 2 有裂纹")]
+        assert rows[0]["decision"] is None
+        fees = FeeEvaluationPricingDraftEditRepository(session).get_latest_by_project(PROJECT_ID)
+        charge, = fees.edited_values.rows
+        assert (charge.confirmed_group_id, charge.confirmed_row_id, charge.step_token, charge.testing_fee) == (
+            GROUP_ID, ROW_ID, "2", "25")
+        dataset = ResultDatasetRepository(session).latest_dataset(PROJECT_ID)
+        entry, = dataset.payload.entries
+        assert (dataset.confirmed_matrix_id, entry.confirmed_group_id, entry.confirmed_row_id,
+                entry.matrix_step_token) == (MATRIX_ID, GROUP_ID, ROW_ID, "2")
+        reading, = entry.measurements
+        assert (str(reading.raw_value), str(reading.value), reading.unit) == ("0.248", "0.198", "mΩ")
+        workbook = Path(session.get(FileAssetModel, "qa-llcr-workbook").path)
+        assert workbook.resolve().is_relative_to(settings.projects_dir.resolve())
+        assert sha256(workbook.read_bytes()).hexdigest() == dataset.source.sha256
+        note = workbook.parent.parent / "Photos" / "operator-note.txt"
+        assert note.read_text(encoding="utf-8") == "Operator-created photo note survives copying.\n"
+        service = _group_completion(session)
+        completion = service.read(PROJECT_ID)
+        group = completion["groups"][0]
+        assert group["description"] == "Keep this handover" and group["completed_at"]
+        if historical:
+            assert group["historical"] and group["completed"]
+            assert group["summary"]["tested"] == group["summary"]["not_tested"] == 0
+        else:
+            assert group["status"] == "check_completion" and not group["completed"]
+            assert group["summary"]["tested"] == 2 and group["summary"]["not_tested"] == 1
+        registry = service.read_many([PROJECT_ID])[PROJECT_ID]
+        assert registry["completed_count"] == completion["completed_count"] == int(historical)
+
+
+def test_legacy_group_only_packet_keeps_attestation_without_inventing_step_progress(source, tmp_path):
+    incoming = shutil.copytree(source, tmp_path / "legacy")
+    body = json.loads((incoming / PORTABLE_FILE).read_text(encoding="utf-8"))["body"]
+    body["rows"].pop(FAMILY)
+    _write_packet(incoming, body)
+    original = (incoming / PORTABLE_FILE).read_bytes()
+    client, settings, engine = app_at(tmp_path / "target")
     try:
-        review = client.post(LIBRARY + "/restore-plan", json={"folder": str(source)}).json()
-        assert review["status"] == "ready", review
-        member = confirm(client, LIBRARY + "/restore", review)["member"]
-        assert member["snapshot_status"] == "current"
-        _prepare(client, member["member_id"])
+        _restore_and_prepare(client, incoming, expected_records=0)
+        _check_restored_project(engine, settings, historical=True)
+        assert (incoming / PORTABLE_FILE).read_bytes() == original
+    finally:
+        client.close()
+        engine.dispose()
+
+
+def test_restore_and_reexport_preserve_step_history_and_detect_legacy_conflict(source, tmp_path):
+    client, settings, engine = app_at(tmp_path / "target")
+    try:
+        member = _restore_and_prepare(client, source)
         restored = Path(member["folder_path"])
         exported = json.loads((restored / PORTABLE_FILE).read_text(encoding="utf-8"))["body"]
         original = json.loads((source / PORTABLE_FILE).read_text(encoding="utf-8"))["body"]
@@ -96,18 +169,14 @@ def test_restore_and_reexport_preserve_step_history_and_detect_legacy_conflict(s
         group = next(r for r in exported["rows"][FAMILY] if r["matrix_id"] == MATRIX_ID and r["revision"] == 1)
         assert len(json.loads(group["payload_json"])["command"]["scope"]) == 64
 
-        from sqlalchemy.orm import Session
-        from backend.api.dependencies import _group_completion
-
-        with Session(engine) as session:
-            service = _group_completion(session)
-            progress = service.read(PROJECT_ID)
-            group = progress["groups"][0]
-            assert group["description"] == "Keep this handover" and group["completed_at"]
-            assert group["status"] == "check_completion" and not group["completed"]
-            assert group["summary"]["tested"] == 2 and group["summary"]["not_tested"] == 1
-            registry = service.read_many([PROJECT_ID])[PROJECT_ID]
-            assert registry["completed_count"] == progress["completed_count"] == 0
+        _check_restored_project(engine, settings, historical=False)
+        second, other_settings, other_engine = app_at(tmp_path / "second")
+        try:
+            _restore_and_prepare(second, restored)
+            _check_restored_project(other_engine, other_settings, historical=False)
+        finally:
+            second.close()
+            other_engine.dispose()
 
         # An old packet remains readable but cannot silently erase newer progress.
         exported["rows"].pop(FAMILY)

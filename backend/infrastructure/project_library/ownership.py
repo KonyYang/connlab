@@ -171,6 +171,11 @@ def capture(session, project_id, *, validate_history=True):
         for row in result["application_forms"]:
             if row.get("transfer_time_hint") is None:
                 row.pop("transfer_time_hint", None)
+        # Keep the byte-level shape of restored pre-identity project packets.
+        for row in result["confirmed_matrix_step_quantities"]:
+            for column in ("step_id", "execution_scope_id"):
+                if row.get(column) is None:
+                    row.pop(column, None)
         for row in result["report_authoring_revisions"]:
             row.pop("id", None)  # Storage-local autoincrement identity is not a report revision.
         issues = validate_relations(result) if validate_history else []
@@ -317,12 +322,77 @@ def validate_explicit_references(rows):
             _validate_management(rows)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             issues.append("Invalid group management history: " + str(exc))
+    if rows.get("confirmed_matrix_step_quantities"):
+        try:
+            _validate_step_bindings(rows)
+        except (KeyError, TypeError, ValueError) as exc:
+            issues.append("Invalid Matrix step binding: " + str(exc))
     if rows.get("step_execution_revisions"):
         try:
             _validate_step_execution(rows)
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
             issues.append("Invalid step execution history: " + str(exc))
     return issues
+
+
+def _validate_step_bindings(rows):
+    """Each inherited step and scope must still be live in the same project's preceding plan."""
+    from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
+    from backend.application.matrix_step_cell_projection import occurrence_counts
+
+    groups = {(g["confirmed_matrix_id"], g["confirmed_group_id"]): g["draft_group_id"]
+              for g in rows["confirmed_matrix_groups"]}
+    lines = {(r["confirmed_matrix_id"], r["confirmed_row_id"]): r["draft_row_id"]
+             for r in rows["confirmed_matrix_rows"]}
+    by_matrix = {}
+    occurrences = occurrence_counts((cell["confirmed_group_id"], cell["confirmed_row_id"], cell["cell_value"])
+                                    for cell in rows["confirmed_matrix_cells"])
+    for item in rows["confirmed_matrix_step_quantities"]:
+        by_matrix.setdefault(item["confirmed_matrix_id"], []).append(item)
+    previous = {}
+    for version in sorted(rows["confirmed_matrix_versions"], key=lambda v: v["confirmed_revision"]):
+        project = version["project_id"]
+        revision = version["confirmed_revision"]
+        if type(revision) is not int or (project in previous and previous[project][0] >= revision):
+            raise ValueError("The order of the confirmed plans is ambiguous.")
+        _, prior = previous.get(project, (None, {}))
+        current = {}
+        matrix = version["confirmed_matrix_id"]
+        draft = version["project_matrix_draft_id"]
+        for item in by_matrix.pop(matrix, []):
+            physical = item["confirmed_step_quantity_id"]
+            identity = item.get("step_id")
+            scope = item.get("execution_scope_id")
+            group = groups[matrix, item["confirmed_group_id"]]
+            line = lines[matrix, item["confirmed_row_id"]]
+            numbers = occurrences[item["confirmed_group_id"], item["confirmed_row_id"]]
+            number = item["step_sequence"]
+            if not isinstance(physical, str) or not physical.strip():
+                raise ValueError("The step quantity has no identity.")
+            if identity is None:
+                if scope is not None:
+                    raise ValueError("A new step cannot inherit another execution scope.")
+                identity = physical
+            elif identity not in prior:
+                raise ValueError("The original step is missing or no longer belongs to this project.")
+            else:
+                previous_scope, old_group, old_line, old_numbers, old_number = prior[identity]
+                if scope is not None and scope != previous_scope:
+                    raise ValueError("The execution scope belongs to another step or is no longer current.")
+                if (group != cloned_group_id(draft, old_group) or line != cloned_row_id(draft, old_line)
+                        or (group, line) != (item["draft_group_id"], item["draft_row_id"])):
+                    raise ValueError("The step does not belong to the original Matrix group and row.")
+                # Only a single occurrence in both cells can be renumbered unambiguously.
+                if (numbers[number] != 1 or old_numbers[old_number] != 1
+                        or (old_number != number and (numbers.total() > 1 or old_numbers.total() > 1))):
+                    raise ValueError("The step cannot be identified among repeated tests in this cell.")
+            if identity in current:
+                raise ValueError("Two steps in one plan claim the same identity.")
+            # A condition change starts a fresh scope, even if the text later changes back.
+            current[identity] = (physical if scope is None else scope, group, line, numbers, number)
+        previous[project] = revision, current
+    if by_matrix:
+        raise ValueError("The confirmed plan for this step is missing.")
 
 
 def _execution_step_keys(rows, version):
@@ -354,7 +424,7 @@ def _execution_step_keys(rows, version):
 
 
 def _validate_step_execution(rows):
-    from backend.domain.step_execution import validate_history
+    from backend.domain.step_execution import replay_bound_steps
 
     versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
     histories, receipts = {}, set()
@@ -371,9 +441,15 @@ def _validate_step_execution(rows):
             raise ValueError("An execution revision or request is missing, duplicated or inconsistent.")
         receipts.add(record["request_id"])
         history.append(event)
+    bindings = {}
+    for q in rows["confirmed_matrix_step_quantities"]:
+        key = q["confirmed_group_id"], q["confirmed_row_id"], str(q["step_sequence"]) + (q["step_suffix_note"] or "")
+        bindings.setdefault(q["confirmed_matrix_id"], {})[key] = q.get("execution_scope_id") or q["confirmed_step_quantity_id"]
+    ordered = sorted(versions, key=lambda mid: versions[mid]["confirmed_revision"])
+    replay_bound_steps(ordered, bindings, histories)
     for matrix_id, history in histories.items():
-        states = validate_history(history)
-        if not states.keys() <= _execution_step_keys(rows, versions[matrix_id]):
+        keys = {(c["group_id"], c["row_id"], c["step_token"]) for e in history for c in e["changes"]}
+        if not keys <= _execution_step_keys(rows, versions[matrix_id]):
             raise ValueError("The recorded step does not exist in its original Matrix.")
 
 
