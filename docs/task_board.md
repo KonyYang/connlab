@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2091,184 +2091,17 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T09:45:59.545796Z",
+        "updated_at": "2026-12-31T09:53:03.217163Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
           "stage": "revision",
           "status": "running",
-          "summary": "User-directed R22-R25 and P3 through P6 continuous implementation, review and local integration",
+          "summary": "User pre-close follow-up for full non-Office validation and isolated Word preview COM cleanup in word_document_gateway.py. No close, push or business data changes.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
-          "subject": "077dd76b11fa958cf8789bc81d29a37ebf1c8cd8",
-          "summary": "P3-P6. Single active Matrix and one current editable workspace for new ordinary plans, protected legacy originals and isolated library transfer. Tables, step results and output share current facts, including explicit coverage and manual text. Ordinary Word generation and customer review check current input and interrupted installations. Retired working-history comparison, rollback and Engineering basis paths. Local delivery only. Existing live projects not converted or deleted.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/dependencies.py",
-            "backend/api/routes_internal_report.py",
-            "backend/api/routes_report_authoring.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/confirmed_matrix_authority_service.py",
-            "backend/application/group_completion_service.py",
-            "backend/application/group_management.py",
-            "backend/application/matrix_editor_session_draft_state.py",
-            "backend/application/matrix_editor_session_publication.py",
-            "backend/application/matrix_editor_session_service.py",
-            "backend/application/matrix_revision_flow_service.py",
-            "backend/application/report_authoring/chapters.py",
-            "backend/application/report_authoring/delivery.py",
-            "backend/application/report_authoring/document_review.py",
-            "backend/application/report_authoring/internal_content.py",
-            "backend/application/report_authoring/internal_output.py",
-            "backend/application/report_authoring/internal_state.py",
-            "backend/application/report_authoring/internal_transfer.py",
-            "backend/application/report_authoring/llcr_projection.py",
-            "backend/application/report_authoring/photo_evidence.py",
-            "backend/application/report_authoring/results_worksheet.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/summary_values.py",
-            "backend/application/report_authoring/summary_workspace.py",
-            "backend/application/report_authoring/table_comparison.py",
-            "backend/application/report_authoring/tables.py",
-            "backend/application/report_authoring/version_comparison.py",
-            "backend/application/report_authoring/worksheet_basis.py",
-            "backend/domain/group_management.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/office/report_authoring/worksheet_context.py",
-            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/storage/models_report_authoring.py",
-            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/current_matrix.py",
-            "backend/infrastructure/storage/repositories/progress_reads.py",
-            "backend/infrastructure/storage/repositories/report_authoring.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/architecture/current_matrix_baseline.md",
-            "frontend/src/api/internalReport.ts",
-            "frontend/src/api/reportAuthoring.ts",
-            "frontend/src/api/worksheetBasis.ts",
-            "frontend/src/features/matrix-editor/MatrixDefinition.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.confirmProtection.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
-            "frontend/src/features/matrix-editor/MatrixRevisionReview.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
-            "frontend/src/features/report-workspace/BasisComparison.tsx",
-            "frontend/src/features/report-workspace/InternalReport.test.tsx",
-            "frontend/src/features/report-workspace/InternalReportDialog.tsx",
-            "frontend/src/features/report-workspace/ReportContentEditor.tsx",
-            "frontend/src/features/report-workspace/ReportReceiptFeedback.tsx",
-            "frontend/src/features/report-workspace/ReportTableFormat.tsx",
-            "frontend/src/features/report-workspace/ReportWorkingCopy.test.tsx",
-            "frontend/src/features/report-workspace/ReportWorkspace.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetBasis.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetBasis.tsx",
-            "frontend/src/features/report-workspace/WorksheetCells.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetQuick.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-            "frontend/src/features/report-workspace/internalReport.css",
-            "frontend/src/features/report-workspace/useLiveReport.ts",
-            "frontend/src/features/report-workspace/useReportSave.tsx",
-            "frontend/src/features/report-workspace/useWorksheetAdoption.ts",
-            "frontend/src/features/report-workspace/worksheetBasis.css",
-            "tests/integration/test_confirmed_matrix_authority_history_api.py",
-            "tests/integration/test_current_coverage.py",
-            "tests/integration/test_current_group_changes.py",
-            "tests/integration/test_current_matrix_first_confirm.py",
-            "tests/integration/test_current_matrix_method_changes.py",
-            "tests/integration/test_current_matrix_sequence.py",
-            "tests/integration/test_current_matrix_steps.py",
-            "tests/integration/test_current_summary_workspace.py",
-            "tests/integration/test_current_workspace_content.py",
-            "tests/integration/test_current_workspace_customer.py",
-            "tests/integration/test_current_workspace_portable.py",
-            "tests/integration/test_current_workspace_receipts.py",
-            "tests/integration/test_group_completion_api.py",
-            "tests/integration/test_group_management.py",
-            "tests/integration/test_internal_authoring.py",
-            "tests/integration/test_internal_report_revision.py",
-            "tests/integration/test_matrix_editor_session_api.py",
-            "tests/integration/test_matrix_revision_impact.py",
-            "tests/integration/test_retest_completion_time.py",
-            "tests/integration/test_worksheet_basis.py",
-            "tests/integration/test_worksheet_tested_confirmation.py",
-            "tests/unit/report_authoring/test_current_content.py",
-            "tests/unit/test_confirmed_matrix_authority_service.py",
-            "tests/unit/test_matrix_editor_session_service.py"
-          ],
-          "validation": [
-            {
-              "suite": "Current plan and workspace",
-              "result": "P3 group changes, true condition changes, protection, extraction and restore/re-export, R22-R25 and value conflicts covered. No backfill from generated Word. P6 88 passed across current/legacy reports, receipts, portable workspaces, customer projection, worksheet protection and issued originals. The full non-Office Python run stopped at sandbox WinError 5; the affected workspace suite passed with 48 cases under the project interpreter. Scoped regression evidence only.",
-              "status": "passed"
-            },
-            {
-              "suite": "Downstream",
-              "result": "Project Python runner scoped non-Office regression: 282 passed, one Office case deselected and run separately. Professional measurements, retest dates, record generation, manual fees, current coverage and isolated portable library roundtrips. Existing tests and role checks used test-only originals, simulated approvals and independent temporary roots, not separate PCs or live submissions. Earlier receipt tests and UI red to green. Personal files and real project libraries untouched.",
-              "status": "passed"
-            },
-            {
-              "suite": "Frontend",
-              "result": "Full Vitest 2619 passed, opt-in 80x8 Matrix profiler passed separately. Forced TypeScript build and Vite passed, with a large-chunk warning. An earlier Chapter 8 focus race was resolved by waiting for the existing asynchronous focus effect.",
-              "status": "passed"
-            },
-            {
-              "suite": "Browser and output",
-              "result": "Chrome 833x821, two windows on loopback. Reordered temperature 3 to 1 in the second window. First window accepted 22.5 at the old row, refreshed 4/5/6 without page reload. Retained 5 pcs and operator wording. Changed to 23.5 after preview, generated physical DOCX with matching rows. Only name collision shows overwrite, History or cancel. Browser used a placeholder PDF; actual Word PDF validated separately.",
-              "status": "passed"
-            },
-            {
-              "suite": "Office",
-              "result": "Installed Word with disposable data. Three selected Office cases and one new current-plan API-to-PDF case passed. PDF extracted by text flow, latest DOCX values checked. Windows COM exception traces 0x800706be/0x800706ba at cleanup despite successful test exits. No full Office gate, live release or external delivery.",
-              "status": "passed"
-            },
-            {
-              "suite": "Chapter 4 quantity-only warning",
-              "status": "passed",
-              "result": "On final 077dd76b contents 29 non-Office checks passed and the real Word preview case passed again. API and Chrome both removed false positive for 5 pcs, retained impact for 8 pcs, restored clear after correcting. Changed step order still blocks output. No broader text equivalence."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "result": "Independent analysis of current plan and editable workspace ownership, legacy and issued material, transfer safety, Chapter 4-6 output conflicts and partial coverage. Scoped P3-P6, no bulk conversion."
-            },
-            "developer": {
-              "status": "passed",
-              "result": "Implemented single Matrix and current workspace, interrupted receipt recovery, constrained customer reuse, retest date continuity, refreshed cross-window tables, targeted compatibility cleanup and regression coverage. Documented reversible scope and retained backup limits."
-            },
-            "reviewer": {
-              "status": "passed",
-              "result": "Independent review of P3-P6. Found stale customer review copies after Chapter 6 changes. Reproduced replay and interrupted recovery returning 200. Fixed by binding both checks to current results, confirmed 409 and preservation of installed files. Prior P6 review passed. Final independent review of quantity-only change passed."
-            },
-            "qa": {
-              "status": "passed",
-              "result": "Independent isolated API exercise: legacy package transfer, no working-history reads, one editable record, ordinary DOCX and private data, protected releases, stale customer requests after 20 to 22.5 and after unchecking Tested, no second conversion. Retained original file identities. Clean 077dd76b independent 7/7 targeted checks passed for equivalent quantities, wrong sequence, Chapter 5 limits, document consistency and reversals. Other checks unchanged and applicable."
-            },
-            "integrator": {
-              "status": "passed",
-              "result": "Independent preflight confirmed clean primary 4f7c36bb and clean registered 077dd76b with base ae89be10 and activation ancestor, five sequential commits, 96 paths in 18 reservations, primary board-only diff, no board edits on branch. Diff check and affected QA/Office logs verified. Local integration only; retain task at ready_for_close."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "077dd76b11fa958cf8789bc81d29a37ebf1c8cd8",
-            "primary_before": "4f7c36bbefb9472a069a142e101291c012bb7665",
-            "integrated_head": "5aee24ef4215591c3732ee0d5f8889af6aad4143",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
