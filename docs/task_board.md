@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2091,128 +2091,17 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T07:28:14.688993Z",
+        "updated_at": "2026-12-31T07:39:53.673636Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
           "stage": "revision",
           "status": "running",
-          "summary": "User revision R14-R16, scoped R12 R11 R13 corrections and isolated P3 continuation. No live conversion or P4.",
+          "summary": "User revision R17 and R20 report accuracy first, then R18 R19 R21 and isolated P3 verification. No real conversion or P4.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
-          "subject": "fd618a8e36b638ea01b304dbb823dea41c8d3b7f",
-          "summary": "R14-R16 fixes for ordinary templates, cleared steps and cross-window renumbering. Targeted R11-R13 fixes for serial captions, measured sample coverage and keyboard N/A. P3 isolated copies support correcting conditions or recording a new test, and explicit portable extraction from compatible legacy projects. No default conversion, production data migration, P4, closure or push.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/matrix_editor_session_dtos.py",
-            "backend/api/routes_matrix_editor_session.py",
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/matrix_editor_session_contracts.py",
-            "backend/application/matrix_editor_session_publication.py",
-            "backend/application/matrix_editor_session_service.py",
-            "backend/application/matrix_step_identity.py",
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/internal_state.py",
-            "backend/application/report_authoring/save_plan.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/domain/results_worksheet.py",
-            "backend/domain/worksheet_sample_notes.py",
-            "backend/infrastructure/office/report_authoring/project_word.py",
-            "backend/infrastructure/project_library/current_copy.py",
-            "backend/infrastructure/project_library/files.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/project_library/portability.py",
-            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/current_matrix.py",
-            "docs/architecture/current_matrix_baseline.md",
-            "frontend/src/api/client.ts",
-            "frontend/src/api/tested.ts",
-            "frontend/src/features/matrix-editor/MatrixConditionDecision.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.currentPlan.test.tsx",
-            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
-            "frontend/src/features/matrix-editor/matrixEditor.css",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/TestedProgress.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-            "frontend/src/features/report-workspace/stepLink.ts",
-            "frontend/src/features/report-workspace/useCurrentExecution.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "frontend/src/features/report-workspace/worksheetReplies.ts",
-            "tests/integration/test_current_condition_change.py",
-            "tests/integration/test_current_coverage.py",
-            "tests/integration/test_current_execution_output.py",
-            "tests/integration/test_current_matrix_blank_steps.py",
-            "tests/integration/test_current_matrix_extract.py",
-            "tests/integration/test_current_matrix_workspace.py",
-            "tests/integration/test_current_step_receipts.py",
-            "tests/integration/test_current_step_samples.py",
-            "tests/unit/test_matrix_editor_session_service.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "suite": "Python affected regression",
-              "result": "381 passed across the current workspace, plan, coverage, draft/confirmation, Matrix sessions, step portability and related modules. Final focused checks recorded separately. Suites overlap."
-            },
-            {
-              "status": "passed",
-              "suite": "Final focused checks",
-              "result": "41 final checks passed for Chapter 6 output, the ordinary workspace, condition changes and legacy extraction. A separate two-group condition choice also passed. Updated the earlier test that inadvertently treated a complete standalone No as unfinished typing. Not and Not applicabl remain draft-only."
-            },
-            {
-              "status": "passed",
-              "suite": "React and build",
-              "result": "173 worksheet tests and 51 Matrix tests passed in scoped runs. TypeScript and production build passed. Vite reported a large report workspace chunk."
-            },
-            {
-              "status": "passed",
-              "suite": "Browser checks and one-way output",
-              "result": "Isolated local browser at 833 by 821. Checked old links, two worksheet tabs and Matrix reordering, autosave, reload, N/A masking and restore of saved Fail, condition correction, new test, progress, preview, ordinary Word file and same-name cancel. Actual DOCX, simulated preview renderer. Not installed Office."
-            },
-            {
-              "status": "passed",
-              "suite": "Independent isolated libraries",
-              "result": "21 portable tests and 3 final extraction checks. Separate QA tested retest and stale edits through multiple local restores without cross-plan replay. Simulated computers, no real data. Complex protected legacy records stay in original projects."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "result": "Independent planning on ordinary workflows, preserving genuine linked and signed records and isolating single-plan work."
-            },
-            "developer": {
-              "status": "passed",
-              "result": "Scoped changes by developers in current-plan storage, workspace, Matrix editor and portable copy path. All kept in the registered main task checkout."
-            },
-            "reviewer": {
-              "status": "passed",
-              "result": "Independent review reproduced stale Chapter 5 cells, incomplete N/A labels and standalone No. Added regression coverage and fixes. Checked transfer guards and per-step concurrency."
-            },
-            "qa": {
-              "status": "passed",
-              "result": "Independent QA verified three sequences using temporary API projects, including clear/Undo/applicability, correction and stale requests after 450 to 500 to 450, retest with old evidence, export and two restores."
-            },
-            "integrator": {
-              "status": "passed",
-              "result": "Independent preflight checked clean primary 84d6260c and subject fd618a8e, base 41451ceb, primary board-only difference, 45 paths in scope and clean diff. No push or closure."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "fd618a8e36b638ea01b304dbb823dea41c8d3b7f",
-            "primary_before": "84d6260cd5afeb7f8df80d50b63420cc0da8cd59",
-            "integrated_head": "c5390eba923474f0e5bf3de1df317e7161fe3da8",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
