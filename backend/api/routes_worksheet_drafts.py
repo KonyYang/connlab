@@ -54,6 +54,8 @@ class DraftEdit(BaseModel):
     base_comment: Original
     quick_fill: QuickFill | None = None
     comment_edited: Literal[True] | None = None
+    current_execution: Literal[True] | None = None
+    customer_exemption: str | None = Field(default=None, max_length=500)
     merge_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
@@ -105,9 +107,17 @@ class ConfirmTested(BaseModel):
     rows: list[TestedObservation] = Field(min_length=1, max_length=1000)
 
 
+class RetainedCell(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    row_id: Identity
+    step_token: Identity
+
+
 class TestedCommand(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
+    current_execution: Literal[True] | None = None
+    preserve_values: Literal[True] | list[RetainedCell] | None = None
     matrix_id: Identity
     group_id: Identity
     request_id: UUID
@@ -222,7 +232,13 @@ def update_tested_progress(request: Request, project_id: str, command: TestedCom
     from backend.application.report_authoring.step_execution import change_progress
 
     # An explicitly null row must never expand into a whole-group request.
-    saved = _request(change_progress, service, project_id, command.model_dump(mode='json', exclude_unset=True))
+    payload = command.model_dump(mode='json', exclude_unset=True)
+    current = payload.pop('current_execution', False)
+    preserve = payload.pop('preserve_values', False)
+    saved = _request(change_progress, service, project_id, payload, current_execution=current,
+                     preserve_values=preserve)
+    if current and saved['matrix_id'] != command.matrix_id:
+        saved = dict(saved, retargeted_request_id=str(command.request_id))
     return _receipt(request, project_id, saved)
 
 

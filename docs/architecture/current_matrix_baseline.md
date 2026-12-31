@@ -1,6 +1,6 @@
 # 当前 Matrix 的迁移与回归基线
 
-适用范围为 P0 和 P1。后续阶段的退出条件是验收要求，不能据此认定当前应用已完成切换。
+覆盖 P0、P1 与 P2 首批日常录入及普通输出。后续阶段的退出条件是验收要求，不能据此认定当前应用已完成切换。
 
 ## 数据归属及现有入口
 
@@ -13,7 +13,7 @@
 | 执行事实和历史组级完成 | `step_execution.py`、`group_completion_service.py` | 项目列表、Workbench、Chapter 6 使用同一进度口径。旧组完成证明不推导逐步 Tested 或 Pass |
 | 照片与测量来源 | 资料和测量模块的原始文件、关联记录 | 只读定位到当前步骤。保留原始指向和凭据，不重新确认专业结论 |
 | 费用 | 费用编辑及确认入口 | 原有费用重算规则保留。对已人工确认的费用，用可证明延续的步骤定位新行，费用键只含数字步骤号 |
-| 工作区内容、预览和输出 | 当前编辑内容、`current_projection.py`、`internal_output.py` | 单向生成，已输出 Word 不回填。旧流程主动生成时仍可能检查同名文件正文，属于后续改造点。现有签发检查单独保留 |
+| 工作区内容、预览和输出 | 当前编辑内容、`current_projection.py`、`internal_output.py` | 单向生成。普通预览不访问已输出文件。用户发起生成后只核实同名文件身份、摘要和写入条件，不解析其正文。正式签发另行核验 |
 
 ## P1 的数据边界
 
@@ -32,6 +32,21 @@
 4. 回退演练使用隔离副本和原构建。保全新输入和原库，切换到已验证副本。不得在实际项目上直接删列、删历史或以旧副本覆盖新工作。
 
 对应测试见 [编辑与重开](../../tests/integration/test_current_matrix_steps.py)、[旧包与组级完成](../../tests/integration/test_project_library_step_execution.py)、[新关联往返](../../tests/integration/test_current_step_portability.py) 和 [进度一致性](../../tests/integration/test_workspace_progress.py)。
+
+### 进入 P2 前的专项检查
+
+- [样品与步骤标签](../../tests/integration/test_current_step_samples.py) 只比较完整、带步骤号的 SN 编号清单。改变样品后该步使用新的执行范围。未改写的明确标签随原步骤移动，删除后不分配给新步骤。原文保留在原记录中。无目标的明确标签不影响整组。
+- [适用性](../../tests/integration/test_current_step_applicability.py) 继承有效 N/A 的原因和排除事实，不产生新签署。取消后在当前窗口刷新适用数。只键入 N/A 不产生已确认的排除。
+- [专业资料](../../tests/integration/test_current_step_portability.py) 工作表、进度和批量建议使用相同的关联位置。重排不产生新的专业结论，条件变更不沿用旧测量。
+- [批量进度读取](../../tests/integration/test_current_step_batch_reads.py) 对照 1、10、40 个项目，分别检查空结果和已有人工结果时的 SQL 次数及数据隔离。
+
+## P2 首批实现与复验
+
+1. 在已有项目进入第 6 章。工作表读取决定普通录入模式。单独的进度读取延迟或失败不会改变文字保存规则。普通外观步骤首次勾选 Tested 时，同一次事务保存执行和可用的正常建议。无建议、已有输入、关联测量、复测等情形不填默认结论。局部失败可重试，已成功的其他步骤不撤回。
+2. 改写建议的外观结果，检查自动 Pass 转为 Pending。手工 Fail、Pending、主动清空和独立观察分别保存。取消 Tested 保留输入，普通结果从有效进度和输出中退出。纯换序导致新坐标的成功回执带原请求编号，旧窗口提示重开。身份或适用条件改变时拒绝错写。详见[执行接口](../../tests/integration/test_current_execution.py)和[直接录入](../../frontend/src/features/report-workspace/WorksheetDirect.test.tsx)。
+3. 普通新录入的外观和手填温升以已执行且实际采纳的字段参与判定，工作台的通过和失败计数不产生签发凭据。只计算可明确解析的摄氏温升上限。严格小于 30°C 时 30°C 判 Fail。35°C 手工改为 Pass 仍可保存，预览和生成带标识工作稿。改正或填写客户豁免后才可生成完整普通报告。改变实际读数不沿用原豁免。内部观察和豁免文字不自动披露给客户。
+4. 预览后再编辑，按生成时的输入核验。未采纳的基准值不得输出。旧生成请求不能绕过已有当前结果或执行进度。仅同名时选覆盖、移至 History 后保存或取消。保留占用、确认后变化、失败恢复、正式签发保护。详见[预览和普通输出](../../tests/integration/test_current_execution_output.py)及[文件安全](../../tests/integration/test_current_report_output.py)。
+5. 重排、重开后用两个独立项目库连续恢复。核对自动判定来源、人工判定、豁免与执行对象。不得为旧签名、未采纳建议或未迁入的旧记录批量补写新判定。专业计算和原有签发仍走各自入口。现存储的事件与旧行定位仅供过渡，尚未完成 P3 和 P4 的退出验收。
 
 ## 后续退出条件
 

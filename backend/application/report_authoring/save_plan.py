@@ -61,8 +61,8 @@ def _project(service, inputs, source, items):
     return content, targets, applied, excluded, notes, invalid, publication
 
 
-def _combine(service, inputs, source, info):
-    items, comparison = select_rows(service, inputs, source, info)
+def _combine(service, inputs, source, info, current_rows):
+    items, comparison = select_rows(service, inputs, source, info, current_rows=current_rows)
     # Rebuild from the untouched base if a method or photo edit changed applicability.
     # Each retry removes credit or an unsafe target. Never undo in-place XML changes.
     while True:
@@ -106,7 +106,7 @@ def _status(info):
     return 'ready' if changed else 'verify_only' if verify else 'unchanged'
 
 
-def _construct(preparation, inputs):
+def _construct(preparation, inputs, *, current_rows=None):
     service = preparation.authoring
     state, live, _, _, _ = inputs.snapshot
     data, info = _base(preparation, inputs.snapshot, require_matrix=False)
@@ -126,7 +126,7 @@ def _construct(preparation, inputs):
     info.update(input_id=inputs.input_id, action='create' if create else 'update',
                 file_name=name, source_mode=info.pop('mode'), applied=[], measurements=[], retained=[],
                 warnings=[], issues=[], body_review=[], excluded=list(inputs.excluded), mode='working')
-    candidate, publication, comparison = _combine(service, inputs, data, info)
+    candidate, publication, comparison = _combine(service, inputs, data, info, current_rows)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions

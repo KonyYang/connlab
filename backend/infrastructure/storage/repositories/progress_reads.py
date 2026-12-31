@@ -10,7 +10,7 @@ from backend.infrastructure.storage.models_report_authoring import (
     ResultsWorksheetRevisionModel as Draft, StepExecutionRevisionModel as Execution,
 )
 from .results_worksheet import decode_progress, exclusion_history
-from .step_continuity import continued_drafts, initial_progress, prior_keys, scope_map
+from .step_continuity import continued_by_project, initial_progress, prior_keys, scope_map
 
 
 _FINAL_DECISIONS = ('pass', 'fail', 'not_applicable')
@@ -90,17 +90,11 @@ def progress_inputs(session, active, matrices, *, detailed):
     # A group attestation can require reading an earlier cancellation even
     # when none of the active steps still share its execution conditions.
     scopes = scope_map(session, matrices)
-    prior = {}
-    for project in scopes.keys() & active.keys():
-        matrix = active[project]
-        mapping = prior_keys(session, project, matrix, scopes=scopes)
-        prior[project] = mapping
+    prior = {project: prior_keys(session, project, active[project], scopes=scopes)
+             for project in scopes.keys() & active.keys()}
+    for project, carried in continued_by_project(session, prior, inconsistent=inconsistent).items():
         existing = {(r['group_id'], r['row_id'], r['step_token']) for r in drafts[project]}
-        try:
-            carried = continued_drafts(session, project, matrix, mapping=mapping)
-            drafts[project].extend(row for key, (_, _, row) in carried.items() if key not in existing)
-        except (KeyError, ValueError, TypeError):
-            inconsistent.add(project)
+        drafts[project].extend(row for key, (_, _, row) in carried.items() if key not in existing)
     exclusions = exclusion_history(session, active_ids, prior=prior, active=active) if drafts else {}
     events = defaultdict(list)
     for project, matrix, revision, request, payload in session.execute(

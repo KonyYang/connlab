@@ -46,9 +46,9 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
 
-function parallelEditor(latest:WorksheetDraft,token='same-basis') {
+function parallelEditor(latest:WorksheetDraft,token='same-basis',current=false) {
   const initial={...row(1),observation:'Test 1',version:1,decision:null};
-  const edits=new WorksheetEdits({...empty,merge_token:'same-basis',rows:[initial]});
+  const edits=new WorksheetEdits({...empty,merge_token:'same-basis',rows:[initial],current_execution:current},current);
   edits.subscribe(()=>{});
   vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new ApiRequestError('Newer edit',409,null));
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,merge_token:token,rows:[latest]});
@@ -68,6 +68,34 @@ it('combines independent fields once against the rechecked draft without accepti
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
+it('preserves newer input in flight across a Matrix move without reusing the new step key',async()=>{
+  const edits=new WorksheetEdits({...empty,current_execution:true},true);
+  const save=vi.mocked(saveWorksheetDraft).mockImplementation(async(_,request)=>{
+    if (!request.expected_version) edits.change({...row(1),comment:'Pending'},'comment');
+    return {...respond(request),matrix_id:'next',step_token:'3',retargeted_request_id:request.request_id};
+  });
+  edits.subscribe(()=>{});
+  edits.change(row(1),'result');
+  await next(2000);
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1][1]).toMatchObject({expected_version:1,matrix_id:'M',step_token:'1(b)',comment:'Pending',comment_edited:true});
+  expect(edits.matrixMoved).toBe(true);
+  expect(edits.snapshot.size).toBe(1);
+  expect(edits.snapshot.get(rowKey(row(1)))?.status).toBeUndefined();
+});
+
+it('retains local input when a new Matrix replies to a different request for the same row',async()=>{
+  const edits=new WorksheetEdits({...empty,current_execution:true},true);
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,request)=>({
+    ...respond(request),matrix_id:'next',retargeted_request_id:'unexpected',
+  }));
+  edits.subscribe(()=>{});
+  edits.change(row(1),'result');
+  await next(2000);
+  expect(edits.matrixMoved).toBe(false);
+  expect(edits.snapshot.get(rowKey(row(1)))).toMatchObject({status:'failed',value:{result:'Test 1'}});
+});
+
 it('keeps both competing values and does not overwrite the other column on Keep my input',async()=>{
   const remote={...row(1),result:'Other',observation:'Other',comment:'Pending',version:2,decision:null};
   const edits=parallelEditor(remote);
@@ -79,9 +107,9 @@ it('keeps both competing values and does not overwrite the other column on Keep 
   expect(edits.snapshot.get(rowKey(remote))?.saved).toMatchObject({result:'New observation',comment:'Pending',version:3});
 });
 
-it('uses the saved result for a collision and keeps my independent comment',async()=>{
+it.each([false,true])('uses the saved result for a collision and keeps my independent comment (current %s)',async current=>{
   const remote={...row(1),result:'Other',observation:'Other',version:2,decision:null};
-  const edits=parallelEditor(remote);
+  const edits=parallelEditor(remote,'same-basis',current);
   const key=rowKey(remote);
   edits.editCell(edits.snapshot.get(key)!.value,'comment','Pending');
   await next();
@@ -91,6 +119,7 @@ it('uses the saved result for a collision and keeps my independent comment',asyn
   await next();
   expect(edits.snapshot.get(key)?.saved).toMatchObject({result:'Other',comment:'Pending',version:3,decision:null});
   expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({merge_token:'same-basis',expected_version:2});
+  if (current) expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({current_execution:true,comment_edited:true});
   expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
 

@@ -25,6 +25,12 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (status.roundPending) return 'Retest required';
   if (entry?.saved?.retest_review) return 'Review after retest';
   if (row?.restriction==='not_applicable') return '';
+  if (stepState.currentExecution) {
+    if (entry?.saved?.temperature_conflict && !entry.status)
+      return 'Pass conflicts with the temperature limit. Correct the result or enter a customer exemption in Details.';
+    if (comment==='n/a' || comment==='not applicable') return 'Add a reason to confirm N/A.';
+    return row?.blocked || measurements?.status==='review' && 'Review measurement data.' || '';
+  }
   if (step.execution_issue || row?.blocked) return step.execution_issue || row?.blocked;
   // Keep the exact report and Matrix values visible through a group skip.
   if (entry?.saved?.body_basis_review && entry.saved.word_reason && !entry.status) return entry.saved.word_reason;
@@ -92,7 +98,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const na=row?.restriction==='not_applicable';
   // A valid historical decision can lack a separate execution event. Keep
   // the signed text intact and leave Tested empty until actually recorded.
-  const effective=!changed && (status.confirmed || na);
+  const effective=!changed && (status.confirmed || na || tested.currentExecution && !!row?.effective_tested);
   const failed=decisionFor(value.comment)==='fail' || props.readback?.reported_fail || (signed && decision?.outcome==='fail');
   const pending=/^pending\*?[.。]*$/i.test(value.comment.trim());
   const outcome=effective && (measurements?.outcome ?? decision?.outcome);
@@ -116,7 +122,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           className={field && allowed?'c6-entry':undefined} tabIndex={i===4?-1:undefined}
           aria-label={i===4?'Step '+step.token+' Result':undefined}
           onClick={event=>{if(event.target===event.currentTarget) props.select(match);}}>
-          {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={!!locked}
+          {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={!!locked || tested.savingExecution}
             direct help={issue?hintId:undefined} quick={false} withdraw={withdraw} wordings={field==='result'?resultOptions(step):undefined}
             reading={status.reading} hint={candidate?.[field] ?? hints[field]}/> :
             i===1 ? <TestDescription step={step} test={text} description={values[3]} showSamples={showSamples} full={full}/> :
@@ -129,7 +135,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
               aria-label={(error?'Resolve':'Review')+' step '+step.token} onClick={toggle}>
               {error?'Resolve':'Review step'}</button>}
           </div>}
-          {i===5 && failed && !effective && !issue?.startsWith('Fail') && <span className="c6-verdict">Fail · Unconfirmed</span>}
+          {i===5 && !tested.currentExecution && failed && !effective && !issue?.startsWith('Fail') && <span className="c6-verdict">Fail · Unconfirmed</span>}
           {i===5 && pending && !issue && <span className="c6-note">
             {tested.executionNotice ?? (row?.state==='tested'?'Tested · Decision pending':row?.state==='not_tested'?'Not tested':'Execution not recorded')}
           </span>}

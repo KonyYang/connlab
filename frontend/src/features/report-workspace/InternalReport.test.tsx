@@ -425,6 +425,9 @@ describe('Internal report · one-way output',()=>{
     });
     await activate('Generate Report');
     const replace=await screen.findByRole('button',{name:'Move existing file to History and generate'});
+    expect(screen.getByText(/from the current entries/)).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Cancel'})).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Overwrite'})).toBeTruthy();
     expect(requests).toHaveLength(0);
     fireEvent.click(replace);
     fireEvent.click(await screen.findByRole('button',{name:'Check receipt'}));

@@ -12,6 +12,9 @@ function protectedValue(value:WorksheetDraft) {
 }
 
 export function combineFields(origin:Row|undefined,mine:Row,other:WorksheetDraft,preference?:'mine'|'saved'):Row|undefined {
+  // A customer exemption belongs to its own reading and verdict.
+  if (origin?.customer_exemption || mine.customer_exemption || other.customer_exemption)
+    return preference==='mine'?mine:undefined;
   const original=origin ?? bodyValues(mine);
   const sameResult=sameObservation(original,mine);
   const sameComment=original.comment===mine.comment;

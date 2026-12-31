@@ -238,11 +238,11 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
       replace_sha256:replace?target.sha256:'',existing_file_action:action});
   }
   return render(<>
-    <p>{target.working_copy?'Generate a working draft. Unconfirmed results are not approved for release.':
-      'Generate a Word copy from this saved version. This does not issue the report.'}</p>
+    <p>{target.working_copy?'Generate a marked working copy. It cannot be issued.':
+      'Generate a Word file from the current entries. This does not issue the report.'}</p>
     <strong>Output · {target.file_name}</strong>
     {target.reason && <p role={blocked?'alert':'status'}>{target.reason}</p>}
-    {replace && !blocked && <p role="alert">A file with this name already exists. Edits made in Word will not be merged. Overwrite keeps a recovery copy. Move to History keeps the original report with its name.</p>}
+    {replace && !blocked && <p role="alert">A file with this name already exists. Overwrite keeps a recovery copy. Move to History keeps the original file and its name.</p>}
     {blocked && !target.reason && <p role="alert">This file cannot be replaced. Check the target and try again.</p>}
     <ActionBar label="Word output">
       {replace ? <>

@@ -476,6 +476,95 @@ def test_working_copy_requires_fresh_explicit_overwrite_and_preserves_history(la
     assert (path.parent.parent / 'History' / 'Report' / draft.name).read_bytes() == before
 
 
+@pytest.mark.parametrize('choice', ['archive', 'overwrite'])
+def test_unrecognized_namesake_needs_explicit_choice_and_preserves_exact_bytes(lab, choice):
+    from docx import Document
+
+    client = lab['client']
+    state, folder = confirmed_rows(lab, 'pass')
+    target, request = reviewed(client, state)
+    generated = ok(action(client, 'generate', state, **request))
+    path = folder / target['file_name']
+    # A namesake might be a completely different document. Never import or reinterpret it.
+    manual = Document()
+    manual.add_paragraph('Independent operator document')
+    manual.save(path)
+    before = path.read_bytes()
+    history = folder.parent / 'History' / 'Report'
+    recovery = lab['settings'].data_dir / 'report_output_recovery'
+    stored = _stored(lab)
+    collision, replacement = reviewed(client, generated)
+    assert collision['exists'] and collision['replace_allowed'] and collision['file_name'] == path.name
+    assert not collision['candidates']
+    assert path.read_bytes() == before and _stored(lab) == stored
+    assert not list(history.glob('*.docx')) and not list(recovery.rglob('*.docx'))
+    replacement['replace_sha256'] = collision['sha256']
+    assert action(client, 'generate', generated, **replacement).status_code == 409
+    assert path.read_bytes() == before
+    ok(action(client, 'generate', generated, **replacement, existing_file_action=choice))
+    assert result_cells(path) == ['No damage', 'Pass']
+    if choice == 'archive':
+        assert (history / path.name).read_bytes() == before
+        assert not list(recovery.rglob('*.docx'))
+    else:
+        saved, = recovery.rglob('*.docx')
+        assert saved.read_bytes() == before
+        assert not list(history.glob('*.docx'))
+
+
+def test_generation_without_current_view_cannot_replace_by_digest_alone(lab):
+    path = original(lab)
+    state = adopt(lab)
+    client = lab['client']
+    old = path.read_bytes()
+    target = ok(action(client, 'inspect-output', state))
+    assert target['exists'] and target['replace_allowed']
+    refused = action(client, 'generate', state, request_id=str(uuid4()),
+                     replace_sha256=target['sha256'], target_review=target['target_review'])
+    assert refused.status_code == 409
+    assert path.read_bytes() == old and _stored(lab).revision == state['revision']
+
+
+def test_output_rechecks_file_identity_and_restores_unreadable_word_on_interruption(lab, monkeypatch):
+    from backend.infrastructure.office.report_authoring import live_files
+
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = enter(client)
+    target, _ = reviewed(client, state)
+    path = folder / target['file_name']
+    before = b'Unrecognized content kept by the operator'
+    path.write_bytes(before)
+    with monkeypatch.context() as patch:
+        patch.setattr(live_files.LiveReportFiles, 'busy', lambda self, checked: checked == path)
+        busy, _ = reviewed(client, state)
+        assert busy['exists'] and not busy['replace_allowed'] and 'in use' in busy['reason']
+    old, request = reviewed(client, state)
+    assert old['replace_allowed']
+    other = path.with_name('new.docx')
+    other.write_bytes(before)
+    other.replace(path)
+    refused = action(client, 'generate', state, **request, replace_sha256=old['sha256'],
+                     existing_file_action='archive')
+    assert refused.status_code == 409 and path.read_bytes() == before
+
+    interrupted = []
+
+    def interrupt(target, stage, displaced):
+        target.rename(displaced)
+        interrupted.append(target.name)
+        raise PermissionError('Simulated interruption during file replacement')
+
+    fresh, request = reviewed(client, state)
+    assert fresh['target_review'] != old['target_review']
+    monkeypatch.setattr(live_files, '_swap', interrupt)
+    rejected = action(client, 'generate', state, **request, replace_sha256=fresh['sha256'],
+                      existing_file_action='archive')
+    assert rejected.status_code == 409 and interrupted == [path.name]
+    assert path.read_bytes() == before and _stored(lab).revision == state['revision']
+    assert not list((folder.parent / 'History' / 'Report').glob('*.docx'))
+
+
 @pytest.mark.parametrize('superseded', [False, True])
 def test_unknown_generation_uses_installed_draft_receipt_even_after_edit(lab, monkeypatch, superseded):
     from sqlalchemy.exc import SQLAlchemyError

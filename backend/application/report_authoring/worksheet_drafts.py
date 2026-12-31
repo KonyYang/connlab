@@ -44,12 +44,16 @@ def same_body_edit(previous, values):
             and _values(previous) == _values(values))
 
 
-def record_body(values, previous):
+def record_body(values, previous, *, comment_edited=False):
     """Persist authorship separately from the decision. Missing keys are untouched."""
     edits = {}
     for field in ('result', 'comment'):
         value = values[field]
-        if value != values['base_' + field]:
+        # Writing the same value to the internal text must not erase its origin.
+        maintained = values.get('current_execution') and (
+            field in (previous or {}).get('body_fields', {})
+            or field == 'comment' and (comment_edited or values.get('auto_comment')))
+        if maintained or value != values['base_' + field]:
             edits[field] = 'set' if value else 'clear'
         elif previous and not value and (previous.get(field) or
                                          previous.get('body_fields', {}).get(field) == 'clear'):
@@ -283,7 +287,7 @@ class WorksheetDrafts:
                     current = dict(current, quick_issue=issue)
             rows.append(retest_evidence.observation(current, limits))
         result = dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
-                      result_confirmation=True, review_token=self._review_token(plan, limits),
+                      current_execution=True, result_confirmation=True, review_token=self._review_token(plan, limits),
                       blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
         if limits:
             signed = {step_key(row) for row in rows if row.get('decision')}
@@ -292,9 +296,16 @@ class WorksheetDrafts:
 
     def save(self, project_id, request, *, confirm=False):
         digest = _digest(request)
+        original = request
         if not confirm and not request.get('merge_token') and not request.get('quick_fill'):
             from backend.application.matrix_step_identity import current_target
             request = current_target(self.matrices, project_id, request)
+        saved = self._save_target(project_id, request, confirm, digest)
+        if request.get('current_execution') and request['matrix_id'] != original['matrix_id']:
+            return dict(saved, matrix_id=request['matrix_id'], retargeted_request_id=request['request_id'])
+        return saved
+
+    def _save_target(self, project_id, request, confirm, digest):
         matrix_id = request['matrix_id']
         plan = self._plan(project_id, matrix_id)
         if reason := self._protection(project_id):
@@ -325,12 +336,23 @@ class WorksheetDrafts:
             if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
-        previous = draft_baseline(self, plan)(previous, request)
+        current_edit = not confirm and request.get('current_execution')
+        if current_edit:
+            from .current_results import apply_current_edit
+            apply_current_edit(row, values, previous, request)
+        else:
+            previous = draft_baseline(self, plan)(previous, request)
         previous = retest_evidence.observation(previous, limits)
         if not retry and not confirm and (request.get('quick_fill') or (previous or {}).get('quick_fill')):
             from .worksheet_eligibility import SuggestionCheck
             SuggestionCheck(self, plan, limits).record_edit(values, request, previous)
         unchanged = same_body_edit(previous, values)
+        if current_edit:
+            record_body(values, previous, comment_edited=request.get('comment_edited'))
+        if unchanged and current_edit:
+            unchanged = all(previous.get(k) == values.get(k)
+                            for k in ('auto_comment', 'customer_exemption', 'temperature_conflict',
+                                      'current_execution', 'body_fields'))
         if retry or unchanged:
             if not confirm:
                 if previous['decision']:
@@ -349,7 +371,8 @@ class WorksheetDrafts:
         now = self.authoring._now()
         decision = (dict(outcome=request['outcome'], confirmed_by=self._leader(request['confirmed_by']),
                          confirmed_at=now) if confirm else None)
-        record_body(values, previous)
+        if not current_edit:
+            record_body(values, previous)
         saved = values if confirm else preserve_withdrawal(values, previous)
         if decision:
             saved['reviewed_scope'] = reviewed_scope(row)

@@ -1,15 +1,14 @@
 """Match a concrete execution only through its own group, row and occurrence."""
 from collections import Counter, defaultdict
 from dataclasses import replace
-import re
-from unicodedata import normalize
 
 from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item, project_confirmed_matrix
 from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
 from backend.application.matrix_step_cell_projection import occurrence_counts
 from backend.application.matrix_test_points_authority import step_point_selection
 from backend.domain.report_authoring import ReportAuthoringConflict
-from backend.domain.worksheet_sample_notes import renumber_sample_note
+from backend.domain.results_worksheet import measurement_text as _display_text
+from backend.domain.worksheet_sample_notes import explicit_samples, renumber_sample_note
 
 
 def quantity_key(item):
@@ -21,20 +20,6 @@ def binding(item):
     """First publication and legacy rows already have a unique physical ID."""
     origin = item.confirmed_step_quantity_id
     return item.step_id or origin, item.execution_scope_id or origin
-
-
-# Avoid normalizing superscripts into ordinary digits (10⁶ and 106 differ).
-_TYPOGRAPHY = str.maketrans({'–': '-', '‑': '-', '−': '-', '℃': '°C', '℉': '°F',
-                             **{chr(i): chr(i - 0xFEE0) for i in range(0xFF01, 0xFF5F)}})
-
-
-def _display_text(text):
-    """Normalize typography only. Preserve signs, decimal points, units and comparators."""
-    value = normalize('NFC', text or '').translate(_TYPOGRAPHY)
-    value = ' '.join(value.split()).rstrip('.。;；')
-    value = re.sub(r'(?<=\d)\s*[xX×](?=\s|$)', '×', value)
-    value = re.sub(r'(?<=\d)\s+(?=[a-zA-Z°Ω%])', '', value)
-    return re.sub(r'\s*([<>≤≥=])\s*', r'\1', value)
 
 
 def _conditions(matrix):
@@ -105,25 +90,35 @@ def continue_steps(active, published):
                 new = replace(new, step_id=identity, execution_scope_id=scope if unchanged else None)
         updated.append(new)
     result = replace(published, step_quantities=tuple(updated))
-    return _retain_labelled_notes(active, result, groups)
+    return _apply_sample_assignments(active, result, groups)
 
 
-def _retain_labelled_notes(active, result, groups):
+def _apply_sample_assignments(active, result, groups):
     previous = {g.draft_group_id: g for g in active.groups}
     moves = defaultdict(dict)
     # A sample allocation belongs to the step, even if its electrical conditions change.
-    tokens = {binding(q)[0]: quantity_key(q)[2] for q in active.step_quantities}
+    numbers = {binding(q)[0]: q.step_sequence for q in active.step_quantities}
     for q in result.step_quantities:
-        if q.step_id in tokens:
-            moves[q.confirmed_group_id][tokens[q.step_id]] = quantity_key(q)[2]
-    updated = []
+        if q.step_id in numbers:
+            moves[q.confirmed_group_id][numbers[q.step_id]] = q
+    updated, changed = [], set()
     for group in result.groups:
         prior = previous.get(groups.get(group.draft_group_id))
-        if prior and prior.sample_note and group.sample_note == prior.sample_note:
-            note = renumber_sample_note(group.sample_note, moves[group.confirmed_group_id])
-            group = replace(group, sample_note=note)
+        if prior and (prior.sample_note or group.sample_note):
+            gid = group.confirmed_group_id
+            if prior.sample_note and group.sample_note:
+                labels = {old: quantity_key(q)[2] for old, q in moves[gid].items()}
+                note = renumber_sample_note(group.sample_note, labels, original=prior.sample_note)
+                group = replace(group, sample_note=note)
+            before = explicit_samples(prior.sample_note)
+            after = explicit_samples(group.sample_note)
+            for old, q in moves[gid].items():
+                if before.get(old) != after.get(q.step_sequence):
+                    changed.add(q.step_id)
         updated.append(group)
-    return replace(result, groups=tuple(updated))
+    steps = tuple(replace(q, execution_scope_id=None) if q.step_id in changed else q
+                  for q in result.step_quantities)
+    return replace(result, groups=tuple(updated), step_quantities=steps)
 
 
 def current_step_keys(previous, current):

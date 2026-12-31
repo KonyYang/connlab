@@ -1,3 +1,4 @@
+import '../../api/runtime.testHelpers';
 import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
@@ -5,6 +6,7 @@ import {checkWorksheet,getWorksheet,saveWorksheetDraft,submitWorksheetBatch,
 import {confirmExecution,getTested,recordTested,type TestedSnapshot} from '../../api/tested';
 import {InternalReportMode} from './reportContentMode';
 import ResultsWorksheet from './ResultsWorksheet';
+import {retainedWorksheetInput} from './worksheetEdits';
 import {ReportResultsChapter} from './ReportResultsChapter';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 
@@ -14,7 +16,8 @@ vi.mock('../../api/resultsWorksheet',()=>({
 }));
 vi.mock('../../api/tested',()=>({confirmExecution:vi.fn(),publishTested:vi.fn(),recordTested:vi.fn(),
   getTested:vi.fn(),listenTested:()=>()=>{}}));
-vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:'Engineer'},loaded:true,busy:false,error:null})}));
+let leader:string;
+vi.mock('../../currentUser',()=>({useCurrentProfile:()=>({profile:{display_name:leader},loaded:true,busy:false,error:null})}));
 vi.mock('../../api/client',async original=>({
   ...await original<typeof import('../../api/client')>(),
   getGroupCompletion:async()=>groupWait ?? ({...identity,confirmed_matrix_id:'plan',revision:1,management_revision:3,
@@ -44,10 +47,12 @@ let unrecorded:string|undefined;
 let pendingRetest:string|undefined;
 let groupWait:Promise<unknown>|undefined;
 let saved:WorksheetDraft[];
+let currentMode:boolean;
 type ThermalCheck=NonNullable<WorksheetDrafts['temperature_checks']>[number];
 let temperature:ThermalCheck[]|undefined;
 function drafts():WorksheetDrafts{
   return {...identity,result_confirmation:true,review_token:'current',editable:true,reason:'',rows:saved,
+    ...(currentMode && {current_execution:true}),
     ...(temperature&&{temperature_checks:temperature,blocked:temperature}),
     adoption:{basis:'none',token:'adoption',can_save:false,message:'',ready:0,written:0,outdated:0,conflicts:0}};
 }
@@ -60,18 +65,20 @@ const field=(name:string)=>screen.getByRole('textbox',{name:'Step '+name}) as HT
 const header=()=>screen.getByRole('checkbox',{name:'Tested · Group 1'}) as HTMLInputElement;
 const set=(name:string,value:string)=>fireEvent.change(field(name),{target:{value}});
 const key=(name:string,key:string,options:KeyboardEventInit={})=>fireEvent.keyDown(field(name),{key,...options});
-const show=async()=>{
+const show=async(waitForProgress=true)=>{
   const sources=vi.fn(step=><span>Observed at step {step.token}</span>);
   render(<InternalReportMode.Provider value><ResultsWorksheet projectId="direct" matrixId="plan"
     target={null} {...{sources}}/></InternalReportMode.Provider>);
   await screen.findByRole('textbox',{name:'Step 1 Result'});
-  await waitFor(()=>expect(header().disabled).toBe(false));
+  if (waitForProgress) await waitFor(()=>expect(header().disabled).toBe(false));
   return sources;
 };
 beforeEach(()=>{
   window.history.replaceState({},'');
   sessionStorage.clear();localStorage.clear();vi.resetAllMocks();
   rows=[blank,heat,last];saved=[];temperature=undefined;unrecorded=undefined;
+  leader='Engineer';
+  currentMode=false;
   pendingRetest=undefined;
   groupWait=undefined;
   vi.mocked(getWorksheet).mockImplementation(async()=>({...identity,revision:1,groups:[{id:'g',label:'1',rows}]}));
@@ -91,6 +98,280 @@ beforeEach(()=>{
   });
 });
 afterEach(()=>{cleanup();sessionStorage.clear();localStorage.clear();});
+
+const tested=(step:number)=>screen.getByLabelText('Tested · Step '+step) as HTMLInputElement;
+function currentExecution() {
+  leader='';
+  currentMode=true;
+  const state=progress();
+  for (const row of state.rows) {
+    row.state='unknown';
+    row.effective_tested=false;
+  }
+  const read=()=>({...state,current_execution:true,rows:state.rows.map(row=>({...row}))});
+  vi.mocked(getTested).mockImplementation(async()=>read());
+  const write=vi.mocked(recordTested);
+  write.mockImplementation(async(_,request)=>{
+    const adopted:WorksheetDraft[]=[];
+    for(const row of state.rows) {
+      if (request.action==='undo' || request.row_id && row.row_id!==request.row_id || !row.eligible) continue;
+      row.state=request.action==='test'?'tested':'not_tested';
+      row.effective_tested=row.state==='tested';
+      if (row.effective_tested && row.row_id==='v1' && !saved.some(item=>item.row_id===row.row_id)) {
+        adopted.push({...draft(blank,'No detriment','Pass'),auto_comment:true});
+      }
+    }
+    saved=[...saved,...adopted];
+    state.revision++;
+    return {...read(),changed:1,adopted};
+  });
+  return {write,state};
+}
+
+it.each(['slow','failed'])('uses current draft rules even with a %s Tested read',async mode=>{
+  rows=[blank,rise];
+  currentExecution();
+  saved=[{...draft(blank,'No detriment','Pass'),auto_comment:true},
+    {...draft(rise,'35','Pass'),temperature_conflict:true}];
+  if (mode==='slow') vi.mocked(getTested).mockImplementation(()=>new Promise(()=>{}));
+  else vi.mocked(getTested).mockRejectedValue(new Error('No progress'));
+  await show(false);
+  expect(tested(1).disabled).toBe(true);
+  set('1 Comment','');
+  const save=vi.mocked(saveWorksheetDraft);
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][1]).toMatchObject({comment:'',comment_edited:true,current_execution:true});
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  const waiver=screen.getByRole('textbox',{name:'Customer exemption'}) as HTMLTextAreaElement;
+  expect(waiver.disabled).toBe(false);
+  fireEvent.change(waiver,{target:{value:'Approval W35'}});
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  expect(save.mock.calls[1][1]).toMatchObject({customer_exemption:'Approval W35',current_execution:true});
+});
+
+it.each(['draft','tested'])('acknowledges a moved %s without applying its new row to the old Matrix',async mode=>{
+  const {write}=currentExecution();
+  const save=vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>({
+    ...receipt(row),matrix_id:'moved',retargeted_request_id:row.request_id,step_token:'2',row_id:heat.row_id,
+  }));
+  write.mockImplementation(async(_,command)=>({...progress(),matrix_id:'moved',revision:0,
+    changed:1,retargeted_request_id:command.request_id,adopted:[draft(heat,'No detriment','Pass')]}));
+  await show();
+  if(mode==='draft') set('1 Result','Housing cracked');
+  else fireEvent.click(tested(1));
+  await screen.findByText(/Saved in the updated Matrix.*Reopen/);
+  expect(retainedWorksheetInput('direct','plan')).toEqual([]);
+  expect(screen.queryByRole('button',{name:/Retry/})).toBeNull();
+  expect(field('2 Result').value).toBe('');
+  expect(tested(2).checked).toBe(false);
+  expect(tested(2).disabled).toBe(true);
+  expect(field('2 Result').disabled || field('2 Result').readOnly).toBe(true);
+  expect(mode==='draft'?save:write).toHaveBeenCalledOnce();
+});
+
+it('recovers a failed manual clear after leaving Chapter 6 and retries the current row',async()=>{
+  currentExecution();
+  saved=[{...draft(blank,'No detriment','Pass'),auto_comment:true}];
+  const save=vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new Error('No connection'));
+  await show();
+  set('1 Comment','');
+  await screen.findByText('No connection');
+  expect(retainedWorksheetInput('direct','plan')).toMatchObject([{row_id:'v1',comment:''}]);
+  cleanup();
+  await show();
+  expect(field('1 Comment').value).toBe('');
+  expect(screen.getByText(/Unsent input recovered/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  fireEvent.click(screen.getByRole('button',{name:'Retry save'}));
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  expect(save.mock.calls[1][1]).toMatchObject({comment:'',comment_edited:true,current_execution:true});
+  expect(retainedWorksheetInput('direct','plan')).toEqual([]);
+});
+
+it('clears an ineffective Tested record in step details without enabling N/A or batch changes to it',async()=>{
+  const {state,write}=currentExecution();
+  state.rows[0]={...state.rows[0],state:'tested',restriction:'conflict',eligible:false,blocked:'Execution conflict'};
+  state.rows[1]={...state.rows[1],restriction:'not_applicable',eligible:false,blocked:'N/A'};
+  saved=[draft(blank,'Housing cracked','Fail')];
+  write.mockImplementation(async()=>{
+    state.rows[0]={...state.rows[0],state:'not_tested',restriction:null,eligible:true,blocked:null};
+    return {...state,current_execution:true,revision:2,changed:1};
+  });
+  await show();
+  expect(tested(1).checked).toBe(false);
+  expect(tested(1).disabled).toBe(true);
+  expect(tested(2).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  fireEvent.click(screen.getByRole('button',{name:'Clear conflicting Tested'}));
+  await waitFor(()=>expect(tested(1).disabled).toBe(false));
+  expect(write.mock.calls[0][1]).toMatchObject({action:'clear',step_token:'1',row_id:'v1',current_execution:true});
+  expect(field('1 Comment').value).toBe('Fail');
+  expect(tested(2).disabled).toBe(true);
+  expect(screen.queryByRole('button',{name:'Clear conflicting Tested'})).toBeNull();
+});
+
+it('records current execution without a signer and uses the server result on the correct step',async()=>{
+  const {write}=currentExecution();
+  await show();
+  fireEvent.click(tested(1));
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(write.mock.calls[0][1]).toMatchObject({current_execution:true,action:'test',row_id:'v1',step_token:'1'});
+  expect(field('1 Result').value).toBe('No detriment');
+  expect(field('1 Comment').value).toBe('Pass');
+  expect(field('3 Result').value).toBe('');
+  expect(screen.queryByText(/Check this observation/)).toBeNull();
+  fireEvent.click(tested(1));
+  await waitFor(()=>expect(tested(1).checked).toBe(false));
+  expect(write.mock.calls[1][1]).toMatchObject({current_execution:true,action:'clear',step_token:'1'});
+  expect(field('1 Comment').value).toBe('Pass');
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it.each(['Fail','Pending'])('keeps manual %s through a current execution toggle and a group change',async comment=>{
+  saved=[draft(blank,'Cracked housing',comment)];
+  const {state,write}=currentExecution();
+  state.rows[2]={...state.rows[2],restriction:'not_applicable',blocked:'Excluded',eligible:false};
+  await show();
+  fireEvent.click(tested(1));
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(screen.queryByText(/Check observation|Unconfirmed/)).toBeNull();
+  fireEvent.click(tested(1));
+  await waitFor(()=>expect(tested(1).checked).toBe(false));
+  fireEvent.click(header());
+  await waitFor(()=>expect(header().checked).toBe(true));
+  expect(write.mock.calls[2][1]).toMatchObject({current_execution:true,scope:'g1',action:'test'});
+  expect(tested(1).checked).toBe(true);
+  expect(tested(3).checked).toBe(false);
+  expect(tested(3).disabled).toBe(true);
+  expect(field('1 Result').value).toBe('Cracked housing');
+  expect(field('1 Comment').value).toBe(comment);
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('saves a typed temperature before marking current execution and respects manual Pending',async()=>{
+  rows=[blank,rise];
+  currentExecution();
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>row.comment_edited?receipt(row):
+    {...receipt(row),auto_comment:true,comment:'Pass'});
+  await show();
+  set('2 Result','20');
+  fireEvent.click(tested(2));
+  await waitFor(()=>expect(tested(2).checked).toBe(true));
+  expect(field('2 Comment').value).toBe('Pass');
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({result:'20',current_execution:true});
+  set('2 Comment','Pending');
+  set('2 Result','20.0');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[1][1]).toMatchObject({result:'20.0',comment:'Pending',comment_edited:true});
+  expect(tested(2).checked).toBe(true);
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('accepts 20 rapid current execution clicks and keeps an unsuccessful step separate',async()=>{
+  rows=Array.from({length:20},(_,i)=>({...blank,token:String(i+1),row_id:'v'+(i+1)}));
+  const {write}=currentExecution();
+  write.mockRejectedValueOnce(new Error('Connection lost'));
+  await show();
+  for(let step=1;step<=20;step++) fireEvent.click(tested(step));
+  await waitFor(()=>expect(write).toHaveBeenCalledTimes(20));
+  await waitFor(()=>expect(tested(20).checked).toBe(true));
+  expect(tested(1).checked).toBe(false);
+  expect(tested(2).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:/Retry/}));
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(write.mock.calls[20]).toEqual(write.mock.calls[0]);
+});
+
+it('keeps the latest manual decision over a delayed automatic current execution result',async()=>{
+  rows=[blank,rise];
+  currentExecution();
+  let release!:()=>void;
+  const save=vi.mocked(saveWorksheetDraft).mockImplementationOnce(async(_,row)=>{
+    await new Promise<void>(resolve=>{release=resolve;});
+    return {...receipt(row),auto_comment:true,comment:'Pass'};
+  });
+  await show();
+  set('2 Result','20');
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  set('2 Comment','Pending');
+  set('2 Result','20.0');
+  await act(async()=>release());
+  expect(field('2 Comment').value).toBe('Pending');
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  expect(save.mock.calls[1][1]).toMatchObject({expected_version:1,result:'20.0',comment:'Pending',comment_edited:true});
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
+it('saves independent current execution edits even when one input fails',async()=>{
+  currentExecution();
+  const save=vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new Error('Incomplete save'));
+  await show();
+  set('1 Result','Inspection detail');
+  set('2 Comment','Pending');
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  expect(field('1 Result').value).toBe('Inspection detail');
+  expect(screen.getByText('Incomplete save')).toBeTruthy();
+  expect(tested(2).disabled).toBe(false);
+  fireEvent.click(tested(2));
+  await waitFor(()=>expect(tested(2).checked).toBe(true));
+  expect(field('2 Comment').value).toBe('Pending');
+  expect(submitWorksheetBatch).not.toHaveBeenCalled();
+});
+
+it('treats explicitly selecting the automatic Pass as an authored current execution decision',async()=>{
+  currentExecution();
+  saved=[{...draft(blank,'No detriment','Pass'),auto_comment:true}];
+  await show();
+  key('1 Comment','ArrowDown',{altKey:true});
+  key('1 Comment','Enter');
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({comment:'Pass',comment_edited:true});
+});
+
+it('limits a current execution temperature conflict to its own step and saves a customer exemption',async()=>{
+  rows=[blank,rise];
+  currentExecution();
+  saved=[{...draft(rise,'35','Pass'),temperature_conflict:true}];
+  const save=vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    const retained=row.result==='35' && row.customer_exemption?.trim() || undefined;
+    return {...receipt(row),customer_exemption:retained,temperature_conflict:!retained};
+  });
+  await show();
+  expect(screen.getByText(/Pass conflicts/).closest('tr')).toBe(field('2 Result').closest('tr'));
+  expect(tested(1).disabled).toBe(false);
+  fireEvent.click(tested(2));
+  await waitFor(()=>expect(tested(2).checked).toBe(true));
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(screen.queryByText('Engineering basis')).toBeNull();
+  const waiver=()=>screen.getByRole('textbox',{name:'Customer exemption'}) as HTMLTextAreaElement;
+  fireEvent.change(waiver(),{target:{value:'Approval W35 '}});
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][1]).toMatchObject({customer_exemption:'Approval W35 ',current_execution:true});
+  expect(waiver().value).toBe('Approval W35');
+  expect(screen.queryByText(/Pass conflicts/)).toBeNull();
+  set('2 Result','36');
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  expect(waiver().value).toBe('');
+  expect(screen.getByText(/Pass conflicts/)).toBeTruthy();
+  expect(field('2 Comment').value).toBe('Pass');
+});
+
+it('protects the existing internal text when adopting a current execution in a partly filled group',async()=>{
+  const {write}=currentExecution();
+  const data=drafts();
+  data.adoption!.basis='body';
+  vi.mocked(checkWorksheet).mockResolvedValue({drafts:data,word:{...identity,status:'current',basis:'body',
+    notice:'',file_name:'',groups:[{label:'1',headers:['Step','Test','Requirement','Step Description','Result','Comment'],
+      rows:rows.map(step=>[step.token,step.test,step.requirement,step.description,
+        step.token==='3'?'Existing result':'',step.token==='3'?'Fail':''])}]}});
+  await show();
+  fireEvent.click(header());
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(write.mock.calls[0][1]).toMatchObject({preserve_values:[{row_id:'v2',step_token:'3'}]});
+  expect(field('3 Result').value).toBe('Existing result');
+  expect(field('1 Result').value).toBe('No detriment');
+  expect(field('1 Result').disabled).toBe(false);
+});
 
 it('edits the grid without a mode, never accepts with Tab and retains a distinct description',async()=>{
   await show();
@@ -486,6 +767,34 @@ it.each(['Fail','Failed'])('keeps explicit %s on a joint confirmation while skip
   await waitFor(()=>expect((screen.getByLabelText('Tested · Step 2') as HTMLInputElement).checked).toBe(true));
   expect(field('2 Comment').value).toBe(word);
   expect(field('2 Comment').closest('tr')?.dataset.outcome).toBe('Fail');
+});
+
+it('refreshes the denominator when an inherited N/A is cleared in the same window',async()=>{
+  unrecorded=heat.row_id;
+  saved=[{...draft(heat,'','N/A'),excluded_from_execution:true,observation_mode:'separate',
+    observation:'No mating pair in this sample'}];
+  vi.mocked(getTested).mockImplementation(async()=>{
+    const view=progress();
+    if (saved[0].excluded_from_execution) {
+      view.rows[1]={...view.rows[1],restriction:'not_applicable',eligible:false,blocked:'Marked not applicable.'};
+    }
+    return view;
+  });
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    saved=[receipt(row)];
+    return saved[0];
+  });
+  await show();
+  fireEvent.click(screen.getByText('Group tools'));
+  const count=await screen.findByTitle('Execution progress only');
+  expect(count.textContent).toContain('2/2 tested');
+  expect(screen.getByText('Not applicable')).toBeTruthy();
+  set('2 Comment','');
+  fireEvent.blur(field('2 Comment'));
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  await waitFor(()=>expect(count.textContent).toContain('2/3 tested'));
+  expect(screen.queryByText('Not applicable')).toBeNull();
+  expect(confirmExecution).not.toHaveBeenCalled();
 });
 
 it('asks only for the reason for N/A and sends it only on the single-step action',async()=>{

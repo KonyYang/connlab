@@ -212,6 +212,7 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
 
 
 def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
+    from .current_results import supports_current_result, temperature_conflict
     by_key = {step_key(d): d for d in drafts}
     groups = Counter(group['id'] for group in plan['groups'])
     former = {(r['label'], r['step_token']): r for r in (
@@ -227,8 +228,21 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             if groups[key[0]] != 1 or tokens[key[2]] != 1:
                 _review(row, 'Check the Matrix group and step identity.')
                 continue
+            if (draft and draft.get('current_execution') and not row['linked'] and not draft.get('decision')
+                    and supports_current_result(step) and _verdict(draft['comment']) != 'not_applicable'):
+                # Keep the ordinary workspace separate from signed or imported evidence.
+                row.update(saved_result=draft['result'], saved_comment=draft['comment'], draft=True,
+                           current_result={'result', 'comment'} <= authored_fields(draft).keys())
+                if temperature_conflict(step, draft):
+                    _review(row, 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.')
+                elif draft['comment'].strip().casefold() == 'pending':
+                    row.update(pending=True)
+                continue
             original = _word_cells(row, comparison, group, step, key, former)
             changed = _observation(row, group, step, draft, linked, comparison, has_word)
+            # Applicability follows an unchanged execution scope, not a new signature.
+            if draft and draft.get('excluded_from_execution'):
+                row['not_applicable'] = True
             verdicts = {_verdict(value) for value in (*changed, *original)}
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')
@@ -399,7 +413,7 @@ def has_exclusion_candidates(drafts, professional):
 def checked_exclusions(worksheet, plan, drafts, linked, professional):
     """Inspect only live exclusion candidates, without constructing a report or running full coverage."""
     if not has_exclusion_candidates(drafts, professional):
-        return set()
+        return {step_key(d) for d in drafts if d.get('excluded_from_execution')}
     ws = worksheet()
     state, comparison = _word(ws, ws.authoring.repository.get(plan['project_id']), plan)
     rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)

@@ -21,14 +21,14 @@ type Props={
 };
 
 function Comparison({value,other,latest=false}:{value:Row;other:Row;latest?:boolean}) {
-  const fields=(['result','comment','observation'] as const).filter(field=>
+  const fields=(['result','comment','observation','customer_exemption'] as const).filter(field=>
     value[field]!==other[field] && (field!=='observation' || value.observation_mode==='separate' || other.observation_mode==='separate'));
   if (!fields.length) return null;
   return <dl className="c6-compare-fields">
     {fields.map(field=><div key={field}>
-      <dt>{{result:'Result',comment:'Comment',observation:'Observation'}[field]}</dt>
-      <dd><span>My input</span><bdi>{valueOrBlank(value[field])}</bdi></dd>
-      <dd><span>{latest?'Saved value':'Current report'}</span><bdi>{valueOrBlank(other[field])}</bdi></dd>
+      <dt>{{result:'Result',comment:'Comment',observation:'Observation',customer_exemption:'Customer exemption'}[field]}</dt>
+      <dd><span>My input</span><bdi>{valueOrBlank(value[field] ?? '')}</bdi></dd>
+      <dd><span>{latest?'Saved value':'Current report'}</span><bdi>{valueOrBlank(other[field] ?? '')}</bdi></dd>
     </div>)}
   </dl>;
 }
@@ -69,7 +69,7 @@ function ResolveEntry({entry,edits,value,base,stale}:{entry:Entry;edits:Workshee
 function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetRow;value:Row;edits:WorksheetEdits;entry?:Entry;
   onException:(key?:string)=>void}) {
   const key=rowKey(value);
-  const {review,disabled,status,row}=useTestedStep(key);
+  const {currentExecution,review,disabled,status,row}=useTestedStep(key);
   const code=value.comment.trim().toLowerCase().replace(/[.。]+$/,'');
   const suggested=code==='n/a' || code==='not applicable'?'not_applicable':decisionFor(value.comment);
   const [choice,setChoice]=useState<DirectDecision|''>('');
@@ -86,7 +86,7 @@ function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetR
     onException(key);
     return ()=>onException();
   },[explicit,key,onException]);
-  if (!review || !step.qualitative || !code || code==='pending' || code==='pending*') return null;
+  if (currentExecution && !reason || !review || !step.qualitative || !code || code==='pending' || code==='pending*') return null;
   return <div className="c6-review">
     {!suggested && <label>Decision<select aria-label="Decision" value={choice} disabled={disabled}
       onChange={event=>setChoice(event.target.value as DirectDecision|'')}>
@@ -114,7 +114,7 @@ function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetR
 
 export function WorksheetStepDetails(props:Props) {
   const {step,link,entry,value,edits,measurement,close,basis,sources,openData,openMeasurement,openEvidence,editable}=props;
-  const {record,clear,row,disabled,status,selectSource,review,executionNotice}=useTestedStep(rowKey(value));
+  const {currentExecution,record,clear,row,disabled,savingExecution,status,selectSource,review,executionNotice}=useTestedStep(rowKey(value));
   const [sourceOpen,showSource]=useState(false);
   const panel=useRef<HTMLDivElement>(null);
   const prior=edits.previousConfirmation(rowKey(value),entry);
@@ -142,9 +142,20 @@ export function WorksheetStepDetails(props:Props) {
       <IconButton icon="close" variant="quiet" label="Close details" onClick={close}/>
     </div>
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
-    {!na && <div>{executionNotice ?? (tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>}
+    {!na && (currentExecution && clear ?
+      <ActionButton size="compact" icon="undo" disabled={disabled || !!failed} onClick={clear}>Clear conflicting Tested</ActionButton>
+      : <div>{executionNotice ?? (tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>)}
     {status.roundPending && <strong>{pendingRetestLabel}</strong>}
     {failed && <ResolveEntry entry={entry} edits={edits} value={value} base={props.base} stale={props.stale}/>}
+    {currentExecution && (entry?.saved?.temperature_conflict || entry?.saved?.customer_exemption) &&
+      <label className="c6-observation">Customer exemption
+        <textarea rows={2} maxLength={500} disabled={!editable || savingExecution || !!failed}
+          value={value.customer_exemption ?? ''}
+          onChange={event=>edits.change({...value,customer_exemption:event.target.value})}
+          onCompositionStart={()=>edits.compose(rowKey(value),true)}
+          onCompositionEnd={()=>edits.compose(rowKey(value),false)}
+          onBlur={()=>{edits.compose(rowKey(value),false);edits.flush(rowKey(value));}}/>
+      </label>}
     {status.reading && <TemperatureSources check={status.reading} disabled={!editable || !!failed || signed || disabled}
       choose={selectSource}/>}
     {measurement && <p>{measurement.source_name} · {measurement.summary}</p>}
@@ -169,25 +180,25 @@ export function WorksheetStepDetails(props:Props) {
     {editable && !failed && !signed && !measurement && <ReviewObservation
       key={JSON.stringify([value.result,value.comment])} value={value} step={step} entry={entry} edits={edits} onException={props.onException}/>}
     <div className="c6-direct-actions">
-      {basis}
+      {!currentExecution && basis}
       {hasSources && <ActionButton size="compact" icon="list" aria-expanded={sourceOpen}
         onClick={()=>sources?showSource(!sourceOpen):openEvidence?.()}>{sourceOpen?'Hide result sources':'View result sources'}</ActionButton>}
-      {props.onReviewBasis && <ActionButton size="compact" icon="arrow-right" onClick={props.onReviewBasis}>Go to Chapter 5</ActionButton>}
+      {!currentExecution && props.onReviewBasis && <ActionButton size="compact" icon="arrow-right" onClick={props.onReviewBasis}>Go to Chapter 5</ActionButton>}
       {openMeasurement && <ActionButton size="compact" icon="tray-import" onClick={openMeasurement}>Import measurement data</ActionButton>}
       {openData && <ActionButton size="compact" icon="folder" onClick={()=>openData(link)}>Import data or reference a report</ActionButton>}
       {record && !tested && !na && editable && !failed && <ActionButton size="compact" icon="check"
         disabled={disabled} onClick={record}>{signed?'Record Tested':'Record Tested only · Decision pending'}</ActionButton>}
     </div>
     {sourceOpen && sources?.(link)}
-    {prior && !signed && <details>
+    {!currentExecution && prior && !signed && <details>
       <summary>Previous confirmation</summary>
       <p>{labels[prior.decision.outcome]} · {prior.decision.confirmed_by} · {prior.result} · {prior.comment}</p>
       {prior.observation && <p>Observation · {prior.observation}</p>}
       {prior.condition && <p>Previous condition · {prior.condition}</p>}
       {prior.requirement && <p>Previous requirement · {prior.requirement}</p>}
     </details>}
-    {props.manualReview}
-    {editable && !failed && (props.onWithdraw || clear) && <CorrectRecord
+    {!currentExecution && props.manualReview}
+    {!currentExecution && editable && !failed && (props.onWithdraw || clear) && <CorrectRecord
       key={JSON.stringify([rowKey(value),status.revision,status.managementRevision,status.scope,row?.state,
         entry?.saved?.version,entry?.saved?.decision,!!props.onWithdraw,!!clear])}
       token={step.token} disabled={disabled} withdraw={props.onWithdraw} clear={clear}/>}

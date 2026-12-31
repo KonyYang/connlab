@@ -86,11 +86,11 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
         # The shortcut must not open Word. Treat every possible N/A as excluded.
         # The caller must match the resulting group scope to its reviewed scope.
         active = set(professional)
-        active.update(step_key(d) for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable')
+        active.update(step_key(d) for d in drafts if d.get('excluded_from_execution')
+                      or (d.get('decision') or {}).get('outcome') == 'not_applicable')
     else:
         from .status_evidence import checked_exclusions
         active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
-    active.update(step_key(d) for d in drafts if d.get('excluded_from_execution'))
 
     management = store.management_events(project_id)
     records = store.group_records(project_id)
@@ -104,6 +104,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
         result = execution_snapshot(plan, events, notes, active, exclusions, professional, initial=initial)
         result['management_revision'] = len(management)
         result['result_confirmation'] = True
+        result['current_execution'] = True
         from ..group_completion_service import navigation
         navigation(result, versions, records, prior, management)
         return result
@@ -146,12 +147,14 @@ def _changes(command, rows, previous):
             for r in targets if (r['state'] == 'tested') != mark]
 
 
-def change_progress(service, project_id, command):
+def change_progress(service, project_id, command, *, current_execution=False, preserve_values=False):
+    from .current_results import adopt_visual_results, adopted_receipt
     original = command
     if command['action'] != 'undo' and 'row_id' in command and 'step_token' in command:
         from backend.application.matrix_step_identity import current_target
         command = current_target(service.matrices, project_id, command)
-    current, history, project = _read(service, project_id, command['matrix_id'])
+    read = read_execution(service, project_id, command['matrix_id'])
+    current, history, project = read.current, read.history, read.project
     previous = history[-1] if history else None
     if current['read_only']:
         raise WorksheetLocked(current['read_only'])
@@ -159,14 +162,19 @@ def change_progress(service, project_id, command):
     if batch != ('scope' in command) or (batch and not command['scope']):
         raise ValueError('A current group scope is required only for whole-group changes.')
     reordered = original['matrix_id'] != command['matrix_id']
-    if previous and command['request_id'] == previous['command']['request_id']:
-        if reordered:
-            command = dict(command, revision=previous['command']['revision'])
-        if command != previous['command']:
+    retry = (service.store.applied_step_action(command, history) if current_execution and not batch
+             and 'row_id' in command and 'step_token' in command else previous)
+    if retry and command['request_id'] == retry['command']['request_id']:
+        if reordered or current_execution:
+            command = dict(command, revision=retry['command']['revision'])
+        if command != retry['command']:
             raise Conflict('This Tested request ID has already been used.')
-        return dict(current, changed=len(previous['changes']))
-    if reordered:
-        service.store.check_reordered_step(project_id, original, command, history)
+        receipt = dict(current, changed=len(retry['changes']))
+        if current_execution:
+            receipt['adopted'] = adopted_receipt(service, read.plan, command['request_id'])
+        return receipt
+    if reordered or (current_execution and 'row_id' in command and current['revision'] != command['revision']):
+        service.store.check_step_write(project_id, original, command, history)
         command = dict(command, revision=current['revision'])
     if current['revision'] != command['revision']:
         raise Conflict('Tested progress changed. Refresh before changing it.')
@@ -183,7 +191,7 @@ def change_progress(service, project_id, command):
         if prior_scope and prior_scope != current['scopes'].get(command['group_id']):
             raise Conflict('The applicable steps changed. Refresh and check this group before undoing.')
     if not changes:
-        return dict(current, changed=0)
+        return dict(current, changed=0, **({'adopted': []} if current_execution else {}))
     for change in changes:
         row = rows.get(step_key(change))
         if not row or row['state'] != change['before']:
@@ -196,5 +204,9 @@ def change_progress(service, project_id, command):
         affected = {step_key(change) for change in changes}
         if any(row['blocked'] and step_key(row) in affected for row in updated['rows']):
             raise Conflict('Check the changed execution scope before restoring progress.')
+    if current_execution:
+        updated['adopted'] = (adopt_visual_results(service, read, changes, command['request_id'],
+                                                   event['saved_at'], preserve_values)
+                              if command['action'] == 'test' else [])
     service.store.append_progress(project_id, event)
     return dict(updated, read_only=None, changed=len(changes))

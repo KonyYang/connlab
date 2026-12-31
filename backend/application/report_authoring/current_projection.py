@@ -6,15 +6,16 @@ from typing import Callable
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_draft_file_name
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
 
-from . import save_inputs, worksheet_coverage, worksheet_publish
+from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
+from .current_results import supports_current_result, temperature_conflict
 from .delivery_scope import step_key
 from .internal_state import is_internal
 from .project_information import digest
 from .save_plan import _construct
 from .save_results import include_receipt_values, protected_rows
-from .status_evidence import step_evidence
+from .status_evidence import _verdict, step_evidence
 from .step_execution import read_execution
-from .worksheet_adoption import _cells, _compatible, _index, _key
+from .worksheet_adoption import _cells, _compatible, _index, _key, matches_table
 from .worksheet_drafts import _target, authored_fields
 from .worksheet_eligibility import execution_issue
 
@@ -63,16 +64,50 @@ def _confirmed(fact, evidence):
     return bool(fact.get('effective_tested') and (evidence.get('verified_pass') or evidence.get('verified_fail')))
 
 
-def _unconfirmed(service, inputs, info, data):
+def _execution_rows(inputs, read):
+    """Use only the current execution. A cancelled test retains its text in the editor."""
+    plan = inputs.snapshot[2]
+    limits = retest_evidence.completed_steps(read.management, plan['matrix_id'])
+    linked = read.linked | {step_key(row) for row in inputs.drafts.get('measurements', ())}
+    facts = {step_key(row): row for row in read.current['rows']}
+    rows = {}
+    for draft in inputs.drafts['rows']:
+        key = step_key(draft)
+        if (not draft.get('current_execution') or key in linked or draft.get('decision')
+                or draft.get('measurement_id') or draft.get('temperature_basis')):
+            continue
+        _, step = _target(plan, draft)
+        if not supports_current_result(step):
+            continue
+        if (not facts[key]['effective_tested'] or draft.get('suggestion_id')
+                or key in limits and draft['version'] <= limits[key]['version']):
+            draft = dict(draft, result='', comment='')
+        else:
+            # Baseline text sent with a partial edit is not itself an adopted result.
+            fields = authored_fields(draft)
+            draft = dict(draft, **{field: '' for field in ('result', 'comment') if field not in fields})
+        rows[key] = draft
+    return rows
+
+
+def _complete(step, row):
+    if not {'result', 'comment'} <= authored_fields(row).keys():
+        return False
+    for value in _cells(row):
+        if value.strip().casefold().rstrip('.。') in ('', 'pending', 'pending*') or _verdict(value) == 'not_applicable':
+            return False
+    return not temperature_conflict(step, row)
+
+
+def _unconfirmed(service, inputs, info, data, read, current_rows):
     """Reuse the Workbench decisions and physical row matcher. Never infer Pass from a string."""
-    state, _, plan, _, _ = inputs.snapshot
+    plan = inputs.snapshot[2]
     drafts = {step_key(row): row for row in inputs.drafts.get('rows', [])}
     cells = _index(*service.read_worksheet(data)) if plan else {}
     _check_omissions(inputs, info, cells, drafts)
     if not plan:
         return True, [], {}
     ws = service.worksheet()
-    read = read_execution(ws, state.project_id, plan['matrix_id'])
     status, uncertain = step_evidence(ws, service.measurement_store, plan, drafts=read.drafts,
                                       linked=read.linked, management_events=read.management)
     pending = {step_key(row) for row in [*info['body_review'], *info['excluded']]}
@@ -86,6 +121,16 @@ def _unconfirmed(service, inputs, info, data):
         group, step = _target(plan, fact)
         entry = cells.get(_key(group, step))
         evidence = status[key]
+        if key in current_rows:
+            row = current_rows[key]
+            if not matches_table(step, entry) or _cells(row) != entry[2]:
+                raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
+            if not fact.get('confirmation_issue') and not evidence['linked'] and _complete(step, row):
+                continue
+            working = True
+            if any(entry[2]):
+                written[_key(group, step)] = {name: row[name] for name in ('result', 'comment') if row[name]}
+            continue
         if (key not in pending and _confirmed(fact, evidence) and _compatible(step, entry)
                 and (any(entry[2]) or evidence.get('not_applicable'))):
             continue
@@ -136,9 +181,14 @@ def project(preparation, project_id, editor):
     service.live.require_migrated_content(state)
     if editor.get('worksheet'):
         raise Conflict('Finish saving the current worksheet inputs before previewing.')
-    data, info, _, comparison = _construct(preparation, inputs)
+    read = read_execution(service.worksheet(), project_id, matrix['matrix_id']) if matrix else None
+    current_rows = _execution_rows(inputs, read) if read else {}
+    data, info, _, comparison = _construct(preparation, inputs, current_rows=current_rows)
+    if current_rows:
+        # An ordinary report never supplies a release receipt, even when its text was saved before.
+        info['projection_only'] = True
     include_receipt_values(inputs, comparison, info)
-    working, hints, written = _unconfirmed(service, inputs, info, data)
+    working, hints, written = _unconfirmed(service, inputs, info, data, read, current_rows)
     if hints:
         data = _mark_suggestions(service, state, matrix, data, hints, info)
     if working:

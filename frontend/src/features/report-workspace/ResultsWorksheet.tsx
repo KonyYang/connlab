@@ -145,7 +145,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const {pending:dirtyRows,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
   const unsaved=dirtyRows || !!edits?.checking;
   const exclusions=useMemo(()=>JSON.stringify(Array.from(entries)
-    .filter(([,entry])=>entry.saved?.decision?.outcome==='not_applicable')
+    .filter(([,entry])=>entry.saved?.excluded_from_execution || entry.saved?.decision?.outcome==='not_applicable')
     .map(([key,entry])=>[key,entry.saved?.version])),[entries]);
   const evidence=useMemo(()=>!word?undefined:JSON.stringify([word.basis,edits?.data.review_token,
     Array.from(entries).flatMap(([key,entry])=>entry.saved?[[key,entry.saved.version]]:[])]),
@@ -156,7 +156,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const importing=!!importMode || !!(tool?.session && !tool.session.minimized);
   const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
   const writeLocked=!!importMode || !!tool?.writing || !!(edits?.applying || edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
-  const adoption=useWorksheetAdoption(edits,entries,unsaved || writeLocked,retry,reportSave);
+  const moved=!!edits?.matrixMoved;
+  const adoption=useWorksheetAdoption(edits,entries,unsaved || writeLocked || moved,retry,reportSave);
   const {approval,projection}=adoption;
   const leader=useWorksheetLeader(edits?.batchIssue);
   const progress=useMemo(()=>plan && worksheetProgress(plan,word,edits?.data,projection,blocked,comparisons),
@@ -166,8 +167,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const targets=useMemo(()=>!exception ? available : available?.map(item=>
     item.key===exception && item.proposal ? {...item,proposal:undefined,reason:'Review individually'} : item
   ),[available,exception]);
-  const pending=unsaved || writeLocked || adoption.refresh || !!edits?.composingInput;
-  const writing=writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
+  const [executing,setExecuting]=useState(false);
+  const pending=executing || unsaved || writeLocked || adoption.refresh || !!edits?.composingInput;
+  const writing=executing || writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
   const flush=useWorksheetFlush(edits,entries,adoption.refresh);
   const onAuthored=reportSave?.onAuthored;
   useLayoutEffect(()=>{
@@ -217,7 +219,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const state=error?'unavailable':word?.status ?? 'loading';
   const draftOnly=state==='saved_content';
   const onReadError=reportSave?.onReadError;
-  const unreadable=!!error || state==='unavailable' || state==='changed' || state==='unbound';
+  const unreadable=moved || !!error || state==='unavailable' || state==='changed' || state==='unbound';
   useLayoutEffect(()=>{
     onReadError?.(unreadable);
     return ()=>onReadError?.(false);
@@ -308,7 +310,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   }
   const importAvailable=group?.rows.some(row=>row.metrics?.length) ||
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
-  const readOnly=word && (adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
+  const readOnly=word && (moved || adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
   const canSign=!!(!readingPeer && edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale && !peerIssue && !reportSave?.generating &&
     !adoption.applied && leader.signer);
@@ -427,7 +429,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
       {state==='changed' && edits?.data.adoption && <div className="c6-warning" role="alert">
         {internal?'The report changed. Check the current version before saving.':'Word changed outside ConnLab. Check the current Word file before saving.'}
       </div>}
-      {!readingPeer && (adoption.issue || peerIssue) && <div className="c6-warning" role="alert">{adoption.issue ||
+      {moved && <div className="c6-warning" role="alert">{pending ?
+        'Matrix updated. Check outstanding changes before reopening the project.' :
+        'Saved in the updated Matrix. Reopen the project from Workbench.'}</div>}
+      {!moved && !readingPeer && (adoption.issue || peerIssue) && <div className="c6-warning" role="alert">{adoption.issue ||
         'The draft from another window could not be verified. Recheck the project before confirming.'}
         {adoption.retryManual && <ActionButton size="compact" icon="refresh" disabled={pending || !!disabled || !!reportSave?.blocked}
           onClick={adoption.retryManual}>Retry {internal?'report':'Word'} replacement</ActionButton>}
@@ -439,7 +444,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
-        project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
+        onExecuting={setExecuting} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
           locked:!!(readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
@@ -577,7 +582,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                 const entry=projection.get(key);
                 const common={match,group:group.id,word,edits,entry,measurements:progress.measurementFor(key),
                   blocked:progress.reserved.has(key),disabled:disabled || edits?.undoConflict,
-                  writeLocked:writeLocked || adoption.applied,readback:progress.readbacks.get(key)};
+                  writeLocked:moved || writeLocked || adoption.applied,readback:progress.readbacks.get(key)};
                 const state=context(common);
                 const detail=open && key===activeKey && selected && edits && !batch ?
                   <WorksheetStepDetails key={key} step={match.step} link={selected} entry={entry} base={state.base}

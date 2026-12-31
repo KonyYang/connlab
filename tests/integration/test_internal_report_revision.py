@@ -165,7 +165,7 @@ def _generate(lab, path, state):
     return ok(lab['client'].post(LIVE + '/generate', json={
         'target_review': review['target_review'],
         'expected_revision': state['revision'], 'request_id': str(uuid4()),
-        'replace_sha256': sha256(path.read_bytes()).hexdigest(),
+        'replace_sha256': sha256(path.read_bytes()).hexdigest(), 'existing_file_action': 'archive',
     }))
 
 
