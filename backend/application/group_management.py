@@ -3,7 +3,7 @@ from collections import defaultdict
 from uuid import uuid4
 
 from backend.domain.group_management import (
-    active_events, apply_management, digest, resumed_hold_ids, validate_completion_time, validate_reason,
+    active_events, apply_management, closed_management_ids, digest, validate_completion_time, validate_reason,
 )
 from backend.domain.results_worksheet import checked_leader
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
@@ -12,10 +12,15 @@ from .group_completion_service import _project, group_lineage, group_signature
 from .report_authoring.worksheet_drafts import WorksheetLocked
 
 
-def unchanged_resumed_groups(previous, updated, events):
-    """Date-only edits preserve a resumed hold. Keep open restrictions and retest evidence intact."""
-    if len(resumed_hold_ids(events)) != len(events):
+def unchanged_closed_groups(previous, updated, events, targets):
+    """A closed retest retains its direct and dependent evidence at the same stable steps."""
+    if len(closed_management_ids(events)) != len(events):
         return False
+    for event in events:
+        for step in [*event['steps'], *event['basis'].get('rows', ())]:
+            key = event['group_id'], step['row_id'], step['step_token']
+            if targets.get(key) != key:
+                return False
     before = {g.confirmed_group_id: g for g in previous.groups}
     after = {g.confirmed_group_id: g for g in updated.groups}
     for matrix, group in {(e['matrix_id'], e['group_id']) for e in events}:
@@ -26,9 +31,9 @@ def unchanged_resumed_groups(previous, updated, events):
     return True
 
 
-def _prior_pause(event, snapshot, resumed):
+def _prior_closed_event(event, snapshot, closed):
     # Only the current storage format reuses the Matrix ID across confirmations.
-    return (event['request_id'] in resumed and event['matrix_id'] == snapshot.version.confirmed_matrix_id
+    return (event['request_id'] in closed and event['matrix_id'] == snapshot.version.confirmed_matrix_id
             and event['matrix_revision'] < snapshot.version.confirmed_revision)
 
 
@@ -56,7 +61,7 @@ def _public(event):
 
 def project_management(snapshot, history, groups, events):
     active = active_events(events)
-    resumed = resumed_hold_ids(events)
+    closed = closed_management_ids(events)
     by_lineage = defaultdict(list)
     for group in snapshot.groups:
         by_lineage[group_lineage(snapshot, group)].append(group.confirmed_group_id)
@@ -64,7 +69,7 @@ def project_management(snapshot, history, groups, events):
     linked = defaultdict(list)
     missing = []
     for event in events:
-        candidates = ([event['group_id']] if _prior_pause(event, snapshot, resumed)
+        candidates = ([event['group_id']] if _prior_closed_event(event, snapshot, closed)
                       else by_lineage.get(event['lineage'], []))
         if len(candidates) == 1 and candidates[0] in present:
             linked[candidates[0]].append(event)
@@ -139,9 +144,9 @@ def _same_scope_events(events, history, lineage, signature, group_id):
     # Revisions can change row and group IDs. Verify continuity once per source
     # scope, including any intervening revision that changed then reverted.
     verified = {}
-    resumed = resumed_hold_ids(events)
+    closed = closed_management_ids(events)
     for event in events:
-        if _prior_pause(event, history[-1], resumed) and event['group_id'] == group_id:
+        if _prior_closed_event(event, history[-1], closed) and event['group_id'] == group_id:
             yield event
             continue
         if event['lineage'] != lineage or event['signature'] != signature:

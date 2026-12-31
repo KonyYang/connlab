@@ -201,6 +201,7 @@ function Generate({state,busy,locked,run,install,content,render,error}:Common & 
         const code=cause instanceof ApiRequestError && cause.status===409 ?
           (cause.detail as {code?:string})?.code:undefined;
         if(cause instanceof ApiRequestError && ((!check && [400,403,404,409,422].includes(cause.status)) ||
+           (check && cause.status===409 && !code) ||
            code==='report_generation_missing' || code==='report_generation_review')) {
           remember();
           setTarget(undefined);

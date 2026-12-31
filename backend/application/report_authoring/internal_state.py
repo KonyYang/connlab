@@ -306,7 +306,7 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
     if stored:
         stored = dict(stored, template_origin_source_id=template_origin,
                       accepted_content_source_id=accepted_content_source_id)
-    marker = {key: old[key] for key in ('history', 'generation', 'generations', 'imported_issued',
+    marker = {key: old[key] for key in ('history', 'generation', 'generations', 'checked_installation', 'imported_issued',
               'archived_revisions', 'backups', 'origin', 'migration', 'draft_id', 'revision_branch') if key in old}
     for key in ('imported_issued', 'origin', 'migration', 'draft_id', 'archived_revisions'):
         if key in (updated.live or {}):

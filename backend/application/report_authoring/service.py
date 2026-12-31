@@ -846,10 +846,28 @@ class ReportAuthoringService:
         if stored['source_id'] != artifact.source_id or stored['source_sha256'] != artifact.sha256:
             raise ReportAuthoringConflict('The saved report content changed. Reload before customer conversion.')
         template = self.assets.approved_template()
-        content = self.assets.compose_report(stored, template_bytes=template)
-        source = self.assets.stage_report(state.project_id, artifact, content)
+        basis = {}
+        if state.live.get('current_workspace'):
+            from contextlib import nullcontext
+            from backend.infrastructure.office.report_authoring.project_word import prepare_word
+            from .current_projection import OutputView
+            from .project_information import WorkingReportPreparation
+
+            # The saved layout alone lacks the latest Matrix and Chapter 6. A review
+            # copy can use their current projection, but it grants no release receipt.
+            view = OutputView(lambda: nullcontext(WorkingReportPreparation(self, prepare_word)), None)
+            content, info = view.render(state.project_id, state.revision)
+            if info['working_copy']:
+                raise ReportAuthoringConflict('Check the outstanding Chapter 6 results before generating a customer report. '
+                                              'You can still preview or generate a working copy.')
+            basis.update(input_id=info['input_id'], result_stamp=info['result_stamp'])
+        else:
+            content = self.assets.compose_report(stored, template_bytes=template)
         checksum = sha256(content).hexdigest()
-        basis = dict(content_sha256=checksum, internal_template_sha256=sha256(template).hexdigest(),
+        # Staging caches by source checksum. Never reuse the unprojected layout's path.
+        candidate = replace(artifact, sha256=checksum, size_bytes=len(content))
+        source = self.assets.stage_report(state.project_id, candidate, content)
+        basis.update(content_sha256=checksum, internal_template_sha256=sha256(template).hexdigest(),
                      customer_template_sha256=self.customer.template_digest())
         if sha256(source.read_bytes()).hexdigest() != checksum:
             raise ReportAuthoringConflict('The approved report layout changed during preparation.')
@@ -962,12 +980,14 @@ class ReportAuthoringService:
                 self._confirmed_results(current, authority, (r['result_id'] for r in temperatures))
 
         def verify_publication():
+            from .current_projection import result_identity
             from backend.shared.office_trace import event
 
             # The report revision is reserved here. Other evidence streams can
             # change independently, so read them against the captured report state.
             authority = self.project_context(project_id)
-            if authority != context or project_facts(authority) != reviewed_facts:
+            if (authority != context or project_facts(authority) != reviewed_facts
+                    or 'result_stamp' in basis and result_identity(self, state) != basis['result_stamp']):
                 event('report_output_generation', channel='report_generation', operation='customer_output',
                       operation_id=customer.source_id, stage='customer_publication_authority', status='failed',
                       reason='project_evidence_changed')

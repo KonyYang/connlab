@@ -156,29 +156,40 @@ def _receipts(state):
 
 
 def _historical_receipt(live, state, journal, expected, request_id, replaced, existing_file_action, content_request):
+    from .project_information import digest
+    request = (request_id, expected, replaced, existing_file_action, content_request)
+    checked = digest([state.project_id, *request])
+    if state.live.get('current_workspace') and state.live.get('checked_installation') == checked:
+        return dict(id=request_id)
     proof = journal.read()
     if not proof:
         raise GenerationReview('The saved version changed. No installation was recorded. Review the destination.')
     record = proof['output']
     if (record['id'], record['expected_revision'], record['replaced'], record.get('existing_file_action'),
-            record.get('content_request')) != (request_id, expected, replaced, existing_file_action, content_request):
-        raise Conflict('The saved generation request does not match the pending receipt.')
+            record.get('content_request')) != request:
+        raise GenerationReview('This request does not match the installation receipt. Check the output location.')
     artifact = next((o['artifact'] for o in state.outputs if o['output_id'] == record['output_id']), None)
-    if (not artifact or record.get('source_sha256', record['sha256']) != artifact['sha256']
+    # A newer edit replaces the sole working document. The local journal
+    # binds the original reviewed request to its actual installed file.
+    replaced_content = (not artifact and state.live.get('current_workspace') and content_request
+                        and record.get('source_sha256') and record.get('result_stamp'))
+    if not replaced_content and (not artifact or record.get('source_sha256', record['sha256']) != artifact['sha256']
             or record['file_name'] != _name(artifact['file_name'], record.get('working_copy'))):
-        raise Conflict('Cannot verify the original generation. Keep both files for review.')
+        raise GenerationReview('Cannot verify the original output. Keep the file and check the destination again.')
 
     def verify():
         path = live._location(state).bound(record['binding'])
         if (path.name != record['file_name'] or not journal.installed(path, proof)
                 or _hash(_read(live, path) or b'') != record['sha256']):
-            raise Conflict('Cannot verify the original installation. Keep both files for review.')
+            raise GenerationReview('The original output could not be verified. Keep the existing file and check the destination again.')
 
     # Reconcile a completed installation without publishing again, or declaring
     # that the *current* draft matches an earlier Word output.
     record = dict(record, created_at=live.service._now())
     marker = dict(state.live)
-    if not marker.get('current_workspace'):
+    if marker.get('current_workspace'):
+        marker['checked_installation'] = checked
+    else:
         marker['generations'] = [*_receipts(state), record]
     live.repo.save_with_file(replace(state, live=marker), state.revision, verify)
     journal.clear()

@@ -438,7 +438,7 @@ describe('Internal report · one-way output',()=>{
       {...requests[0],receipt_only:true}]);
   });
 
-  it.each(['report_generation_review','report_generation_missing'])(
+  it.each(['report_generation_review','report_generation_missing',undefined])(
     'returns from a %s receipt to the editor before refreshing the content and target',async code=>{
       const key='report-generation:demo';
       const request={expected_revision:2,request_id:'interrupted',replace_sha256:'old'};
@@ -448,7 +448,8 @@ describe('Internal report · one-way output',()=>{
         blocks:[{id:'p',kind:'paragraph',editable:true,text:'Initial'}]}];
       const state={...report};
       setup(state,(route,body)=>{
-        if(route==='generate' && body.receipt_only)throw new ApiRequestError('No installation was recorded.',409,{code});
+        if(route==='generate' && body.receipt_only)throw new ApiRequestError('No installation was recorded.',409,
+          code?{code}:'Cannot verify the original installation.');
         if(route===root+'/save'){
           const text=body.chapters[0].request.edits[0].text;
           actions.push('save '+text);

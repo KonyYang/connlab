@@ -8,6 +8,9 @@ import pytest
 
 from backend.api import dependencies
 from backend.infrastructure.storage.models_group_completion import ManagementEvent
+from tests.integration.test_current_group_changes import plan
+from tests.integration.test_current_matrix_steps import DRAFTS, confirm_response, edit, publish, snapshot, target as step_target
+from tests.integration.test_matrix_editor_session_api import _legacy_first_confirmation
 from tests.integration.test_group_management import MANAGE, manage, proposal
 from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import ok
@@ -212,9 +215,11 @@ def test_revised_matrix_carries_only_continuous_step_time_bounds(tmp_path, clock
     from backend.api.routes_local_identity import get_profile_service
     from tests.integration.test_group_completion_api import _client, _confirm_group
 
-    client, engine, _ = _client(tmp_path)
+    client, engine, factory = _client(tmp_path)
     try:
         matrix = _confirm_group(client, tmp_path)
+        # A legacy chain changes physical group IDs and retains the intervening scope.
+        _legacy_first_confirmation(factory)
         get_profile_service(app.dependency_overrides[dependencies.get_settings]()).save('Engineer')
         first = ok(client.get(STATUS))['groups'][0]
         token = first['steps'][0]['step_token']
@@ -253,3 +258,71 @@ def test_revised_matrix_carries_only_continuous_step_time_bounds(tmp_path, clock
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_current_plan_maintains_retest_time_after_date_changes_and_restore(plan, clock, tmp_path):
+    from sqlalchemy.orm import Session
+    from backend.api.main import app
+    from backend.api.routes_local_identity import get_profile_service
+    from tests.integration.test_current_step_portability import _export_project
+    from tests.integration.test_project_library_portability import app_at
+    from tests.integration.test_project_library_step_execution import _restore_and_prepare
+
+    client, factory = plan
+    get_profile_service(app.dependency_overrides[dependencies.get_settings]()).save('Engineer')
+    original = snapshot(factory)
+    matrix = original.version.confirmed_matrix_id
+    group = original.groups[0].confirmed_group_id
+    ok(client.put(STATUS + '/g1', json=dict(confirmed_matrix_id=matrix, completed=True)))
+    manage(client, 'request', ['1'], group_id=group, reason='First', confirmed=True)
+    manage(client, 'complete', ['1'], group_id=group)
+    publish(client, lambda d: d.update(estimated_completion_date='2026-09-11'))
+    view = ok(client.get(STATUS))
+    assert view['confirmed_matrix_id'] == matrix and view['groups'][0]['group_id'] == group
+    assert view['completed_count'] == 1 and view['summary']['tested'] == 0
+    clock('01:20:00')
+    manage(client, 'request', ['1'], group_id=group, reason='Again', confirmed=True)
+    manage(client, 'hold', group_id=group, reason='Awaiting samples')
+    change = proposal(client, 'complete', ['1'], group_id=group, confirmed=True, occurred_at='2026-12-25T03:00:00Z')
+    response = client.post(MANAGE, json=change)
+    assert response.status_code == 422 and 'previous retest' in response.json()['detail']
+    manage(client, 'resume', group_id=group)
+    assert confirm_response(client, lambda d: d.update(estimated_completion_date='2026-09-12')).status_code == 409
+    manage(client, 'cancel', ['1'], group_id=group, reason='Recheck scope')
+    publish(client, lambda d: d.update(estimated_completion_date='2026-09-12'))
+    prior = ok(client.get(STATUS))['groups'][0]['management']['history']
+    assert [event['action'] for event in prior] == ['request', 'complete', 'request', 'hold', 'resume', 'cancel']
+    source = _export_project(client, factory, tmp_path, expected_records=0)
+    restored, _, engine = app_at(tmp_path / 'restored')
+    try:
+        _restore_and_prepare(restored, source, expected_records=0)
+        with Session(engine) as db:
+            status = dependencies._group_completion(db).read('P1')
+            assert status['groups'][0]['management']['history'] == prior
+            assert not status['management_review'] and not status['groups'][0]['management']['pending']
+    finally:
+        restored.close()
+        engine.dispose()
+    # Even after withdrawing the separate group attestation, the retest scope is protected.
+    ok(client.put(STATUS + '/g1', json=dict(confirmed_matrix_id=matrix, completed=False)))
+    assert confirm_response(client, lambda d: d['rows'][0].update(method='Revised procedure')).status_code == 409
+    assert snapshot(factory).rows[0].method == original.rows[0].method
+    assert ok(client.get(STATUS))['groups'][0]['management']['history'] == prior
+
+
+def test_date_change_after_retest_cannot_reactivate_previous_pass(plan):
+    from backend.api.main import app
+    from backend.api.routes_local_identity import get_profile_service
+
+    client, factory = plan
+    get_profile_service(app.dependency_overrides[dependencies.get_settings]()).save('Engineer')
+    step = step_target(snapshot(factory), 1)
+    ok(client.post(DRAFTS, json=edit(**step, result='20', comment='Pass', observation='', current_execution=True)))
+    ok(client.post(TESTED, json=command(0, **step, current_execution=True)))
+    assert ok(client.get(STATUS))['summary']['verified_pass'] == 1
+    manage(client, 'request', ['1'], group_id=step['group_id'], reason='Retest')
+    manage(client, 'complete', ['1'], group_id=step['group_id'])
+    publish(client, lambda d: d.update(estimated_completion_date='2026-09-11'))
+    group = ok(client.get(STATUS))['groups'][0]
+    assert group['steps'][0]['retest_review'] and not group['steps'][0]['verified_pass']
+    assert group['summary']['tested'] == 1 and group['summary']['verified_pass'] == 0

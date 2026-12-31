@@ -106,8 +106,8 @@ def _check_links(store, previous, snapshot, targets):
     project = previous.version.project_id
     management = store.management_events(project)
     if management:
-        from backend.application.group_management import unchanged_resumed_groups
-        if not unchanged_resumed_groups(previous, snapshot, management):
+        from backend.application.group_management import unchanged_closed_groups
+        if not unchanged_closed_groups(previous, snapshot, management, targets):
             raise Conflict('This copy contains group records or retests. Keep the existing plan.')
     records = store.group_records(project)
     if records:
