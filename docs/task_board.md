@@ -2067,18 +2067,24 @@
         "route": "full_chain",
         "scope": "Staged current-plan identity, execution, results, isolated migration, portable library roundtrips, downstream compatibility and one-way output. No changes to live business data.",
         "scope_paths": [
+          "backend/application/report_authoring/current_projection.py",
+          "backend/application/report_authoring/save_plan.py",
+          "backend/infrastructure/files/windows_io_path.py",
           "backend/infrastructure/office/word_document_gateway.py",
           "tests/integration/test_current_matrix_sequence.py",
           "tests/integration/test_official_project_workspace_api.py",
           "tests/integration/test_r1_result_safety.py",
-          "tests/unit/report_authoring/test_visual_preview.py"
+          "tests/integration/test_worksheet_direct_entry.py",
+          "tests/unit/report_authoring/test_visual_preview.py",
+          "tests/unit/test_llcr_result_workbook_gateway.py",
+          "tests/unit/test_windows_io_path.py"
         ],
         "risk_reasons": [
           "Cross-module data identity and persistence migration, portability, stale writes and output safety"
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T10:45:48.659494Z",
+        "updated_at": "2026-12-31T11:24:18.974131Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
