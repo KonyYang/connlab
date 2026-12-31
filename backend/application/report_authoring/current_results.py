@@ -6,7 +6,7 @@ from uuid import UUID, uuid5
 from backend.domain.results_worksheet import current_inspection, inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
-from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression
+from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression, voltage_drop_comment
 from .thermal_conditions import TEMPERATURE_RISE
 
 _READING = re.compile(r'([+-]?\d+(?:\.\d+)?)\s*(?:°\s*C|℃)?', re.I)
@@ -86,6 +86,8 @@ def result_conflict(step, draft):
     if comment not in ('pass', 'acceptable', 'fail', 'failed'):
         return None
     passing = comment in ('pass', 'acceptable')
+    if voltage_drop_comment(step, draft['result']) == 'Pending':
+        return 'Check the voltage drop in mV and test current against the contact resistance condition.'
     thermal, issue = _temperature_check(step, draft['result'])
     exempt = (draft.get('customer_exemption') or '').strip()
     if passing:

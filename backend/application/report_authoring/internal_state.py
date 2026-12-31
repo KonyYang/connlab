@@ -77,6 +77,15 @@ def generated_tables(state):
     return None
 
 
+def blank_result_grid(state):
+    """The generated body is a layout placeholder until projection of the current Matrix."""
+    layout = generated_tables(state)
+    if not layout or 6 not in layout['chapters']:
+        return False
+    groups = state.live['content'].get('groups')
+    return bool(groups and all(len(row) == 6 and not any(row[4:]) for group in groups for row in group['rows']))
+
+
 def migrated_layout_origin(state):
     """An adopted layout is provenance. Its source identity still records the old Word exactly."""
     if not uses_report_content(state):

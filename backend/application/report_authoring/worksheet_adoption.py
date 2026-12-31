@@ -413,15 +413,10 @@ class Comparison:
 
     @cached_property
     def generated_layout(self):
-        from .internal_state import generated_tables
-
-        layout = generated_tables(self.state)
-        if (not layout or 6 not in layout['chapters'] or self.records or self.text
-                or self.basis != latest(self.state).sha256):
-            return False
-        groups = self.state.live['content'].get('groups')
-        return bool(groups and self.ws.matrices.is_current_copy(self.plan['matrix_id'])
-                    and all(len(row) == 6 and not any(row[4:]) for group in groups for row in group['rows']))
+        from .internal_state import blank_result_grid
+        return bool(not self.records and not self.text and blank_result_grid(self.state)
+                    and self.basis == latest(self.state).sha256
+                    and self.ws.matrices.is_current_copy(self.plan['matrix_id']))
 
     def independent_steps(self, result):
         # An empty generated table does not own an observation. The current step
@@ -523,6 +518,16 @@ def _drafts_without_word_evidence(result):
     return dict(result, rows=[dict(row, decision=None) for row in result['rows']])
 
 
+def _plan_access(service, result, state):
+    """Use the exact report already read for this worksheet, including large embedded content."""
+    from .summary_workspace import report_plan_blocker
+
+    reason = result.get('reason') or (
+        report_plan_blocker(state) if service.matrices.is_current_copy(result['matrix_id'])
+        else 'Open Matrix to edit this legacy plan.')
+    result.update(plan_editable=not reason, plan_blocked=reason)
+
+
 def worksheet_check(service, store, project, matrix):
     """Share only this request's checked Matrix and Word between preview and recovery."""
     from .measurement_summary import recover_plan
@@ -532,6 +537,7 @@ def worksheet_check(service, store, project, matrix):
     service.editing_context(plan, result)
     word, state, source = read_word_source(service.authoring, service.reader, project, matrix,
                                            include_context=True)
+    _plan_access(service, result, state)
     if word['status'] == 'saved_content':
         return dict(word=word, drafts=_drafts_without_word_evidence(result))
     contexts = word.pop('contexts', None)
@@ -570,8 +576,12 @@ def project_drafts(service, result, *, overview=False, state=None, include_measu
         return result
     if state is None:
         if not _needs_projection(service, result):
+            if not overview:
+                result.update(plan_editable=False, plan_blocked='Open the report to prepare Chapter 6 first.')
             return result
         state = service.authoring.repository.get(project)
+        if not overview:
+            _plan_access(service, result, state)
     try:
         source = _source(service.authoring, state)
     except _ERRORS as error:

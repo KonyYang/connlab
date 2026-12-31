@@ -137,6 +137,8 @@ def _revoke(item, previous, row, signer, timestamp, receipt):
 def _row_change(item, current, *, action, batch_id, plan, group, row, word, linked, signer, timestamp,
                 individual, managed, suggestions):
     request_id, digest, previous = current
+    if previous and previous.get('execution_details'):
+        raise Conflict('Edit the execution details individually. The batch was not applied.')
     version = previous['version'] if previous else 0
     if action == 'save' and request_id == item['request_id']:
         if digest != _digest(item):

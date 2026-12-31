@@ -103,6 +103,9 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     ws = service.worksheet()
     basis = sha256(data).hexdigest()
     result = deepcopy(inputs.drafts)
+    # Execution details are rendered only on the verified output copy. Their
+    # empty parent may never overwrite a manually filled six-column row.
+    result['rows'] = [r for r in result['rows'] if not r.get('execution_details')]
     pending = _buffer_status(matrix, result['rows'], changes, basis if live['status'] == 'current' else 'none')
     comparison = Comparison(ws, state, matrix, data, basis)
     # In a preparation there is no current Word to rebase the measurement against.

@@ -3,6 +3,7 @@ from decimal import Decimal
 import re
 
 from backend.domain.results_worksheet import measurement_text
+from backend.modules.test_plan.standard_method_version_parser import matrix_method_codes
 from .methods import SAMPLE_QUANTITY, sequence_item_key
 
 
@@ -29,3 +30,11 @@ def plan_numbers(text):
     """Keep signs, comparators and units. No comparison of method names or prose."""
     text = measurement_text(text).replace('≤', '<=').replace('≥', '>=')
     return [(op, Decimal(value), unit.replace(' ', '')) for op, value, unit in _QUANTITY.findall(text)]
+
+
+def method_value_conflict(column, authored, planned):
+    if column == 1:
+        # Existing free-form wording may not name a standard at all.
+        left, right = matrix_method_codes(authored), matrix_method_codes(planned)
+        return bool(left and right and left != right)
+    return column in (2, 3) and plan_numbers(authored) != plan_numbers(planned)

@@ -2,7 +2,7 @@ import {CurrentResultLabel,TestedProvider,RetestTarget,TestedCount,TestedHeader,
 import {worksheetAction} from './worksheetState';
 import {useReportVisit,useWorksheetChoice} from './ReportVisit';
 import {useWorksheetResume} from './useWorksheetResume';
-import {useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject} from 'react';
+import {Fragment, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {useWorksheetAdoption, type ReportSave} from './useWorksheetAdoption';
 import {useWorksheetLeader} from './WorksheetLeader';
@@ -23,6 +23,8 @@ import {rowKey,rowValues, type Entry} from './worksheetEdits';
 import {usePreviewReader} from './previewInputs';
 import {WorksheetAttention} from './WorksheetAttention';
 import {WorksheetDirectRow} from './WorksheetDirectRow';
+import {ExecutionDetailRows,RetainedDetails} from './ExecutionDetailRows';
+import {PlanActions,WorksheetStepEditor,type LaunchStep,type StepOperation} from './WorksheetStepActions';
 import {WorksheetStepDetails} from './WorksheetStepDetails';
 import {useWorksheetImport,WorksheetImportSlot} from './WorksheetImportHost';
 import {context, identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
@@ -49,20 +51,24 @@ type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:Workshe
 
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
+  const [warning,warn]=useState('');
   const [move,follow]=useState<{scope:string;step:StepLink;revision?:number}>();
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   const scope=JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision]);
   const destination=move?.scope===scope?move.step:undefined;
   const onMatrixMove=props.reportSave?.onMatrixMove;
-  const onMove=useCallback((step:StepLink,revision?:number)=>{
+  const onMove=useCallback((step:StepLink,revision?:number,notice?:string,edited=false)=>{
+    warn(notice || '');
     follow({scope,step,revision});
-    onMatrixMove?.();
+    onMatrixMove?.(edited);
   },[scope,onMatrixMove]);
   const sheet=<Sheet key={JSON.stringify([scope,destination,move?.revision,attempt])}
     {...props} target={destination ?? props.target} onMove={onMove}
     retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
   // A previously staged read still contains the old step numbers.
-  return destination?<VerifiedReadContext.Provider value={undefined}>{sheet}</VerifiedReadContext.Provider>:sheet;
+  return destination?<VerifiedReadContext.Provider value={undefined}>
+    {warning && <div role="alert" className="c6-warning">{warning}</div>}
+    {sheet}</VerifiedReadContext.Provider>:sheet;
 }
 const decisionStatus: Record<Outcome,string> = {
   pass:'Result confirmed',fail:'Result confirmed',pending:'Pending review',not_applicable:'Not applicable',
@@ -98,7 +104,7 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
 
 function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
   openEvidence,sources,onDataTools,restoredImport}: Props & {retry:()=>void;
-    onMove:(step:StepLink,revision?:number)=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
+    onMove:(step:StepLink,revision?:number,notice?:string,edited?:boolean)=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const internal=useInternalReport();
@@ -174,10 +180,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
   ),[available,exception]);
   const [executing,setExecuting]=useState(false);
   const [peerPlan,setPeerPlan]=useState<TestedSnapshot>();
+  const [operation,launch]=useState<StepOperation>();
   const pending=executing || unsaved || writeLocked || adoption.refresh || !!edits?.composingInput;
   useLayoutEffect(()=>{
     // Remount only after every queued edit has its own receipt. Never apply a moved result to the old grid.
-    if (!plan || !edits || pending || importing || !visible) return;
+    if (!plan || !edits || pending || operation || importing || !visible) return;
     let step=edits.renumberedStep;
     if (!step && peerPlan && edits.currentExecution && edits.canRefreshRows && selected && group) {
       const matches=peerPlan.rows.filter(item=>item.group_id===group.id && item.row_id===selected.row);
@@ -188,7 +195,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     const next={projectId,matrix:plan.matrix_id,group:step.group_id,row:step.row_id,token:step.step_token};
     followStepLink(origin,next);
     onMove(next,peerPlan?.matrix_revision);
-  },[edits,entries,pending,importing,plan,onMove,projectId,visible,selected,group,origin,peerPlan]);
+  },[edits,entries,pending,operation,importing,plan,onMove,projectId,visible,selected,group,origin,peerPlan]);
   const writing=executing || writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
   const {flush,flushForExecution}=useWorksheetFlush(edits,entries,adoption.refresh);
   const onAuthored=reportSave?.onAuthored;
@@ -251,7 +258,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
   },[unreadable,onReadError]);
   const callbacks=useRef({onPendingChange,onStepChange});
   callbacks.current={onPendingChange,onStepChange};
-  useLayoutEffect(()=>{callbacks.current.onPendingChange?.(pending);},[pending]);
+  useLayoutEffect(()=>{callbacks.current.onPendingChange?.(pending || !!operation);},[pending,operation]);
   useLayoutEffect(()=>()=>callbacks.current.onPendingChange?.(false),[]);
   useLayoutEffect(()=>{
     if (!visible || !plan || !selected || !group) return;
@@ -460,7 +467,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
         onExecuting={setExecuting} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,
           flush:edits.currentExecution?flushForExecution:flush,onEdit,
-          locked:!!(readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
+          locked:!!(operation || readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
         {selected?.retest && <RetestTarget id={selected.retest} identity={activeKey}/>}
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
         {word?.notice && (!internal || unreadable) && <div className={state==='changed'||state==='unavailable'||state==='unbound'?'c6-warning':'c6-note'}>{word.notice}</div>}
@@ -477,7 +484,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
             Recheck and keep input
           </ActionButton>
         </div>}
-        {problem && problem!==current && (!internal || problem.value.group_id!==group.id) && <div role="alert" className="c6-warning">
+        {edits && Array.from(entries).map(([key,entry])=>entry.detachedDetail &&
+          <RetainedDetails key={key} edits={edits} entry={entry}/>)}
+        {problem && !problem.detachedDetail && problem!==current && (!internal || problem.value.group_id!==group.id) && <div role="alert" className="c6-warning">
           <ActionButton icon="edit" size="compact" onClick={()=>{
             const local=problem.value;
             choose({projectId,matrix:plan.matrix_id,group:local.group_id,row:local.row_id,token:local.step_token});
@@ -485,7 +494,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
         </div>}
         {!importing && <ActionBar label="Result groups" className="c6-label">
           <GroupNavigation groups={plan.groups} group={group} progress={progress}
-            locked={!!photoEditor?.photos.dirty} go={navigate}/>
+            locked={!!photoEditor?.photos.dirty || !!operation} go={navigate}/>
           {internal ? <>
             <GroupRestrictions/>
             <WorksheetAttention grid={table} group={group.id} go={index=>navigate(group,index)}/>
@@ -596,7 +605,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
             <tbody>{comparison.rows.map((match,index)=>{
               const key=rowKey(identify(group.id,match));
               if(internal) {
-                const entry=projection.get(key);
+                const record=projection.get(key);
+                const entry=record?.detachedDetail?undefined:record;
                 const saved=entry?.saved;
                 const restoring=saved?.current_execution && saved.excluded_from_execution;
                 const applicability=!!(edits?.currentExecution && match.step.current_applicability &&
@@ -605,10 +615,36 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   !saved?.decision && !saved?.retest_review && !saved?.quick_fill);
                 const common={match,group:group.id,word,edits,entry,measurements:progress.measurementFor(key),
                   blocked:progress.reserved.has(key),disabled:disabled || edits?.undoConflict,
-                  writeLocked:moved || writeLocked || adoption.applied,readback:progress.readbacks.get(key)};
+                  writeLocked:moved || writeLocked || adoption.applied || !!operation || !!record?.detachedDetail,
+                  readback:progress.readbacks.get(key)};
                 const state=context(common);
+                const openStep:LaunchStep|undefined=edits?.currentExecution && edits.data.plan_editable!==false && state.allowed && !readOnly &&
+                  !batch && !peerIssue && !readingPeer && !reportSave?.generating && !reportSave?.uncertain ?
+                  (action,anchor)=>{
+                    select(match);
+                    launch({action,anchor,step:match.step,value:state.value});
+                    if (unsaved && !edits.composingInput) edits.flushForReport();
+                  }:undefined;
+                const panel=operation && edits && rowKey(operation.value)===key &&
+                  <tr className="c6-detail-row rs-panel-row"><td colSpan={showDescription?7:6}>
+                    <WorksheetStepEditor {...{operation,plan,edits}} flush={flushForExecution} close={()=>launch(undefined)}
+                      blocked={reportSave?.planBlocked} report={reportSave?.planReport} applied={(step,next,report)=>{
+                        followStepLink(origin,step);
+                        if (report && reportSave?.applyPlan) reportSave.applyPlan(next,report,step);
+                        else onMove(step,next.revision,next.warning,true);
+                      }}/>
+                  </td></tr>;
+                if (edits?.currentExecution && entry && (entry.detailWrite && !panel || saved?.execution_details?.length)) {
+                  return <Fragment key={key}><ExecutionDetailRows headers={headers} index={index}
+                    edits={edits} entry={entry} value={state.value} step={match.step} revision={plan.revision}
+                    locked={!!(state.locked || !state.allowed || readOnly || entry.uncertainWrite || edits.data.plan_editable===false)}
+                    open={openStep} full={showDescription} selected={match===active} select={()=>select(match)}
+                    sources={sources && selected && match===active ? <details><summary>Step sources</summary>
+                      {sources(selected)}</details>:undefined}/>{panel}</Fragment>;
+                }
                 const detail=open && key===activeKey && selected && edits && !batch ?
                   <WorksheetStepDetails key={key} step={match.step} link={selected} entry={entry} base={state.base}
+                    planActions={openStep && <PlanActions open={openStep} disabled={!!state.locked}/>}
                     value={state.value} edits={edits} signed={!!targetRow?.signed} stale={state.stale}
                     editable={state.allowed && !state.locked} measurement={common.measurements} applicability={applicability}
                     showReason={open.showReason}
@@ -623,10 +659,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                     }:undefined}
                     manualReview={<ManualWorksheetReview adoption={adoption} entry={entry}
                       disabled={!!(readOnly || pending || importing || adoption.stale || reportSave?.blocked)}/>}/> : undefined;
-                return <WorksheetDirectRow key={key} {...common} headers={headers} index={index}
+                return <Fragment key={key}><WorksheetDirectRow {...common} headers={headers} index={index} openStep={openStep}
                   selected={match===active} signed={targets?.[index]?.signed} suggest={!!targets?.[index]?.proposal}
                   select={select} full={showDescription} detail={detail} showSamples={!sharedSamples} applicability={applicability}
-                  toggle={(i,showReason)=>detail && !showReason?closeInline():inspect(i,'source',showReason)}/>;
+                  toggle={(i,showReason)=>detail && !showReason?closeInline():inspect(i,'source',showReason)}/>{panel}</Fragment>;
               }
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
                 headers={comparison.headers} readback={progress.readbacks.get(key)}

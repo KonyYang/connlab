@@ -57,6 +57,16 @@ class MethodProposal:
     reason: str | None = None
 
 
+def matrix_method_codes(value: str) -> set[tuple[str, str, str]]:
+    """Compare explicit EIA-364 codes in prose without relying on their order."""
+    text = value.translate(_HYPHENS)
+    codes = set()
+    for match in _MATRIX_CORE.finditer(text):
+        year = re.match(r"\s*-\s*(\d{4})\b", text[match.end():])
+        codes.add((match["number"], (match["revision"] or "").upper(), year[1] if year else ""))
+    return codes
+
+
 def parse_matrix_method(
     value: str | None, *, require_eia_prefix: bool = False
 ) -> MatrixMethod:

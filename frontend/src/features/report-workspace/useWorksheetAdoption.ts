@@ -48,6 +48,9 @@ function project(view:View,remote:Approved):Check {
 type Approved=WorksheetDrafts & {adoption:WorksheetAdoption};
 export type WorksheetCell=import('./ReportVisit').EditedCell;
 export type ReportSave={
+  planBlocked?:string;
+  planReport?:import('../../api/reportStepPlan').ReportEdition;
+  applyPlan?:(plan:import('../../api/reportStepPlan').ReportStepPlan,report:ReportAuthoringState,target:StepLink)=>void;
   generating?:boolean;
   canInstallPeer?:()=>boolean;
   onCellFocus?:(cell:WorksheetCell)=>void;
@@ -58,7 +61,7 @@ export type ReportSave={
   onResume?:(cell:WorksheetCell)=>void;
   uncertain?:boolean;
   onReviewBasis?:()=>void;
-  onMatrixMove?:()=>void;
+  onMatrixMove?:(edited?:boolean)=>void;
   expectedWord?:{basis:string;file:string};
   onReadError?:(failed:boolean)=>void;
   onBusy?:(busy:boolean)=>void;

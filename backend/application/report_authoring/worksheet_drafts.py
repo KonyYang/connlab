@@ -327,6 +327,8 @@ class WorksheetDrafts:
                 if issue := suggestions.issue(draft):
                     current = dict(current, quick_issue=issue)
             rows.append(retest_evidence.observation(current, limits))
+        from .detail_references import refresh_references
+        refresh_references(self, project_id, rows)
         result = dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
                       current_execution=True, result_confirmation=True, review_token=self._review_token(plan, limits),
                       blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
@@ -375,6 +377,8 @@ class WorksheetDrafts:
         key = step_key(request)
         values = _values(request)
         previous_id, previous_digest, previous = self.store.current(project_id, matrix_id, key)
+        if previous and previous.get('execution_details'):
+            raise Conflict('Edit the execution details for this step instead of the summary.')
         version = previous['version'] if previous else 0
         retry = previous_id == request['request_id']
         if retry and previous_digest != digest:

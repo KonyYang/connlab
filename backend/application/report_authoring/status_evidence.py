@@ -229,6 +229,10 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             if groups[key[0]] != 1 or tokens[key[2]] != 1:
                 _review(row, 'Check the Matrix group and step identity.')
                 continue
+            if draft and draft.get('execution_details'):
+                if row['linked']:
+                    _review(row, 'Check linked evidence against the execution details.')
+                continue
             if draft and draft.get('excluded_from_execution') and draft.get('current_execution') and not row['linked']:
                 row.update(not_applicable=True, saved_result='', saved_comment='N/A')
                 continue

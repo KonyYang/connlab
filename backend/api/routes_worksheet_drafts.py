@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_worksheet_drafts, get_measurement_store
+from backend.api.report_edit_diagnostics import report_edit_stage
 from backend.application.report_authoring.measurement_summary import recover
 from backend.api.project_registry_access_guard import require_registry_write_access
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
@@ -64,6 +65,47 @@ class WorksheetEdit(DraftEdit):
     comment_continues: bool | None = Field(default=None, strict=True)
     applicability: Literal['exclude', 'restore'] | None = None
     exclusion_reason: str | None = Field(default=None, max_length=2000)
+
+
+class DetailReference(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['table', 'figure', 'source']
+    id: Identity
+    label: Cell
+    section: str | None = Field(default=None, max_length=500)
+
+
+class ExecutionDetail(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    detail_id: UUID
+    test: Cell
+    method: Cell
+    condition: Cell
+    samples: Cell | None = None
+    requirement: Cell
+    description: Cell
+    result: Cell
+    comment: Cell
+    done: bool = Field(strict=True)
+    auto_comment: bool | None = Field(default=None, strict=True)
+    exclusion_reason: str | None = Field(default=None, max_length=2000)
+    customer_exemption: str | None = Field(default=None, max_length=500)
+    references: list[DetailReference] | None = None
+
+
+class DetailWrite(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    matrix_id: Identity
+    matrix_revision: int = Field(ge=1, strict=True)
+    group_id: Identity
+    row_id: Identity
+    step_token: Identity
+    expected_version: int = Field(ge=0, strict=True)
+    request_id: UUID
+    execution_details: list[ExecutionDetail]
+    adopt_into: UUID | None = None
+    expected_done: bool | None = Field(default=None, strict=True)
+    expand_record: bool | None = Field(default=None, strict=True)
 
 
 class TestedObservation(DraftEdit):
@@ -234,6 +276,26 @@ def update_tested_progress(request: Request, project_id: str, command: TestedCom
     saved = _request(change_progress, service, project_id, payload, current_execution=current,
                      preserve_values=preserve)
     return _receipt(request, project_id, saved)
+
+
+@router.get('/detail-references')
+def detail_references(project_id: str, response: Response, matrix_id: Identity, group_id: Identity,
+                      row_id: Identity, step_token: Identity, service=Depends(get_worksheet_drafts),
+                      store=Depends(get_measurement_store)):
+    from backend.application.report_authoring.detail_references import available
+    response.headers['Cache-Control'] = 'no-store'
+    return _request(available, service, store, project_id, dict(
+        matrix_id=matrix_id, group_id=group_id, row_id=row_id, step_token=step_token))
+
+
+@router.post('/details', dependencies=_WRITES)
+def save_execution_details(request: Request, project_id: str, edit: DetailWrite,
+                           service=Depends(get_worksheet_drafts), store=Depends(get_measurement_store)):
+    from backend.application.report_authoring.execution_details import save_details
+    with report_edit_stage('save_execution_details', 'save_details'):
+        saved = _request(save_details, service, store, project_id, edit.model_dump(mode='json', exclude_none=True))
+    with report_edit_stage('save_execution_details', 'commit_details'):
+        return _receipt(request, project_id, saved)
 
 
 @router.post('/drafts', dependencies=_WRITES)

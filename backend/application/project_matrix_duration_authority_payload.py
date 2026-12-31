@@ -253,7 +253,7 @@ def _build_updated_snapshot(
         planned_test_complete_date=_normalize_optional_text(command.planned_test_complete_date),
         estimated_completion_date=_normalize_optional_text(command.estimated_completion_date),
     )
-    changes = _step_changes(existing.cells, cells)
+    changes = _step_changes(existing.cells, cells) if command.plan_origins is None else {}
 
     def moved(item):
         key = item.draft_group_id, item.draft_row_id, item.step_sequence
@@ -279,8 +279,10 @@ def _build_updated_snapshot(
         groups=tuple(groups),
         rows=tuple(rows),
         cells=tuple(cells),
-        step_quantities=tuple(moved(item) for item in existing.step_quantities
-                              if item.draft_group_id in group_ids and item.draft_row_id in row_ids),
+        step_quantities=(_explicit_quantities(existing, cells, rows, group_id_map, command.plan_origins)
+                         if command.plan_origins is not None else
+                         tuple(moved(item) for item in existing.step_quantities
+                               if item.draft_group_id in group_ids and item.draft_row_id in row_ids)),
         duration_authorities=tuple(map(moved, _updated_duration_authorities(
             existing=existing,
             command=command,
@@ -291,6 +293,29 @@ def _build_updated_snapshot(
             now=now,
         ))),
     )
+
+
+def _explicit_quantities(existing, cells, rows, group_id_map, origins):
+    """Move only the selected occurrence's setup before calculating fees or publishing."""
+    draft = existing.record.project_matrix_draft_id
+    old = {(q.draft_group_id, q.draft_row_id, q.step_sequence): q for q in existing.step_quantities}
+    before = {r.draft_row_id: r.test_item for r in existing.rows}
+    after = {r.draft_row_id: r.test_item for r in rows}
+    group_keys = {v: k for k, v in group_id_map.items()}
+    result = []
+    for cell in cells:
+        group, row = cell.draft_group_id, cell.draft_row_id
+        tokens, _ = parse_step_tokens(cell.cell_value, normalize_editor_suffix=True)
+        for token in tokens:
+            source = origins.get((group_keys.get(group, group), token.sequence))
+            if source is None:
+                continue
+            prior = cloned_row_id(draft, source.draft_row_id)
+            item = old.get((group, prior, source.sequence))
+            if item and before[prior] == after[row]:
+                result.append(replace(item, draft_row_id=row, step_sequence=token.sequence,
+                                      step_suffix_note=token.suffix_note, raw_token=token.raw_token))
+    return tuple(result)
 
 
 def _step_changes(previous, current):

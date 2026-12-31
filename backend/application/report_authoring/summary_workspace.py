@@ -36,7 +36,52 @@ class SummaryBase:
         return replace(state, live=dict(state.live, _summary_base=reference))
 
 
-def current_summary(service, state, context, *, information=None, source=None):
+def report_plan_blocker(state):
+    generated = generated_tables(state)
+    if not generated or 6 not in generated['chapters']:
+        return 'Plan edits require a generated Chapter 6 table. Review the current report in Report Editor.'
+    for n, field in ((4, 'sequence_cells'), (5, 'method_cells')):
+        if n not in generated['chapters'] and not generated.get(field):
+            return f'Review the custom Chapter {n} layout before applying a plan change.'
+    from .internal_state import blank_result_grid
+    if not blank_result_grid(state):
+        return 'Keep the existing Chapter 6 results. Review the generated table before changing the plan.'
+    return ''
+
+
+def report_coordinates(state):
+    return dict(report_revision=state.revision,
+                report_output_id=state.outputs[-1]['output_id'] if state.outputs else '')
+
+
+def check_plan_source(service, project, change):
+    """Compare the exact report read by the editor while holding the Matrix write reservation."""
+    state = service.repository.get(project)
+    if any(change.get(key) != value for key, value in report_coordinates(state).items()):
+        raise ReportAuthoringConflict('The report changed. Keep your edits and review the latest chapters.')
+    if reason := report_plan_blocker(state) or service.live.protection(project):
+        raise ReportAuthoringConflict(reason)
+
+
+def check_plan_projection(service, project):
+    """Reject a conflicting authored cell inside the same transaction as the plan edit."""
+    state = service.repository.get(project)
+    if reason := report_plan_blocker(state) or service.live.protection(project):
+        raise ReportAuthoringConflict(reason)
+    from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
+
+    context = service.project_context(project)
+    info = service.read_information(project, context)
+    # The normal report information reader deliberately uses its own connection.
+    # It cannot see an uncommitted plan, so bind only its non-Matrix fields here.
+    snapshot = service.worksheet().matrices.get_active_by_project(project)
+    groups = tuple(replace(g, scoped_methods=True) for g in project_confirmed_matrix(snapshot).groups)
+    info = replace(info, report=replace(info.report, groups=groups))
+    current_summary(service, state, context, information=info, strict=True)
+    return report_coordinates(state)
+
+
+def current_summary(service, state, context, *, information=None, source=None, strict=False):
     generated = generated_tables(state)
     if not generated or 6 not in generated['chapters'] or not context.get('matrix_id') or not service.read_information:
         return None
@@ -54,6 +99,8 @@ def current_summary(service, state, context, *, information=None, source=None):
     try:
         data = project_matrix_tables(data, service.assets.approved_template(), info.report, generated, remap=remapped)
     except ReportAuthoringConflict:
+        if strict:
+            raise
         # Keep the original editable for correction of orphaned or conflicting
         # cells. The output path still reports the exact conflict.
         return None

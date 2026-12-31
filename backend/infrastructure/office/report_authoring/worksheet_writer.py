@@ -1,6 +1,6 @@
 """Surgical Chapter 6 updates to an isolated DOCX package. No publication or signing."""
 from contextlib import nullcontext
-from copy import copy
+from copy import copy, deepcopy
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +15,7 @@ from backend.infrastructure.office.office_protected_document_gateway import (
 )
 from .cell_typography import format_cell_text
 from .chapters import PART, W, _parse_body, _root
+from .pagination import protect_expanded_results
 from .word_projection import LastWordProjection
 from .results_worksheet import _groups, read_result_tables
 from .table_cells import visible_rows, write_cell
@@ -166,13 +167,68 @@ def _edit(clear, rows):
                 changed = True
         if not changed:
             return clear, groups
-        xml = etree.tostring(root, xml_declaration=True, standalone=True, encoding='UTF-8')
-        output = BytesIO()
-        with ZipFile(output, 'w') as result:
-            result.comment = archive.comment
-            for part in archive.infolist():
-                result.writestr(copy(part), xml if part.filename == PART else archive.read(part))
-    return output.getvalue(), groups
+        return _copy_package(root, archive), groups
+
+
+def _copy_package(root, archive):
+    xml = etree.tostring(root, xml_declaration=True, standalone=True, encoding='UTF-8')
+    output = BytesIO()
+    with ZipFile(output, 'w') as result:
+        result.comment = archive.comment
+        for part in archive.infolist():
+            result.writestr(copy(part), xml if part.filename == PART else archive.read(part))
+    return output.getvalue()
+
+
+def _replace_parent(physical, values):
+    row = physical[0].getparent()
+    if row.xpath('.//w:bookmarkStart | .//w:bookmarkEnd | .//w:numPr | .//w:vMerge | .//w:hMerge'
+                 ' | .//w:gridSpan[@w:val!="1"] | .//w:drawing | .//w:fldChar | .//w:fldSimple'
+                 ' | .//w:commentRangeStart | .//w:commentRangeEnd | .//w:tbl', namespaces=NS):
+        raise ValueError('Keep the protected formatting and objects in the original Chapter 6 row.')
+    for fields in values:
+        clone = deepcopy(row)
+        for cell, text in zip(clone.findall('w:tc', NS), fields, strict=True):
+            write_cell(cell, text)
+            for p in cell.findall('w:p', NS):
+                format_cell_text(p, fallback=True)
+        row.addprevious(clone)
+    row.getparent().remove(row)
+
+
+def expand_details(content, expansions):
+    """Only expand verified blank parent slots in a disposable output package."""
+    with ZipFile(BytesIO(content)) as archive:
+        _check_package(archive)
+        root, tables = _root(archive), []
+        groups = _groups(root, physical_tables=tables)
+        seen = set()
+        for group, table in zip(groups, tables, strict=True):
+            label = group_key(group['label'])
+            if not any((label, row[0].strip()) in expansions for row in group['rows']):
+                continue
+            cells = visible_rows(table)
+            expected = []
+            for index, row in enumerate(group['rows']):
+                key = label, row[0].strip()
+                if key not in expansions:
+                    expected.append(row)
+                    continue
+                if key in seen or any(row[4:]) or not expansions[key]:
+                    raise ValueError(f'Group {label} Step {key[1]} needs a unique blank parent row.')
+                seen.add(key)
+                _replace_parent(_physical_row(table, group['rows'], index, cells), expansions[key])
+                expected.extend(expansions[key])
+            if len({row[0].strip() for row in expected}) != len(expected):
+                raise ValueError(f'Check duplicate Chapter 6 step numbers in Group {label}.')
+            group['rows'] = expected
+            protect_expanded_results(table)
+        if seen != expansions.keys():
+            raise ValueError('Check missing execution detail destinations in Chapter 6.')
+        output = _copy_package(root, archive)
+    if _readback(output) != groups:
+        raise ValueError('Chapter 6 detail verification failed. The original was not changed.')
+    return output
 
 
 def _edit_protected(content, rows):

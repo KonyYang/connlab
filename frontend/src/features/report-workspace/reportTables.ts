@@ -3,10 +3,14 @@ import type {
 } from '../../api/reportChapters';
 import { typedRange } from './wordingBody';
 import type { MethodCell } from './MethodTable';
+import type {ReportEdition} from '../../api/reportStepPlan';
+import type {ApplyPlan} from './reportStepPlan';
+import type {WorksheetIdentity} from '../../api/resultsWorksheet';
 
 export type TableBlock = Extract<ChapterBlock, {kind:'table'}>;
 export type TemplateSource = Pick<ChapterPattern, 'source_name'|'source_sha256'>;
 export type TableDraft = {
+  plan?:{matrix:string;report?:ReportEdition;currentGroup?:string;blocked?:string;applied:ApplyPlan;go:(step:WorksheetIdentity)=>void};
   projectId:string; chapter:ReportChapter; source?:TemplateSource;
   edits:Record<string,ChapterEdit>; cells:MethodCell[];
   change:(edits:Record<string,ChapterEdit>, cells:MethodCell[])=>void;

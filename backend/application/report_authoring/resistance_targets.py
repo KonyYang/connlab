@@ -111,6 +111,10 @@ def dataset_steps(ws, project, matrix, targets):
     current, _ = sections.current_llcr_dataset(project, matrix)
     if not current:
         return set()
+    return dataset_claims(current, targets)
+
+
+def dataset_claims(current, targets):
     claims = {(e.confirmed_group_id, e.confirmed_row_id, e.matrix_step_sequence, e.matrix_step_token)
               for e in current.payload.entries}
     blocked = {(group, row, token) for group, row, _, token in claims}
@@ -127,3 +131,25 @@ def dataset_steps(ws, project, matrix, targets):
         if (*identity, int(number), f"{number}({suffix})") in claims:
             blocked.add((*identity, token))
     return blocked
+
+
+def retained_dataset_steps(ws, plan):
+    """An unverified or stale LLCR revision also owns its original steps until reviewed."""
+    sections = ws.authoring.sections
+    project, matrix = plan['project_id'], plan['matrix_id']
+    if not sections:
+        return set()
+    if getattr(sections, 'dataset_store', None):
+        dataset = sections.dataset_store.latest_dataset(project)
+        if not dataset or dataset.confirmed_matrix_id != matrix:
+            return set()
+    elif hasattr(sections, 'current_llcr_dataset'):
+        dataset, _ = sections.current_llcr_dataset(project, matrix)
+        if not dataset:
+            return set()
+    else:
+        return set()
+    targets = {(g['id'], s['row_id'], s['token']): dict(
+        group_id=g['id'], row_id=s['row_id'], step_token=s['token'], metrics=s.get('metrics', ()))
+        for g in plan['groups'] for s in g['rows']}
+    return dataset_claims(dataset, targets)

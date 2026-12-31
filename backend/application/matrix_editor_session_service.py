@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from dataclasses import replace
 from backend.application.matrix_step_text_overrides import updated_step_text_overrides
+from backend.application.report_plan_steps import publish_step, report_steps
 from typing import Callable, Literal
 
 from backend.application.confirmed_matrix_authority_service import (
@@ -120,6 +121,30 @@ class MatrixEditorSessionService(
         )
         self._lifecycle_write_guard = lifecycle_write_guard
         self._point_profile_adapter = point_profile_adapter
+
+    def _report_plan(self, project_id):
+        self._require_project(project_id)
+        active = self._confirmed.get_active_by_project(project_id)
+        reason = None
+        if not active or not self._confirmed.is_current_copy(active.version.confirmed_matrix_id):
+            reason = 'Plan edits require a current Matrix. Open Matrix to review this project.'
+        elif self._get_current_editor_draft_record(active) or self._has_stale_draft(project_id, active):
+            reason = 'A Matrix draft is open. Finish or discard it in Matrix before changing the plan.'
+        elif active.version.point_overrides:
+            reason = 'Review legacy test point exceptions in Matrix first.'
+        return active, report_steps(active, reason)
+
+    def report_plan(self, project_id):
+        return self._report_plan(project_id)[1]
+
+    def apply_report_step(self, project_id, change, *, check_source):
+        if not self._confirmed.reserve_current(project_id, change['matrix_id'], change['revision']):
+            raise MatrixEditorSessionActiveChangedError('The Matrix changed. Reload the report and check this step.')
+        check_source()
+        active, plan = self._report_plan(project_id)
+        if plan.get('blocked'):
+            raise MatrixEditorSessionDraftConflictError(plan['blocked'])
+        return publish_step(self, active, change)
 
     def get_seed(self, *, project_id: str) -> MatrixEditorSessionSeed:
         """Build one Matrix Editor seed from active authority and source snapshot lineage."""
@@ -514,7 +539,7 @@ class MatrixEditorSessionService(
                 elif _has_expected_saved_draft(command):
                     saved_draft = self._load_expected_saved_draft(command, active)
                     require_review_signature(command, active, saved_draft)
-                    if (_editor_identity_changed(command, active, saved_draft)
+                    if (command.plan_origins is not None or _editor_identity_changed(command, active, saved_draft)
                             or not step_quantity_authority_matches(saved_draft, active)):
                         if build_matrix_editor_saved_payload_signature(command) != (
                             command.expected_saved_payload_signature or ""

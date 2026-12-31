@@ -111,6 +111,7 @@ from backend.api.routes_confirmed_matrix_authority_history import (
 from backend.api.routes_confirmed_matrix_active_snapshot import (
     router as confirmed_matrix_active_snapshot_router,
 )
+from backend.api.routes_report_plan_steps import router as report_plan_steps_router
 from backend.api.routes_matrix_editor_session import (
     router as matrix_editor_session_router,
 )
@@ -304,6 +305,7 @@ _include_project_router(tools_mechanical_summary_router)
 _include_project_router(confirmed_matrix_authority_history_router)
 _include_project_router(confirmed_matrix_active_snapshot_router)
 _include_project_router(matrix_editor_session_router)
+_include_project_router(report_plan_steps_router)
 _include_project_router(matrix_revision_impact_router)
 _include_project_router(matrix_method_version_sync_router)
 _include_project_router(matrix_editor_test_record_generation_router)

@@ -38,6 +38,18 @@ export type WorksheetText = {
   result: string; comment: string; observation: string; observation_mode?: 'result' | 'separate';
 };
 export type WorksheetIdentity = {group_id: string; row_id: string; step_token: string};
+export type DetailReference={kind:'table'|'figure'|'source';id:string;label:string;section?:string};
+export type ExecutionDetail={
+  detail_id:string;test:string;method:string;condition:string;requirement:string;description:string;samples?:string;
+  result:string;comment:string;done:boolean;exclusion_reason?:string;customer_exemption?:string;
+  auto_comment?:boolean;references?:DetailReference[];
+  outcome?:'pass'|'acceptable'|'fail'|'refer'|'ongoing'|'pending'|'incomplete'|'not_started'|'review'|'not_applicable';
+  issue?:string;normal_result?:string;result_templates?:string[];
+};
+export type DetailWrite=WorksheetIdentity & {
+  matrix_id:string;matrix_revision:number;expected_version:number;request_id:string;
+  execution_details:ExecutionDetail[];adopt_into?:string;expected_done?:boolean;expand_record?:boolean;
+};
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
 export type QuickFillSource = {
   revision:number; management_revision:number; scope:string; review_token:string; field:'result'|'comment'|'retained';
@@ -50,6 +62,9 @@ export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIde
   return requestJson<QuickCheck>(url(project)+'/quick-check?'+query,{signal,cache:'no-store'});
 }
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
+  step_id?:string;execution_scope_id?:string;
+  execution_details?:ExecutionDetail[];expand_record?:boolean;
+  detail_summary?:{finished:number;applicable:number;total:number;failed:number;references:number;passed:number;review:number};
   current_execution?:boolean;
   matrix_id?:string; retargeted_request_id?:string;
   quick_fill?:QuickFillSource; quick_issue?:string;
@@ -85,6 +100,7 @@ export type TemperatureCheck = WorksheetIdentity & {
   options?:{source:string; locator?:string; max_rise:string; source_token:string}[];
 };
 export type WorksheetDrafts = {
+  plan_editable?:boolean;plan_blocked?:string;
   current_execution?:boolean;
   merge_token?:string;
   temperature_checks?:TemperatureCheck[];
@@ -116,6 +132,14 @@ export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSig
 export const saveWorksheetDraft = (id: string, data: WorksheetWrite) =>
   reportWrite<WorksheetDraft>(id,url(id) + '/drafts', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id,'draft'); return value; });
+export const saveWorksheetDetails=(id:string,data:DetailWrite)=>
+  reportWrite<WorksheetDraft>(id,url(id)+'/details',{method:'POST',body:JSON.stringify(data)})
+    .then(value=>{resultChanged(id,'draft');return value;});
+export function getDetailReferences(id:string,matrix_id:string,step:WorksheetIdentity,signal:AbortSignal) {
+  const {group_id,row_id,step_token}=step;
+  const query=new URLSearchParams({matrix_id,group_id,row_id,step_token});
+  return requestJson<{references:DetailReference[]}>(url(id)+'/detail-references?'+query,{signal,cache:'no-store'});
+}
 export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) =>
   reportWrite<WorksheetDraft>(id,url(id) + '/confirm', {method:'POST', body:JSON.stringify(data)})
     .then(value => { resultChanged(id); return value; });

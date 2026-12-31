@@ -46,6 +46,7 @@ export type ResultIssue = {
 };
 export type NoteArea = {report_notes?:ReportTableNote[];notes_issue?:string};
 export type ReportChapter = NoteArea & { table_notice?:string; purpose_suggestions?:{label:string; text:string}[]; header?:HeaderSources; id: string; number: number | null; title: string; blocks: ChapterBlock[]; plan_changed?: boolean;
+  matrix_id?:string;matrix_revision?:number;
   wording?: WordingContext;
   archive_revision?: {table_id: string; row_index: number; revision_level: string};
   fact_notes?: string[];

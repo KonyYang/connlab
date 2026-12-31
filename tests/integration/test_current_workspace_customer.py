@@ -54,6 +54,44 @@ def test_current_customer_input_after_plan_reorder(workspace, render, conversion
     check_document(Document(BytesIO(conversions[-1])), True)
 
 
+def test_customer_checks_each_execution_detail_and_rejects_an_earlier_review(workspace, conversions, render):
+    from tests.integration.test_current_execution import mark
+    from tests.integration.test_report_execution_details import DETAILS, read, save, seven, tables
+
+    client = workspace['client']
+    state = enter(client)
+    matrix = snapshot(workspace['factory'])
+    for n in (1, 2):
+        mark(client, n - 1, target(matrix, n))
+    plan = read(client)
+    children = seven()
+    children[1].update(result='35°C @75A', comment='Pass')
+    ok(client.post(DETAILS, json=save(plan, children)))
+    request = dict(**customer_request(state), select_samples=True)
+    assert client.post(BASE + '/customer/inspect', json=request).status_code == 409
+    assert client.post(BASE + '/customer/generate', json=request).status_code == 409
+    children[1].update(customer_exemption='Private waiver for 35 degrees')
+    ok(client.post(DETAILS, json=save(plan, children, 1)))
+    reviewed = ok(client.post(BASE + '/customer/inspect', json=request))
+    children[0].update(exclusion_reason='Private stage exclusion')
+    ok(client.post(DETAILS, json=save(plan, children, 2)))
+    stale = dict(**request, customer_decisions=reviewed['decisions'],
+                 customer_destination_token=reviewed['customer_destination']['token'])
+    assert client.post(BASE + '/customer/generate', json=stale).status_code == 409
+    assert not conversions
+    assert not ok(preview(workspace))['working_copy']
+    ok(client.post(BASE + '/customer/generate', json=customer_request(enter(client))))
+    assert tables(conversions[-1]) == tables(render.docs[-1])
+    rows, = tables(conversions[-1])
+    assert [r[0] for r in rows] == ['1', '2', '3-1', '3-2', '3-3']
+    assert [r[4:] for r in rows[2:]] == [['', 'N/A'], ['35°C @75A', 'Pass'], ['Details see Table 2', 'Ref.']]
+    with ZipFile(BytesIO(conversions[-1])) as package:
+        for part in package.namelist():
+            data = package.read(part)
+            assert b'Private waiver' not in data and b'Private stage exclusion' not in data
+            assert children[0]['detail_id'].encode() not in data
+
+
 def test_working_copy_cannot_be_converted_for_customer(workspace, conversions):
     client = workspace['client']
     request = customer_request(enter(client))

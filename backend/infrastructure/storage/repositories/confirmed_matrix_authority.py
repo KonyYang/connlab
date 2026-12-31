@@ -51,6 +51,16 @@ class ConfirmedMatrixAuthorityRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def reserve_current(self, project_id: str, matrix_id: str, revision: int) -> bool:
+        """Acquire SQLite's write reservation before reading drafts or worksheet state."""
+        root = ConfirmedMatrixVersionModel
+        locked = self._session.execute(update(root).where(
+            root.project_id == project_id, root.confirmed_matrix_id == matrix_id,
+            root.confirmed_revision == revision, root.is_active_authority.is_(True),
+            root.current_execution_json.is_not(None),
+        ).values(confirmed_revision=revision))
+        return locked.rowcount == 1
+
     def create_current_plan(self, snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixSnapshot:
         """First confirmation only. Existing plans retain their original storage format."""
         from .current_matrix import _require_complete_bindings

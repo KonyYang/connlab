@@ -191,7 +191,7 @@ def _prepare(service, state, context, source, edit, projected_rows, staged_photo
     output = state.outputs[-1]
     if kind == 'notes':
         from .report_notes import prepare_notes
-        return prepare_notes(state, context, request, edit['note_chapter'])
+        return prepare_notes(state, context, request, edit['note_chapter'], generated=edit.get('generated_notes', False))
     if kind in ('chapter', 'sample', 'group'):
         return prepare_chapter(service, state, context, output, source, request, files=_files(edit),
                                projected_rows=projected_rows, staged_photos=staged_photos, prior_rows=prior_rows)

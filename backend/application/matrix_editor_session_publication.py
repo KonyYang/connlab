@@ -140,7 +140,7 @@ class MatrixEditorSessionPublicationMixin:
         try:
             return self._confirmed.supersede_active_and_create_snapshot(
                 previous_active_confirmed_matrix_id=active.version.confirmed_matrix_id,
-                snapshot=continue_steps(active, revision_snapshot),
+                snapshot=continue_steps(active, revision_snapshot, origins=command.plan_origins),
                 superseded_reason="Matrix Editor saved draft confirm.",
                 condition_action=command.condition_action,
                 condition_token=command.condition_token,

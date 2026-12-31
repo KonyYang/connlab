@@ -276,7 +276,7 @@
   .report-editor[data-chapter-viewport="6"] > .report-editor-columns {
     min-block-size: 428px;
   }
-  .report-editor[data-chapter-viewport="6"] .c6-grid[data-full=false] tr[data-step-row] {
+  .report-editor[data-chapter-viewport="6"] .c6-grid[data-full=false] tr:is([data-step-row],.rs-child) {
     row-gap: 4px;
     line-height: 1.2;
   }

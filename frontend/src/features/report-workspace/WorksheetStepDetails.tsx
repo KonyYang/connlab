@@ -12,6 +12,7 @@ const labels:Record<Outcome,string>={pass:'Pass',fail:'Fail',not_applicable:'N/A
 const valueOrBlank=(text:string)=>text||'(blank)';
 
 type Props={
+  planActions?:ReactNode;
   step:WorksheetRow; link:StepLink; base:Row; value:Row; edits:WorksheetEdits; entry?:Entry;
   measurement?:WorksheetMeasurement;
   editable:boolean; stale:boolean; signed:boolean; applicability?:boolean; showReason?:boolean;
@@ -169,6 +170,7 @@ export function WorksheetStepDetails(props:Props) {
       <strong>{heading}</strong>
       <IconButton icon="close" variant="quiet" label="Close details" onClick={close}/>
     </div>
+    {props.planActions}
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
     {!na && (currentExecution && clear ?
       <ActionButton size="compact" icon="undo" disabled={disabled || !!failed} onClick={clear}>Clear conflicting Done</ActionButton>

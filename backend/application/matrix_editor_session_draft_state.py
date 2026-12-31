@@ -229,6 +229,7 @@ class MatrixEditorSessionDraftStateMixin:
                         for cell in command.cells
                     ),
                     duration_authorities_present=True,
+                    plan_origins=command.plan_origins,
                     step_text_overrides=command.step_text_overrides,
                     duration_authorities=tuple(
                         ProjectMatrixDurationAuthorityInput(

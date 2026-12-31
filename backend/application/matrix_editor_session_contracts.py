@@ -10,6 +10,7 @@ from typing import Any, Callable, Literal, Protocol
 from uuid import uuid4
 
 from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTextOverride
+from backend.application.matrix_draft_identity import PlanOrigins
 from backend.domain.matrix_contact_measurement_models import MatrixPointProfile, MatrixStepPointOverride
 
 from backend.application.confirmed_matrix_authority_service import (
@@ -131,6 +132,9 @@ class ProjectStore(Protocol):
 
 class ConfirmedStore(Protocol):
     """Confirmed matrix lookup operations required by this service."""
+
+    def reserve_current(self, project_id: str, matrix_id: str, revision: int) -> bool:
+        """Reserve the exact writable plan before materializing an editor draft."""
 
     def is_current_copy(self, matrix_id: str) -> bool:
         """A single-plan store reuses its root ID across confirmations."""
@@ -359,6 +363,8 @@ class MatrixEditorSessionConfirmCommand:
     reviewed_signature: str | None = None
     condition_action: Literal["correct", "retest"] | None = None
     condition_token: str | None = None
+    # Derived only from a server-side transformation of the current plan.
+    plan_origins: PlanOrigins | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,6 +392,7 @@ class MatrixEditorSessionDraftSaveCommand:
     estimated_completion_date: str | None = None
     point_profile: MatrixPointProfile | None = None
     point_overrides: tuple[MatrixStepPointOverride, ...] | None = None
+    plan_origins: PlanOrigins | None = None
 
 
 @dataclass(frozen=True, slots=True)

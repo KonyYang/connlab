@@ -70,7 +70,7 @@ def _result_key(text):
         text = re.sub(r'\s*@\s*', '@', text)
     if '°' in text:
         # Ignore the table number only in the comparison. Keep the test current.
-        text = re.sub(r'(?<=[CA])\s*[,;]?\s*Details see Table[ -]\d+$', '', text, flags=re.I)
+        text = re.sub(r'(?<=[CA])\s*[,;.]?\s*(?:Details see )?Table[ -]\d+$', '', text, flags=re.I)
     text = re.sub(r'\s*~\s*', '~', text)
     return re.sub(r'\s*[,;]\s*(?=Un-mating\b|ΔR|No )', '; ', text)
 
@@ -215,6 +215,32 @@ def _contact(text):
     return [_Format(f'{label}≤ {SLOT} {limit[4]}{change}', checks)]
 
 
+def _voltage_drop(step):
+    """Only the independent contact test has an mV limit. Profiling records curves."""
+    if (step.get('execution_issue') or step.get('qualitative')
+            or not re.fullmatch(r'Contact Resistance(?:\s*\(Voltage Drop\))?', step.get('test', '').strip(), re.I)):
+        return None
+    text = measurement_text(step.get('requirement')).replace('<=', '≤')
+    limit = re.fullmatch(rf'(?:(?i:Voltage Drop):?)?([≤<])({_NUMBER})mV', text)
+    current = re.fullmatch(rf'({_NUMBER})A(?:\s*DC)?', measurement_text(step.get('condition')))
+    if limit and current and Decimal(current[1]) > 0:
+        return _limit(limit[1], limit[2], 'mV'), current[1]
+    return None
+
+
+def voltage_drop_comment(step, result):
+    rule = _voltage_drop(step)
+    if not rule:
+        return None
+    limit, current = rule
+    text = measurement_text(result).replace('<=', '≤')
+    reading = re.fullmatch(rf'(?:≤|<|=)?({_NUMBER})mV\s*(?:@|at\s+)\s*({_NUMBER})A(?:\s*DC)?'
+                           r'(?:\s*[,;]?\s*(?i:(?:Details see )?Table[ -]\d+))?', text)
+    if not reading or Decimal(reading[2]) != Decimal(current):
+        return 'Pending'
+    return 'Pass' if limit.satisfies(Decimal(reading[1])) else 'Fail'
+
+
 def _formats(step):
     """Keep a short allowlist. Unclear, compound or incompatible criteria get no default."""
     if step.get('execution_issue') or step.get('qualitative'):
@@ -222,6 +248,9 @@ def _formats(step):
     text = measurement_text(step.get('requirement')).replace('>=', '≥').replace('<=', '≤')
     test = step.get('test', '').strip()
     metrics = set(step.get('metrics', ()))
+    if check := _voltage_drop(step):
+        limit, current = check
+        return [_Format(f'≤ {SLOT} mV @ {current} A', (limit,))]
     if metrics == {'ir'}:
         return _insulation(text)
     if metrics == {'dwv'}:
@@ -253,6 +282,8 @@ def result_templates(step):
 def measured_comment(step, result):
     if not result.strip():
         return None
+    if outcome := voltage_drop_comment(step, result):
+        return outcome
     if 'ir' in step.get('metrics', ()):
         result = re.sub(r'(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=\s*[MG]Ω)',
                         lambda match: match[0].replace(',', ''), result)

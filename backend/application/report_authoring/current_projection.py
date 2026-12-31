@@ -75,6 +75,12 @@ def _execution_rows(inputs, read):
     rows = {}
     for draft in inputs.drafts['rows']:
         key = step_key(draft)
+        if draft.get('execution_details'):
+            group, step = _target(plan, draft)
+            if key in linked or key in limits or draft.get('decision'):
+                raise OutputStepReview(plan, group, step, 'Check the evidence linked to these execution details.')
+            rows[key] = draft
+            continue
         if (not draft.get('current_execution') or key in linked or draft.get('decision')
                 or draft.get('measurement_id') or draft.get('temperature_basis')):
             continue
@@ -142,6 +148,13 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             row = current_rows[key]
             if not matches_table(step, entry) or _cells(row) != entry[2]:
                 raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
+            if row.get('execution_details'):
+                if evidence['linked']:
+                    raise OutputStepReview(plan, group, step, 'Review the existing measurement and execution details.')
+                if (not row['done'] or not fact.get('effective_tested') or fact.get('confirmation_issue')
+                        or evidence['review_required']):
+                    working = True
+                continue
             excluded = row.get('excluded_from_execution') and fact['restriction'] == 'not_applicable'
             if (not fact.get('confirmation_issue') and not evidence['linked']
                     and (excluded or _complete(row, fact, evidence))):
@@ -190,6 +203,45 @@ def _mark_suggestions(service, state, matrix, data, hints, info):
         return worksheet_publish.compose(service.worksheet(), state, matrix, keep, data=data)[0] if keep else data
 
 
+def _expand_details(service, state, matrix, rows, data, written):
+    from backend.infrastructure.office.report_authoring.worksheet_writer import expand_details
+    from .detail_outcomes import output_values
+    from .internal_state import generated_tables
+    expansions, options = {}, None
+    for draft in rows.values():
+        if not draft.get('execution_details'):
+            continue
+        group, step = _target(matrix, draft)
+        if 6 not in (generated_tables(state) or {}).get('chapters', []):
+            raise OutputStepReview(matrix, group, step, 'Restore the generated Chapter 6 table before expanding details.')
+        key = _key(group, step)
+        if key in expansions:
+            raise OutputStepReview(matrix, group, step, 'Check the duplicate Chapter 6 step.')
+        entries = [dict(item) for item in draft['execution_details']]
+        if any(item.get('references') for item in entries):
+            from .detail_references import catalog, check_manual_numbers, resolve_references
+            if options is None:
+                from backend.infrastructure.office.report_authoring.chapters import WordChapters
+                chapters, _ = WordChapters().report_outline(None, data)
+                options = catalog(state, service.measurement_store, chapters=chapters)
+            try:
+                resolve_references(options, entries)
+            except Conflict as exc:
+                raise OutputStepReview(matrix, group, step, str(exc)) from exc
+            for item, original in zip(entries, draft['execution_details'], strict=True):
+                if check_manual_numbers(item, original.get('references', ())) and original['outcome'] != 'review':
+                    raise OutputStepReview(matrix, group, step, item['issue'])
+        values = []
+        for i, item in enumerate(entries, 1):
+            token = f"{step['token']}-{i}"
+            result, comment = output_values(item)
+            values.append([token, item['test'], item['requirement'], item['description'], result, comment])
+            if item['outcome'] in ('pending', 'ongoing'):
+                written[key[0], token] = dict(result=result, comment=comment)
+        expansions[key] = values
+    return expand_details(data, expansions) if expansions else data
+
+
 def project(preparation, project_id, editor):
     """Render from verified chapters and draft rows; publish no body, result or delivery receipt."""
     inputs = save_inputs.capture(preparation, project_id, editor)
@@ -214,6 +266,7 @@ def project(preparation, project_id, editor):
         _check_summary_tables(chapters, summary)
     if hints:
         data = _mark_suggestions(service, state, matrix, data, hints, info)
+    data = _expand_details(service, state, matrix, current_rows, data, written)
     if working:
         data = WordReportWatermark.working_copy(data, unconfirmed=written)
         info['file_name'] = report_draft_file_name(info['file_name'])

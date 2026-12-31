@@ -79,7 +79,8 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
     const counts=data.group_counts?.[group.id];
     const excluded=rows.flatMap((row,index)=>eligibleRow(row)?[]:[{row,index}]);
     const conflicts=rows.filter(row=>row.restriction==='conflict').map(row=>row.step_token);
-    const eligible=rows.filter(eligibleRow);
+    const eligible=rows.filter(row=>eligibleRow(row) && !row.detail_summary);
+    const ordinaryTested=eligible.filter(row=>row.effective_tested ?? row.state==='tested').length;
     const checked=eligible.filter(row=>row.state==='tested').length;
     // Older receipts lack counts. A block without a structured N/A stays applicable.
     const na=counts?.not_applicable ?? rows.filter(row=>row.restriction==='not_applicable').length;
@@ -114,7 +115,7 @@ function testedProgress(groups:WorksheetGroup[],data?:TestedSnapshot,results?:Ma
     const scope=Object.values(issues).some(Boolean)?'Test Status':'';
     return [group.id,{tested,total,unknown,excluded,conflicts,na,incomplete,managed,retests,retestsKnown:!!result,
       checkScope:result?.management?.review,
-      issues:{scope,...issues},checked,eligible:eligible.length,legacy:!counts}];
+      issues:{scope,...issues},checked,ordinaryTested,eligible:eligible.length,legacy:!counts}];
   }));
   return {items,ordered,summaries};
 }
@@ -330,7 +331,7 @@ function useProgress({onExecuting,project,matrix,matrixRevision,onNewerPlan,grou
   const checked=together ? confirmation!.targets!.filter(({key})=>{
     const row=progress?.items.get(key);
     return row?.state==='tested' && (!direct || row.effective_tested!==false) && status(key).confirmed;
-  }).length : currentExecution ? current?.tested ?? 0 : direct?0:current?.checked ?? 0;
+  }).length : currentExecution ? current?.ordinaryTested ?? 0 : direct?0:current?.checked ?? 0;
   const all=eligible>0 && checked===eligible;
   const partial=checked>0 && !all;
   const disabled=!!(!progress || pending || problem || data?.read_only || checking || together && confirmation?.locked ||

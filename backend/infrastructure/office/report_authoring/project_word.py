@@ -17,7 +17,7 @@ from lxml import etree
 
 from backend.application.report_authoring.conclusion_draft import DRAFT
 from backend.application.report_authoring.methods import method_item_key
-from backend.application.report_authoring.summary_values import plan_numbers, same_sequence_value
+from backend.application.report_authoring.summary_values import method_value_conflict, same_sequence_value
 from backend.application.report_authoring.project_information import digest
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.infrastructure.office.office_protected_document_gateway import (
@@ -130,9 +130,10 @@ def _keep_summary_cells(document, number, proposed, edits):
             conflict = not same_sequence_value(item, authored, value)
         else:
             conflict = ((digest(value) != stamp and value != authored)
-                        or j in (2, 3) and plan_numbers(authored) != plan_numbers(value))
+                        or method_value_conflict(j, authored, value))
         if conflict:
-            raise Conflict(f'Chapter {number} · {item} · {column} differs from the current Matrix. Check this cell.')
+            hint = ' Correct the wording or use Edit plan.' if number == 5 else ''
+            raise Conflict(f'Chapter {number} · {item} · {column} differs from the current Matrix. Check this cell.{hint}')
         write_cell(target, cell_text(original))
         moved.append((key, stamp))
     return moved

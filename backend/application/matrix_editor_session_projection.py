@@ -273,6 +273,7 @@ def _confirm_command_from_save_command(
 ) -> MatrixEditorSessionConfirmCommand:
     return MatrixEditorSessionConfirmCommand(
         project_id=command.project_id,
+        plan_origins=command.plan_origins,
         expected_active_confirmed_matrix_id=command.expected_active_confirmed_matrix_id,
         expected_active_confirmed_revision=command.expected_active_confirmed_revision,
         source_document_path=command.source_document_path,

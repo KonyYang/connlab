@@ -4,11 +4,13 @@ from dataclasses import dataclass
 import logging
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+from backend.domain.confirmed_matrix_authority_models import ConfirmedMatrixSnapshot
 from backend.domain.group_progress import execution_counts, restrictions, test_times
 from backend.domain.results_worksheet import checked_leader, execution_restriction
 from backend.domain.step_execution import inverse_changes, validate_history
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .delivery_scope import step_key
+from .detail_outcomes import detail_complete
 from .worksheet_drafts import WorksheetLocked, _digest
 
 
@@ -31,6 +33,7 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
     times = test_times(history, initial=initial) if exclusions else {}
     # An explicit current N/A suspends sample coverage until the step is applicable again.
     ordinary_na = {step_key(d) for d in drafts if d.get('current_execution') and d.get('excluded_from_execution')}
+    summaries = {step_key(d): d['detail_summary'] for d in drafts if d.get('execution_details')}
     rows, scopes, counts = [], {}, {}
     for group in plan['groups']:
         members = []
@@ -47,11 +50,17 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
             excluded = key in active_exclusions
             issue = (None, None) if excluded and key in ordinary_na else execution_restriction(step, note)
             restriction, blocked = restrictions(issue, excluded, state, times.get(key), exclusions.get(key))
+            summary = summaries.get(key)
+            if summary:
+                state = 'tested' if detail_complete(summary) else 'not_tested'
+                blocked = blocked or 'Edit Done on the execution details for this step.'
             # Applicability changes invalidate an outstanding batch, ordinary text edits do not.
             members.append([*key, restriction, blocked, exclusions.get(key)])
             rows.append(dict(group_id=key[0], row_id=key[1], step_token=key[2], state=state,
                              restriction=restriction, blocked=blocked, eligible=not restriction,
                              effective_tested=state == 'tested' and not restriction))
+            if summary:
+                rows[-1]['detail_summary'] = summary
         scopes[group['id']] = _digest(members)
         counts[group['id']] = execution_counts(rows[start:])
     if not states.keys() <= {step_key(row) for row in rows}:
@@ -70,6 +79,7 @@ class ExecutionRead:
     drafts: list
     linked: set
     management: list
+    snapshot: ConfirmedMatrixSnapshot
 
 
 def read_execution(service, project_id, matrix_id, *, conservative_exclusions=False):
@@ -83,8 +93,13 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     history = store.progress_history(project_id, matrix_id)
     initial = store.initial_progress(matrix_id)
     drafts = store.rows(project_id, matrix_id)
+    from .detail_references import refresh_references
+    refresh_references(service, project_id, drafts)
     exclusions = store.last_exclusions(project_id, matrix_id) if drafts else {}
     linked, professional = store.professional_exclusions(project_id, matrix_id)
+    if any(draft.get('execution_details') for draft in drafts):
+        from .resistance_targets import retained_dataset_steps
+        linked = linked | retained_dataset_steps(service, plan)
     if conservative_exclusions:
         # The shortcut must not open Word. Treat every possible N/A as excluded.
         # The caller must match the resulting group scope to its reviewed scope.
@@ -117,7 +132,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
     current = project(history)
     current['read_only'] = service._protection(project_id) or None
-    return ExecutionRead(current, history, project, plan, drafts, linked, management)
+    return ExecutionRead(current, history, project, plan, drafts, linked, management, snapshot)
 
 
 def _read(service, project_id, matrix_id):
@@ -144,6 +159,8 @@ def _changes(command, rows, previous):
         targets = [r for r in targets if step_key(r) == step_key(command)]
     if not targets:
         raise Conflict('Reopen the exact step from Workbench.')
+    if 'row_id' in command and targets[0].get('detail_summary'):
+        raise Conflict(targets[0]['blocked'])
     mark = command['action'] == 'test'
     if 'row_id' not in command:
         targets = [r for r in targets if not r['blocked']]
@@ -205,7 +222,7 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
         return dict(current, changed=0, **relocation, **({'adopted': []} if current_execution else {}))
     for change in changes:
         row = rows.get(step_key(change))
-        if not row or row['state'] != change['before']:
+        if not row or row.get('detail_summary') or row['state'] != change['before']:
             raise Conflict('Step identity changed. Refresh to review progress.')
         if current_execution and row['restriction'] == 'not_applicable':
             raise Conflict('Restore applicability before changing Tested.')

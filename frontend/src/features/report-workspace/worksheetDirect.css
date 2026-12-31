@@ -125,7 +125,7 @@
 }
 .c6-compare-fields span { display: block; font-size: var(--cl-label); color: var(--cl-muted); }
 @container worksheet (max-width: 690px) {
-  .c6-page[data-direct=true] .c6-grid[data-full=false] tr[data-step-row] {
+  .c6-page[data-direct=true] .c6-grid[data-full=false] tr:is([data-step-row],.rs-child) {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 66px;
     gap: 4px 8px;
     padding: 6px 8px;
@@ -151,7 +151,7 @@
   .c6-compare-fields dt { grid-column: 1/-1; }
 }
 @container worksheet (max-width: 360px) {
-  .c6-page[data-direct=true] .c6-grid[data-full=false] tr[data-step-row] { grid-template-columns: minmax(0,1fr) 60px; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false] tr:is([data-step-row],.rs-child) { grid-template-columns: minmax(0,1fr) 60px; }
   .c6-page[data-direct=true] .c6-grid[data-full=false] td:nth-child(-n+4) { grid-column: 1/-1; }
   .c6-page[data-direct=true] .c6-grid[data-full=false][data-description=true] td:nth-child(5) { grid-column: 1/-1; }
 }

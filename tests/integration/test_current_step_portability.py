@@ -103,18 +103,22 @@ def _seed_existing_work(client, factory, matrix):
 
 
 def _confirm_operator_fee(client, factory, first):
+    def is_target(row):
+        return (row['confirmed_group_id'], row['confirmed_row_id'], row['step_token']) == (
+            first['group_id'], first['row_id'], first['step_token'])
+
     with factory() as db:
         fees = get_confirmed_matrix_fee_draft_service(db, app.dependency_overrides[get_settings]())
         draft = fees.build_draft(BuildConfirmedMatrixFeeDraftCommand(project_id="P1"))
         values = edited_values_to_payload(edited_values_from_fee_draft(draft))
-    charge, = [r for r in values["rows"] if r["confirmed_row_id"] == first["row_id"]]
+    charge, = [r for r in values["rows"] if is_target(r)]
     charge.update(unit_price="5", units="5", base_fee="0", discount="0%", unit_type="per sample",
                   testing_fee="25", notes="Manual allowance")
     values["summary"]["lab_manpower_hourly_rate"] = "200"
     endpoint = "/api/projects/P1/confirmed-matrix/fee-evaluation/pricing-draft"
     saved = ok(client.put(endpoint, json=values))
     assert saved["status"] == "current_v2"
-    saved_charge, = [r for r in saved["payload"]["rows"] if r["confirmed_row_id"] == first["row_id"]]
+    saved_charge, = [r for r in saved["payload"]["rows"] if is_target(r)]
     assert (saved_charge["testing_fee"], saved_charge["notes"]) == ("25", "Manual allowance")
     summary = summary_from_edited_values(edited_values_from_payload(saved["payload"]))
     confirmation = ok(client.post("/api/projects/P1/confirmed-fee/versions", json={

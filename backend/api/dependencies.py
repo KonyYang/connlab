@@ -875,12 +875,19 @@ def get_confirmed_matrix_authority_history_service(
     )
 
 
+def _record_details(session):
+    from backend.application.test_record_details import RecordDetails
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+    return RecordDetails(ConfirmedMatrixAuthorityRepository(session), WorksheetRepository(session))
+
+
 def get_confirmed_matrix_test_record_document_generation_service(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ConfirmedMatrixTestRecordDocumentGenerationService:
     """Build confirmed-authority Test Record Word generation service."""
     return ConfirmedMatrixTestRecordDocumentGenerationService(
+        record_details=_record_details(session),
         preview_service=ConfirmedMatrixTestRecordPreviewService(
             confirmed_store=ConfirmedMatrixAuthorityRepository(session),
         ),
@@ -1107,6 +1114,7 @@ def get_matrix_editor_test_record_document_generation_service(
 ) -> MatrixEditorTestRecordDocumentGenerationService:
     """Build Matrix-Editor-current-state Test Record preview generation service."""
     return MatrixEditorTestRecordDocumentGenerationService(
+        record_details=_record_details(session),
         project_store=ProjectRepository(session),
         writer=TestRecordDocumentGateway(),
         ltr_store=LtrRecordRepository(session),
@@ -1123,6 +1131,7 @@ def get_matrix_editor_test_record_publication_service(
 ) -> MatrixEditorTestRecordPublicationService:
     """Build direct publication for a current-state Matrix Test Record."""
     return MatrixEditorTestRecordPublicationService(
+        record_details=_record_details(session),
         workspace_store=ProjectOfficialWorkspaceRepository(session),
         authority_matcher=ConfirmedMatrixTestRecordAuthorityMatcher(
             ConfirmedMatrixAuthorityRepository(session)
@@ -2639,6 +2648,7 @@ def _build_project_folder_required_forms_service(session, settings):
         output_store=ProjectOutputRecordRepository(session),
     )
     test_record_service = ConfirmedMatrixTestRecordDocumentGenerationService(
+        record_details=_record_details(session),
         preview_service=ConfirmedMatrixTestRecordPreviewService(
             confirmed_store=confirmed_store,
         ),

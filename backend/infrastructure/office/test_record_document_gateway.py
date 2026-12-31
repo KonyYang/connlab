@@ -479,6 +479,8 @@ def _update_group_paragraph(
 
 
 def _step_sort_key(step: object) -> tuple[int, int, str]:
+    if index := getattr(step, "record_index", None):
+        return (0, step.sequence, f'{index:010}')
     display = _step_display_text(step)
     match = re.search(r"\d+", display)
     if match is not None:

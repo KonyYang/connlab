@@ -18,7 +18,7 @@ from .save_chapters import compose_edits
 from .save_evidence import Publication
 from .save_inputs import Unavailable, capture
 from .save_results import check_targets, include_receipt_values, protected_rows, recheck_preserved, select_rows
-from .summary_values import plan_numbers, same_sequence_value
+from .summary_values import method_value_conflict, same_sequence_value
 from .summary_workspace import current_summary, edits_summary
 
 
@@ -144,9 +144,10 @@ def _check_summary_tables(chapters, project, *, strict=False, sequence_only=Fals
                     if column.strip().casefold() == 'test sequence':
                         column = 'Group ' + block['rows'][1][col]
                 elif not (strict and col == 2 and difference.get('impact')
-                          or col in (2, 3) and plan_numbers(current) != plan_numbers(proposed)):
+                          or method_value_conflict(col, current, proposed)):
                     continue
-                raise Conflict(f'Chapter {number} · {row[0]} · {column} differs from the current Matrix. Check this cell.')
+                hint = ' Correct the wording or use Edit plan.' if number == 5 else ''
+                raise Conflict(f'Chapter {number} · {row[0]} · {column} differs from the current Matrix. Check this cell.{hint}')
 
 
 def _construct(preparation, inputs, *, current_rows=None):

@@ -7,9 +7,11 @@ import {canWithdraw,quickHints} from './worksheetQuick';
 import {decisionFor,resultOptions,reviewReading} from './worksheetCurrent';
 import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
+import {StepPlus,type LaunchStep} from './WorksheetStepActions';
 import './worksheetDirect.css';
 
 type Props=WorksheetContext & {
+  openStep?:LaunchStep;
   headers:string[];index:number; selected:boolean;select:(row:{step:Step})=>void;
   signed?:boolean;suggest:boolean;full:boolean;showSamples:boolean;
   detail?:ReactNode; toggle:(index:number,showReason?:boolean)=>void; applicability?:boolean;
@@ -165,6 +167,9 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
             onChoice={manualDone?()=>setMissedChoice(true):tested.markDone}
             normalResult={hints.comment==='Pass'?hints.result:undefined}
             reading={status.reading} hint={hint(field)}/> :
+            i===0 && props.openStep ? <span className="rs-step">{text}
+              <StepPlus token={step.token} disabled={!!locked || !!error || tested.savingExecution} open={props.openStep}/>
+            </span> :
             i===1 && tested.currentExecution ? <strong>{text}</strong> :
             i===1 ? <TestDescription step={step} values={values} showSamples={showSamples} full={full}/> :
             field && entry && !unmatched && !measurements?.adopted ? value[field] : text}

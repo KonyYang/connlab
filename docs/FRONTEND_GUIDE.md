@@ -45,6 +45,12 @@ a permanent Step Actions column or introduce a second result editor. A return vi
 complete step identity before restoring filters, focus and scroll. Measure visible focused steps and
 editable group notes separately on the same isolated data.
 
+For [plan changes and execution details](architecture/report_matrix_details.md), distinguish
+Insert test step from Add execution detail beside the current row. Keep plan review local to the
+selection and apply it once. Never extend a method change across groups implicitly. Keep ordinary
+result entry inline. Preserve the operator's input on conflicts and offer recovery only when the
+original scope and structure still match. Use detail identities for keys and derive labels from order.
+
 ## UI quality
 
 - Optimize for a 14-inch Windows laptop and operator workflows: current state, blockers, and next

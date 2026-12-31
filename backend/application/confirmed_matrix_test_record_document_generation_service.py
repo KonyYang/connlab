@@ -23,6 +23,7 @@ from backend.application.project_basic_information_output_identity import (
     test_record_header_identity,
 )
 from backend.domain.enums import LtrStatus
+from backend.application.test_record_details import RecordDetails, expand_record
 
 
 class ConfirmedMatrixTestRecordDocumentGenerationError(ValueError):
@@ -135,7 +136,9 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         intake_draft_store: IntakeDraftLookup | None = None,
         application_form_store: ApplicationFormLookup | None = None,
         basic_information_reader: ConfirmedBasicInformationReader | None = None,
+        record_details: RecordDetails | None = None,
     ) -> None:
+        self._record_details = record_details
         self._preview_service = preview_service
         self._project_store = project_store
         self._writer = writer
@@ -155,7 +158,11 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
         project = self._project_store.get(project_id)
         basic = self._confirmed_basic_information(project_id)
         header = self._resolve_header_metadata(project_id=project_id, project=project, basic_information=basic)
-        return {"header": asdict(header), "project_no": str(getattr(project, "project_no", "") or "")}
+        inputs = {"header": asdict(header), "project_no": str(getattr(project, "project_no", "") or "")}
+        if self._record_details:
+            inputs['record_details'] = [[group.group_key, asdict(s)] for group in preview.groups
+                                        for s in group.steps if s.record_index]
+        return inputs
 
     def generate(
         self,
@@ -238,11 +245,17 @@ class ConfirmedMatrixTestRecordDocumentGenerationService:
 
     def _load_preview(self, project_id: str):
         try:
-            return self._preview_service.build_preview(
+            preview = self._preview_service.build_preview(
                 BuildConfirmedMatrixTestRecordPreviewCommand(project_id=project_id)
             )
+            if self._record_details:
+                selected = self._record_details.selected(project_id, preview.confirmed_matrix_id)
+                return expand_record(preview, selected)
+            return preview
         except ConfirmedMatrixTestRecordPreviewNotFoundError as exc:
             raise ConfirmedMatrixTestRecordDocumentGenerationNotFoundError(str(exc)) from exc
+        except ValueError as exc:
+            raise ConfirmedMatrixTestRecordDocumentGenerationError(str(exc)) from exc
 
     def _resolve_output_path(
         self, *, project_id: str, output_dir: Path, file_name: str

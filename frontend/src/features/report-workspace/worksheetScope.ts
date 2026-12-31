@@ -33,6 +33,7 @@ export type Review={id:string;keys:Set<string>};
 export type Preview=Candidate & {value:Row};
 
 function reasonFor({base,reason,key,step}:Candidate,entry:Entry|undefined,review:Review|undefined,except:Set<string>) {
+  if (entry?.detailWrite || entry?.saved?.execution_details?.length) return 'Execution details';
   if (reason) return reason;
   const value=entry?.value;
   if (entry?.status || entry?.needsRefresh || (value && (value.basis!==base.basis ||

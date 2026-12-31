@@ -12,7 +12,8 @@ import './reportChapterViewport.css';
 import { ActionBar, ActionButton, IconButton } from "../../components/common/Actions";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReportProgress } from "./ReportProgress";
-import type { ReportAuthoringState, ReportProjectInformation } from "../../api/reportAuthoring";
+import type {ReportAuthoringState,ReportProjectInformation} from "../../api/reportAuthoring";
+import type {ReportStepPlan} from "../../api/reportStepPlan";
 import { runtimeLocalStorage } from "../../runtimeEnvironment";
 import { DEFAULT_LAB_TEST_TITLE } from "../../api/localIdentity";
 import { useCurrentProfile } from "../../currentUser";
@@ -204,7 +205,9 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
   const selection = unavailableSelection ? "" : selected;
   const [attempt, setAttempt] = useState(0);
-  // Moving a current Matrix step changes the plan tables without changing the workspace revision.
+  const [planNotice,noticePlan]=useState('');
+  const planReport={report_revision:state.revision,report_output_id:output.output_id};
+  const planReceipt=useRef<ReportStepPlan|undefined>(undefined);
   const refreshMatrixChapters=useCallback(()=>setAttempt(value=>value+1),[]);
   const [conclusionRefreshAttempt, setConclusionRefreshAttempt] = useState<number>();
   const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
@@ -220,6 +223,13 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
     readOutline(projectId, output.output_id, state.revision).then(result=>{
       if (!active) return;
       const expected=written.current;
+      const applied=planReceipt.current;
+      if (applied && (result.output_id!==output.output_id || result.revision!==state.revision ||
+          result.chapters.some(item=>(item.number===4 || item.number===5) &&
+            (item.matrix_id!==undefined && item.matrix_id!==applied.matrix_id ||
+              item.matrix_revision!==undefined && item.matrix_revision!==applied.revision))))
+        throw new Error('The report or Matrix changed while refreshing the edited plan. Reopen the current report.');
+      planReceipt.current=undefined;
       if (afterWrite && (result.output_id!==output.output_id || result.revision!==state.revision ||
           !result.chapters.length || (expected?.chapter!==undefined &&
             result.chapters.filter(item=>item.number===expected.chapter).length!==1))) {
@@ -323,6 +333,17 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const rawEquipment=useMemo(()=>({current:readEquipmentDraftForTemplate(projectId,state)?.raw ?? null}),[shared,projectId]);
   const equipmentDraft=useMemo(()=>shared && readEquipmentDraftForTemplate(projectId,state),[shared,state,chapterDirty,chapter?.id]);
   const dirty = chapterDirty || tables.dirty || photos.dirty || !!shared?.dirty || !!equipmentDraft;
+  function planBlocked(chapterId?:string) {
+    if (drafts.problem || drafts.stale || stale || externalNotice)
+      return drafts.problem || externalNotice || 'Review earlier unsaved edits before changing the plan.';
+    if (toolEdited) return 'Finish editing the data tool before changing the plan.';
+    // Only the cells consumed by this action may be cleared. A new report
+    // revision cannot inherit unverified positions, photos or chapter text.
+    const other=Object.values(drafts.entries).find(d=>!d.table || d.chapter!==chapterId);
+    if (other || photos.dirty || equipmentDraft || (!shared && (chapterDirty || tables.dirty)))
+      return 'Save your changes to '+(other?.title || (photos.dirty?'photos':'the report'))+
+        ' before changing the plan. Your input is retained.';
+  }
   const tableLocked = tables.dirty && (!chapter || !tableChapter(chapter));
   useLayoutEffect(()=>{
     if (!tables.dirty) return;
@@ -529,6 +550,19 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
     requestAnimationFrame(()=>details?.querySelector('summary')?.focus());
     if (resultId) setLocateResult({id:resultId});
   }
+  function applyPlan(next:ReportStepPlan,updated?:ReportAuthoringState,step?:StepLink) {
+    if (!updated) return;
+    const target=next.target;
+    lastStep.current=step ?? (target?{projectId,matrix:next.matrix_id,group:target.group_id,row:target.row_id,token:target.step_token}:null);
+    handoff.setResumeCell(undefined);
+    setIssueTarget(step);
+    setWorksheetRetry(n=>n+1);
+    noticePlan(next.warning ?? '');
+    planReceipt.current=next;
+    if (chapter?.number!=null && numberCounts.get(chapter.number)===1) setRequested(chapter.number);
+    onChanged({...updated,live:{...updated.live!,generated_current:false}});
+    refreshMatrixChapters();
+  }
   function resultsContent() {
     // The older Word editor keeps its workbook tools inside this chapter.
     const metrics = new Set(group?.rows.flatMap(row => row.metrics ?? []));
@@ -554,7 +588,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           expectedWord:afterWrite && !contentOnlySave && state.live?.status==='current' && output.artifact ?
             {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
-          onMatrixMove:refreshMatrixChapters,
+          onMatrixMove:refreshMatrixChapters,planBlocked:planBlocked(),planReport,applyPlan,
           onReviewBasis:chapters.filter(c=>c.number===5).length===1 ? ()=>void choose(chapters.find(c=>c.number===5)!.id) : undefined,
           onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,onAuthored:saving.recordAuthored,
           blocked:dirty || held?internal?'Review the draft before replacing manual report text':'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
@@ -586,7 +620,15 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
     return true;
   }
   function chapterContent(item: ReportChapter) {
-    if (tableChapter(item)) return tables.render(item,disabled || !!stale || interruptedSave || !!toolEdited);
+    if (tableChapter(item)) return tables.render(item,disabled || !!stale || interruptedSave || !!toolEdited,
+      internal && state.live?.structured_content && state.context.matrix_id && !item.table_notice && item.number &&
+      numberCounts.get(item.number)===1 && item.blocks.filter(block=>block.kind==='table').length===1 ? {
+        matrix:state.context.matrix_id,report:planReport,currentGroup:lastStep.current?.group,blocked:planBlocked(item.id),
+        go:target=>void choose(chapters.find(c=>c.number===6)?.id ?? 'results',{
+          projectId,matrix:state.context.matrix_id,group:target.group_id,row:target.row_id,token:target.step_token,
+        }),
+        applied:applyPlan,
+      }:undefined);
     if (item.number === 8 && state.live?.file_name) {
       const successor = access.successorOnly && !interruptedSave && !held && !!protectedOperation;
       return <ReportRevisionRecord key={output.output_id + ':' + state.revision} {...props} chapter={item} drafts={shared}
@@ -955,6 +997,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
       {held && <button type="button" className="report-editor-link" disabled={!canNavigate}
         onClick={()=>choose(held.chapter)}>Return to unsaved {parkedTitle}</button>}
       {tables.error && <span role="alert">{tables.error}</span>}
+      {planNotice && <span role="alert">{planNotice}</span>}
       {photos.problem && <span role="alert">{photos.problem}</span>}
       {photos.storageError && <span role="alert">Photo recovery is unavailable. Save before leaving.</span>}
       {!internal && photos.dirty && <span role="status">{preparing ? 'Unsaved photos · Draft only' : 'Unsaved photos'}</span>}
