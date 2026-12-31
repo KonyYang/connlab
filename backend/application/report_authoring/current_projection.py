@@ -3,11 +3,12 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Callable
 
+from backend.domain.group_progress import FINISHED_OUTCOMES, step_progress
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_draft_file_name
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
 
 from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
-from .current_results import result_conflict, supports_ordinary_entry, unfinished_na
+from .current_results import supports_ordinary_entry
 from .delivery_scope import step_key
 from .internal_state import is_internal
 from .project_information import digest
@@ -102,15 +103,16 @@ def _execution_rows(inputs, read):
     return rows
 
 
-def _complete(step, row, fact):
-    if (not fact['effective_tested'] or unfinished_na(row.get('comment', ''))
-            or not {'result', 'comment'} <= authored_fields(row).keys()):
+def _complete(row, fact, evidence):
+    # Done acknowledges the entry. Only a finished Workbench outcome and
+    # both authored cells can supply an ordinary report row.
+    if not evidence.get('current_result') or not {'result', 'comment'} <= authored_fields(row).keys():
         return False
     for value in _cells(row):
         if (value.strip().casefold().rstrip('.。') in ('', 'pending', 'pending*', 'on-going', 'ongoing')
                 or _verdict(value) == 'not_applicable'):
             return False
-    return not result_conflict(step, row)
+    return step_progress(fact | evidence, ordinary=True) in FINISHED_OUTCOMES
 
 
 def _unconfirmed(service, inputs, info, data, read, current_rows):
@@ -122,8 +124,9 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
     if not plan:
         return True, [], {}
     ws = service.worksheet()
+    previous = ws.store.unresolved_signed_failures(plan['project_id'], plan['matrix_id'], current_rows.values())
     status, uncertain = step_evidence(ws, service.measurement_store, plan, drafts=read.drafts,
-                                      linked=read.linked, management_events=read.management)
+                                      linked=read.linked, previous_failures=previous, management_events=read.management)
     pending = {step_key(row) for row in [*info['body_review'], *info['excluded']]}
     pending.update(step_key(row) for row in info['targets'] if row.get('body_only'))
     suggestions = {step_key(row) for row in [*info['retained'], *info['body_review']]
@@ -140,7 +143,8 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             if not matches_table(step, entry) or _cells(row) != entry[2]:
                 raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
             excluded = row.get('excluded_from_execution') and fact['restriction'] == 'not_applicable'
-            if not fact.get('confirmation_issue') and not evidence['linked'] and (excluded or _complete(step, row, fact)):
+            if (not fact.get('confirmation_issue') and not evidence['linked']
+                    and (excluded or _complete(row, fact, evidence))):
                 continue
             working = True
             if any(entry[2]):

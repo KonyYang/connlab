@@ -52,7 +52,9 @@ def _temperature_check(step, result):
         op = text[0] if text.startswith(('<', '≤', '>', '≥')) else ''
         number = _reading(text[len(op):])
         if number is None:
-            if op or '@' in text or text.startswith(('ΔT', '∆T')):
+            # Never promote a partial numeric parse (another unit, a range or
+            # an unverified current) to an acceptable manual Pass.
+            if op or re.search(r'[\d@°]', text) or text.startswith(('ΔT', '∆T')):
                 return None, 'Check the temperature rise and unit.'
             return None, None
     maximum = Decimal(limit[2])
@@ -81,24 +83,24 @@ def result_conflict(step, draft):
     comment = draft['comment'].strip().rstrip('.。').casefold()
     if missing_reading(step, draft['result']) and comment not in ('', 'pending', 'on-going'):
         return 'Complete the missing reading or choose Pending.'
-    if comment in ('pass', 'acceptable'):
-        verdict, issue = _temperature_check(step, draft['result'])
+    if comment not in ('pass', 'acceptable', 'fail', 'failed'):
+        return None
+    passing = comment in ('pass', 'acceptable')
+    thermal, issue = _temperature_check(step, draft['result'])
+    exempt = (draft.get('customer_exemption') or '').strip()
+    if passing:
         if issue:
             return issue
-        if verdict == 'Fail' and not (draft.get('customer_exemption') or '').strip():
+        if thermal == 'Fail' and not exempt:
             return 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.'
-    if (comment in ('pass', 'acceptable', 'fail', 'failed') and not draft.get('customer_exemption')
-            and draft.get('observation_mode') != 'separate'):
-        expected = measured_comment(step, draft['result'])
+    if not exempt and draft.get('observation_mode') != 'separate':
+        expected = thermal or measured_comment(step, draft['result'])
         if expected in ('Pass', 'Fail'):
-            if (expected == 'Pass') != (comment in ('pass', 'acceptable')):
+            if (expected == 'Pass') != passing:
                 return f'Measured values indicate {expected}. Check the readings and Comment against the requirement.'
             # A matched reading is complete. In particular nA is not an N/A marker.
             return None
-    if comment in ('pass', 'acceptable', 'fail', 'failed'):
-        verdict = 'pass' if comment in ('pass', 'acceptable') else 'fail'
-        return inspection_conflict(step, draft['result'], verdict)
-    return None
+    return inspection_conflict(step, draft['result'], 'pass' if passing else 'fail')
 
 
 _NA_LABELS = ('n/a', 'not applicable')
@@ -112,11 +114,6 @@ def _entering_na(text):
     # Autosave may run between keystrokes. Fragments remain ordinary text.
     fragment = ' '.join(text.casefold().split())
     return na_placeholder(text) or bool(fragment and any(label.startswith(fragment) for label in _NA_LABELS))
-
-
-def unfinished_na(text):
-    # A short standalone verdict such as "No" remains valid on its own.
-    return len(text.strip()) >= 3 and _entering_na(text) and not na_placeholder(text)
 
 
 def _keep_masked_comment(step, values, previous, request):

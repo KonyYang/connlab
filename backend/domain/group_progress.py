@@ -4,6 +4,9 @@ from datetime import datetime
 import re
 
 
+FINISHED_OUTCOMES = frozenset({'pass', 'acceptable', 'fail', 'refer'})
+
+
 def test_times(history, *, initial=None):
     """Undo restores the original act, including its place in the exclusion timeline."""
     times = dict(initial.tested_at) if initial else {}
@@ -77,14 +80,12 @@ def step_progress(step, *, ordinary=False):
         return 'review'
     if step['verified_pass']:
         return 'pass'
-    if ordinary and comment == 'refer':
-        return 'refer'
     if not step['saved_result'].strip() or not comment:
         return 'incomplete'
     if not ordinary:
         return 'review'
     return {'pass': 'pass', 'acceptable': 'acceptable', 'fail': 'fail',
-            'failed': 'fail'}.get(comment, 'review')
+            'failed': 'fail', 'refer': 'refer'}.get(comment, 'review')
 
 
 def group_progress(steps, *, attested, stale, prior_conflict, reliable):

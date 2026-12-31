@@ -15,7 +15,9 @@ from tests.integration.test_current_report_output import (
     DRAFTS, PREVIEW, RECOVER, SAVE, action, current, edit, empty, enter, lab, ok, pending_cells, render,
     reviewed, snapshot, submit, watermark,
 )
+from tests.integration.test_worksheet_batch import leader
 from tests.integration.test_worksheet_direct_entry import temperature_source, thermal
+from tests.integration.test_worksheet_drafts import CONFIRM, confirm
 from tests.integration.test_worksheet_tested import TESTED, command
 
 
@@ -24,12 +26,16 @@ def step(number):
                 current_execution=True)
 
 
-def begin(lab, *, mark_temperature=True):
+def _configure_steps(lab):
     with lab['factory']() as session:
         visual, rise = [session.get(ConfirmedMatrixRowModel, f'cmr-cmv-1-{n}') for n in (1, 2)]
         visual.test_item, visual.requirement = 'Visual Examination', 'No detriment'
         rise.test_item, rise.method, rise.condition, rise.requirement = 'T-rise', 'EIA-364-70D', '450 A', '< 30°C'
         session.commit()
+
+
+def begin(lab, *, mark_temperature=True):
+    _configure_steps(lab)
     folder, _ = empty(lab)
     client = lab['client']
     state = enter(client)
@@ -88,6 +94,35 @@ def test_current_results_preview_and_generate_latest_input_without_granting_rele
     assert cells(render.docs[-1]) == cells(data)
 
 
+@pytest.mark.parametrize('signed', [True, False])
+def test_only_unresolved_signed_failure_keeps_manual_correction_in_working_copy(lab, render, signed):
+    _configure_steps(lab)
+    client = lab['client']
+    failed = dict(result='Broken lock', observation='Broken lock', comment='Fail.')
+    if signed:
+        leader(lab, 'Engineer')
+        ok(client.post(CONFIRM, json=confirm(outcome='fail', **failed)))
+    else:
+        ok(client.post(DRAFTS, json=edit(**step(1), comment_edited=True, **failed)))
+    folder, _ = empty(lab)
+    enter(client)
+    for n in (1, 2):
+        ok(client.post(TESTED, json=command(n - 1, **step(n))))
+    temperature(client, 0, '20')
+    ok(client.post(DRAFTS, json=edit(1, **step(1), result='No detriment', comment='Pass',
+                                    comment_edited=True, observation_mode='result', observation='No detriment')))
+    state = enter(client)
+    row = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]['steps'][0]
+    assert row['previous_fail'] == signed and row['finished'] != signed
+    view = preview(lab)
+    target, request = reviewed(client, state)
+    generated = ok(action(client, 'generate', state, **request))
+    data = (folder / target['file_name']).read_bytes()
+    assert cells(render.docs[-1]) == cells(data) == [['No detriment', 'Pass'], ['20', 'Pass']]
+    assert (view['working_copy'], target['working_copy'], generated['live']['generated_working_copy'],
+            watermark(render.docs[-1]), watermark(data)) == (signed,) * 5
+
+
 def test_done_ongoing_is_still_working_copy(lab, render):
     client, state, folder = begin(lab)
     temperature(client, 0, '20', 'On-going', comment_edited=True)
@@ -123,25 +158,29 @@ def test_done_environment_preview_uses_only_active_authored_results(lab, render)
     assert cells(render.docs[-1])[1] == ['No damage', 'Pass']
 
 
-def test_current_temperature_conflict_stays_draft_until_exemption(lab, render):
+@pytest.mark.parametrize('reading', ['35', '35 °C Details see Table 2'])
+def test_current_temperature_conflict_stays_draft_until_exemption(lab, render, reading):
     client, state, folder = begin(lab)
-    temperature(client, 0, '35', 'Pass', comment_edited=True)
+    temperature(client, 0, reading, 'Pass', comment_edited=True)
     assert preview(lab)['working_copy']
     target, request = reviewed(client, state)
     assert target['working_copy']
     generated = ok(action(client, 'generate', state, **request))
     data = (folder / target['file_name']).read_bytes()
-    assert watermark(data) and pending_cells(data) == ['35', 'Pass']
-    temperature(client, 1, '35', 'Pass', customer_exemption='Customer waiver W-5')
+    assert watermark(data) and pending_cells(data) == [reading, 'Pass']
+    temperature(client, 1, reading, 'Pass', customer_exemption='Customer waiver W-5')
     assert not preview(lab)['working_copy']
     complete, request = reviewed(client, generated)
     assert not complete['working_copy'] and not complete['exists']
     ok(action(client, 'generate', generated, **request))
     output = (folder / complete['file_name']).read_bytes()
-    assert cells(output)[1] == ['35', 'Pass'] and not watermark(output)
+    assert cells(output)[1] == [reading, 'Pass'] and not watermark(output)
     with ZipFile(BytesIO(output)) as package:
         content = package.read('word/document.xml')
         assert b'Internal note' not in content and b'Customer waiver W-5' not in content
+    changed = temperature(client, 2, reading.replace('35', '36'), 'Pass')
+    assert changed['temperature_conflict'] and not changed.get('customer_exemption')
+    assert preview(lab)['working_copy']
 
 
 def test_old_output_cannot_skip_current_conflict_even_after_body_save(lab, render):
@@ -340,8 +379,8 @@ def test_long_keyboard_exclusion_restores_the_manual_verdict(lab, render, fragme
                                                  comment_edited=True, observation='Private observation')))
         assert saved['comment'] == comment and not saved.get('excluded_from_execution')
         if comment in fragments:
-            # An independently valid word is allowed until the user types the longer label.
-            assert preview(lab)['working_copy'] == (comment != 'No')
+            assert preview(lab)['working_copy']
+            assert cells(render.docs[-1])[0] == ['Cracked', comment]
     applicability(client, 1, 'exclude')
     restored = applicability(client, 1, 'restore')
     assert (restored['comment'], restored['observation']) == ('Fail', 'Private observation')
@@ -354,10 +393,12 @@ def test_unfinished_applicability_text_without_a_previous_verdict_is_a_draft(lab
     temperature(client, 0, '20', 'Not applicabl', comment_edited=True)
     assert preview(lab)['working_copy']
     temperature(client, 1, '20', 'No', comment_edited=True)
-    assert not preview(lab)['working_copy']
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['20', 'No']
     temperature(client, 2, '20', 'Not applicable', comment_edited=True)
     applicability(client, 2, 'exclude')
     assert applicability(client, 2, 'restore')['comment'] == 'No'
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['20', 'No']
 
 
 def test_typed_na_does_not_turn_an_automatic_visual_pass_into_a_manual_verdict(lab, render):
