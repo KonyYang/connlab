@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2091,121 +2091,17 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T04:57:14.497165Z",
+        "updated_at": "2026-12-31T06:50:22.356140Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
           "stage": "revision",
           "status": "running",
-          "summary": "Authorized R11-R13 fixes and acceptance, then begin P3 current Matrix migration in isolation. No closure or push. No real data migration.",
+          "summary": "User revision R14-R16, scoped R12 R11 R13 corrections and isolated P3 continuation. No live conversion or P4.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
-          "subject": "41451ceb007d1dd66f66f6bf22a60d52ab243e03",
-          "summary": "R11-R13 complete. Preserve sample identity through formatting changes, separate narrated and current partial coverage, and restore normal testing after N/A. Begin P3 with an isolated single-plan path and two portable restores. Existing projects stay on legacy storage. No automatic production conversion, real-data migration, P4 change, closure or push.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/group_completion_service.py",
-            "backend/application/matrix_editor_session_contracts.py",
-            "backend/application/matrix_editor_session_draft_state.py",
-            "backend/application/matrix_fee_rebase_promotion_service.py",
-            "backend/application/matrix_step_identity.py",
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/domain/step_execution.py",
-            "backend/domain/worksheet_sample_notes.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/storage/database_matrix_migrations.py",
-            "backend/infrastructure/storage/models_confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/current_execution.py",
-            "backend/infrastructure/storage/repositories/current_matrix.py",
-            "backend/infrastructure/storage/repositories/progress_reads.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "backend/infrastructure/storage/repositories/step_continuity.py",
-            "docs/architecture/current_matrix_baseline.md",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-            "frontend/src/features/report-workspace/worksheetReplies.ts",
-            "tests/integration/test_current_applicability.py",
-            "tests/integration/test_current_coverage.py",
-            "tests/integration/test_current_execution_output.py",
-            "tests/integration/test_current_matrix_links.py",
-            "tests/integration/test_current_matrix_publication.py",
-            "tests/integration/test_current_matrix_roundtrip.py",
-            "tests/integration/test_current_matrix_steps.py",
-            "tests/integration/test_current_step_batch_reads.py",
-            "tests/integration/test_current_step_samples.py",
-            "tests/unit/test_matrix_editor_session_service.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "suite": "P2 Chapter 6 and output",
-              "result": "Reproduced R11 formatting losses, R12 wrong coverage and R13 restoration including slow keyboard input. Fixed and verified. 66 focused backend tests and 18 independent checks. Used actual DOCX files, isolated preview renderer. No installed Office run."
-            },
-            {
-              "status": "passed",
-              "suite": "P2 frontend",
-              "result": "134 scoped tests, type checking and production build passed. Vite chunk warning. In a desktop browser with an isolated SQLite project, exercised select and typed N/A, reload, restoration, one-click visual adoption, manual temperature 20 and edit to 22.5, progress and reopening. No live files."
-            },
-            {
-              "status": "passed",
-              "suite": "P3 pilot",
-              "result": "15 focused cases plus independent QA. Stable root on repeated confirmation, no legacy plan reads for tested paths, same-source stale editor and row safety, Fail and Pending, movement of photos and temperature references, manual pricing and independent restores. Real post-commit portable snapshot was checked before export. 1/10/40 current plans used 7 SQL statements each."
-            },
-            {
-              "status": "passed",
-              "suite": "Compatibility and storage",
-              "result": "124 project library scenarios and 68 database, authority, fee and revision scenarios passed including 4 isolated hard-link tests rerun with permission. Independent SQLite libraries on this PC, no physical second computer. Legacy migration, protected workflows and remaining intra-plan signature lookups are pending."
-            },
-            {
-              "status": "passed",
-              "suite": "Affected Python regression",
-              "result": "362 scenarios verified. First pass 361 passed, 1 failed because the test double lacked the current-plan capability. Updated the double and reran all 39 session service tests plus migration twice, 40 passed. Reran three portable cases including the strengthened post-commit capture, all passed. Suites overlap."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "result": "Independent planner for R11 through R13 and P3. Gate P3 on ordinary user behavior. Isolated single-plan storage only."
-            },
-            "developer": {
-              "status": "passed",
-              "result": "f85e27fa P2 and 41451ceb P3. Separate contributors on coverage, keyboard restoration, current facts, portability and fee/measurement checks."
-            },
-            "reviewer": {
-              "status": "passed",
-              "result": "Independent reviews verified fixes for slow keyboard N/A, occurrence address reuse, historical source references and stale same-source editors. Checked scoped diff."
-            },
-            "qa": {
-              "status": "passed",
-              "result": "Independent checks included DOCX disclosure, repeated renumbering six times, N/A restoration, original Fail, clear and Pending, stale writes and portable restores including post-commit capture."
-            },
-            "integrator": {
-              "status": "passed",
-              "result": "Independent preflight verified clean trees, 2010bbd0 to f85e27fa to 41451ceb, primary 7d5c064c board-only difference, 38 paths within reservations, 26 valid documentation links and clean diff."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "41451ceb007d1dd66f66f6bf22a60d52ab243e03",
-            "primary_before": "7d5c064cc218a719f62f16ab802ba05c95f711ab",
-            "integrated_head": "e8efc2630b112c08e08ad5637ea84984d0faccc3",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
