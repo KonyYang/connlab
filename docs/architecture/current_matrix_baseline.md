@@ -48,6 +48,14 @@
 4. 预览后再编辑，按生成时的输入核验。未采纳的基准值不得输出。旧生成请求不能绕过已有当前结果或执行进度。仅同名时选覆盖、移至 History 后保存或取消。保留占用、确认后变化、失败恢复、正式签发保护。详见[预览和普通输出](../../tests/integration/test_current_execution_output.py)及[文件安全](../../tests/integration/test_current_report_output.py)。
 5. 重排、重开后用两个独立项目库连续恢复。核对自动判定来源、人工判定、豁免与执行对象。不得为旧签名、未采纳建议或未迁入的旧记录批量补写新判定。专业计算和原有签发仍走各自入口。现存储的事件与旧行定位仅供过渡，尚未完成 P3 和 P4 的退出验收。
 
+## P1 备注与 P2 执行、适用性复验
+
+- R06、R07 在[旧项目和换序用例](../../tests/integration/test_current_step_samples.py)中先去掉部分或全部旧数量记录。只有原组、原行和单元格能唯一对应时才保留标签。标签延续不会创建执行事实。仅调序时标签随原步骤移动，同一轮换序中手改了样品分配时保留本次明确填写的编号。删步和同号重建不承接旧限制。样品变更后即使改回原编号，旧窗口也不能覆盖当前记录。
+- R08 [Matrix 编辑器](../../frontend/src/features/matrix-editor/MatrixEditorWorkspace.editing.test.tsx)的 Sample Notes 读取当前组。核对手工组和导入组，清空后不得重新显示导入预览的旧文字。删首步后重新打开 Matrix 和第 6 章，两处都应只见存续的 Step 1 样品 SN3。
+- R09 [普通执行](../../tests/integration/test_current_applicability.py)允许直接勾选带历史说明、缺照片或结果暂空的步骤。明确的未执行声明、实际覆盖不足和暴露条件冲突仍单独处理。记录执行不代表采纳了合格结论。
+- R10 在外观或手填温升的 Comment 中选择 N/A，填原因后点 Confirm N/A。只键入文字不排除。排除生效时 Tested 显示横线，该项退出应测数，原输入和执行事实保留。进入 Details，点 Restore applicability 恢复适用。仅恢复原有事实，部分覆盖限制随之恢复。关联专业数据后只能撤销原有普通排除，不能用普通排除替代专业判定。
+- 在[界面回归](../../frontend/src/features/report-workspace/WorksheetDirect.test.tsx)中核对重开、保存失败、迟到请求和两窗口不同原因。用[预览与 DOCX 回归](../../tests/integration/test_current_execution_output.py)验证排除项 Result 空白、Comment 为 N/A，未将内部原因、独立观察或豁免文字带入客户正文。签发凭据独立校验，普通编辑和输出不产生签署。
+
 ## 后续退出条件
 
 | 阶段 | 通过条件 |

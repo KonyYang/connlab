@@ -59,6 +59,11 @@ class DraftEdit(BaseModel):
     merge_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
+class WorksheetEdit(DraftEdit):
+    applicability: Literal['exclude', 'restore'] | None = None
+    exclusion_reason: str | None = Field(default=None, max_length=2000)
+
+
 class TestedObservation(DraftEdit):
     outcome: Literal['pass', 'fail', 'not_applicable'] | None = None
     reviewed: bool | None = Field(default=None, strict=True)
@@ -243,7 +248,7 @@ def update_tested_progress(request: Request, project_id: str, command: TestedCom
 
 
 @router.post('/drafts', dependencies=_WRITES)
-def save_worksheet(request: Request, project_id: str, edit: DraftEdit, service=Depends(get_worksheet_drafts)):
+def save_worksheet(request: Request, project_id: str, edit: WorksheetEdit, service=Depends(get_worksheet_drafts)):
     saved = _request(service.save, project_id, edit.model_dump(mode='json', exclude_none=True))
     return _receipt(request, project_id, saved)
 

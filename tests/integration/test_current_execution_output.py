@@ -6,6 +6,7 @@ from zipfile import ZipFile
 import pytest
 
 from backend.api import dependencies
+from backend.application.report_authoring.delivery_scope import step_key
 from backend.application.report_authoring.internal_output import verify_output
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet
@@ -23,7 +24,7 @@ def step(number):
                 current_execution=True)
 
 
-def begin(lab):
+def begin(lab, *, mark_temperature=True):
     with lab['factory']() as session:
         visual, rise = [session.get(ConfirmedMatrixRowModel, f'cmr-cmv-1-{n}') for n in (1, 2)]
         visual.test_item, visual.requirement = 'Visual Examination', 'No detriment'
@@ -34,7 +35,8 @@ def begin(lab):
     state = enter(client)
     visual, = ok(client.post(TESTED, json=command(0, **step(1))))['adopted']
     assert visual['result'] == 'No detriment' and visual['comment'] == 'Pass'
-    ok(client.post(TESTED, json=command(1, **step(2))))
+    if mark_temperature:
+        ok(client.post(TESTED, json=command(1, **step(2))))
     return client, state, folder
 
 
@@ -190,3 +192,73 @@ def test_linked_measurement_cannot_be_promoted_by_ordinary_entry(lab, thermal, r
     ok(client.post(DRAFTS, json=edit(**step(1), result='20 °C', comment='Pass')))
     assert preview(lab)['working_copy']
     assert pending_cells(render.docs[-1]) == ['20 °C', 'Pass']
+
+
+def applicability(client, number, choice):
+    identity = step(number)
+    draft = next((r for r in ok(client.get(RECOVER))['rows'] if step_key(r) == step_key(identity)), {})
+    values = {name: draft.get(name, '') for name in ('result', 'comment', 'observation')}
+    for field in ('basis', 'base_result', 'base_comment', 'observation_mode', 'customer_exemption'):
+        if field in draft:
+            values[field] = draft[field]
+    if choice == 'exclude':
+        values['exclusion_reason'] = 'Internal scope decision R10'
+    saved = ok(client.post(DRAFTS, json=edit(draft.get('version', 0), **identity,
+                                             applicability=choice, **values)))
+    for name in ('basis', 'base_result', 'base_comment'):
+        if name in draft:
+            assert saved[name] == draft[name]
+    return saved
+
+
+def test_reopen_automatic_visual_result_and_change_only_applicability(lab):
+    client, _, _ = begin(lab)
+    for action in ('exclude', 'restore'):
+        saved = applicability(client, 1, action)
+        assert (saved['result'], saved['comment']) == ('No detriment', 'Pass')
+        assert saved['auto_comment'] and not saved.get('decision')
+
+
+@pytest.mark.parametrize('number', [1, 2])
+def test_explicit_exclusion_renders_only_na_and_restores_original_results(lab, render, number):
+    client, _, folder = begin(lab)
+    # The saved body has normal results. Restoring applicability must use the newer entries.
+    temperature(client, 0, '20')
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    ok(client.post(DRAFTS, json=edit(1, **step(1), result='Cracked housing', comment='Fail',
+                                    comment_edited=True, observation='Private observation')))
+    temperature(client, 1, '35', 'Pass', comment_edited=True, customer_exemption='Customer waiver W-5')
+    original = [['Cracked housing', 'Fail'], ['35', 'Pass']]
+    excluded = applicability(client, number, 'exclude')
+    assert excluded['excluded_from_execution'] and excluded['decision'] is None
+    assert [excluded['result'], excluded['comment']] == original[number - 1]
+    state = enter(client)
+    summary = ok(client.get('/api/projects/P1/group-completion'))['summary']
+    assert summary['applicable'] == summary['tested'] == summary['not_applicable'] == 1
+    expected = original.copy()
+    expected[number - 1] = ['', 'N/A']
+    assert not preview(lab)['working_copy'] and cells(render.docs[-1]) == expected
+    target, request = reviewed(client, state)
+    assert not target['working_copy']
+    ok(action(client, 'generate', state, **request))
+    report = (folder / target['file_name']).read_bytes()
+    assert cells(report) == expected and not watermark(report) and not pending_cells(report)
+    with ZipFile(BytesIO(report)) as package:
+        content = package.read('word/document.xml')
+        for note in (b'Internal scope decision R10', b'Private observation', b'Internal note', b'Customer waiver W-5'):
+            assert note not in content
+    assert_no_release(lab)
+    applicability(client, number, 'restore')
+    assert not preview(lab)['working_copy'] and cells(render.docs[-1]) == original
+
+
+def test_untested_exclusion_is_complete_but_restoring_it_does_not_invent_a_measurement(lab, render):
+    client, _, _ = begin(lab, mark_temperature=False)
+    applicability(client, 2, 'exclude')
+    assert not preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', 'N/A']
+    restored = applicability(client, 2, 'restore')
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+    ok(client.post(TESTED, json=command(1, **step(2))))
+    temperature(client, restored['version'], '20', 'N/A', comment_edited=True)
+    assert preview(lab)['working_copy']
+    assert ok(client.get('/api/projects/P1/group-completion'))['summary']['not_applicable'] == 0

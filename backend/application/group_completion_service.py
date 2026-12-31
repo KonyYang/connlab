@@ -212,7 +212,7 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
             active = {key for key, row in evidence.items() if row['not_applicable']}
         notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
         execution = execution_snapshot(plan, events, notes, active, facts['exclusions'], facts['professional'],
-                                       initial=facts.get('initial', {}).get(matrix))
+                                       initial=facts.get('initial', {}).get(matrix), drafts=facts['drafts'])
     except ValueError:
         logger.warning('Cannot match execution history to the confirmed Matrix for %s', version.project_id,
                        exc_info=True)

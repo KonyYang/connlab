@@ -67,9 +67,10 @@ function move(event:KeyboardEvent<HTMLTextAreaElement>,column:Field) {
 type Props={
   field:Field;hint?:string;value:Row;edits:WorksheetEdits;locked:boolean;
   direct?:boolean;help?:string;wordings?:string[];reading?:TemperatureCheck;
+  onExclude?:()=>void;excluded?:boolean;
   quick:boolean;source?:QuickFillSource;withdraw:boolean;
 };
-export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading}:Props) {
+export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,direct,help,wordings,reading,onExclude,excluded}:Props) {
   const input=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false);
   const [skip,setSkip]=useState(false);
@@ -77,7 +78,9 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   const [active,setActive]=useState<number>();
   const key=rowKey(value);
   const comment=field==='comment';
-  const items=comment?comments:wordings??[];
+  // Keep the authored fields available for restoration without presenting them as current outcomes.
+  const display=excluded ? (comment?'N/A':'') : value[field];
+  const items=excluded?[]:comment?comments:wordings??[];
   const opened=active!==undefined && active<items.length && !locked;
   const accepting=quick && source && hint && !opened && !skip;
   const label=comment?'Comment options':'Result options';
@@ -93,6 +96,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   });
   const select=(text:string)=>{
     setActive(undefined);
+    if (comment && text==='N/A' && onExclude) return onExclude();
     const explicit=comment && edits.currentExecution && edits.snapshot.get(key)?.saved?.auto_comment;
     if (text===menuValue && !explicit && (direct || !comment || menuValue!==value[field])) return;
     edits.editCell(value,field,text,{menu:true,withdraw:!comment && withdraw});
@@ -107,7 +111,7 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
     resize();
     window.addEventListener('resize',resize);
     return ()=>window.removeEventListener('resize',resize);
-  },[value[field],hint]);
+  },[display,hint]);
 
   function keyDown(event:KeyboardEvent<HTMLTextAreaElement>) {
     if (composing.current || event.nativeEvent.isComposing || event.keyCode===229 || locked) return;
@@ -167,8 +171,10 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
     aria-description={direct && hint && !value[field]?'Suggestion only: '+hint+'. Tab moves without accepting. Check Tested only after verifying this result.':accepting?'Press Tab to accept '+hint+'. Press Esc before Tab to skip.':undefined}
     aria-autocomplete={items.length?'list':undefined} aria-controls={opened?listId:undefined}
     aria-activedescendant={opened?listId+'-'+active:undefined}
-    value={value[field]} placeholder={skip?undefined:hint}
+    value={display} placeholder={skip || excluded?undefined:hint}
+    onPaste={locked?event=>event.preventDefault():undefined}
     onChange={event=>{
+      if (locked) return;
       setActive(undefined);
       let next=event.target.value;
       const position=event.target.selectionStart;

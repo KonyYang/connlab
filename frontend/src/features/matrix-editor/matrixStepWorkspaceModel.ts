@@ -353,7 +353,8 @@ export function buildPreviewStepNoteLookup(
       }
     });
   });
-  return { forStep, itemSectionByMarker, sampleNote: previewGroup?.sample_note ?? null };
+  // The current group already includes any import defaults. A cleared note stays cleared.
+  return { forStep, itemSectionByMarker, sampleNote: selectedGroup?.sampleNote || null };
 }
 
 export function formatConciseItemSectionNote(stepNo: number, noteText: string): string {

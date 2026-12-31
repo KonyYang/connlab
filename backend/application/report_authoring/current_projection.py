@@ -79,8 +79,11 @@ def _execution_rows(inputs, read):
         _, step = _target(plan, draft)
         if not supports_current_result(step):
             continue
-        if (not facts[key]['effective_tested'] or draft.get('suggestion_id')
-                or key in limits and draft['version'] <= limits[key]['version']):
+        if draft.get('excluded_from_execution'):
+            # Only the applicability marker is public. Keep the original cells and reason in the editor.
+            draft = dict(draft, result='', comment='N/A')
+        elif (not facts[key]['effective_tested'] or draft.get('suggestion_id')
+              or key in limits and draft['version'] <= limits[key]['version']):
             draft = dict(draft, result='', comment='')
         else:
             # Baseline text sent with a partial edit is not itself an adopted result.
@@ -125,7 +128,8 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             row = current_rows[key]
             if not matches_table(step, entry) or _cells(row) != entry[2]:
                 raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
-            if not fact.get('confirmation_issue') and not evidence['linked'] and _complete(step, row):
+            excluded = row.get('excluded_from_execution') and fact['restriction'] == 'not_applicable'
+            if not fact.get('confirmation_issue') and not evidence['linked'] and (excluded or _complete(step, row)):
                 continue
             working = True
             if any(entry[2]):

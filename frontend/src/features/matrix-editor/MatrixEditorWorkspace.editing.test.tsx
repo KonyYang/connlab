@@ -1477,6 +1477,42 @@ describe("MatrixEditorWorkspace editing behavior", () => {
     expect(screen.queryByRole("checkbox", { name: "Include group Group 8a" })).toBeNull();
   });
 
+  it.each(["manual", "imported"])("reopens the current %s sample notes after renumbering, deletion and clearing", async (origin) => {
+    const preview = buildImportPreview();
+    preview.groups[0].sample_note = "Step 1: not tested; Step 2: SN3";
+    preview.groups[0].steps = [{
+      sequence: 2, raw_token: "2(a)", source_note: "(a) Inspect housing", source_note_origin: "step",
+      source_item_section_note: "Section: 1.1* Upper side", source_row_snapshot_id: "sr-2",
+      source_row_index: 2, source_table_index: 0, test_item: "Visual Examination",
+      duration_status: "deferred", warnings: [],
+    }];
+    const imported = origin === "imported";
+    const seed = buildSessionSeed();
+    const { groups, rows, cells } = seed.editor_draft;
+    for (const note of ["Step 2: not tested; Step 1: SN3", "Step 1: SN3", "", null]) {
+      const reordered = note?.startsWith("Step 2:");
+      const current = { ...seed, source_preview_payload: imported ? preview : null, editor_draft: {
+        groups: [{ ...groups[0], source_group_snapshot_id: imported ? "sg-1" : null,
+          sample_quantity_expression: "5(b)", sample_note: note }],
+        rows: [{ ...rows[0], source_row_snapshot_id: imported ? "sr-2" : null },
+          ...(reordered ? [{ ...rows[0], draft_row_id: "row-2", row_order: 2 }] : [])],
+        cells: [{ ...cells[0], cell_value: "1(a)" },
+          ...(reordered ? [{ ...cells[0], draft_row_id: "row-2", cell_value: "2" }] : [])],
+      } };
+      apiMocks.fetchMatrixEditorSession.mockResolvedValueOnce(current);
+      const workspace = render(<MatrixEditorWorkspace projectId="P1" onBackToWorkbench={() => {}} />);
+      await screen.findByLabelText("Step 1 description");
+      expect(screen.queryByText(preview.groups[0].sample_note)).toBeNull();
+      expect(screen.queryByText(note || "(b)")).toBeTruthy();
+      if (imported) {
+        expect(screen.getByText("1(a) Inspect housing")).toBeTruthy();
+        expect(screen.getByText("Step 1 | Section:1.1*Upper side")).toBeTruthy();
+      }
+      workspace.unmount();
+    }
+    expect(apiMocks.saveMatrixEditorSessionDraft).not.toHaveBeenCalled();
+  });
+
   it("keeps notes and manual text with the original source rows when identical tests swap numbers", async () => {
     const seed = buildSessionSeed();
     const preview = buildImportPreview();

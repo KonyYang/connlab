@@ -13,7 +13,7 @@ const valueOrBlank=(text:string)=>text||'(blank)';
 type Props={
   step:WorksheetRow; link:StepLink; base:Row; value:Row; edits:WorksheetEdits; entry?:Entry;
   measurement?:WorksheetMeasurement;
-  editable:boolean; stale:boolean; signed:boolean;
+  editable:boolean; stale:boolean; signed:boolean; applicability?:boolean;
   basis?:ReactNode; sources?:(step:StepLink)=>ReactNode; openData?:(step:StepLink)=>void;
   openMeasurement?:()=>void; openEvidence?:()=>void;
   onWithdraw?:()=>void; close:()=>void; onReviewBasis?:()=>void;
@@ -39,10 +39,17 @@ function ResolveEntry({entry,edits,value,base,stale}:{entry:Entry;edits:Workshee
   const action=entry.retry && 'outcome' in entry.retry?'Retry confirmation':'Retry save';
   if (latest) return <>
     <Comparison value={value} other={entry.savedChoice ?? latest} latest/>
+    {entry.retry?.applicability && <dl className="c6-compare-fields"><div>
+      <dt>Applicability</dt>
+      <dd><span>My input</span><bdi>{entry.retry.applicability==='exclude'?entry.retry.exclusion_reason:'Restore applicability'}</bdi></dd>
+      <dd><span>Saved value</span><bdi>{latest.excluded_from_execution || latest.decision?.outcome==='not_applicable'
+        ? latest.exclusion_reason || latest.observation || 'N/A' : 'Applicable'}</bdi></dd>
+    </div></dl>}
     {latest.decision && <div>{labels[latest.decision.outcome]} · {latest.decision.confirmed_by}</div>}
     <div className="c6-direct-actions">
       <ActionButton size="compact" icon="refresh" onClick={()=>edits.discard(key)}>Use saved value</ActionButton>
-      {!stale && latest.basis===value.basis && !entry.uncertainWrite &&
+      {!stale && latest.basis===value.basis && !entry.uncertainWrite && !entry.retry?.applicability &&
+        !(edits.currentExecution && latest.excluded_from_execution) &&
         <ActionButton size="compact" icon="save" onClick={()=>edits.keepMine(key)}>Keep my input</ActionButton>}
     </div>
   </>;
@@ -112,6 +119,25 @@ function ReviewObservation({step,value,edits,entry,onException}:{step:WorksheetR
   </div>;
 }
 
+function Applicability({entry,edits,value,disabled}:Pick<Props,'entry'|'edits'|'value'> & {disabled:boolean}) {
+  const [reason,setReason]=useState(entry?.retry?.exclusion_reason ?? '');
+  const saved=entry?.saved;
+  if (saved?.excluded_from_execution) return <div className="c6-review">
+    <strong>Reason for N/A</strong>
+    <p>{saved.exclusion_reason || saved.observation}</p>
+    <ActionButton icon="undo" size="compact" disabled={disabled || !!entry?.status}
+      onClick={()=>edits.changeApplicability(value,'restore')}>Restore applicability</ActionButton>
+  </div>;
+  return <div className="c6-review">
+    <label className="c6-observation">Reason for N/A
+      <textarea rows={2} maxLength={2000} disabled={disabled || !!entry?.retry?.applicability}
+        value={reason} onChange={event=>setReason(event.target.value)}/>
+    </label>
+    <ActionButton icon="check" size="compact" disabled={disabled || !!entry?.status || !reason.trim()}
+      onClick={()=>edits.changeApplicability(value,'exclude',reason)}>Confirm N/A</ActionButton>
+  </div>;
+}
+
 export function WorksheetStepDetails(props:Props) {
   const {step,link,entry,value,edits,measurement,close,basis,sources,openData,openMeasurement,openEvidence,editable}=props;
   const {currentExecution,record,clear,row,disabled,savingExecution,status,selectSource,review,executionNotice}=useTestedStep(rowKey(value));
@@ -125,7 +151,8 @@ export function WorksheetStepDetails(props:Props) {
   const current=decision?.outcome ?? (signed?measurement?.outcome:undefined);
   const approver=decision ?? (signed?measurement:undefined);
   const tested=row?.state==='tested';
-  const na=decision?.outcome==='not_applicable' || row?.restriction==='not_applicable';
+  const na=decision?.outcome==='not_applicable' || row?.restriction==='not_applicable' ||
+    currentExecution && !!entry?.saved?.excluded_from_execution;
   const hasSources=!!(sources || openEvidence);
   useLayoutEffect(()=>{
     const node=panel.current;
@@ -147,9 +174,11 @@ export function WorksheetStepDetails(props:Props) {
       : <div>{executionNotice ?? (tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>)}
     {status.roundPending && <strong>{pendingRetestLabel}</strong>}
     {failed && <ResolveEntry entry={entry} edits={edits} value={value} base={props.base} stale={props.stale}/>}
-    {currentExecution && (entry?.saved?.temperature_conflict || entry?.saved?.customer_exemption) &&
+    {props.applicability && !status.roundPending && !entry?.latest && <Applicability key={String(!!entry?.saved?.excluded_from_execution)}
+      value={value} entry={entry} edits={edits} disabled={!editable || disabled || !!failed}/>}
+    {currentExecution && !na && (entry?.saved?.temperature_conflict || entry?.saved?.customer_exemption) &&
       <label className="c6-observation">Customer exemption
-        <textarea rows={2} maxLength={500} disabled={!editable || savingExecution || !!failed}
+        <textarea rows={2} maxLength={500} disabled={!editable || savingExecution || !!failed || !!entry?.retry?.applicability}
           value={value.customer_exemption ?? ''}
           onChange={event=>edits.change({...value,customer_exemption:event.target.value})}
           onCompositionStart={()=>edits.compose(rowKey(value),true)}
@@ -177,7 +206,7 @@ export function WorksheetStepDetails(props:Props) {
           onClick={()=>review('pass')}>Confirm retest · Pass</ActionButton> :
           <span>Review the reading and Comment before confirming this retest.</span>}
       </div>}
-    {editable && !failed && !signed && !measurement && <ReviewObservation
+    {!props.applicability && editable && !failed && !signed && !measurement && <ReviewObservation
       key={JSON.stringify([value.result,value.comment])} value={value} step={step} entry={entry} edits={edits} onException={props.onException}/>}
     <div className="c6-direct-actions">
       {!currentExecution && basis}

@@ -52,6 +52,7 @@ def _last_projection(snapshot):
 
 
 def _project_plan(snapshot, *, execution_only=False):
+    from .current_results import supports_current_result
     preview = project_confirmed_matrix(snapshot)
     allocations = {g.confirmed_group_id: g.sample_note for g in snapshot.groups if g.sample_note}
     groups = []
@@ -99,6 +100,8 @@ def _project_plan(snapshot, *, execution_only=False):
                 step, intent, len(rows), len(group.steps), group.sample_quantity_expression,
                 sample_note=note,
             ))
+            if supports_current_result(row):
+                row['current_applicability'] = True
             # Measurement rows have no inspection intent. The same per-step
             # allocation still constrains their evidence and subsequent reviews.
             if note and not criterion:
