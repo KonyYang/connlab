@@ -256,11 +256,17 @@ def word_server(monkeypatch):
     state.options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
 
     class ApplicationProxy(SimpleNamespace):
+        @property
+        def Documents(self):
+            if 'close' in calls:
+                call('quit_ownership')
+            return documents
+
         def Quit(self):
             call('quit')
 
     def dispatch(_):
-        app = ApplicationProxy(Documents=documents, Options=state.options)
+        app = ApplicationProxy(Options=state.options)
         finalize(app, calls.append, 'release_application')
         return app
 
@@ -297,8 +303,8 @@ def test_preview_releases_document_before_quitting_word(word_server, failure, me
         assert method in [frame.name for frame in extract_tb(cause.__traceback__)]
     else:
         WordReportPreview().render(b'isolated', review={})
-    assert word_server.calls[-6:] == [
-        'close', 'release_document', 'quit', 'release_application', 'uninit', 'handle_close',
+    assert word_server.calls[-7:] == [
+        'close', 'release_document', 'quit_ownership', 'quit', 'release_application', 'uninit', 'handle_close',
     ]
     assert vars(word_server.options) == dict(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
     assert not word_server.output.parent.exists()
@@ -387,12 +393,19 @@ def test_close_first_diagnostic_still_rejects_missing_output(word_server):
     assert any(r['phase'] == 'verify_output' and r.get('status') == 'failed' for r in records)
 
 
-def test_preview_revokes_process_when_an_unexpected_document_remains(word_server):
-    word_server.foreign = True
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize('documents_unavailable', [False, True])
+def test_preview_revokes_process_when_quit_is_unsafe(word_server, documents_unavailable):
+    word_server.foreign = not documents_unavailable
+    if documents_unavailable:
+        word_server.failure = 'quit_ownership'
+    with pytest.raises(ValueError) as caught:
         WordReportPreview().render(b'isolated', review={})
+    if documents_unavailable:
+        assert isinstance(caught.value.__cause__, RuntimeError)
+        assert str(caught.value.__cause__) == 'first failure at quit_ownership'
     assert 'close' in word_server.calls and 'quit' not in word_server.calls
     assert word_server.calls.count('handle_close') == 1
+    assert word_server.calls[-4:] == ['quit_ownership', 'handle_close', 'release_application', 'uninit']
     assert not word_server.output.parent.exists()
 
 def test_diagnostic_cancel_waits_for_late_word_cleanup():

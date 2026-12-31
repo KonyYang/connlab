@@ -858,6 +858,7 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
                         raise OfficeAutomationUnavailable('Unexpected Word documents remain. Quit was skipped.')
             except Exception as exc:
                 owned_word = False
+                _release_preview_call_locals(exc, document, word)
                 if cleanup_error is None:
                     cleanup_error = exc
                 cleanup('release_handle', lambda: on_owned_word(None))
