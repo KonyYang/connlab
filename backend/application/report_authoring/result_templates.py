@@ -71,7 +71,7 @@ def _result_key(text):
         text = re.sub(r'\s*@\s*', '@', text)
     if '°' in text:
         # Ignore the table number only in the comparison. Keep the test current.
-        text = re.sub(r'(?<=[CA])\s*[,;.]?\s*(?:Details see )?Table[ -]\d+$', '', text, flags=re.I)
+        text = re.sub(r'(?<=[CA])\s*[,;.]?\s*(?:Details see )?Table[ -]?\d+$', '', text, flags=re.I)
     text = re.sub(r'\s*~\s*', '~', text)
     return re.sub(r'\s*[,;]\s*(?=Un-mating\b|ΔR|No )', '; ', text)
 

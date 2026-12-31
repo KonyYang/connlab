@@ -100,6 +100,19 @@ def test_inherited_load_and_reference_only_text_are_checked_without_changing_inp
     assert saved['execution_details'][1]['condition'] == ''
 
 
+def test_compact_table_number_preserves_the_reading_and_load_in_group_seven(case, render):
+    client, rows = case['client'], seven()
+    plan = read(client)
+    rows[1].update(requirement='T-Rise ≤30℃', result='T-Rise ≤12.6℃@75A\nDetails see table1')
+    assert ok(client.post(DETAILS, json=save(plan, rows)))['done']
+    ok(preview(case))
+    assert tables(render.docs[-1])[0][3][4:] == [rows[1]['result'], 'Pass']
+    for version, reading in enumerate(('35℃@75A', '12.6℃@80A'), 1):
+        rows[1]['result'] = f'T-Rise ≤{reading}\nDetails see table1'
+        saved = ok(client.post(DETAILS, json=save(plan, rows, version)))
+        assert not saved['done'] and saved['execution_details'][1]['outcome'] == 'review'
+
+
 def seed_legacy_pass(case, request):
     """Simulate the old writer's cached Pass and completed parent in the isolated fixture."""
     ok(case['client'].post(DETAILS, json=request))
