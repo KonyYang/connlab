@@ -618,7 +618,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   writeLocked:moved || writeLocked || adoption.applied || !!operation || !!record?.detachedDetail,
                   readback:progress.readbacks.get(key)};
                 const state=context(common);
-                const openStep:LaunchStep|undefined=edits?.currentExecution && edits.data.plan_editable!==false && state.allowed && !readOnly &&
+                const openStep:LaunchStep|undefined=edits?.currentExecution && edits.data.plan_editable && state.allowed && !readOnly &&
                   !batch && !peerIssue && !readingPeer && !reportSave?.generating && !reportSave?.uncertain ?
                   (action,anchor)=>{
                     select(match);
@@ -637,7 +637,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                 if (edits?.currentExecution && entry && (entry.detailWrite && !panel || saved?.execution_details?.length)) {
                   return <Fragment key={key}><ExecutionDetailRows headers={headers} index={index}
                     edits={edits} entry={entry} value={state.value} step={match.step} revision={plan.revision}
-                    locked={!!(state.locked || !state.allowed || readOnly || entry.uncertainWrite || edits.data.plan_editable===false)}
+                    locked={!!(state.locked || !state.allowed || readOnly || entry.uncertainWrite || !edits.data.plan_editable)}
                     open={openStep} full={showDescription} selected={match===active} select={()=>select(match)}
                     sources={sources && selected && match===active ? <details><summary>Step sources</summary>
                       {sources(selected)}</details>:undefined}/>{panel}</Fragment>;

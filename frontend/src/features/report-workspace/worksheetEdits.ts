@@ -476,7 +476,7 @@ export class WorksheetEdits {
     const key=rowKey(value);
     const current=this.entries.get(key);
     const saving=current?.status==='saving';
-    if (!this.currentExecution || this.data.plan_editable===false || this.locked || this.matrixMoved || current?.needsRefresh ||
+    if (!this.currentExecution || !this.data.plan_editable || this.locked || this.matrixMoved || current?.needsRefresh ||
         current?.detachedDetail || this.matrixRevision!==undefined && revision!==this.matrixRevision ||
         current?.status==='confirming' || conflictLocked(current) || this.history.checking(key) ||
         (current?.status && !current.detailWrite) || options.apply && saving) return false;
@@ -494,7 +494,7 @@ export class WorksheetEdits {
   }
   keepDetailChanges(key:string) {
     const entry=this.entries.get(key);
-    if (!entry?.detailWrite || this.locked || entry.status!=='conflict' || !entry.latest ||
+    if (!entry?.detailWrite || !this.data.plan_editable || this.locked || entry.status!=='conflict' || !entry.latest ||
         !entry.saved || entry.saved.version>=entry.latest.version) return;
     const {detailWrite,latest,saved}=entry;
     const merged=mergeDetailInput(saved.execution_details ?? [],detailWrite.execution_details,latest.execution_details ?? []);
@@ -507,7 +507,7 @@ export class WorksheetEdits {
   private queueDetails(request:DetailWrite) {
     const key=rowKey(request);
     const current=this.entries.get(key);
-    if (!current || current.detailWrite!==request || current.detachedDetail || this.data.plan_editable===false ||
+    if (!current || current.detailWrite!==request || current.detachedDetail || !this.data.plan_editable ||
         !this.currentExecution || this.matrixMoved) return;
     this.update(key,{value:current.value,saved:current.saved,detailWrite:request,status:'saving'});
     this.writes.push(async()=>{

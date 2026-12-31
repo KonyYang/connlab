@@ -44,7 +44,7 @@ function sheet():WorksheetPlan {
     qualitative:s.test===visual,normal_result:s.test===visual?'No detriment':undefined}))}))};
 }
 function drafts() {
-  return {...identity,current_execution:true,editable:true,reason:'',rows:saved,result_confirmation:true,review_token:'current',
+  return {...identity,current_execution:true,editable:true,plan_editable:true,reason:'',rows:saved,result_confirmation:true,review_token:'current',
     adoption:{basis:'none',token:'draft',can_save:false,message:'',ready:0,written:0,outdated:0,conflicts:0}};
 }
 function progress() {
@@ -272,10 +272,11 @@ it('can build several empty rows first, copy structure, order them and enter sam
   expect(command.execution_details[0].detail_id).not.toBe(prior.detail_id);
 });
 
-it('does not offer shape edits on a protected imported table',async()=>{
-  vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),plan_editable:false},
+it.each([false,undefined])('keeps ordinary input without offering plan edits when access is %s',async access=>{
+  vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),plan_editable:access},
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
   await show();
+  expect(text('Step 1 Result').disabled).toBe(false);
   expect(screen.queryByRole('button',{name:'Add at step 3'})).toBeNull();
   expect(getReportStepPlan).not.toHaveBeenCalled();
 });

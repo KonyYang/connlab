@@ -11,7 +11,7 @@ const step={row_id:'rise',token:'3',test:'Temperature rise (Post MFG)',descripti
 const initial:WorksheetDraft={group_id:'g7',row_id:'rise',step_token:'3',current_execution:true,result:'≤12.6 °C @ 75 A',
   comment:'Pass',observation:'',version:3,basis:'none',base_result:'',base_comment:'',decision:null};
 const key=rowKey(initial);
-const data={project_id:'p',matrix_id:'m',editable:true,reason:'',current_execution:true};
+const data={project_id:'p',matrix_id:'m',editable:true,reason:'',current_execution:true,plan_editable:true};
 function store(row:WorksheetDraft) {
   const edits=new WorksheetEdits({...data,rows:[row]},true);
   edits.subscribe(()=>{});
@@ -27,6 +27,15 @@ beforeEach(()=>{
   vi.mocked(saveWorksheetDetails).mockImplementation(async(_,request)=>saved(request));
 });
 afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
+
+it.each([undefined,false])('does not start a detail write without confirmed plan access (%s)',async access=>{
+  const edits=new WorksheetEdits({...data,plan_editable:access,rows:[initial]},true,12);
+  expect(edits.changeDetails(initial,12,rows,{apply:true})).toBe(false);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
+  expect(edits.snapshot.get(key)?.saved?.result).toBe(initial.result);
+  edits.stop();
+});
 
 it('keeps locally inserted rows alongside newer readings only for the exact unchanged structure',()=>{
   const base={...initial,step_id:'p',execution_scope_id:'scope',execution_details:rows};

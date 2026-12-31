@@ -41,7 +41,7 @@ export function MatrixConditionDecision({ change, cancel, confirm, disabled }: P
       </header>
       <div className="mx-review-body">
         <ul>{change.steps.map((step, index) => <li key={index}>{step}</li>)}</ul>
-        <p><strong>Correct original entry</strong> if you already tested under the new condition. Keep the results and progress.</p>
+        <p><strong>Correct original entry</strong> if you tested under the new condition. Results are kept. Recheck any execution details and mark them Done again.</p>
         <p><strong>New test required</strong> if the condition has changed. Keep the original records and mark these steps as pending.</p>
       </div>
       <ActionBar label="Test condition decision">

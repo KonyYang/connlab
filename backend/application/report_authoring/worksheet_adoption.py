@@ -583,7 +583,9 @@ def worksheet_check(service, store, project, matrix):
     service.editing_context(plan, result)
     word, state, source = read_word_source(service.authoring, service.reader, project, matrix,
                                            include_context=True)
-    _plan_access(service, result, state)
+    needs_projection = _needs_projection(service, result)
+    if needs_projection:
+        _plan_access(service, result, state)
     if word['status'] == 'saved_content':
         return dict(word=word, drafts=_drafts_without_word_evidence(result))
     contexts = word.pop('contexts', None)
@@ -592,7 +594,7 @@ def worksheet_check(service, store, project, matrix):
         # Reuse the checked bytes and row contexts even when no draft has survived.
         index = _index(word['groups'], contexts) if contexts is not None else None
         comparison = Comparison(service, state, plan, source[2], word['basis'], current_index=index)
-    if _needs_projection(service, result):
+    if needs_projection:
         # Never retry unreadable rows with a weaker parser. An adapter without
         # context on a readable file still requires the normal adoption reader.
         index = {} if not word['groups'] else None
@@ -622,8 +624,7 @@ def project_drafts(service, result, *, overview=False, state=None, include_measu
         return result
     if state is None:
         if not _needs_projection(service, result):
-            if not overview:
-                result.update(plan_editable=False, plan_blocked='Open the report to prepare Chapter 6 first.')
+            # Without a report there is no plan-editing context to advertise.
             return result
         state = service.authoring.repository.get(project)
         if not overview:
