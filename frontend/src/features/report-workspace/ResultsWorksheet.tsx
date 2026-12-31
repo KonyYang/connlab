@@ -51,9 +51,11 @@ export default function ResultsWorksheet(props:Props) {
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
   const scope=JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision]);
   const destination=move?.scope===scope?move.step:undefined;
+  const onMatrixMove=props.reportSave?.onMatrixMove;
   const onMove=useCallback((step:StepLink,revision?:number)=>{
     follow({scope,step,revision});
-  },[scope]);
+    onMatrixMove?.();
+  },[scope,onMatrixMove]);
   const sheet=<Sheet key={JSON.stringify([scope,destination,move?.revision,attempt])}
     {...props} target={destination ?? props.target} onMove={onMove}
     retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;

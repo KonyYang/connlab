@@ -4,7 +4,7 @@ from io import BytesIO
 from docx import Document
 from sqlalchemy import select
 
-from backend.application.report_authoring import internal_state, version_comparison
+from backend.application.report_authoring import internal_state
 from backend.application.report_authoring.document_review import ReportDocumentReview
 from backend.infrastructure.storage.models_report_authoring import ReportAuthoringRevisionModel
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
@@ -20,8 +20,7 @@ def test_edit_reopen_preview_and_generate_do_not_need_internal_versions(workspac
     def no_history(*_args, **_kwargs):
         raise AssertionError('Ordinary editing cannot consult an earlier report')
 
-    monkeypatch.setattr(internal_state, '_version_item', no_history)
-    monkeypatch.setattr(version_comparison, 'comparable_outputs', no_history)
+    monkeypatch.setattr(internal_state, '_issued_item', no_history)
     monkeypatch.setattr(ReportAuthoringRepository, 'before_output', no_history)
     monkeypatch.setattr(ReportDocumentReview, '_retained_chain', no_history)
     state = enter(client)

@@ -162,14 +162,19 @@ def test_save_other_chapter_after_preview_does_not_publish_results_to_an_old_lay
         assert [row[-2:] for row in tables['Step'][1:]] == [['23.5', 'Pass']] + [['No detriment', 'Pass']] * 2
 
 
-def test_edited_size_survives_two_reorders_with_matching_sequence_methods_and_results(workspace, render):
+def _fill_current_results(workspace, temperature='20'):
     client = workspace['client']
     edit_size(client, '5 pcs')
     edit_method(client, enter(client))
     plan = snapshot(workspace['factory'])
     for i in (1, 2, 3):
         ok(client.post(TESTED, json=command(i - 1, **target(plan, i), current_execution=True)))
-    ok(client.post(DRAFTS, json=edit(**target(plan, 3), result='20', observation='', comment='', current_execution=True)))
+    ok(client.post(DRAFTS, json=edit(**target(plan, 3), result=temperature, observation='', comment='', current_execution=True)))
+
+
+def test_edited_size_survives_two_reorders_with_matching_sequence_methods_and_results(workspace, render):
+    client = workspace['client']
+    _fill_current_results(workspace)
     for rise_first in (True, False):
         publish(client, swap_temperature)
         enter(client)
@@ -178,6 +183,28 @@ def test_edited_size_survives_two_reorders_with_matching_sequence_methods_and_re
         for doc in (Document(BytesIO(render.docs[-1])), Document(output)):
             check_document(doc, rise_first)
         output.rename(workspace['root'] / f'generated-{rise_first}.docx')
+
+
+@pytest.mark.office_integration
+def test_current_plan_preview_with_installed_word_and_later_result(workspace):
+    from base64 import b64decode
+    import pdfplumber
+
+    client = workspace['client']
+    _fill_current_results(workspace, '22.5')
+    publish(client, swap_temperature)
+    enter(client)
+    rendered = ok(preview(workspace))
+    with pdfplumber.open(BytesIO(b64decode(rendered['content_base64']))) as pdf:
+        assert rendered['page_count'] == len(pdf.pages)
+        visible = ''.join(''.join((page.extract_text(use_text_flow=True) or '').split()) for page in pdf.pages)
+    for token in ('5pcs', 'Enteredbytheoperator', '22.5', 'Nodetriment'):
+        assert token in visible, visible
+    temp = target(snapshot(workspace['factory']), 1)
+    ok(client.post(DRAFTS, json=edit(1, **temp, result='23.5', observation='', comment='Pass', current_execution=True)))
+    report = Document(generate(workspace))
+    check_document(report, True, with_results=False)
+    assert '23.5' in report.element.xml and '22.5' not in report.element.xml
 
 
 @pytest.mark.parametrize('number, row, column, value, corrected', [

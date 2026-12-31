@@ -106,3 +106,46 @@ def test_customer_review_is_bound_to_current_cells_and_excludes_private_text(wor
             data = package.read(part)
             assert b'Private observation' not in data
             assert b'Customer scope, internal only' not in data
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_customer_copy_cannot_be_reused_after_a_result_change(workspace, conversions, monkeypatch, interrupted):
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session
+
+    client, folder = workspace['client'], workspace['folder']
+    plan = snapshot(workspace['factory'])
+    request = customer_request(enter(client))
+    for i in (1, 2, 3):
+        ok(client.post(TESTED, json=command(i - 1, **target(plan, i), current_execution=True)))
+    temp = target(plan, 3)
+    ok(client.post(DRAFTS, json=edit(**temp, result='20', observation='', comment='', current_execution=True)))
+    generate = BASE + '/customer/generate'
+    if interrupted:
+        commit = Session.commit
+
+        def interrupt(session):
+            if list(folder.glob('*.docx')):
+                raise SQLAlchemyError('Interrupted after installation')
+            return commit(session)
+
+        with monkeypatch.context() as scope:
+            scope.setattr(Session, 'commit', interrupt)
+            failed = client.post(generate, json=request)
+            assert failed.status_code == 409 and 'installed' in failed.text
+    else:
+        saved = ok(client.post(generate, json=request))
+        assert ok(client.post(generate, json=request))['revision'] == saved['revision']
+    path, = folder.glob('*.docx')
+    identity = path.read_bytes(), path.stat().st_ino
+    ok(client.post(DRAFTS, json=edit(1, **temp, result='35', observation='', comment='Pass',
+                                     comment_edited=True, current_execution=True)))
+    stale = client.post(generate, json=request)
+    assert stale.status_code == 409 and 'results changed' in stale.text
+    if not interrupted:
+        customer = saved['customer_outputs'][-1]
+        check = dict(expected_revision=saved['revision'], output_id=customer['output_id'],
+                     output_sha256=customer['artifact']['sha256'])
+        assert client.post(BASE + '/customer/check', json=check).status_code == 409
+    assert (path.read_bytes(), path.stat().st_ino) == identity
+    assert len(conversions) == 1

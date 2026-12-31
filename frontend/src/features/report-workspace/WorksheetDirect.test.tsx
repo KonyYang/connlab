@@ -609,6 +609,57 @@ it.each(['clean','unsaved','ambiguous','same revision'])('verifies a changed pee
   expect(getWorksheet).toHaveBeenCalledTimes(3);
 });
 
+it('reopens the current sequence and methods after a moved result without a page reload',async()=>{
+  const {ReportContentEditor}=await import('./ReportContentEditor');
+  const {PreviewContext}=await import('./previewInputs');
+  rows=[blank,{...last,token:'2'},{...rise,token:'3'}];
+  const {state}=currentExecution();
+  const report:ReportAuthoringState={
+    project_id:'direct',revision:3,sources:[],mappings:[],base_source_id:'approved',
+    context:{dl_number:'DL-005',matrix_id:'plan',steps:[]},
+    live:{status:'current',internal:true,current_workspace:true,structured_content:true,message:'',
+      file_name:'Report.docx',protected:false,versions:[],legacy_purpose:''},
+    outputs:[{output_id:'saved',file_name:'Report.docx',operation:'prepare_base',status:'needs_review',
+      issues:[],base_source_id:'approved',download_url:'/saved',artifact:{sha256:'internal'}}],
+  };
+  const table=(id:string,values:string[][])=>({id,kind:'table' as const,editable:true,layout:[],
+    rows:values,editable_cells:values.map(row=>row.map(()=>true)),notes:[]});
+  const readOutline=vi.fn(async()=>({output_id:'saved',revision:3,chapters:[
+    {id:'sequence',number:4,title:'4. Test sequence',blocks:[table('tests',[
+      ['Test Items','Test Sequence'],['','1'],['T-rise',rows.find(row=>row.row_id===rise.row_id)!.token],['Sample size','5']])]},
+    {id:'methods',number:5,title:'5. Test methods',blocks:[table('methods',[
+      ['Test Items','Test Method','Condition','Requirement'],
+      ...rows.map(row=>[row.test,row.method??'',row.condition??'',row.requirement??''])])]},
+    {id:'results',number:6,title:'6. Test results',blocks:[]},
+  ]}));
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    rows=[{...rise,token:'1'},{...blank,token:'2'},last];
+    state.rows=progress().rows;
+    saved=[{...receipt(row),step_token:'1'}];
+    return {...saved[0],matrix_id:'plan',retargeted_request_id:row.request_id};
+  });
+  render(<InternalReportMode.Provider value><PreviewContext.Provider value={{onActiveChange:vi.fn()}}>
+    <ReportContentEditor projectId="direct" state={report} initialChapter={6} disabled={false} llcr={null} equipment={null}
+      onChanged={vi.fn()} beginOperation={()=>vi.fn()} saveRef={{current:null}} importActions={()=>null}
+      onPrepareAction={vi.fn()} fileActions={null} onOpenReportInWord={vi.fn()} leaveTool={()=>true} worksheetDisabled={false}
+      onWorksheetPendingChange={vi.fn()} onDirtyChange={vi.fn()} readOutline={readOutline} showHeader={false}
+      onHeaderShown={vi.fn()} handledLink="" setHandledLink={vi.fn()} onCompareProject={vi.fn()}
+      revisionEditing={false} onRevisionEditingChange={vi.fn()}/>
+  </PreviewContext.Provider></InternalReportMode.Provider>);
+  await screen.findByRole('textbox',{name:'Step 3 Result'});
+  set('3 Result','22.5');
+  await waitFor(()=>expect(field('1 Result').value).toBe('22.5'));
+  const picker=screen.getByRole('combobox',{name:'Report section'});
+  await waitFor(()=>expect(picker).toHaveProperty('disabled',false));
+  fireEvent.change(picker,{target:{value:'sequence'}});
+  const sequence=await screen.findByRole('table') as HTMLTableElement;
+  expect(within(sequence.rows[2]).getByDisplayValue('1')).toBeTruthy();
+  fireEvent.change(picker,{target:{value:'methods'}});
+  await waitFor(()=>expect(within((screen.getByRole('table') as HTMLTableElement).rows[1]).getByDisplayValue('T-rise')).toBeTruthy());
+  expect(readOutline).toHaveBeenCalledTimes(2);
+  expect(saveWorksheetDraft).toHaveBeenCalledOnce();
+});
+
 it.each(['wrong request','wrong row','not saved'])('rejects same-plan Tested relocation with %s',async problem=>{
   const {state,write}=currentExecution();
   write.mockImplementation(async(_,command)=>{

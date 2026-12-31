@@ -212,7 +212,7 @@ def worksheet_word(authoring, reader, project_id, matrix_id, *, confirming=False
     return word
 
 
-def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False, locate=False):
+def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=False, include_context=False):
     """Keep the exact source and report revision available for same-request draft checks."""
     if not matrix_id or authoring.project_context(project_id)['matrix_id'] != matrix_id:
         raise ReportAuthoringConflict('The confirmed Matrix changed. Reopen the step from Workbench.')
@@ -225,15 +225,13 @@ def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=Fal
             result['basis'] = 'none'
         if path is not None:
             try:
-                if (state.live or {}).get('internal') and not locate:
+                if (state.live or {}).get('internal'):
                     content = state.live['content']
                     if content['source_id'] != latest(state).source_id:
                         raise ValueError('Review the current internal version.')
                     groups = content.get('groups', [])
                     if include_context or confirming:
                         result['contexts'] = {tuple(key): values for key,values in content.get('contexts', [])}
-                elif locate and getattr(reader, 'with_positions', None):
-                    groups, result['contexts'] = reader.with_positions(data)
                 elif (include_context or confirming) and getattr(reader, 'with_context', None):
                     groups, result['contexts'] = reader.with_context(data)
                 else:
@@ -252,7 +250,7 @@ def read_word_source(authoring, reader, project_id, matrix_id, *, confirming=Fal
                 notice = ('Word result rows, symbols or cell contents cannot be read reliably. '
                           'Only the Matrix plan is shown. Review the original Word in Report.')
     except (ValueError, OSError, CurrentReportFileConflictError) as error:
-        if not confirming and not locate and (saved := saved_worksheet_source(state, error)):
+        if not confirming and (saved := saved_worksheet_source(state, error)):
             _assert_same_authority(authoring, state, matrix_id)
             return dict(result, **saved), state, None
         notice = 'Cannot verify the current Word or its results tables. Check the original in Report.'

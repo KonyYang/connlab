@@ -18,6 +18,7 @@ from backend.domain.report_authoring import (
 class ReportAuthoringService:
     def __init__(self, *, repository, assets, inspect_upload, project_context, drafts=None, writer=None, results=None, result_writer=None, photos=None, customer=None, sections=None, tools_packages=None, batch_writer=None, inventory=None, document_inspector=None, visual_renderer=None, delivery_workspace=None, delivery_receipts=None, delivery_files=None, read_information=None):
         self.read_information = read_information
+        self.preparation = None
         self.live = None
         self.repository = repository
         self.assets = assets
@@ -849,13 +850,11 @@ class ReportAuthoringService:
         basis = {}
         if state.live.get('current_workspace'):
             from contextlib import nullcontext
-            from backend.infrastructure.office.report_authoring.project_word import prepare_word
             from .current_projection import OutputView
-            from .project_information import WorkingReportPreparation
 
             # The saved layout alone lacks the latest Matrix and Chapter 6. A review
             # copy can use their current projection, but it grants no release receipt.
-            view = OutputView(lambda: nullcontext(WorkingReportPreparation(self, prepare_word)), None)
+            view = OutputView(lambda: nullcontext(self.preparation), None)
             content, info = view.render(state.project_id, state.revision)
             if info['working_copy']:
                 raise ReportAuthoringConflict('Check the outstanding Chapter 6 results before generating a customer report. '
@@ -1032,6 +1031,8 @@ class ReportAuthoringService:
             'issues': ['Customer review copy only. Not formally released.'], 'temperature_result_ids': [item['result_id'] for item in temperatures]}
         if external_word:
             record.update(external_word=True, review_layout_sha256=conversion_sha256)
+            if 'result_stamp' in basis:
+                record['result_stamp'] = basis['result_stamp']
         if decisions is not None:
             record.update(review_source_sha256=artifact.sha256, customer_decisions=decisions,
                           review_notices=self.customer.review_notices(generated.file_path))

@@ -204,6 +204,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const unavailableSelection = (selected === "consistency" && !canCheckChapters) || (selected === "notes" && !hasNotes);
   const selection = unavailableSelection ? "" : selected;
   const [attempt, setAttempt] = useState(0);
+  // Moving a current Matrix step changes the plan tables without changing the workspace revision.
+  const refreshMatrixChapters=useCallback(()=>setAttempt(value=>value+1),[]);
   const [conclusionRefreshAttempt, setConclusionRefreshAttempt] = useState<number>();
   const preferredTitle = useCurrentProfile().profile?.prepared_title ?? DEFAULT_LAB_TEST_TITLE;
   const written=useRef<{revision:number;output:string;chapter?:number} | undefined>(undefined);
@@ -310,8 +312,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
   const appendicesInTools = !internal && chapters.some(item => item.number !== null && item.number >= 3 && item.number <= 7);
   const desktopOptions = appendicesInTools ? options.filter(option => option.number) : options;
   const extraChapters = appendicesInTools ? options.filter(option => !option.number) : [];
-  const refreshingConclusion = chapter?.number===2 && attempt===conclusionRefreshAttempt && outline?.attempt!==attempt;
-  const unavailableConclusion = chapter?.number===2 && attempt===conclusionRefreshAttempt && !!outline?.error;
+  const needsFreshOutline = (chapter?.number===2 && attempt===conclusionRefreshAttempt) ||
+    ((chapter?.number===4 || chapter?.number===5) && attempt>0);
   const inactiveEditor=useRef<ChapterHandle>(null);
   const [chapterDirty, setDirty] = useState(false);
   const tables = useReportTables({drafts:shared,projectId,state,disabled:workspaceDisabled,beginOperation,onChanged});
@@ -552,6 +554,7 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           expectedWord:afterWrite && !contentOnlySave && state.live?.status==='current' && output.artifact ?
             {basis:output.artifact.sha256,file:state.live.file_name} : undefined,
           onReadError:setWorksheetReadFailed,uncertain:!!externalNotice || saving.checkReceipt || saving.rereadRequired,
+          onMatrixMove:refreshMatrixChapters,
           onReviewBasis:chapters.filter(c=>c.number===5).length===1 ? ()=>void choose(chapters.find(c=>c.number===5)!.id) : undefined,
           onBusy:setWorksheetBusy,onEdit:saving.markWorksheetEdit,onAuthored:saving.recordAuthored,
           blocked:dirty || held?internal?'Review the draft before replacing manual report text':'Review the draft before replacing manual Word text':stale?'Check earlier edits first':toolEdited?'Finish editing the tool first':
@@ -928,8 +931,8 @@ export function ReportContentEditor({ reviewOutputStep,onStepToolPending,interna
           {outline?.output === output.output_id && outline.error && <p role="status">{internal?'Report':'Word'} outline unavailable. <ActionButton icon="refresh" size="compact" type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>Retry {internal?'report':'Word'} outline</ActionButton></p>}
           {!outline.error && !firstBodyChapter && !chapter && <p>No chapter headings were identified in this {internal?'report':'Word report'}. Its report tools are available below.</p>}
           {ambiguousResults ? <p role="alert">Multiple Test results chapters found. Check the {internal?'report':'Word'} headings and select a chapter.</p>
-            : refreshingConclusion ? <p role="status">{internal?'Reading report chapters…':'Reading Word chapters…'}</p>
-            : unavailableConclusion ? null
+            : needsFreshOutline && outline.attempt!==attempt ? <p role="status">{internal?'Reading report chapters…':'Reading Word chapters…'}</p>
+            : needsFreshOutline && outline.error ? null
             : chapter ? chapterContent(chapter) : section === "results" ? resultsContent() : content(section)}
         </section>
       </ReportLayout>}

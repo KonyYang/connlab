@@ -90,11 +90,20 @@ class ReportDelivery:
     def customer_destination(self, state, basis=None):
         return self._customer_destination(self._ordinary_customer_snapshot(state), basis)
 
+    def _check_customer_results(self, state, customer):
+        from .current_projection import result_identity
+
+        # Editing Chapter 6 leaves the parent layout ID unchanged.
+        if 'result_stamp' in customer and customer['result_stamp'] != result_identity(self.authoring, state):
+            raise ReportAuthoringConflict(
+                'The test results changed. Keep the earlier customer file and generate a new review copy.')
+
     def current_customer_path(self, state, customer):
         current = state.customer_outputs[-1]
         if (current['output_id'] != customer['output_id'] or not state.outputs
                 or current.get('parent_output_id') != state.outputs[-1]['output_id']):
             raise ReportAuthoringConflict('Generate a customer report for the current Internal Report.')
+        self._check_customer_results(state, current)
         artifact = customer['artifact']
         if customer.get('external_word'):
             source = ReportSource(**artifact)
@@ -192,6 +201,7 @@ class ReportDelivery:
 
         def verify():
             service.live.require_write(state)
+            self._check_customer_results(state, output)
             current = self._ordinary_customer_snapshot(state)
             target = current['items'][-1]
             path = Path(target['target'])

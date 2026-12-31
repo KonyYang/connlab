@@ -160,17 +160,6 @@ def check_worksheet(project_id: str, matrix_id: str, response: Response,
     return _request(worksheet_check, service, store, project_id, matrix_id)
 
 
-@router.get('/basis')
-def worksheet_basis(project_id: str, matrix_id: Identity, group_id: Identity, row_id: Identity,
-                    step_token: Identity, response: Response, service=Depends(get_worksheet_drafts),
-                    store=Depends(get_measurement_store)):
-    from backend.application.report_authoring.worksheet_basis import compare_step
-
-    response.headers['Cache-Control'] = 'no-store'
-    return _request(compare_step, service, store, project_id, matrix_id,
-                    dict(group_id=group_id, row_id=row_id, step_token=step_token))
-
-
 @router.get('/drafts')
 def worksheet_drafts(project_id: str, matrix_id: str, response: Response, overview: bool = False,
                      service=Depends(get_worksheet_drafts),

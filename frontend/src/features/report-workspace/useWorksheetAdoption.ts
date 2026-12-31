@@ -58,6 +58,7 @@ export type ReportSave={
   onResume?:(cell:WorksheetCell)=>void;
   uncertain?:boolean;
   onReviewBasis?:()=>void;
+  onMatrixMove?:()=>void;
   expectedWord?:{basis:string;file:string};
   onReadError?:(failed:boolean)=>void;
   onBusy?:(busy:boolean)=>void;

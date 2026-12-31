@@ -17,10 +17,6 @@ from backend.application.matrix_import_commit_service import (
     MatrixImportCommitError,
     MatrixImportCommitNotFoundError,
 )
-from backend.application.matrix_revision_flow_service import (
-    CreateMatrixRevisionDraftCommand,
-    MatrixRevisionFlowConflictError,
-)
 from backend.application.matrix_fee_pending_rebase_service import (
     DeletePendingRebaseForMatrixDraftCommand,
     MatrixFeePendingRebaseResult,
@@ -148,47 +144,6 @@ class MatrixEditorSessionPublicationMixin:
                 superseded_reason="Matrix Editor saved draft confirm.",
                 condition_action=command.condition_action,
                 condition_token=command.condition_token,
-            )
-        except LookupError as exc:
-            raise MatrixEditorSessionActiveChangedError(
-                "Matrix was updated. Reload the latest Matrix to continue."
-            ) from exc
-
-    def _publish_as_revision(
-        self,
-        command: MatrixEditorSessionConfirmCommand,
-        active: ConfirmedMatrixSnapshot,
-        confirmed_by: str,
-    ) -> ConfirmedMatrixSnapshot:
-        draft_record = self._drafts.get_by_project_and_base_confirmed_matrix(
-            command.project_id,
-            active.version.confirmed_matrix_id,
-        )
-        if draft_record is None:
-            try:
-                created = self._matrix_revision.create_revision_draft(
-                    CreateMatrixRevisionDraftCommand(project_id=command.project_id)
-                )
-            except MatrixRevisionFlowConflictError as exc:
-                raise MatrixEditorSessionActiveChangedError(
-                    "Matrix was updated. Reload the latest Matrix to continue."
-                ) from exc
-            draft_id = created.record.project_matrix_draft_id
-        else:
-            draft_id = draft_record.project_matrix_draft_id
-        saved_snapshot = self._save_payload_to_draft(command, draft_id)
-        revision_snapshot = _build_confirmed_snapshot_from_session_draft(
-            draft=saved_snapshot,
-            confirmed_by=confirmed_by,
-            confirmed_revision=active.version.confirmed_revision + 1,
-            source_import_id=active.version.source_import_id,
-            source_snapshot_id=active.version.source_snapshot_id,
-        )
-        try:
-            return self._confirmed.supersede_active_and_create_snapshot(
-                previous_active_confirmed_matrix_id=active.version.confirmed_matrix_id,
-                snapshot=continue_steps(active, revision_snapshot),
-                superseded_reason="Matrix Editor session confirm.",
             )
         except LookupError as exc:
             raise MatrixEditorSessionActiveChangedError(

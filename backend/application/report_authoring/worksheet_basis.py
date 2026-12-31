@@ -1,14 +1,11 @@
-"""Read-only, step-scoped evidence. A comparison never grants write authority."""
-from hashlib import sha256
+"""Matrix identity and proven observation continuity for explicit result confirmation."""
 
 from backend.application.group_completion_service import group_lineage, group_signature
 from backend.domain.group_management import active_events
-from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportSource
+from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
-from .delivery_scope import step_key
-from .document_review import ReportDocumentReview
-from .results_worksheet import plan_for_snapshot, read_word_source
-from .worksheet_adoption import _ERRORS, _cells, _index, _key, _signature, _text, current_receipts
+from .results_worksheet import plan_for_snapshot
+from .worksheet_adoption import _cells, _index, _key, _signature, current_receipts
 from .worksheet_drafts import _digest, _label, _target, current_decision, reviewed_scope
 
 
@@ -17,55 +14,12 @@ def _one(items):
     return items[0] if len(items) == 1 else None
 
 
-def _word_values(groups, contexts, group, row):
-    target = _one(item for item in groups if _label(item) == _label(group))
-    if not target:
-        return None
-    cells = _one(c for c in target['rows'] if c and c[0].strip() == row['token'])
-    if not cells or len(cells) != 6 or _text(cells[1]).casefold() != _text(row['test']).casefold():
-        return None
-    facts = contexts.get(_key(group, row), {})
-    return dict(test=cells[1], requirement=cells[2], description=cells[3], result=cells[4], comment=cells[5],
-                method=facts.get('method'), condition=facts.get('condition'), samples=facts.get('samples'),
-                method_requirement=facts.get('requirement'), method_table=facts.get('method_table'),
-                method_row=facts.get('method_row'), issue=facts.get('issue', ''))
-
-
 def confirmation_issue(ws, plan, group, step, word):
     """Confirm project and Matrix identity only. Word protection stays in the existing write guard."""
     if (word.get('project_id') != plan['project_id'] or word.get('matrix_id') != plan['matrix_id']
             or _one(g for g in plan['groups'] if _label(g) == _label(group)) != group
             or _one(r for r in group['rows'] if r['token'] == step['token']) != step):
         return 'Check the project, Matrix group and step identity.'
-    return ''
-
-
-def basis_differences(group, step, word):
-    """Read-only Word comparison. Never turn a document change into a new execution rule."""
-    if word['status'] == 'changed':
-        return 'Word changed outside ConnLab. Review the Word copy separately from the Matrix.'
-    if word['status'] in {'none', 'preparing'} and word['basis'] == 'none':
-        return ''
-    if word['status'] != 'current' or not word['basis']:
-        return 'Unable to verify the current Word file.'
-    values = _word_values(word['groups'], word.get('contexts', {}), group, step)
-    if not values:
-        return 'Check the Chapter 6 group, step and test.'
-    if values['issue']:
-        return values['issue']
-    for name, target, label in (
-        ('samples', 'samples', 'Chapter 4 sample allocation'),
-        ('method', 'method', 'Chapter 5 method'),
-        ('condition', 'condition', 'Chapter 5 condition'),
-        ('method_requirement', 'requirement', 'Chapter 5 requirement'),
-        ('requirement', 'requirement', 'Chapter 6 requirement'),
-        ('description', 'description', 'Step Description'),
-    ):
-        expected = step.get(target, '')
-        if values[name] is None and expected:
-            return f'Cannot verify {label}. Review the step individually.'
-        if _text(values[name]) != _text(expected):
-            return f'{label} differs from the Matrix.'
     return ''
 
 
@@ -122,8 +76,7 @@ def _prior_matrix(ws, plan, group, step, history):
         if ws.store.progress_states(plan['project_id'], matrix).get(key) == 'not_tested':
             stable = False
         if saved or not stable or revision == history[0].version.confirmed_revision:
-            return dict(matrix_id=matrix, revision=revision, stable=stable, key=key, lineage=lineage,
-                        group=projected, step=old_step, saved=saved)
+            return dict(matrix_id=matrix, revision=revision, stable=stable, key=key, lineage=lineage, saved=saved)
     return None
 
 
@@ -180,109 +133,3 @@ def continuity(ws, plan, group, step, word):
                              and any(s['step_token'] == step['token'] for s in e['steps']) for e in events))
         return None, known
     return _continue(ws, plan, group, step, word, prior, events), False
-
-
-def _prior_word(ws, state, word, group, step):
-    if not state.outputs:
-        return None
-    for item in ReportDocumentReview._ancestors(state, state.outputs[-1]):
-        source = item['artifact']
-        if source['sha256'] == word['basis']:
-            continue
-        prior = dict(sha256=source['sha256'], values=None, issue='')
-        try:
-            raw = ws.authoring.assets.read(state.project_id, ReportSource(**source))
-            if sha256(raw).hexdigest() != source['sha256']:
-                raise ValueError('Incorrect snapshot.')
-            groups, contexts = ws.reader.with_positions(raw)
-            prior['values'] = _word_values(groups, contexts, group, step)
-            if not prior['values']:
-                prior['issue'] = 'No unique row in the previous Word file.'
-        except _ERRORS:
-            prior['issue'] = 'Previous Word file unavailable.'
-        return prior
-    return None
-
-
-def _rounds(events, history, group, step):
-    from backend.application.group_management import _continuous
-    current, _ = _snapshot_target(history[-1], group['id'], step['row_id'])
-    lineage = group_lineage(history[-1], current)
-    rounds = {}
-    for event in events:
-        if event['lineage'] != lineage or event['action'] not in ('request', 'complete', 'cancel'):
-            continue
-        for target in event['steps']:
-            if target['step_token'] != step['token']:
-                continue
-            if event['matrix_id'] == history[-1].version.confirmed_matrix_id and (
-                    event['group_id'] != group['id'] or target['row_id'] != step['row_id']):
-                continue
-            if not _continuous(event, history):
-                continue
-            rounds[target['retest_id']] = dict(id=target['retest_id'], state=event['action'],
-                                               occurred_at=event['occurred_at'], recorded_at=event['recorded_at'],
-                                               sequence=event['sequence'])
-    return sorted(rounds.values(), key=lambda item: item['sequence'])
-
-
-def _measurement_sources(store, project, matrix, key):
-    sources = []
-    expected = _digest([matrix, key])
-    for review in store.reviews(project, matrix):
-        for row in review['rows']:
-            if row.get('status') == 'confirmed' and row.get('target_id') == expected:
-                sources.append({name: row.get(name) for name in (
-                    'source_sha256', 'source_fingerprint', 'summary', 'confirmed_at', 'retest_completion',
-                    'metric', 'baseline_id', 'target_id', 'baseline_source_sha256')})
-    # These are historical references, not a fresh professional validation.
-    return sources
-
-
-def _temperature_records(state, matrix, key):
-    names = {item.source_id: item.file_name for item in state.sources}
-    for item in state.results:
-        if item['kind'] == 'temperature' and item['matrix_id'] == matrix and step_key(item['target']) == key:
-            yield dict(metric='temperature', source_sha256=item['source_sha256'], confirmed_at=item['confirmed_at'],
-                       summary=names.get(item['source_id']), sample_ids=item['data'].get('sample_ids', []),
-                       result_id=item['result_id'])
-
-
-def compare_step(ws, store, project, matrix, target):
-    plan = ws._plan(project, matrix)
-    group, row = _target(plan, target)
-    if not _one(g for g in plan['groups'] if _label(g) == _label(group)):
-        raise Conflict('Check the Matrix group identity.')
-    word, state, _ = read_word_source(ws.authoring, ws.reader, project, matrix, include_context=True, locate=True)
-    history = ws.matrices.list_by_project(project)
-    if not history or history[-1].version.confirmed_matrix_id != matrix:
-        raise Conflict('The Matrix changed. Reopen the exact step from Workbench.')
-    key = step_key(target)
-    draft = ws.store.current(project, matrix, key)[2]
-    previous = _prior_matrix(ws, plan, group, row, history)
-    events = ws.store.management_events(project)
-    continued = not draft and bool(_continue(ws, plan, group, row, word, previous, events))
-    signed = ws.store.last_confirmation(project, matrix, key)
-    source = matrix
-    if previous and not signed:
-        source = previous['matrix_id']
-        signed = ws.store.last_confirmation(project, source, previous['key'])
-    signature = None
-    if signed:
-        signature = dict(matrix_id=source, version=signed['version'], decision=signed['decision'],
-                         scope=signed.get('reviewed_scope'), result=signed['result'], comment=signed['comment'])
-    records = _measurement_sources(store, project, matrix, key) if row.get('metrics') else []
-    records.extend(_temperature_records(state, matrix, key))
-    baseline = None
-    if previous:
-        baseline = dict(matrix_id=previous['matrix_id'], revision=previous['revision'],
-                        scope=reviewed_scope(previous['step']), stable=previous['stable'])
-    return dict(project_id=project, matrix_id=matrix, group_label=group['label'], **target,
-                revision=plan['revision'], matrix=reviewed_scope(row), previous=baseline,
-                status=word['status'], basis=word['basis'], file_name=word['file_name'],
-                word=_word_values(word['groups'], word.get('contexts', {}), group, row),
-                issue=basis_differences(group, row, word),
-                history=signature, continued=continued, draft_version=draft['version'] if draft else 0,
-                prior=_prior_word(ws, state, word, group, row), rounds=_rounds(events, history, group, row),
-                metrics=row.get('metrics', []),
-                measurements=records)

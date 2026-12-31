@@ -2199,7 +2199,7 @@ it('adds an editable Chapter 8 row and creates the selected version without an e
   await waitFor(() => expect(row.getByLabelText('Version')).toHaveProperty('value','B'));
   const save = screen.getByRole('button',{name:'Save new version'});
   expect(save).toHaveProperty('disabled',true);
-  expect(document.activeElement).toBe(row.getByLabelText('Change description'));
+  await waitFor(() => expect(document.activeElement).toBe(row.getByLabelText('Change description')));
   fireEvent.change(row.getByLabelText('Release date'),{target:{value:'2025-12-18'}});
   fireEvent.change(row.getByLabelText('Change description'),{target:{value:changes}});
   fireEvent.change(row.getByLabelText('Version'),{target:{value:'ß'}});

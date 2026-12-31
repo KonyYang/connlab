@@ -188,8 +188,8 @@ def test_withdrawal_restores_generation_identity_and_never_moves_generated_word(
     assert restored['live']['generation_id'] == first['live']['generation_id']
     assert path.read_bytes() == b'Manual change after generation'
     replacement = _successor(client, restored)
-    withdrawn = next(item for item in replacement['live']['history'] if item['revision'] == second['revision'])
-    assert not withdrawn['can_restore']
+    assert not replacement['live'].get('can_rollback')
+    assert all(item['output_id'] != second['outputs'][-1]['output_id'] for item in replacement['live']['history'])
     assert path.read_bytes() == b'Manual change after generation'
 
 
