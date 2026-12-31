@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { ApiRequestError, type MatrixEditorSessionConfirmRequest } from "../../api/client";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
+import "./matrixReview.css";
 
 export type ConditionAction = NonNullable<MatrixEditorSessionConfirmRequest["condition_action"]>;
 export type ConditionChange = { message: string; steps: string[]; change_token: string };

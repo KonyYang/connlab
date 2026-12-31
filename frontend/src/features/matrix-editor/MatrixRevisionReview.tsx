@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { MatrixImpact } from "../../api/matrixDefinition";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
+import "./matrixReview.css";
 
 type Props = { impact: MatrixImpact; cancel: () => void; confirm: () => void; disabled: boolean };
 
