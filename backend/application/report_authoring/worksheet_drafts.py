@@ -413,7 +413,8 @@ class WorksheetDrafts:
         if current_edit:
             from .current_results import apply_current_edit
             from .result_templates import result_templates
-            linked = bool(result_templates(row)) and key in self.store.associated_steps(project_id, matrix_id)
+            check_source = request.get('result_selected') or result_templates(row)
+            linked = bool(check_source) and key in self.store.associated_steps(project_id, matrix_id)
             apply_current_edit(row, values, previous, request, linked=linked)
         else:
             previous = draft_baseline(self, plan)(previous, request)

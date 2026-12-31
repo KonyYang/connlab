@@ -789,6 +789,33 @@ it.each(['Fail','Pending'])('keeps manual %s through a current execution toggle 
   expect(confirmExecution).not.toHaveBeenCalled();
 });
 
+it('offers current-only observation pairs without writing or changing the legacy plan',async()=>{
+  const shock={...heat,test:'Mechanical Shock',description:'Mechanical Shock',qualitative:false,
+    requirement:'No damage, No discontinuity >1us',normal_result:undefined,wordings:undefined,
+    current_normal_result:'No damage, No discontinuity >1us'};
+  rows=[blank,shock];
+  const {write}=currentExecution();
+  await show();
+  expect(field('2 Result').placeholder).toBe(shock.requirement);
+  expect(field('2 Comment').placeholder).toBe('Pass');
+  expect(field('2 Result').value).toBe('');
+  expect(tested(2).checked).toBe(false);
+  expect(shock.qualitative).toBe(false);
+  expect(write).not.toHaveBeenCalled();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  key('2 Result','ArrowDown',{altKey:true});
+  expect(screen.getByRole('option',{name:shock.requirement})).toBeTruthy();
+});
+
+it('keeps current observation defaults out of legacy signing',async()=>{
+  const preset={...heat,test:'Durability',qualitative:false,normal_result:undefined,wordings:undefined,
+    current_normal_result:'No damage'};
+  rows=[blank,preset];
+  await show();
+  expect(field('2 Result').placeholder).not.toBe('No damage');
+  expect(field('2 Comment').placeholder).not.toBe('Pass');
+});
+
 it('previews both fields and confirms the selected current result only after save',async()=>{
   rows=[blank,rise];
   const {write}=currentExecution();

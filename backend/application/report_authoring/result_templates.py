@@ -2,9 +2,11 @@
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 import re
+from unicodedata import normalize
 
 from backend.domain.force_review_limits import Limit
 from backend.domain.force_semantics import force_directions, is_mis_mating
+from backend.domain.inspection_presets import change_test
 from backend.domain.report_result_semantics import electrical_measurement
 from backend.domain.results_worksheet import measurement_text
 from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
@@ -13,23 +15,27 @@ from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
 SLOT = '\u2007'
 _NUMBER = r'(?:\d+(?:\.\d+)?|\.\d+)'
 _IR_NUMBER = rf'(?:{_NUMBER}|\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?)'
-_IR = re.compile(rf'(?:(?i:IR|Insulation Resistance)\s*:?\s*)?(≥|>)({_IR_NUMBER})([MG]Ω)'
+_IR = re.compile(rf'(?:(?i:IR|Insulation Resistance|Initial|Final)\s*:?\s*)?(≥|>)({_IR_NUMBER})([MG]Ω)'
                  rf'(?:\s*\(({_IR_NUMBER})([MG]Ω)\))?')
 _LEAK = re.compile(
     rf'(?:no (?:evidence of )?arc[- ]?over,? (?:or )?insulation breakdown[,;]? (or )?)?'
-    rf'leakage current\s*:?(>|≥|<|≤)({_NUMBER})\s*((?-i:mA|[μµu]A|nA))'
-    rf'(?:\s*\(\s*({_NUMBER})(?:\s*[x×]\s*10\s*(?:\^\s*(\d{{1,2}})|([⁰¹²³⁴⁵⁶⁷⁸⁹]{{1,2}})))?'
+    rf'(?:excessive )?leakage current\s*:?(>|≥|<|≤)({_NUMBER})\s*((?-i:mA|[μµu]A|nA))'
+    rf'(?:\s*\(\s*({_NUMBER})(?:\s*[x×*]\s*10\s*(?:\^\s*(\d{{1,2}})|([⁰¹²³⁴⁵⁶⁷⁸⁹]{{1,2}})))?'
     r'\s*(?-i:nA)\s*\))?', re.I)
 _NO_ARC = 'No evidence of arc-over or insulation breakdown, leakage current'
 _EXACT = 'No arc-over or insulation breakdown, leakage current'
 _PAIRED = re.compile(
-    rf'(?i:mating force)([≤<])({_NUMBER})N\s*[,;]?\s*(?i:un[- ]?mating force)([≥>])({_NUMBER})N')
+    rf'(?i:mating(?P<suffix> force)?)\s*:?([≤<])({_NUMBER})N\s*[,;]?\s*'
+    rf'(?i:un[- ]?mating(?(suffix) force))\s*:?([≥>])({_NUMBER})N')
+_SIDE_FORCE = re.compile(rf'({_NUMBER})N([≤<])(?i:displacement force)([≤<])({_NUMBER})N')
+_DIAMETER = re.compile(rf'PTH:\s*[øØ]({_NUMBER})mm\s*~\s*[øØ]({_NUMBER})mm')
+_SOLDER = {'solder-ability - dip and look': 'Coverage', 'solder-ability - pip smt simulation': 'fill rate'}
 _RISE = rf'(?:(?:[∆Δ]T|T-rise)\s*)?(<|≤|>|≥|=)?([+-]?{_NUMBER})\s*°\s*C'
 _THERMAL = re.compile(_RISE + rf'(?:\s*@\s*({_NUMBER})A)?', re.I)
 _THERMAL_RESULT = re.compile(
     _RISE + rf'(?:\s+Max\.?)?(?:\s*(?:@|at\s+)\s*({_NUMBER})A)?', re.I)
-_EMPTY_READING = re.compile(r'[≤≥<>=]\s*[+−-]?[.,]?\s*(?:°C|N|MΩ|GΩ|mΩ|mV|nA)(?!\w)')
-_CONTACT = re.compile(rf'((?i:initial)|[Δ∆]R)?([≤<])({_NUMBER})(mΩ|mV)(?:\s*;\s*[Δ∆]R([≤<])({_NUMBER})mΩ)?')
+_EMPTY_READING = re.compile(r'^\s*N\s*~|[≤≥<>=:~øØ]\s*[+−-]?[.,]?\s*(?:°C|N|MΩ|GΩ|mΩ|mV|nA|mm|%)(?!\w)')
+_CONTACT = re.compile(rf'((?i:initial)|[Δ∆]R|CR)?([≤<])({_NUMBER})(mΩ|mV)(?:\s*;\s*[Δ∆]R([≤<])({_NUMBER})mΩ)?')
 _OPERATORS = {'≥': '>=', '≤': '<=', '>': '>', '<': '<'}
 
 
@@ -37,6 +43,7 @@ _OPERATORS = {'≥': '>=', '≤': '<=', '>': '>', '<': '<'}
 class _Format:
     text: str
     limits: tuple[Limit, ...]
+    interval: bool = False
 
     def evaluate(self, result):
         # These are operator-entered extrema. Only the Requirement defines the
@@ -49,6 +56,10 @@ class _Format:
             filled = filled.replace(SLOT, value, 1)
         if _result_key(filled) != _result_key(result):
             return None
+        if self.interval and Decimal(numbers[0]) > Decimal(numbers[1]):
+            return 'Pending'
+        if self.limits[0].unit == '%' and Decimal(numbers[0]) > 100:
+            return 'Pending'
         return 'Pass' if all(rule.satisfies(Decimal(value)) for rule, value in zip(self.limits, numbers)) else 'Fail'
 
 
@@ -60,7 +71,8 @@ def _result_key(text):
     if '°' in text:
         # Ignore the table number only in the comparison. Keep the test current.
         text = re.sub(r'(?<=[CA])\s*[,;]?\s*Details see Table[ -]\d+$', '', text, flags=re.I)
-    return re.sub(r'\s*[,;]\s*(?=Un-mating Force|ΔR|No )', '; ', text)
+    text = re.sub(r'\s*~\s*', '~', text)
+    return re.sub(r'\s*[,;]\s*(?=Un-mating\b|ΔR|No )', '; ', text)
 
 
 def _limit(op, value, unit):
@@ -120,16 +132,46 @@ def _dielectric(text):
 def _force(test, text):
     if is_mis_mating(test):
         return []
+    if test.casefold() == 'floater displacement force (side force)' and (pair := _SIDE_FORCE.fullmatch(text)):
+        low = _limit('≥' if pair[2] == '≤' else '>', pair[1], 'N')
+        high = _limit(pair[3], pair[4], 'N')
+        return _interval(f'{SLOT} N ~ {SLOT} N', low, high)
+    if test.casefold() == 'contact retention':
+        text = re.sub(r'(?i)^male contacts of board side:\s*', '', text)
     directions = force_directions(test)
     if len(directions) == 2:
         if pair := _PAIRED.fullmatch(text):
-            checks = (_limit(pair[1], pair[2], 'N'), _limit(pair[3], pair[4], 'N'))
-            return [_Format(f'Mating Force ≤ {SLOT} N; Un-mating Force ≥ {SLOT} N', checks)]
+            checks = (_limit(pair[2], pair[3], 'N'), _limit(pair[4], pair[5], 'N'))
+            label = ' Force' if pair['suffix'] else ''
+            return [_Format(f'Mating{label} ≤ {SLOT} N; Un-mating{label} ≥ {SLOT} N', checks)]
         return []
     single = re.fullmatch(rf'([≤≥<>])({_NUMBER})N( per beam)?', text)
     if single:
         symbol = '≤' if single[1] in ('<', '≤') else '≥'
         return [_Format(f'{symbol} {SLOT} N{single[3] or ""}', (_limit(single[1], single[2], 'N'),))]
+    return []
+
+
+def _interval(template, low, high):
+    if low.value >= high.value:
+        return []
+    return [_Format(template, (low, high), interval=True)]
+
+
+def _other_measurements(name, text):
+    if change_test(name):
+        # An exposure can specify the measured change instead of a visual result.
+        if change := re.fullmatch(rf'(?i:maximum change):\s*({_NUMBER})mΩ', text):
+            return [_Format(f'Maximum Change: {SLOT} mΩ', (_limit('≤', change[1], 'mΩ'),))]
+        if re.fullmatch(rf'[Δ∆]R[≤<]{_NUMBER}mΩ', text):
+            return _contact(text)
+    if name == 'pth diameter' and (limits := _DIAMETER.fullmatch(text)):
+        return _interval(f'PTH: ø{SLOT} mm ~ ø{SLOT} mm',
+                         _limit('≥', limits[1], 'mm'), _limit('≤', limits[2], 'mm'))
+    if label := _SOLDER.get(name):
+        match = re.fullmatch(rf'([≥>])({_NUMBER})%\s*{label}', text, re.I)
+        if match and Decimal(match[2]) <= 100:
+            return [_Format(f'≥ {SLOT}% {label}', (_limit(match[1], match[2], '%'),))]
     return []
 
 
@@ -163,7 +205,7 @@ def _contact(text):
     limit = _CONTACT.fullmatch(text)
     if not limit:
         return []
-    label = 'Initial ' if (limit[1] or '').lower() == 'initial' else 'ΔR ' if limit[1] else ''
+    label = {'initial': 'Initial ', 'cr': 'CR ', '': ''}.get((limit[1] or '').lower(), 'ΔR ')
     if limit[5] and (label != 'Initial ' or limit[4] != 'mΩ'):
         return []
     checks = (_limit(limit[2], limit[3], limit[4]),)
@@ -192,12 +234,16 @@ def _formats(step):
             return [_Format(a.text + '; ' + b.text, a.limits + b.limits) for a in first for b in second]
         return []
     if metrics and metrics <= {'llcr', 'cr'}:
+        if metrics == {'llcr'}:
+            text = re.sub(r'(?i)^llcr(?=[≤<])', '', text)
         return _contact(text)
-    if metrics == {'force'} or not metrics and re.search(r'\bforce\b|插拔力|拔出力|保持力', test, re.I):
+    name = ' '.join(normalize('NFKC', test).casefold().split())
+    if metrics == {'force'} or not metrics and (re.search(r'\bforce\b|插拔力|拔出力|保持力', test, re.I)
+            or name in ('connector latch retention', 'contact retention')):
         return _force(test, text)
     if not metrics and (TEMPERATURE_RISE.search(test) or CURRENT_RATING.fullmatch(test) or test == '温升'):
         return _thermal(step)
-    return []
+    return [] if metrics else _other_measurements(name, text)
 
 
 def result_templates(step):

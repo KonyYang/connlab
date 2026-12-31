@@ -176,6 +176,12 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
           token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,
           message:word.status==='none'?'Prepare a report to create Word.':'Confirm a result first.',
         }}:drafts,internal);
+        // The same verified plan may also be used by a legacy signing view.
+        if (edits.currentExecution) {
+          plan={...plan,groups:plan.groups.map(group=>({...group,rows:group.rows.map(step=>
+            step.current_normal_result && !step.metrics?.length && !step.execution_issue
+              ? {...step,qualitative:true,normal_result:step.current_normal_result} : step)}))};
+        }
         setRead({plan,word,edits});
       } catch (cause) {
         if (signal.aborted) return;

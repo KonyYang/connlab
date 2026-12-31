@@ -7,6 +7,7 @@ export type WorksheetRow = {
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
   metrics?: string[]; condition?: string; wordings?: string[]; normal_result?: string;
   result_templates?: string[];
+  current_normal_result?: string;
   phase?: string; samples?: string; sample_note?: string; category?: string;
   execution_issue?: string; method?: string; condition_review?: string; normal_alternatives?: string[];
 };
