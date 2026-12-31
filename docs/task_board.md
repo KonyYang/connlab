@@ -2057,7 +2057,54 @@
       "closed_at": "2026-12-30T02:54:08.923736Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_MATRIX_DETAILS": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
+      "branch": "codex/report-matrix-details",
+      "resources": [
+        "current-matrix",
+        "project-report-workspace",
+        "report-office-validation"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_MATRIX_DETAILS",
+        "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "从 Report Editor 安全修改当前 Matrix，关联第 4、5、6 章、执行明细、进度、资料、记录表与单向输出，含隔离回归和界面验收。",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure",
+          "backend/interfaces",
+          "backend/modules/test_plan",
+          "backend/main.py",
+          "frontend/src",
+          "tests/integration",
+          "tests/unit",
+          "tests/fixtures",
+          "tests/manual",
+          "docs/architecture",
+          "docs/operational",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/FRONTEND_GUIDE.md",
+          "PRODUCT.md"
+        ],
+        "risk_reasons": [
+          "跨计划步骤、结果身份与报告结构调整，影响执行数据持久化、进度和 Word 输出"
+        ],
+        "activation_head": "34dacac23aa87ca971ba0b13740a9d20d6bc66fd",
+        "started_at": "2026-12-31T16:18:06.095769Z",
+        "updated_at": "2026-12-31T16:18:06.095769Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
