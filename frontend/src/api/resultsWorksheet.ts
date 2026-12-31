@@ -48,6 +48,7 @@ export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIde
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
   quick_fill?:QuickFillSource; quick_issue?:string;
   tested_confirmation?:boolean;
+  excluded_from_execution?:boolean;
   temperature_basis?:{result_id:string; source_sha256:string; matrix_id:string};
   retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;

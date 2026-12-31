@@ -4,6 +4,7 @@ from datetime import date
 import json
 from pathlib import Path
 import shutil
+from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,7 @@ from tests.integration.test_project_library_portability import app_at
 from tests.integration.test_project_library_step_execution import LIBRARY, _prepare, _restore_and_prepare, _write_packet
 from tests.integration.test_report_authoring_api import BASE, upload
 from tests.integration.test_report_sample_chapter import png
+from tests.integration.test_worksheet_batch import BATCH
 from tests.integration.test_worksheet_drafts import CONFIRM, DRAFTS, confirm, edit
 from tests.integration.test_worksheet_tested import TESTED, command
 
@@ -65,6 +67,17 @@ def _bindings(matrix):
     return {step.step_sequence: (step.step_id, step.execution_scope_id) for step in matrix.step_quantities}
 
 
+def _map_source(client, revision, role, name, data, step, note):
+    state = ok(upload({"client": client}, role=role, revision=revision, name=name, content=data))
+    result = ok(client.post(BASE + "/mappings", json={
+        "expected_revision": state["revision"], "source_id": state["sources"][-1]["source_id"],
+        "kind": role, "source_locator": name, "label": "Sample 2", "value": note,
+        "status": "confirmed", "reason": "Operator note", "sample_ids": ["SN2"],
+        **{k: step[k] for k in ("group_id", "row_id", "step_token")},
+    }))
+    return result["revision"]
+
+
 def _seed_existing_work(client, factory, matrix):
     first, second, third = (target(matrix, n) for n in (1, 2, 3))
     # A manual editor fixture has no imported notes. Seed the cached preview as on a legacy project.
@@ -84,19 +97,8 @@ def _seed_existing_work(client, factory, matrix):
     ok(client.post(DRAFTS, json=edit(**third, result="20", comment="Pass")))
     ok(client.post(DRAFTS, json=edit(1, **third, result="", comment="", observation="复核传感器安装位置")))
 
-    revision = 0
-    for role, name, data, step, note in (
-        ("photo", "housing.png", png("blue"), first, "样品 2 外壳裂纹"),
-        ("temperature", "rise.csv", b"Sample,Rise\nSN2,20\n", third, "20"),
-    ):
-        state = ok(upload({"client": client}, role=role, revision=revision, name=name, content=data))
-        result = ok(client.post(BASE + "/mappings", json={
-            "expected_revision": state["revision"], "source_id": state["sources"][-1]["source_id"],
-            "kind": role, "source_locator": name, "label": "Sample 2", "value": note,
-            "status": "confirmed", "reason": "Operator note", "sample_ids": ["SN2"],
-            **{k: step[k] for k in ("group_id", "row_id", "step_token")},
-        }))
-        revision = result["revision"]
+    revision = _map_source(client, 0, "photo", "housing.png", png("blue"), first, "样品 2 外壳裂纹")
+    _map_source(client, revision, "temperature", "rise.csv", b"Sample,Rise\nSN2,20\n", third, "20")
     _confirm_operator_fee(client, factory, first)
 
 
@@ -140,7 +142,11 @@ def _check_existing_work(db, settings, original_id):
     assert text.description == "Inspect housing under the lamp."
     service = get_report_authoring_service(db, settings)
     worksheet = service.worksheet()
-    entries = worksheet.recover("P1", current.version.confirmed_matrix_id)["rows"]
+    recovered = worksheet.recover("P1", current.version.confirmed_matrix_id)
+    linked, _ = worksheet.store.professional_exclusions("P1", current.version.confirmed_matrix_id)
+    assert linked == {after[3]}
+    assert recovered["blocked"] == [dict(zip(("group_id", "row_id", "step_token"), after[3]))]
+    entries = recovered["rows"]
     rows = {(r["group_id"], r["row_id"], r["step_token"]): r for r in entries}
     assert len(rows) == len(entries) == 3
     failure, excluded, blank = (rows[after[n]] for n in (2, 1, 3))
@@ -216,6 +222,43 @@ def test_existing_work_survives_reorder_description_footnotes_and_two_restores(e
         finally:
             restored.close()
             engine.dispose()
+
+
+def test_temperature_link_moves_with_step_only_while_its_execution_scope_survives(editor):
+    client, factory = editor
+    original = target(snapshot(factory), 3)
+    data = b"Sample,Rise\nSN2,20\n"
+    _map_source(client, 0, "temperature", "rise.csv", data, original, "20")
+
+    def move_temperature(plan):
+        for cell in plan["cells"]:
+            cell["cell_value"] = {"1": "3", "2": "2", "3": "1"}[cell["cell_value"]]
+
+    publish(client, move_temperature)
+    matrix = snapshot(factory)
+    temperature, visual = target(matrix, 1), target(matrix, 3)
+    recovered = ok(client.get(DRAFTS, params={"matrix_id": temperature["matrix_id"]}))
+    assert recovered["blocked"] == [{k: v for k, v in temperature.items() if k != "matrix_id"}]
+    batch = ok(client.post(BATCH, json={
+        "action": "suggest", "batch_id": str(uuid4()), "review_token": recovered["review_token"],
+        "rows": [edit(**step, result="No detriment", observation="No detriment", observation_mode="result")
+                 for step in (temperature, visual)],
+    }))
+    assert [r["step_token"] for r in batch["rows"]] == ["3"]
+    skipped, = batch["skipped"]
+    assert skipped["step_token"] == "1" and "professional evidence" in skipped["reason"]
+    for amps in ("500 A", "450 A"):
+        publish(client, lambda plan: plan["rows"][2].update(condition=amps))
+        current = snapshot(factory).version.confirmed_matrix_id
+        assert not ok(client.get(DRAFTS, params={"matrix_id": current}))["blocked"]
+        with factory() as db:
+            service = get_report_authoring_service(db, app.dependency_overrides[get_settings]())
+            linked, _ = service.worksheet().store.professional_exclusions("P1", current)
+            assert not linked
+            state = ReportAuthoringRepository(db).get("P1")
+            mapping, = state.mappings
+            assert all(getattr(mapping, k) == v for k, v in original.items())
+            assert service.assets.read("P1", state.sources[0]) == data
 
 
 def _reconfirmed_project(editor, tmp_path):

@@ -75,48 +75,62 @@ def prior_keys(session, project_id, matrix_id, key=None, *, scopes=None):
     return mapping
 
 
-def continued_drafts(session, project_id, matrix_id, key=None, *, mapping=None):
-    """Return the latest authored cells only. Never manufacture a signature or adopt a suggestion."""
-    if mapping is None:
-        mapping = prior_keys(session, project_id, matrix_id, key)
-    if not mapping:
+def continued_drafts(session, project_id, matrix_id, key=None):
+    mapping = prior_keys(session, project_id, matrix_id, key)
+    return continued_by_project(session, {project_id: mapping}, exact=key is not None).get(project_id, {})
+
+
+def continued_by_project(session, mappings, *, exact=False, inconsistent=None):
+    """One query for the whole registry, scoped to plans with continuing steps."""
+    matrices = {k[0] for mapping in mappings.values() for k in mapping}
+    if not matrices:
         return {}
-    result = {}
-    keys = (Draft.matrix_id, Draft.group_id, Draft.row_id, Draft.step_token)
-    latest = select(*keys, func.max(Draft.version)).where(
-        Draft.project_id == project_id, Draft.matrix_id.in_({k[0] for k in mapping}))
-    if key is not None:
-        latest = latest.where(tuple_(*keys).in_(list(mapping)))
+    result = defaultdict(dict)
+    keys = (Draft.project_id, Draft.matrix_id, Draft.group_id, Draft.row_id, Draft.step_token)
+    latest = select(*keys, func.max(Draft.version)).where(Draft.matrix_id.in_(matrices))
+    if exact:
+        latest = latest.where(tuple_(*keys).in_([(p, *k) for p, mapping in mappings.items() for k in mapping]))
     query = select(Draft).join(Matrix, Matrix.confirmed_matrix_id == Draft.matrix_id).where(
-        Draft.project_id == project_id, tuple_(*keys, Draft.version).in_(latest.group_by(*keys))
+        Draft.project_id == Matrix.project_id, tuple_(*keys, Draft.version).in_(latest.group_by(*keys))
     ).order_by(Matrix.confirmed_revision.desc())
     seen = set()
     for record in session.scalars(query):
+        project = record.project_id
         key = record.group_id, record.row_id, record.step_token
-        target = mapping.get((record.matrix_id, *key))
-        if not target or target in seen:
+        target = mappings.get(project, {}).get((record.matrix_id, *key))
+        if not target or (project, target) in seen:
             continue
-        seen.add(target)
-        old = json.loads(record.payload_json)
-        if key != (old.get('group_id'), old.get('row_id'), old.get('step_token')):
-            raise ValueError('Worksheet step does not match its stored identity.')
-        if (old.get('measurement_id') or old.get('removed_from')
-                or old.get('suggestion_id') and 'body_fields' not in old):
+        seen.add((project, target))
+        try:
+            row = _continued_row(json.loads(record.payload_json), key, target)
+        except (KeyError, TypeError, ValueError):
+            if inconsistent is None:
+                raise
+            inconsistent.add(project)
             continue
-        row = {k: old[k] for k in ('result', 'comment', 'observation', 'observation_mode',
-               'basis', 'base_result', 'base_comment', 'body_fields', 'version') if k in old}
-        row.update(group_id=target[0], row_id=target[1], step_token=target[2], decision=None)
-        if old.get('basis') != 'none':
-            # A retained document baseline is not a manually entered value.
-            # Preserve only fields carrying explicit authorship, including clears.
-            row['body_fields'] = authored_fields(old)
-            for field in ('result', 'comment'):
-                if field not in row['body_fields']:
-                    row[field] = ''
-            if row.get('observation_mode') == 'result':
-                row['observation'] = row['result']
-            row.update(basis='none', base_result='', base_comment='')
-        if (old.get('decision') or {}).get('outcome') == 'not_applicable':
-            row['excluded_from_execution'] = True
-        result[target] = (record.request_id, record.request_sha256, row)
+        if row is not None:
+            result[project][target] = (record.request_id, record.request_sha256, row)
     return result
+
+
+def _continued_row(old, key, target):
+    """Never manufacture a signature or adopt a suggestion."""
+    if not isinstance(old, dict) or key != (old.get('group_id'), old.get('row_id'), old.get('step_token')):
+        raise ValueError('Worksheet step does not match its stored identity.')
+    if (old.get('measurement_id') or old.get('removed_from')
+            or old.get('suggestion_id') and 'body_fields' not in old):
+        return None
+    row = {k: old[k] for k in ('result', 'comment', 'observation', 'observation_mode',
+           'basis', 'base_result', 'base_comment', 'body_fields', 'version') if k in old}
+    row.update(group_id=target[0], row_id=target[1], step_token=target[2], decision=None)
+    if old.get('basis') != 'none':
+        row['body_fields'] = authored_fields(old)
+        for field in ('result', 'comment'):
+            if field not in row['body_fields']:
+                row[field] = ''
+        if row.get('observation_mode') == 'result':
+            row['observation'] = row['result']
+        row.update(basis='none', base_result='', base_comment='')
+    if (old.get('decision') or {}).get('outcome') == 'not_applicable':
+        row['excluded_from_execution'] = True
+    return row

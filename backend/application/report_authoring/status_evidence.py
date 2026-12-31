@@ -229,6 +229,9 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
                 continue
             original = _word_cells(row, comparison, group, step, key, former)
             changed = _observation(row, group, step, draft, linked, comparison, has_word)
+            # Applicability follows an unchanged execution scope, not a new signature.
+            if draft and draft.get('excluded_from_execution'):
+                row['not_applicable'] = True
             verdicts = {_verdict(value) for value in (*changed, *original)}
             if 'accept' in verdicts:
                 _review(row, 'Review Accept. separately with the engineer.')
@@ -399,7 +402,7 @@ def has_exclusion_candidates(drafts, professional):
 def checked_exclusions(worksheet, plan, drafts, linked, professional):
     """Inspect only live exclusion candidates, without constructing a report or running full coverage."""
     if not has_exclusion_candidates(drafts, professional):
-        return set()
+        return {step_key(d) for d in drafts if d.get('excluded_from_execution')}
     ws = worksheet()
     state, comparison = _word(ws, ws.authoring.repository.get(plan['project_id']), plan)
     rows = _worksheet(plan, drafts, linked, comparison=comparison, has_word=comparison is not None)

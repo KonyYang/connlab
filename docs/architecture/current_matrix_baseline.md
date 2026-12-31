@@ -33,6 +33,13 @@
 
 对应测试见 [编辑与重开](../../tests/integration/test_current_matrix_steps.py)、[旧包与组级完成](../../tests/integration/test_project_library_step_execution.py)、[新关联往返](../../tests/integration/test_current_step_portability.py) 和 [进度一致性](../../tests/integration/test_workspace_progress.py)。
 
+### 进入 P2 前的专项检查
+
+- [样品与步骤标签](../../tests/integration/test_current_step_samples.py) 只比较完整、带步骤号的 SN 编号清单。改变样品后该步使用新的执行范围。未改写的明确标签随原步骤移动，删除后不分配给新步骤。原文保留在原记录中。无目标的明确标签不影响整组。
+- [适用性](../../tests/integration/test_current_step_applicability.py) 继承有效 N/A 的原因和排除事实，不产生新签署。取消后在当前窗口刷新适用数。只键入 N/A 不产生已确认的排除。
+- [专业资料](../../tests/integration/test_current_step_portability.py) 工作表、进度和批量建议使用相同的关联位置。重排不产生新的专业结论，条件变更不沿用旧测量。
+- [批量进度读取](../../tests/integration/test_current_step_batch_reads.py) 对照 1、10、40 个项目，分别检查空结果和已有人工结果时的 SQL 次数及数据隔离。
+
 ## 后续退出条件
 
 | 阶段 | 通过条件 |

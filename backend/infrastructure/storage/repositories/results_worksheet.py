@@ -46,20 +46,9 @@ class WorksheetRepository:
                                                          'pending')).where(delivery.is_not(None))) not in (None, 'completed')
 
     def associated_steps(self, project_id, matrix_id):
-        """Return only identities, without materializing measurements, sources or outputs."""
-        report = self._latest_report(project_id)
-        targets = set()
-        for path, prefix in (('$.results', '$.target.'), ('$.mappings', '$.')):
-            entries = func.json_each(report, path).table_valued('value')
-            value = entries.c.value
-            query = select(*(func.json_extract(value, prefix + field)
-                             for field in ('group_id', 'row_id', 'step_token'))).where(
-                func.json_extract(value, '$.matrix_id') == matrix_id)
-            if path == '$.mappings':
-                query = query.where(func.json_extract(value, '$.kind').in_(
-                    ('temperature', 'cr', 'mechanical', 'acceptance')))
-            targets.update(tuple(row) for row in self.session.execute(query) if all(row))
-        return targets
+        """Use the same execution-scoped links for worksheet suggestions and progress."""
+        linked, _ = self.professional_exclusions(project_id, matrix_id)
+        return linked
 
     def current_step_references(self, project_id, matrix_id):
         return prior_keys(self.session, project_id, matrix_id)

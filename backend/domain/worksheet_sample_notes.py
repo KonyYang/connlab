@@ -1,5 +1,5 @@
 """Project only unambiguous, explicitly labelled parts of a group note onto individual steps."""
-from collections import Counter
+from collections import Counter, defaultdict
 import re
 from unicodedata import normalize
 
@@ -8,29 +8,43 @@ _LABEL = re.compile(r'^\s*(?:step\s*#?|步骤)\s*(\d+(?:\([a-z0-9]+\)|[*#])?)\s*
 # A second scope inside the same clause makes a leading label unreliable.
 _ANOTHER_SCOPE = re.compile(r'(?:steps?|步骤)\s*#?\s*\d|(?<![a-z])groups?(?![a-z])|整组|全组|本组|该组|组别', re.I)
 _SEPARATOR = re.compile(r'[;；\r\n]+')
+_SERIALS = re.compile(r'SN\s*\d+(?:\s*[,，、/]\s*SN\s*\d+)*[.。]?', re.I)
 
 
 def _key(token):
     return normalize('NFKC', token).casefold()
 
 
-def renumber_sample_note(note, moves):
-    """Move only explicit, unedited Step labels. Preserve text and separators verbatim."""
-    numbers = [re.match(r'\d+', token)[0] for token in moves]
-    counts = Counter(numbers)
-    targets = {n: target for n, target in zip(numbers, moves.values()) if counts[n] == 1}
-
-    def update(match):
-        part = match[0]
+def explicit_samples(note):
+    """Recognize only a complete labelled list such as 'Step 2: SN4, SN5'."""
+    selections = {}
+    for part in _SEPARATOR.split(note or ''):
         label = _LABEL.match(part)
-        if not label or _ANOTHER_SCOPE.search(part[label.end():]):
-            return part
-        target = targets.get(re.match(r'\d+', label[1])[0])
-        if not target or target == label[1]:
-            return part
-        return part[:label.start(1)] + target + part[label.end(1):]
+        if label and _SERIALS.fullmatch(part[label.end():].strip()):
+            number = int(re.match(r'\d+', label[1])[0])
+            selections.setdefault(number, set()).update(re.findall(r'\d+', part[label.end():]))
+    return selections
 
-    return re.sub(r'[^;；\r\n]+', update, note)
+
+def renumber_sample_note(note, targets, *, original):
+    """Only surviving steps inherit labels. Keep user edits and the original stored note intact."""
+    inherited = {part.strip() for part in _SEPARATOR.split(original)}
+    parts = []
+    clauses = re.split(r'([;；\r\n]+)', note)
+    for index in range(0, len(clauses), 2):
+        part = clauses[index]
+        label = _LABEL.match(part)
+        if label and part.strip() in inherited and not _ANOTHER_SCOPE.search(part[label.end():]):
+            target = targets.get(int(re.match(r'\d+', label[1])[0]))
+            if target is None:
+                continue
+            part = part[:label.start(1)] + target + part[label.end(1):]
+        if parts:
+            parts.append(clauses[index - 1])
+        elif index:
+            part = part.lstrip()
+        parts.append(part)
+    return ''.join(parts) or None
 
 
 def step_sample_notes(note, tokens):
@@ -39,25 +53,34 @@ def step_sample_notes(note, tokens):
         return [''] * len(tokens)
     keys = [_key(token) for token in tokens]
     counts = Counter(keys)
-    numbers = Counter(re.match(r'\d+', token)[0] for token in keys)
+    by_number = defaultdict(list)
+    for token in keys:
+        by_number[re.match(r'\d+', token)[0]].append(token)
     parts = []
-    for text in _SEPARATOR.split(note):
+    clauses = _SEPARATOR.split(note)
+    for text in clauses:
         label = _LABEL.match(text)
         target = None
         if label and not _ANOTHER_SCOPE.search(text[label.end():]):
             key = _key(label[1])
             number = re.match(r'\d+', key)[0]
-            if numbers[number] == 1:
-                target = next(k for k in keys if re.match(r'\d+', k)[0] == number)
+            matches = by_number[number]
+            if len(matches) == 1 or key.isdecimal():
+                # A bare Step 10 allocation covers all legacy records under
+                # number 10. It cannot affect Step 1 or any other number.
+                target = matches
             elif counts[key] == 1 and not key.isdecimal():
                 # An older project may already contain conflicting numbered rows.
                 # Preserve exact legacy labels only when there is no unique number.
-                target = key
+                target = [key]
+            else:
+                # A labelled clause with no unique live target is not a group note.
+                continue
         parts.append((target, text))
 
     def applicable(key):
-        selected = [text for target, text in parts if target is None or target == key]
-        if len(selected) == len(parts):
+        selected = [text for target, text in parts if target is None or key in target]
+        if len(selected) == len(clauses):
             return note
         return '; '.join(text.strip() for text in selected if text.strip())
 

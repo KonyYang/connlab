@@ -209,7 +209,6 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
             active = checked_exclusions(worksheet, plan, facts['drafts'], facts['linked'], facts['professional'])
         else:
             active = {key for key, row in evidence.items() if row['not_applicable']}
-        active.update(step_key(d) for d in facts['drafts'] if d.get('excluded_from_execution'))
         notes = {g.confirmed_group_id: g.sample_note for g in snapshot.groups}
         execution = execution_snapshot(plan, events, notes, active, facts['exclusions'], facts['professional'],
                                        initial=facts.get('initial', {}).get(matrix))

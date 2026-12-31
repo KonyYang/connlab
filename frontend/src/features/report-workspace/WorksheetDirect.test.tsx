@@ -488,6 +488,34 @@ it.each(['Fail','Failed'])('keeps explicit %s on a joint confirmation while skip
   expect(field('2 Comment').closest('tr')?.dataset.outcome).toBe('Fail');
 });
 
+it('refreshes the denominator when an inherited N/A is cleared in the same window',async()=>{
+  unrecorded=heat.row_id;
+  saved=[{...draft(heat,'','N/A'),excluded_from_execution:true,observation_mode:'separate',
+    observation:'No mating pair in this sample'}];
+  vi.mocked(getTested).mockImplementation(async()=>{
+    const view=progress();
+    if (saved[0].excluded_from_execution) {
+      view.rows[1]={...view.rows[1],restriction:'not_applicable',eligible:false,blocked:'Marked not applicable.'};
+    }
+    return view;
+  });
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    saved=[receipt(row)];
+    return saved[0];
+  });
+  await show();
+  fireEvent.click(screen.getByText('Group tools'));
+  const count=await screen.findByTitle('Execution progress only');
+  expect(count.textContent).toContain('2/2 tested');
+  expect(screen.getByText('Not applicable')).toBeTruthy();
+  set('2 Comment','');
+  fireEvent.blur(field('2 Comment'));
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  await waitFor(()=>expect(count.textContent).toContain('2/3 tested'));
+  expect(screen.queryByText('Not applicable')).toBeNull();
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
 it('asks only for the reason for N/A and sends it only on the single-step action',async()=>{
   await show();
   set('2 Comment','N/A');

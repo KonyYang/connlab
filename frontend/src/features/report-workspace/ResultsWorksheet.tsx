@@ -145,7 +145,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const {pending:dirtyRows,problem,label}=statusOf(entries,confirmed ? current.saved?.decision?.outcome : undefined);
   const unsaved=dirtyRows || !!edits?.checking;
   const exclusions=useMemo(()=>JSON.stringify(Array.from(entries)
-    .filter(([,entry])=>entry.saved?.decision?.outcome==='not_applicable')
+    .filter(([,entry])=>entry.saved?.excluded_from_execution || entry.saved?.decision?.outcome==='not_applicable')
     .map(([key,entry])=>[key,entry.saved?.version])),[entries]);
   const evidence=useMemo(()=>!word?undefined:JSON.stringify([word.basis,edits?.data.review_token,
     Array.from(entries).flatMap(([key,entry])=>entry.saved?[[key,entry.saved.version]]:[])]),

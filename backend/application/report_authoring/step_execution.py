@@ -86,11 +86,11 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
         # The shortcut must not open Word. Treat every possible N/A as excluded.
         # The caller must match the resulting group scope to its reviewed scope.
         active = set(professional)
-        active.update(step_key(d) for d in drafts if (d.get('decision') or {}).get('outcome') == 'not_applicable')
+        active.update(step_key(d) for d in drafts if d.get('excluded_from_execution')
+                      or (d.get('decision') or {}).get('outcome') == 'not_applicable')
     else:
         from .status_evidence import checked_exclusions
         active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
-    active.update(step_key(d) for d in drafts if d.get('excluded_from_execution'))
 
     management = store.management_events(project_id)
     records = store.group_records(project_id)
