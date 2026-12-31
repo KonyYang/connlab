@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2059,7 +2059,7 @@
         "project-library-portability",
         "test-workspace"
       ],
-      "integrated_head": "1c56c5a174158db8ef8ca2ab7d74fa0a7d78afdc",
+      "integrated_head": "bf81e856e42863a94588f1d5627d46fead8fbe8d",
       "task": {
         "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
         "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
@@ -2084,7 +2084,7 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T15:47:57.455275Z",
+        "updated_at": "2026-12-31T15:49:52.604361Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2094,7 +2094,75 @@
           "summary": "User requested optimizing Test Item and Requirement defaults from historical reports, including the combined discontinuity observation confirmed with Done. User approved correcting scope to actual Chapter 6 changes for local integration only. No closure or push.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "changed_paths": [
+            "backend/application/report_authoring/current_results.py",
+            "backend/application/report_authoring/result_templates.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/inspection_presets.py",
+            "backend/domain/results_worksheet.py",
+            "docs/operational/ux02.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "tests/integration/test_current_result_presets.py"
+          ],
+          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+          "validation": [
+            {
+              "status": "passed",
+              "details": "Initial QA snapshot: 615 Python and 345 Vitest cases passed. TypeScript and Vite build passed. Four subsequent files changed, all Python."
+            },
+            {
+              "status": "passed",
+              "details": "Final QA: 18 preset and 19 legacy regression tests, 240 additional checks and 321 context cases passed, including corrected MFG and absent test cases. Registered branch: 18 preset tests passed. No Office COM run."
+            },
+            {
+              "status": "passed",
+              "details": "Isolated browser checks at 1280, 993 and 640 px confirmed italic suggestions and readable combined wording. Desktop single-step Done preserved other rows."
+            },
+            {
+              "status": "passed",
+              "details": "Independent review compared 390 legacy signing bases and excluded 384 unperformed cases. All 11 reviewed file hashes match the committed subject and registered paths. Diff check clean."
+            }
+          ],
+          "schema": "connlab.sol-task-report",
+          "subject": "a87f114e74d3a3fd9e9840a1ea277bcb2e827ce5",
+          "summary": "Use Chapter 6 Test Item and Requirement pairs for unconfirmed observation wording and empty reading formats. Done adopts eligible observations, including both shock or vibration checks. Retain manual entries, signed bases, specialist checks and release rules.",
+          "roles": {
+            "reviewer": {
+              "status": "passed",
+              "details": "Independent review accepted the final correction for missing execution and preserved signing bases."
+            },
+            "planner": {
+              "status": "passed",
+              "details": "Defined historical matching boundaries and current editor behavior."
+            },
+            "qa": {
+              "status": "passed",
+              "details": "Independent initial QA and affected final checks passed with matching manifests."
+            },
+            "integrator": {
+              "status": "passed",
+              "details": "Verified scope, parent, worktree, evidence, clean trees and unchanged primary code for local integration."
+            },
+            "developer": {
+              "status": "passed",
+              "details": "Implemented and reproduced preset scenarios in isolation. Retested on the task branch."
+            }
+          },
+          "scope_ok": true,
+          "version": 1,
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "a87f114e74d3a3fd9e9840a1ea277bcb2e827ce5",
+            "primary_before": "e764a1aa17a302cbe99cc214dc9f341d8b6a15e1",
+            "integrated_head": "bf81e856e42863a94588f1d5627d46fead8fbe8d",
+            "recovered": false
+          }
+        }
       }
     }
   }
