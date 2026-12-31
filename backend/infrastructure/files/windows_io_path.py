@@ -15,7 +15,9 @@ def extended_windows_path(path: PureWindowsPath) -> PureWindowsPath:
     name = str(path)
     ordinary = PureWindowsPath(_ordinary_name(name))
     if not ordinary.is_absolute():
-        if name.startswith(("\\\\", _DEVICE)):
+        # Python 3.11 normalizes a server without a share to a drive-less root.
+        # Never let that resolve against the process's current drive.
+        if name.startswith("\\\\") or (ordinary.root and not ordinary.drive):
             raise ValueError("Use an absolute Windows drive or UNC share path.")
         return path
     if name.startswith(_DEVICE) or (name.startswith(_EXTENDED) and ordinary == path):

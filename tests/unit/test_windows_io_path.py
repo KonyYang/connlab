@@ -12,6 +12,7 @@ from backend.infrastructure.files.windows_io_path import extended_windows_path, 
     (r"\\?\D:\Workspace\History\draft.docx", r"\\?\D:\Workspace\History\draft.docx"),
     (r"\\?\UNC\server\share\request.docx", r"\\?\UNC\server\share\request.docx"),
     (r"Workspace\request.docx", r"Workspace\request.docx"),
+    (r"D:request.docx", r"D:request.docx"),
 ])
 def test_convert_windows_path_at_filesystem_boundary(input_path, expected):
     native = extended_windows_path(PureWindowsPath(input_path))
@@ -28,6 +29,8 @@ def test_convert_windows_path_at_filesystem_boundary(input_path, expected):
     r"\\?\GLOBALROOT\Device\Harddisk0\request.docx",
     r"\\.\PhysicalDrive0",
     r"\\server",
+    r"\server",
+    r"\folder\request.docx",
     r"\\server\..\request.docx",
 ])
 def test_refuse_paths_where_verbatim_could_change_win32_meaning(input_path):
