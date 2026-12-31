@@ -161,6 +161,10 @@ def test_relocation_recovers_sqlite_commit_failure_and_rebinds_live_paths(tmp_pa
         source = Path(created.json()["official_project_folder_path"])
         report = source / "Test results" / "operator.docx"
         report.write_bytes(b"operator report")
+        feedback = source / "DL-2026-08-079 Customer Feedback Form.xlsx"
+        feedback_content = b"registered customer feedback"
+        feedback.write_bytes(feedback_content)
+        feedback_digest = sha256(feedback_content).hexdigest()
         edited_asset = source / "Test results" / "edited.docx"
         edited_asset.write_bytes(b"original")
         edited_digest = sha256(edited_asset.read_bytes()).hexdigest()
@@ -192,6 +196,14 @@ def test_relocation_recovers_sqlite_commit_failure_and_rebinds_live_paths(tmp_pa
                 draft_version=None, output_kind="test_record_form", output_path=str(report),
                 output_sha256=digest, output_size_bytes=report.stat().st_size,
                 source_context_signature="confirmed-fixture", status="current",
+                source="system_generated", created_at="2026-09-24T00:00:00+00:00",
+                updated_at="2026-09-24T00:00:00+00:00",
+            ))
+            session.add(ProjectOutputRecordModel(
+                output_record_id="feedback", project_id="P1", draft_id=None,
+                draft_version=None, output_kind="customer_feedback_form", output_path=str(feedback),
+                output_sha256=feedback_digest, output_size_bytes=len(feedback_content),
+                source_context_signature="feedback-fixture", status="current",
                 source="system_generated", created_at="2026-09-24T00:00:00+00:00",
                 updated_at="2026-09-24T00:00:00+00:00",
             ))
@@ -280,6 +292,8 @@ def test_relocation_recovers_sqlite_commit_failure_and_rebinds_live_paths(tmp_pa
         target = Path(resumed.json()["official_project_folder_path"])
         assert target.name == "DL-2026-08-079 Updated connector Qualification test"
         assert (target / "Test results" / "operator.docx").read_bytes() == b"operator report"
+        moved_feedback = target / feedback.name
+        assert moved_feedback.read_bytes() == feedback_content
         assert not source.exists()
         with sessions() as session:
             asset = session.get(FileAssetModel, "asset-1")
@@ -290,12 +304,24 @@ def test_relocation_recovers_sqlite_commit_failure_and_rebinds_live_paths(tmp_pa
                 ProjectOutputRecordModel.project_id == "P1"
             ).order_by(ProjectOutputRecordModel.created_at)).all()
             assert asset.path == str(target / "Test results" / "operator.docx")
-            assert len(records) == 4
-            assert sum(record.output_path == str(report) for record in records) == 2
-            relocated = [record for record in records if record.output_path == str(target / "Test results" / "operator.docx")]
+            # Keep the engineer-managed record as history only. Tracked outputs still
+            # require verified relocation, including after interrupted commits.
+            originals = {"old-output", "feedback", "unverified-output"}
+            assert len(records) == 5
+            assert {r.output_record_id: (r.output_kind, r.output_path, r.status, r.output_sha256, r.output_size_bytes)
+                    for r in records if r.output_record_id in originals} == {
+                "old-output": ("test_record_form", str(report), "current", digest, len(b"operator report")),
+                "feedback": ("customer_feedback_form", str(feedback), "current", feedback_digest, len(feedback_content)),
+                "unverified-output": ("customer_report", str(report), "current", None, None),
+            }
+            relocated = [r for r in records if r.output_record_id not in originals]
             assert len(relocated) == 2
-            assert {record.output_kind: record.status for record in relocated} == {
-                "test_record_form": "current", "customer_report": "failed",
+            assert {r.output_kind: (r.output_path, r.status, r.output_sha256, r.output_size_bytes,
+                                    r.source, r.source_context_signature) for r in relocated} == {
+                "customer_feedback_form": (str(moved_feedback), "current", feedback_digest, len(feedback_content),
+                                           "system_generated", "feedback-fixture"),
+                "customer_report": (str(target / "Test results" / "operator.docx"), "failed", None, None,
+                                    "system_generated", "old-fixture"),
             }
             current_item = session.get(ProjectRequestMaterialCollectionItemModel, "current-materials-item")
             prior_item = session.get(ProjectRequestMaterialCollectionItemModel, "prior-materials-item")

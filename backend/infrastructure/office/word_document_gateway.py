@@ -715,14 +715,29 @@ def _identify_automation_server(client, prior_processes):
     return candidates[0]
 
 
-def _verify_word_window(document, pid, *, probe=False):
+def _verify_word_window(hwnd, pid, *, probe=False):
     import win32process
-    _, window_pid = win32process.GetWindowThreadProcessId(int(document.Windows.Item(1).Hwnd))
+    _, window_pid = win32process.GetWindowThreadProcessId(hwnd)
     event('window_pid', probe=probe, matches=window_pid == pid)
     if window_pid != pid:
         if probe:
             raise OfficeAutomationUnavailable('The private Word window does not match the new automation process.')
         raise OfficeAutomationUnavailable('The read-only report window does not match the owned Word process.')
+
+
+def _release_preview_call_locals(error, document, word):
+    """Keep the original exception and stack, without carrying a COM proxy out of its apartment."""
+    from traceback import walk_tb
+
+    for frame, _ in walk_tb(error.__traceback__):
+        # Only completed methods on our two proxy objects can retain them as self.
+        if frame.f_code.co_varnames[:1] != ('self',):
+            continue
+        owner = frame.f_locals.get('self')
+        if owner is not None and (owner is document or owner is word):
+            frame.clear()
+            # CPython before 3.13 caches f_locals until it is next requested.
+            _ = frame.f_locals
 
 
 def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_word=None) -> None:
@@ -748,8 +763,15 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             with phase(name, **fields):
                 action()
         except Exception as exc:
+            _release_preview_call_locals(exc, document, word)
             if cleanup_error is None:
                 cleanup_error = exc
+
+    def quit_application():
+        nonlocal word
+        word.Quit()
+        # Drop the last application proxy before writing teardown diagnostics.
+        word = None
 
     try:
         if on_owned_word:
@@ -768,7 +790,7 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             # and the newly created automation server agree.
             with phase('word_window_verification', call='Documents.Add', probe=True):
                 document = word.Documents.Add(Visible=False)
-                _verify_word_window(document, pid, probe=True)
+                _verify_word_window(int(document.Windows.Item(1).Hwnd), pid, probe=True)
                 owned_word = True
                 event('word_owned', owned_pid=pid)
             with phase('process_identification', call='OpenProcess'):
@@ -791,7 +813,7 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
         if on_owned_word:
             try:
                 with phase('word_window_verification', call='Window.Hwnd', probe=False):
-                    _verify_word_window(document, pid)
+                    _verify_word_window(int(document.Windows.Item(1).Hwnd), pid)
                 with phase('document_identity', call='Document.FullName'):
                     same_file = source.samefile(document.FullName)
                     event('opened_input', matches=same_file)
@@ -820,12 +842,15 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
             observe_pdf_output(output, pump_events=lambda: pythoncom.PumpWaitingMessages())
     except BaseException as exc:
         primary = exc
+        _release_preview_call_locals(exc, document, word)
         raise
     finally:
         if document is not None and owned_word:
             cleanup('close', lambda: document.Close(SaveChanges=False), call='Document.Close')
             if on_owned_word:
                 event('after_close', file=snapshot(output, kind='pdf'))
+        # Release the document proxy while its COM server can still answer.
+        document = None
         if word is not None and owned_word and on_owned_word:
             try:
                 with phase('quit_ownership', call='Documents.Count'):
@@ -833,18 +858,19 @@ def _export_pdf_with_com(source_path: Path, output_pdf_path: Path, *, on_owned_w
                         raise OfficeAutomationUnavailable('Unexpected Word documents remain. Quit was skipped.')
             except Exception as exc:
                 owned_word = False
+                _release_preview_call_locals(exc, document, word)
                 if cleanup_error is None:
                     cleanup_error = exc
                 cleanup('release_handle', lambda: on_owned_word(None))
         for option, value in old_options.items():
             cleanup('restore_options', lambda: setattr(word.Options, option, value), option=option)
         if word is not None and owned_word:
-            cleanup('quit', lambda: word.Quit(), call='Application.Quit')
-            if on_owned_word:
-                event('after_quit', file=snapshot(output, kind='pdf'))
+            cleanup('quit', quit_application, call='Application.Quit')
         elif word is not None:
             event('quit_not_run', status='skipped', reason='ownership_not_verified')
-        document = word = None
+        word = None
+        if owned_word and on_owned_word:
+            event('after_quit', file=snapshot(output, kind='pdf'))
         cleanup('com_uninitialize', pythoncom.CoUninitialize, call='CoUninitialize')
         if primary is None and cleanup_error is not None:
             raise cleanup_error

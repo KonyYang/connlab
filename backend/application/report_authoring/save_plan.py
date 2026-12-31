@@ -184,13 +184,12 @@ def _construct(preparation, inputs, *, current_rows=None):
                 _check_summary_tables(state.live['content']['chapters'], project, strict=True, sequence_only=True)
             source = project_matrix_tables(data, service.assets.approved_template(), project.report, generated)
     candidate, publication, comparison = _combine(service, inputs, source, info, current_rows)
-    # Unsaved table edits are applied after Matrix projection. Inspect only the
-    # candidate in memory. Legacy plans keep their own saved layout untouched.
+    # Legacy layouts and unsaved table edits still need a final check on the
+    # projected document, after any actionable step conflict has been located.
+    summary = None
     if project and (not current_plan or any(item['kind'] == 'tables' or item.get('chapter') in (4, 5)
                                            for item in info['applied'])):
-        from backend.infrastructure.office.report_authoring.chapters import WordChapters
-        chapters, _ = WordChapters().report_outline(None, candidate)
-        _check_summary_tables(chapters, project)
+        summary = project
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}
     # Retain manual Conclusions, but never credit an in-memory projection as new evidence.
     context, coverage, facts, problem = inputs.conclusions
@@ -213,7 +212,7 @@ def _construct(preparation, inputs, *, current_rows=None):
                               info['targets'], info['applied'], info['excluded']])
     info['document_sha256'] = sha256(candidate).hexdigest()
     save_replan.bind(inputs, info)
-    return candidate, info, publication, comparison
+    return candidate, info, publication, comparison, summary
 
 
 def _blocked(status, reason):
@@ -229,7 +228,7 @@ def plan_report(preparation, project_id, editor, *, expected_plan_id=None, publi
     frozen = deepcopy(editor)
     try:
         inputs = capture(preparation, project_id, frozen)
-        content, info, proposed, comparison = _construct(preparation, inputs)
+        content, info, proposed, comparison, _ = _construct(preparation, inputs)
         result = content, info
         if capture(preparation, project_id, frozen).input_id != inputs.input_id:
             raise Unavailable('blocked', 'Inputs changed during projection. Review the current scope.')
