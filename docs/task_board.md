@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2059,7 +2059,7 @@
         "project-library-portability",
         "test-workspace"
       ],
-      "integrated_head": null,
+      "integrated_head": "a2b38a179fd40a02a0a0a40c8a2338c73039bf5f",
       "task": {
         "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
         "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
@@ -2091,9 +2091,121 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T00:03:07.955511Z",
+        "updated_at": "2026-12-31T00:47:29.589566Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+          "subject": "4c6ad1251a86ca005f75ae4d94e30c4242988c4e",
+          "summary": "P0/P1 local milestone. Preserve the identity and execution facts of unambiguous Matrix steps across edits, reopening and isolated project library round trips. Footnotes label numeric steps. Temporary storage adapters remain pending P3. Chapter 6 simplification and output rules are later stages. No live migration, close or publication.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_report_authoring.py",
+            "backend/application/group_completion_service.py",
+            "backend/application/matrix_draft_identity.py",
+            "backend/application/matrix_editor_session_projection.py",
+            "backend/application/matrix_editor_session_publication.py",
+            "backend/application/matrix_editor_session_service.py",
+            "backend/application/matrix_fee_rebase_promotion_service.py",
+            "backend/application/matrix_revision_flow_service.py",
+            "backend/application/matrix_revision_snapshot_builder.py",
+            "backend/application/matrix_step_cell_projection.py",
+            "backend/application/matrix_step_identity.py",
+            "backend/application/matrix_step_text_overrides.py",
+            "backend/application/matrix_test_points_authority.py",
+            "backend/application/project_matrix_duration_authority_payload.py",
+            "backend/application/report_authoring/llcr_record_results.py",
+            "backend/application/report_authoring/photo_evidence.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/application/report_authoring/worksheet_basis.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/domain/confirmed_matrix_authority_models.py",
+            "backend/domain/group_progress.py",
+            "backend/domain/results_worksheet.py",
+            "backend/domain/step_execution.py",
+            "backend/domain/worksheet_sample_notes.py",
+            "backend/infrastructure/project_library/ownership.py",
+            "backend/infrastructure/storage/database.py",
+            "backend/infrastructure/storage/database_matrix_migrations.py",
+            "backend/infrastructure/storage/models_confirmed_matrix_authority.py",
+            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
+            "backend/infrastructure/storage/repositories/progress_reads.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "backend/infrastructure/storage/repositories/step_continuity.py",
+            "docs/PROJECT_CONTEXT.md",
+            "docs/architecture/current_matrix_baseline.md",
+            "frontend/src/api/client.ts",
+            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.editing.test.tsx",
+            "frontend/src/features/matrix-editor/MatrixEditorWorkspace.tsx",
+            "frontend/src/features/matrix-editor/matrixEditorDraftModel.ts",
+            "frontend/src/features/matrix-editor/matrixStepSemantics.test.ts",
+            "frontend/src/features/matrix-editor/matrixStepWorkspaceModel.ts",
+            "frontend/src/features/matrix-editor/useMatrixImportWorkflow.ts",
+            "tests/integration/test_current_matrix_steps.py",
+            "tests/integration/test_current_step_portability.py",
+            "tests/integration/test_project_library_portability.py",
+            "tests/integration/test_project_library_step_execution.py",
+            "tests/integration/test_worksheet_direct_entry.py",
+            "tests/unit/test_matrix_draft_identity.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "suite": "Targeted backend Matrix, fees, worksheet and project library",
+              "result": "664 passed. Final focused rerun 92 passed. Counts overlap."
+            },
+            {
+              "status": "passed",
+              "suite": "Extended non-Office record generation, progress and worksheet",
+              "result": "236 passed and 1 sandbox hard-link denial, same isolated IR/DWV test passed with approved permissions."
+            },
+            {
+              "status": "passed",
+              "suite": "Independent integration QA",
+              "result": "243 passed across isolated fixtures including legacy import, repeat restores, output direction, pricing and professional dependencies. Not a physical two-PC or Office run."
+            },
+            {
+              "status": "passed",
+              "suite": "Matrix editor Vitest, profile and production build",
+              "result": "233 passed and the one opt-in 80x8 profiler passed separately. Build succeeded with chunk size warning."
+            },
+            {
+              "status": "passed",
+              "suite": "git diff --check 6d10ed2e..4c6ad125 and scope validation"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "result": "Independent P0/P1 ownership, identity, compatibility and risk assessment."
+            },
+            "developer": {
+              "status": "passed",
+              "result": "Isolated task checkout. Step binding, reader compatibility, editor and project package baselines."
+            },
+            "reviewer": {
+              "status": "passed",
+              "result": "Independent review and recheck after legacy, retest, note, timing and point fixes."
+            },
+            "qa": {
+              "status": "passed",
+              "result": "Independent 243 integration cases plus targeted developer checks. Batch counts overlap."
+            },
+            "integrator": {
+              "status": "passed",
+              "result": "Independent pre-merge check passed. Clean primary e7982d4a contains board only since shared base 6d10ed2e. Clean task tree f0002575, all 47 paths reserved. Serial local integration verified by task writer."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "4c6ad1251a86ca005f75ae4d94e30c4242988c4e",
+            "primary_before": "e7982d4abcd7b5d881781e4af6062db2a93ce670",
+            "integrated_head": "a2b38a179fd40a02a0a0a40c8a2338c73039bf5f",
+            "recovered": false
+          }
+        }
       }
     }
   }
