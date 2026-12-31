@@ -11,7 +11,7 @@ from backend.modules.test_plan.matrix_step_sequence_validation import parse_step
 from backend.application.report_authoring.results_worksheet import plan_for_snapshot
 from backend.application.report_authoring.step_execution import execution_snapshot
 from backend.application.report_authoring.delivery_scope import step_key
-from backend.domain.group_progress import group_progress, project_progress, step_progress
+from backend.domain.group_progress import FINISHED_OUTCOMES, group_progress, project_progress, step_progress
 from backend.domain.step_execution import validate_history
 
 logger = logging.getLogger(__name__)
@@ -302,9 +302,9 @@ def _current_progress(item):
     if ordinary and item['effective_tested'] and not item['review_required']:
         if outcome in ('pass', 'acceptable', 'fail'):
             item.update(verified_pass=outcome != 'fail', verified_fail=outcome == 'fail')
-        if outcome in ('pass', 'acceptable', 'fail', 'refer', 'pending', 'ongoing'):
+        if outcome in FINISHED_OUTCOMES or outcome in ('pending', 'ongoing'):
             item['draft'] = False
-    item.update(outcome=outcome, finished=outcome in ('pass', 'acceptable', 'fail', 'refer'))
+    item.update(outcome=outcome, finished=outcome in FINISHED_OUTCOMES)
 
 
 def _evidence(plan, facts, detailed):

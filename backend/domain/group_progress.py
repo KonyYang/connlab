@@ -4,6 +4,9 @@ from datetime import datetime
 import re
 
 
+FINISHED_OUTCOMES = frozenset({'pass', 'acceptable', 'fail', 'refer'})
+
+
 def test_times(history, *, initial=None):
     """Undo restores the original act, including its place in the exclusion timeline."""
     times = dict(initial.tested_at) if initial else {}

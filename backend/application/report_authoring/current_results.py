@@ -52,7 +52,9 @@ def _temperature_check(step, result):
         op = text[0] if text.startswith(('<', '≤', '>', '≥')) else ''
         number = _reading(text[len(op):])
         if number is None:
-            if op or '@' in text or text.startswith(('ΔT', '∆T')):
+            # Never promote a partial numeric parse (another unit, a range or
+            # an unverified current) to an acceptable manual Pass.
+            if op or re.search(r'[\d@°]', text) or text.startswith(('ΔT', '∆T')):
                 return None, 'Check the temperature rise and unit.'
             return None, None
     maximum = Decimal(limit[2])
@@ -112,11 +114,6 @@ def _entering_na(text):
     # Autosave may run between keystrokes. Fragments remain ordinary text.
     fragment = ' '.join(text.casefold().split())
     return na_placeholder(text) or bool(fragment and any(label.startswith(fragment) for label in _NA_LABELS))
-
-
-def unfinished_na(text):
-    # A short standalone verdict such as "No" remains valid on its own.
-    return len(text.strip()) >= 3 and _entering_na(text) and not na_placeholder(text)
 
 
 def _keep_masked_comment(step, values, previous, request):

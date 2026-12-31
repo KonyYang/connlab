@@ -1,8 +1,12 @@
 """A checked row acknowledges the current observation, not necessarily a finished test."""
+from uuid import uuid4
+
 import pytest
 
 from tests.integration.test_current_execution import mark
+from tests.integration.test_current_execution_output import cells, watermark
 from tests.integration.test_current_matrix_steps import DRAFTS, edit, editor, ok, publish, snapshot, target
+from tests.integration.test_current_matrix_workspace import PREVIEW, _current, action, enter, render, request, workspace
 from tests.integration.test_worksheet_drafts import CODES, LOAD, PLAN
 
 
@@ -344,3 +348,77 @@ def test_a_new_bound_requires_its_own_temperature_waiver(editor):
     assert waived.get('customer_exemption') == 'Customer W-5'
     changed = put(client, rise, 1, '≥ 40 °C', 'Pass')
     assert changed['temperature_conflict'] and not changed.get('customer_exemption')
+
+
+@pytest.mark.parametrize('suffix', [' Details see Table 2', ' Max', ' at 450 A'])
+def test_annotated_rise_uses_the_actual_maximum_and_preserves_manual_decisions(editor, suffix):
+    client, factory = editor
+    rise = target(snapshot(factory), 3)
+    mark(client, 0, rise)
+    prior = ''
+    for version, (reading, expected) in enumerate([('29.9', 'Pass'), ('30', 'Fail'), ('35', 'Fail')]):
+        text = reading + ' °C' + suffix
+        saved = put(client, rise, version, text, prior)
+        assert (saved['result'], saved['comment']) == (text, expected)
+        prior = saved['comment']
+    for version, comment in enumerate(('Pass', 'Acceptable'), 3):
+        saved = put(client, rise, version, text, comment, comment_edited=True)
+        assert saved['comment'] == comment and saved['temperature_conflict']
+        row = progress(client)['steps'][2]
+        assert row['effective_tested'] and row['result_conflict']
+        assert not row['finished'] and not row['verified_pass']
+
+
+def test_unresolved_temperature_or_current_needs_a_readable_value_before_a_pass(editor):
+    client, factory = editor
+    rise = target(snapshot(factory), 3)
+    mark(client, 0, rise)
+    values = ('29 °F', '22 °C / 35 °C', '20 °C at 400 A', '20 °C at 450 mA', '29 °C Max and 35 °C')
+    for version, text in enumerate(values):
+        saved = put(client, rise, version, text, 'Pass', comment_edited=True)
+        assert (saved['result'], saved['comment']) == (text, 'Pass')
+        row = progress(client)['steps'][2]
+        assert row['effective_tested'] and not row['finished'] and row['result_conflict'], text
+    put(client, rise, len(values), '20 °C at 450 A', 'Pass')
+    assert progress(client)['steps'][2]['verified_pass']
+
+
+@pytest.mark.parametrize('result, comment, correction, verdict', [
+    ('35 °C Details see Table 2', 'Pass', '35 °C Details see Table 2', 'Fail'),
+    ('30 °C Max', 'Acceptable', '29.9 °C Max', 'Acceptable'),
+    ('35 °C at 450 A', 'Pass', '29 °C at 450 A', 'Pass'),
+    ('29 °C / 35 °C', 'Pass', '29 °C', 'Pass'),
+    ('35 °C', 'Pass - see note', '35 °C', 'Failed'),
+    ('≤ 29 °C', 'Under review', '≤ 29 °C', 'Refer'),
+])
+def test_done_progress_and_both_documents_agree_after_correction(
+        workspace, render, result, comment, correction, verdict):
+    client = workspace['client']
+    enter(client)
+    plan = snapshot(workspace['factory'])
+    for n in (1, 2, 3):
+        mark(client, n - 1, target(plan, n))
+    rise = target(plan, 3)
+    for version, (text, decision) in enumerate(((result, comment), (correction, verdict))):
+        put(client, rise, version, text, decision, comment_edited=True)
+        state = enter(client)
+        group = progress(client)
+        fields = _current(workspace)
+        body = request(workspace, 'save', matrix_id=rise['matrix_id'], **fields)
+        preview = ok(client.post(PREVIEW, json=body))
+        inspected = ok(action(client, 'inspect-output', state, **fields))
+        receipt = ok(action(client, 'generate', state, target_review=inspected['target_review'],
+                            request_id=str(uuid4()), **fields))
+        output = (workspace['folder'] / inspected['file_name']).read_bytes()
+        for document in (render.docs[-1], output):
+            assert cells(document) == [['No detriment', 'Pass']] * 2 + [[text, decision]]
+        draft = version == 0
+        assert (preview['working_copy'], inspected['working_copy'], receipt['live']['generated_working_copy'],
+                watermark(render.docs[-1]), watermark(output)) == (draft,) * 5
+        assert group['summary']['tested'] == 3
+        assert group['summary']['finished'] == (2 if draft else 3)
+        assert group['completed'] == (not draft)
+        assert group['passed'] == (not draft and decision in ('Pass', 'Acceptable'))
+        project = next(p for p in ok(client.get('/api/projects/registry')) if p['project_id'] == 'P1')
+        assert project['test_progress']['finished'] == group['summary']['finished']
+        assert project['completed_group_count'] == int(group['completed'])

@@ -24,8 +24,10 @@ _NO_ARC = 'No evidence of arc-over or insulation breakdown, leakage current'
 _EXACT = 'No arc-over or insulation breakdown, leakage current'
 _PAIRED = re.compile(
     rf'(?i:mating force)([≤<])({_NUMBER})N\s*[,;]?\s*(?i:un[- ]?mating force)([≥>])({_NUMBER})N')
-_THERMAL = re.compile(
-    rf'(?:(?:[∆Δ]T|T-rise)\s*)?(<|≤|>|≥|=)?([+-]?{_NUMBER})\s*°\s*C(?:\s*@\s*({_NUMBER})A)?', re.I)
+_RISE = rf'(?:(?:[∆Δ]T|T-rise)\s*)?(<|≤|>|≥|=)?([+-]?{_NUMBER})\s*°\s*C'
+_THERMAL = re.compile(_RISE + rf'(?:\s*@\s*({_NUMBER})A)?', re.I)
+_THERMAL_RESULT = re.compile(
+    _RISE + rf'(?:\s+Max\.?)?(?:\s*(?:@|at\s+)\s*({_NUMBER})A)?', re.I)
 _EMPTY_READING = re.compile(r'[≤≥<>=]\s*[+−-]?[.,]?\s*(?:°C|N|MΩ|GΩ|mΩ|mV|nA)(?!\w)')
 _CONTACT = re.compile(rf'((?i:initial)|[Δ∆]R)?([≤<])({_NUMBER})(mΩ|mV)(?:\s*;\s*[Δ∆]R([≤<])({_NUMBER})mΩ)?')
 _OPERATORS = {'≥': '>=', '≤': '<=', '>': '>', '<': '<'}
@@ -53,11 +55,11 @@ class _Format:
 def _result_key(text):
     text = measurement_text(text).replace('>=', '≥').replace('<=', '≤')
     if re.match(r'^(?:[Δ∆]T|T-rise)(?=[<≤])', text, re.I):
-        # Table references are annotations, never extra readings. The current
-        # still has to agree with the Matrix. Keep the authored text verbatim.
         text = re.sub(r'^(?:[Δ∆]T|T-rise)', 'ΔT', text, flags=re.I)
         text = re.sub(r'\s*@\s*', '@', text)
-        text = re.sub(r'(?<=A)\s*Details see Table[ -]\d+$', '', text, flags=re.I)
+    if '°' in text:
+        # Ignore the table number only in the comparison. Keep the test current.
+        text = re.sub(r'(?<=[CA])\s*[,;]?\s*Details see Table[ -]\d+$', '', text, flags=re.I)
     return re.sub(r'\s*[,;]\s*(?=Un-mating Force|ΔR|No )', '; ', text)
 
 
@@ -133,8 +135,9 @@ def _force(test, text):
 
 def thermal_expression(text, *, result=False):
     """Use the same comparator, reading and optional current in the menu and verdict."""
-    clean = _result_key(text) if result else measurement_text(text).replace('<=', '≤').replace('>=', '≥')
-    return _THERMAL.fullmatch(clean)
+    if result:
+        return _THERMAL_RESULT.fullmatch(_result_key(text))
+    return _THERMAL.fullmatch(measurement_text(text).replace('<=', '≤').replace('>=', '≥'))
 
 
 def stated_current(step):

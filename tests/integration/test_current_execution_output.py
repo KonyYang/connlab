@@ -123,25 +123,29 @@ def test_done_environment_preview_uses_only_active_authored_results(lab, render)
     assert cells(render.docs[-1])[1] == ['No damage', 'Pass']
 
 
-def test_current_temperature_conflict_stays_draft_until_exemption(lab, render):
+@pytest.mark.parametrize('reading', ['35', '35 °C Details see Table 2'])
+def test_current_temperature_conflict_stays_draft_until_exemption(lab, render, reading):
     client, state, folder = begin(lab)
-    temperature(client, 0, '35', 'Pass', comment_edited=True)
+    temperature(client, 0, reading, 'Pass', comment_edited=True)
     assert preview(lab)['working_copy']
     target, request = reviewed(client, state)
     assert target['working_copy']
     generated = ok(action(client, 'generate', state, **request))
     data = (folder / target['file_name']).read_bytes()
-    assert watermark(data) and pending_cells(data) == ['35', 'Pass']
-    temperature(client, 1, '35', 'Pass', customer_exemption='Customer waiver W-5')
+    assert watermark(data) and pending_cells(data) == [reading, 'Pass']
+    temperature(client, 1, reading, 'Pass', customer_exemption='Customer waiver W-5')
     assert not preview(lab)['working_copy']
     complete, request = reviewed(client, generated)
     assert not complete['working_copy'] and not complete['exists']
     ok(action(client, 'generate', generated, **request))
     output = (folder / complete['file_name']).read_bytes()
-    assert cells(output)[1] == ['35', 'Pass'] and not watermark(output)
+    assert cells(output)[1] == [reading, 'Pass'] and not watermark(output)
     with ZipFile(BytesIO(output)) as package:
         content = package.read('word/document.xml')
         assert b'Internal note' not in content and b'Customer waiver W-5' not in content
+    changed = temperature(client, 2, reading.replace('35', '36'), 'Pass')
+    assert changed['temperature_conflict'] and not changed.get('customer_exemption')
+    assert preview(lab)['working_copy']
 
 
 def test_old_output_cannot_skip_current_conflict_even_after_body_save(lab, render):
@@ -340,8 +344,8 @@ def test_long_keyboard_exclusion_restores_the_manual_verdict(lab, render, fragme
                                                  comment_edited=True, observation='Private observation')))
         assert saved['comment'] == comment and not saved.get('excluded_from_execution')
         if comment in fragments:
-            # An independently valid word is allowed until the user types the longer label.
-            assert preview(lab)['working_copy'] == (comment != 'No')
+            assert preview(lab)['working_copy']
+            assert cells(render.docs[-1])[0] == ['Cracked', comment]
     applicability(client, 1, 'exclude')
     restored = applicability(client, 1, 'restore')
     assert (restored['comment'], restored['observation']) == ('Fail', 'Private observation')
@@ -354,10 +358,12 @@ def test_unfinished_applicability_text_without_a_previous_verdict_is_a_draft(lab
     temperature(client, 0, '20', 'Not applicabl', comment_edited=True)
     assert preview(lab)['working_copy']
     temperature(client, 1, '20', 'No', comment_edited=True)
-    assert not preview(lab)['working_copy']
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['20', 'No']
     temperature(client, 2, '20', 'Not applicable', comment_edited=True)
     applicability(client, 2, 'exclude')
     assert applicability(client, 2, 'restore')['comment'] == 'No'
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['20', 'No']
 
 
 def test_typed_na_does_not_turn_an_automatic_visual_pass_into_a_manual_verdict(lab, render):
