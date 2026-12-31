@@ -212,6 +212,7 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
 
 
 def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
+    from .current_results import supports_current_result, temperature_conflict
     by_key = {step_key(d): d for d in drafts}
     groups = Counter(group['id'] for group in plan['groups'])
     former = {(r['label'], r['step_token']): r for r in (
@@ -226,6 +227,16 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
             row = results[key] = _empty(draft, key in linked)
             if groups[key[0]] != 1 or tokens[key[2]] != 1:
                 _review(row, 'Check the Matrix group and step identity.')
+                continue
+            if (draft and draft.get('current_execution') and not row['linked'] and not draft.get('decision')
+                    and supports_current_result(step) and _verdict(draft['comment']) != 'not_applicable'):
+                # Keep the ordinary workspace separate from signed or imported evidence.
+                row.update(saved_result=draft['result'], saved_comment=draft['comment'], draft=True,
+                           current_result={'result', 'comment'} <= authored_fields(draft).keys())
+                if temperature_conflict(step, draft):
+                    _review(row, 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.')
+                elif draft['comment'].strip().casefold() == 'pending':
+                    row.update(pending=True)
                 continue
             original = _word_cells(row, comparison, group, step, key, former)
             changed = _observation(row, group, step, draft, linked, comparison, has_word)

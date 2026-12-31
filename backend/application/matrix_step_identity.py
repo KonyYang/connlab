@@ -1,14 +1,13 @@
 """Match a concrete execution only through its own group, row and occurrence."""
 from collections import Counter, defaultdict
 from dataclasses import replace
-import re
-from unicodedata import normalize
 
 from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item, project_confirmed_matrix
 from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
 from backend.application.matrix_step_cell_projection import occurrence_counts
 from backend.application.matrix_test_points_authority import step_point_selection
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.results_worksheet import measurement_text as _display_text
 from backend.domain.worksheet_sample_notes import explicit_samples, renumber_sample_note
 
 
@@ -21,20 +20,6 @@ def binding(item):
     """First publication and legacy rows already have a unique physical ID."""
     origin = item.confirmed_step_quantity_id
     return item.step_id or origin, item.execution_scope_id or origin
-
-
-# Avoid normalizing superscripts into ordinary digits (10⁶ and 106 differ).
-_TYPOGRAPHY = str.maketrans({'–': '-', '‑': '-', '−': '-', '℃': '°C', '℉': '°F',
-                             **{chr(i): chr(i - 0xFEE0) for i in range(0xFF01, 0xFF5F)}})
-
-
-def _display_text(text):
-    """Normalize typography only. Preserve signs, decimal points, units and comparators."""
-    value = normalize('NFC', text or '').translate(_TYPOGRAPHY)
-    value = ' '.join(value.split()).rstrip('.。;；')
-    value = re.sub(r'(?<=\d)\s*[xX×](?=\s|$)', '×', value)
-    value = re.sub(r'(?<=\d)\s+(?=[a-zA-Z°Ω%])', '', value)
-    return re.sub(r'\s*([<>≤≥=])\s*', r'\1', value)
 
 
 def _conditions(matrix):

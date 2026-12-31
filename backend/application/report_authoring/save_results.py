@@ -83,7 +83,18 @@ def _review_measurements(measurements, changed):
                 item['adopted'] = False
 
 
-def select_rows(service, inputs, data, info):
+def _projection_row(comparison, row):
+    """Bind current text to a unique Chapter 6 slot, without creating a signed result."""
+    group, step = _target(comparison.plan, row)
+    location = _key(group, step)
+    entry = comparison.cache[comparison.basis].get(location)
+    if comparison.labels[location[0]] != 1 or not matches_table(step, entry):
+        raise Conflict(f"Group {group['label']} · Step {step['token']} · Check the current Chapter 6 destination.")
+    return dict(row, word_state='ready', body_only=True, body_fields=authored_fields(row),
+                base_result=entry[2][0], base_comment=entry[2][1])
+
+
+def select_rows(service, inputs, data, info, *, current_rows=None):
     state, live, matrix, _, _ = inputs.snapshot
     changes = inputs.editor.get('worksheet', [])
     if not matrix:
@@ -102,7 +113,9 @@ def select_rows(service, inputs, data, info):
     affected = set(pending)
     _review_measurements(measurements.values(), affected)
     linked = {step_key(item) for item in result['blocked']}
-    checked = comparison.rows(result['rows'])
+    checked = [_projection_row(comparison, current_rows[step_key(row)])
+               if current_rows and step_key(row) in current_rows else comparison.check(row)
+               for row in result['rows']]
     if live['status'] != 'current':
         # Match B1 creation_projection: no prior binding can grant authority on a new document.
         for original, projected in zip(result['rows'], checked, strict=True):

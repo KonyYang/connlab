@@ -176,15 +176,30 @@ class WorksheetRepository:
         return self.session.scalar(select(Execution.revision).where(
             Execution.project_id == project_id, Execution.request_id == request_id)) is not None
 
-    def check_reordered_step(self, project_id, original, target, history):
+    @staticmethod
+    def applied_step_action(command, history):
+        """A lost receipt may be retried after unrelated rows were saved."""
+        key = command['group_id'], command['row_id'], command['step_token']
+        for event in reversed(history):
+            if not any((c['group_id'], c['row_id'], c['step_token']) == key for c in event['changes']):
+                continue
+            recorded = event['command']
+            if recorded['request_id'] == command['request_id'] and recorded == dict(command, revision=recorded['revision']):
+                return event
+            break
+        return None
+
+    def check_step_write(self, project_id, original, target, history):
         """An old window may save only if this occurrence was untouched since it opened."""
         from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
         target_key = target['group_id'], target['row_id'], target['step_token']
-        past = prior_keys(self.session, project_id, target['matrix_id'], target_key)
-        identities = {matrix: tuple(key) for matrix, *key in past}
-        if original['matrix_id'] not in identities:
-            raise Conflict('The step changed. Keep your input and reopen this step.')
-        relevant = list(identities)[list(identities).index(original['matrix_id']):]
+        identities, relevant = {}, []
+        if original['matrix_id'] != target['matrix_id']:
+            past = prior_keys(self.session, project_id, target['matrix_id'], target_key)
+            identities = {matrix: tuple(key) for matrix, *key in past}
+            if original['matrix_id'] not in identities:
+                raise Conflict('The step changed. Keep your input and reopen this step.')
+            relevant = list(identities)[list(identities).index(original['matrix_id']):]
         for matrix in relevant + [target['matrix_id']]:
             events = history if matrix == target['matrix_id'] else self.progress_history(project_id, matrix)
             offset = original['revision'] if matrix == original['matrix_id'] else 0

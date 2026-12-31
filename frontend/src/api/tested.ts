@@ -17,6 +17,7 @@ export type ExecutionCounts = {
   not_tested:number; not_applicable:number; incomplete:number; conflict:number;
 };
 export type TestedSnapshot = {
+  current_execution?:boolean;
   result_confirmation?:boolean;
   management_revision?:number;
   project_id:string;
@@ -28,6 +29,8 @@ export type TestedSnapshot = {
   read_only?:string|null;
 };
 export type TestedCommand = {
+  preserve_values?:true | {row_id:string;step_token:string}[];
+  current_execution?:true;
   matrix_id:string;
   group_id:string;
   revision:number;
@@ -37,7 +40,9 @@ export type TestedCommand = {
   | {action:'test'|'clear';scope:string;row_id?:never;step_token?:never}
   | {action:'undo';undo_request_id:string}
 );
-export type TestedReceipt = TestedSnapshot & {changed:number;snapshot_failed?:boolean};
+export type TestedReceipt = TestedSnapshot & {
+  changed:number;snapshot_failed?:boolean;adopted?:WorksheetDraft[];retargeted_request_id?:string;
+};
 const url=(project:string)=>'/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/worksheet/tested';
 export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>
   requestJson<TestedSnapshot>(url(project)+'?matrix_id='+encodeURIComponent(matrix),{signal});

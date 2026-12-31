@@ -48,7 +48,7 @@ def test_no_word_separate_drafts_replay_and_explicit_confirmation(lab, monkeypat
     assert recovered.pop('review_token')
     assert len(recovered.pop('merge_token')) == 64
     assert recovered == dict(project_id='P1', matrix_id='cmv-1', editable=True, reason='', rows=[], blocked=[],
-                             result_confirmation=True)
+                             result_confirmation=True, current_execution=True)
     original = _stored(lab)
     with monkeypatch.context() as patch:
         patch.setattr(ReportAuthoringRepository, 'get', lambda *args: pytest.fail('Loaded the entire report'))

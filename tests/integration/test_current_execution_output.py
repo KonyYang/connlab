@@ -1,0 +1,192 @@
+"""Exercise current Chapter 6 facts through preview and generation without an Office session."""
+from io import BytesIO
+from uuid import uuid4
+from zipfile import ZipFile
+
+import pytest
+
+from backend.api import dependencies
+from backend.application.report_authoring.internal_output import verify_output
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.infrastructure.office.report_authoring.worksheet_writer import read_worksheet
+from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+from tests.integration.test_current_report_output import (
+    DRAFTS, PREVIEW, RECOVER, SAVE, action, current, edit, empty, enter, lab, ok, pending_cells, render,
+    reviewed, snapshot, submit, watermark,
+)
+from tests.integration.test_worksheet_direct_entry import temperature_source, thermal
+from tests.integration.test_worksheet_tested import TESTED, command
+
+
+def step(number):
+    return dict(group_id=f'cmg-cmv-1-{number}', row_id=f'cmr-cmv-1-{number}', step_token=str(number),
+                current_execution=True)
+
+
+def begin(lab):
+    with lab['factory']() as session:
+        visual, rise = [session.get(ConfirmedMatrixRowModel, f'cmr-cmv-1-{n}') for n in (1, 2)]
+        visual.test_item, visual.requirement = 'Visual Examination', 'No detriment'
+        rise.test_item, rise.method, rise.condition, rise.requirement = 'T-rise', 'EIA-364-70D', '450 A', '< 30°C'
+        session.commit()
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = enter(client)
+    visual, = ok(client.post(TESTED, json=command(0, **step(1))))['adopted']
+    assert visual['result'] == 'No detriment' and visual['comment'] == 'Pass'
+    ok(client.post(TESTED, json=command(1, **step(2))))
+    return client, state, folder
+
+
+def temperature(client, version, result, comment='', **extra):
+    body = edit(version, **step(2), result=result, comment=comment, observation='Internal note', **extra)
+    return ok(client.post(DRAFTS, json=body))
+
+
+def preview(lab):
+    client = lab['client']
+    return ok(client.post(PREVIEW, json=snapshot(lab, token='', **current(client))))
+
+
+def cells(data):
+    groups, _ = read_worksheet(data)
+    return [row[-2:] for group in groups for row in group['rows']]
+
+
+def assert_no_release(lab):
+    with lab['factory']() as db:
+        service = dependencies.get_report_authoring_service(db, lab['settings'])
+        with pytest.raises(ReportAuthoringConflict, match='before delivery'):
+            verify_output(service.live, service.repository.get('P1'))
+
+
+def test_current_results_preview_and_generate_latest_input_without_granting_release(lab, render, monkeypatch):
+    client, state, folder = begin(lab)
+    temperature(client, 0, '20')
+    reopened = enter(client)
+    assert reopened['revision'] == state['revision']
+    assert not any(row['decision'] for row in ok(client.get(RECOVER))['rows'])
+    summaries = ok(client.get('/api/projects/P1/group-completion'))['groups']
+    assert [group['summary']['tested'] for group in summaries] == [1, 1]
+    assert not preview(lab)['working_copy'] and not list(folder.iterdir())
+    assert cells(render.docs[-1]) == [['No detriment', 'Pass'], ['20', 'Pass']]
+    temperature(client, 1, '30', 'Pass')
+    target, request = reviewed(client, reopened)
+    assert not target['working_copy'] and not target['exists']
+    generated = ok(action(client, 'generate', reopened, **request))
+    data = (folder / target['file_name']).read_bytes()
+    assert cells(data) == [['No detriment', 'Pass'], ['30', 'Fail']]
+    assert not watermark(data) and not pending_cells(data)
+    assert not generated['live']['generated_working_copy']
+    assert_no_release(lab)
+    (folder / target['file_name']).write_bytes(b'Operator edits')
+    monkeypatch.setattr('backend.infrastructure.office.report_authoring.live_files.LiveReportFiles.read',
+                        lambda *args: pytest.fail('Preview must not read the generated file.'))
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1]) == cells(data)
+
+
+def test_current_temperature_conflict_stays_draft_until_exemption(lab, render):
+    client, state, folder = begin(lab)
+    temperature(client, 0, '35', 'Pass', comment_edited=True)
+    assert preview(lab)['working_copy']
+    target, request = reviewed(client, state)
+    assert target['working_copy']
+    generated = ok(action(client, 'generate', state, **request))
+    data = (folder / target['file_name']).read_bytes()
+    assert watermark(data) and pending_cells(data) == ['35', 'Pass']
+    temperature(client, 1, '35', 'Pass', customer_exemption='Customer waiver W-5')
+    assert not preview(lab)['working_copy']
+    complete, request = reviewed(client, generated)
+    assert not complete['working_copy'] and not complete['exists']
+    ok(action(client, 'generate', generated, **request))
+    output = (folder / complete['file_name']).read_bytes()
+    assert cells(output)[1] == ['35', 'Pass'] and not watermark(output)
+    with ZipFile(BytesIO(output)) as package:
+        content = package.read('word/document.xml')
+        assert b'Internal note' not in content and b'Customer waiver W-5' not in content
+
+
+def test_old_output_cannot_skip_current_conflict_even_after_body_save(lab, render):
+    client, _, folder = begin(lab)
+    temperature(client, 0, '35', 'Pass', comment_edited=True)
+    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
+    assert preview(lab)['working_copy']
+    inspected = action(client, 'inspect-output', state)
+    generated = action(client, 'generate', state, request_id=str(uuid4()),
+                       target_review=inspected.json().get('target_review', ''))
+    assert (inspected.status_code, generated.status_code) == (409, 409)
+    assert not list(folder.iterdir())
+    assert reviewed(client, state)[0]['working_copy']
+
+
+def test_unadopted_base_verdict_cannot_make_a_complete_report(lab, render):
+    client, _, _ = begin(lab)
+    row = temperature(client, 0, '21', 'Pass', basis='c' * 64, base_result='20', base_comment='Pass')
+    assert row['body_fields'] == {'result': 'set'}
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['21', '']
+
+
+def test_progress_without_a_result_cannot_generate_an_unmarked_copy_via_legacy_route(lab):
+    folder, _ = empty(lab)
+    client = lab['client']
+    state = enter(client)
+    assert not ok(client.post(TESTED, json=command(0, **step(2))))['adopted']
+    assert not ok(client.get(RECOVER))['rows']
+    assert reviewed(client, state)[0]['working_copy']
+    inspected = action(client, 'inspect-output', state)
+    generated = action(client, 'generate', state, request_id=str(uuid4()),
+                       target_review=inspected.json().get('target_review', ''))
+    assert (inspected.status_code, generated.status_code) == (409, 409)
+    assert not list(folder.iterdir())
+
+
+def test_clearing_tested_retains_manual_text_only_in_editor_and_rechecking_restores_it(lab, render):
+    client, _, _ = begin(lab)
+    temperature(client, 0, '20', 'Pending', comment_edited=True)
+    assert preview(lab)['working_copy'] and pending_cells(render.docs[-1]) == ['20', 'Pending']
+    temperature(client, 1, '32', 'Fail', comment_edited=True)
+    ok(client.post(TESTED, json=command(2, 'clear', **step(2))))
+    assert preview(lab)['working_copy']
+    assert cells(render.docs[-1]) == [['No detriment', 'Pass'], ['', '']]
+    ok(client.post(TESTED, json=command(3, **step(2))))
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['32', 'Fail']
+    temperature(client, 2, '', '', comment_edited=True)
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+
+
+def test_ordinary_preview_uses_current_versions_even_if_a_previous_adoption_token_remains(lab, render):
+    client, _, _ = begin(lab)
+    old = snapshot(lab, **current(client))
+    assert old['token']
+    temperature(client, 0, '22', 'Refer')
+    assert client.post(PREVIEW, json=old).status_code == 409
+    ok(client.post(SAVE, json=submit(snapshot(lab))))
+    fresh = snapshot(lab, **current(client))
+    assert fresh['token'] != old['token']
+    fresh['token'] = old['token']
+    assert not ok(client.post(PREVIEW, json=fresh))['working_copy']
+    assert cells(render.docs[-1])[1] == ['22', 'Refer']
+
+
+def test_previously_saved_cells_never_restore_cleared_values_or_authorize_delivery(lab, render):
+    client, _, _ = begin(lab)
+    temperature(client, 0, '22', 'Acceptable')
+    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
+    target, request = reviewed(client, state)
+    assert not target['working_copy']
+    ok(action(client, 'generate', state, **request))
+    assert_no_release(lab)
+    temperature(client, 1, '', '', comment_edited=True)
+    assert preview(lab)['working_copy'] and cells(render.docs[-1])[1] == ['', '']
+
+
+def test_linked_measurement_cannot_be_promoted_by_ordinary_entry(lab, thermal, render):
+    client, _ = thermal
+    temperature_source(lab)
+    ok(client.post(TESTED, json=command(0, **step(1))))
+    ok(client.post(DRAFTS, json=edit(**step(1), result='20 °C', comment='Pass')))
+    assert preview(lab)['working_copy']
+    assert pending_cells(render.docs[-1]) == ['20 °C', 'Pass']

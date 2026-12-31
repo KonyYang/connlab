@@ -37,6 +37,7 @@ export function candidateOnly(draft?:ProjectedDraft) {
     (draft.measurement_id || draft.suggestion_id && !draft.body_fields));
 }
 export type Entry = {
+  commentEdited?:boolean;
   value: Row;
   quick?:QuickFillSource;
   quickWarning?:string;
@@ -76,8 +77,17 @@ function afterRejection(entry:Entry,row:Submission|undefined,reason:string,lates
   return {value:{...value,comment:''},quick:{...quick,field:'result' as const}};
 }
 
+function editValues(row:Row) {
+  return {...rowValues(row),...(row.customer_exemption!==undefined && {customer_exemption:row.customer_exemption})};
+}
+function pendingInput({value,commentEdited}:Entry,sent:WorksheetWrite,saved:WorksheetDraft) {
+  return {...value,
+    ...(!commentEdited && sent.comment===value.comment && {comment:saved.comment}),
+    ...(sent.customer_exemption===value.customer_exemption && {customer_exemption:saved.customer_exemption}),
+  };
+}
 function loaded(saved:WorksheetDraft):Entry {
-  return {value:rowValues(saved),saved,quick:saved.quick_fill};
+  return {value:editValues(saved),saved,quick:saved.quick_fill};
 }
 function observation(value:Row) {
   return value.observation_mode==='result'?{...value,observation:value.result}:value;
@@ -93,6 +103,8 @@ function failure(cause:unknown) {
 // Both entry points use this queue. At most one request is in flight per
 // worksheet. Never freeze a queued autosave payload until its turn to send.
 export class WorksheetEdits {
+  readonly currentExecution:boolean;
+  matrixMoved=false;
   private readonly history=new QuickHistory();
   testing?:QuickLookup;
   onCellAction?:(value:Row,field:Field,latest?:boolean)=>void;
@@ -148,7 +160,9 @@ export class WorksheetEdits {
   snapshotBusy=false;
   applying=false;
 
-  constructor(readonly data: WorksheetDrafts) {
+  constructor(readonly data: WorksheetDrafts,internal=false) {
+    // Editing rules belong to the loaded worksheet, even while the separate Tested read is pending.
+    this.currentExecution=internal && !!data.current_execution;
     this.backup = backupKey(data.project_id,data.matrix_id);
     this.warning='worksheet-snapshot:'+data.project_id;
     try {this.snapshotFailed=runtimeLocalStorage.getItem(this.warning)==='failed';} catch { /* Storage may be disabled. */ }
@@ -159,7 +173,11 @@ export class WorksheetEdits {
     this.recover();
   }
   get snapshot() {return this.entries;}
-  get canRefreshRows() {return !this.locked && !this.pending && !this.previewing;}
+  savedOnUpdatedMatrix() {
+    this.matrixMoved=true;
+    this.publish();
+  }
+  get canRefreshRows() {return !this.matrixMoved && !this.locked && !this.pending && !this.previewing;}
   // Only take newer rows on the very same internal body and engineering basis.
   // Never replace the queue, its input elements, local changes or the undo state
   // of an edit still in flight because another window announced a draft.
@@ -205,15 +223,16 @@ export class WorksheetEdits {
     let raw;
     try {raw=tab.getItem(this.backup);} catch {return;}
     if (!raw) return;
-    const copies:{value:Row;version:number;quick?:QuickFillSource}[] = JSON.parse(raw);
-    for (const {value,version,quick} of copies) {
+    const copies:{value:Row;version:number;quick?:QuickFillSource;commentEdited?:boolean}[] = JSON.parse(raw);
+    for (const {value,version,quick,commentEdited} of copies) {
       const key=rowKey(value);
       const saved=this.entries.get(key)?.saved;
-      if (saved && !candidateOnly(saved) && sameText(saved,value) && sameSource(saved.quick_fill,quick)) continue;
+      if (saved && !(commentEdited && (saved.auto_comment || !saved.comment)) && !candidateOnly(saved) &&
+          sameText(saved,value) && sameSource(saved.quick_fill,quick)) continue;
       if ((saved?.version ?? 0) !== version) {
-        this.entries.set(key,{value,saved,quick,status:'conflict',latest:saved,message:'A different version was saved.'});
+        this.entries.set(key,{value,saved,quick,commentEdited,status:'conflict',latest:saved,message:'A different version was saved.'});
       } else {
-        this.entries.set(key,{value,saved,quick,status:'failed',message:'Unsent input recovered. Check it before retrying.'});
+        this.entries.set(key,{value,saved,quick,commentEdited,status:'failed',message:'Unsent input recovered. Check it before retrying.'});
       }
     }
   }
@@ -222,7 +241,7 @@ export class WorksheetEdits {
   }
   private localInput() {
     return Array.from(this.entries.values()).filter(e=>e.status)
-      .map(e=>({value:e.value,version:e.saved?.version ?? 0,quick:e.quick}));
+      .map(e=>({value:e.value,version:e.saved?.version ?? 0,quick:e.quick,commentEdited:e.commentEdited}));
   }
   get canRecheckInput() {
     const affected=Array.from(this.entries.values()).filter(e=>e.status);
@@ -388,12 +407,14 @@ export class WorksheetEdits {
         value.basis===current.saved.basis && value.base_result===current.saved.base_result &&
         value.base_comment===current.saved.base_comment && value.comment===current.saved.comment && !sameText(value,current.saved)) value={...value,comment:''};
     const saving=current?.status==='saving';
-    if (!saving && current?.saved && !candidateOnly(current.saved) && !current.uncertainWrite && sameText(value,current.saved) &&
+    const commentEdited=this.currentExecution && (field==='comment' || current?.commentEdited) || undefined;
+    if (!saving && current?.saved && !(commentEdited && (current.saved.auto_comment || !value.comment)) &&
+        !candidateOnly(current.saved) && !current.uncertainWrite && sameText(value,current.saved) &&
         sameSource(quick,current.saved.quick_fill) && !current.retry) {
       this.update(key,loaded(current.saved));
       return;
     }
-    this.update(key,{value,quick,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
+    this.update(key,{value,quick,commentEdited,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
     if (!saving && !this.composing.has(key)) this.schedule();
   }
   private clearTimers() {
@@ -440,7 +461,7 @@ export class WorksheetEdits {
     const batch=entry.saveBatch;
     if (batch && batch.rows.every(r=>this.entries.get(rowKey(r))?.saveBatch===batch)) {
       this.queue(batch);
-    } else this.queue(entry.retry ?? this.request(entry));
+    } else this.queue(entry.retry ?? this.request(entry,this.currentExecution));
   }
   async compareLatest(key:string) {
     const entry=this.entries.get(key);
@@ -462,7 +483,7 @@ export class WorksheetEdits {
       }
     } catch { /* Keep the original input and retry action available. */ }
     if (this.stopped || this.entries.get(key)!==checking) return;
-    this.update(key,latest ? {value:entry.value,saved:entry.saved,quick:entry.quick,status:'conflict',latest,
+    this.update(key,latest ? {value:entry.value,saved:entry.saved,quick:entry.quick,commentEdited:entry.commentEdited,status:'conflict',latest,
       message:'Another edit was saved first. Compare the saved version before retrying.'}
       : {...entry,message,checkingDraft:false});
   }
@@ -475,7 +496,8 @@ export class WorksheetEdits {
       // a previously signed result until the project has been rechecked.
       if (entry.latest && entry.savedChoice) {
         this.history.clear();
-        this.queue({...this.request({value:entry.savedChoice,saved:entry.latest}),merge_token:this.data.merge_token});
+        const retained={value:entry.savedChoice,saved:entry.latest,commentEdited:entry.savedChoice.comment!==entry.latest.comment};
+        this.queue({...this.request(retained,this.currentExecution),merge_token:this.data.merge_token});
       } else if (!entry.latest && (entry.status==='conflict' || entry.status==='failed' || entry.uncertainWrite)) {
         this.update(key,{value:saved ? rowValues(saved) : {...entry.value,
           result:entry.value.base_result,comment:entry.value.base_comment,observation:''},needsRefresh:true});
@@ -488,7 +510,7 @@ export class WorksheetEdits {
     const value=!entry.saved || entry.saved.version<entry.latest.version ?
       combineFields(entry.saved,entry.value,entry.latest,'mine')! : entry.value;
     this.history.clear();
-    this.queue(this.request({value,saved:entry.latest,quick:entry.quick}));
+    this.queue(this.request({value,saved:entry.latest,quick:entry.quick,commentEdited:entry.commentEdited},this.currentExecution));
   }
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
@@ -498,8 +520,10 @@ export class WorksheetEdits {
     this.queue({...this.request({value:observation(value),saved:entry?.saved}),outcome,confirmed_by,
       review_token:this.data.review_token});
   }
-  private request(entry:Entry):WorksheetWrite {
+  private request(entry:Entry,current=false):WorksheetWrite {
     return {...rowValues(entry.value),matrix_id:this.data.matrix_id,
+      ...(current && {current_execution:true as const,customer_exemption:entry.value.customer_exemption,
+        ...(entry.commentEdited && {comment_edited:true as const})}),
       ...(entry.quick?{quick_fill:entry.quick}:entry.saved?.quick_fill && entry.value.comment==='Pass'
         ?{comment_edited:true as const}:{}),
       expected_version:entry.saved?.version ?? 0,request_id:crypto.randomUUID()};
@@ -512,7 +536,8 @@ export class WorksheetEdits {
     this.publish(next=>{
       for (const row of rows) {
         const key=rowKey(row), current=next.get(key);
-        next.set(key,{value:rowValues(row),quick:row.quick_fill,saved:current?.latest ?? current?.saved,
+        next.set(key,{value:editValues(row),quick:row.quick_fill,saved:current?.latest ?? current?.saved,
+          commentEdited:row.current_execution && row.comment_edited,
           uncertainWrite:current?.uncertainWrite,status:'outcome' in request?'confirming':'saving'});
       }
     });
@@ -531,8 +556,9 @@ export class WorksheetEdits {
         this.due=false;
         const pending=Array.from(this.entries.values()).filter(e=>e.status==='pending' &&
           !this.history.checking(rowKey(e.value)) && !this.composing.has(rowKey(e.value)));
-        const rows=pending.map(e=>this.request(e));
-        if (rows.length) this.queue(rows.length===1 ? rows[0] : this.batchRequest('save',rows));
+        const rows=pending.map(e=>this.request(e,this.currentExecution));
+        if (this.currentExecution) rows.forEach(row=>this.queue(row));
+        else if (rows.length) this.queue(rows.length===1 ? rows[0] : this.batchRequest('save',rows));
       }
     } finally {
       this.sending=false;
@@ -557,15 +583,16 @@ export class WorksheetEdits {
       const savedChoice=independentEdit(this.data,remote,entry.saved,entry.value,latest,request,'saved');
       if (!savedChoice || sameText(savedChoice,latest)) return;
       const retained=savedChoice.comment===latest.comment?'Result':'Comment';
-      return {value:entry.value,saved:entry.saved,status:'conflict' as const,latest,savedChoice,
+      return {value:entry.value,saved:entry.saved,commentEdited:entry.commentEdited,status:'conflict' as const,latest,savedChoice,
         message:'Choose which edit to keep. Your '+retained+' will be saved with either choice.'};
     }
     this.history.clear();
     if (sameText(value,latest)) return loaded(latest);
-    const merged:Entry={value,saved:latest,status:'saving'};
+    const merged:Entry={value,saved:latest,commentEdited:entry.commentEdited,status:'saving'};
     // Run at most one conditional retry inside the queue. A second race
     // must surface both values, never chase a moving target.
-    const next={...this.request(merged),merge_token:remote.merge_token};
+    const next={...this.request(merged,!!request.current_execution),
+      merge_token:remote.merge_token};
     this.writes.push(()=>this.transmit(next));
     return merged;
   }
@@ -581,9 +608,12 @@ export class WorksheetEdits {
       } else {
         const saved='outcome' in request ? await confirmWorksheetResult(project,request) : await saveWorksheetDraft(project,request);
         this.recordSnapshot(saved.snapshot_failed);
-        checkWrite(saved,request,this.entries.get(rowKey(request))?.saved);
+        if (checkWrite(saved,request,this.entries.get(rowKey(request))?.saved)) {
+          this.acceptMoved(request,saved);
+          return;
+        }
         if (!('outcome' in request)) this.recordAuthored([request],[saved]);
-        if (!shortcut?.(saved)) await this.accept([saved],[]);
+        if (!shortcut?.(saved)) await this.accept([saved],[],[request]);
       }
     } catch (cause) {
       shortcut?.();
@@ -595,7 +625,7 @@ export class WorksheetEdits {
       this.publish(next=>{
         for (const row of 'rows' in request ? request.rows : [request]) {
           const key=rowKey(row);
-          const {value,saved,uncertainWrite,quick}=next.get(key)!;
+          const {value,saved,uncertainWrite,quick,commentEdited}=next.get(key)!;
           const compareDraft=(status===409 || !!shortcut) && !('rows' in request) && !('outcome' in request);
           if (conflict && !rejected) {
             const latest=remote?.get(key);
@@ -610,12 +640,12 @@ export class WorksheetEdits {
               next.set(key,{...local,saved,status:'conflict',message,correctable:true,recheckInput:true});
               continue;
             }
-            next.set(key,{...local,saved,status:'conflict',message,compareDraft,
+            next.set(key,{...local,saved,commentEdited:commentEdited || row.comment_edited,status:'conflict',message,compareDraft,
               recheckInput:('rows' in request || 'outcome' in request) && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {
-            const retry=sameText(value,row) && sameSource(quick,row.quick_fill) && !rejected;
-            next.set(key,{value,saved,quick,status:rejected?'rejected':'failed',compareDraft,
+            const retry=(!commentEdited || row.comment_edited) && sameText(value,row) && sameSource(quick,row.quick_fill) && !rejected;
+            next.set(key,{value,saved,quick,commentEdited:commentEdited || row.comment_edited,status:rejected?'rejected':'failed',compareDraft,
               message:shortcut?'Could not verify the draft. Compare the latest draft before retrying.':
                 compareDraft && !conflict ? 'The project is busy. Your input is retained.' : message,
               uncertainWrite:!rejected || uncertainWrite,retry:retry?row:undefined,
@@ -625,15 +655,32 @@ export class WorksheetEdits {
       });
     }
   }
+  private acceptMoved(sent:WorksheetWrite,saved:WorksheetDraft) {
+    // Acknowledge the request without attaching the new key or progress to this old view.
+    const key=rowKey(sent);
+    const entry=this.entries.get(key)!;
+    this.matrixMoved=true;
+    if (sameText(entry.value,sent) && (!entry.commentEdited || sent.comment_edited)) {
+      this.update(key,{value:entry.value});
+      return;
+    }
+    // A later edit must go through the server's continuity check again at the original address.
+    const value=pendingInput(entry,sent,saved);
+    this.queue({...this.request({...entry,value},true),expected_version:saved.version});
+  }
   private async accept(rows:WorksheetDraft[],skipped:WorksheetSkip[],submitted:WorksheetWrite[]=[]) {
     const remote=skipped.length?await this.latestRows():undefined;
     this.publish(next=>{
       for (const saved of rows) {
         const key=rowKey(saved);
-        const {value,quick,quickWarning}=next.get(key)!;
-        if (sameText(value,saved) && sameSource(quick,saved.quick_fill)) next.set(key,{...loaded(saved),quickWarning});
+        const entry=next.get(key)!;
+        const {value,quick,quickWarning,commentEdited}=entry;
+        const sent=submitted[0]?.current_execution && submitted[0];
+        const acknowledged=sent ? (!commentEdited || sent.comment_edited) && sameText(value,sent) : sameText(value,saved);
+        if (acknowledged && sameSource(quick,saved.quick_fill)) next.set(key,{...loaded(saved),quickWarning});
         else {
-          next.set(key,{value,quick,saved,status:'pending'});
+          const pending=sent ? pendingInput(entry,sent,saved) : value;
+          next.set(key,{value:pending,quick,commentEdited,saved,status:'pending'});
           if (!this.composing.has(key)) this.schedule();
         }
       }

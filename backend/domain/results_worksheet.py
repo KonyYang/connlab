@@ -12,6 +12,20 @@ from backend.domain.worksheet_exposure import (
 from backend.domain.worksheet_sample_notes import sample_execution_text
 
 
+# Avoid normalizing superscripts into ordinary digits (10⁶ and 106 differ).
+_TYPOGRAPHY = str.maketrans({'–': '-', '‑': '-', '−': '-', '℃': '°C', '℉': '°F',
+                             **{chr(i): chr(i - 0xFEE0) for i in range(0xFF01, 0xFF5F)}})
+
+
+def measurement_text(text):
+    """Normalize typography only. Preserve signs, decimal points, units and comparators."""
+    value = normalize('NFC', text or '').translate(_TYPOGRAPHY)
+    value = ' '.join(value.split()).rstrip('.。;；')
+    value = re.sub(r'(?<=\d)\s*[xX×](?=\s|$)', '×', value)
+    value = re.sub(r'(?<=\d)\s+(?=[a-zA-Z°Ω%])', '', value)
+    return re.sub(r'\s*([<>≤≥=])\s*', r'\1', value)
+
+
 def authored_fields(row):
     if 'body_fields' in row:
         return row['body_fields']

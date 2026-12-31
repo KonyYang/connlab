@@ -56,21 +56,37 @@ def _destination_review(project, revision, location, path, previous, identity, v
     return digest(inputs)
 
 
-def _target_identity(live, path, expected):
-    if not expected:
-        return None
+def _destination_facts(live, path):
+    """A namesake is operator-owned. Bind the choice to its bytes and identity only."""
+    try:
+        if live.files.busy(path):
+            raise GenerationReview('The output is in use or read-only. Close it and check write access.')
+    except FileNotFoundError:
+        return '', None
     try:
         facts = live.files.archive_facts(path)
     except FileNotFoundError as exc:
         raise GenerationReview('The reviewed report disappeared. Check the destination again.') from exc
-    if facts['sha256'] != expected:
-        raise GenerationReview('The destination changed. Review the existing file before replacing it.')
-    return facts['identity']
+    return facts['sha256'], facts['identity']
+
+
+def _require_current_view(live, project):
+    """Legacy generation has no worksheet inputs and cannot evaluate current results."""
+    matrix = live.service.project_context(project).get('matrix_id')
+    if not matrix:
+        return
+    store = live.service.worksheet().store
+    # A Tested measurement can legitimately have no result row yet.
+    if (any(row.get('current_execution') for row in store.rows(project, matrix))
+            or any(state != 'unknown' for state in store.progress_states(project, matrix).values())):
+        raise Conflict('Reopen Chapter 6 and generate from the current results.')
 
 
 def inspect(live, project, expected, *, view=None):
     state = require_revision(live, project, expected)
     live.require_migrated_content(state)
+    if not view and is_internal(state):
+        _require_current_view(live, project)
     candidates = []
     if view:
         live.require_write(state)
@@ -85,25 +101,15 @@ def inspect(live, project, expected, *, view=None):
                     reason='Check unreadable or ambiguous files: ' + ', '.join(uncertain) if uncertain else '')
     info = view.render(project, expected)[1] if view else {}
     location, path = _target(live, state, info.get('working_copy'))
-    data = _read(live, path)
-    reason = ''
-    identity = None
-    checksum = _hash(data) if data is not None else ''
-    if data is not None:
-        try:
-            live.service.inspect_upload(path.name, data, 'original', location.number)
-            if live.files.busy(path):
-                reason = 'The output is in use. Close it before replacing this file.'
-            else:
-                identity = _target_identity(live, path, checksum)
-        except GenerationReview as exc:
-            reason = str(exc)
-        except ValueError:
-            reason = 'Cannot identify this existing file as a report for this project. Keep it and review the destination.'
-    return dict(file_name=path.name, exists=data is not None, replace_allowed=not reason,
-                target_review=_destination_review(project, expected, location, path, checksum, identity, info.get('input_id')),
-                sha256=checksum, reason=reason, candidates=candidates,
-                **({'working_copy': info['working_copy']} if view else {}))
+    target = dict(file_name=path.name, candidates=candidates)
+    if view:
+        target['working_copy'] = info['working_copy']
+    try:
+        checksum, identity = _destination_facts(live, path)
+    except GenerationReview as exc:
+        return dict(target, exists=True, replace_allowed=False, target_review='', sha256='', reason=str(exc))
+    review = _destination_review(project, expected, location, path, checksum, identity, info.get('input_id'))
+    return dict(target, exists=bool(checksum), replace_allowed=True, target_review=review, sha256=checksum, reason='')
 
 
 def verify_output(live, state, *, allow_working_copy=False):
@@ -113,6 +119,8 @@ def verify_output(live, state, *, allow_working_copy=False):
         raise Conflict('The working copy cannot be released. Check the outstanding results and generate the report again.')
     if receipt.get('projection_only') and not allow_working_copy:
         raise Conflict('Save the current results in Report Editor and generate the report before delivery.')
+    if receipt and not allow_working_copy and 'result_stamp' not in receipt:
+        _require_current_view(live, state.project_id)
     if not generated_current(live, state):
         raise Conflict('Generate Report from the saved version before using its output.')
     return _verify_file(live, state, receipt)
@@ -168,23 +176,21 @@ def _historical_receipt(live, state, journal, expected, request_id, replaced, ex
     return record
 
 
-def _review_destination(live, state, location, path, current, record, target_review, input_id, receipt_only):
+def _review_destination(live, state, location, path, record, target_review, input_id, receipt_only):
     previous = record['replaced']
-    if ('' if current is None else _hash(current)) != previous:
+    checksum, identity = _destination_facts(live, path)
+    if checksum != previous:
         if receipt_only:
             raise GenerationReview('The destination changed. No installation was recorded. Check the existing file.')
         raise Conflict('The destination changed. Review the existing file before replacing it.')
-    identity = _target_identity(live, path, previous)
     review = _destination_review(state.project_id, state.revision, location, path, previous, identity, input_id)
     if target_review != review:
         raise GenerationReview('The report or destination changed. Review the current content and destination again.'
                                if input_id else 'The output location changed. Review the destination again.')
     if receipt_only:
         raise GenerationMissing('No generation was recorded. The destination is unchanged.')
-    if current is not None:
-        if input_id and not record.get('existing_file_action'):
-            raise GenerationReview('Choose how to preserve the current file before replacing it.')
-        live.service.inspect_upload(path.name, current, 'original', location.number)
+    if previous and record.get('existing_file_action') not in ('archive', 'overwrite'):
+        raise GenerationReview('Choose how to preserve the current file before replacing it.')
     return identity
 
 
@@ -243,6 +249,8 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
     # An installation can succeed before the SQL commit. Never infer its identity
     # from identical bytes, or treat a receipt query as permission to publish.
     proof = journal.read()
+    if not view and not proof and not receipt_only:
+        _require_current_view(live, project)
     content, info = _current_content(view, project, expected, proof, receipt_only)
     working = bool(info.get('working_copy'))
     location, path = _target(live, state, working)
@@ -263,17 +271,17 @@ def generate(live, project, expected, request_id, replace_sha256='', receipt_onl
         if not replace_sha256:
             raise GenerationReview('Check the current file before choosing how to replace it.')
         record['existing_file_action'] = existing_file_action
-    current = _read(live, path)
     identity = None
     approved_template_sha = None
     if proof:
+        current = _read(live, path)
         if (view or uses_report_content(state)) and current is not None:
             record['sha256'] = _hash(current)
         if (proof.get('output') != record or not journal.installed(path, proof)
                 or current is None or _hash(current) != record['sha256']):
             raise Conflict('Cannot verify the original generation. Keep the current file and download the internal version from History. Review both before any replacement.')
     else:
-        identity = _review_destination(live, state, location, path, current, record, target_review,
+        identity = _review_destination(live, state, location, path, record, target_review,
                                        info.get('input_id'), receipt_only)
         if view:
             if _hash(content) != info['document_sha256']:

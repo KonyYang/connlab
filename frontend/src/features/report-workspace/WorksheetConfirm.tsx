@@ -1,6 +1,6 @@
 import {scopeReason,useInternalReport} from './reportContentMode';
 import {ActionButton, IconButton} from '../../components/common/Actions';
-import {useTestedGroups,useHeldResults,useExecutionNotice} from './TestedProgress';
+import {useTestedGroups,useHeldResults,useExecutionNotice,useCurrentExecutionMode} from './TestedProgress';
 import {UiIcon} from '../../components/common/UiIcon';
 import type {WorksheetGroup} from '../../api/resultsWorksheet';
 import type {ConfirmTarget} from './worksheetConfirmations';
@@ -31,6 +31,7 @@ export function ReportCounts({counts,full,reported=0,basis=0}: {counts:Counts;fu
   const internal=useInternalReport();
   const held=useHeldResults()?.size ?? 0;
   const notice=useExecutionNotice();
+  if (useCurrentExecutionMode()) return null;
   const line=<span className="c6-countline" aria-label="Report progress">
     Report {notice?'· '+notice:<>{counts.signed-held}/{counts.total} confirmed</>} · {counts.written} {internal?'saved':'written'}
     {counts.specialist>0 && ' · '+counts.specialist+' specialist not adopted'}

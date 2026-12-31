@@ -8,7 +8,7 @@ export function sameSource(a?:QuickFillSource,b?:QuickFillSource) {
     a.management_revision===b.management_revision && a.scope===b.scope && a.review_token===b.review_token;
 }
 
-export type Row = WorksheetIdentity & WorksheetBase & WorksheetText;
+export type Row = WorksheetIdentity & WorksheetBase & WorksheetText & {customer_exemption?:string};
 export const rowKey = (row: WorksheetIdentity) => JSON.stringify([row.group_id,row.row_id,row.step_token]);
 export function rowValues(row:Row):Row {
   const {group_id,row_id,step_token,result,comment,observation,observation_mode,basis,base_result,base_comment} = row;
@@ -16,6 +16,7 @@ export function rowValues(row:Row):Row {
 }
 export function sameText(a: Row, b: Row) {
   return a.result === b.result && a.comment === b.comment && a.observation === b.observation &&
+    (a.customer_exemption ?? '')===(b.customer_exemption ?? '') &&
     a.observation_mode === b.observation_mode &&
     a.basis === b.basis && a.base_result === b.base_result && a.base_comment === b.base_comment;
 }
@@ -23,7 +24,18 @@ export function sameText(a: Row, b: Row) {
 function mismatch():never {
   throw new Error('The response does not match the submitted changes. Recheck the worksheet.');
 }
+function checkedInput(saved:WorksheetDraft,request:WorksheetWrite,previous?:WorksheetDraft) {
+  if (!request.current_execution) return request;
+  // Calculations may replace an automatic verdict and retire an old exemption.
+  // An explicitly edited comment must always round-trip exactly.
+  const cleared=!saved.customer_exemption && !!previous?.customer_exemption &&
+    (request.result!==previous.result || request.comment!==previous.comment);
+  return {...request,...(saved.auto_comment && !request.comment_edited && {comment:saved.comment}),
+    customer_exemption:cleared?'':request.customer_exemption?.trim()};
+}
 export function checkWrite(saved:WorksheetDraft, request:WorksheetWrite | WorksheetConfirmation, previous?:WorksheetDraft) {
+  const moved=!!saved.matrix_id && saved.matrix_id!==request.matrix_id;
+  if (moved && (!request.current_execution || saved.retargeted_request_id!==request.request_id)) mismatch();
   if (!('outcome' in request) && !sameSource(request.quick_fill,saved.quick_fill)) mismatch();
   const unchanged=previous && saved.version===previous.version && sameText(previous,saved) &&
     saved.decision?.outcome===previous.decision?.outcome &&
@@ -32,8 +44,9 @@ export function checkWrite(saved:WorksheetDraft, request:WorksheetWrite | Worksh
   const decisionOK='outcome' in request
     ? saved.decision?.outcome===request.outcome && saved.decision.confirmed_by===request.confirmed_by
     : unchanged || !saved.decision;
-  if (!decisionOK || rowKey(saved)!==rowKey(request) || !sameText(saved,request) ||
+  if (!decisionOK || !moved && rowKey(saved)!==rowKey(request) || !sameText(saved,checkedInput(saved,request,previous)) ||
       (!unchanged && saved.version!==request.expected_version+1)) mismatch();
+  return moved;
 }
 
 // Withdrawal is submitted against the signed text, but the next draft can

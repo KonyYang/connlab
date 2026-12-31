@@ -171,7 +171,9 @@ def capture(preparation, project, editor):
             if sorted((step_key(r), r['version']) for r in versions) != sorted(
                     (step_key(r), r['version']) for r in drafts.get('rows', ())):
                 raise Conflict('The worksheet changed in another window. Reload before saving.')
-        if matrix and live['status'] == 'current' and editor.get('token'):
+        # A current-content preview uses the exact versions above. It cannot adopt a signed row.
+        if (matrix and live['status'] == 'current' and editor.get('token')
+                and not (editor.get('current_content') and versions is not None)):
             from .worksheet_adoption import project_drafts
             adoption = project_drafts(ws, deepcopy(drafts), state=state).get('adoption') or {}
             if editor['token'] != adoption.get('token'):

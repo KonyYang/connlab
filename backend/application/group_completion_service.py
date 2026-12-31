@@ -197,6 +197,7 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
         # The registry defers Word verification, except when the denominator
         # could change. Unpublished draft signatures also need the complete plan.
         execution_only = (registry and (not facts['drafts'] or facts['has_word'])
+                          and not any(d.get('current_execution') for d in facts['drafts'])
                           and not has_exclusion_candidates(facts['drafts'], facts['professional']))
         plan = plan_for_snapshot(snapshot, execution_only=execution_only)
         prior_conflicts = {
@@ -224,6 +225,8 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
             identity = step_key(row)
             result = evidence[identity]
             item = dict(row, evidence_review_required=result['review_required'], **result)
+            if item.pop('current_result', False):
+                _current_progress(item)
             if row['restriction'] in ('incomplete', 'conflict'):
                 item.update(review_required=True, verified_pass=False, reasons=[row['blocked'], *item['reasons']])
             cleared = row['state'] == 'not_tested'
@@ -255,6 +258,16 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
     return dict(project_id=version.project_id, confirmed_matrix_id=matrix, revision=len(events),
                 word_unverified=word_unverified,
                 estimated_completion_date=version.estimated_completion_date, groups=groups, **result)
+
+
+def _current_progress(item):
+    """Count the executed result for progress only. Delivery decisions remain independent."""
+    if (not item['effective_tested'] or not item['draft'] or item['linked'] or item['review_required']
+            or not item['saved_result'].strip()):
+        return
+    verdict = item['saved_comment'].strip().rstrip('.。').casefold()
+    if verdict in ('pass', 'fail'):
+        item.update(verified_pass=verdict == 'pass', verified_fail=verdict == 'fail', draft=False)
 
 
 def _evidence(plan, facts, detailed):

@@ -224,6 +224,37 @@ def test_existing_work_survives_reorder_description_footnotes_and_two_restores(e
             engine.dispose()
 
 
+def test_current_suggestion_and_manual_waiver_survive_reorder_and_two_restores(editor, tmp_path):
+    client, factory = editor
+    matrix = snapshot(factory)
+    visual, temp = target(matrix, 1), target(matrix, 3)
+    ok(client.post(TESTED, json=command(0, **visual, current_execution=True)))
+    ok(client.post(DRAFTS, json=edit(**temp, current_execution=True, result="35", comment="Pass",
+                                     comment_edited=True, customer_exemption="Fixture W-5")))
+    ok(client.post(TESTED, json=command(1, **temp, current_execution=True)))
+    publish(client, reorder)
+    source = _export_project(client, factory, tmp_path, expected_records=2)
+    for name in ("second", "third"):
+        restored, settings, engine = app_at(tmp_path / name)
+        try:
+            member = _restore_and_prepare(restored, source, expected_records=2)
+            source = Path(member["folder_path"])
+            with Session(engine) as db:
+                active = ConfirmedMatrixAuthorityRepository(db).get_active_by_project("P1")
+                current = active.version.confirmed_matrix_id
+                ws = get_report_authoring_service(db, settings).worksheet()
+                rows = {row["step_token"]: row for row in ws.recover("P1", current)["rows"]}
+                assert set(rows) == {"2", "3"}
+                assert all(row["current_execution"] and row["decision"] is None for row in rows.values())
+                assert rows["2"]["auto_comment"] and rows["2"]["result"] == "No detriment"
+                assert rows["3"]["customer_exemption"] == "Fixture W-5" and not rows["3"].get("auto_comment")
+                assert {row["step_token"] for row in progress(ws, "P1", current)["rows"]
+                        if row["effective_tested"]} == {"2", "3"}
+        finally:
+            restored.close()
+            engine.dispose()
+
+
 def test_temperature_link_moves_with_step_only_while_its_execution_scope_survives(editor):
     client, factory = editor
     original = target(snapshot(factory), 3)

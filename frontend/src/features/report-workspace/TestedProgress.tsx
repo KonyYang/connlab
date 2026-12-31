@@ -15,11 +15,12 @@ import {groupLabels} from '../project-workbench/matrixProgress';
 
 import {statuses,checkResults,unavailable,type Confirmation} from './testedResults';
 import type {QuickStatus} from './worksheetQuick';
+import {useCurrentExecution} from './useCurrentExecution';
 
 type ConfirmationNote={message:string;value?:Row;version?:number;revision:number;management?:number};
 type Undo={group:string;revision:number;request:string;count:number};
 type Problem={message:string;retry?:TestedCommand;backup?:boolean};
-type Props={confirmation?:Confirmation;project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
+type Props={onExecuting?:(pending:boolean)=>void;confirmation?:Confirmation;project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
 
 // The server owns the history. This tab remembers only its own latest command
 // so a chapter change cannot turn Undo into a reversal of another user's work.
@@ -32,6 +33,7 @@ function savedProblem(scope:string):Problem|undefined {
 }
 
 const eligibleRow=(row:TestedRow)=>row.eligible ?? (!row.restriction && !row.blocked);
+const conflictingTested=(row:TestedRow)=>row.state==='tested' && row.restriction==='conflict' && row.effective_tested===false;
 
 // Evidence and execution change independently. A Tested receipt alone must
 // never trigger another project read or validate a previous decision.
@@ -136,7 +138,7 @@ function useProgressRevisions(project:string,matrix:string,data?:TestedSnapshot,
   return {execution,management};
 }
 
-function useProgress({project,matrix,group,groups,exclusions,evidence,confirmation}:Props) {
+function useProgress({onExecuting,project,matrix,group,groups,exclusions,evidence,confirmation}:Props) {
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
@@ -258,6 +260,14 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
 
   const snapshot=useGroupResults(project,matrix,!!data?.group_counts,evidence);
   const direct=useInternalReport();
+  const currentExecution=direct && !!(confirmation?.edits.currentExecution ?? data?.current_execution);
+  const execution=useCurrentExecution(scope,project,currentExecution,confirmation,
+    value=>setData(old=>newerProgress(old,value)),refresh);
+  useLayoutEffect(()=>{
+    if (!execution.pending || !onExecuting) return;
+    onExecuting(true);
+    return ()=>onExecuting(false);
+  },[onExecuting,execution.pending]);
   const latest=useProgressRevisions(project,matrix,data,snapshot);
   // A new retest can advance group management without changing Tested.
   // Never let a late pre-retest read revive the previous decision.
@@ -302,7 +312,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   }));
   const modern=!!(data?.result_confirmation || confirmation?.edits.data.result_confirmation);
   const supported=!!(modern && confirmation?.targets);
-  const together=supported && (direct || joint);
+  const together=!currentExecution && supported && (direct || joint);
   const issues=new Map<string,string>();
   for (const [identity,note] of notes) {
     const entry=confirmation?.projection.get(identity);
@@ -314,11 +324,11 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const checked=together ? confirmation!.targets!.filter(({key})=>{
     const row=progress?.items.get(key);
     return row?.state==='tested' && (!direct || row.effective_tested!==false) && status(key).confirmed;
-  }).length : direct?0:current?.checked ?? 0;
+  }).length : currentExecution ? current?.tested ?? 0 : direct?0:current?.checked ?? 0;
   const all=eligible>0 && checked===eligible;
   const partial=checked>0 && !all;
   const disabled=!!(!progress || pending || problem || data?.read_only || checking || together && confirmation?.locked ||
-    direct && (!supported || remoteWrite));
+    direct && (currentExecution ? !confirmation || confirmation.locked : !supported || remoteWrite));
   async function confirm(snapshot:TestedSnapshot,view:Confirmation,row?:TestedRow,decision?:DirectDecision) {
     if(busy.current || disabled) return;
     if (direct && !view.signer) {
@@ -370,7 +380,7 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
     }
   }
   const last=lastChange.get(scope);
-  const undo=last?.group===group.id && last.revision===data?.revision?last:undefined;
+  const undo=!currentExecution && last?.group===group.id && last.revision===data?.revision?last:undefined;
 
   function recordOnly(row:TestedRow,action:'test'|'clear') {
     if (!data || busy.current || !progress || pending || problem || data.read_only || !eligibleRow(row)) return;
@@ -379,13 +389,22 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
       action,row_id:row.row_id,step_token:row.step_token});
   }
   function reviewed(row:TestedRow,decision:DirectDecision) {
-    if (together && confirmation && data) void confirm(data,confirmation,row,decision);
+    if ((together || currentExecution) && confirmation && data) void confirm(data,confirmation,row,decision);
   }
   function change(row?:TestedRow,revert=false) {
     if(disabled || !data) return;
     const base={matrix_id:matrix,group_id:group.id,revision:data.revision,request_id:crypto.randomUUID()};
     if(revert) {
       if(undo) void send({...base,action:'undo',undo_request_id:undo.request});
+      return;
+    }
+    if (currentExecution) {
+      const clearConflict=row && conflictingTested(row);
+      if (row && ((!eligibleRow(row) && !clearConflict) || execution.forRow(row))) return;
+      const action=clearConflict || (row ? row.effective_tested ?? row.state==='tested' : all)?'clear':'test';
+      if (row) execution.change({...base,action,row_id:row.row_id,step_token:row.step_token});
+      else if (data.scopes?.[group.id] && !execution.forGroup(group.id))
+        execution.change({...base,action,scope:data.scopes[group.id]});
       return;
     }
     const clear=row?row.state==='tested' && (!together || status(rowKey(row)).confirmed):all;
@@ -403,8 +422,8 @@ function useProgress({project,matrix,group,groups,exclusions,evidence,confirmati
   const issue=problem ?? (behind ? (verifying?undefined:{message:'Tested progress has changed.'})
     : data && !progress?{message:'Tested steps do not match this Matrix. Refresh progress.'}:undefined);
   const executionNotice=progress?undefined:issue?'Tested unavailable':'Checking Tested progress…';
-  return {status,held,issues,selectReading,direct,reviewed,recordOnly,needLeader:needLeader && !confirmation?.signer,together,supported,modern,choose,checking,skipped,data,problem:issue,executionNotice,notice,pending,disabled,progress,current,all,partial,undo,change,
-    groupReady:!!data?.scopes?.[group.id] && eligible>0,
+  return {execution,currentExecution,status,held,issues,selectReading,direct,reviewed,recordOnly,needLeader:needLeader && !confirmation?.signer,together,supported,modern,choose,checking,skipped,data,problem:issue,executionNotice,notice,pending,disabled,progress,current,all,partial,undo,change,
+    groupReady:!!data?.scopes?.[group.id] && eligible>0 && !execution.forGroup(group.id),
     retry:()=>problem?.backup?void retryBackup():problem?.retry?void send(problem.retry):refresh()};
 }
 
@@ -432,6 +451,10 @@ export function useHeldResults() {
 export function useExecutionNotice() {
   const context=useContext(Progress);
   return context?.direct?context.executionNotice:undefined;
+}
+
+export function useCurrentExecutionMode() {
+  return useContext(Progress)?.currentExecution;
 }
 
 export function CurrentResultLabel({identity,children}:{identity?:string;children:ReactNode}) {
@@ -505,20 +528,28 @@ export function NextUntested({activeKey,locked,go}:{
 }
 
 export function useTestedStep(identity:string) {
-  const {progress,issues,status,disabled,checking,reviewed,recordOnly,undo,change,selectReading,executionNotice}=useContext(Progress)!;
+  const {execution,currentExecution,progress,issues,status,disabled,checking,reviewed,recordOnly,undo,change,selectReading,executionNotice}=useContext(Progress)!;
   const row=progress?.items.get(identity);
-  return {row,issue:issues.get(identity),status:status(identity),disabled,checking,executionNotice,
+  const attempt=row && execution.forRow(row);
+  return {row,currentExecution,savingExecution:!!attempt && !attempt.error,
+    issue:issues.get(identity),status:status(identity),disabled:disabled || !!attempt,checking,executionNotice,
     selectSource:(token:string)=>selectReading(identity,token),
-    record:row && row.state!=='tested' && eligibleRow(row)?()=>recordOnly(row,'test'):undefined,
-    clear:row?.state==='tested' && eligibleRow(row)?()=>recordOnly(row,'clear'):undefined,
+    record:!currentExecution && row && row.state!=='tested' && eligibleRow(row)?()=>recordOnly(row,'test'):undefined,
+    clear:currentExecution ? row && conflictingTested(row)?()=>change(row):undefined :
+      row?.state==='tested' && eligibleRow(row)?()=>recordOnly(row,'clear'):undefined,
     review:row && eligibleRow(row)?(decision:DirectDecision)=>reviewed(row,decision):undefined,
     undo:undo?()=>change(undefined,true):undefined};
 }
 
 export function TestedFeedback({identityAction}:{identityAction?:ReactNode}={}) {
-  const {data,pending,notice,undo,disabled,problem,retry,change,together,supported,choose,checking,skipped,direct,needLeader}=useContext(Progress)!;
+  const {execution,data,pending,notice,undo,disabled,problem,retry,change,together,supported,choose,checking,skipped,direct,needLeader}=useContext(Progress)!;
   return <>
     {needLeader && identityAction}
+    {execution.errors.map(item=><span key={item.command.request_id} className="c6-progress-problem" role="alert">
+      {item.command.action!=='undo' && item.command.step_token?'Step '+item.command.step_token+' · ':''}{item.error}
+      <ActionButton size="compact" icon="refresh" onClick={()=>execution.retry(item)}>
+        {item.refresh?'Refresh progress':'Retry'}</ActionButton>
+    </span>)}
     {!direct && supported && <label className="c6-confirm c6-confirm-mode" title="Clear this option to record execution only">
       <input type="checkbox" checked={together} disabled={checking || !!pending}
         onChange={event=>choose(event.target.checked)}/> Confirm current results with Tested
@@ -553,10 +584,11 @@ export function GroupRestrictions() {
 }
 
 export function TestedHeader({title}:{title:string}) {
-  const {all,partial,disabled,groupReady,change,current,together,direct,checking,executionNotice}=useContext(Progress)!;
-  const locked=disabled || !groupReady || (direct && all);
+  const {all,partial,disabled,groupReady,change,current,together,direct,currentExecution,checking,executionNotice}=useContext(Progress)!;
+  const signedMode=direct && !currentExecution;
+  const locked=disabled || !groupReady || (signedMode && all);
   const hint=executionNotice ?? (!current?.eligible?'No steps available for batch changes':
-    direct && all?'All applicable results confirmed. Use step details to make a correction.':
+    signedMode && all?'All applicable results confirmed. Use step details to make a correction.':
     together && !all?'Confirm actual completion and current results for eligible steps in this group':
     (all?'Clear Tested':'Mark Tested')+' for '+current.eligible+' eligible steps in this group');
   const ref=useRef<HTMLInputElement>(null);
@@ -573,24 +605,29 @@ export const pendingRetestLabel='Retest required · Manage in Workspace';
 export function TestedCell({identity,token,openReview,decisionPending}:{
   identity:string;token:string;openReview?:()=>void;decisionPending?:boolean;
 }) {
-  const {progress,disabled,change,pending,together,status,direct,executionNotice}=useContext(Progress)!;
+  const {execution,currentExecution,progress,disabled,change,pending,together,status,direct,executionNotice}=useContext(Progress)!;
   const row=progress?.items.get(identity);
   const current=status(identity);
+  const attempt=row && execution.forRow(row);
+  const signedMode=direct && !currentExecution;
   const confirmationIssue=direct && together && (current.roundPending?pendingRetestLabel:row?.confirmation_issue);
-  const checked=row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
+  const checked=currentExecution ? !!row && (row.effective_tested ?? row.state==='tested') :
+    row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
     (!together || current.confirmed);
   const blocked=confirmationIssue || (!checked && row && !eligibleRow(row));
   const label=confirmationIssue || executionNotice ||
-    (openReview?'Review the retest measurement for this step.':direct && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
+    (currentExecution ? row?.blocked || (checked?'Tested · Clear execution and keep results':'Record Tested') :
+    openReview?'Review the retest measurement for this step.':signedMode && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
     : direct && !checked && decisionPending && row?.state==='tested'
       ? 'Tested · Decision pending. This step was performed. Confirm the result after deciding.'
     : checked?'Tested':together?'Confirm actual completion and current results'+
       (row?.state==='tested'?' · Tested · Review pending':''):row?.state==='unknown'?'No execution record':'Not tested');
   const waiting=pending && pending.group_id===row?.group_id &&
     (pending.action==='undo' || (!pending.row_id ? row && eligibleRow(row) : pending.row_id===row?.row_id && pending.step_token===token));
-  return <label className="c6-row-check" data-execution={row?.state} title={label} aria-busy={!!waiting}>
+  return <label className="c6-row-check" data-execution={row?.state} title={label} aria-busy={!!waiting || !!attempt && !attempt.error}>
     <input type="checkbox" checked={checked} aria-label={'Tested · Step '+token} aria-description={label}
-      disabled={!row || disabled || !!blocked || (direct && checked)} onChange={()=>openReview?openReview():change(row)}/>
+      disabled={!row || disabled || !!attempt || !!blocked || (signedMode && checked)}
+      onChange={()=>openReview && signedMode?openReview():change(row)}/>
     {row?.blocked && <span className={row.restriction==='not_applicable'?'c6-progress-review':'c6-progress-reported'}
       aria-hidden="true">{row.restriction==='not_applicable'?'–':'!'}</span>}
   </label>;

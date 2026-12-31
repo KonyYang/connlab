@@ -121,7 +121,8 @@ def _continued_row(old, key, target):
             or old.get('suggestion_id') and 'body_fields' not in old):
         return None
     row = {k: old[k] for k in ('result', 'comment', 'observation', 'observation_mode',
-           'basis', 'base_result', 'base_comment', 'body_fields', 'version') if k in old}
+           'basis', 'base_result', 'base_comment', 'body_fields', 'version', 'current_execution',
+           'auto_comment', 'temperature_conflict', 'customer_exemption') if k in old}
     row.update(group_id=target[0], row_id=target[1], step_token=target[2], decision=None)
     if old.get('basis') != 'none':
         row['body_fields'] = authored_fields(old)

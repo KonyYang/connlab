@@ -93,7 +93,8 @@ export function CellInput({field,value,edits,locked,hint,quick,source,withdraw,d
   });
   const select=(text:string)=>{
     setActive(undefined);
-    if (text===menuValue && (direct || !comment || menuValue!==value[field])) return;
+    const explicit=comment && edits.currentExecution && edits.snapshot.get(key)?.saved?.auto_comment;
+    if (text===menuValue && !explicit && (direct || !comment || menuValue!==value[field])) return;
     edits.editCell(value,field,text,{menu:true,withdraw:!comment && withdraw});
   };
   useLayoutEffect(()=>{
