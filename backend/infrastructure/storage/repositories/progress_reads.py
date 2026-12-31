@@ -9,6 +9,7 @@ from backend.infrastructure.storage.models_report_authoring import (
     MeasurementSourceRevisionModel as Source, ReportAuthoringRevisionModel as Report,
     ResultsWorksheetRevisionModel as Draft, StepExecutionRevisionModel as Execution,
 )
+from .current_execution import current_starts
 from .results_worksheet import decode_progress, exclusion_history
 from .step_continuity import continued_by_project, initial_progress, prior_keys, scope_map
 
@@ -75,6 +76,8 @@ def progress_inputs(session, active, matrices, *, detailed):
     inconsistent = set()
     keys = (Draft.project_id, Draft.matrix_id, Draft.group_id, Draft.row_id, Draft.step_token)
     active_ids = list(active.values())
+    initial = current_starts(session, matrices, inconsistent=inconsistent)
+    legacy = set(matrices) - initial.keys()
     latest = select(*keys, func.max(Draft.version)).where(Draft.matrix_id.in_(active_ids)).group_by(*keys)
     for project, matrix, group, row, token, payload in session.execute(
             select(*keys, Draft.payload_json).where(tuple_(*keys, Draft.version).in_(latest))):
@@ -89,10 +92,11 @@ def progress_inputs(session, active, matrices, *, detailed):
     previous_failures = _previous_failures(session, keys, unresolved)
     # A group attestation can require reading an earlier cancellation even
     # when none of the active steps still share its execution conditions.
-    scopes = scope_map(session, matrices)
+    scopes = scope_map(session, legacy) if legacy else {}
     prior = {project: prior_keys(session, project, active[project], scopes=scopes)
              for project in scopes.keys() & active.keys()}
-    for project, carried in continued_by_project(session, prior, inconsistent=inconsistent).items():
+    continued = continued_by_project(session, prior, inconsistent=inconsistent) if prior else {}
+    for project, carried in continued.items():
         existing = {(r['group_id'], r['row_id'], r['step_token']) for r in drafts[project]}
         drafts[project].extend(row for key, (_, _, row) in carried.items() if key not in existing)
     exclusions = exclusion_history(session, active_ids, prior=prior, active=active) if drafts else {}
@@ -115,7 +119,8 @@ def progress_inputs(session, active, matrices, *, detailed):
         except ValueError:
             # Isolate a damaged revision chain to this project and withhold completion.
             inconsistent.add(project)
-    initial = initial_progress(session, matrices, inconsistent=inconsistent, loaded=histories, scopes=scopes)
+    if scopes:
+        initial.update(initial_progress(session, legacy, inconsistent=inconsistent, loaded=histories, scopes=scopes))
     return {
         project: dict(inconsistent=project in inconsistent, histories=histories[project], initial=initial,
                       drafts=drafts[project], linked=linked[project],

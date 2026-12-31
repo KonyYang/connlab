@@ -210,7 +210,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const closeBatch=useCallback((message='')=>{setBatch(undefined);showReceipt(message);},[]);
   const normal=useMemo(()=>plan?.groups.some(g=>g.rows.some(r=>r.normal_result)),[plan]);
   const suggestions=Array.from(entries.values()).some(e=>e.saved?.suggestion_id && !e.saved.decision && !e.status && !e.needsRefresh);
-  const [detail,setDetail]=useState<{key:string; mode:'review'|'source'|'withdraw'; snapshot?:Map<string,Entry>}>();
+  const [detail,setDetail]=useState<{key:string; mode:'review'|'source'|'withdraw'; snapshot?:Map<string,Entry>;showReason?:boolean}>();
+  useLayoutEffect(()=>{
+    if (detail?.showReason && current?.saved?.excluded_from_execution) setDetail({...detail,showReason:false});
+  },[detail,current?.saved?.excluded_from_execution]);
   const [wide,setWide]=useState(()=>restoredImport.current?.wide ?? false);
   const positions=useRef(new Map<string,{row:Step;top:number;left:number}>());
   const focusNext=useRef(false);
@@ -327,11 +330,11 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     }
     else if (target.proposal) void edits.batch('accept',[target.proposal],leader.signer);
   },[canSign,leader.signer,entries,edits,targets,selectStep,group]);
-  const inspect=useCallback((index:number,mode:'review'|'source')=>{
+  const inspect=useCallback((index:number,mode:'review'|'source',showReason=false)=>{
     if (!group || !comparison) return;
     const key=rowKey(identify(group.id,comparison.rows[index]));
     if (group.rows[index]!==location?.row) selectStep(group,group.rows[index]);
-    setDetail(old=>mode==='source' && old?.mode===mode && old.key===key ? undefined : {key,mode});
+    setDetail(old=>!showReason && mode==='source' && old?.mode===mode && old.key===key ? undefined : {key,mode,showReason});
   },[group,comparison,location,selectStep]);
   const open=detail && detail.key===activeKey ? detail : undefined;
   const targetRow=targets?.find(t=>t.key===activeKey);
@@ -595,6 +598,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                   <WorksheetStepDetails key={key} step={match.step} link={selected} entry={entry} base={state.base}
                     value={state.value} edits={edits} signed={!!targetRow?.signed} stale={state.stale}
                     editable={state.allowed && !state.locked} measurement={common.measurements} applicability={applicability}
+                    showReason={open.showReason}
                     basis={basisControl} close={closeInline} onException={setException}
                     sources={sources} openEvidence={openEvidence} openData={onDataTools}
                     openMeasurement={!pending && importAvailable?()=>startImport('step'):undefined}
@@ -609,7 +613,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                 return <WorksheetDirectRow key={key} {...common} headers={comparison.headers} index={index}
                   selected={match===active} signed={targets?.[index]?.signed} suggest={!!targets?.[index]?.proposal}
                   select={select} full={wide} detail={detail} showSamples={!sharedSamples} applicability={applicability}
-                  toggle={i=>detail?closeInline():inspect(i,'source')}/>;
+                  toggle={(i,showReason)=>detail && !showReason?closeInline():inspect(i,'source',showReason)}/>;
               }
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}
                 headers={comparison.headers} readback={progress.readbacks.get(key)}

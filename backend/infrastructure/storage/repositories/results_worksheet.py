@@ -7,10 +7,11 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.step_execution import validate_history
+from .current_execution import current_starts, is_current_plan, observed_revision
 from .step_continuity import continued_drafts, initial_progress, prior_keys
 from backend.infrastructure.storage.models import ProjectModel
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
-    ConfirmedMatrixVersionModel,
+    ConfirmedMatrixStepQuantityModel as Quantity, ConfirmedMatrixVersionModel,
 )
 from backend.infrastructure.storage.models_report_authoring import (
     ReportAuthoringRevisionModel, ResultsWorksheetRevisionModel as Revision, StepExecutionRevisionModel as Execution,
@@ -51,6 +52,8 @@ class WorksheetRepository:
         return linked
 
     def current_step_references(self, project_id, matrix_id):
+        if is_current_plan(self.session, matrix_id):
+            return {}
         return prior_keys(self.session, project_id, matrix_id)
 
     def merge_facts(self, project_id, matrix_id):
@@ -80,25 +83,28 @@ class WorksheetRepository:
         )).one())
 
     def latest(self, project_id, matrix_id):
+        rows = {} if is_current_plan(self.session, matrix_id) else continued_drafts(self.session, project_id, matrix_id)
         scope = (Revision.project_id == project_id, Revision.matrix_id == matrix_id)
         keys = (Revision.group_id, Revision.row_id, Revision.step_token)
         latest = select(*keys, func.max(Revision.version)).where(*scope).group_by(*keys)
         values = self.session.scalars(select(Revision).where(
             *scope, tuple_(*keys, Revision.version).in_(latest)).order_by(*keys))
-        return continued_drafts(self.session, project_id, matrix_id) | {(row.group_id, row.row_id, row.step_token):
-                (row.request_id, row.request_sha256, json.loads(row.payload_json)) for row in values}
+        for row in values:
+            rows[row.group_id, row.row_id, row.step_token] = (
+                row.request_id, row.request_sha256, json.loads(row.payload_json))
+        return rows
 
     def rows(self, project_id, matrix_id):
         return [row for _, _, row in self.latest(project_id, matrix_id).values()]
 
     def professional_exclusions(self, project_id, matrix_id):
         from .progress_reads import report_index
-        _, linked, retained = report_index(self.session, {project_id: matrix_id},
-                                           prior={project_id: prior_keys(self.session, project_id, matrix_id)})
+        prior = {project_id: self.current_step_references(project_id, matrix_id)}
+        _, linked, retained = report_index(self.session, {project_id: matrix_id}, prior=prior)
         return linked[project_id], retained[project_id]
 
     def last_exclusions(self, project_id, matrix_id):
-        prior = {project_id: prior_keys(self.session, project_id, matrix_id)}
+        prior = {project_id: self.current_step_references(project_id, matrix_id)}
         return exclusion_history(self.session, [matrix_id], prior=prior,
                                  active={project_id: matrix_id}).get((project_id, matrix_id), {})
 
@@ -132,6 +138,8 @@ class WorksheetRepository:
             Revision.group_id == key[0], Revision.row_id == key[1], Revision.step_token == key[2],
         ).order_by(Revision.version.desc()).limit(1))
         if record is None:
+            if is_current_plan(self.session, matrix_id):
+                return None, None, None
             return continued_drafts(self.session, project_id, matrix_id, key).get(key, (None, None, None))
         return record.request_id, record.request_sha256, json.loads(record.payload_json)
 
@@ -152,6 +160,9 @@ class WorksheetRepository:
         return decode_progress(matrix_id, records)
 
     def initial_progress(self, matrix_id):
+        current = current_starts(self.session, [matrix_id])
+        if matrix_id in current:
+            return current[matrix_id]
         return initial_progress(self.session, [matrix_id]).get(matrix_id)
 
     def progress_states(self, project_id, matrix_id):
@@ -160,15 +171,20 @@ class WorksheetRepository:
 
     def prior_progress(self, project_id, matrices):
         from collections import defaultdict
+        if not matrices:
+            return []
+        # A current-only plan has no previous execution scope.
+        legacy = set(matrices) - current_starts(self.session, matrices).keys()
+        if not legacy:
+            return []
         grouped = defaultdict(list)
-        if matrices:
-            records = self.session.execute(select(
-                Execution.matrix_id, Execution.revision, Execution.request_id, Execution.payload_json
-            ).where(Execution.project_id == project_id, Execution.matrix_id.in_(matrices))
-                .order_by(Execution.revision))
-            for matrix, *entry in records:
-                grouped[matrix].append(entry)
-        initial = initial_progress(self.session, matrices) if grouped else {}
+        records = self.session.execute(select(
+            Execution.matrix_id, Execution.revision, Execution.request_id, Execution.payload_json
+        ).where(Execution.project_id == project_id, Execution.matrix_id.in_(legacy))
+            .order_by(Execution.revision))
+        for matrix, *entry in records:
+            grouped[matrix].append(entry)
+        initial = initial_progress(self.session, legacy) if grouped else {}
         return [validate_history(decode_progress(matrix, rows), initial=initial.get(matrix))
                 for matrix, rows in grouped.items()]
 
@@ -195,6 +211,8 @@ class WorksheetRepository:
         target_key = target['group_id'], target['row_id'], target['step_token']
         identities, relevant = {}, []
         if original['matrix_id'] != target['matrix_id']:
+            if is_current_plan(self.session, target['matrix_id']):
+                raise Conflict('The step changed. Keep your input and reopen this step.')
             past = prior_keys(self.session, project_id, target['matrix_id'], target_key)
             identities = {matrix: tuple(key) for matrix, *key in past}
             if original['matrix_id'] not in identities:
@@ -204,6 +222,12 @@ class WorksheetRepository:
             events = history if matrix == target['matrix_id'] else self.progress_history(project_id, matrix)
             offset = original['revision'] if matrix == original['matrix_id'] else 0
             key = identities.get(matrix, target_key)
+            if matrix == original['matrix_id'] == target['matrix_id']:
+                start = current_starts(self.session, [matrix]).get(matrix)
+                if start:
+                    if offset < start.last_changed.get(key, 0):
+                        raise Conflict('Tested changed for this step. Refresh before changing it.')
+                    offset = max(0, offset - start.revision)
             if offset > len(events) or any(
                 (c['group_id'], c['row_id'], c['step_token']) == key
                 for event in events[offset:] for c in event['changes']
@@ -231,10 +255,13 @@ class WorksheetRepository:
             self.session.flush()
             # The INSERT acquired SQLite's write reservation. Recheck the active
             # authority under it before acknowledging a durable version.
-            active = self.session.scalar(select(version.confirmed_matrix_id).where(
-                version.project_id == project_id, version.is_active_authority.is_(True)))
-            if active != matrix_id:
+            active = self.session.execute(select(
+                version.confirmed_matrix_id, version.confirmed_revision, version.current_execution_json.is_not(None)
+            ).where(version.project_id == project_id, version.is_active_authority.is_(True))).one_or_none()
+            if not active or active[0] != matrix_id:
                 raise ReportAuthoringConflict('The Matrix changed. Reopen this step from Workbench.')
+            if active[2]:
+                self._check_current_targets(matrix_id, active[1], records)
         except IntegrityError as exc:
             self.session.rollback()
             raise ReportAuthoringConflict('This request or version was already saved. Reload this step.') from exc
@@ -246,6 +273,27 @@ class WorksheetRepository:
         except Exception:
             self.session.rollback()
             raise
+
+    def _check_current_targets(self, matrix_id, revision, records):
+        """A publication can change the steps under a stable Matrix ID while we acquire the lock."""
+        expected = observed_revision(self.session, matrix_id)
+        if expected is not None and expected != revision:
+            raise ReportAuthoringConflict('The Matrix changed during saving. Keep your input and reopen this step.')
+        keys = set()
+        for record in records:
+            if isinstance(record, Revision):
+                keys.add((record.group_id, record.row_id, record.step_token))
+            elif isinstance(record, Execution):
+                for change in json.loads(record.payload_json)['changes']:
+                    keys.add((change['group_id'], change['row_id'], change['step_token']))
+        if not keys:
+            return
+        rows = select(Quantity.confirmed_group_id, Quantity.confirmed_row_id,
+                      Quantity.step_sequence, Quantity.step_suffix_note).where(
+            Quantity.confirmed_matrix_id == matrix_id, Quantity.confirmed_group_id.in_({key[0] for key in keys}))
+        current = {(group, row, str(sequence) + suffix) for group, row, sequence, suffix in self.session.execute(rows)}
+        if not keys <= current:
+            raise ReportAuthoringConflict('The step changed. Keep your input and reopen this step.')
 
 
 def decode_progress(matrix_id, records):

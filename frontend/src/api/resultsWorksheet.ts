@@ -56,6 +56,7 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   temperature_conflict?:boolean;
   excluded_from_execution?:boolean;
   exclusion_reason?:string;
+  na_previous_comment?:string;
   temperature_basis?:{result_id:string; source_sha256:string; matrix_id:string};
   retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;

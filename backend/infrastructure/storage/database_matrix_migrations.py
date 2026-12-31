@@ -17,6 +17,9 @@ def migrate_step_identity_columns(engine: Engine) -> None:
         for name in ("step_id", "execution_scope_id"):
             if columns and name not in columns:
                 connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} VARCHAR(64)")
+        columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(confirmed_matrix_versions)")}
+        if columns and "current_execution_json" not in columns:
+            connection.exec_driver_sql("ALTER TABLE confirmed_matrix_versions ADD COLUMN current_execution_json TEXT")
 
 
 def _migrate_project_matrix_draft_lineage_columns_optional(engine: Engine) -> None:

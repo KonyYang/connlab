@@ -71,6 +71,8 @@ class ConfirmedMatrixVersionModel(Base):
         nullable=False,
     )
     confirmed_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    # NULL keeps existing libraries on their original storage format.
+    current_execution_json: Mapped[str | None] = mapped_column(Text)
     is_active_authority: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     status: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     confirmed_by: Mapped[str] = mapped_column(String(255), nullable=False)

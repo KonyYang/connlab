@@ -1,0 +1,182 @@
+"""Publish a current-only Matrix in an explicitly isolated project copy."""
+from dataclasses import replace
+import json
+
+from sqlalchemy import delete, func, or_, select, update
+
+from backend.application.matrix_editor_session_contracts import MatrixEditorSessionDraftConflictError as Conflict
+from backend.application.matrix_step_identity import current_plan_snapshot, current_step_keys, quantity_key
+from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
+from backend.domain.group_progress import test_times
+from backend.domain.step_execution import ExecutionStart, validate_history
+from ..models_confirmed_matrix_authority import (
+    ConfirmedMatrixCellModel, ConfirmedMatrixStepQuantityModel,
+    ConfirmedMatrixDurationAuthorityModel, ConfirmedMatrixStepTextOverrideModel,
+    ConfirmedMatrixGroupModel as Group, ConfirmedMatrixRowModel as Row,
+    ConfirmedMatrixVersionModel as Matrix,
+)
+from ..models_project_matrix_draft import ProjectMatrixDraftRecordModel as Scratch
+from ..models_report_authoring import (
+    ResultsWorksheetRevisionModel as Worksheet, StepExecutionRevisionModel as Event,
+    MeasurementReviewRevisionModel, ReportAuthoringRevisionModel as Report,
+)
+from ..models_result_dataset import ResultDatasetRevisionModel, ReportDraftRevisionModel
+from .current_execution import decode_start, encode_start
+from .project_matrix_draft import ProjectMatrixDraftRepository
+from .report_authoring import ReportAuthoringRepository
+from .results_worksheet import WorksheetRepository
+
+
+def _require_complete_bindings(plan):
+    steps = {(step.confirmed_group_id, step.confirmed_row_id, str(step.sequence) + (step.suffix_note or ''))
+             for group in project_confirmed_matrix(plan).groups for step in group.steps}
+    if steps != {quantity_key(q) for q in plan.step_quantities}:
+        raise Conflict('The plan has incomplete step identities. Keep the original copy.')
+
+
+def enable_current_copy(session, project_id):
+    """Explicit conversion entry for a single-plan copy. Never called at application startup."""
+    from .confirmed_matrix_authority import ConfirmedMatrixAuthorityRepository
+    roots = session.scalars(select(Matrix).where(Matrix.project_id == project_id)).all()
+    if len(roots) != 1 or not roots[0].is_active_authority:
+        raise ValueError('Prepare a separate single-plan copy before converting this project.')
+    if roots[0].current_execution_json is None:
+        if session.scalar(select(Event.revision).where(Event.project_id == project_id).limit(1)):
+            raise Conflict('Preserve the original execution journal. Prepare a separate current-only copy.')
+        plan = ConfirmedMatrixAuthorityRepository(session).get_active_by_project(project_id)
+        _require_complete_bindings(plan)
+        targets = current_step_keys(plan, plan)
+        _worksheet_moves(session, roots[0], targets)
+        _check_links(WorksheetRepository(session), plan, plan, targets)
+        roots[0].current_execution_json = '[]'
+        session.flush()
+
+
+def _execution(store, root, targets):
+    """Close the working journal at publication. Carry real times, never inferred decisions."""
+    history = store.progress_history(root.project_id, root.confirmed_matrix_id)
+    initial = decode_start(root.current_execution_json)
+    states = validate_history(history, initial=initial)
+    times = test_times(history, initial=initial)
+    if not states.keys() <= targets.keys():
+        raise Conflict('A changed step has recorded execution. The plan and its data have been kept.')
+    changes = dict(initial.last_changed)
+    for revision, event in enumerate(history, start=initial.revision + 1):
+        for change in event['changes']:
+            changes[change['group_id'], change['row_id'], change['step_token']] = revision
+    return encode_start(ExecutionStart(
+        {targets[k]: v for k, v in states.items()},
+        {targets[k]: v for k, v in times.items() if v},
+        {targets[k]: v for k, v in changes.items()},
+    ))
+
+
+def _check_retired_references(session, previous, snapshot):
+    groups = {g.confirmed_group_id for g in previous.groups} - {g.confirmed_group_id for g in snapshot.groups}
+    rows = {r.confirmed_row_id for r in previous.rows} - {r.confirmed_row_id for r in snapshot.rows}
+    if not (groups or rows):
+        return
+    # Earlier evidence receipts must remain portable even after a mapping was moved or withdrawn.
+    for section in ('mappings', 'results', 'photos'):
+        entries = func.json_each(Report.payload_json, '$.' + section).table_valued('value', joins_implicitly=True)
+        refs = select(Report.id).select_from(Report, entries).where(
+            Report.project_id == previous.version.project_id,
+            func.json_extract(entries.c.value, '$.matrix_id') == previous.version.confirmed_matrix_id,
+            or_(func.json_extract(entries.c.value, '$.group_id').in_(groups),
+                func.json_extract(entries.c.value, '$.row_id').in_(rows)))
+        if session.scalar(refs.limit(1)) is not None:
+            raise Conflict('This change would detach a source record. Its original plan has been kept.')
+
+
+def _check_links(store, previous, snapshot, targets):
+    project = previous.version.project_id
+    if store.management_events(project) or store.group_records(project):
+        raise Conflict('This copy contains group records or retests. Keep the existing plan.')
+    for model in (ResultDatasetRevisionModel, ReportDraftRevisionModel, MeasurementReviewRevisionModel):
+        if store.session.scalar(select(model.project_id).where(model.project_id == project).limit(1)):
+            raise Conflict('This copy contains protected measurements or records. Keep the existing plan.')
+    reports = ReportAuthoringRepository(store.session)
+    report = reports.get(project)
+    if (report.outputs or report.delivery or report.results or report.customer_outputs or report.assembly_plan
+            or any(d.get('formal_release') is True for d in reports.completed_deliveries(project))):
+        raise Conflict('This copy contains protected report records. Keep the existing plan.')
+    _check_retired_references(store.session, previous, snapshot)
+    mappings = []
+    for item in report.mappings:
+        if item.matrix_id == previous.version.confirmed_matrix_id and item.row_id:
+            key = item.group_id, item.row_id, item.step_token
+            target = targets.get(key)
+            if not target or (target != key and (item.report_target or item.kind not in ('photo', 'temperature'))):
+                raise Conflict('This change would detach a linked source. Its original plan has been kept.')
+            item = replace(item, step_token=target[2])
+        mappings.append(item)
+    if tuple(mappings) != report.mappings:
+        reports.save(replace(report, mappings=tuple(mappings)), report.revision)
+
+
+def _worksheet_moves(session, root, targets):
+    moves = []
+    for record in session.scalars(select(Worksheet).where(Worksheet.matrix_id == root.confirmed_matrix_id)):
+        key = record.group_id, record.row_id, record.step_token
+        target = targets.get(key)
+        payload = json.loads(record.payload_json)
+        if not target or payload.get('decision') or payload.get('measurement_id'):
+            raise Conflict('This change would detach a recorded result. Its original plan has been kept.')
+        if target != key:
+            moves.append((record, payload, target))
+    return moves
+
+
+def _replace_axis(session, root_id, model, order, items):
+    # Vacate the old positions before swapping two live rows under the unique order constraint.
+    scope = model.confirmed_matrix_id == root_id
+    session.execute(update(model).where(scope).values({order: -order - 1}))
+    for item in items:
+        session.merge(item)
+
+
+def publish_current(repository, root, published):
+    """One transaction, one current root. Never activate this path for an existing library implicitly."""
+    from .confirmed_matrix_authority import _to_group_models, _to_row_models, _to_version_model
+    session = repository._session
+    matrix = root.confirmed_matrix_id
+    previous = repository._build_snapshot(root)
+    snapshot = current_plan_snapshot(previous, published)
+    _require_complete_bindings(snapshot)
+    targets = current_step_keys(previous, snapshot)
+    # Take SQLite's write reservation before reading any worksheet data.
+    locked = session.execute(update(Matrix).where(
+        Matrix.confirmed_matrix_id == matrix, Matrix.is_active_authority.is_(True),
+        Matrix.current_execution_json.is_not(None),
+        Matrix.confirmed_revision == published.version.confirmed_revision - 1,
+    ).values(confirmed_revision=published.version.confirmed_revision))
+    if locked.rowcount != 1:
+        raise LookupError('The current plan changed during publication.')
+    store = WorksheetRepository(session)
+    start = _execution(store, root, targets)
+    moves = _worksheet_moves(session, root, targets)
+    _check_links(store, previous, snapshot, targets)
+    old_draft = session.get(Scratch, root.project_matrix_draft_id)
+    scratch = session.get(Scratch, snapshot.version.project_matrix_draft_id)
+    scratch.base_confirmed_matrix_id = None
+    replacement = _to_version_model(snapshot.version)
+    replacement.current_execution_json = start
+    session.merge(replacement)
+    for model in (ConfirmedMatrixStepTextOverrideModel, ConfirmedMatrixDurationAuthorityModel,
+                  ConfirmedMatrixStepQuantityModel, ConfirmedMatrixCellModel):
+        session.execute(delete(model).where(model.confirmed_matrix_id == matrix))
+    _replace_axis(session, matrix, Group, Group.group_order, _to_group_models(snapshot.groups))
+    _replace_axis(session, matrix, Row, Row.row_order, _to_row_models(snapshot.rows))
+    session.flush()
+    for record, payload, target in moves:
+        record.group_id, record.row_id, record.step_token = target
+        payload.update(group_id=target[0], row_id=target[1], step_token=target[2])
+        record.payload_json = json.dumps(payload, ensure_ascii=False)
+    session.flush()
+    for model, order in ((Group, Group.group_order), (Row, Row.row_order)):
+        session.execute(delete(model).where(model.confirmed_matrix_id == matrix, order < 0))
+    session.execute(delete(Event).where(Event.matrix_id == matrix))
+    repository._store_details(snapshot)
+    if old_draft is not scratch and not old_draft.source_import_id:
+        ProjectMatrixDraftRepository(session).delete(old_draft.project_matrix_draft_id)
+    return snapshot

@@ -40,12 +40,47 @@ def temperature_conflict(step, draft):
             and not (draft.get('customer_exemption') or '').strip())
 
 
+def na_placeholder(text):
+    return ' '.join(text.casefold().split()).rstrip('.。') in ('n/a', 'not applicable')
+
+
+def _entering_na(text):
+    # Autosave may run between keystrokes. Fragments remain ordinary text.
+    return text.strip().casefold() in ('n', 'n/') or na_placeholder(text)
+
+
+def _keep_masked_comment(step, values, previous):
+    # Typing N/A is still ordinary text. Keep just the verdict it masks until
+    # the operator either replaces that text or restores applicability.
+    prior = previous.get('comment', '')
+    masked = _entering_na(prior)
+    if masked:
+        prior = previous.get('na_previous_comment')
+    elif not prior and 'comment' not in previous.get('body_fields', {}):
+        return
+    if prior is None:
+        return
+    automatic = previous.get('na_previous_auto' if masked else 'auto_comment')
+    current, old = values['result'], previous.get('result', '')
+    same = current.strip() == old.strip() or (_reading(current) is not None and _reading(current) == _reading(old))
+    if automatic:
+        values['na_previous_auto'] = True
+        if not same:
+            prior = _temperature_comment(step, current) or 'Pending'
+    if same and previous.get('customer_exemption'):
+        values['customer_exemption'] = previous['customer_exemption']
+    values['na_previous_comment'] = prior
+
+
 def apply_current_edit(step, values, previous, request):
     """Keep operator decisions, including Pending and explicit blanks, separate from suggestions."""
     previous = previous or {}
     values['current_execution'] = True
     result = values['result']
     comment = values['comment']
+    if supports_current_result(step) and _entering_na(comment):
+        _keep_masked_comment(step, values, previous)
+        return
     edited = request.get('comment_edited') or (comment != previous.get('comment', '') and bool(previous or comment))
     automatic = previous.get('auto_comment')
     if not edited and (automatic or not comment and 'comment' not in previous.get('body_fields', {})):
@@ -73,7 +108,13 @@ def adopt_visual_results(service, read, changes, request_id, saved_at, preserve_
     """Called inside the same write guard as the execution, for previously untouched visual steps."""
     from .worksheet_drafts import _digest
     plan = read.plan
-    existing = {step_key(item) for item in read.drafts} | read.linked
+    drafts = {step_key(item): item for item in read.drafts}
+    # A row left by restoring applicability may contain no authored data at all.
+    protected = ('body_fields', 'result', 'comment', 'observation', 'base_result', 'base_comment',
+                 'decision', 'revocation', 'excluded_from_execution', 'measurement_id', 'suggestion_id',
+                 'quick_fill', 'temperature_basis')
+    existing = {key for key, row in drafts.items()
+                if not row.get('current_execution') or any(row.get(k) for k in protected)} | read.linked
     existing.update(step_key(row) for row in read.current['rows'] if row.get('confirmation_issue'))
     if read.management:
         from .retest_evidence import completed_steps
@@ -96,7 +137,7 @@ def adopt_visual_results(service, read, changes, request_id, saved_at, preserve_
             row = dict(group_id=key[0], row_id=key[1], step_token=key[2], result=result,
                        comment='Pass', observation=result, observation_mode='result', decision=None,
                        current_execution=True, auto_comment=True, basis='none', base_result='', base_comment='',
-                       body_fields={'result': 'set', 'comment': 'set'}, version=1)
+                       body_fields={'result': 'set', 'comment': 'set'}, version=drafts.get(key, {}).get('version', 0) + 1)
             writes.append((row, _request_id(request_id, key), _digest(row)))
     if writes:
         service.store.append_many(plan['project_id'], plan['matrix_id'], writes, saved_at)

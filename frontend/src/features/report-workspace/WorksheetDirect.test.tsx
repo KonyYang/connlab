@@ -142,11 +142,76 @@ function applicabilityFixture() {
     if (row.applicability==='restore' && !previous?.exclusion_reason) {
       next.comment='';
       next.result='';
+    } else if (row.comment==='N/A') {
+      if (row.applicability==='restore') next.comment=previous?.na_previous_comment ?? '';
+      else next.na_previous_comment=previous?.na_previous_comment ?? previous?.comment ?? '';
     }
     saved=[...saved.filter(item=>item.row_id!==row.row_id),next];
     return next;
   });
 }
+
+function chooseNA(step:number) {
+  key(step+' Comment','ArrowDown',{altKey:true});
+  fireEvent.click(screen.getByRole('option',{name:'N/A'}));
+}
+
+it('shows the ordinary N/A reason only on request and accepts a first visual Tested after restoration',async()=>{
+  const save=applicabilityFixture();
+  vi.mocked(getTested).mockImplementation(async()=>{
+    const view=progress();
+    const excluded=saved.some(row=>row.excluded_from_execution);
+    view.rows[0]={...view.rows[0],state:'unknown',effective_tested:false,eligible:!excluded,
+      ...(excluded && {restriction:'not_applicable' as const,blocked:'Not applicable'})};
+    return {...view,current_execution:true};
+  });
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  expect(screen.queryByRole('textbox',{name:'Reason for N/A'})).toBeNull();
+  chooseNA(1);
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Out of scope'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Restore applicability'}));
+  await waitFor(()=>expect(tested(1).disabled).toBe(false));
+  expect(tested(1).checked).toBe(false);
+  expect(field('1 Result').value).toBe('');
+  expect(field('1 Comment').value).toBe('');
+  expect(screen.queryByRole('textbox',{name:'Reason for N/A'})).toBeNull();
+  vi.mocked(recordTested).mockResolvedValueOnce({...progress(),current_execution:true,revision:2,changed:1,
+    adopted:[{...draft(blank,'No detriment','Pass'),version:3,current_execution:true,auto_comment:true}]});
+  fireEvent.click(tested(1));
+  await waitFor(()=>expect(field('1 Comment').value).toBe('Pass'));
+  expect(field('1 Result').value).toBe('No detriment');
+  expect(tested(1).checked).toBe(true);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+it.each(['','Fail','Pending'])('removes a typed N/A marker after reopening and restores "%s"',async original=>{
+  const save=applicabilityFixture();
+  if (original) saved=[{...draft(rise,'35',original),observation:'Private note',observation_mode:'separate'}];
+  await show();
+  set('2 Comment','N/A');
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  expect(tested(2).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Private scope'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
+  await screen.findByRole('button',{name:'Restore applicability'});
+  cleanup();
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  fireEvent.click(screen.getByRole('button',{name:'Restore applicability'}));
+  await waitFor(()=>expect(field('2 Comment').value).toBe(original));
+  expect(screen.queryByText(/Add a reason to confirm N\/A|does not match the submitted/)).toBeNull();
+  expect(screen.queryByRole('textbox',{name:'Reason for N/A'})).toBeNull();
+  expect(tested(2).checked).toBe(false);
+  if (original) expect(saved[0]).toMatchObject({result:'35',observation:'Private note'});
+  else {
+    set('2 Result','20');
+    await waitFor(()=>expect(save).toHaveBeenCalledTimes(4));
+    expect(save.mock.calls[3][1]).toMatchObject({comment:'',result:'20',expected_version:3});
+  }
+});
 
 it.each([1,2])('changes current applicability on step %d without replacing manual fields or signing',async step=>{
   const save=applicabilityFixture();
@@ -157,10 +222,7 @@ it.each([1,2])('changes current applicability on step %d without replacing manua
   fireEvent.click(screen.getByText('Group tools'));
   const count=await screen.findByTitle('Execution progress only');
   expect(count.textContent).toContain('1/2 tested');
-  if (step===1) {
-    key('1 Comment','ArrowDown',{altKey:true});
-    fireEvent.click(screen.getByRole('option',{name:'N/A'}));
-  } else fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  chooseNA(step);
   expect(field(step+' Comment').value).toBe(original.comment);
   const confirm=screen.getByRole('button',{name:'Confirm N/A'}) as HTMLButtonElement;
   const reason=screen.getByRole('textbox',{name:'Reason for N/A'}) as HTMLTextAreaElement;
@@ -246,7 +308,7 @@ it('keeps an unacknowledged current applicability request after reopening even w
   const save=applicabilityFixture().mockRejectedValueOnce(new Error('Applicability save failed'));
   saved=[draft(blank,'Cracked housing','Fail')];
   await show();
-  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  chooseNA(1);
   fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Scope reduced'}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
   await screen.findByText('Applicability save failed');
@@ -270,7 +332,7 @@ it.each(['different reason','text-only edit','same reason'])('checks a lost curr
   const original=draft(blank,'Cracked housing','Fail');
   saved=[original];
   await show();
-  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  chooseNA(1);
   fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Scope reduced'}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
   await screen.findByText('Response lost');
@@ -356,7 +418,7 @@ it('offers no ordinary current applicability changes over a signed or linked res
 it('restores current applicability to an empty step without suggesting a real result or Tested',async()=>{
   const save=applicabilityFixture();
   await show();
-  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  chooseNA(2);
   fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Not ordered'}});
   fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
   const restore=await screen.findByRole('button',{name:'Restore applicability'});

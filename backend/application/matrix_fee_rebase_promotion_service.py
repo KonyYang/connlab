@@ -304,6 +304,12 @@ class MatrixFeeRebasePromotionService:
         command: PromoteMatrixFeeRebaseCommand,
     ) -> tuple[FeeEvaluationPricingDraftSnapshot, ConfirmedMatrixSnapshot] | None:
         assert self._confirmed_fee_store is not None
+        previous = command.previous_confirmed_matrix
+        if previous.version.confirmed_matrix_id == command.new_confirmed_matrix.version.confirmed_matrix_id:
+            # An older receipt may use different step numbers on this same root.
+            # Carry the current quote as a draft only, keeping signed amounts intact.
+            pricing = self._load_previous_pricing(command)
+            return (pricing, previous) if pricing is not None else None
         reviewed = next(
             (version for version in reversed(self._confirmed_fee_store.list_by_project(command.project_id))
              if version.confirmed_by != "ConnLab Auto"),

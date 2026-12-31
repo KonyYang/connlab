@@ -5,12 +5,13 @@ import {context,type WorksheetContext} from './WorksheetCells';
 import {CellInput} from './WorksheetInput';
 import {canWithdraw,quickHints} from './worksheetQuick';
 import {decisionFor,resultOptions,reviewReading} from './worksheetCurrent';
+import {isExclusionMarker} from './worksheetReplies';
 import './worksheetDirect.css';
 
 type Props=WorksheetContext & {
   headers:string[];index:number; selected:boolean;select:(row:{step:Step})=>void;
   signed?:boolean;suggest:boolean;full:boolean;showSamples:boolean;
-  detail?:ReactNode; toggle:(index:number)=>void; applicability?:boolean;
+  detail?:ReactNode; toggle:(index:number,showReason?:boolean)=>void; applicability?:boolean;
 };
 
 function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:ReturnType<typeof useTestedStep>) {
@@ -28,7 +29,7 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (stepState.currentExecution) {
     if (entry?.saved?.temperature_conflict && !entry.status)
       return 'Pass conflicts with the temperature limit. Correct the result or enter a customer exemption in Details.';
-    if (comment==='n/a' || comment==='not applicable') return 'Add a reason to confirm N/A.';
+    if (isExclusionMarker(value.comment)) return 'Add a reason to confirm N/A.';
     return row?.blocked || measurements?.status==='review' && 'Review measurement data.' || '';
   }
   if (step.execution_issue || row?.blocked) return step.execution_issue || row?.blocked;
@@ -50,7 +51,7 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (status.confirmed) return '';
   if (entry?.status==='pending' || entry?.status==='saving') return '';
   if (comment==='pending' || comment==='pending*') return '';
-  if (comment==='n/a' || comment==='not applicable') return 'Add a reason to confirm N/A.';
+  if (isExclusionMarker(value.comment)) return 'Add a reason to confirm N/A.';
   if (decisionFor(comment)==='fail' || readback?.reported_fail) return 'Fail · Check observation';
   if (entry?.saved?.revocation) return 'Confirmation withdrawn';
   if (status.temperature) return reviewReading(value,status.reading) ||
@@ -126,7 +127,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           onClick={event=>{if(event.target===event.currentTarget) props.select(match);}}>
           {field && edits && (allowed || excluded) ? <CellInput field={field} value={value} edits={edits} excluded={excluded}
             locked={excluded || !!locked || tested.savingExecution || !!entry?.retry?.applicability || !!(props.applicability && na)}
-            onExclude={props.applicability?()=>{if (!detail) toggle();}:undefined}
+            onExclude={props.applicability?()=>props.toggle(props.index,true):undefined}
             direct help={issue?hintId:undefined} quick={false} withdraw={withdraw} wordings={field==='result'?resultOptions(step):undefined}
             reading={status.reading} hint={candidate?.[field] ?? hints[field]}/> :
             i===1 ? <TestDescription step={step} test={text} description={values[3]} showSamples={showSamples} full={full}/> :

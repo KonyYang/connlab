@@ -303,14 +303,22 @@ _COUNT = rf'(\d{{1,6}})\s*(?:{_SAMPLE_UNIT}\s*)?(?:/|(?:out )?of)\s*(\d{{1,6}})(
 _SAMPLE_COUNT = re.compile(
     rf'(?<![\d/]){_COUNT}\s*(?:{_SAMPLE_UNIT}|(?:tested|inspected)\b)'
     rf'|(?:完成|测试|实测|已测|检验|tested|inspected)\s*{_COUNT}')
+# Only a complete coverage declaration can restrict Tested. A fraction in a
+# narrative can still suppress an automatic suggestion, without denying execution.
+_COVERAGE_STATEMENT = re.compile(
+    rf'(?:only |仅|只)?(?:{_SAMPLE_COUNT.pattern})(?:\s*(?:{_SAMPLE_UNIT}|(?:were )?(?:tested|inspected)|已测试))?')
+_PARTIAL_SAMPLES = re.compile(
+    rf'only some {_SAMPLE_UNIT} (?:were )?(?:tested|inspected)|partial(?:ly)? (?:testing|tested|samples? tested)'
+    r'|未覆盖全部|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)')
+
+
+def _partial_fraction(match):
+    checked, total = (int(n) for n in match.groups() if n is not None)
+    return checked != total or not total
 
 
 def _partial_count(value):
-    for match in _SAMPLE_COUNT.finditer(value):
-        checked, total = (int(n) for n in match.groups() if n is not None)
-        if checked != total or not total:
-            return True
-    return False
+    return any(_partial_fraction(match) for match in _SAMPLE_COUNT.finditer(value))
 
 
 # A clearly attributed quotation describes a different report, not this run.
@@ -360,11 +368,10 @@ def _incomplete(text):
 
 
 _RUN_INCOMPLETE = re.compile(
-    rf'\b(?:{_NO_TEST}|only some {_SAMPLE_UNIT} (?:were )?(?:tested|inspected)|'
+    rf'\b(?:{_NO_TEST}|'
     rf'{_NOT_PERFORMED}|not (?:yet )?(?:tested|completed?|started|executed|run|inspected|carried out)|'
-    rf'{_RUN} (?:was |is )?(?:{_NOT_FINISHED}|not done)|partial(?:ly)? (?:testing|tested|samples? tested))\b'
-    r'|未测|未覆盖全部|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
-    r'|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)'
+    rf'{_RUN} (?:was |is )?(?:{_NOT_FINISHED}|not done))\b'
+    r'|未测|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
     rf'|^(?:未完成|待测|{_TO_BE}tested)[。.!]?$')
 _RUN_PREFIX = re.compile(rf'^(?:{_RUN}|re[ -]?test)\s+(?:(?:is|was|were|has been)\s+)?')
 _STOPPED_RUN = re.compile(_ACTION)
@@ -383,10 +390,18 @@ def _explicit_incomplete(clause):
 def execution_restriction(step, sample_note):
     """Only Matrix statements of non-execution, never a verdict or missing evidence."""
     note = _current_text(sample_execution_text(sample_note))
-    if note and conflicting_sample_exposure(_current_text(step.get('condition') or ''), note):
+    condition = _current_text(step.get('condition'))
+    if note and conflicting_sample_exposure(condition, note):
         return 'conflict', 'Actual cycles or dwell time differ from the Matrix. Check the sample note.'
-    if note and (_partial_count(note) or partial_cycles(note)
-                 or any(_explicit_incomplete(part) for part in note.split(';'))):
+    for label, text in (('Sample note', note), ('Condition', condition),
+                        ('Method', _current_text(step.get('method'))),
+                        ('Step description', _current_text(step.get('description')))):
+        for clause in re.split(r'[;。!?]|\.(?!\d)|,(?!\d)', text):
+            clause = clause.strip()
+            coverage = _COVERAGE_STATEMENT.fullmatch(clause)
+            if _PARTIAL_SAMPLES.fullmatch(clause) or (coverage and _partial_fraction(coverage)):
+                return 'incomplete', f'{label} indicates partial sample coverage. Check the Matrix.'
+    if note and (partial_cycles(note) or any(_explicit_incomplete(part) for part in note.split(';'))):
         return 'incomplete', 'Sample note indicates incomplete execution. Check the Matrix.'
     return None, None
 

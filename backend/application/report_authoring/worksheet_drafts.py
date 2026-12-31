@@ -36,7 +36,8 @@ def _values(request):
     return values
 
 
-def _change_applicability(request, previous, values):
+def _change_applicability(request, previous, values, step):
+    from .current_results import na_placeholder, temperature_conflict
     # Applicability masks the result. It never replaces an observation or records a test.
     saved = dict(previous) if previous else dict(values, body_fields={})
     # Reopening a worksheet can advance the editor's internal baseline independently
@@ -53,12 +54,22 @@ def _change_applicability(request, previous, values):
     else:
         if not excluded:
             raise Conflict('This step is already applicable. Reload the step.')
-        if not saved.get('exclusion_reason'):
-            # Older exclusions stored the marker in the cells and the reason in observation.
-            for field in ('result', 'comment'):
-                if _normalized(saved[field]).rstrip('.。') in ('n/a', 'not applicable'):
-                    saved[field] = ''
-                    saved.get('body_fields', {}).pop(field, None)
+        fields = saved['body_fields'] = dict(saved.get('body_fields', {}))
+        if not saved.get('exclusion_reason') and na_placeholder(saved['result']):
+            # Older exclusions could put the marker in Result.
+            saved['result'] = ''
+            fields.pop('result', None)
+        if na_placeholder(saved['comment']):
+            prior = saved.pop('na_previous_comment', None)
+            saved['comment'] = prior or ''
+            if prior is None:
+                fields.pop('comment', None)
+            else:
+                fields['comment'] = 'set' if prior else 'clear'
+            if saved.pop('na_previous_auto', False):
+                saved['auto_comment'] = True
+            if temperature_conflict(step, saved):
+                saved['temperature_conflict'] = True
         saved.pop('excluded_from_execution')
         saved.pop('exclusion_reason', None)
     saved.update(current_execution=True, decision=None)
@@ -330,7 +341,7 @@ class WorksheetDrafts:
             from backend.application.matrix_step_identity import current_target
             request = current_target(self.matrices, project_id, request)
         saved = self._save_target(project_id, request, confirm, digest)
-        if request.get('current_execution') and request['matrix_id'] != original['matrix_id']:
+        if request.get('current_execution') and request is not original:
             return dict(saved, matrix_id=request['matrix_id'], retargeted_request_id=request['request_id'])
         return saved
 
@@ -374,7 +385,7 @@ class WorksheetDrafts:
             if retry:
                 return previous
             self._check_applicability(project_id, request, row, previous)
-            saved = _change_applicability(request, previous, values)
+            saved = _change_applicability(request, previous, values, row)
             saved['version'] = version + 1
             self.store.append(project_id, matrix_id, saved, request['request_id'], digest, self.authoring._now())
             return saved

@@ -1,6 +1,6 @@
 """Replay a single Matrix's explicit execution history without inferring any steps."""
 from datetime import datetime
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import re
 from uuid import UUID
 
@@ -56,6 +56,11 @@ def _validate_event(event, revision, previous, requests):
 class ExecutionStart:
     states: dict
     tested_at: dict
+    last_changed: dict = field(default_factory=dict)
+
+    @property
+    def revision(self):
+        return max(self.last_changed.values(), default=0)
 
 
 def validate_history(payloads, *, initial: ExecutionStart | None = None):

@@ -255,7 +255,8 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
                                                      facts['has_word'] or uncertain or not reliable)
         groups = [{k: g[k] for k in ('group_label', 'completed', 'needs_review', 'status', 'historical')}
                   for g in groups]
-    return dict(project_id=version.project_id, confirmed_matrix_id=matrix, revision=len(events),
+    return dict(project_id=version.project_id, confirmed_matrix_id=matrix,
+                revision=execution['revision'] if reliable else len(events),
                 word_unverified=word_unverified,
                 estimated_completion_date=version.estimated_completion_date, groups=groups, **result)
 

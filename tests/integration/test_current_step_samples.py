@@ -79,6 +79,44 @@ def test_legacy_notes_track_only_proven_surviving_cells(editor, missing, operati
     assert reopened(client, factory) == (set(), {})
 
 
+@pytest.mark.parametrize("new_text", [
+    "Step 1: SN 2; Step 2: SN3",
+    "Step 1: SN2.; Step 2: SN3",
+    "STEP 1: SN2; Step 2: SN3",
+    "Step 1: SN2; Step 2: SN3; Step 1: Photos optional",
+])
+def test_formatting_on_reorder_does_not_reassign_samples(editor, new_text):
+    from backend.domain.worksheet_sample_notes import explicit_samples
+    from backend.application.matrix_step_identity import current_step_keys
+    from tests.integration.test_current_step_portability import _map_source, png
+
+    client, factory = editor
+    set_notes(client, "Step 1: SN2; Step 2: SN3")
+    old = snapshot(factory)
+    record(client, old, 1, 2)
+    first = target(old, 1)
+    _map_source(client, 0, "photo", "housing.png", png("blue"), first, "Housing")
+
+    def update(data):
+        reorder(data)
+        data["groups"][0]["sample_note"] = new_text
+
+    publish(client, update)
+    current = snapshot(factory)
+    note = current.groups[0].sample_note
+    assert explicit_samples(note) == {2: {"2"}, 1: {"3"}}
+    assert ("Photos optional" in note) == ("Photos optional" in new_text)
+    assert reopened(client, factory) == ({"1", "2"}, {"2": ("Checked 1", "Pass", "Observation 1"),
+                                                      "1": ("Checked 2", "Pass", "Observation 2")})
+    second = target(current, 2)
+    from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
+    with factory() as db:
+        photo, = ReportAuthoringRepository(db).get("P1").mappings
+        assert (photo.kind, photo.sample_ids) == ("photo", ("SN2",))
+    assert current_step_keys(old, current)[photo.group_id, photo.row_id, photo.step_token] == (
+        second["group_id"], second["row_id"], "2")
+
+
 def test_reorder_with_edited_allocation_keeps_submitted_numbers_and_isolates_changed_steps(editor):
     from tests.integration.test_current_matrix_steps import EDITOR
     client, factory = editor

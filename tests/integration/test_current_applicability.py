@@ -127,6 +127,78 @@ def test_exclusion_does_not_erase_the_performed_test_or_manual_result(editor, nu
     assert row["verified_fail"] and not row["review_required"]
 
 
+@pytest.mark.parametrize("typed", [False, True])
+def test_restored_untouched_visual_can_adopt_once_and_temperature_can_calculate(editor, typed):
+    client, factory = editor
+    plan = snapshot(factory)
+    first, temp = target(plan, 1), target(plan, 3)
+    version = int(typed)
+    for step in (first, temp):
+        if typed:
+            ok(client.post(DRAFTS, json=edit(**step, result="", comment="N/A", observation="",
+                                             comment_edited=True, current_execution=True)))
+        counts(client, plan, (3, 0, 0))
+        ok(client.post(DRAFTS, json=applicability(step, version)))
+        restored = ok(client.post(DRAFTS, json=applicability(step, version + 1, "restore")))
+        assert not any(restored.get(key) for key in ("result", "comment", "body_fields", "decision"))
+    counts(client, plan, (3, 0, 0))
+    request = command(0, **first, current_execution=True)
+    visual, = ok(client.post(TESTED, json=request))["adopted"]
+    assert (visual["version"], visual["result"], visual["comment"]) == (version + 3, "No detriment", "Pass")
+    assert ok(client.post(TESTED, json=request))["adopted"] == [visual]
+    mark(client, 1, temp)
+    saved = ok(client.post(DRAFTS, json=edit(version + 2, **temp, current_execution=True,
+                                            result="20", comment="", observation="")))
+    assert saved["comment"] == "Pass" and saved["auto_comment"]
+    assert sum(s["verified_pass"] for s in counts(client, plan, (3, 2, 0))) == 2
+
+
+@pytest.mark.parametrize("comment", ["Fail", "Pending", "Refer", ""])
+def test_typed_na_preserves_previous_manual_choice_and_clear_intent(editor, comment):
+    client, factory = editor
+    step = target(snapshot(factory), 1)
+    for version, text in enumerate((comment, "N/A")):
+        ok(client.post(DRAFTS, json=edit(version, **step, result="", comment=text, observation="",
+                                         comment_edited=True, current_execution=True)))
+    ok(client.post(DRAFTS, json=applicability(step, 2)))
+    restored = ok(client.post(DRAFTS, json=applicability(step, 3, "restore")))
+    assert restored["comment"] == comment and restored["body_fields"]["comment"] == ("set" if comment else "clear")
+    assert not mark(client, 0, step)["adopted"]
+
+
+@pytest.mark.parametrize("previous", ["Fail", None])
+def test_slow_keyboard_na_does_not_restore_autosaved_fragments(editor, previous):
+    client, factory = editor
+    plan = snapshot(factory)
+    step = target(plan, 1)
+    texts = ([previous] if previous else []) + ["N", "N/", "N/A"]
+    for version, text in enumerate(texts):
+        saved = ok(client.post(DRAFTS, json=edit(version, **step, result="", comment=text, observation="",
+                                                comment_edited=True, current_execution=True)))
+        assert saved["comment"] == text and not saved.get("excluded_from_execution")
+    ok(client.post(DRAFTS, json=applicability(step, len(texts))))
+    restored = ok(client.post(DRAFTS, json=applicability(step, len(texts) + 1, "restore")))
+    assert restored["comment"] == (previous or "")
+    assert bool(mark(client, 0, step)["adopted"]) == (previous is None)
+
+
+def test_independent_observation_and_explicit_result_clear_prevent_automatic_adoption(editor):
+    client, factory = editor
+    for number in (1, 2):
+        step = target(snapshot(factory), number)
+        version = 0
+        if number == 1:
+            ok(client.post(DRAFTS, json=edit(**step, current_execution=True)))
+            version += 1
+        note = "Keep connector dry" if number == 2 else ""
+        ok(client.post(DRAFTS, json=edit(version, **step, current_execution=True, result="", comment="",
+                                         observation=note, observation_mode="separate")))
+        ok(client.post(DRAFTS, json=applicability(step, version + 1)))
+        restored = ok(client.post(DRAFTS, json=applicability(step, version + 2, "restore")))
+        assert restored["observation"] == note
+        assert not mark(client, number - 1, step)["adopted"]
+
+
 def test_typing_na_is_not_an_exclusion_and_changing_the_condition_does_not_transfer_it(editor):
     client, factory = editor
     plan = snapshot(factory)
