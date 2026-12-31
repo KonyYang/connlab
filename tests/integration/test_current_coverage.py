@@ -1,6 +1,10 @@
 """Coverage has the same meaning for Tested, progress, preview and ordinary output."""
+from uuid import uuid4
+
 import pytest
 
+from backend.domain.results_worksheet import execution_restriction
+from tests.integration.test_current_matrix_workspace import PREVIEW, _current, request, workspace
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel,
 )
@@ -12,6 +16,59 @@ from tests.integration.test_current_execution_output import (
 )
 from tests.integration.test_current_matrix_steps import editor, publish, snapshot, target
 from tests.integration.test_current_step_samples import set_notes
+
+
+@pytest.mark.parametrize('label', ['本次仅测试了2/5样品', '本次已测2/5样品', '本次已测试2/5样品',
+                                   '本次仅测试了2/5个样品', '本次仅测试了 2/5 件样品', '本次仅测试了 2/5 的样品',
+                                   '本次，已测试了 2/5 样品。', 'This run: tested 2/5 samples.',
+                                   'Current run, tested 2/5 samples.', '本次仅测试2/5样品',
+                                   'Last run, tested 5/5 samples. This run: tested 2/5 samples.'])
+def test_counts_for_this_run_in_notes_conditions_and_methods(label):
+    for step_data, note in (({}, label), ({'condition': label}, ''), ({'method': label}, '')):
+        assert execution_restriction(step_data, note)[0] == 'incomplete'
+
+
+@pytest.mark.parametrize('note', ['上次，已测2/5样品', 'Last run, tested 2/5 samples.',
+                                  '上次测试，已测试了2/5样品；本次已测试5/5样品',
+                                  'This run: tested 5/5 samples.', 'Figure 2/5.'])
+def test_past_or_complete_counts_do_not_block_execution(note):
+    assert execution_restriction({}, note) == (None, None)
+
+
+@pytest.mark.parametrize('note,partial', [
+    ('本次仅测试了2/5样品', {1, 2, 3}),
+    ('本次仅测试了2/5个样品', {1, 2, 3}),
+    ('Step 1: This run: tested 2/5 samples.; Step 3: 上次，已测2/5样品', {1}),
+    ('Last run, tested 2/5 samples.', set()),
+])
+def test_coverage_in_current_plan_through_generated_word(workspace, render, note, partial):
+    client, factory = workspace['client'], workspace['factory']
+    set_notes(client, note)
+    plan = snapshot(factory)
+    state = enter(client)
+    expected, accepted = [], 0
+    for number in (1, 2, 3):
+        identity = dict(target(plan, number), current_execution=True)
+        result = '20' if number == 3 else 'No detriment'
+        ok(client.post(DRAFTS, json=edit(**identity, result=result, comment='Pass',
+                                         observation='', comment_edited=True)))
+        saved = client.post(TESTED, json=command(accepted, **identity))
+        assert saved.status_code in (200, 409)
+        accepted += int(saved.is_success)
+        expected.append(['', ''] if number in partial else [result, 'Pass'])
+    fields = _current(workspace)
+    report = ok(client.post(PREVIEW, json=request(workspace, 'save', matrix_id=plan.version.confirmed_matrix_id,
+                                                  **fields)))
+    dest = ok(action(client, 'inspect-output', state, **fields))
+    generated = ok(action(client, 'generate', state, target_review=dest['target_review'],
+                          request_id=str(uuid4()), **fields))
+    doc = (workspace['folder'] / dest['file_name']).read_bytes()
+    assert (report['working_copy'], dest['working_copy'], generated['live']['generated_working_copy'],
+            watermark(doc)) == (bool(partial),) * 4
+    assert cells(doc) == cells(render.docs[-1]) == expected
+    assert accepted == 3 - len(partial)
+    rows = counts(client, plan, (3, accepted, 0))
+    assert [r['verified_pass'] for r in rows] == [i not in partial for i in (1, 2, 3)]
 
 
 @pytest.mark.parametrize('note', [

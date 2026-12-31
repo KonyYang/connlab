@@ -298,18 +298,18 @@ _ENGAGEMENT_NOTE = re.compile(
     r'|插合|接合|配合|误插|编码|插入|反插|反向|错插')
 # Require a sample unit or testing cue. Dates and unrelated references such
 # as "Figure 6/7" do not describe coverage.
-_SAMPLE_UNIT = r'(?:(?:samples?|specimens?|pcs?|pieces?|units?)(?![a-z])|件|个|样品|样本)'
+_SAMPLE_UNIT = r'(?:(?:samples?|specimens?|pcs?|pieces?|units?)(?![a-z])|(?:[件个的]\s*)?样[品本]|[件个])'
 _COUNT = rf'(\d{{1,6}})\s*(?:{_SAMPLE_UNIT}\s*)?(?:/|(?:out )?of)\s*(\d{{1,6}})(?![\d/])'
 _SAMPLE_COUNT = re.compile(
     rf'(?<![\d/]){_COUNT}\s*(?:{_SAMPLE_UNIT}|(?:tested|inspected)\b)'
-    rf'|(?:完成|测试|实测|已测|检验|tested|inspected)\s*{_COUNT}')
+    rf'|(?:已?(?:完成|测试|实测|检验)了?|已测了?|tested|inspected)\s*{_COUNT}')
 # Only a complete coverage declaration can restrict Tested. A fraction in a
 # narrative can still suppress an automatic suggestion, without denying execution.
 _COVERAGE_STATEMENT = re.compile(
     rf'(?:only |仅|只)?(?:{_SAMPLE_COUNT.pattern})(?:\s*(?:{_SAMPLE_UNIT}|(?:were )?(?:tested|inspected)|已测试))?'
     r'(?: only)?')
-_CURRENT_RUN = re.compile(r'^(?:current run\b|本次)\s*[:,]?\s*')
-_RUN_COMMA = re.compile(r'(\b(?:previous|prior|current) run|上次测试|本次)\s*,\s*')
+_CURRENT_RUN = re.compile(r'^(?:(?:current|this) run\b|本次)\s*[:,]?\s*')
+_PAST_RUN_COMMA = re.compile(r'(\b(?:previous|prior|last) run|上次(?:测试)?)\s*,\s*')
 _PARTIAL_SAMPLES = re.compile(
     rf'only some {_SAMPLE_UNIT} (?:were )?(?:tested|inspected)|partial(?:ly)? (?:testing|tested|samples? tested)'
     r'|未覆盖全部|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)')
@@ -401,7 +401,7 @@ def execution_restriction(step, sample_note):
                         ('Step description', _current_text(step.get('description')))):
         # Keep the scope with the count. A comma after "Previous run" must
         # not turn the rest of the sentence into a new execution declaration.
-        scoped = _RUN_COMMA.sub(r'\1 ', text)
+        scoped = _PAST_RUN_COMMA.sub(r'\1 ', text)
         for clause in re.split(r'[;。!?]|\.(?!\d)|,(?!\d)', scoped):
             clause = _CURRENT_RUN.sub('', clause.strip())
             coverage = _COVERAGE_STATEMENT.fullmatch(clause)

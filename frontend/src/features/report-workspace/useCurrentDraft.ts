@@ -10,7 +10,7 @@ type Options={
   independentText?:string;
   state:ReportAuthoringState; saving:ReturnType<typeof useReportSave>; drafts:ReportDrafts;
   saveButton:RefObject<HTMLButtonElement|null>; active:boolean; blocked:boolean;
-  dirty:boolean; equipment?:string|null; needsSave:boolean; generating:boolean;
+  dirty:boolean; equipment?:string|null; headerPending:boolean; generating:boolean;
   generate:(trigger:HTMLButtonElement,content?:CurrentOutput)=>void;
 };
 
@@ -88,7 +88,25 @@ export function useCurrentDraft(options:Options) {
       let revision=state.revision;
       const reader=channels?.worksheet?.();
       let versions=reader?.versions;
-      if (options.needsSave || reader?.flush || reader?.pending?.length) {
+      // Installing a worksheet-only edit into an old template would freeze its old order.
+      // Use the acknowledged current rows just as preview does.
+      const chapterChanges=dirty || options.headerPending;
+      if (reader?.generatedLayout && !chapterChanges && state.live?.structured_content) {
+        try {
+          await reader.flush?.(new AbortController().signal);
+        } catch (error) {
+          if (alive.current) setIssue(error instanceof Error?error.message:'Check the unsaved results in Chapter 6.');
+          return;
+        }
+        if (!alive.current) return;
+        const latest=channels?.worksheet?.();
+        if (!latest?.generatedLayout || !latest.versions || latest.pending?.length || latest.flush ||
+            current.current.dirty || current.current.headerPending || current.current.state.revision!==revision) {
+          setIssue('Check the current edits in Chapter 6. No file was generated.');
+          return;
+        }
+        versions=latest.versions;
+      } else if (chapterChanges || saving.worksheetEdited || reader?.flush || reader?.pending?.length) {
         const installed=await saving.save(trigger);
         if (!installed || !alive.current) return;
         const {next,verified,request}=installed;

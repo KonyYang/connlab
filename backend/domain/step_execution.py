@@ -57,10 +57,11 @@ class ExecutionStart:
     states: dict
     tested_at: dict
     last_changed: dict = field(default_factory=dict)
+    revision_floor: int = 0
 
     @property
     def revision(self):
-        return max(self.last_changed.values(), default=0)
+        return max(self.revision_floor, max(self.last_changed.values(), default=0))
 
 
 def validate_history(payloads, *, initial: ExecutionStart | None = None):

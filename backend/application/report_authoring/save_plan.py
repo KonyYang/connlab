@@ -5,7 +5,7 @@ from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, ReportTemplateContentConflict
-from backend.infrastructure.office.report_authoring.project_word import project_matrix_tables
+from backend.infrastructure.office.report_authoring.project_word import project_matrix_tables, same_sequence_value
 from backend.infrastructure.office.report_authoring.worksheet_writer import _check_package
 
 from . import save_replan, worksheet_publish
@@ -108,11 +108,22 @@ def _status(info):
     return 'ready' if changed else 'verify_only' if verify else 'unchanged'
 
 
-def _check_legacy_conditions(state, project):
+def _check_legacy_conditions(state, project, *, sequence_only=False):
     """An older edited table has no cell ownership. Never overwrite it or certify stale conditions."""
     from .table_comparison import compare_tables
-    methods = [deepcopy(c) for c in state.live['content']['chapters'] if c['number'] == 5]
-    compare_tables(methods, project.report.groups, project.table_signature, ())
+    chapters = [deepcopy(c) for c in state.live['content']['chapters'] if c['number'] in (4, 5)]
+    compare_tables(chapters, project.report.groups, project.table_signature, ())
+    sequences = [c for c in chapters if c['number'] == 4]
+    if len(sequences) != 1 or sequences[0].get('table_notice'):
+        raise Conflict('Check the existing Chapter 4 test sequence against the current Matrix.')
+    for block in sequences[0]['blocks']:
+        for difference in block.get('differences', ()):
+            row = block['rows'][difference['row']]
+            if not same_sequence_value(row[0], row[difference['column']], difference['proposed']):
+                raise Conflict(f"Chapter 4 · {row[0]} differs from the current Matrix. Check this row.")
+    if sequence_only:
+        return
+    methods = [c for c in chapters if c['number'] == 5]
     if (len(methods) != 1 or methods[0].get('table_notice') or
             any(d['column'] == 2 and d.get('impact') for b in methods[0]['blocks'] for d in b.get('differences', ()))):
         raise Conflict('Check the existing Chapter 5 test conditions against the current Matrix.')
@@ -145,7 +156,10 @@ def _construct(preparation, inputs, *, current_rows=None):
         generated = generated_tables(state)
         if not generated:
             _check_legacy_conditions(state, project)
-        elif project.table_signature != generated['signature']:
+        elif (project.table_signature != generated['signature'] or 4 not in generated['chapters']
+              or 5 not in generated['chapters']):
+            if 4 not in generated['chapters'] and not generated.get('sequence_cells'):
+                _check_legacy_conditions(state, project, sequence_only=True)
             source = project_matrix_tables(data, service.assets.approved_template(), project.report, generated)
     candidate, publication, comparison = _combine(service, inputs, source, info, current_rows)
     pending = {step_key(r) for r in inputs.editor.get('worksheet', ())}

@@ -20,7 +20,8 @@ export function worksheetComparisons(plan:WorksheetPlan,word?:WorksheetWord) {
   }
   const matches=new Map<string,Comparison['rows'][number]>();
   for (const group of plan.groups) {
-    const comparison=compareGroup(plan,group,word);
+    // An empty template may predate the latest Matrix reorder. Drafts are keyed by the current plan.
+    const comparison=compareGroup(plan,group,word?.generated_layout?undefined:word);
     byGroup.set(group.id,comparison);
     const tokens=new Set<string>();
     const repeated=new Set<string>();

@@ -411,6 +411,36 @@ class Comparison:
     def rows(self, drafts):
         return [self.check(draft) for draft in drafts]
 
+    @cached_property
+    def generated_layout(self):
+        from .internal_state import generated_tables
+
+        layout = generated_tables(self.state)
+        if (not layout or 6 not in layout['chapters'] or self.records or self.text
+                or self.basis != latest(self.state).sha256):
+            return False
+        groups = self.state.live['content'].get('groups')
+        return bool(groups and self.ws.matrices.is_current_copy(self.plan['matrix_id'])
+                    and all(len(row) == 6 and not any(row[4:]) for group in groups for row in group['rows']))
+
+    def independent_steps(self, result):
+        # An empty generated table does not own an observation. The current step
+        # is already resolved by recover_plan, even after a reorder or insert.
+        if not self.generated_layout:
+            return set()
+        protected = {step_key(item) for field in ('blocked', 'measurements', 'retest_reviews')
+                     for item in result.get(field, ())}
+        return {step_key(row) for row in result['rows']
+                if row.get('current_execution') and step_key(row) not in protected
+                and not any(row.get(field) for field in (
+                    'base_result', 'base_comment', 'decision', 'measurement_id', 'temperature_basis',
+                    'tested_confirmation', 'quick_fill', 'fill_scope', 'retest_review'))}
+
+    def editor_rows(self, result):
+        independent = self.independent_steps(result)
+        return [dict(row, basis=self.basis) if step_key(row) in independent else self.check(row)
+                for row in result['rows']]
+
 
 def managed_cells(service, project_id, matrix_id):
     state = service.authoring.repository.get(project_id)
@@ -527,6 +557,8 @@ def worksheet_check(service, store, project, matrix):
         _, path, data, _ = source
         if not (state.live or {}).get('internal') and path is not None and service.authoring.live.files.read(path) != data:
             raise Conflict('Word changed while loading. Reopen the step to review the current report.')
+    if comparison and comparison.generated_layout:
+        word['generated_layout'] = True
     return dict(word=word, drafts=result)
 
 
@@ -562,7 +594,7 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
         if plan is None:
             plan = service._plan(result['project_id'], result['matrix_id'])
         diff = comparison or Comparison(service, state, plan, data, basis, current_index=current_index)
-        rows = diff.rows(rows)
+        rows = diff.editor_rows(result)
         _professional(result, diff)
         measurements = diff.measurement_rows(result)
     result = dict(result, rows=rows)

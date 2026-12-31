@@ -182,6 +182,37 @@ def test_slow_keyboard_na_does_not_restore_autosaved_fragments(editor, previous)
     assert bool(mark(client, 0, step)["adopted"]) == (previous is None)
 
 
+@pytest.mark.parametrize('origin,parts', [
+    (None, [('N', None), ('No', None), ('Not', None), ('Not applicable', None)]),
+    (None, [('No', False), ('Not applicable', True)]),
+    ('No', [('N', False), ('No', True), ('Not applicable', False)]),
+    ('Fail', [('Fail', False), ('No', False), ('Not applicable', True)]),
+    ('Pending', [('Pending', False), ('N', False), ('No', True), ('Not applicable', True)]),
+    ('', [('', False), ('N', False), ('No', True), ('Not applicable', True)]),
+])
+def test_continuous_na_input_keeps_only_the_independent_comment(editor, origin, parts):
+    client, factory = editor
+    plan = snapshot(factory)
+    step = target(plan, 1)
+    observation = 'Private note' if origin == 'Fail' else ''
+    for version, (text, continues) in enumerate(parts):
+        body = edit(version, **step, result='', comment=text, observation=observation,
+                    current_execution=True, comment_edited=True)
+        if continues is not None:
+            body['comment_continues'] = continues
+        saved = ok(client.post(DRAFTS, json=body))
+        assert saved['comment'] == text and not saved.get('excluded_from_execution')
+    ok(client.post(DRAFTS, json=applicability(step, len(parts))))
+    counts(client, plan, (2, 0, 1))
+    ok(client.post(DRAFTS, json=applicability(step, len(parts) + 1, 'restore')))
+    _, (restored,) = read(client, plan)
+    assert restored['comment'] == (origin or '') and restored['observation'] == observation
+    assert restored['body_fields'].get('comment') == (None if origin is None else 'set' if origin else 'clear')
+    counts(client, plan, (3, 0, 0))
+    adopted = mark(client, 0, step)['adopted']
+    assert [(r['result'], r['comment']) for r in adopted] == ([('No detriment', 'Pass')] if origin is None else [])
+
+
 def test_independent_observation_and_explicit_result_clear_prevent_automatic_adoption(editor):
     client, factory = editor
     for number in (1, 2):
