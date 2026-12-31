@@ -93,8 +93,8 @@ def _execution_rows(inputs, read):
     return rows
 
 
-def _complete(step, row):
-    if not {'result', 'comment'} <= authored_fields(row).keys():
+def _complete(step, row, fact):
+    if not fact['effective_tested'] or not {'result', 'comment'} <= authored_fields(row).keys():
         return False
     for value in _cells(row):
         if value.strip().casefold().rstrip('.。') in ('', 'pending', 'pending*') or _verdict(value) == 'not_applicable':
@@ -129,7 +129,7 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             if not matches_table(step, entry) or _cells(row) != entry[2]:
                 raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
             excluded = row.get('excluded_from_execution') and fact['restriction'] == 'not_applicable'
-            if not fact.get('confirmation_issue') and not evidence['linked'] and (excluded or _complete(step, row)):
+            if not fact.get('confirmation_issue') and not evidence['linked'] and (excluded or _complete(step, row, fact)):
                 continue
             working = True
             if any(entry[2]):

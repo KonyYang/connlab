@@ -10,6 +10,7 @@ export function sameSource(a?:QuickFillSource,b?:QuickFillSource) {
 
 export type Row = WorksheetIdentity & WorksheetBase & WorksheetText & {customer_exemption?:string};
 export const rowKey = (row: WorksheetIdentity) => JSON.stringify([row.group_id,row.row_id,row.step_token]);
+export const isExclusionMarker=(text:string)=>/^(n\/a|not\s+applicable)[.。]*$/i.test(text.trim());
 export function rowValues(row:Row):Row {
   const {group_id,row_id,step_token,result,comment,observation,observation_mode,basis,base_result,base_comment} = row;
   return {group_id,row_id,step_token,result,comment,observation,observation_mode,basis,base_result,base_comment};
@@ -32,11 +33,12 @@ function checkedInput(saved:WorksheetDraft,request:WorksheetWrite,previous?:Work
   }
   if (request.applicability==='restore') {
     if (saved.excluded_from_execution || saved.exclusion_reason) mismatch();
-    // Inherited exclusions predate the separate reason field. A legacy N/A
-    // placeholder can be removed, but never replace an authored verdict.
-    if (previous?.excluded_from_execution && !previous.exclusion_reason) {
-      const restore=(text:string)=>/^(n\/a|not\s+applicable)[.。]*$/i.test(text.trim())?'':text;
-      return {...request,result:restore(request.result),comment:restore(request.comment)};
+    if (previous?.excluded_from_execution) {
+      // A typed marker temporarily occupies Comment. Only legacy exclusions
+      // used Result as a placeholder before the separate reason field.
+      return {...request,
+        result:!previous.exclusion_reason && isExclusionMarker(request.result)?'':request.result,
+        comment:isExclusionMarker(request.comment)?previous.na_previous_comment ?? '':request.comment};
     }
     return request;
   }

@@ -4,6 +4,7 @@ import type {Outcome,WorksheetMeasurement,WorksheetRow} from '../../api/resultsW
 import type {StepLink} from './stepLink';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {decisionFor,readingMatches,type DirectDecision} from './worksheetCurrent';
+import {isExclusionMarker} from './worksheetReplies';
 import {TemperatureSources} from './StepReportEvidence';
 import {pendingRetestLabel,useTestedStep} from './TestedProgress';
 
@@ -13,7 +14,7 @@ const valueOrBlank=(text:string)=>text||'(blank)';
 type Props={
   step:WorksheetRow; link:StepLink; base:Row; value:Row; edits:WorksheetEdits; entry?:Entry;
   measurement?:WorksheetMeasurement;
-  editable:boolean; stale:boolean; signed:boolean; applicability?:boolean;
+  editable:boolean; stale:boolean; signed:boolean; applicability?:boolean; showReason?:boolean;
   basis?:ReactNode; sources?:(step:StepLink)=>ReactNode; openData?:(step:StepLink)=>void;
   openMeasurement?:()=>void; openEvidence?:()=>void;
   onWithdraw?:()=>void; close:()=>void; onReviewBasis?:()=>void;
@@ -174,7 +175,9 @@ export function WorksheetStepDetails(props:Props) {
       : <div>{executionNotice ?? (tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>)}
     {status.roundPending && <strong>{pendingRetestLabel}</strong>}
     {failed && <ResolveEntry entry={entry} edits={edits} value={value} base={props.base} stale={props.stale}/>}
-    {props.applicability && !status.roundPending && !entry?.latest && <Applicability key={String(!!entry?.saved?.excluded_from_execution)}
+    {props.applicability && !status.roundPending && !entry?.latest &&
+      (props.showReason || isExclusionMarker(value.comment) || entry?.saved?.excluded_from_execution || entry?.retry?.applicability) &&
+      <Applicability key={String(!!entry?.saved?.excluded_from_execution)}
       value={value} entry={entry} edits={edits} disabled={!editable || disabled || !!failed}/>}
     {currentExecution && !na && (entry?.saved?.temperature_conflict || entry?.saved?.customer_exemption) &&
       <label className="c6-observation">Customer exemption

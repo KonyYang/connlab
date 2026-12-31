@@ -29,10 +29,10 @@ def explicit_samples(note):
 def renumber_sample_note(note, targets, *, original):
     """Only surviving steps inherit labels. Keep user edits and the original stored note intact."""
     inherited = {part.strip() for part in _SEPARATOR.split(original)}
-    # Edited labels already describe the displayed coordinates. Keep the other
-    # labels in the same swap there too, or two assignments can land on one step.
-    pinned = {int(re.match(r'\d+', label[1])[0]) for part in _SEPARATOR.split(note)
-              if (label := _LABEL.match(part)) and part.strip() not in inherited}
+    # Only a changed, explicit allocation pins the submitted coordinates.
+    # A formatting edit or an extra instruction must not pin a whole swap.
+    before, submitted = explicit_samples(original), explicit_samples(note)
+    pinned = {number for number, samples in submitted.items() if before.get(number) != samples}
     moved = {old: int(re.match(r'\d+', token)[0]) for old, token in targets.items()}
     while extra := {old for old, new in moved.items() if new in pinned} - pinned:
         pinned.update(extra)
@@ -41,13 +41,16 @@ def renumber_sample_note(note, targets, *, original):
     for index in range(0, len(clauses), 2):
         part = clauses[index]
         label = _LABEL.match(part)
-        if label and part.strip() in inherited and not _ANOTHER_SCOPE.search(part[label.end():]):
+        if label and not _ANOTHER_SCOPE.search(part[label.end():]):
             number = int(re.match(r'\d+', label[1])[0])
-            target = targets.get(number)
-            if target is None:
-                continue
-            if number not in pinned:
-                part = part[:label.start(1)] + target + part[label.end(1):]
+            formatted = (_SERIALS.fullmatch(part[label.end():].strip())
+                         and before.get(number) == submitted.get(number))
+            if part.strip() in inherited or formatted:
+                target = targets.get(number)
+                if target is None:
+                    continue
+                if number not in pinned:
+                    part = part[:label.start(1)] + target + part[label.end(1):]
         if parts:
             parts.append(clauses[index - 1])
         elif index:

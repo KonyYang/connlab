@@ -219,6 +219,36 @@ def test_reopen_automatic_visual_result_and_change_only_applicability(lab):
         assert saved['auto_comment'] and not saved.get('decision')
 
 
+def test_typed_na_restores_only_eligible_current_verdict_and_waiver(lab, render):
+    client, _, _ = begin(lab)
+    temperature(client, 0, '35', 'Pass', comment_edited=True, customer_exemption='Private waiver')
+    temperature(client, 1, '35.0', 'N/A', comment_edited=True)
+    applicability(client, 2, 'exclude')
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['', 'N/A']
+    saved = applicability(client, 2, 'restore')
+    assert saved['customer_exemption'] == 'Private waiver' and saved['comment'] == 'Pass'
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1])[1] == ['35.0', 'Pass']
+    temperature(client, 4, '36', 'N/A', comment_edited=True)
+    applicability(client, 2, 'exclude')
+    saved = applicability(client, 2, 'restore')
+    assert saved.get('temperature_conflict') and not saved.get('customer_exemption')
+    assert preview(lab)['working_copy']
+
+
+def test_typed_na_does_not_turn_an_automatic_visual_pass_into_a_manual_verdict(lab, render):
+    client, _, _ = begin(lab)
+    ok(client.post(DRAFTS, json=edit(1, **step(1), result='No detriment', comment='N/A',
+                                    observation='No detriment', comment_edited=True)))
+    applicability(client, 1, 'exclude')
+    restored = applicability(client, 1, 'restore')
+    assert restored['comment'] == 'Pass' and restored['auto_comment']
+    changed = ok(client.post(DRAFTS, json=edit(4, **step(1), result='Cracked', comment='Pass',
+                                            observation='Cracked')))
+    assert changed['comment'] == 'Pending'
+
+
 @pytest.mark.parametrize('number', [1, 2])
 def test_explicit_exclusion_renders_only_na_and_restores_original_results(lab, render, number):
     client, _, folder = begin(lab)
