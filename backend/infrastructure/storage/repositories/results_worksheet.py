@@ -97,6 +97,10 @@ class WorksheetRepository:
     def rows(self, project_id, matrix_id):
         return [row for _, _, row in self.latest(project_id, matrix_id).values()]
 
+    def unresolved_signed_failures(self, project_id, matrix_id, drafts):
+        from .progress_reads import signed_failures
+        return signed_failures(self.session, {(project_id, matrix_id): drafts})[project_id]
+
     def professional_exclusions(self, project_id, matrix_id):
         from .progress_reads import report_index
         prior = {project_id: self.current_step_references(project_id, matrix_id)}

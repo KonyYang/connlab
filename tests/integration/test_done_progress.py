@@ -383,6 +383,18 @@ def test_unresolved_temperature_or_current_needs_a_readable_value_before_a_pass(
     assert progress(client)['steps'][2]['verified_pass']
 
 
+def test_conforming_rise_does_not_override_failure_from_a_separate_observation(editor):
+    client, factory = editor
+    rise = target(snapshot(factory), 3)
+    mark(client, 0, rise)
+    saved = ok(client.post(DRAFTS, json=edit(**rise, current_execution=True, result='≤ 29 °C Max',
+                                            comment='Fail', comment_edited=True, observation_mode='separate',
+                                            observation='Housing cracked during the test')))
+    assert saved['comment'] == 'Fail' and saved['observation'] == 'Housing cracked during the test'
+    row = progress(client)['steps'][2]
+    assert row['finished'] and row['verified_fail'] and not row.get('result_conflict')
+
+
 @pytest.mark.parametrize('result, comment, correction, verdict', [
     ('35 °C Details see Table 2', 'Pass', '35 °C Details see Table 2', 'Fail'),
     ('30 °C Max', 'Acceptable', '29.9 °C Max', 'Acceptable'),
@@ -390,6 +402,9 @@ def test_unresolved_temperature_or_current_needs_a_readable_value_before_a_pass(
     ('29 °C / 35 °C', 'Pass', '29 °C', 'Pass'),
     ('35 °C', 'Pass - see note', '35 °C', 'Failed'),
     ('≤ 29 °C', 'Under review', '≤ 29 °C', 'Refer'),
+    pytest.param('≤ 29 °C Max', 'Fail', '≤ 35 °C Max', 'Fail', id='contrary-fail-max'),
+    pytest.param('≤ 29 °C at 450 A', 'Failed', '≤ 29 °C at 450 A', 'Pass', id='contrary-fail-current'),
+    pytest.param('', 'Refer', 'See Table 2', 'Refer', id='cleared-reference'),
 ])
 def test_done_progress_and_both_documents_agree_after_correction(
         workspace, render, result, comment, correction, verdict):
@@ -399,8 +414,14 @@ def test_done_progress_and_both_documents_agree_after_correction(
     for n in (1, 2, 3):
         mark(client, n - 1, target(plan, n))
     rise = target(plan, 3)
+    revision = 0
+    if not result:
+        revision = put(client, rise, 0, 'See Table 1', 'Refer', comment_edited=True)['version']
     for version, (text, decision) in enumerate(((result, comment), (correction, verdict))):
-        put(client, rise, version, text, decision, comment_edited=True)
+        saved = put(client, rise, revision, text, decision, comment_edited=True)
+        revision = saved['version']
+        if not text:
+            assert saved['body_fields']['result'] == 'clear'
         state = enter(client)
         group = progress(client)
         fields = _current(workspace)

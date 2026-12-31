@@ -124,8 +124,9 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
     if not plan:
         return True, [], {}
     ws = service.worksheet()
+    previous = ws.store.unresolved_signed_failures(plan['project_id'], plan['matrix_id'], current_rows.values())
     status, uncertain = step_evidence(ws, service.measurement_store, plan, drafts=read.drafts,
-                                      linked=read.linked, management_events=read.management)
+                                      linked=read.linked, previous_failures=previous, management_events=read.management)
     pending = {step_key(row) for row in [*info['body_review'], *info['excluded']]}
     pending.update(step_key(row) for row in info['targets'] if row.get('body_only'))
     suggestions = {step_key(row) for row in [*info['retained'], *info['body_review']]

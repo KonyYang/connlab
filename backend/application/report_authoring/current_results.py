@@ -83,24 +83,24 @@ def result_conflict(step, draft):
     comment = draft['comment'].strip().rstrip('.。').casefold()
     if missing_reading(step, draft['result']) and comment not in ('', 'pending', 'on-going'):
         return 'Complete the missing reading or choose Pending.'
-    if comment in ('pass', 'acceptable'):
-        verdict, issue = _temperature_check(step, draft['result'])
+    if comment not in ('pass', 'acceptable', 'fail', 'failed'):
+        return None
+    passing = comment in ('pass', 'acceptable')
+    thermal, issue = _temperature_check(step, draft['result'])
+    exempt = (draft.get('customer_exemption') or '').strip()
+    if passing:
         if issue:
             return issue
-        if verdict == 'Fail' and not (draft.get('customer_exemption') or '').strip():
+        if thermal == 'Fail' and not exempt:
             return 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.'
-    if (comment in ('pass', 'acceptable', 'fail', 'failed') and not draft.get('customer_exemption')
-            and draft.get('observation_mode') != 'separate'):
-        expected = measured_comment(step, draft['result'])
+    if not exempt and draft.get('observation_mode') != 'separate':
+        expected = thermal or measured_comment(step, draft['result'])
         if expected in ('Pass', 'Fail'):
-            if (expected == 'Pass') != (comment in ('pass', 'acceptable')):
+            if (expected == 'Pass') != passing:
                 return f'Measured values indicate {expected}. Check the readings and Comment against the requirement.'
             # A matched reading is complete. In particular nA is not an N/A marker.
             return None
-    if comment in ('pass', 'acceptable', 'fail', 'failed'):
-        verdict = 'pass' if comment in ('pass', 'acceptable') else 'fail'
-        return inspection_conflict(step, draft['result'], verdict)
-    return None
+    return inspection_conflict(step, draft['result'], 'pass' if passing else 'fail')
 
 
 _NA_LABELS = ('n/a', 'not applicable')

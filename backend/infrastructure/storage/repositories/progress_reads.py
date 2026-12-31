@@ -15,13 +15,20 @@ from .step_continuity import continued_by_project, initial_progress, prior_keys,
 
 
 _FINAL_DECISIONS = ('pass', 'fail', 'not_applicable')
+_DRAFT_KEYS = (Draft.project_id, Draft.matrix_id, Draft.group_id, Draft.row_id, Draft.step_token)
 
 
-def _previous_failures(session, keys, unresolved):
+def signed_failures(session, by_scope):
     """One batch for edited observations. A pending revision never resolves a signed failure."""
+    unresolved = defaultdict(set)
+    for scope, drafts in by_scope.items():
+        for draft in drafts:
+            if draft['version'] > 1 and (draft.get('decision') or {}).get('outcome') not in _FINAL_DECISIONS:
+                unresolved[scope].add((draft['group_id'], draft['row_id'], draft['step_token']))
     failures = defaultdict(set)
     if not unresolved:
         return failures
+    keys = _DRAFT_KEYS
     outcome = func.json_extract(Draft.payload_json, '$.decision.outcome')
     latest_decision = select(*keys, func.max(Draft.version)).where(
         Draft.matrix_id.in_({matrix for _, matrix in unresolved}),
@@ -80,9 +87,8 @@ def report_index(session, active, *, prior=None):
 def progress_inputs(session, active, matrices, *, detailed):
     """Index the two independent revision streams by exact project and Matrix identity."""
     drafts = defaultdict(list)
-    unresolved = defaultdict(set)
     inconsistent = set()
-    keys = (Draft.project_id, Draft.matrix_id, Draft.group_id, Draft.row_id, Draft.step_token)
+    keys = _DRAFT_KEYS
     active_ids = list(active.values())
     initial = current_starts(session, matrices, inconsistent=inconsistent)
     legacy = set(matrices) - initial.keys()
@@ -95,9 +101,7 @@ def progress_inputs(session, active, matrices, *, detailed):
                 inconsistent.add(project)
                 continue
             drafts[project].append(draft)
-            if draft['version'] > 1 and (draft.get('decision') or {}).get('outcome') not in _FINAL_DECISIONS:
-                unresolved[project, matrix].add((group, row, token))
-    previous_failures = _previous_failures(session, keys, unresolved)
+    previous_failures = signed_failures(session, {(p, active[p]): rows for p, rows in drafts.items()})
     # A group attestation can require reading an earlier cancellation even
     # when none of the active steps still share its execution conditions.
     scopes = scope_map(session, legacy) if legacy else {}

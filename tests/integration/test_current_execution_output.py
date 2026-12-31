@@ -15,7 +15,9 @@ from tests.integration.test_current_report_output import (
     DRAFTS, PREVIEW, RECOVER, SAVE, action, current, edit, empty, enter, lab, ok, pending_cells, render,
     reviewed, snapshot, submit, watermark,
 )
+from tests.integration.test_worksheet_batch import leader
 from tests.integration.test_worksheet_direct_entry import temperature_source, thermal
+from tests.integration.test_worksheet_drafts import CONFIRM, confirm
 from tests.integration.test_worksheet_tested import TESTED, command
 
 
@@ -24,12 +26,16 @@ def step(number):
                 current_execution=True)
 
 
-def begin(lab, *, mark_temperature=True):
+def _configure_steps(lab):
     with lab['factory']() as session:
         visual, rise = [session.get(ConfirmedMatrixRowModel, f'cmr-cmv-1-{n}') for n in (1, 2)]
         visual.test_item, visual.requirement = 'Visual Examination', 'No detriment'
         rise.test_item, rise.method, rise.condition, rise.requirement = 'T-rise', 'EIA-364-70D', '450 A', '< 30°C'
         session.commit()
+
+
+def begin(lab, *, mark_temperature=True):
+    _configure_steps(lab)
     folder, _ = empty(lab)
     client = lab['client']
     state = enter(client)
@@ -86,6 +92,35 @@ def test_current_results_preview_and_generate_latest_input_without_granting_rele
                         lambda *args: pytest.fail('Preview must not read the generated file.'))
     assert not preview(lab)['working_copy']
     assert cells(render.docs[-1]) == cells(data)
+
+
+@pytest.mark.parametrize('signed', [True, False])
+def test_only_unresolved_signed_failure_keeps_manual_correction_in_working_copy(lab, render, signed):
+    _configure_steps(lab)
+    client = lab['client']
+    failed = dict(result='Broken lock', observation='Broken lock', comment='Fail.')
+    if signed:
+        leader(lab, 'Engineer')
+        ok(client.post(CONFIRM, json=confirm(outcome='fail', **failed)))
+    else:
+        ok(client.post(DRAFTS, json=edit(**step(1), comment_edited=True, **failed)))
+    folder, _ = empty(lab)
+    enter(client)
+    for n in (1, 2):
+        ok(client.post(TESTED, json=command(n - 1, **step(n))))
+    temperature(client, 0, '20')
+    ok(client.post(DRAFTS, json=edit(1, **step(1), result='No detriment', comment='Pass',
+                                    comment_edited=True, observation_mode='result', observation='No detriment')))
+    state = enter(client)
+    row = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]['steps'][0]
+    assert row['previous_fail'] == signed and row['finished'] != signed
+    view = preview(lab)
+    target, request = reviewed(client, state)
+    generated = ok(action(client, 'generate', state, **request))
+    data = (folder / target['file_name']).read_bytes()
+    assert cells(render.docs[-1]) == cells(data) == [['No detriment', 'Pass'], ['20', 'Pass']]
+    assert (view['working_copy'], target['working_copy'], generated['live']['generated_working_copy'],
+            watermark(render.docs[-1]), watermark(data)) == (signed,) * 5
 
 
 def test_done_ongoing_is_still_working_copy(lab, render):
