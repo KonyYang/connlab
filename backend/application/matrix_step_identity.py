@@ -90,10 +90,28 @@ def continue_steps(active, published):
                 new = replace(new, step_id=identity, execution_scope_id=scope if unchanged else None)
         updated.append(new)
     result = replace(published, step_quantities=tuple(updated))
-    return _apply_sample_assignments(active, result, groups)
+    labels = _note_targets(active, result, groups, rows, old_counts, new_counts)
+    return _apply_sample_assignments(active, result, groups, labels)
 
 
-def _apply_sample_assignments(active, result, groups):
+def _note_targets(active, result, groups, rows, old_counts, new_counts):
+    """A cloned cell can carry a label even if the old step never had a quantity."""
+    old_groups = {g.draft_group_id: g.confirmed_group_id for g in active.groups}
+    old_rows = {r.draft_row_id: r.confirmed_row_id for r in active.rows}
+    labels = defaultdict(dict)
+    for q in result.step_quantities:
+        source = old_groups.get(groups.get(q.draft_group_id)), old_rows.get(rows.get(q.draft_row_id))
+        before = old_counts.get(source)
+        if not before:
+            continue
+        after = new_counts[q.confirmed_group_id, q.confirmed_row_id]
+        old = next(iter(before)) if before.total() == after.total() == 1 else q.step_sequence
+        if before[old] == after[q.step_sequence] == 1:
+            labels[q.confirmed_group_id][old] = quantity_key(q)[2]
+    return labels
+
+
+def _apply_sample_assignments(active, result, groups, labels):
     previous = {g.draft_group_id: g for g in active.groups}
     moves = defaultdict(dict)
     # A sample allocation belongs to the step, even if its electrical conditions change.
@@ -107,8 +125,7 @@ def _apply_sample_assignments(active, result, groups):
         if prior and (prior.sample_note or group.sample_note):
             gid = group.confirmed_group_id
             if prior.sample_note and group.sample_note:
-                labels = {old: quantity_key(q)[2] for old, q in moves[gid].items()}
-                note = renumber_sample_note(group.sample_note, labels, original=prior.sample_note)
+                note = renumber_sample_note(group.sample_note, labels[gid], original=prior.sample_note)
                 group = replace(group, sample_note=note)
             before = explicit_samples(prior.sample_note)
             after = explicit_samples(group.sample_note)

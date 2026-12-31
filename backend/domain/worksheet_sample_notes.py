@@ -29,16 +29,25 @@ def explicit_samples(note):
 def renumber_sample_note(note, targets, *, original):
     """Only surviving steps inherit labels. Keep user edits and the original stored note intact."""
     inherited = {part.strip() for part in _SEPARATOR.split(original)}
+    # Edited labels already describe the displayed coordinates. Keep the other
+    # labels in the same swap there too, or two assignments can land on one step.
+    pinned = {int(re.match(r'\d+', label[1])[0]) for part in _SEPARATOR.split(note)
+              if (label := _LABEL.match(part)) and part.strip() not in inherited}
+    moved = {old: int(re.match(r'\d+', token)[0]) for old, token in targets.items()}
+    while extra := {old for old, new in moved.items() if new in pinned} - pinned:
+        pinned.update(extra)
     parts = []
     clauses = re.split(r'([;；\r\n]+)', note)
     for index in range(0, len(clauses), 2):
         part = clauses[index]
         label = _LABEL.match(part)
         if label and part.strip() in inherited and not _ANOTHER_SCOPE.search(part[label.end():]):
-            target = targets.get(int(re.match(r'\d+', label[1])[0]))
+            number = int(re.match(r'\d+', label[1])[0])
+            target = targets.get(number)
             if target is None:
                 continue
-            part = part[:label.start(1)] + target + part[label.end(1):]
+            if number not in pinned:
+                part = part[:label.start(1)] + target + part[label.end(1):]
         if parts:
             parts.append(clauses[index - 1])
         elif index:
