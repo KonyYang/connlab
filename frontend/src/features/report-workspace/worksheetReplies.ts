@@ -26,6 +26,20 @@ function mismatch():never {
 }
 function checkedInput(saved:WorksheetDraft,request:WorksheetWrite,previous?:WorksheetDraft) {
   if (!request.current_execution) return request;
+  if (request.applicability==='exclude') {
+    if (!saved.excluded_from_execution || saved.exclusion_reason!==request.exclusion_reason) mismatch();
+    return request;
+  }
+  if (request.applicability==='restore') {
+    if (saved.excluded_from_execution || saved.exclusion_reason) mismatch();
+    // Inherited exclusions predate the separate reason field. A legacy N/A
+    // placeholder can be removed, but never replace an authored verdict.
+    if (previous?.excluded_from_execution && !previous.exclusion_reason) {
+      const restore=(text:string)=>/^(n\/a|not\s+applicable)[.。]*$/i.test(text.trim())?'':text;
+      return {...request,result:restore(request.result),comment:restore(request.comment)};
+    }
+    return request;
+  }
   // Calculations may replace an automatic verdict and retire an old exemption.
   // An explicitly edited comment must always round-trip exactly.
   const cleared=!saved.customer_exemption && !!previous?.customer_exemption &&

@@ -74,6 +74,21 @@ def _confirm(service, request, saved=None):
     ))
 
 
+@pytest.mark.parametrize("note", ["Step 1: SN2; Photos optional", "Step 1: inspect housing"])
+def test_legacy_step_without_quantity_retains_its_note_on_punctuation_edit(note):
+    plan = _manual_plan()
+    assert not plan.step_quantities
+    service, request, _ = _create_editor(replace(plan, groups=(replace(plan.groups[0], sample_note=note),)))
+    row = request.rows[0]
+    changed = replace(request, rows=(replace(row, requirement=row.requirement + "."),))
+    saved = service.save_editor_draft(changed)
+    assert service.get_seed(project_id="P1").editor_draft.groups[0].sample_note == note
+    published = _confirm(service, changed, saved).confirmed_snapshot
+    assert published.groups[0].sample_note == note
+    assert _create_editor(published)[1].groups[0].sample_note == note
+    assert not any(q.step_id for q in published.step_quantities)
+
+
 def test_manual_rows_and_groups_keep_their_clone_ids_across_autosaves_and_reordering(editor):
     service, request, draft = editor
     group, row, cell = request.groups[0], request.rows[0], request.cells[0]

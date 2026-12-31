@@ -7,7 +7,7 @@ function sameObservation(a:Row,b:Row) {
   return a.result===b.result && a.observation===b.observation && a.observation_mode===b.observation_mode;
 }
 function protectedValue(value:WorksheetDraft) {
-  return value.decision || value.revocation || value.retest_review || value.quick_fill || value.quick_issue ||
+  return value.excluded_from_execution || value.decision || value.revocation || value.retest_review || value.quick_fill || value.quick_issue ||
     value.temperature_basis || value.suggestion_id || value.word_state==='conflict' || value.word_state==='outdated';
 }
 
@@ -34,7 +34,7 @@ function bodyValues(mine:Row):Row {
 export function independentEdit(initial:WorksheetDrafts,remote:WorksheetDrafts,origin:WorksheetDraft|undefined,
   mine:Row,other:WorksheetDraft,request:WorksheetWrite,preference?:'saved') {
   const key=rowKey(mine);
-  if (request.merge_token || request.quick_fill || !initial.merge_token || initial.merge_token!==remote.merge_token ||
+  if (request.applicability || request.merge_token || request.quick_fill || !initial.merge_token || initial.merge_token!==remote.merge_token ||
       !remote.editable || rowKey(other)!==key || other.version!==request.expected_version+1 ||
       (origin?.version ?? 0)!==request.expected_version || (origin && protectedValue(origin)) || protectedValue(other) ||
       other.basis!==mine.basis || other.base_result!==mine.base_result || other.base_comment!==mine.base_comment ||

@@ -23,6 +23,10 @@ export function retainedWorksheetInput(project:string,matrix:string) {
   return copies.map(({value,version})=>({...rowValues(value),version}));
 }
 type Submission = WorksheetWrite | WorksheetConfirmation;
+type LocalInput = {
+  value:Row;version:number;quick?:QuickFillSource;commentEdited?:boolean;
+  applicability?:WorksheetWrite['applicability'];exclusion_reason?:string;request_id?:string;
+};
 // Only a server readback can identify owned Word text. It conveys no decision
 // and is deliberately omitted by rowValues on every write.
 type ProjectedDraft = WorksheetDraft & {
@@ -223,10 +227,26 @@ export class WorksheetEdits {
     let raw;
     try {raw=tab.getItem(this.backup);} catch {return;}
     if (!raw) return;
-    const copies:{value:Row;version:number;quick?:QuickFillSource;commentEdited?:boolean}[] = JSON.parse(raw);
-    for (const {value,version,quick,commentEdited} of copies) {
+    const copies:LocalInput[] = JSON.parse(raw);
+    let acknowledged=false;
+    for (const {value,version,quick,commentEdited,applicability,exclusion_reason,request_id} of copies) {
       const key=rowKey(value);
       const saved=this.entries.get(key)?.saved;
+      // The result is deliberately unchanged by an applicability command.
+      // Equal text alone therefore cannot acknowledge a lost response.
+      if (applicability && request_id) {
+        if (saved && saved.version>version && (applicability==='exclude'
+          ? saved.excluded_from_execution && saved.exclusion_reason===exclusion_reason
+          : !saved.excluded_from_execution && saved.decision?.outcome!=='not_applicable')) {
+          acknowledged=true;
+          continue;
+        }
+        const retry={...this.request({value,saved,quick},true),applicability,exclusion_reason,request_id,expected_version:version};
+        const conflict=!this.currentExecution || (saved?.version ?? 0)!==version;
+        this.entries.set(key,{value,saved,quick,retry,status:conflict?'conflict':'failed',latest:conflict?saved:undefined,
+          message:conflict?'The saved step changed. Compare the applicability in Details.':'Unsent applicability change. Check it before retrying.'});
+        continue;
+      }
       if (saved && !(commentEdited && (saved.auto_comment || !saved.comment)) && !candidateOnly(saved) &&
           sameText(saved,value) && sameSource(saved.quick_fill,quick)) continue;
       if ((saved?.version ?? 0) !== version) {
@@ -235,13 +255,15 @@ export class WorksheetEdits {
         this.entries.set(key,{value,saved,quick,commentEdited,status:'failed',message:'Unsent input recovered. Check it before retrying.'});
       }
     }
+    if (acknowledged) this.saveLocalInput();
   }
   private update(key:string, entry?:Entry) {
     this.publish(next=>{if(entry) next.set(key,entry);else next.delete(key);});
   }
   private localInput() {
     return Array.from(this.entries.values()).filter(e=>e.status)
-      .map(e=>({value:e.value,version:e.saved?.version ?? 0,quick:e.quick,commentEdited:e.commentEdited}));
+      .map(({value,saved,quick,commentEdited,retry})=>({value,version:retry?.applicability?retry.expected_version:saved?.version ?? 0,quick,commentEdited,
+        ...(retry?.applicability && {applicability:retry.applicability,exclusion_reason:retry.exclusion_reason,request_id:retry.request_id})}));
   }
   get canRecheckInput() {
     const affected=Array.from(this.entries.values()).filter(e=>e.status);
@@ -256,12 +278,15 @@ export class WorksheetEdits {
     this.entries=new Map(this.entries);
     apply?.(this.entries);
     if (!this.listeners.size) return;
+    this.saveLocalInput();
+    for (const notify of this.listeners) notify();
+  }
+  private saveLocalInput() {
     const pending=this.localInput();
     try {
       if (pending.length) tab.setItem(this.backup,JSON.stringify(pending));
       else tab.removeItem(this.backup);
     } catch { /* The leave guard still protects live input when storage is disabled. */ }
-    for (const notify of this.listeners) notify();
   }
   get composingInput(){return this.composing.size>0;}
   compose(key:string,active:boolean) {
@@ -484,6 +509,7 @@ export class WorksheetEdits {
     } catch { /* Keep the original input and retry action available. */ }
     if (this.stopped || this.entries.get(key)!==checking) return;
     this.update(key,latest ? {value:entry.value,saved:entry.saved,quick:entry.quick,commentEdited:entry.commentEdited,status:'conflict',latest,
+      retry:entry.retry?.applicability?entry.retry:undefined,
       message:'Another edit was saved first. Compare the saved version before retrying.'}
       : {...entry,message,checkingDraft:false});
   }
@@ -506,11 +532,23 @@ export class WorksheetEdits {
   }
   keepMine(key:string) {
     const entry=this.entries.get(key);
-    if (this.locked || entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis) return;
+    if (this.locked || entry?.status!=='conflict' || !entry.latest || entry.latest.basis!==entry.value.basis ||
+        this.currentExecution && (entry.latest.excluded_from_execution || entry.retry?.applicability)) return;
     const value=!entry.saved || entry.saved.version<entry.latest.version ?
       combineFields(entry.saved,entry.value,entry.latest,'mine')! : entry.value;
     this.history.clear();
     this.queue(this.request({value,saved:entry.latest,quick:entry.quick,commentEdited:entry.commentEdited},this.currentExecution));
+  }
+  changeApplicability(value:Row,action:'exclude'|'restore',reason='') {
+    const key=rowKey(value);
+    const entry=this.entries.get(key);
+    if (!this.currentExecution || this.matrixMoved || this.locked || this.composing.has(key) ||
+        entry?.status || entry?.needsRefresh || entry?.uncertainWrite || entry?.saved?.decision ||
+        (action==='restore')!==!!entry?.saved?.excluded_from_execution ||
+        action==='exclude' && (!reason.trim() || reason.length>2000)) return;
+    this.history.clear();
+    this.queue({...this.request(entry ?? {value},true),applicability:action,
+      ...(action==='exclude' && {exclusion_reason:reason.trim()})});
   }
   confirm(value:Row,outcome:Outcome,confirmed_by:string) {
     const key=rowKey(value);
@@ -538,6 +576,7 @@ export class WorksheetEdits {
         const key=rowKey(row), current=next.get(key);
         next.set(key,{value:editValues(row),quick:row.quick_fill,saved:current?.latest ?? current?.saved,
           commentEdited:row.current_execution && row.comment_edited,
+          retry:row.applicability?row:undefined,
           uncertainWrite:current?.uncertainWrite,status:'outcome' in request?'confirming':'saving'});
       }
     });
@@ -618,9 +657,9 @@ export class WorksheetEdits {
     } catch (cause) {
       shortcut?.();
       const {message,status,conflict}=failure(cause);
-      // A changed local signer requires fresh consent, not a new row version.
-      const rejected='outcome' in request && (status===422 ||
-        (status===409 && message.startsWith('Project Leader changed.')));
+      // A rejected instruction or a changed signer needs a correction before retry.
+      const rejected=status===422 && ('applicability' in request || 'outcome' in request) ||
+        'outcome' in request && status===409 && message.startsWith('Project Leader changed.');
       const remote=conflict && !rejected ? await this.latestRows():undefined;
       this.publish(next=>{
         for (const row of 'rows' in request ? request.rows : [request]) {
@@ -641,6 +680,7 @@ export class WorksheetEdits {
               continue;
             }
             next.set(key,{...local,saved,commentEdited:commentEdited || row.comment_edited,status:'conflict',message,compareDraft,
+              retry:row.applicability?row:undefined,
               recheckInput:('rows' in request || 'outcome' in request) && !!remote && (latest?.version ?? 0)===row.expected_version,
               latest:latest && latest.version>row.expected_version?latest:undefined});
           } else {

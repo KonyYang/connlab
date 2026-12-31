@@ -3,6 +3,7 @@ import {resultChanged} from './reportEvidenceChanges';
 import {requestJson} from './client';
 
 export type WorksheetRow = {
+  current_applicability?:boolean;
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
   metrics?: string[]; condition?: string; wordings?: string[]; normal_result?: string;
   phase?: string; samples?: string; sample_note?: string; category?: string;
@@ -46,6 +47,7 @@ export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIde
   return requestJson<QuickCheck>(url(project)+'/quick-check?'+query,{signal,cache:'no-store'});
 }
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
+  current_execution?:boolean;
   matrix_id?:string; retargeted_request_id?:string;
   quick_fill?:QuickFillSource; quick_issue?:string;
   tested_confirmation?:boolean;
@@ -53,6 +55,7 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   customer_exemption?:string;
   temperature_conflict?:boolean;
   excluded_from_execution?:boolean;
+  exclusion_reason?:string;
   temperature_basis?:{result_id:string; source_sha256:string; matrix_id:string};
   retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
@@ -90,6 +93,8 @@ export type WorksheetDrafts = {
 };
 export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase & {
   current_execution?:true;
+  applicability?:'exclude'|'restore';
+  exclusion_reason?:string;
   customer_exemption?:string;
   merge_token?:string;
   quick_fill?:QuickFillSource;

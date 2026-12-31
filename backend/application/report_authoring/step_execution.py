@@ -22,13 +22,15 @@ def _actor(service):
         return None
 
 
-def execution_snapshot(plan, history, notes, active_exclusions, exclusions, professional, *, initial=None):
+def execution_snapshot(plan, history, notes, active_exclusions, exclusions, professional, *, initial=None, drafts=()):
     """Compute eligibility and denominators once for Report, Workspace and Projects."""
     exclusions = dict(exclusions)
     for key, at in professional.items():
         exclusions[key] = max(exclusions.get(key, ''), at)
     states = validate_history(history, initial=initial)
     times = test_times(history, initial=initial) if exclusions else {}
+    # An explicit current N/A suspends sample coverage until the step is applicable again.
+    ordinary_na = {step_key(d) for d in drafts if d.get('current_execution') and d.get('excluded_from_execution')}
     rows, scopes, counts = [], {}, {}
     for group in plan['groups']:
         members = []
@@ -42,8 +44,8 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
             if not key[1]:
                 raise Conflict('Missing Matrix row identity. Check the step in Workbench.')
             state = states.get(key, 'unknown')
-            issue = execution_restriction(step, note)
             excluded = key in active_exclusions
+            issue = (None, None) if excluded and key in ordinary_na else execution_restriction(step, note)
             restriction, blocked = restrictions(issue, excluded, state, times.get(key), exclusions.get(key))
             # Applicability changes invalidate an outstanding batch, ordinary text edits do not.
             members.append([*key, restriction, blocked, exclusions.get(key)])
@@ -101,7 +103,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
              for key, state in entries.items() if state == 'not_tested'}
 
     def project(events):
-        result = execution_snapshot(plan, events, notes, active, exclusions, professional, initial=initial)
+        result = execution_snapshot(plan, events, notes, active, exclusions, professional, initial=initial, drafts=drafts)
         result['management_revision'] = len(management)
         result['result_confirmation'] = True
         result['current_execution'] = True
@@ -196,6 +198,8 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
         row = rows.get(step_key(change))
         if not row or row['state'] != change['before']:
             raise Conflict('Step identity changed. Refresh to review progress.')
+        if current_execution and row['restriction'] == 'not_applicable':
+            raise Conflict('Restore applicability before changing Tested.')
         if (change['after'] == 'tested' or command['action'] == 'undo') and row['blocked']:
             raise Conflict(row['blocked'])
     event = dict(command=command, changes=changes, actor=_actor(service), saved_at=service.authoring._now())

@@ -122,7 +122,8 @@ def _continued_row(old, key, target):
         return None
     row = {k: old[k] for k in ('result', 'comment', 'observation', 'observation_mode',
            'basis', 'base_result', 'base_comment', 'body_fields', 'version', 'current_execution',
-           'auto_comment', 'temperature_conflict', 'customer_exemption') if k in old}
+           'auto_comment', 'temperature_conflict', 'customer_exemption',
+           'excluded_from_execution', 'exclusion_reason') if k in old}
     row.update(group_id=target[0], row_id=target[1], step_token=target[2], decision=None)
     if old.get('basis') != 'none':
         row['body_fields'] = authored_fields(old)

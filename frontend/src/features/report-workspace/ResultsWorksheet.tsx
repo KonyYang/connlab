@@ -155,6 +155,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
   const tool=internal?hosted:undefined;
   const importing=!!importMode || !!(tool?.session && !tool.session.minimized);
   const blocked=useMemo(()=>new Set(edits?.data.blocked?.map(rowKey)),[edits]);
+  const retestReviews=useMemo(()=>new Set(edits?.data.retest_reviews?.map(rowKey)),[edits]);
   const writeLocked=!!importMode || !!tool?.writing || !!(edits?.applying || edits?.batchBusy || edits?.batchRetryable || edits?.snapshotBusy);
   const moved=!!edits?.matrixMoved;
   const adoption=useWorksheetAdoption(edits,entries,unsaved || writeLocked || moved,retry,reportSave);
@@ -580,6 +581,12 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
               const key=rowKey(identify(group.id,match));
               if(internal) {
                 const entry=projection.get(key);
+                const saved=entry?.saved;
+                const restoring=saved?.current_execution && saved.excluded_from_execution;
+                const applicability=!!(edits?.currentExecution && match.step.current_applicability &&
+                  (restoring || !progress.reserved.has(key)) && !retestReviews.has(key) &&
+                  !saved?.measurement_id && !saved?.temperature_basis &&
+                  !saved?.decision && !saved?.retest_review && !saved?.quick_fill);
                 const common={match,group:group.id,word,edits,entry,measurements:progress.measurementFor(key),
                   blocked:progress.reserved.has(key),disabled:disabled || edits?.undoConflict,
                   writeLocked:moved || writeLocked || adoption.applied,readback:progress.readbacks.get(key)};
@@ -587,7 +594,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                 const detail=open && key===activeKey && selected && edits && !batch ?
                   <WorksheetStepDetails key={key} step={match.step} link={selected} entry={entry} base={state.base}
                     value={state.value} edits={edits} signed={!!targetRow?.signed} stale={state.stale}
-                    editable={state.allowed && !state.locked} measurement={common.measurements}
+                    editable={state.allowed && !state.locked} measurement={common.measurements} applicability={applicability}
                     basis={basisControl} close={closeInline} onException={setException}
                     sources={sources} openEvidence={openEvidence} openData={onDataTools}
                     openMeasurement={!pending && importAvailable?()=>startImport('step'):undefined}
@@ -601,7 +608,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
                       disabled={!!(readOnly || pending || importing || adoption.stale || reportSave?.blocked)}/>}/> : undefined;
                 return <WorksheetDirectRow key={key} {...common} headers={comparison.headers} index={index}
                   selected={match===active} signed={targets?.[index]?.signed} suggest={!!targets?.[index]?.proposal}
-                  select={select} full={wide} detail={detail} showSamples={!sharedSamples}
+                  select={select} full={wide} detail={detail} showSamples={!sharedSamples} applicability={applicability}
                   toggle={i=>detail?closeInline():inspect(i,'source')}/>;
               }
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}

@@ -10,7 +10,7 @@ import './worksheetDirect.css';
 type Props=WorksheetContext & {
   headers:string[];index:number; selected:boolean;select:(row:{step:Step})=>void;
   signed?:boolean;suggest:boolean;full:boolean;showSamples:boolean;
-  detail?:ReactNode; toggle:(index:number)=>void;
+  detail?:ReactNode; toggle:(index:number)=>void; applicability?:boolean;
 };
 
 function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:ReturnType<typeof useTestedStep>) {
@@ -24,7 +24,7 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (stale || entry?.needsRefresh) return 'Compare the two edits before saving this step.';
   if (status.roundPending) return 'Retest required';
   if (entry?.saved?.retest_review) return 'Review after retest';
-  if (row?.restriction==='not_applicable') return '';
+  if (row?.restriction==='not_applicable' || stepState.currentExecution && entry?.saved?.excluded_from_execution) return '';
   if (stepState.currentExecution) {
     if (entry?.saved?.temperature_conflict && !entry.status)
       return 'Pass conflicts with the temperature limit. Correct the result or enter a customer exemption in Details.';
@@ -92,10 +92,12 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const protectedRow=stale || unmatched || match.differences.includes(2) || match.differences.includes(3) ||
     !!candidate || !!measurements || !!props.readback && !status.temperature ||
     review && !(status.temperature && props.blocked && !entry?.saved?.body_basis_review);
-  const hints=protectedRow?{}:quickHints(status,step,entry,value,props.suggest,token);
+  const na=row?.restriction==='not_applicable' || !!(tested.currentExecution && entry?.saved?.excluded_from_execution);
+  const excluded=!!(tested.currentExecution && entry?.saved?.excluded_from_execution &&
+    (entry.saved.current_execution || props.applicability) && !entry.saved.decision && !unmatched);
+  const hints=protectedRow || na?{}:quickHints(status,step,entry,value,props.suggest,token);
   const withdraw=!protectedRow && canWithdraw(entry,status,token);
   const decision=entry?.saved?.decision;
-  const na=row?.restriction==='not_applicable';
   // A valid historical decision can lack a separate execution event. Keep
   // the signed text intact and leave Tested empty until actually recorded.
   const effective=!changed && (status.confirmed || na || tested.currentExecution && !!row?.effective_tested);
@@ -112,7 +114,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const hintId='result-help-'+props.index;
   return <>
     <tr data-step-row="" data-step-index={props.index} data-attention={!!issue || undefined}
-      data-outcome={failed?'Fail':outcome==='pass'?'Pass':undefined}
+      data-outcome={na?undefined:failed?'Fail':outcome==='pass'?'Pass':undefined}
       data-unconfirmed={!effective} data-suggested={!!(hints.result || hints.comment || candidate)}
       className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
       {values.map((text,i)=>{
@@ -122,7 +124,9 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           className={field && allowed?'c6-entry':undefined} tabIndex={i===4?-1:undefined}
           aria-label={i===4?'Step '+step.token+' Result':undefined}
           onClick={event=>{if(event.target===event.currentTarget) props.select(match);}}>
-          {field && edits && allowed ? <CellInput field={field} value={value} edits={edits} locked={!!locked || tested.savingExecution}
+          {field && edits && (allowed || excluded) ? <CellInput field={field} value={value} edits={edits} excluded={excluded}
+            locked={excluded || !!locked || tested.savingExecution || !!entry?.retry?.applicability || !!(props.applicability && na)}
+            onExclude={props.applicability?()=>{if (!detail) toggle();}:undefined}
             direct help={issue?hintId:undefined} quick={false} withdraw={withdraw} wordings={field==='result'?resultOptions(step):undefined}
             reading={status.reading} hint={candidate?.[field] ?? hints[field]}/> :
             i===1 ? <TestDescription step={step} test={text} description={values[3]} showSamples={showSamples} full={full}/> :
@@ -136,14 +140,15 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
               {error?'Resolve':'Review step'}</button>}
           </div>}
           {i===5 && !tested.currentExecution && failed && !effective && !issue?.startsWith('Fail') && <span className="c6-verdict">Fail · Unconfirmed</span>}
-          {i===5 && pending && !issue && <span className="c6-note">
+          {i===5 && pending && !issue && !na && <span className="c6-note">
             {tested.executionNotice ?? (row?.state==='tested'?'Tested · Decision pending':row?.state==='not_tested'?'Not tested':'Execution not recorded')}
           </span>}
-          {i===5 && na && <span className="c6-note">Not applicable</span>}
+          {i===5 && na && !excluded && <span className="c6-note">Not applicable</span>}
         </td>;
       })}
       <td className="c6-sign" data-label="Tested">
         <div><TestedCell identity={key} token={step.token} decisionPending={pending}
+          excluded={tested.currentExecution && na} changingApplicability={!!entry?.retry?.applicability}
           openReview={status.reading?.after_retest && !status.confirmed?
             ()=>{if (!detail) toggle();}:undefined}/></div>
       </td>

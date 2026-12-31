@@ -36,6 +36,35 @@ def _values(request):
     return values
 
 
+def _change_applicability(request, previous, values):
+    # Applicability masks the result. It never replaces an observation or records a test.
+    saved = dict(previous) if previous else dict(values, body_fields={})
+    # Reopening a worksheet can advance the editor's internal baseline independently
+    # of the saved cells. Keep the same baseline as an ordinary edit and its receipt.
+    saved.update({key: values[key] for key in ('basis', 'base_result', 'base_comment')})
+    excluded = bool(saved.get('excluded_from_execution'))
+    reason = (request.get('exclusion_reason') or '').strip()
+    if request['applicability'] == 'exclude':
+        if not reason:
+            raise ValueError('Enter a reason for N/A.')
+        if excluded:
+            raise Conflict('This step is already marked N/A. Reload the step.')
+        saved.update(excluded_from_execution=True, exclusion_reason=reason)
+    else:
+        if not excluded:
+            raise Conflict('This step is already applicable. Reload the step.')
+        if not saved.get('exclusion_reason'):
+            # Older exclusions stored the marker in the cells and the reason in observation.
+            for field in ('result', 'comment'):
+                if _normalized(saved[field]).rstrip('.。') in ('n/a', 'not applicable'):
+                    saved[field] = ''
+                    saved.get('body_fields', {}).pop(field, None)
+        saved.pop('excluded_from_execution')
+        saved.pop('exclusion_reason', None)
+    saved.update(current_execution=True, decision=None)
+    return saved
+
+
 def same_body_edit(previous, values):
     # An explicit save of the exact wording shown as a candidate still adopts text.
     candidate = previous and (previous.get('measurement_id') or (
@@ -305,6 +334,26 @@ class WorksheetDrafts:
             return dict(saved, matrix_id=request['matrix_id'], retargeted_request_id=request['request_id'])
         return saved
 
+    def _check_applicability(self, project_id, request, row, previous):
+        from .step_execution import read_execution
+        if (not request.get('current_execution') or request.get('merge_token')
+                or request.get('quick_fill') or not row.get('current_applicability')):
+            raise ValueError('Change applicability on an ordinary inspection or manual temperature step.')
+        key, matrix_id = step_key(request), request['matrix_id']
+        execution = read_execution(self, project_id, matrix_id, conservative_exclusions=True)
+        fact = next(item for item in execution.current['rows'] if step_key(item) == key)
+        if fact.get('confirmation_issue') and request['applicability'] == 'exclude':
+            raise Conflict(fact['confirmation_issue'])
+        protected = ('decision', 'measurement_id', 'temperature_basis', 'quick_fill')
+        # A source linked after an ordinary exclusion must not strand the N/A marker.
+        # Restoration removes only that marker, never a measurement or its review.
+        restoring = (request['applicability'] == 'restore' and previous
+                     and previous.get('current_execution') and previous.get('excluded_from_execution'))
+        if ((key in execution.linked and not restoring)
+                or key in retest_evidence.completed_steps(execution.management, matrix_id)
+                or previous and any(previous.get(k) for k in protected)):
+            raise Conflict('Check the linked measurement, confirmed result or retest before changing applicability.')
+
     def _save_target(self, project_id, request, confirm, digest):
         matrix_id = request['matrix_id']
         plan = self._plan(project_id, matrix_id)
@@ -321,6 +370,18 @@ class WorksheetDrafts:
         if not retry and request['expected_version'] != version:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
 
+        if request.get('applicability'):
+            if retry:
+                return previous
+            self._check_applicability(project_id, request, row, previous)
+            saved = _change_applicability(request, previous, values)
+            saved['version'] = version + 1
+            self.store.append(project_id, matrix_id, saved, request['request_id'], digest, self.authoring._now())
+            return saved
+        if request.get('exclusion_reason') is not None:
+            raise ValueError('Choose N/A before entering a reason.')
+        if previous and previous.get('current_execution') and previous.get('excluded_from_execution'):
+            raise Conflict('Restore applicability before editing this step.')
         limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
         if not retry and request.get('merge_token'):
             if confirm:

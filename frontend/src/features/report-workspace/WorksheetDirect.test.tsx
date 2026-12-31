@@ -128,6 +128,264 @@ function currentExecution() {
   return {write,state};
 }
 
+function applicabilityFixture() {
+  rows=[blank,rise].map(step=>({...step,current_applicability:true}));
+  const {state}=currentExecution();
+  state.rows[0]={...state.rows[0],state:'tested',effective_tested:true};
+  vi.mocked(getTested).mockImplementation(async()=>({...state,current_execution:true,
+    rows:state.rows.map(row=>saved.some(item=>item.row_id===row.row_id && item.excluded_from_execution)?
+      {...row,eligible:false,effective_tested:false,restriction:'not_applicable' as const,blocked:'Not applicable'}:row)}));
+  return vi.mocked(saveWorksheetDraft).mockImplementation(async(_,row)=>{
+    const previous=saved.find(item=>item.row_id===row.row_id);
+    const next:WorksheetDraft=receipt(row);
+    if (row.applicability==='exclude') next.excluded_from_execution=true;
+    if (row.applicability==='restore' && !previous?.exclusion_reason) {
+      next.comment='';
+      next.result='';
+    }
+    saved=[...saved.filter(item=>item.row_id!==row.row_id),next];
+    return next;
+  });
+}
+
+it.each([1,2])('changes current applicability on step %d without replacing manual fields or signing',async step=>{
+  const save=applicabilityFixture();
+  const original={...draft(rows[step-1],step===1?'Housing cracked':'20',step===1?'Fail':'Pending'),
+    observation_mode:'separate' as const,observation:'Internal observation'};
+  saved=[original];
+  await show();
+  fireEvent.click(screen.getByText('Group tools'));
+  const count=await screen.findByTitle('Execution progress only');
+  expect(count.textContent).toContain('1/2 tested');
+  if (step===1) {
+    key('1 Comment','ArrowDown',{altKey:true});
+    fireEvent.click(screen.getByRole('option',{name:'N/A'}));
+  } else fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(field(step+' Comment').value).toBe(original.comment);
+  const confirm=screen.getByRole('button',{name:'Confirm N/A'}) as HTMLButtonElement;
+  const reason=screen.getByRole('textbox',{name:'Reason for N/A'}) as HTMLTextAreaElement;
+  expect(reason.maxLength).toBe(2000);
+  fireEvent.change(reason,{target:{value:'  '}});
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(reason,{target:{value:'Customer excluded this step'}});
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.queryByText('Engineering basis')).toBeNull();
+  fireEvent.click(confirm);
+  await waitFor(()=>expect(tested(step).disabled).toBe(true));
+  expect(tested(step).checked).toBe(false);
+  expect(tested(step).parentElement?.textContent).toContain('–');
+  expect(field(step+' Result').value).toBe('');
+  expect(field(step+' Comment').value).toBe('N/A');
+  expect(count.textContent).toContain(step===1?'0/1 tested':'1/1 tested');
+  expect(save.mock.calls[0][1]).toMatchObject({current_execution:true,applicability:'exclude',
+    exclusion_reason:'Customer excluded this step',expected_version:1,step_token:String(step),
+    result:original.result,comment:original.comment,observation:'Internal observation',observation_mode:'separate'});
+  cleanup();
+  await show();
+  expect(tested(step).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Details for step '+step}));
+  expect(screen.getByText('Customer excluded this step')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Restore applicability'}));
+  await waitFor(()=>expect(tested(step).disabled).toBe(false));
+  expect(tested(step).checked).toBe(step===1);
+  expect(field(step+' Result').value).toBe(original.result);
+  expect(field(step+' Comment').value).toBe(original.comment);
+  expect(save.mock.calls[1][1]).toMatchObject({current_execution:true,applicability:'restore',expected_version:2,
+    result:original.result,comment:original.comment,observation:'Internal observation',observation_mode:'separate'});
+  expect(save.mock.calls[1][1].exclusion_reason).toBeUndefined();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
+it('restores inherited current applicability without treating an old reason as a remark or an execution',async()=>{
+  const save=applicabilityFixture();
+  saved=[{...draft(rise,'Not  applicable.','N/A'),excluded_from_execution:true,observation:'No mating pair',observation_mode:'separate'}];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(screen.getByText('No mating pair')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Restore applicability'}));
+  await waitFor(()=>expect(tested(2).disabled).toBe(false));
+  expect(field('2 Comment').value).toBe('');
+  expect(field('2 Result').value).toBe('');
+  expect(tested(2).checked).toBe(false);
+  expect(save).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/does not match the submitted/)).toBeNull();
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
+it('saves pending manual input before changing current applicability from the Comment menu',async()=>{
+  const save=applicabilityFixture();
+  await show();
+  set('2 Result','22.5');
+  set('2 Comment','Refer');
+  key('2 Comment','ArrowDown',{altKey:true});
+  fireEvent.click(screen.getByRole('option',{name:'N/A'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Scope reduced'}});
+  const confirm=screen.getByRole('button',{name:'Confirm N/A'});
+  await waitFor(()=>expect(confirm).toHaveProperty('disabled',false));
+  fireEvent.click(confirm);
+  await screen.findByRole('button',{name:'Restore applicability'});
+  expect(save.mock.calls[0][1]).toMatchObject({result:'22.5',comment:'Refer',expected_version:0,comment_edited:true});
+  expect(save.mock.calls[1][1]).toMatchObject({result:'22.5',comment:'Refer',expected_version:1,applicability:'exclude'});
+  expect(field('2 Comment').value).toBe('N/A');
+  expect(saved[0].comment).toBe('Refer');
+});
+
+it('does not change current applicability when N/A is typed as free text',async()=>{
+  const save=applicabilityFixture();
+  await show();
+  set('2 Comment','N/A');
+  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][1].applicability).toBeUndefined();
+  expect(tested(2).disabled).toBe(false);
+  expect(tested(2).checked).toBe(false);
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
+it('keeps an unacknowledged current applicability request after reopening even when the result is unchanged',async()=>{
+  const save=applicabilityFixture().mockRejectedValueOnce(new Error('Applicability save failed'));
+  saved=[draft(blank,'Cracked housing','Fail')];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Scope reduced'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
+  await screen.findByText('Applicability save failed');
+  expect(tested(1).checked).toBe(true);
+  expect(tested(2).disabled).toBe(false);
+  cleanup();
+  await show();
+  expect(screen.getByText(/Unsent applicability change/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  expect(screen.getByRole('textbox',{name:'Reason for N/A'})).toHaveProperty('value','Scope reduced');
+  fireEvent.click(screen.getByRole('button',{name:'Retry save'}));
+  await screen.findByRole('button',{name:'Restore applicability'});
+  expect(save.mock.calls[1][1]).toEqual(save.mock.calls[0][1]);
+  expect(retainedWorksheetInput('direct','plan')).toEqual([]);
+  expect(field('1 Comment').value).toBe('N/A');
+  expect(saved[0].comment).toBe('Fail');
+});
+
+it.each(['different reason','text-only edit','same reason'])('checks a lost current applicability reply against a newer %s',async other=>{
+  const save=applicabilityFixture().mockRejectedValueOnce(new Error('Response lost'));
+  const original=draft(blank,'Cracked housing','Fail');
+  saved=[original];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Scope reduced'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
+  await screen.findByText('Response lost');
+  cleanup();
+  saved=[{...original,version:2,...(other!=='text-only edit' && {excluded_from_execution:true,
+    exclusion_reason:other==='same reason'?'Scope reduced':'Other scope'})}];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  if (other==='same reason') {
+    expect(screen.getByText('Scope reduced')).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Use saved value'})).toBeNull();
+  } else {
+    expect(screen.getByText('Scope reduced')).toBeTruthy();
+    expect(screen.getByText(other==='different reason'?'Other scope':'Applicable')).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Keep my input'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Retry save'})).toBeNull();
+    expect(tested(2).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button',{name:'Use saved value'}));
+    expect(screen.queryByText('Scope reduced')).toBeNull();
+  }
+  expect(save).toHaveBeenCalledOnce();
+  expect(retainedWorksheetInput('direct','plan')).toEqual([]);
+});
+
+it.each([true,false])('checks current applicability when a measurement was linked after the exclusion (ordinary %s)',async ordinary=>{
+  const save=applicabilityFixture();
+  saved=[{...draft(rise,'20','Pass'),excluded_from_execution:true,
+    ...(ordinary && {current_execution:true,exclusion_reason:'Out of scope'})}];
+  temperature=[check];
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  if (!ordinary) {
+    expect(screen.queryByRole('button',{name:'Restore applicability'})).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    return;
+  }
+  expect(screen.getByText('Out of scope')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Restore applicability'}));
+  await waitFor(()=>expect(tested(2).disabled).toBe(false));
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0][1]).toMatchObject({applicability:'restore',current_execution:true,result:'20',comment:'Pass'});
+  expect(screen.queryByRole('button',{name:'Confirm N/A'})).toBeNull();
+  expect(confirmExecution).not.toHaveBeenCalled();
+  expect(recordTested).not.toHaveBeenCalled();
+});
+
+it('masks an excluded Pass and blocks edits and paste until restoring current applicability',async()=>{
+  const save=applicabilityFixture();
+  saved=[{...draft(blank,'No detriment','Pass'),current_execution:true,auto_comment:true,excluded_from_execution:true,exclusion_reason:'Out of scope'}];
+  await show();
+  const input=field('1 Comment');
+  expect(input.value).toBe('N/A');
+  expect(input.disabled).toBe(true);
+  expect(field('1 Result').value).toBe('');
+  expect(field('1 Result').disabled).toBe(true);
+  expect(within(input.closest('tr')!).queryByText('Not applicable')).toBeNull();
+  fireEvent.paste(input,{clipboardData:{getData:()=> 'Fail'}});
+  set('1 Result','Unwanted replacement');
+  set('1 Comment','Fail');
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
+  const restore=screen.getByRole('button',{name:'Restore applicability'});
+  expect(restore).toHaveProperty('disabled',false);
+  fireEvent.click(restore);
+  await waitFor(()=>expect(field('1 Comment').value).toBe('Pass'));
+  expect(field('1 Result').value).toBe('No detriment');
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0][1]).toMatchObject({result:'No detriment',comment:'Pass',applicability:'restore'});
+});
+
+it('offers no ordinary current applicability changes over a signed or linked result',async()=>{
+  applicabilityFixture();
+  saved=[{...draft(blank,'No damage','Pass'),decision}];
+  temperature=[check];
+  await show();
+  for (const step of [1,2]) {
+    fireEvent.click(screen.getByRole('button',{name:'Details for step '+step}));
+    expect(screen.queryByRole('button',{name:'Confirm N/A'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Restore applicability'})).toBeNull();
+  }
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('restores current applicability to an empty step without suggesting a real result or Tested',async()=>{
+  const save=applicabilityFixture();
+  await show();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Reason for N/A'}),{target:{value:'Not ordered'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm N/A'}));
+  const restore=await screen.findByRole('button',{name:'Restore applicability'});
+  await waitFor(()=>expect(restore).toHaveProperty('disabled',false));
+  fireEvent.click(restore);
+  await waitFor(()=>expect(tested(2).disabled).toBe(false));
+  expect(tested(2).checked).toBe(false);
+  expect(field('2 Result').value).toBe('');
+  expect(field('2 Comment').value).toBe('');
+  set('2 Result','20');
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(3));
+  expect(save.mock.calls[2][1]).toMatchObject({result:'20',expected_version:2,current_execution:true});
+  expect(save.mock.calls[2][1].applicability).toBeUndefined();
+});
+
+it('uses eligible execution despite a free-text warning without inventing a Pass',async()=>{
+  rows=[{...blank,execution_issue:'Legacy wording about testing',sample_note:'Previously not tested.'},rise];
+  const {state,write}=currentExecution();
+  write.mockImplementation(async()=>({...state,revision:2,current_execution:true,changed:1,rows:[
+    {...state.rows[0],state:'tested',effective_tested:true},state.rows[1]]}));
+  await show();
+  fireEvent.click(tested(1));
+  await waitFor(()=>expect(tested(1).checked).toBe(true));
+  expect(field('1 Result').value).toBe('');
+  expect(field('1 Comment').value).toBe('');
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+  expect(confirmExecution).not.toHaveBeenCalled();
+});
+
 it.each(['slow','failed'])('uses current draft rules even with a %s Tested read',async mode=>{
   rows=[blank,rise];
   currentExecution();

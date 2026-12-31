@@ -366,25 +366,28 @@ _RUN_INCOMPLETE = re.compile(
     r'|未测|未覆盖全部|(?:测试|试验|检查|检验)(?:尚未|未|没有)(?:执行|开展|进行|实施|完成)'
     r'|(?:仅|只)(?:测试?|检查|覆盖)(?:了)?部分(?:样品|样本)|部分(?:样品|样本)(?:尚未|未)(?:完成|测试|试验)'
     rf'|^(?:未完成|待测|{_TO_BE}tested)[。.!]?$')
-_ANALYSIS_PENDING = re.compile(
-    r'\b(?:data |result )?analysis (?:is |was |has )?(?:not (?:yet )?(?:been )?(?:completed?|finished|carried out)|'
-    r'incomplete|in progress)\b')
+_RUN_PREFIX = re.compile(rf'^(?:{_RUN}|re[ -]?test)\s+(?:(?:is|was|were|has been)\s+)?')
+_STOPPED_RUN = re.compile(_ACTION)
+
+
+def _explicit_incomplete(clause):
+    # Only a standalone execution declaration can restrict a new Tested action.
+    # Prose mentioning an interruption can still suppress a suggested result.
+    clause = clause.strip(' .。!,')
+    state = _RUN_PREFIX.sub('', clause)
+    return (_RUN_INCOMPLETE.fullmatch(clause) or _RUN_INCOMPLETE.fullmatch(state)
+            or _INCOMPLETE_RUN.fullmatch(clause) or _INCOMPLETE_RUN.fullmatch(state)
+            or _STOPPED_RUN.fullmatch(state))
 
 
 def execution_restriction(step, sample_note):
     """Only Matrix statements of non-execution, never a verdict or missing evidence."""
-    note = sample_execution_text(sample_note)
-    if note and conflicting_sample_exposure(_current_text(step.get('condition') or ''), _current_text(note)):
+    note = _current_text(sample_execution_text(sample_note))
+    if note and conflicting_sample_exposure(_current_text(step.get('condition') or ''), note):
         return 'conflict', 'Actual cycles or dwell time differ from the Matrix. Check the sample note.'
-    for label, raw in (('Sample note', note), ('Condition', step.get('condition')),
-                       ('Step Description', step['description']), ('Method', step.get('method'))):
-        text = _ANALYSIS_PENDING.sub(' ', _DENIED_RUN_CHANGE.sub(' ', _current_text(raw or '')))
-        # A retest can be complete. Missing measurements or analysis in progress
-        # also say nothing about execution, unlike an explicit interruption.
-        interrupted = any(not match[0].startswith(('re', '复测', '重测')) for match in _REVIEW_RUN.finditer(text))
-        if (_partial_count(text) or partial_cycles(text) or _INCOMPLETE_RUN.search(text)
-                or _RUN_INCOMPLETE.search(text) or interrupted):
-            return 'incomplete', f'{label} indicates incomplete execution. Check the Matrix.'
+    if note and (_partial_count(note) or partial_cycles(note)
+                 or any(_explicit_incomplete(part) for part in note.split(';'))):
+        return 'incomplete', 'Sample note indicates incomplete execution. Check the Matrix.'
     return None, None
 
 

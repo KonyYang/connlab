@@ -602,8 +602,8 @@ export function TestedHeader({title}:{title:string}) {
 
 export const pendingRetestLabel='Retest required · Manage in Workspace';
 
-export function TestedCell({identity,token,openReview,decisionPending}:{
-  identity:string;token:string;openReview?:()=>void;decisionPending?:boolean;
+export function TestedCell({identity,token,openReview,decisionPending,excluded,changingApplicability}:{
+  identity:string;token:string;openReview?:()=>void;decisionPending?:boolean;excluded?:boolean;changingApplicability?:boolean;
 }) {
   const {execution,currentExecution,progress,disabled,change,pending,together,status,direct,executionNotice}=useContext(Progress)!;
   const row=progress?.items.get(identity);
@@ -611,11 +611,11 @@ export function TestedCell({identity,token,openReview,decisionPending}:{
   const attempt=row && execution.forRow(row);
   const signedMode=direct && !currentExecution;
   const confirmationIssue=direct && together && (current.roundPending?pendingRetestLabel:row?.confirmation_issue);
-  const checked=currentExecution ? !!row && (row.effective_tested ?? row.state==='tested') :
+  const checked=currentExecution ? !!row && !excluded && (row.effective_tested ?? row.state==='tested') :
     row?.state==='tested' && (!direct || together && row.effective_tested!==false) &&
     (!together || current.confirmed);
-  const blocked=confirmationIssue || (!checked && row && !eligibleRow(row));
-  const label=confirmationIssue || executionNotice ||
+  const blocked=excluded || changingApplicability || confirmationIssue || (!checked && row && !eligibleRow(row));
+  const label=excluded?'Not applicable':confirmationIssue || executionNotice ||
     (currentExecution ? row?.blocked || (checked?'Tested · Clear execution and keep results':'Record Tested') :
     openReview?'Review the retest measurement for this step.':signedMode && checked?'Current result confirmed. Use step details to make a correction.':row && !eligibleRow(row) ? [row.blocked,checked?'Previously tested · Clear this record individually':''].filter(Boolean).join(' · ')
     : direct && !checked && decisionPending && row?.state==='tested'
@@ -625,10 +625,11 @@ export function TestedCell({identity,token,openReview,decisionPending}:{
   const waiting=pending && pending.group_id===row?.group_id &&
     (pending.action==='undo' || (!pending.row_id ? row && eligibleRow(row) : pending.row_id===row?.row_id && pending.step_token===token));
   return <label className="c6-row-check" data-execution={row?.state} title={label} aria-busy={!!waiting || !!attempt && !attempt.error}>
-    <input type="checkbox" checked={checked} aria-label={'Tested · Step '+token} aria-description={label}
+    <input type="checkbox" hidden={excluded} checked={checked} aria-label={'Tested · Step '+token} aria-description={label}
       disabled={!row || disabled || !!attempt || !!blocked || (signedMode && checked)}
       onChange={()=>openReview && signedMode?openReview():change(row)}/>
-    {row?.blocked && <span className={row.restriction==='not_applicable'?'c6-progress-review':'c6-progress-reported'}
-      aria-hidden="true">{row.restriction==='not_applicable'?'–':'!'}</span>}
+    {excluded?<span className="c6-progress-review" aria-label={'Not applicable · Step '+token}>–</span>:
+      row?.blocked && <span className={row.restriction==='not_applicable'?'c6-progress-review':'c6-progress-reported'}
+        aria-hidden="true">{row.restriction==='not_applicable'?'–':'!'}</span>}
   </label>;
 }

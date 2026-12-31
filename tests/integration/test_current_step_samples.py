@@ -37,6 +37,83 @@ def reopened(client, factory):
             {row["step_token"]: (row["result"], row["comment"], row["observation"]) for row in results["rows"]})
 
 
+@pytest.mark.parametrize("missing", [(1,), (1, 2, 3)])
+@pytest.mark.parametrize("operation", ["keep", "swap", "delete", "recreate"])
+def test_legacy_notes_track_only_proven_surviving_cells(editor, missing, operation):
+    from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixStepQuantityModel as Q
+    from tests.integration.test_current_matrix_steps import EDITOR
+
+    client, factory = editor
+    set_notes(client, "Step 1: inspect housing; Step 2: SN3; Photos optional")
+    matrix = snapshot(factory).version.confirmed_matrix_id
+    # Simulate incomplete pre-migration storage only in this blank fixture.
+    with factory() as db:
+        db.query(Q).filter(Q.confirmed_matrix_id == matrix, Q.step_sequence.in_(missing)).delete()
+        db.commit()
+
+    def change(data):
+        if operation == "keep":
+            data["rows"][0]["requirement"] += "."
+        elif operation == "swap":
+            reorder(data)
+        elif operation == "delete":
+            first = data["rows"].pop(0)
+            for i, row in enumerate(data["rows"], 1):
+                row["row_order"] = i
+            data["cells"] = [c for c in data["cells"] if c["draft_row_id"] != first["draft_row_id"]]
+            for cell in data["cells"]:
+                cell["cell_value"] = str(int(cell["cell_value"]) - 1)
+        else:
+            first = data["rows"][0]
+            for cell in data["cells"]:
+                if cell["draft_row_id"] == first["draft_row_id"]:
+                    cell["draft_row_id"] = "replacement"
+            first["draft_row_id"] = "replacement"
+
+    publish(client, change)
+    expected = {"keep": "Step 1: inspect housing; Step 2: SN3; Photos optional",
+                "swap": "Step 2: inspect housing; Step 1: SN3; Photos optional",
+                "delete": "Step 1: SN3; Photos optional", "recreate": "Step 2: SN3; Photos optional"}
+    assert snapshot(factory).groups[0].sample_note == expected[operation]
+    assert ok(client.get(EDITOR))["editor_draft"]["groups"][0]["sample_note"] == expected[operation]
+    assert reopened(client, factory) == (set(), {})
+
+
+def test_reorder_with_edited_allocation_keeps_submitted_numbers_and_isolates_changed_steps(editor):
+    from tests.integration.test_current_matrix_steps import EDITOR
+    client, factory = editor
+    set_notes(client, "Step 1: SN2; Step 2: SN3; Photos optional")
+    old = snapshot(factory)
+    record(client, old, 1, 2, 3)
+    submitted = "Step 1: SN4; Step 2: SN3; Keep photos"
+
+    def change(data):
+        reorder(data)
+        data["groups"][0]["sample_note"] = submitted
+
+    publish(client, change)
+    assert snapshot(factory).groups[0].sample_note == submitted
+    assert ok(client.get(EDITOR))["editor_draft"]["groups"][0]["sample_note"] == submitted
+    assert reopened(client, factory) == ({"3"}, {"3": ("Checked 3", "Pass", "Observation 3")})
+    for n in (1, 2):
+        assert client.post(DRAFTS, json=edit(1, **target(old, n))).status_code == 409
+
+
+def test_manually_renumbered_allocations_keep_the_same_samples_after_reorder(editor):
+    client, factory = editor
+    set_notes(client, "Step 1: SN2; Step 2: SN3; Photos optional")
+    record(client, snapshot(factory), 1, 2)
+
+    def change(data):
+        reorder(data)
+        data["groups"][0]["sample_note"] = "Step 1: SN3; Step 2: SN2; Keep photos"
+
+    publish(client, change)
+    assert snapshot(factory).groups[0].sample_note == "Step 1: SN3; Step 2: SN2; Keep photos"
+    assert reopened(client, factory) == (
+        {"1", "2"}, {"1": ("Checked 2", "Pass", "Observation 2"), "2": ("Checked 1", "Pass", "Observation 1")})
+
+
 def test_explicit_reassignment_only_invalidates_that_execution_and_blocks_old_window(editor):
     client, factory = editor
     set_notes(client, "Step 1: SN2; Step 2: SN3")
