@@ -199,10 +199,11 @@ def test_valid_exposure_or_allocation_preserves_group_confirmation(lab, shock, n
     assert all(r['decision'] for r in ok(shock.get(RECOVER))['rows'])
 
 
-@pytest.mark.parametrize('tokens, note, blocked', [
+@pytest.mark.parametrize('tokens, note, affected', [
     ('2(a),2(b)', 'Step 2(a): 未执行热冲击测试', ['2(a)']),
-    ('2(a),2(b)', 'Step 2: 未执行热冲击测试', ['1', '2(a)', '2(b)', '3']),
-    ('2', 'Step 22: Actual dwell time: 10 min', ['1', '2', '3']),
+    ('2(a),2(b)', 'Step 2: 未执行热冲击测试', ['2(a)', '2(b)']),
+    ('2(b)', 'Step 2(a): 未执行热冲击测试', ['2(b)']),
+    ('2', 'Step 22: Actual dwell time: 10 min', []),
     ('2', 'Step 2: 未执行热冲击测试; 6/7 pcs tested', ['1', '2', '3']),
     ('2', 'Step 2: 10/100 cycles completed\nStep 1: Test skipped', ['1', '2']),
     ('2', 'Step 2: 10/100 cycles completed, Step 3: test skipped', ['1', '2', '3']),
@@ -210,22 +211,30 @@ def test_valid_exposure_or_allocation_preserves_group_confirmation(lab, shock, n
     ('2', 'Step 2: 正常。整组未执行测试', ['1', '2', '3']),
     ('2', 'Step 1: 已完成Step 2: 未执行热冲击测试', ['1', '2', '3']),
 ])
-def test_sample_note_requires_a_unique_complete_token(lab, shock, tokens, note, blocked):
+def test_sample_note_targets_its_number_and_preserves_group_warnings(lab, shock, tokens, note, affected):
     with lab['factory']() as db:
         db.get(ConfirmedMatrixCellModel, 'step-two').cell_value = tokens
         db.commit()
     _set_fact(lab, 'sample_note', note)
     rows = ok(shock.get(PLAN))['groups'][0]['rows']
-    assert sorted(r['token'] for r in rows if r.get('execution_issue')) == blocked
+    assert sorted(r['token'] for r in rows) == sorted(['1', *tokens.split(','), '3'])
+    assert sorted(r['token'] for r in rows if r.get('execution_issue')) == affected
+    assert all(r.get('group_sample_note', r.get('sample_note')) == note for r in rows)
 
 
-def test_duplicate_step_number_cannot_narrow_a_group_warning(lab, shock):
+@pytest.mark.parametrize('note, affected', [
+    ('Step 2: 未执行热冲击测试', ['2', '2']),
+    ('整组未执行测试', ['1', '2', '2', '3']),
+])
+def test_duplicate_numbers_receive_numbered_and_group_warnings_in_scope(lab, shock, note, affected):
     with lab['factory']() as db:
         db.get(ConfirmedMatrixCellModel, 'cmc-cmv-1-1').cell_value = '1,2,3'
         db.commit()
-    _set_fact(lab, 'sample_note', 'Step 2: 未执行热冲击测试')
+    _set_fact(lab, 'sample_note', note)
     rows = ok(shock.get(PLAN))['groups'][0]['rows']
-    assert len(rows) == 4 and all(r.get('execution_issue') for r in rows)
+    assert len(rows) == 4
+    assert {r['row_id'] for r in rows if r['token'] == '2'} == {'cmr-cmv-1-1', 'cmr-cmv-1-2'}
+    assert sorted(r['token'] for r in rows if r.get('execution_issue')) == affected
 
 
 def test_unchanged_legacy_group_note_is_rechecked_without_losing_sibling_history(lab, shock):
