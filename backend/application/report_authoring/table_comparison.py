@@ -7,6 +7,7 @@ from backend.application.matrix_step_output_fields import (
 )
 from .methods import SAMPLE_QUANTITY, method_headers, method_item_key, preserve_marker, sequence_item_key
 from .project_information import digest
+from .summary_values import same_sequence_value
 
 
 def _normalized(text):
@@ -147,6 +148,9 @@ def compare_tables(chapters, groups, matrix_id, kept):
             current = block['rows'][i][j].strip()
             value = value.strip()
             if current == value or _normalized(old) == _normalized(value):
+                continue
+            if (number == 4 and sequence_item_key(rows[i][0]) == SAMPLE_QUANTITY
+                    and same_sequence_value(rows[i][0], old, value)):
                 continue
             proposed = preserve_marker(current, value, marks.get((i, j)))
             item = dict(row=i, column=j, proposed=value if proposed is None else proposed,

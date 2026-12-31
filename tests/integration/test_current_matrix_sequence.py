@@ -233,6 +233,10 @@ def test_edited_summary_cannot_change_plan_numbers(workspace, render, number, ro
     _, chapter_data = chapter(client, state, number)
     table, = [b for b in chapter_data['blocks'] if b['kind'] == 'table']
     assert table['rows'][row][column] == value
+    if number == 4:
+        location = row % len(table['rows']), column
+        assert any((item['row'], item['column']) == location and item.get('impact')
+                   for item in table['differences'])
     blocked = preview(workspace)
     refused = action(client, 'inspect-output', state, **_current(workspace))
     for response in (blocked, refused):
@@ -241,6 +245,11 @@ def test_edited_summary_cannot_change_plan_numbers(workspace, render, number, ro
         assert (table['rows'][0][column] if number == 5 else 'Group 1') in response.text
     assert not list(workspace['folder'].iterdir())
     write(corrected)
+    if number == 4 and row == -1:
+        _, reopened = chapter(client, enter(client), 4)
+        summary, = [b for b in reopened['blocks'] if b['kind'] == 'table']
+        assert summary['rows'][row][column] == '5 pcs'
+        assert not summary.get('differences')
     assert not ok(preview(workspace))['working_copy']
     for doc in (Document(BytesIO(render.docs[-1])), Document(generate(workspace))):
         assert corrected in [c.text for t in doc.tables for r in t.rows for c in r.cells]
