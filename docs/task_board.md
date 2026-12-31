@@ -2051,7 +2051,7 @@
   "tasks": {
     "TASK_CURRENT_MATRIX_FOUNDATION": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
       "branch": "codex/current-matrix-foundation",
       "resources": [
@@ -2121,88 +2121,17 @@
         ],
         "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
         "started_at": "2026-12-31T00:03:07.955511Z",
-        "updated_at": "2026-12-31T15:43:36.581132Z",
+        "updated_at": "2026-12-31T15:45:45.022874Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
           "stage": "revision",
           "status": "running",
-          "summary": "User requested targeted corrections and verification for annotated T-rise readings and consistency of Done progress with preview and ordinary Word working-copy status. No closure, push or real project changes.",
+          "summary": "User requested optimizing Test Item and Requirement defaults from historical reports, including the combined discontinuity observation confirmed with Done. User approved correcting scope to actual Chapter 6 changes for local integration only. No closure or push.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
-          "subject": "68a01c2da4c9d7428a3144e61ffd8f69d2ebf5a8",
-          "summary": "Check annotated T-rise readings and use the Workbench outcome for ordinary Done results in preview and DOCX. Preserve entered text, clear/restore, customer exceptions and unresolved signed failures. Empty Result with Refer remains unfinished.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/group_completion_service.py",
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/result_templates.py",
-            "backend/domain/group_progress.py",
-            "backend/infrastructure/storage/repositories/progress_reads.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "docs/operational/ux02.md",
-            "tests/integration/test_current_execution_output.py",
-            "tests/integration/test_done_progress.py"
-          ],
-          "validation": [
-            {
-              "suite": "Independent non-Office QA on 68a01c2d",
-              "status": "passed",
-              "result": "Python 3.11.9, 14 files plus 2 selected nodes. 298 collected, 1 Office case deselected, 297 distinct checks passed across two runs. First run qa-68a01c2d.log: 296 passed, 1 failed at os.link with WinError 5 (705.05 s). Only this test rerun with permission in a new isolated short root: 1 passed in 9.38 s (qa-interim-68a01c2d.log). Same restricted failure and permitted pass at baseline bf91a598. No skips or weakened checks. Starlette TestClient deprecation warning."
-            },
-            {
-              "suite": "Focused reproduction and corrections",
-              "status": "passed",
-              "result": "Isolated API cases before and after each fix. Logs under p01/logs/validation-annotated-rise cover temperature annotations, ambiguous values, nonfinal comments, contrary Fail, cleared Refer and the signed Fail control. No Office automation or user project data."
-            },
-            {
-              "suite": "Preview and ordinary Word output",
-              "status": "passed",
-              "result": "On 68a01c2d, outputs-68a01c2d/checks.json and signed-68a01c2d/checks.json record 22 matching pairs of preview DOCX inputs and saved DOCX files. 11 working and 11 complete. Checked receipt, watermarks and table contents. PDF rendering replaced by a test adapter. No release or approval."
-            },
-            {
-              "suite": "Scope and usage notes",
-              "status": "passed",
-              "result": "git diff --check clean. All 17 relative links in docs/operational/ux02.md resolve. No frontend, schema, external file handling or diagnostic export changes."
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "result": "Independent planner traced the two output risks to temperature reading interpretation and completion criteria, preserving manual decisions and signed/professional evidence."
-            },
-            "developer": {
-              "status": "passed",
-              "result": "Two local commits. Reused the current outcome and existing scoped signed-failure query. Added isolated failing and passing API and document regressions."
-            },
-            "reviewer": {
-              "status": "passed",
-              "result": "Independent review of all ten paths at 68a01c2d and direct signed vs ordinary, N/A, measurement import, retest and correction checks passed. User-requested side review reported 33 isolated output checks and verified 20 retained document pairs."
-            },
-            "qa": {
-              "status": "passed",
-              "result": "Independent QA verified 297 selected cases including customer scope, report cells, retests, current-plan reads, portability, disclosures, signed evidence and partial delivery. No live Office or frontend rerun for this backend change."
-            },
-            "integrator": {
-              "status": "passed",
-              "result": "Independent preflight verified clean primary bf91a598 and subject 68a01c2d, merge base 3dadbf50, board-only primary delta and ten reserved paths. Both evidence sets checked. Serial integration verified by finish."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "68a01c2da4c9d7428a3144e61ffd8f69d2ebf5a8",
-            "primary_before": "bf91a5981821f78df12f927c7a807d6751953aa7",
-            "integrated_head": "1c56c5a174158db8ef8ca2ab7d74fa0a7d78afdc",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
