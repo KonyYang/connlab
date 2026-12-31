@@ -391,19 +391,132 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
   }
 
   it.each([
-    ["in_progress","◐","tested","●"],
-    ["not_tested","○","not_tested","○"],
-    ["unknown","","unknown","◇"],
-  ])("keeps group progress separate from individual steps: %s",async(status,groupIcon,state,stepIcon)=>{
+    ["in_progress","tested","◐"],
+    ["not_tested","not_tested",""],
+    ["unknown","unknown",""],
+  ])("keeps group progress separate from individual steps: %s",async(status,state,stepIcon)=>{
     progressPreview("cm-1",["1","2"]);
     const base={group_id:"ga",row_id:"r1",reasons:[]};
     const steps=[{...base,step_token:"1",state},{...base,step_token:"2",state:status==="unknown"?"unknown":"not_tested"}];
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({groups:[{...initial,status,steps}]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     const group=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
-    expect(group.textContent?.trim()).toBe(groupIcon+"Group 1");
+    expect(group.textContent?.trim()).toBe("Group 1");
     expect(screen.getByRole("button",{name:"1"}).textContent).toBe(stepIcon+"1");
-    expect(screen.getByRole("button",{name:"2"}).textContent).toBe(status==="unknown"?"◇2":"○2");
+    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("2");
+  });
+
+  it("shows actual completion, acknowledged ongoing work and the distinct qualifying Acceptable mark",async()=>{
+    progressPreview("cm-1",["1","2","3(a)"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[]};
+    const steps=[
+      {...base,step_token:"1",finished:true,outcome:"acceptable",verified_pass:true,saved_comment:"Acceptable"},
+      {...base,step_token:"2",finished:false,outcome:"ongoing",saved_comment:"On-going"},
+      {...base,step_token:"3(a)",finished:true,outcome:"refer",saved_comment:"Refer"},
+    ];
+    const summary={...counts,total:3,applicable:3,tested:3,finished:2,unknown:0,verified_pass:1,pending_review:0};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const group=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
+    expect(group.textContent).toBe("Group 1");
+    expect(screen.getByText("2/3 completed")).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Group 1 · In progress · 2\/3 completed/})).toBeTruthy();
+    const first=screen.getByRole("button",{name:"1"});
+    expect(first.getAttribute("aria-description")).toContain("Acceptable");
+    expect(first.querySelector("svg circle")).toBeTruthy();
+    expect(first.getAttribute("aria-description")).not.toMatch(/To confirm|To decide/);
+    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("◐2");
+    expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("●3(a)");
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"remaining"}});
+    expect(screen.getByRole("button",{name:"2"})).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"3(a)"})).toBeNull();
+    fireEvent.click(group);
+    const dialog=screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("2/3 completed");
+    expect(dialog.textContent).not.toContain("Pending review");
+    expect(within(dialog).getByRole("button",{name:/Step 2 ·/})).toBeTruthy();
+  });
+
+  it.each([
+    ["in_progress","In progress",1,"ongoing"],["completed","Completed",2,"refer"],
+  ] as const)("marks a current failure on the group number and keeps %s progress below",async(status,label,finished,other)=>{
+    progressPreview("cm-1",["1","2"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[]};
+    const steps=[
+      {...base,step_token:"1",outcome:"fail",finished:true,verified_fail:true},
+      {...base,step_token:"2",outcome:other,finished:other==="refer"},
+    ];
+    const summary={...counts,total:2,applicable:2,tested:2,finished,unknown:0,verified_fail:1};
+    const group={...initial,summary,status,completed:status==="completed",steps};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,completed_count:Number(group.completed),groups:[group]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const header=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
+    expect(header.textContent).toBe("Group 1");
+    expect(header.getAttribute("data-current-fail")).toBe("true");
+    expect(header.getAttribute("aria-description")).toBe(label+" · Fail");
+    const progress=screen.getByRole("button",{name:`Group 1 · ${label} · ${finished}/2 completed · 1 failed`});
+    expect(progress.getAttribute("data-state")).toBe(status);
+    expect(progress.textContent).toContain("× 1 failed");
+  });
+
+  it("keeps historical failures, active retests and unverified failure reports off the group number",async()=>{
+    progressPreview("cm-1",["1","2","3","4","5"]);
+    const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[],finished:false};
+    const steps=[
+      {...base,step_token:"1",outcome:"review",verified_fail:true,retest_id:"new"},
+      {...base,step_token:"2",outcome:"not_started",verified_fail:true,state:"not_tested",effective_tested:false},
+      {...base,step_token:"3",outcome:"review",reported_fail:true},
+      {...base,step_token:"4",outcome:"pending",previous_fail:true},
+      {...base,step_token:"5",outcome:"review",retest_review:true,previous_fail:true},
+    ];
+    const summary={...counts,total:5,applicable:5,tested:4,finished:0,verified_fail:2,reported_fail:1};
+    const group={...initial,summary,status:"retest_required",steps};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[group]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const header=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
+    expect(header.hasAttribute("data-current-fail")).toBe(false);
+    expect(header.getAttribute("aria-description")).toBe("Retest required");
+    expect(screen.getByRole("button",{name:/Group 1 · Retest required · 0\/5 completed · 2 failed/})).toBeTruthy();
+  });
+
+  it("finishes Refer without awarding a pass or asking for confirmation",async()=>{
+    progressPreview("cm-1",["1"]);
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"tested",outcome:"refer",finished:true,reasons:[]}];
+    const summary={...counts,tested:1,finished:1,unknown:0};
+    const group={...initial,summary,status:"completed",completed:true,steps};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,completed_count:1,groups:[group]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const header=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
+    expect(header.textContent).toBe("Group 1");
+    expect(header.getAttribute("aria-description")).toBe("Completed");
+    expect(header.hasAttribute("data-current-fail")).toBe(false);
+    expect(screen.getByText("0 passed")).toBeTruthy();
+    const status=screen.getByRole("button",{name:/Group 1 · Completed · 1\/1 completed/});
+    expect(status.textContent).toContain("Refer");
+    expect(status.textContent).not.toMatch(/Pass|Review/);
+  });
+
+  it("surfaces the actual conflict and keeps a cleared Pending comment out of the filter",async()=>{
+    progressPreview("cm-1",["1","2"]);
+    const base={group_id:"ga",row_id:"r1",finished:false,reasons:[]};
+    const reason="Result and Comment conflict.";
+    const steps=[
+      {...base,state:"tested",step_token:"1",outcome:"review",result_conflict:reason,reasons:[reason],review_required:true},
+      {...base,state:"not_tested",step_token:"2",outcome:"not_started",pending:true,saved_comment:"Pending"},
+    ];
+    const summary={...counts,total:2,applicable:2,tested:1,finished:0,unknown:0,review_required:1};
+    apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    await screen.findByText("0/2 completed");
+    const conflict=screen.getByRole("button",{name:"1"});
+    expect(conflict.textContent).toBe("!1");
+    expect(conflict.classList.contains("is-selected")).toBe(true);
+    expect(conflict.hasAttribute("data-conflict")).toBe(true);
+    expect(conflict.getAttribute("aria-description")).toContain(reason);
+    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("2");
+    expect(screen.getByText("Group 1 · Step 1 · "+reason)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"pending"}});
+    expect(screen.queryByRole("button",{name:"2"})).toBeNull();
   });
 
   it("puts the symbol before each full step number and leaves the wording in details and the key", async()=>{
@@ -432,6 +545,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     await act(async()=>deliver());
     expect(screen.getByText("3/3 tested · 1 decision pending")).toBeTruthy();
     expect(one.textContent).toBe("?1!");
+    expect(one.hasAttribute("data-conflict")).toBe(false);
     expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("✓3(a)");
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
     expect(one.getAttribute("aria-description")?.match(/Pending/g)).toHaveLength(1);
@@ -514,7 +628,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"all"}});
     apiMocks.getGroupCompletion.mockRejectedValueOnce(new Error("offline"));
     fireEvent(window,new Event("focus"));
-    await screen.findByText("Tested unavailable");
+    await screen.findByText("Progress unavailable");
     expect(screen.queryByText(total)).toBeNull();
     const one=screen.getByRole("button",{name:"1"});
     expect(one.textContent).toBe("⊘1");
@@ -615,6 +729,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("button",{name:"3"})).toBeNull();
     const target = screen.getByRole("button",{name:"3(a)"});
     expect(target.getAttribute("aria-description")).toContain(blocked);
+    expect(target.hasAttribute("data-conflict")).toBe(true);
+    expect(screen.getByText("Group 1 · Step 3(a) · "+blocked)).toBeTruthy();
     fireEvent.click(target);
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
     const current={...summary,conflict:0,applicable:1,not_applicable:1};
@@ -649,7 +765,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByText("1/1 tested")).toBeTruthy();
     apiMocks.getGroupCompletion.mockRejectedValueOnce(new Error("Unavailable"));
     fireEvent(window,new Event("focus"));
-    await screen.findByText("Tested unavailable");
+    await screen.findByText("Progress unavailable");
     expect(screen.getByRole("button",{name:"3(a)"}).getAttribute("aria-description")).toContain("Execution unknown");
     apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot({revision:3}));
     fireEvent(window,new Event("focus"));
@@ -692,6 +808,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(apiMocks.getWorksheetDrafts).not.toHaveBeenCalled();
     expect(apiMocks.getTested).not.toHaveBeenCalled();
     expect(screen.getByText("Check completion")).toBeTruthy();
+    expect(token("7").hasAttribute("data-conflict")).toBe(true);
+    expect(token("6").hasAttribute("data-conflict")).toBe(false);
     expect(apiMocks.getProjectLifecycle).not.toHaveBeenCalled();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByText(/0\/1 group completed/i)).toBeTruthy();

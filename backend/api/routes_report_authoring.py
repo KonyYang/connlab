@@ -280,7 +280,7 @@ def get_worksheet(project_id: str, response: Response, matrices=Depends(get_work
 
 
     try:
-        return worksheet_plan(matrices, project_id, read_transfer=read_transfer)
+        return worksheet_plan(matrices, project_id, read_transfer=read_transfer, include_templates=True)
     except (LookupError, ValueError) as exc:
         raise _error(exc) from exc
 

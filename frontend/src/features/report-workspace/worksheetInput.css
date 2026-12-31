@@ -39,3 +39,9 @@
 }
 .c6-comments [role=option][aria-selected=true] { color: var(--cl-paper); background: var(--cl-accent); }
 .c6-comments [role=option]:hover { color: var(--cl-ink); background: var(--cl-tint); }
+.c6-page .c6-grid .c6-entry textarea[data-template=preview],
+.c6-page .c6-grid .c6-entry textarea[data-template=partial] {
+  color: var(--cl-muted);
+  font-style: italic;
+}
+.c6-grid .c6-comment-field:not(:has(.c6-comment-trigger)) textarea { padding-inline-end: 6px; }

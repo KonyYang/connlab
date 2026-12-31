@@ -49,6 +49,7 @@ type Navigation={
 export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
   const internal=useInternalReport();
   const testedGroups=useTestedGroups();
+  const currentExecution=useCurrentExecutionMode();
   const current=groups.indexOf(group);
   const previous=groups.slice(0,current).reverse().find(g=>g.rows.length);
   const next=groups.slice(current+1).find(g=>g.rows.length);
@@ -72,7 +73,7 @@ export function GroupNavigation({group,groups,progress,locked,go}:Navigation) {
           {groups.map(g=>{
             const summary=testedGroups?.get(g.id);
             return <option key={g.id} value={g.id} disabled={!g.rows.length}>
-              {g.label}{summary && (summary.total?' · '+summary.tested+'/'+summary.total+' tested':' · Not applicable')}
+              {g.label}{summary && (summary.total?' · '+summary.tested+'/'+summary.total+(currentExecution?' done':' tested'):' · Not applicable')}
               {summary?.na?' · '+summary.na+' N/A':''}
               {summary?.incomplete?' · '+summary.incomplete+' incomplete':''}
               {summary?.conflicts.length?' · Check execution':''}

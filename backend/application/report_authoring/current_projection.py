@@ -7,10 +7,11 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict,
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
 
 from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
-from .current_results import supports_current_result, temperature_conflict, unfinished_na
+from .current_results import result_conflict, supports_ordinary_entry, unfinished_na
 from .delivery_scope import step_key
 from .internal_state import is_internal
 from .project_information import digest
+from .result_templates import missing_reading, result_templates
 from .save_plan import _check_summary_tables, _construct
 from .save_results import include_receipt_values, protected_rows
 from .status_evidence import _verdict, step_evidence
@@ -77,9 +78,15 @@ def _execution_rows(inputs, read):
                 or draft.get('measurement_id') or draft.get('temperature_basis')):
             continue
         _, step = _target(plan, draft)
+        # A partially filled format is recoverable in the editor only. An
+        # unchecked historical DWV phrase must not assert an observation.
+        if (not draft.get('excluded_from_execution') and
+                (missing_reading(step, draft['result']) or not facts[key]['effective_tested'] and result_templates(step))):
+            rows[key] = dict(draft, result='', comment='')
+            continue
         # Explicit partial coverage can itself prevent Visual classification.
         # Keep the same exclusion from output even in that case.
-        if not supports_current_result(step) and facts[key]['restriction'] not in ('incomplete', 'conflict'):
+        if not supports_ordinary_entry(step) and facts[key]['restriction'] not in ('incomplete', 'conflict'):
             continue
         if draft.get('excluded_from_execution'):
             # Only the applicability marker is public. Keep the original cells and reason in the editor.
@@ -100,9 +107,10 @@ def _complete(step, row, fact):
             or not {'result', 'comment'} <= authored_fields(row).keys()):
         return False
     for value in _cells(row):
-        if value.strip().casefold().rstrip('.。') in ('', 'pending', 'pending*') or _verdict(value) == 'not_applicable':
+        if (value.strip().casefold().rstrip('.。') in ('', 'pending', 'pending*', 'on-going', 'ongoing')
+                or _verdict(value) == 'not_applicable'):
             return False
-    return not temperature_conflict(step, row)
+    return not result_conflict(step, row)
 
 
 def _unconfirmed(service, inputs, info, data, read, current_rows):

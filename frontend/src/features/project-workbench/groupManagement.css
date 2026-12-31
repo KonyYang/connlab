@@ -4,8 +4,13 @@
   border: 0; border-radius: 4px; font: inherit; color: inherit; background: transparent;
   white-space: inherit; overflow-wrap: anywhere; cursor: pointer;
 }
+.wb-progress .wb-group-trigger[data-progress="not_started"] { color: #000; }
+.wb-progress .wb-group-trigger[data-progress="in_progress"] { color: #2057c8; }
+.wb-progress .wb-group-trigger[data-progress="completed"] { color: #11633e; }
+.wb-progress .wb-group-trigger[data-progress="not_applicable"] { color: var(--cl-muted); }
+.wb-progress .wb-group-trigger[data-current-fail] { color: #c12733; }
 .wb-progress .wb-group-trigger:is(:hover,:focus-visible) {
-  color: var(--cl-accent-hover); text-decoration: underline; text-underline-offset: 3px;
+  text-decoration: underline; text-underline-offset: 3px;
 }
 .wb-progress .wb-group-trigger:focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 0; }
 /* Keep all Test Status counts on the same baseline when a label wraps. */

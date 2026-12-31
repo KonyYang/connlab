@@ -247,6 +247,9 @@ def apply_management(group, management):
         token = step['step_token']
         if token in pending:
             step['retest_id'] = pending[token]['retest_id']
+            if step.get('finished'):
+                step.update(finished=False, outcome='review')
+                summary['finished'] -= 1
             # Project the outstanding round, preserving the signed decision
             # for history and pure cancellation. Never subtract a failure.
             if step.get('verified_pass'):

@@ -171,8 +171,9 @@ export function WorksheetStepDetails(props:Props) {
     </div>
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
     {!na && (currentExecution && clear ?
-      <ActionButton size="compact" icon="undo" disabled={disabled || !!failed} onClick={clear}>Clear conflicting Tested</ActionButton>
-      : <div>{executionNotice ?? (tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>)}
+      <ActionButton size="compact" icon="undo" disabled={disabled || !!failed} onClick={clear}>Clear conflicting Done</ActionButton>
+      : <div>{executionNotice ?? (currentExecution ? (row?.effective_tested ?? tested)?'Done':'Not marked Done' :
+        tested?'Tested':row?.state==='not_tested'?'Not tested':'Execution not recorded')}</div>)}
     {status.roundPending && <strong>{pendingRetestLabel}</strong>}
     {failed && <ResolveEntry entry={entry} edits={edits} value={value} base={props.base} stale={props.stale}/>}
     {props.applicability && !status.roundPending && !entry?.latest &&
@@ -192,8 +193,10 @@ export function WorksheetStepDetails(props:Props) {
       choose={selectSource}/>}
     {measurement && <p>{measurement.source_name} · {measurement.summary}</p>}
     {signed && value.observation && value.observation!==value.result && <p>Observation · {value.observation}</p>}
-    {!signed && !failed && <div className="c6-criteria">
+    {(currentExecution || !signed && !failed) && <div className="c6-criteria">
       <strong>Requirement</strong> {step.requirement || 'Not specified'}
+      {currentExecution && step.phase && <> · <strong>Phase</strong> {step.phase}</>}
+      {currentExecution && step.samples && <> · <strong>Samples</strong> {step.samples}</>}
       {step.condition && <> · <strong>Condition</strong> {step.condition}</>}
       {step.sample_note && <> · <strong>Sample note</strong> {step.sample_note}</>}
       {step.method && <> · <strong>Method</strong> {step.method}</>}

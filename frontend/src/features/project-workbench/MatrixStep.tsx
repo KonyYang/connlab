@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ActionButton, IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabels, markerLabels, stepCaption, stepSymbols, groupLabels, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
+import {executionLabel, markerLabels, stepCaption, stepSymbols, stepConflict, wordConflict, groupLabel, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -13,6 +13,18 @@ type Props = {
   activate: (cell: MatrixProjectionTokenCell, button: HTMLButtonElement, inspect?:boolean) => void;
   restoring: {current:boolean};
 };
+
+export function StepSymbol({marker}:{marker:StepMarker}) {
+  const symbol=markerLabels[marker][0];
+  if (!symbol) return null;
+  return <span aria-hidden="true" data-marker={marker}>
+    {marker==="acceptable" ? <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+      strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 11.2 8 16.3 17.7 3.8"/>
+      <circle cx="7.4" cy="5.4" r="2.3" fill="currentColor" stroke="none"/>
+    </svg> : symbol}
+  </span>;
+}
 
 function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
   const {cell,group,facts} = step;
@@ -26,11 +38,13 @@ function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
       <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
       <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
       <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
-      <dt>Group</dt><dd>{group ? groupLabels[group.status] : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
-      <dt>Execution</dt><dd>{loading ? "…" : executionLabels[step.execution]}
-        {step.executionConflict && <div className="wb-execution-conflict">Tested conflict · {step.executionConflict}</div>}</dd>
-      <dt>Chapter 6</dt><dd>{status}
-        {step.facts?.reasons.map(reason => <div key={reason}>{reason}</div>)}</dd>
+      <dt>Group</dt><dd>{group ? groupLabel(group) : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
+      <dt>Execution</dt><dd>{loading ? "…" : executionLabel(step)}
+        {step.executionConflict && <div className="wb-execution-conflict">{step.executionConflict}</div>}</dd>
+      <dt>Chapter 6</dt><dd><span className={wordConflict(facts)?"wb-execution-conflict":undefined}>{status}</span>
+        {Array.from(new Set([facts?.result_conflict,...facts?.reasons ?? []])).map(reason =>
+          reason && reason!==step.executionConflict && <div key={reason}
+            className={reason===facts?.result_conflict?"wb-execution-conflict":undefined}>{reason}</div>)}</dd>
       {facts?.saved_comment && <><dt>Comment</dt><dd>{facts.saved_comment}</dd></>}
       {facts?.saved_result && <><dt>Saved result</dt><dd>{facts.saved_result}</dd></>}
     </dl>
@@ -95,8 +109,8 @@ function Hint({step,loading,button,inspect,dismiss}: {
 function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
   if (loading) return markerLabels.loading[1];
   const {execution,facts}=step;
-  const progress=step.executionConflict ? "Tested conflict · "+step.executionConflict :
-    execution==="unknown" ? "Execution unknown" : executionLabels[execution];
+  const progress=step.executionConflict ? "Check execution · "+step.executionConflict :
+    !facts?.outcome && execution==="unknown" ? "Execution unknown" : executionLabel(step);
   // The outcome, secondary marker and saved comment often say the same thing.
   // Keep the authored comment intact even when it contains a separator.
   const labels=new Set([progress,"Chapter 6",...reportLabel(step).split(" · ")]);
@@ -104,7 +118,8 @@ function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
     labels.add(stepCaption(step));
   }
   for(const key of risks) labels.add(markerLabels[key][1]);
-  if(facts?.saved_comment) labels.add(facts.saved_comment);
+  if(facts?.result_conflict) labels.add(facts.result_conflict);
+  if(facts?.saved_comment && facts.outcome!=="not_started") labels.add(facts.saved_comment);
   return Array.from(labels).join(" · ");
 }
 
@@ -123,7 +138,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
     onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
-      ref={button} type="button" data-report={main}
+      ref={button} type="button" data-report={main} data-conflict={stepConflict(step) ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-description={[cell.groupLabel,cell.testItem,description,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
@@ -138,10 +153,10 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
       }}
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
       <span className="wb-step-core">
-        <span aria-hidden="true" data-marker={main}>{markerLabels[main][0]}</span>
+        <StepSymbol marker={main}/>
         <span className="wb-step-number">{cell.rawToken}</span>
       </span>
-      {risks.map(key=><span key={key} aria-hidden="true" data-marker={key}>{markerLabels[key][0]}</span>)}
+      {risks.map(key=><StepSymbol key={key} marker={key}/>)}
     </button>
     {show && !details && button.current && createPortal(
       <Hint step={step} loading={loading} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}

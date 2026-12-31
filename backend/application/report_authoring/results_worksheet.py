@@ -14,16 +14,24 @@ from backend.domain.report_authoring import ReportAuthoringConflict, ReportTempl
 from backend.domain.force_review_mapping import force_kind
 from .resistance_targets import RESISTANCE, step_metrics
 from backend.domain.results_worksheet import ENGAGEMENT_WORDINGS, inspection_intent, normal_inspection
+from .result_templates import result_templates
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .first_report import check_folder, preparing
 from .live import bound, latest
 
 
-def worksheet_plan(matrices, project_id, *, read_transfer=None):
+def worksheet_plan(matrices, project_id, *, read_transfer=None, include_templates=False):
     snapshot = matrices.get_active_by_project(project_id)
     if snapshot is None:
         raise LookupError('No confirmed Matrix.')
-    return plan_for_snapshot(snapshot, read_transfer=read_transfer)
+    plan = plan_for_snapshot(snapshot, read_transfer=read_transfer)
+    if include_templates:
+        # Menu content must not change the review token or the report identity.
+        for group in plan['groups']:
+            for row in group['rows']:
+                if choices := result_templates(row):
+                    row['result_templates'] = choices
+    return plan
 
 
 def plan_for_snapshot(snapshot, *, read_transfer=None, execution_only=False):

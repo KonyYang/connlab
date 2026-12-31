@@ -1,10 +1,11 @@
-import {memo,useLayoutEffect,type ReactNode} from 'react';
+import {memo,useLayoutEffect,useState,type ReactNode} from 'react';
 import type {WorksheetRow as Step} from '../../api/resultsWorksheet';
 import {TestedCell,useTestedStep} from './TestedProgress';
 import {context,type WorksheetContext} from './WorksheetCells';
 import {CellInput} from './WorksheetInput';
 import {canWithdraw,quickHints} from './worksheetQuick';
 import {decisionFor,resultOptions,reviewReading} from './worksheetCurrent';
+import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
 import './worksheetDirect.css';
 
@@ -14,7 +15,7 @@ type Props=WorksheetContext & {
   detail?:ReactNode; toggle:(index:number,showReason?:boolean)=>void; applicability?:boolean;
 };
 
-function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:ReturnType<typeof useTestedStep>) {
+function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:ReturnType<typeof useTestedStep>,conflict?:string) {
   const {match:{step,differences,unmatched},entry,readback,measurements}=props;
   const {value,stale}=state;
   const {row,issue,status}=stepState;
@@ -27,10 +28,8 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (entry?.saved?.retest_review) return 'Review after retest';
   if (row?.restriction==='not_applicable' || stepState.currentExecution && entry?.saved?.excluded_from_execution) return '';
   if (stepState.currentExecution) {
-    if (entry?.saved?.temperature_conflict && !entry.status)
-      return 'Pass conflicts with the temperature limit. Correct the result or enter a customer exemption in Details.';
     if (isExclusionMarker(value.comment)) return 'Add a reason to confirm N/A.';
-    return row?.blocked || measurements?.status==='review' && 'Review measurement data.' || '';
+    return conflict || row?.blocked || measurements?.status==='review' && 'Review measurement data.' || '';
   }
   if (step.execution_issue || row?.blocked) return step.execution_issue || row?.blocked;
   // Keep the exact report and Matrix values visible through a group skip.
@@ -65,14 +64,20 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   return '';
 }
 
-function TestDescription({step,test,description,showSamples,full}:{step:Step;test:string;description:string;showSamples:boolean;full:boolean}) {
-  const same=(s:string)=>!s.trim() || s.trim()===test.trim();
+function TestDescription({step,values,showSamples,full}:{step:Step;values:string[];showSamples:boolean;full:boolean}) {
+  const [,test,requirement,description]=values;
+  const normalize=(s:string)=>s.trim().replace(/\s+/g,' ').toLowerCase();
+  const shown=new Set([test,requirement,description,''].map(normalize));
   const parts=[step.phase,step.method,step.condition,step.sample_note,
     showSamples && step.samples?'Samples · '+step.samples:undefined];
-  const context=[...new Set(parts.filter((s):s is string=>!!s && !same(s) && s.trim()!==description.trim()))];
+  const context=parts.filter((text):text is string=>{
+    if (!text || shown.has(normalize(text))) return false;
+    shown.add(normalize(text));
+    return true;
+  });
   return <>
     <strong>{test}</strong>
-    {!full && !same(description) && <span className="c6-step-description">
+    {!full && !!description.trim() && description.trim()!==test.trim() && <span className="c6-step-description">
       <span className="c6-assist">Step Description · </span>{description}
     </span>}
     {context.map(text=><span className="c6-step-condition" key={text}>{text}</span>)}
@@ -86,7 +91,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const {status,row}=tested;
   const {match,edits,entry,measurements,selected,headers,showSamples,full,signed,detail}=props;
   const {step,values,unmatched}=match;
-  const issue=rowMessage(props,state,tested);
+  const [missedChoice,setMissedChoice]=useState(false);
   const error=entry?.status==='conflict' || entry?.status==='failed' || entry?.status==='rejected';
   const token=edits?.data.review_token;
   const changed=!!entry?.status || stale || !!entry?.needsRefresh;
@@ -97,11 +102,35 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const excluded=!!(tested.currentExecution && entry?.saved?.excluded_from_execution &&
     (entry.saved.current_execution || props.applicability) && !entry.saved.decision && !unmatched);
   const hints=protectedRow || na?{}:quickHints(status,step,entry,value,props.suggest,token);
+  // The API also returns a limit-only check when no measurement exists.
+  const reading=status.reading;
+  const hasSource=reading && (reading.source_token || reading.source || reading.max_rise ||
+    reading.options?.length || reading.after_retest);
+  const templates=tested.currentExecution && !protectedRow && !na && !signed && !status.roundPending &&
+    !props.blocked && !props.readback && !hasSource && !value.base_result && !value.base_comment &&
+    !entry?.saved?.decision && !entry?.saved?.measurement_id && !entry?.saved?.body_written &&
+    !entry?.saved?.retest_review && !entry?.saved?.temperature_basis && !step.execution_issue ?
+    resultTemplates(step.result_templates):undefined;
+  function hint(field:'result'|'comment') {
+    if (!tested.currentExecution) return candidate?.[field] ?? hints[field];
+    if (na || value[field] || entry?.saved?.body_fields?.[field]==='clear' ||
+        field==='comment' && entry?.commentEdited) return;
+    return candidate?.[field] || hints[field] || (field==='result'?'Enter result':'Pending');
+  }
   const withdraw=!protectedRow && canWithdraw(entry,status,token);
   const decision=entry?.saved?.decision;
   // A valid historical decision can lack a separate execution event. Keep
   // the signed text intact and leave Tested empty until actually recorded.
-  const effective=!changed && (status.confirmed || na || tested.currentExecution && !!row?.effective_tested);
+  const effective=tested.currentExecution ? na || (row?.effective_tested ?? row?.state==='tested') :
+    !changed && (status.confirmed || na);
+  useLayoutEffect(()=>{if (effective) setMissedChoice(false);},[effective]);
+  const manualDone=tested.currentExecution && !effective && !tested.markDone;
+  const conflict=!tested.currentExecution || changed || na ? undefined : entry?.saved?.temperature_conflict ?
+    (/^acceptable[.。]*$/i.test(value.comment.trim())?'Acceptable':'Pass')+
+      ' conflicts with the temperature limit. Correct the result or enter a customer exemption in Details.' :
+    status.resultConflict;
+  const issue=rowMessage(props,state,tested,conflict) || (missedChoice && !effective ?
+    'Done was unavailable. Check Done when progress is available.' : '');
   const failed=decisionFor(value.comment)==='fail' || props.readback?.reported_fail || (signed && decision?.outcome==='fail');
   const pending=/^pending\*?[.。]*$/i.test(value.comment.trim());
   const outcome=effective && (measurements?.outcome ?? decision?.outcome);
@@ -115,8 +144,9 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const hintId='result-help-'+props.index;
   return <>
     <tr data-step-row="" data-step-index={props.index} data-attention={!!issue || undefined}
+      data-conflict={!!conflict && conflict===issue || undefined}
       data-outcome={na?undefined:failed?'Fail':outcome==='pass'?'Pass':undefined}
-      data-unconfirmed={!effective} data-suggested={!!(hints.result || hints.comment || candidate)}
+      data-unconfirmed={!effective} data-suggested={!!(hints.result || hints.comment || candidate || templates?.length)}
       className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
       {values.map((text,i)=>{
         if(!full && i===3) return null;
@@ -128,9 +158,15 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           {field && edits && (allowed || excluded) ? <CellInput field={field} value={value} edits={edits} excluded={excluded}
             locked={excluded || !!locked || tested.savingExecution || !!entry?.retry?.applicability || !!(props.applicability && na)}
             onExclude={props.applicability?()=>props.toggle(props.index,true):undefined}
-            direct help={issue?hintId:undefined} quick={false} withdraw={withdraw} wordings={field==='result'?resultOptions(step):undefined}
-            reading={status.reading} hint={candidate?.[field] ?? hints[field]}/> :
-            i===1 ? <TestDescription step={step} test={text} description={values[3]} showSamples={showSamples} full={full}/> :
+            direct help={issue?hintId:undefined} quick={false} withdraw={withdraw}
+            wordings={field==='result'?resultOptions(step,tested.currentExecution):undefined}
+            templates={field==='result'?templates:undefined}
+            cleared={entry?.saved?.body_fields?.result==='clear'}
+            onChoice={manualDone?()=>setMissedChoice(true):tested.markDone}
+            normalResult={hints.comment==='Pass'?hints.result:undefined}
+            reading={status.reading} hint={hint(field)}/> :
+            i===1 && tested.currentExecution ? <strong>{text}</strong> :
+            i===1 ? <TestDescription step={step} values={values} showSamples={showSamples} full={full}/> :
             field && entry && !unmatched && !measurements?.adopted ? value[field] : text}
           {i===0 && edits && <button type="button" className="c6-step-open" aria-label={label}
             aria-expanded={!!detail} onClick={toggle}>Details</button>}
@@ -141,13 +177,13 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
               {error?'Resolve':'Review step'}</button>}
           </div>}
           {i===5 && !tested.currentExecution && failed && !effective && !issue?.startsWith('Fail') && <span className="c6-verdict">Fail · Unconfirmed</span>}
-          {i===5 && pending && !issue && !na && <span className="c6-note">
+          {i===5 && !tested.currentExecution && pending && !issue && !na && <span className="c6-note">
             {tested.executionNotice ?? (row?.state==='tested'?'Tested · Decision pending':row?.state==='not_tested'?'Not tested':'Execution not recorded')}
           </span>}
           {i===5 && na && !excluded && <span className="c6-note">Not applicable</span>}
         </td>;
       })}
-      <td className="c6-sign" data-label="Tested">
+      <td className="c6-sign" data-label={tested.currentExecution?'Done':'Tested'}>
         <div><TestedCell identity={key} token={step.token} decisionPending={pending}
           excluded={tested.currentExecution && na} changingApplicability={!!entry?.retry?.applicability}
           openReview={status.reading?.after_retest && !status.confirmed?

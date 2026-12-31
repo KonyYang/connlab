@@ -16,7 +16,7 @@ import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import {followStepLink,type StepLink} from './stepLink';
 import type {TestedSnapshot} from '../../api/tested';
-import {locateTarget} from './worksheetComparison';
+import {columnNames,locateTarget} from './worksheetComparison';
 import {initialStep, rememberStep, useWorksheet, useWorksheetFlush} from './useWorksheet';
 import {VerifiedReadContext} from './verifiedRead';
 import {rowKey,rowValues, type Entry} from './worksheetEdits';
@@ -31,6 +31,8 @@ import {ReportNotes} from './ReportNotes';
 import {ResultPhotos, type ResultPhotoEditor} from './ResultPhotos';
 import {MeasurementImport} from './MeasurementImport';
 import './resultsWorksheet.css';
+
+const currentColumns=columnNames.map((name,i)=>i===4?'Results':name);
 
 type Props = {
   projectId:string; target:StepLink|null; reportSave?:ReportSave; reportRevision?:number|string; matrixId?:string; disabled?:boolean;
@@ -188,7 +190,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     onMove(next,peerPlan?.matrix_revision);
   },[edits,entries,pending,importing,plan,onMove,projectId,visible,selected,group,origin,peerPlan]);
   const writing=executing || writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
-  const flush=useWorksheetFlush(edits,entries,adoption.refresh);
+  const {flush,flushForExecution}=useWorksheetFlush(edits,entries,adoption.refresh);
   const onAuthored=reportSave?.onAuthored;
   useLayoutEffect(()=>{
     if (!edits) return;
@@ -232,6 +234,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     if (detail?.showReason && current?.saved?.excluded_from_execution) setDetail({...detail,showReason:false});
   },[detail,current?.saved?.excluded_from_execution]);
   const [wide,setWide]=useState(()=>restoredImport.current?.wide ?? false);
+  const showDescription=wide || !!edits?.currentExecution;
+  const headers=edits?.currentExecution?currentColumns:comparison?.headers ?? columnNames;
   const positions=useRef(new Map<string,{row:Step;top:number;left:number}>());
   const focusNext=useRef(false);
   const table=useRef<HTMLDivElement>(null);
@@ -454,7 +458,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
         matrixRevision={plan.revision} onNewerPlan={setPeerPlan}
         onExecuting={setExecuting} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
-        confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
+        confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,
+          flush:edits.currentExecution?flushForExecution:flush,onEdit,
           locked:!!(readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>
         {selected?.retest && <RetestTarget id={selected.retest} identity={activeKey}/>}
         {state==='loading' && <div role="status" className="c6-note">Matrix plan · Checking {internal?'report':'Word'} and drafts…</div>}
@@ -547,11 +552,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
           step={selected} stepOnly={importMode==='step'} close={closeImport}
           snapshot={failed=>edits.importSnapshot(failed)} disabled={!!disabled || edits.snapshotBusy}/>}
         <div hidden={importing} className="c6-editor">
-        <div className="c6-scroll c6-grid" ref={table} key={group.id} data-full={wide}
+        <div className="c6-scroll c6-grid" ref={table} key={group.id} data-full={wide} data-description={showDescription}
           role="region" aria-label="Group test results" tabIndex={0}
           onChangeCapture={event=>{
             const input=event.target;
             if (!(input instanceof HTMLTextAreaElement) || !reportSave?.onCellEdit) return;
+            // The cell reports the actual text after expanding or discarding its preview.
+            if (input.dataset.template) return;
             const field=input.dataset.field;
             const index=input.closest<HTMLElement>('tr[data-step-index]')?.dataset.stepIndex;
             const row=index===undefined?undefined:group.rows[Number(index)];
@@ -582,8 +589,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
             });
           }}>
           <table aria-label={'Test results for '+group.label}>
-            <thead><tr>{comparison.headers.map((label,i)=>internal && !wide && i===3?null:
-              <th key={i} scope="col">{internal && i===1 && !wide?'Test / Condition':label}</th>)}
+            <thead><tr>{headers.map((label,i)=>internal && !showDescription && i===3?null:
+              <th key={i} scope="col">{internal && i===1 && !showDescription?'Test / Condition':label}</th>)}
               <th scope="col"><TestedHeader title={groupTitle!}/></th>
             </tr></thead>
             <tbody>{comparison.rows.map((match,index)=>{
@@ -616,9 +623,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                     }:undefined}
                     manualReview={<ManualWorksheetReview adoption={adoption} entry={entry}
                       disabled={!!(readOnly || pending || importing || adoption.stale || reportSave?.blocked)}/>}/> : undefined;
-                return <WorksheetDirectRow key={key} {...common} headers={comparison.headers} index={index}
+                return <WorksheetDirectRow key={key} {...common} headers={headers} index={index}
                   selected={match===active} signed={targets?.[index]?.signed} suggest={!!targets?.[index]?.proposal}
-                  select={select} full={wide} detail={detail} showSamples={!sharedSamples} applicability={applicability}
+                  select={select} full={showDescription} detail={detail} showSamples={!sharedSamples} applicability={applicability}
                   toggle={(i,showReason)=>detail && !showReason?closeInline():inspect(i,'source',showReason)}/>;
               }
               return <WorksheetRow key={index} match={match} group={group.id} word={word} edits={edits}

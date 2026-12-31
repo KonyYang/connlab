@@ -19,10 +19,13 @@
 @container worksheet (width > 690px) {
   .c6-page[data-direct=true] .c6-grid tr > :first-child { width: 64px; }
   .c6-page[data-direct=true] .c6-grid th { height: 42px; padding-block: 2px; }
-  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(2) { width: 25%; }
-  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(3) { width: 18%; }
-  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(4) { width: auto; }
-  .c6-page[data-direct=true] .c6-grid[data-full=false] th:nth-child(5) { width: 17%; }
+  .c6-page[data-direct=true] .c6-grid[data-description=false] th:nth-child(2) { width: 25%; }
+  .c6-page[data-direct=true] .c6-grid[data-description=false] th:nth-child(3) { width: 18%; }
+  .c6-page[data-direct=true] .c6-grid[data-description=false] th:nth-child(4) { width: auto; }
+  .c6-page[data-direct=true] .c6-grid[data-description=false] th:nth-child(5) { width: 17%; }
+  .c6-page[data-direct=true] .c6-grid[data-description=true] th:nth-child(3) { width: 16%; }
+  .c6-page[data-direct=true] .c6-grid[data-description=true] th:nth-child(4) { width: 14%; }
+  .c6-page[data-direct=true] .c6-grid[data-description=true] th:nth-child(6) { width: clamp(132px,15%,204px); }
   .c6-page[data-direct=true] .c6-grid[data-full=false] th:last-child { width: 68px; }
 }
 .c6-step-open {
@@ -47,6 +50,9 @@
   line-height: 1.32;
 }
 .c6-step-condition { font-size: var(--cl-label); }
+.c6-page[data-direct=true] .c6-grid tr[data-unconfirmed=false][data-suggested=false] textarea::placeholder {
+  font-style: normal;
+}
 .c6-page[data-direct=true] .c6-grid tr[data-outcome=Pass] td[data-column=comment] textarea {
   color: #126343;
   font-weight: var(--cl-emphasis);
@@ -71,6 +77,10 @@
 .c6-direct-problem .c6-step-open { margin: 0; text-align: left; font-weight: var(--cl-emphasis); }
 .c6-page[data-direct=true] :is([data-outcome=Fail] .c6-direct-problem, .c6-direct-problem[data-error=true]) {
   color: var(--cl-danger);
+}
+.c6-page[data-direct=true] .c6-grid tr[data-conflict=true] td[data-column] :is(textarea,.c6-direct-problem) {
+  color: #231d00;
+  background: #ffef00;
 }
 .c6-page[data-direct=true] .c6-grid tbody tr.c6-detail-row > td {
   text-align: left;
@@ -128,6 +138,7 @@
     font-weight: var(--cl-emphasis);
   }
   .c6-page[data-direct=true] .c6-grid[data-full=false] td:nth-child(3) { grid-column: 2/-1; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false][data-description=true] td:nth-child(4) { grid-column: 1/-1; }
   .c6-page[data-direct=true] .c6-grid[data-full=false] td.c6-sign {
     grid-column: auto;
     flex-direction: column;
@@ -142,6 +153,7 @@
 @container worksheet (max-width: 360px) {
   .c6-page[data-direct=true] .c6-grid[data-full=false] tr[data-step-row] { grid-template-columns: minmax(0,1fr) 60px; }
   .c6-page[data-direct=true] .c6-grid[data-full=false] td:nth-child(-n+4) { grid-column: 1/-1; }
+  .c6-page[data-direct=true] .c6-grid[data-full=false][data-description=true] td:nth-child(5) { grid-column: 1/-1; }
 }
 .c6-reading-sources {
   display: flex;

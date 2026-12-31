@@ -153,7 +153,7 @@ def _changes(command, rows, previous):
 
 
 def change_progress(service, project_id, command, *, current_execution=False, preserve_values=False):
-    from .current_results import adopt_visual_results, adopted_receipt
+    from .current_results import adopt_inspection_results, adopted_receipt
     original = command
     if command['action'] != 'undo' and 'row_id' in command and 'step_token' in command:
         from backend.application.matrix_step_identity import current_target
@@ -220,7 +220,7 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
         if any(row['blocked'] and step_key(row) in affected for row in updated['rows']):
             raise Conflict('Check the changed execution scope before restoring progress.')
     if current_execution:
-        updated['adopted'] = (adopt_visual_results(service, read, changes, command['request_id'],
+        updated['adopted'] = (adopt_inspection_results(service, read, changes, command['request_id'],
                                                    event['saved_at'], preserve_values)
                               if command['action'] == 'test' else [])
     service.store.append_progress(project_id, event)

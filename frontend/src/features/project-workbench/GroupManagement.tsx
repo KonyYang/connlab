@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import type {ManagementAction,ManagementEvent,TestGroup} from "../../api/client";
 import {ActionButton} from "../../components/common/Actions";
-import {executionLabels,type StepProgress} from "./matrixProgress";
+import {executionLabel,type StepProgress} from "./matrixProgress";
 import {actionIcons,actionLabels,localEventTime,type useGroupCommands} from "./groupCommands";
 import "./groupManagement.css";
 
@@ -103,16 +103,17 @@ export function ManagementForm({item,steps,commands,unlinked}:Props) {
   return <form ref={form} className="wb-group-form" onSubmit={event=>{event.preventDefault();send();}}>
     <fieldset disabled={locked}>
       {action==="stop" && <>
-        <p>Completed steps stay recorded. Remaining steps stay untested. This group will not count as completed.</p>
+        <p>Step records stay unchanged. This group will not count as completed.</p>
         {!!current?.pending.length && <p className="wb-reported">Retests stay open · Step {current.pending.map(step=>step.step_token).join(", ")}</p>}
       </>}
       {action==="resolve" && <>
         <p>Compare these earlier arrangements with the current Matrix. Request any required retests separately.</p>
         <HistoryList events={[...current?.history ?? [],...unlinked]} targets={current?.resolve_ids ?? []}/>
       </>}
-      {action==="complete" && <p>Original Tested records stay unchanged. Recheck engineering results against the new evidence.</p>}
+      {action==="complete" && <p>Original step records stay unchanged. Recheck engineering results against the new evidence.</p>}
       {options.length>0 && <><strong>Select steps · {chosen.length}/{options.length}</strong>
-        <div className="wb-retest-options">{options.map(({cell,execution,facts})=>{
+        <div className="wb-retest-options">{options.map(step=>{
+          const {cell,facts}=step;
           const key=cell.tokenReference;
           const pending=current?.pending.find(target=>target.retest_id===facts?.retest_id);
           return <label key={key}>
@@ -121,7 +122,7 @@ export function ManagementForm({item,steps,commands,unlinked}:Props) {
               confirm(false);
             }}/>
             <span>Step {cell.rawToken} · {cell.testItem}
-              <small>{executionLabels[execution]}{cell.sampleQuantityExpression && " · Samples "+cell.sampleQuantityExpression}</small>
+              <small>{executionLabel(step)}{cell.sampleQuantityExpression && " · Samples "+cell.sampleQuantityExpression}</small>
               {pending && <small>{explain(pending)}</small>}
             </span>
           </label>;

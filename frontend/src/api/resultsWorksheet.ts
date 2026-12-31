@@ -6,6 +6,7 @@ export type WorksheetRow = {
   current_applicability?:boolean;
   row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
   metrics?: string[]; condition?: string; wordings?: string[]; normal_result?: string;
+  result_templates?: string[];
   phase?: string; samples?: string; sample_note?: string; category?: string;
   execution_issue?: string; method?: string; condition_review?: string; normal_alternatives?: string[];
 };
@@ -101,6 +102,7 @@ export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase &
   merge_token?:string;
   quick_fill?:QuickFillSource;
   comment_edited?:true;
+  result_selected?:true;
   comment_continues?:boolean;
   matrix_id: string; expected_version: number; request_id: string;
 };

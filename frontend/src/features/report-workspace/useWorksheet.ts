@@ -50,9 +50,11 @@ export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<st
     }
   },[flushing,edits,entries]);
   useLayoutEffect(()=>()=>waiting.current?.(new Error('The worksheet changed. Check Chapter 6 and try again.')),[edits]);
-  if (!edits || !flushing) return;
-  return (signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
+  // A menu choice starts a new draft and requests Done in the same event,
+  // before the next render can expose a pending save to report previews.
+  const flushForExecution=!edits?undefined:(signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
     signal.throwIfAborted();
+    if (!flushing && !Array.from(edits.snapshot.values()).some(e=>e.status==='pending' || e.status==='saving')) return resolve();
     if (waiting.current) throw new Error('Wait for the current draft save to finish.');
     const cancel=()=>finish(signal.reason);
     const finish=(error?:Error)=>{
@@ -65,6 +67,7 @@ export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<st
     signal.addEventListener('abort',cancel,{once:true});
     try { edits.flushForReport(); } catch (error) { finish(error as Error); }
   });
+  return {flush:flushing?flushForExecution:undefined,flushForExecution};
 }
 
 const positionKey=(plan:WorksheetPlan)=>'worksheet-step:'+JSON.stringify([plan.project_id,plan.matrix_id]);

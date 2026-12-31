@@ -3,13 +3,13 @@ from decimal import Decimal
 import re
 from uuid import UUID, uuid5
 
-from backend.domain.results_worksheet import measurement_text
+from backend.domain.results_worksheet import inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
+from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression
 from .thermal_conditions import TEMPERATURE_RISE
 
 _READING = re.compile(r'([+-]?\d+(?:\.\d+)?)\s*(?:°\s*C|℃)?', re.I)
-_LIMIT = re.compile(r'(<|<=|≤)\s*(\d+(?:\.\d+)?)\s*(?:°\s*C|℃)', re.I)
 
 
 def supports_current_result(step):
@@ -17,27 +17,88 @@ def supports_current_result(step):
                 or TEMPERATURE_RISE.fullmatch(step.get('test', '').strip()))
 
 
+def supports_ordinary_entry(step):
+    """Display and project the same ordinary results, without expanding N/A eligibility."""
+    return supports_current_result(step) or bool(step.get('qualitative') and not step.get('metrics'))
+
+
 def _reading(value):
     match = _READING.fullmatch(measurement_text(value))
     return Decimal(match[1]) if match else None
 
 
-def _temperature_comment(step, result):
+def _same_reading(current, old):
+    number = _reading(current)
+    return current.strip() == old.strip() or (number is not None and number == _reading(old))
+
+
+def _temperature_check(step, result):
+    """Return an unambiguous outcome or explain why a proposed Pass needs review."""
     if not TEMPERATURE_RISE.fullmatch(step.get('test', '').strip()):
-        return None
-    limit = _LIMIT.fullmatch(measurement_text(step.get('requirement')))
-    number = _reading(result)
-    if not limit or number is None:
-        return None
+        return None, None
+    limit = thermal_expression(step.get('requirement'))
+    if not limit or limit[1] not in ('<', '≤') or Decimal(limit[2]) < 0:
+        return None, None
+    observed = thermal_expression(result, result=True)
+    expected, actual = limit[3], observed[3] if observed else None
+    specified = stated_current(step)
+    currents = {Decimal(n) for n in (specified, expected, actual) if n}
+    if len(currents) > 1 or (expected and not actual) or (actual and not expected and not specified):
+        return None, 'Check the test current against the temperature requirement and condition.'
+    if observed:
+        op, number = observed[1], Decimal(observed[2])
+    else:
+        text = measurement_text(result).replace('<=', '≤').replace('>=', '≥')
+        op = text[0] if text.startswith(('<', '≤', '>', '≥')) else ''
+        number = _reading(text[len(op):])
+        if number is None:
+            if op or '@' in text or text.startswith(('ΔT', '∆T')):
+                return None, 'Check the temperature rise and unit.'
+            return None, None
     maximum = Decimal(limit[2])
-    passed = number < maximum if limit[1] == '<' else number <= maximum
-    return 'Pass' if passed else 'Fail'
+    # The entered number is the maximum rise. The report's prefix does not
+    # change the strictness of the Matrix requirement.
+    if op in ('>', '≥'):
+        if number > maximum or number == maximum and (op == '>' or limit[1] == '<'):
+            return 'Fail', None
+    else:
+        passed = number < maximum if limit[1] == '<' else number <= maximum
+        return ('Pass' if passed else 'Fail'), None
+    return None, 'This bound does not establish a temperature within the limit. Check the reading.'
+
+
+def _temperature_comment(step, result):
+    return _temperature_check(step, result)[0]
 
 
 def temperature_conflict(step, draft):
-    return (draft.get('comment', '').strip().rstrip('.。').casefold() == 'pass'
+    return (draft.get('comment', '').strip().rstrip('.。').casefold() in ('pass', 'acceptable')
             and _temperature_comment(step, draft.get('result', '')) == 'Fail'
             and not (draft.get('customer_exemption') or '').strip())
+
+
+def result_conflict(step, draft):
+    comment = draft['comment'].strip().rstrip('.。').casefold()
+    if missing_reading(step, draft['result']) and comment not in ('', 'pending', 'on-going'):
+        return 'Complete the missing reading or choose Pending.'
+    if comment in ('pass', 'acceptable'):
+        verdict, issue = _temperature_check(step, draft['result'])
+        if issue:
+            return issue
+        if verdict == 'Fail' and not (draft.get('customer_exemption') or '').strip():
+            return 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.'
+    if (comment in ('pass', 'acceptable', 'fail', 'failed') and not draft.get('customer_exemption')
+            and draft.get('observation_mode') != 'separate'):
+        expected = measured_comment(step, draft['result'])
+        if expected in ('Pass', 'Fail'):
+            if (expected == 'Pass') != (comment in ('pass', 'acceptable')):
+                return f'Measured values indicate {expected}. Check the readings and Comment against the requirement.'
+            # A matched reading is complete. In particular nA is not an N/A marker.
+            return None
+    if comment in ('pass', 'acceptable', 'fail', 'failed'):
+        verdict = 'pass' if comment in ('pass', 'acceptable') else 'fail'
+        return inspection_conflict(step, draft['result'], verdict)
+    return None
 
 
 _NA_LABELS = ('n/a', 'not applicable')
@@ -80,7 +141,7 @@ def _keep_masked_comment(step, values, previous, request):
         return
     automatic = previous.get('na_previous_auto' if masked else 'auto_comment')
     current, old = values['result'], previous.get('result', '')
-    same = current.strip() == old.strip() or (_reading(current) is not None and _reading(current) == _reading(old))
+    same = _same_reading(current, old)
     if automatic:
         values['na_previous_auto'] = True
         if not same:
@@ -90,7 +151,7 @@ def _keep_masked_comment(step, values, previous, request):
     values['na_previous_comment'] = prior
 
 
-def apply_current_edit(step, values, previous, request):
+def apply_current_edit(step, values, previous, request, *, linked=False):
     """Keep operator decisions, including Pending and explicit blanks, separate from suggestions."""
     previous = previous or {}
     values['current_execution'] = True
@@ -102,7 +163,12 @@ def apply_current_edit(step, values, previous, request):
     edited = request.get('comment_edited') or (comment != previous.get('comment', '') and bool(previous or comment))
     automatic = previous.get('auto_comment')
     if not edited and (automatic or not comment and 'comment' not in previous.get('body_fields', {})):
-        calculated = _temperature_comment(step, result)
+        calculated = None
+        if (not linked and values.get('observation_mode') != 'separate'
+                and not any(previous.get(k) for k in ('decision', 'measurement_id', 'temperature_basis', 'revocation'))):
+            calculated = _temperature_comment(step, result) or measured_comment(step, result)
+        if request.get('result_selected') and result and not calculated:
+            calculated = selected_comment(step, result) or 'Pending'
         if calculated:
             values.update(comment=calculated, auto_comment=True)
         elif automatic:
@@ -110,7 +176,7 @@ def apply_current_edit(step, values, previous, request):
             same = result.strip() == previous['result'].strip()
             values.update(comment=comment if same else 'Pending', auto_comment=True)
     if temperature_conflict(step, values):
-        same_reading = _reading(result) == _reading(previous.get('result', ''))
+        same_reading = _same_reading(result, previous.get('result', ''))
         waiver = (request.get('customer_exemption', previous.get('customer_exemption', '')) or '').strip()
         if waiver and (same_reading or waiver != previous.get('customer_exemption')):
             values['customer_exemption'] = waiver
@@ -122,8 +188,8 @@ def _request_id(request_id, key):
     return str(uuid5(UUID(request_id), repr(key)))
 
 
-def adopt_visual_results(service, read, changes, request_id, saved_at, preserve_values=False):
-    """Called inside the same write guard as the execution, for previously untouched visual steps."""
+def adopt_inspection_results(service, read, changes, request_id, saved_at, preserve_values=False):
+    """Adopt reviewed normal wording only on untouched, eligible qualitative steps."""
     from .worksheet_drafts import _digest
     plan = read.plan
     drafts = {step_key(item): item for item in read.drafts}
@@ -148,8 +214,7 @@ def adopt_visual_results(service, read, changes, request_id, saved_at, preserve_
     for group in plan['groups']:
         for step in group['rows']:
             key = (group['id'], step['row_id'], step['token'])
-            if (key not in targets or step.get('category') != 'Visual' or step.get('metrics')
-                    or not step.get('normal_result')):
+            if key not in targets or selected_comment(step, step.get('normal_result')) != 'Pass':
                 continue
             result = step['normal_result']
             row = dict(group_id=key[0], row_id=key[1], step_token=key[2], result=result,

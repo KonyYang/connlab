@@ -4,7 +4,7 @@ import {noteChanged} from "../../api/reportEvidenceChanges";
 import {ApiRequestError,updateGroupCompletion,type TestGroup} from "../../api/client";
 import {ActionButton,IconButton} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
-import {executionLabels,groupLabels,type StepProgress} from "./matrixProgress";
+import {executionLabels,groupLabel,countProgress,isRemaining,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
 import type {useOverviewReads} from "./overviewReads";
 import {actionLabels,useGroupCommands} from "./groupCommands";
 import {ManagementActions,ManagementForm,ManagementHistory} from "./GroupManagement";
@@ -23,7 +23,7 @@ function statusDetail(group:TestGroup) {
     {pending.length===1?(management?.reason?"Retest · ":"")+"Step "+pending[0].step_token:pending.length+" retests remaining"}
   </span>;
   if (management?.reason) {
-    if(s.applicable && s.tested===s.applicable) return "Check status";
+    if(s.applicable && (s.finished ?? s.tested)===s.applicable) return "Check status";
     return management.reason==="Other" && management.detail?
       <span className="wb-reason-brief" title={management.detail}>{management.detail}</span>:management.reason;
   }
@@ -34,10 +34,10 @@ function statusDetail(group:TestGroup) {
   if (s.review_required) return "Review required";
   if (group.passed) return <span className="wb-passed">Pass</span>;
   if (s.not_applicable) return s.not_applicable+" N/A";
-  if (group.completed) return "Review pending";
+  if (group.completed) return group.steps.some(step=>step.outcome==="refer") ? "Refer" : null;
   if (group.next_step) return "Next · "+group.next_step;
   if (s.unknown && s.unknown<s.applicable) return s.unknown+" unknown";
-  if (group.status==="unknown") return "Check records";
+  if (group.status==="unknown") return s.finished==null ? "Check records" : null;
   if (s.applicable) return "View remaining";
 }
 
@@ -45,13 +45,13 @@ export function GroupStatus({item,open}:{item:TestGroup;open:(button:HTMLButtonE
   const {summary:s}=item;
   const icon=item.status==="on_hold"?"pause":item.status==="stopped"?"stop":item.status==="retest_required"?"refresh":null;
   return <button type="button" className="wb-status" data-state={item.status} aria-haspopup="dialog"
-    aria-label={[groupName(item),groupLabels[item.status],s.applicable && s.tested+"/"+s.applicable+" tested",
+    aria-label={[groupName(item),groupLabel(item),s.applicable && countProgress(s),
       item.historical && "Historical",s.verified_fail && s.verified_fail+" failed",s.reported_fail && s.reported_fail+" reported",
       item.management?.reason,item.management?.pending.length && item.management.pending.length+" pending retests",
       item.description && "Note"].filter(Boolean).join(" · ")}
     onClick={event=>open(event.currentTarget)}>
-    <strong>{icon && <UiIcon name={icon}/>}{groupLabels[item.status]}</strong>
-    <span className="wb-status-count">{s.applicable?s.tested+"/"+s.applicable:"—"}
+    <strong>{icon && <UiIcon name={icon}/>}{groupLabel(item)}</strong>
+    <span className="wb-status-count">{s.applicable?(s.finished ?? s.tested)+"/"+s.applicable:"—"}
       {item.description && <UiIcon name="edit"/>}</span>
     <span className="wb-status-outcome">{statusDetail(item)}</span>
   </button>;
@@ -75,7 +75,9 @@ function actionReason(step:StepProgress) {
     facts?.reported_fail && "Fail reported",
     facts?.previous_fail && "Previous Fail",
     facts?.retest_review ? !facts.reasons?.length && "Recheck evidence after retest" : facts?.review_required && "Review required",
-    step.execution!=="tested" && executionLabels[step.execution],
+    facts?.outcome ? !facts.verified_fail && !facts.reported_fail && stepCaption(step) :
+      step.execution!=="tested" && executionLabels[step.execution],
+    facts?.result_conflict,
     facts?.blocked,
     ...facts?.reasons ?? [],
   ].filter(Boolean))].join(" · ");
@@ -84,19 +86,22 @@ function actionReason(step:StepProgress) {
 function GroupSteps({item,steps:all,open,disabled}:Pick<DetailsProps,"item"|"steps"|"open">&{disabled:boolean}) {
   const retests=all.filter(step=>step.facts?.retest_id);
   const steps=all.filter(step=>!step.facts?.retest_id);
-  const next=steps.find(step=>step.cell.rawToken===item.next_step);
+  const next=steps.find(step=>step.cell.rawToken===item.next_step && isRemaining(step));
   const exceptional=(step:StepProgress)=>step.facts?.verified_fail || step.facts?.reported_fail ||
-    step.facts?.review_required || step.facts?.retest_review || step.execution==="incomplete" || step.execution==="conflict";
+    step.facts?.review_required || step.facts?.retest_review || step.facts?.outcome==="review" ||
+    step.facts?.result_conflict || step.execution==="incomplete" || step.execution==="conflict";
   const priority=steps.filter(exceptional);
-  const remaining=steps.filter(step=>step!==next && !exceptional(step) && step.execution!=="tested" && step.execution!=="not_applicable");
-  const pending=steps.filter(step=>!exceptional(step) && step.execution==="tested" && !step.facts?.verified_pass);
+  const remaining=steps.filter(step=>step!==next && !exceptional(step) && isRemaining(step));
+  const pending=steps.filter(step=>step.facts?.finished==null && !exceptional(step) &&
+    step.execution==="tested" && !step.facts?.verified_pass);
   function row(step:StepProgress,index:number) {
     const reason=actionReason(step);
     const request=step.facts?.retest_id && item.management?.pending.find(target=>target.retest_id===step.facts!.retest_id);
     return <div className="wb-group-step" key={step.cell.tokenReference+index}>
       <ActionButton size="compact" variant="quiet" icon="arrow-right" onClick={()=>open(step)}
         disabled={!step.unique || disabled}>Step {step.cell.rawToken} · {step.cell.testItem}</ActionButton>
-      {reason && <span className={step.facts?.verified_fail?"wb-failed":step.facts?.reported_fail?"wb-reported":undefined}>{reason}</span>}
+      {reason && <span className={stepConflict(step)?"wb-execution-conflict":
+        step.facts?.verified_fail?"wb-failed":step.facts?.reported_fail?"wb-reported":undefined}>{reason}</span>}
       {request && <span>{[request.reason,request.detail].filter(Boolean).join(" · ")}</span>}
     </div>;
   }
@@ -200,11 +205,11 @@ export function GroupDetails({project,item,reads,steps,close,open,dirty,saving}:
     {reads.loadingGroups && <p role="status">Loading status…</p>}
     {history?<ManagementHistory item={item} commands={commands} unlinked={unlinked}/>:
       base?<ManagementForm item={item} commands={commands} unlinked={unlinked} steps={steps}/>:<>
-    {current && <><div className="wb-group-heading" data-state={item.status}><strong>{groupLabels[item.status]}{item.historical && " · Historical"}</strong>
-      {!!s.applicable && <span>{s.tested}/{s.applicable} tested</span>}</div>
+    {current && <><div className="wb-group-heading" data-state={item.status}><strong>{groupLabel(item)}{item.historical && " · Historical"}</strong>
+      {!!s.applicable && <span>{countProgress(s)}</span>}</div>
     {item.historical && <p>Earlier completion{item.completed_at && " · "+item.completed_at.slice(0,10)} counts. Missing step records do not need to be re-entered.</p>}
     {item.status==="check_completion" && <p>Earlier completion conflicts with current records. Check the steps below.</p>}
-    <p>{[s.verified_pass && s.verified_pass+" passed",s.pending_review && s.pending_review+" pending review",
+    <p>{[s.verified_pass && s.verified_pass+" passed",reviewCount(s),
       s.not_applicable && s.not_applicable+" N/A",s.unknown && s.unknown+" unknown"].filter(Boolean).join(" · ")}</p>
     {!edit && <ManagementActions item={item} commands={commands}/>}
     </>}

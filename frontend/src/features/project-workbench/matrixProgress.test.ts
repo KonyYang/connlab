@@ -44,32 +44,54 @@ function stepFor(rows:StepStatus[],scope={}) {
 
 it.each([
   [{saved_comment:'Pass',verified_pass:true}, '✓'],
-  [{saved_comment:'Pass'}, '◷'],
-  [{saved_comment:'Pass',state:'unknown',verified_pass:true}, '◇'],
-  [{saved_comment:'Pass',state:'not_tested'}, '○'],
+  [{saved_comment:'Pass'}, '◐'],
+  [{saved_comment:'Pass',state:'unknown',verified_pass:true}, ''],
+  [{saved_comment:'Pass',state:'not_tested'}, ''],
   [{saved_comment:'Fail',verified_fail:true}, '×'],
   [{saved_comment:'Failed',verified_fail:true}, '×'],
   [{saved_comment:'Failed',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Confirm failure']}, '×⚑'],
   [{saved_comment:'Fail',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Basis','Confirm failure']}, '×⚑!'],
-  [{saved_comment:'Failed',reported_fail:true,review_required:true,restriction:'conflict',retest_id:'new'}, '×⚑≠↻'],
+  [{saved_comment:'Failed',reported_fail:true,review_required:true,restriction:'conflict',retest_id:'new'}, '×⚑!↻'],
   [{saved_comment:'Fail',reported_fail:true,review_required:true}, '×⚑'],
   [{saved_comment:'Pending',pending:true,review_required:true,pending_only:true}, '?'],
   [{saved_comment:'Pending',pending:true,review_required:true}, '?!'],
-  [{saved_comment:'N/A'}, '–!'],
-  [{saved_comment:'N/A',restriction:'not_applicable'}, '–'],
-  [{saved_comment:'Refer'}, '↗'],
-  [{saved_comment:' Acceptable '}, '≈'],
+  [{saved_comment:'N/A'}, '/!'],
+  [{saved_comment:'N/A',restriction:'not_applicable'}, '/'],
+  [{saved_comment:'Refer'}, '●'],
+  [{saved_comment:' Acceptable '}, '◐'],
   [{saved_comment:'See attached data'}, '✎'],
-  [{saved_comment:'Refer',review_required:true}, '↗!'],
-  [{saved_comment:'Pass',retest_id:'new',verified_pass:true}, '●↻'],
+  [{saved_comment:'Refer',review_required:true}, '●!'],
+  [{saved_comment:'Pass',retest_id:'new',verified_pass:true}, '◐↻'],
   [{verified_fail:true,retest_id:'new'}, '×↻'],
   [{previous_fail:true,retest_review:true}, '!◎'],
-  [{restriction:'conflict'}, '≠'],
+  [{restriction:'conflict'}, '!'],
   [{restriction:'incomplete'}, '△'],
 ] as [Partial<StepStatus>,string][])('shows the current wording and preserves independent risks: %o',(facts,expected)=>{
   const step=stepFor([{...match,decision:null,verified_pass:false,...facts}]);
   expect(stepSymbols(step).map(key=>markerLabels[key][0]).join('')).toBe(expected);
   expect(matchesProgress(step,{filter:'fail',search:''})).toBe(!!facts.verified_fail);
+});
+
+it.each([
+  [{outcome:'not_started',state:'not_tested',pending:true,saved_comment:'Pending'},['not_tested'],true],
+  [{outcome:'not_started',state:'unknown',saved_comment:'Fail'},['not_tested'],true],
+  [{outcome:'pending'},['pending'],true],
+  [{outcome:'ongoing'},['tested'],true],
+  [{outcome:'incomplete'},['tested'],true],
+  [{outcome:'refer',finished:true},['refer'],false],
+  [{outcome:'pass',finished:true,verified_pass:true},['pass'],false],
+  [{outcome:'acceptable',finished:true,verified_pass:true},['acceptable'],false],
+  [{outcome:'fail',finished:true,verified_fail:true},['fail'],false],
+  [{outcome:'not_applicable',restriction:'not_applicable'},['not_applicable'],false],
+  [{outcome:'review',result_conflict:'Check result',review_required:true},['review'],true],
+  [{outcome:'pending',result_conflict:'Check result',review_required:true},['pending','review'],true],
+  [{outcome:'pass',retest_id:'new'},['tested','retest'],true],
+] as [Partial<StepStatus>,string[],boolean][])('uses the current outcome and remaining scope: %o',(facts,expected,remaining)=>{
+  const step=stepFor([{...match,decision:null,verified_pass:false,finished:false,...facts}]);
+  expect(stepSymbols(step)).toEqual(expected);
+  expect(matchesProgress(step,{filter:'remaining',search:''})).toBe(remaining);
+  expect(matchesProgress(step,{filter:'pending',search:''})).toBe(facts.outcome==='pending');
+  expect(matchesProgress(step,{filter:'attention',search:''})).toBe(!!facts.review_required);
 });
 
 it('retains independent management review when a failure already has its own flag',()=>{
@@ -143,7 +165,7 @@ it.each(['on_hold','stopped'] as const)('locates pending retests separately from
 it.each([
   [{state:'unknown'},'Not recorded'],
   [{state:'not_tested'},'Not tested'],
-  [{saved_comment:'Pass'},'Tested · To confirm'],
+  [{saved_comment:'Pass'},'Tested'],
   [{state:'unknown',pending:true},'Pending · Not recorded'],
   [{state:'tested',pending:true},'Tested · Pending'],
   [{state:'unknown',pending:true,pending_only:true,evidence_review_required:true,review_required:true},'Pending · Not recorded'],

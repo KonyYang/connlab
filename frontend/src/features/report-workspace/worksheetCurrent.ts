@@ -12,10 +12,12 @@ export function decisionFor(comment:string):DirectDecision|undefined {
   }
 }
 
-export function resultOptions(row:WorksheetRow) {
+export function resultOptions(row:WorksheetRow,current=false) {
   if (!row.qualitative || row.metrics?.length) return [];
-  return [...new Set([row.normal_result,...(row.normal_alternatives??[]),...(row.wordings??[])]
-    .filter((text):text is string=>!!text?.trim()))];
+  const specific=row.category==='Coding' || row.category==='Mis-mating';
+  const choices=[row.normal_result,...(!current?row.normal_alternatives??[]:[]),
+    ...(!current || specific?row.wordings??[]:[])];
+  return [...new Set(choices.filter((text):text is string=>!!text?.trim()))];
 }
 
 function selectedReading(check:TemperatureCheck,token?:string) {

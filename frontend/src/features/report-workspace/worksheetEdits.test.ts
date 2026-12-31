@@ -56,6 +56,31 @@ function parallelEditor(latest:WorksheetDraft,token='same-basis',current=false) 
   return edits;
 }
 
+it.each(['saving','failed'])('recovers a same-text Result selection after a %s interruption for explicit retry',async stage=>{
+  const original={...row(1),observation:'Test 1',version:1,decision:null};
+  const current={...empty,rows:[original],current_execution:true};
+  const edits=new WorksheetEdits(current,true);
+  edits.subscribe(()=>{});
+  const save=vi.mocked(saveWorksheetDraft);
+  if (stage==='saving') save.mockImplementationOnce(()=>new Promise(()=>{}));
+  else save.mockRejectedValueOnce(new Error('Connection lost'));
+  edits.editCell(original,'result',original.result,{menu:true,resultSelected:true});
+  await next();
+  const key=rowKey(original);
+  expect(edits.snapshot.get(key)?.status).toBe(stage);
+  edits.stop();
+  const reopened=new WorksheetEdits(current,true);
+  reopened.subscribe(()=>{});
+  await next();
+  expect(save).toHaveBeenCalledOnce();
+  expect(reopened.snapshot.get(key)?.status).toBe('failed');
+  reopened.retry(key);
+  await next();
+  expect(save.mock.calls[1][1]).toMatchObject({expected_version:1,result:'Test 1',result_selected:true});
+  expect(reopened.snapshot.get(key)?.status).toBeUndefined();
+  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+});
+
 it('combines independent fields once against the rechecked draft without accepting a decision',async()=>{
   const remote={...row(1),observation:'Test 1',comment:'Pending',version:2,decision:null};
   const edits=parallelEditor(remote);
