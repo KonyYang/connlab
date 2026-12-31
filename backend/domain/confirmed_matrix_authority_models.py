@@ -104,6 +104,10 @@ class ConfirmedMatrixStepQuantity:
     review_reason: str | None
     confirmed_at: str
     contact_plan: MatrixStepContactPlan | None = None
+    # A new occurrence uses its own primary key for both. Only continuations
+    # need explicit values, so legacy projects need no content rewrite.
+    step_id: str | None = None
+    execution_scope_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

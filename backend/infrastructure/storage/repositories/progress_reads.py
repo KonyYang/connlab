@@ -10,6 +10,7 @@ from backend.infrastructure.storage.models_report_authoring import (
     ResultsWorksheetRevisionModel as Draft, StepExecutionRevisionModel as Execution,
 )
 from .results_worksheet import decode_progress, exclusion_history
+from .step_continuity import continued_drafts, initial_progress, prior_keys, scope_map
 
 
 _FINAL_DECISIONS = ('pass', 'fail', 'not_applicable')
@@ -35,7 +36,7 @@ def _previous_failures(session, keys, unresolved):
     return failures
 
 
-def report_index(session, active):
+def report_index(session, active, *, prior=None):
     last = select(Report.project_id, func.max(Report.revision)).where(
         Report.project_id.in_(list(active))).group_by(Report.project_id)
     current = select(Report.project_id, Report.payload_json).where(
@@ -57,8 +58,10 @@ def report_index(session, active):
             targets = targets.where(func.json_extract(value, '$.kind').in_(
                 ('temperature', 'cr', 'mechanical', 'acceptance')))
         for project, matrix, group, row, token, outcome, at in session.execute(targets):
-            if matrix == active[project] and group and row and token:
-                key = group, row, token
+            key = group, row, token
+            if matrix != active[project]:
+                key = (prior or {}).get(project, {}).get((matrix, group, row, token))
+            if key and group and row and token:
                 linked[project].add(key)
                 if path == '$.results' and outcome == 'not_applicable' and at:
                     exclusions[project][key] = max(at, exclusions[project].get(key, ''))
@@ -84,7 +87,21 @@ def progress_inputs(session, active, matrices, *, detailed):
             if draft['version'] > 1 and (draft.get('decision') or {}).get('outcome') not in _FINAL_DECISIONS:
                 unresolved[project, matrix].add((group, row, token))
     previous_failures = _previous_failures(session, keys, unresolved)
-    exclusions = exclusion_history(session, active_ids) if drafts else {}
+    # A group attestation can require reading an earlier cancellation even
+    # when none of the active steps still share its execution conditions.
+    scopes = scope_map(session, matrices)
+    prior = {}
+    for project in scopes.keys() & active.keys():
+        matrix = active[project]
+        mapping = prior_keys(session, project, matrix, scopes=scopes)
+        prior[project] = mapping
+        existing = {(r['group_id'], r['row_id'], r['step_token']) for r in drafts[project]}
+        try:
+            carried = continued_drafts(session, project, matrix, mapping=mapping)
+            drafts[project].extend(row for key, (_, _, row) in carried.items() if key not in existing)
+        except (KeyError, ValueError, TypeError):
+            inconsistent.add(project)
+    exclusions = exclusion_history(session, active_ids, prior=prior, active=active) if drafts else {}
     events = defaultdict(list)
     for project, matrix, revision, request, payload in session.execute(
         select(Execution.project_id, Execution.matrix_id, Execution.revision,
@@ -93,7 +110,7 @@ def progress_inputs(session, active, matrices, *, detailed):
     ):
         events[project, matrix].append((revision, request, payload))
 
-    reports, linked, professional = report_index(session, active)
+    reports, linked, professional = report_index(session, active, prior=prior)
     sources = set() if detailed else set(session.scalars(
         select(Source.project_id).where(Source.project_id.in_(list(active))).union(
             select(Dataset.project_id).where(Dataset.confirmed_matrix_id.in_(active_ids)))))
@@ -104,8 +121,10 @@ def progress_inputs(session, active, matrices, *, detailed):
         except ValueError:
             # Isolate a damaged revision chain to this project and withhold completion.
             inconsistent.add(project)
+    initial = initial_progress(session, matrices, inconsistent=inconsistent, loaded=histories, scopes=scopes)
     return {
-        project: dict(inconsistent=project in inconsistent, histories=histories[project], drafts=drafts[project], linked=linked[project],
+        project: dict(inconsistent=project in inconsistent, histories=histories[project], initial=initial,
+                      drafts=drafts[project], linked=linked[project],
                       previous_failures=previous_failures[project], professional=professional[project],
                       exclusions=exclusions.get((project, matrix), {}), has_word=project in reports,
                       has_sources=project in sources)

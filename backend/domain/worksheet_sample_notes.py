@@ -14,6 +14,25 @@ def _key(token):
     return normalize('NFKC', token).casefold()
 
 
+def renumber_sample_note(note, moves):
+    """Move only explicit, unedited Step labels. Preserve text and separators verbatim."""
+    numbers = [re.match(r'\d+', token)[0] for token in moves]
+    counts = Counter(numbers)
+    targets = {n: target for n, target in zip(numbers, moves.values()) if counts[n] == 1}
+
+    def update(match):
+        part = match[0]
+        label = _LABEL.match(part)
+        if not label or _ANOTHER_SCOPE.search(part[label.end():]):
+            return part
+        target = targets.get(re.match(r'\d+', label[1])[0])
+        if not target or target == label[1]:
+            return part
+        return part[:label.start(1)] + target + part[label.end(1):]
+
+    return re.sub(r'[^;；\r\n]+', update, note)
+
+
 def step_sample_notes(note, tokens):
     """Never infer a target from order, a partial token or the name of a test."""
     if not note:
@@ -27,7 +46,12 @@ def step_sample_notes(note, tokens):
         target = None
         if label and not _ANOTHER_SCOPE.search(text[label.end():]):
             key = _key(label[1])
-            if counts[key] == 1 and (not key.isdecimal() or numbers[key] == 1):
+            number = re.match(r'\d+', key)[0]
+            if numbers[number] == 1:
+                target = next(k for k in keys if re.match(r'\d+', k)[0] == number)
+            elif counts[key] == 1 and not key.isdecimal():
+                # An older project may already contain conflicting numbered rows.
+                # Preserve exact legacy labels only when there is no unique number.
                 target = key
         parts.append((target, text))
 

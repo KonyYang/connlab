@@ -7,6 +7,8 @@ from dataclasses import asdict
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+from backend.domain.step_execution import separate_open_retests
+from .group_completion import management_history
 
 from backend.domain.matrix_contact_measurement_models import (
     point_overrides_from_json, point_overrides_to_json,
@@ -90,6 +92,13 @@ class ConfirmedMatrixAuthorityRepository:
         previous_active.superseded_by_confirmed_matrix_id = snapshot.version.confirmed_matrix_id
         previous_active.superseded_at = snapshot.version.confirmed_at
         previous_active.superseded_reason = _normalize_optional_text(superseded_reason)
+        if any(q.execution_scope_id for q in snapshot.step_quantities):
+            project = previous_active.project_id
+            events = management_history(self._session, [project]).get(project, [])
+            if events:
+                previous_steps = self._session.scalars(select(ConfirmedMatrixStepQuantityModel).where(
+                    ConfirmedMatrixStepQuantityModel.confirmed_matrix_id == previous_active_confirmed_matrix_id))
+                snapshot = separate_open_retests(snapshot, previous_active_confirmed_matrix_id, previous_steps, events)
         return self.create_snapshot(snapshot)
 
     def get(self, confirmed_matrix_id: str) -> ConfirmedMatrixSnapshot | None:
@@ -265,6 +274,8 @@ def _to_step_quantity_models(
     return [
         ConfirmedMatrixStepQuantityModel(
             confirmed_step_quantity_id=quantity.confirmed_step_quantity_id,
+            step_id=quantity.step_id,
+            execution_scope_id=quantity.execution_scope_id,
             confirmed_matrix_id=quantity.confirmed_matrix_id,
             confirmed_group_id=quantity.confirmed_group_id,
             confirmed_row_id=quantity.confirmed_row_id,
@@ -373,6 +384,8 @@ def _to_step_quantity_domain(
 ) -> ConfirmedMatrixStepQuantity:
     return ConfirmedMatrixStepQuantity(
         confirmed_step_quantity_id=row.confirmed_step_quantity_id,
+        step_id=row.step_id,
+        execution_scope_id=row.execution_scope_id,
         confirmed_matrix_id=row.confirmed_matrix_id,
         confirmed_group_id=row.confirmed_group_id,
         confirmed_row_id=row.confirmed_row_id,

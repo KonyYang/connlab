@@ -104,6 +104,8 @@ def delivery_resume(project_id: str, request: DeliveryResumeRequest, service=Dep
 def _state(service, project_id):
     state, context = service.state(project_id)
     payload = asdict(state)
+    from backend.application.report_authoring.photo_evidence import project_photo_steps
+    project_photo_steps(service, project_id, context.get('matrix_id'), payload['mappings'])
     if service.live and state.live is not None:
         payload['live'] = service.live.describe(state, context=context)
     payload["context"] = context

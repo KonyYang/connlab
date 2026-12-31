@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from backend.application.matrix_step_identity import continue_steps
+
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -200,7 +202,7 @@ class MatrixRevisionFlowService:
         try:
             return self._confirmed.supersede_active_and_create_snapshot(
                 previous_active_confirmed_matrix_id=active.version.confirmed_matrix_id,
-                snapshot=snapshot,
+                snapshot=continue_steps(active, snapshot),
                 superseded_reason=command.superseded_reason,
             )
         except IntegrityError as exc:

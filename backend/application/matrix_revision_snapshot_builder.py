@@ -7,6 +7,7 @@ from backend.application.matrix_step_text_overrides import confirmed_step_text_o
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
 from backend.application.matrix_step_quantity_authority_builder import (
     build_confirmed_step_quantities,
     carry_forward_step_quantities,
@@ -56,7 +57,7 @@ def _build_revision_draft_from_active(
     )
     groups = tuple(
         ProjectMatrixDraftGroup(
-            draft_group_id=f"pmdg-{uuid4().hex}",
+            draft_group_id=cloned_group_id(draft_id, group.draft_group_id),
             project_matrix_draft_id=draft_id,
             source_group_snapshot_id=group.source_group_snapshot_id,
             group_order=index,
@@ -73,7 +74,7 @@ def _build_revision_draft_from_active(
     )
     rows = tuple(
         ProjectMatrixDraftRow(
-            draft_row_id=f"pmdr-{uuid4().hex}",
+            draft_row_id=cloned_row_id(draft_id, row.draft_row_id),
             project_matrix_draft_id=draft_id,
             source_row_snapshot_id=row.source_row_snapshot_id,
             row_order=index,

@@ -92,9 +92,11 @@ import {
   extractMarkerKey,
   formatConciseItemSectionNote,
   parseStepTokens,
+  remapStepCell,
   replaceItemSectionNoteSection,
   restoreStepTextOverrides,
   stripLeadingMarkerPrefix,
+  type StepCellEdit,
   type StepOutputOverride,
 } from "./matrixStepWorkspaceModel";
 import { ActionBar, ActionButton } from "../../components/common/Actions";
@@ -202,6 +204,7 @@ function MatrixEditorSession({
   const [, setUndoStack] = useState<MatrixSnapshot[]>([]);
   const [contextMenu, setContextMenu] = useState<MatrixContextMenu | null>(null);
   const [stepOutputOverrides, setStepOutputOverrides] = useState<Record<string, StepOutputOverride>>({});
+  const stepCellEdit = useRef<StepCellEdit | null>(null);
   const [sampleValues, setSampleValues] = useState<Record<string, string>>({ "group-1": "" });
   const [sampleMergeNotes, setSampleMergeNotes] = useState<Record<string, string>>({});
   const [schedulePlan, setSchedulePlan] = useState<MatrixSchedulePlan>(() => emptySchedulePlan());
@@ -318,6 +321,7 @@ function MatrixEditorSession({
     setPointProfile(draft.point_profile ?? null);
     setPointOverrides(draft.point_overrides ?? []);
     setStepOutputOverrides(nextStepOverrides);
+    stepCellEdit.current = null;
     setSampleMergeNotes({});
     setSchedulePlan(displaySchedulePlan);
     setSelectedGroupId(nextGroups[0]?.id ?? null);
@@ -360,7 +364,7 @@ function MatrixEditorSession({
   });
   const {
     dialog: importDialog,
-    preview: importPreview,
+    committedPreview: importPreview,
     resetSessionSource: resetImportSessionSource,
     sourcePicker: importSourcePicker,
   } = matrixImport;
@@ -678,8 +682,8 @@ function MatrixEditorSession({
     selectedGroup,
     stepOutputOverrides
   ), [editableRows, selectedGroup, stepOutputOverrides]);
-  const selectedGroupPreviewNotes = useMemo(() => buildPreviewStepNoteLookup(importPreview, selectedGroup),
-    [importPreview, selectedGroup]);
+  const selectedGroupPreviewNotes = useMemo(() => buildPreviewStepNoteLookup(importPreview, selectedGroup, selectedGroupStepRows),
+    [importPreview, selectedGroup, selectedGroupStepRows]);
   const selectedGroupSamplesValue = selectedGroup ? sampleValues[selectedGroup.id] ?? "" : "";
   const onOpenEditableMatrixDraft = async (): Promise<void> => {
     if (
@@ -708,10 +712,7 @@ function MatrixEditorSession({
   };
   const selectedGroupStepNotes = selectedGroupStepRows
     .map((row) => {
-      const marker = extractMarkerKey(row.rawToken) ?? extractMarkerKey(row.suffixNote);
-      const mapped = marker
-        ? selectedGroupPreviewNotes.byStepAndMarker.get(`${row.stepNo}|${marker}`) ?? null
-        : selectedGroupPreviewNotes.byStep.get(row.stepNo) ?? null;
+      const mapped = selectedGroupPreviewNotes.forStep(row);
       const rawNote = mapped?.sourceNote ?? row.sourceStepNote;
       if (!rawNote) {
         return null;
@@ -723,10 +724,8 @@ function MatrixEditorSession({
   const dedupedSelectedGroupStepNotes = [...new Set(selectedGroupStepNotes)];
   const selectedGroupItemSectionNotes = selectedGroupStepRows
     .map((row) => {
-      const marker = extractMarkerKey(row.rawToken) ?? extractMarkerKey(row.suffixNote);
-      const mapped = marker
-        ? selectedGroupPreviewNotes.byStepAndMarker.get(`${row.stepNo}|${marker}`) ?? null
-        : selectedGroupPreviewNotes.byStep.get(row.stepNo) ?? null;
+      const marker = row.sourceRowSnapshotId ? extractMarkerKey(row.suffixNote) : null;
+      const mapped = selectedGroupPreviewNotes.forStep(row);
       const markerNote = marker ? selectedGroupPreviewNotes.itemSectionByMarker.get(marker) ?? null : null;
       const rawNote = mapped?.sourceItemSectionNote ?? (markerNote ? replaceItemSectionNoteSection(markerNote, row.sourceSection) : row.sourceItemSectionNote);
       if (!rawNote) {
@@ -1027,6 +1026,15 @@ function MatrixEditorSession({
   const updateGroupField = (rowIndex: number, groupId: string, value: string): void => {
     if (!beginEdit()) return;
     setSelectedGroupId(groupId);
+    const editedRow = editableRows[rowIndex];
+    // Compare against the start of this edit; intermediate keystrokes can temporarily empty a cell.
+    if (stepCellEdit.current?.row.id !== editedRow.id || stepCellEdit.current.groupId !== groupId) {
+      stepCellEdit.current = { row: editedRow, groupId, overrides: stepOutputOverrides, durations: durationAuthorities, pointOverrides };
+    }
+    const mapped = remapStepCell(stepCellEdit.current, value);
+    setStepOutputOverrides(mapped.overrides);
+    setDurationAuthorities(mapped.durations);
+    setPointOverrides(mapped.pointOverrides);
     setEditableRows((previous) =>
       previous.map((row, index) =>
         index === rowIndex
@@ -1055,6 +1063,7 @@ function MatrixEditorSession({
     value?: string
   ): void => {
     if (!beginEdit()) return;
+    stepCellEdit.current = null;
     setStepOutputOverrides((previous) => ({
       ...previous,
       [key]: {
@@ -2075,7 +2084,7 @@ function MatrixEditorSession({
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody onBlur={() => { stepCellEdit.current = null; }}>
                 <MatrixGridRows
                   rows={visibleRows}
                   groups={visibleGroupColumns}

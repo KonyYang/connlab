@@ -1,5 +1,6 @@
 """Replay a single Matrix's explicit execution history without inferring any steps."""
 from datetime import datetime
+from dataclasses import dataclass, replace
 import re
 from uuid import UUID
 
@@ -51,9 +52,15 @@ def _validate_event(event, revision, previous, requests):
             _require(isinstance(command['scope'], str) and re.fullmatch('[0-9a-f]{64}', command['scope']))
 
 
-def validate_history(payloads):
+@dataclass(frozen=True)
+class ExecutionStart:
+    states: dict
+    tested_at: dict
+
+
+def validate_history(payloads, *, initial: ExecutionStart | None = None):
     """Check ordered commands including exact undo scope, for local reads and portable imports."""
-    states, requests, previous = {}, set(), None
+    states, requests, previous = dict(initial.states) if initial else {}, set(), None
     for revision, event in enumerate(payloads):
         _validate_event(event, revision, previous, requests)
         command = event['command']
@@ -69,3 +76,38 @@ def validate_history(payloads):
             states[key] = change['after']
         previous = event
     return states
+
+
+def replay_bound_steps(ordered_matrices, steps, histories):
+    """Translate real executions only, without writing synthetic events or group attestations."""
+    from backend.domain.group_progress import test_times
+    retained, initial = {}, {}
+    for matrix in ordered_matrices:
+        bindings = steps.get(matrix, {})
+        carried = {key: retained[scope] for key, scope in bindings.items() if scope in retained}
+        starting = ExecutionStart({key: state for key, (state, _) in carried.items()},
+                                  {key: at for key, (_, at) in carried.items() if at})
+        initial[matrix] = starting
+        events = histories.get(matrix, ())
+        states = validate_history(events, initial=starting)
+        times = test_times(events, initial=starting)
+        for key, state in states.items():
+            if key in bindings:
+                retained[bindings[key]] = state, times.get(key)
+    return initial
+
+
+def separate_open_retests(snapshot, previous_id, prior_steps, management):
+    """The original test remains recorded. It cannot stand in for an outstanding retest."""
+    from backend.domain.group_management import active_events
+    pending = {(event['group_id'], step['row_id'], step['step_token'])
+               for key, event in active_events(management).items()
+               if event['matrix_id'] == previous_id and event['action'] == 'request'
+               for step in event['steps'] if step['retest_id'] == key}
+    if not pending:
+        return snapshot
+    affected = {q.step_id or q.confirmed_step_quantity_id for q in prior_steps
+                if (q.confirmed_group_id, q.confirmed_row_id,
+                    str(q.step_sequence) + (q.step_suffix_note or '')) in pending}
+    return replace(snapshot, step_quantities=tuple(
+        replace(q, execution_scope_id=None) if q.step_id in affected else q for q in snapshot.step_quantities))

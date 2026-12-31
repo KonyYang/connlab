@@ -789,7 +789,13 @@ def test_nonempty_complete_graph_restores_and_continues_without_computer_a(tmp_p
         try:
             outputs = client.get("/api/projects/P1/output-records/status")
             assert outputs.status_code == 200, outputs.text
-            assert any(item["output_kind"] == "test_record_form" for item in outputs.json()["items"])
+            # Engineer-managed records are deliberately outside the automatic status list.
+            assert all(item["output_kind"] != "test_record_form" for item in outputs.json()["items"])
+            records = client.get("/api/projects/P1/output-records")
+            assert records.status_code == 200, records.text
+            assert {(item["output_record_id"], item["status"]) for item in records.json()
+                    if item["output_kind"] == "test_record_form"} == {
+                ("qa-output-1", "stale"), ("qa-output-2", "current")}
             from backend.infrastructure.project_library.ownership import capture
             with Session(engine_b) as session:
                 before_preview = capture(session, "P1", validate_history=False)

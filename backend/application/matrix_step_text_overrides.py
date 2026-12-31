@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -42,8 +43,14 @@ def updated_step_text_overrides(
                       (token.suffix_note or "").strip()) for token in tokens)
     result = []
     seen = set()
+    counts = Counter((item.draft_group_id, item.draft_row_id, item.step_sequence) for item in mapped_items)
     for mapped in mapped_items:
         identity = (mapped.draft_group_id, mapped.draft_row_id, mapped.step_sequence, mapped.step_suffix_note)
+        if identity not in valid and counts[identity[:3]] == 1:
+            numbered = [key for key in valid if key[:3] == identity[:3]]
+            if len(numbered) == 1:
+                identity = numbered[0]
+                mapped = replace(mapped, step_suffix_note=identity[3])
         if identity not in valid:
             if incoming is None:
                 continue  # Removed rows/tokens cannot retain dangling draft text.

@@ -395,6 +395,22 @@ def _resolve_source_preview_payload(
 ) -> dict[str, Any]:
     cached_payload = _normalize_cached_source_preview_payload(import_record)
     if cached_payload is not None:
+        # Add links only to the detached response; import fingerprints cover the original preview.
+        by_index: dict[int, str | None] = {}
+        for row in source_snapshot.rows:
+            index = row.source_row_index
+            if index is not None:
+                by_index[index] = row.row_snapshot_id if index not in by_index else None
+        for group in cached_payload["groups"]:
+            if not isinstance(group, dict) or not isinstance(group.get("steps"), list):
+                continue
+            for step in group["steps"]:
+                if not isinstance(step, dict):
+                    continue
+                step.pop("source_row_snapshot_id", None)
+                index = step.get("source_row_index")
+                if by_index and type(index) is int:
+                    step["source_row_snapshot_id"] = by_index.get(index)
         return cached_payload
     return _build_source_preview_payload(
         source_snapshot=source_snapshot,

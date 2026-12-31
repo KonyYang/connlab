@@ -2186,6 +2186,7 @@ export type MatrixPreviewFromPathRequest = {
 };
 
 export type MatrixPreviewStep = {
+  source_row_snapshot_id?: string | null;
   sequence: number;
   raw_token: string;
   suffix_note?: string | null;

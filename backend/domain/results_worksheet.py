@@ -12,6 +12,17 @@ from backend.domain.worksheet_exposure import (
 from backend.domain.worksheet_sample_notes import sample_execution_text
 
 
+def authored_fields(row):
+    if 'body_fields' in row:
+        return row['body_fields']
+    # Before B3-B.1 plain autosaves carried no origin flag. Never adopt a
+    # legacy suggestion, inferred deletion, or unedited professional projection.
+    if row.get('suggestion_id') or row.get('removed_from') or row.get('undo_of'):
+        return {}
+    return {name: 'set' for name in ('result', 'comment')
+            if row[name] and row[name] != row['base_' + name] and not row['base_' + name]}
+
+
 DWV_OBSERVATION = (r'No (?:evidence of )?arc[- ]?over(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)'
                    r'(?:no\s+)?(?:insulation )?breakdown|No breakdown')
 # These execution markers also appear among the broader report placeholders.

@@ -22,13 +22,13 @@ def _actor(service):
         return None
 
 
-def execution_snapshot(plan, history, notes, active_exclusions, exclusions, professional):
+def execution_snapshot(plan, history, notes, active_exclusions, exclusions, professional, *, initial=None):
     """Compute eligibility and denominators once for Report, Workspace and Projects."""
     exclusions = dict(exclusions)
     for key, at in professional.items():
         exclusions[key] = max(exclusions.get(key, ''), at)
-    states = validate_history(history)
-    times = test_times(history) if exclusions else {}
+    states = validate_history(history, initial=initial)
+    times = test_times(history, initial=initial) if exclusions else {}
     rows, scopes, counts = [], {}, {}
     for group in plan['groups']:
         members = []
@@ -78,6 +78,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     plan = plan_for_snapshot(snapshot)
     store = service.store
     history = store.progress_history(project_id, matrix_id)
+    initial = store.initial_progress(matrix_id)
     drafts = store.rows(project_id, matrix_id)
     exclusions = store.last_exclusions(project_id, matrix_id) if drafts else {}
     linked, professional = store.professional_exclusions(project_id, matrix_id)
@@ -89,6 +90,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     else:
         from .status_evidence import checked_exclusions
         active = checked_exclusions(lambda: service, plan, drafts, linked, professional)
+    active.update(step_key(d) for d in drafts if d.get('excluded_from_execution'))
 
     management = store.management_events(project_id)
     records = store.group_records(project_id)
@@ -96,10 +98,10 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     versions = service.matrices.list_by_project(project_id) if history_needed else [snapshot]
     previous = [v.version.confirmed_matrix_id for v in versions if v.version.confirmed_matrix_id != matrix_id]
     prior = {key[0] for entries in store.prior_progress(project_id, previous)
-             for key, state in validate_history(entries).items() if state == 'not_tested'}
+             for key, state in entries.items() if state == 'not_tested'}
 
     def project(events):
-        result = execution_snapshot(plan, events, notes, active, exclusions, professional)
+        result = execution_snapshot(plan, events, notes, active, exclusions, professional, initial=initial)
         result['management_revision'] = len(management)
         result['result_confirmation'] = True
         from ..group_completion_service import navigation
@@ -145,6 +147,10 @@ def _changes(command, rows, previous):
 
 
 def change_progress(service, project_id, command):
+    original = command
+    if command['action'] != 'undo' and 'row_id' in command and 'step_token' in command:
+        from backend.application.matrix_step_identity import current_target
+        command = current_target(service.matrices, project_id, command)
     current, history, project = _read(service, project_id, command['matrix_id'])
     previous = history[-1] if history else None
     if current['read_only']:
@@ -152,10 +158,16 @@ def change_progress(service, project_id, command):
     batch = command['action'] != 'undo' and 'row_id' not in command and 'step_token' not in command
     if batch != ('scope' in command) or (batch and not command['scope']):
         raise ValueError('A current group scope is required only for whole-group changes.')
+    reordered = original['matrix_id'] != command['matrix_id']
     if previous and command['request_id'] == previous['command']['request_id']:
+        if reordered:
+            command = dict(command, revision=previous['command']['revision'])
         if command != previous['command']:
             raise Conflict('This Tested request ID has already been used.')
         return dict(current, changed=len(previous['changes']))
+    if reordered:
+        service.store.check_reordered_step(project_id, original, command, history)
+        command = dict(command, revision=current['revision'])
     if current['revision'] != command['revision']:
         raise Conflict('Tested progress changed. Refresh before changing it.')
     # Applicability can change without an execution revision, e.g. another

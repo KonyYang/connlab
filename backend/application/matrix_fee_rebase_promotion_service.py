@@ -44,7 +44,9 @@ from backend.application.matrix_fee_draft_rebase_service import (
     MatrixFeeInactiveRemovedRow,
     MatrixFeeRebaseResult,
     MatrixFeeRebaseSummary,
+    matrix_fee_rebase_key_for_lineage,
 )
+from backend.application.matrix_step_identity import binding
 from backend.application.matrix_fee_pending_rebase_service import (
     MatrixFeePendingRebaseSnapshot,
     _filter_hard_deleted_inactive_rows,
@@ -362,14 +364,17 @@ class MatrixFeeRebasePromotionService:
         target_defaults = self._automatic_values(
             command.project_id, command.new_confirmed_matrix
         )
+        sources = _source_rows_from_basic_fill(
+            previous_basic_fill.groups,
+            source_values=previous_pricing.edited_values,
+            structural_keys=structural_keys,
+            source_defaults=source_defaults,
+        )
+        targets = self._target_rows_with_defaults(command, target_defaults)
         result = self._rebase.rebase(
-            source_rows=_source_rows_from_basic_fill(
-                previous_basic_fill.groups,
-                source_values=previous_pricing.edited_values,
-                structural_keys=structural_keys,
-                source_defaults=source_defaults,
-            ),
-            target_rows=self._target_rows_with_defaults(command, target_defaults),
+            source_rows=_align_retained_fees(sources, targets, source_matrix or command.previous_confirmed_matrix,
+                                             command.new_confirmed_matrix),
+            target_rows=targets,
             source_manual_rows=previous_pricing.edited_values.manual_rows,
             target_groups=_target_groups_from_matrix_draft(command.saved_matrix_draft),
             source_manual_defaults=source_defaults.manual_rows,
@@ -531,6 +536,25 @@ class MatrixFeeRebasePromotionService:
             confirmation_note=AUTO_REBASE_FEE_CONFIRMATION_NOTE,
         )
         return self._confirmed_fee_store.create(version)
+
+
+def _align_retained_fees(sources, targets, previous, current):
+    """Keep manual prices on the same occurrence, including two identically named manual rows."""
+    if not any(q.execution_scope_id for q in current.step_quantities):
+        return sources
+    target_keys = {(t.lineage.confirmed_group_id, t.lineage.confirmed_row_id, t.lineage.step_token):
+                   matrix_fee_rebase_key_for_lineage(t.lineage) for t in targets}
+    continued = {binding(q): target_keys.get((q.draft_group_id, q.draft_row_id, str(q.step_sequence)))
+                 for q in current.step_quantities if q.execution_scope_id}
+    prior = {(q.confirmed_group_id, q.confirmed_row_id, str(q.step_sequence)): continued.get(binding(q))
+             for q in previous.step_quantities}
+    aligned = []
+    for source in sources:
+        item = source.lineage
+        key = prior.get((item.confirmed_group_id, item.confirmed_row_id, item.step_token))
+        aligned.append(replace(source, rebase_key=key) if key else source)
+    return tuple(aligned)
+
 
 def remap_rebase_result_to_confirmed_matrix(
     *,

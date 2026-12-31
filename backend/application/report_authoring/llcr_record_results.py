@@ -11,7 +11,6 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.report_result_semantics import number
 from backend.domain.resistance_review import evaluate_resistance, resistance_point_key
 from backend.domain.resistance_review_limits import category_key
-from backend.domain.step_execution import validate_history
 from backend.shared.operation_diagnostics import emit
 
 from . import retest_evidence
@@ -58,7 +57,7 @@ def _read_record_results(worksheet, sources, project_id, matrix_id, metric):
         if event['action'] == 'request' and event['matrix_id'] == matrix_id
         for step in event['steps'] if step['retest_id'] == retest_id
     }
-    execution = validate_history(registry.progress_history(project_id, matrix_id))
+    execution = registry.progress_states(project_id, matrix_id)
     targets = electrical_targets(snapshot, plan, worksheet.read_points)
     contact_targets = {step_key(target): target for target in targets.values() if metric in target["metrics"]}
     linked = registry.associated_steps(project_id, matrix_id)

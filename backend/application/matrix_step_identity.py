@@ -1,0 +1,154 @@
+"""Match a concrete execution only through its own group, row and occurrence."""
+from collections import Counter, defaultdict
+from dataclasses import replace
+import re
+from unicodedata import normalize
+
+from backend.application.confirmed_matrix_test_record_preview_service import is_llcr_test_item, project_confirmed_matrix
+from backend.application.matrix_draft_identity import cloned_group_id, cloned_row_id
+from backend.application.matrix_step_cell_projection import occurrence_counts
+from backend.application.matrix_test_points_authority import step_point_selection
+from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.worksheet_sample_notes import renumber_sample_note
+
+
+def quantity_key(item):
+    token = str(item.step_sequence) + (item.step_suffix_note or '').strip()
+    return item.confirmed_group_id, item.confirmed_row_id, token
+
+
+def binding(item):
+    """First publication and legacy rows already have a unique physical ID."""
+    origin = item.confirmed_step_quantity_id
+    return item.step_id or origin, item.execution_scope_id or origin
+
+
+# Avoid normalizing superscripts into ordinary digits (10⁶ and 106 differ).
+_TYPOGRAPHY = str.maketrans({'–': '-', '‑': '-', '−': '-', '℃': '°C', '℉': '°F',
+                             **{chr(i): chr(i - 0xFEE0) for i in range(0xFF01, 0xFF5F)}})
+
+
+def _display_text(text):
+    """Normalize typography only. Preserve signs, decimal points, units and comparators."""
+    value = normalize('NFC', text or '').translate(_TYPOGRAPHY)
+    value = ' '.join(value.split()).rstrip('.。;；')
+    value = re.sub(r'(?<=\d)\s*[xX×](?=\s|$)', '×', value)
+    value = re.sub(r'(?<=\d)\s+(?=[a-zA-Z°Ω%])', '', value)
+    return re.sub(r'\s*([<>≤≥=])\s*', r'\1', value)
+
+
+def _conditions(matrix):
+    """Free descriptions and notes have no authority over an execution."""
+    durations = {quantity_key(d): d.normalized_hours for d in matrix.duration_authorities}
+    overrides = {(o.draft_group_id, o.draft_row_id, o.step_sequence): o for o in matrix.version.point_overrides}
+    selections = {quantity_key(q): overrides.get((q.draft_group_id, q.draft_row_id, q.step_sequence))
+                  for q in matrix.step_quantities}
+    result = {}
+    for group in project_confirmed_matrix(matrix).groups:
+        for step in group.steps:
+            token = str(step.sequence) + (step.suffix_note or '')
+            key = step.confirmed_group_id, step.confirmed_row_id, token
+            result[key] = (_display_text(step.test_item).casefold(), _display_text(step.method),
+                           _display_text(step.condition), _display_text(step.requirement),
+                           _display_text(group.sample_quantity_expression), durations.get(key),
+                           step_point_selection(matrix.version.point_profile, step.test_item, selections.get(key)))
+        # The measured LLCR phase is determined by the sequence, never by an editable caption.
+        llcr = [s for s in group.steps if is_llcr_test_item(s.test_item)]
+        for index, step in enumerate(llcr):
+            key = step.confirmed_group_id, step.confirmed_row_id, str(step.sequence) + (step.suffix_note or '')
+            result[key] += (index == 0, index == len(llcr) - 1)
+    counts = occurrence_counts((c.confirmed_group_id, c.confirmed_row_id, c.cell_value) for c in matrix.cells)
+    return result, counts
+
+
+def _measurement(q):
+    return (q.test_points_per_sample, q.readings_per_point, q.contact_points_per_sample, q.contact_plan)
+
+
+def _by_cell(quantities):
+    groups = defaultdict(list)
+    for q in quantities:
+        groups[q.draft_group_id, q.draft_row_id].append(q)
+    return groups
+
+
+def continue_steps(active, published):
+    """Only exact clones can continue. Imported replacements never enter here."""
+    draft = published.version.project_matrix_draft_id
+    groups = {cloned_group_id(draft, g.draft_group_id): g.draft_group_id for g in active.groups}
+    rows = {cloned_row_id(draft, r.draft_row_id): r.draft_row_id for r in active.rows}
+    before, old_counts = _conditions(active)
+    after, new_counts = _conditions(published)
+    original = _by_cell(active.step_quantities)
+    updated = []
+    for new in published.step_quantities:
+        group, row = new.draft_group_id, new.draft_row_id
+        candidates = original.get((groups.get(group), rows.get(row)), ())
+        if not candidates:
+            updated.append(new)
+            continue
+        numbers = old_counts[candidates[0].confirmed_group_id, candidates[0].confirmed_row_id]
+        siblings = new_counts[new.confirmed_group_id, new.confirmed_row_id]
+        # A unique occurrence may be renumbered. In a repeated cell, never
+        # infer which occurrence was removed or added from relative position.
+        if numbers.total() != 1 or siblings.total() != 1:
+            candidates = [q for q in candidates if q.step_sequence == new.step_sequence]
+        # Suffixes are footnote marks. Duplicate numbers in an old cell
+        # cannot establish a one-to-one continuation, even with different marks.
+        if len(candidates) == 1 and siblings[new.step_sequence] == numbers[candidates[0].step_sequence] == 1:
+            old = candidates[0]
+            old_key, new_key = quantity_key(old), quantity_key(new)
+            if old_key in before and new_key in after:
+                identity, scope = binding(old)
+                unchanged = before[old_key] == after[new_key] and _measurement(old) == _measurement(new)
+                # The new physical ID is fresh even for 450 -> 500 -> 450.
+                new = replace(new, step_id=identity, execution_scope_id=scope if unchanged else None)
+        updated.append(new)
+    result = replace(published, step_quantities=tuple(updated))
+    return _retain_labelled_notes(active, result, groups)
+
+
+def _retain_labelled_notes(active, result, groups):
+    previous = {g.draft_group_id: g for g in active.groups}
+    moves = defaultdict(dict)
+    # A sample allocation belongs to the step, even if its electrical conditions change.
+    tokens = {binding(q)[0]: quantity_key(q)[2] for q in active.step_quantities}
+    for q in result.step_quantities:
+        if q.step_id in tokens:
+            moves[q.confirmed_group_id][tokens[q.step_id]] = quantity_key(q)[2]
+    updated = []
+    for group in result.groups:
+        prior = previous.get(groups.get(group.draft_group_id))
+        if prior and prior.sample_note and group.sample_note == prior.sample_note:
+            note = renumber_sample_note(group.sample_note, moves[group.confirmed_group_id])
+            group = replace(group, sample_note=note)
+        updated.append(group)
+    return replace(result, groups=tuple(updated))
+
+
+def current_step_keys(previous, current):
+    """Translate retained step references, including photos, without changing the source record."""
+    if previous.version.project_id != current.version.project_id:
+        return {}
+    sources = Counter(binding(q) for q in previous.step_quantities)
+    targets = defaultdict(list)
+    for q in current.step_quantities:
+        targets[binding(q)].append(quantity_key(q))
+    return {quantity_key(q): targets[binding(q)][0] for q in previous.step_quantities
+            if sources[binding(q)] == 1 and len(targets[binding(q)]) == 1}
+
+
+def current_target(matrices, project_id, request):
+    """Translate only an ordinary single-step write. Never redirect a batch or signature."""
+    current = matrices.get_active_by_project(project_id)
+    if not current or current.version.confirmed_matrix_id == request['matrix_id']:
+        return request
+    previous = matrices.get(request['matrix_id'])
+    if previous and previous.version.project_id == current.version.project_id == project_id:
+        key = request['group_id'], request['row_id'], request['step_token']
+        match = current_step_keys(previous, current).get(key)
+        if match:
+            group, row, token = match
+            return dict(request, matrix_id=current.version.confirmed_matrix_id,
+                        group_id=group, row_id=row, step_token=token)
+    raise ReportAuthoringConflict('The step or its test conditions changed. Keep your input and reopen this step.')

@@ -6,6 +6,8 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.step_execution import validate_history
+from .step_continuity import continued_drafts, initial_progress, prior_keys
 from backend.infrastructure.storage.models import ProjectModel
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixVersionModel,
@@ -59,6 +61,9 @@ class WorksheetRepository:
             targets.update(tuple(row) for row in self.session.execute(query) if all(row))
         return targets
 
+    def current_step_references(self, project_id, matrix_id):
+        return prior_keys(self.session, project_id, matrix_id)
+
     def merge_facts(self, project_id, matrix_id):
         """Read execution and source boundaries, excluding unrelated text and output revisions."""
         from backend.infrastructure.storage.models_group_completion import (
@@ -91,7 +96,7 @@ class WorksheetRepository:
         latest = select(*keys, func.max(Revision.version)).where(*scope).group_by(*keys)
         values = self.session.scalars(select(Revision).where(
             *scope, tuple_(*keys, Revision.version).in_(latest)).order_by(*keys))
-        return {(row.group_id, row.row_id, row.step_token):
+        return continued_drafts(self.session, project_id, matrix_id) | {(row.group_id, row.row_id, row.step_token):
                 (row.request_id, row.request_sha256, json.loads(row.payload_json)) for row in values}
 
     def rows(self, project_id, matrix_id):
@@ -99,11 +104,14 @@ class WorksheetRepository:
 
     def professional_exclusions(self, project_id, matrix_id):
         from .progress_reads import report_index
-        _, linked, retained = report_index(self.session, {project_id: matrix_id})
+        _, linked, retained = report_index(self.session, {project_id: matrix_id},
+                                           prior={project_id: prior_keys(self.session, project_id, matrix_id)})
         return linked[project_id], retained[project_id]
 
     def last_exclusions(self, project_id, matrix_id):
-        return exclusion_history(self.session, [matrix_id]).get((project_id, matrix_id), {})
+        prior = {project_id: prior_keys(self.session, project_id, matrix_id)}
+        return exclusion_history(self.session, [matrix_id], prior=prior,
+                                 active={project_id: matrix_id}).get((project_id, matrix_id), {})
 
     def batch_records(self, project_id, batch_id):
         # Query the immutable ledger, including rows later superseded by hand edits.
@@ -135,7 +143,7 @@ class WorksheetRepository:
             Revision.group_id == key[0], Revision.row_id == key[1], Revision.step_token == key[2],
         ).order_by(Revision.version.desc()).limit(1))
         if record is None:
-            return None, None, None
+            return continued_drafts(self.session, project_id, matrix_id, key).get(key, (None, None, None))
         return record.request_id, record.request_sha256, json.loads(record.payload_json)
 
     def append(self, project_id, matrix_id, row, request_id, digest, saved_at):
@@ -154,6 +162,13 @@ class WorksheetRepository:
             Execution.project_id == project_id, Execution.matrix_id == matrix_id).order_by(Execution.revision))
         return decode_progress(matrix_id, records)
 
+    def initial_progress(self, matrix_id):
+        return initial_progress(self.session, [matrix_id]).get(matrix_id)
+
+    def progress_states(self, project_id, matrix_id):
+        return validate_history(self.progress_history(project_id, matrix_id),
+                                initial=self.initial_progress(matrix_id))
+
     def prior_progress(self, project_id, matrices):
         from collections import defaultdict
         grouped = defaultdict(list)
@@ -164,11 +179,32 @@ class WorksheetRepository:
                 .order_by(Execution.revision))
             for matrix, *entry in records:
                 grouped[matrix].append(entry)
-        return [decode_progress(matrix, rows) for matrix, rows in grouped.items()]
+        initial = initial_progress(self.session, matrices) if grouped else {}
+        return [validate_history(decode_progress(matrix, rows), initial=initial.get(matrix))
+                for matrix, rows in grouped.items()]
 
     def progress_request_exists(self, project_id, request_id):
         return self.session.scalar(select(Execution.revision).where(
             Execution.project_id == project_id, Execution.request_id == request_id)) is not None
+
+    def check_reordered_step(self, project_id, original, target, history):
+        """An old window may save only if this occurrence was untouched since it opened."""
+        from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
+        target_key = target['group_id'], target['row_id'], target['step_token']
+        past = prior_keys(self.session, project_id, target['matrix_id'], target_key)
+        identities = {matrix: tuple(key) for matrix, *key in past}
+        if original['matrix_id'] not in identities:
+            raise Conflict('The step changed. Keep your input and reopen this step.')
+        relevant = list(identities)[list(identities).index(original['matrix_id']):]
+        for matrix in relevant + [target['matrix_id']]:
+            events = history if matrix == target['matrix_id'] else self.progress_history(project_id, matrix)
+            offset = original['revision'] if matrix == original['matrix_id'] else 0
+            key = identities.get(matrix, target_key)
+            if offset > len(events) or any(
+                (c['group_id'], c['row_id'], c['step_token']) == key
+                for event in events[offset:] for c in event['changes']
+            ):
+                raise Conflict('Tested changed for this step. Refresh before changing it.')
 
     def append_progress(self, project_id, payload):
         command = payload['command']
@@ -220,14 +256,23 @@ def decode_progress(matrix_id, records):
     return history
 
 
-def exclusion_history(session, matrices):
+def exclusion_history(session, matrices, *, prior=None, active=None):
     """Keep the last exclusion boundary even after a later edit withdrew it."""
     result = {}
+    existing = set(matrices)
+    sources = {k[0] for mapping in (prior or {}).values() for k in mapping}
     rows = select(Revision.project_id, Revision.matrix_id, Revision.group_id, Revision.row_id,
                   Revision.step_token, Revision.saved_at).where(
-        Revision.matrix_id.in_(matrices),
+        Revision.matrix_id.in_(existing | sources),
         func.json_extract(Revision.payload_json, '$.decision.outcome') == 'not_applicable',
     ).order_by(Revision.version)
     for project, matrix, group, row, token, at in session.execute(rows):
-        result.setdefault((project, matrix), {})[group, row, token] = at
+        key = group, row, token
+        if matrix not in existing:
+            key = prior[project].get((matrix, group, row, token))
+            if not key:
+                continue
+            matrix = active[project]
+        latest = result.setdefault((project, matrix), {})
+        latest[key] = max(latest.get(key, ''), at)
     return result

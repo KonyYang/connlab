@@ -223,6 +223,8 @@ class ConfirmedMatrixStepQuantityModel(Base):
     )
 
     confirmed_step_quantity_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    step_id: Mapped[str | None] = mapped_column(String(64))
+    execution_scope_id: Mapped[str | None] = mapped_column(String(64))
     confirmed_matrix_id: Mapped[str] = mapped_column(
         ForeignKey("confirmed_matrix_versions.confirmed_matrix_id"),
         nullable=False,

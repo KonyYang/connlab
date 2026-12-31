@@ -1,11 +1,12 @@
 """Read-only execution and result counts for a single confirmed scope."""
 
 from datetime import datetime
+import re
 
 
-def test_times(history):
+def test_times(history, *, initial=None):
     """Undo restores the original act, including its place in the exclusion timeline."""
-    times = {}
+    times = dict(initial.tested_at) if initial else {}
     previous = {}
     for event in history:
         if event['command']['action'] == 'undo':
@@ -44,14 +45,15 @@ def execution_counts(rows):
 
 
 def _next_step(steps):
-    tokens = [s['step_token'] for s in steps]
-    if tokens != [str(i) for i in range(1, len(tokens) + 1)]:
-        return None
+    for index, step in enumerate(steps, 1):
+        number = re.match(r"\d+", step['step_token'])
+        if not number or number[0] != str(index):
+            return None
     remaining = [s for s in steps if not s['effective_tested'] and s['restriction'] != 'not_applicable']
     if not remaining or any(r['state'] != 'not_tested' or r['restriction'] for r in remaining):
         return None
     first = remaining[0]['step_token']
-    if any(s['effective_tested'] for s in steps[int(first):]):
+    if any(s['effective_tested'] for s in steps[steps.index(remaining[0]) + 1:]):
         return None
     return first
 

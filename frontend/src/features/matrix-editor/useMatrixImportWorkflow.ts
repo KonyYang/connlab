@@ -18,6 +18,7 @@ import {
 } from "../project-lifecycle/projectLifecycleReadonlyModel";
 import { useMatrixImportSourcePicker } from "./useMatrixImportSourcePicker";
 import { useMatrixImportStandardVersionChoice } from "./useMatrixImportStandardVersionChoice";
+import { linkImportedStepNotes } from "./matrixStepWorkspaceModel";
 
 type ImportLocatorSnapshot = {
   page: string;
@@ -136,7 +137,7 @@ export function useMatrixImportWorkflow({
   const [committing, setCommitting] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importSourcePath, setImportSourcePath] = useState<string | null>(null);
-  const [committedSourceDocumentName, setCommittedSourceDocumentName] = useState<string | null>(null);
+  const [committedPreview, setCommittedPreview] = useState<MatrixPreviewResponse | null>(null);
   const [locatorPage, setLocatorPage] = useState("");
   const [locatorTableOnPage, setLocatorTableOnPage] = useState("");
   const [locatorKeyword, setLocatorKeyword] = useState("");
@@ -196,7 +197,7 @@ export function useMatrixImportWorkflow({
 
   const resetSessionSource = useCallback((sessionPreview: MatrixPreviewResponse | null): void => {
     setPreview(sessionPreview);
-    setCommittedSourceDocumentName(sessionPreview?.source_document_name?.trim() || null);
+    setCommittedPreview(sessionPreview);
     setPreviewPdfToken(null);
     setImportFile(null);
     setDialogOpen(false);
@@ -444,7 +445,7 @@ export function useMatrixImportWorkflow({
     }
 
     onCommitted({ preview: nextPreview, response });
-    setCommittedSourceDocumentName(nextPreview.source_document_name.trim() || null);
+    setCommittedPreview(linkImportedStepNotes(nextPreview, response.project_matrix_draft));
     const methodSummary = response.method_authority_sync;
     const updatedLabel = `${methodSummary.updated_count} Method${methodSummary.updated_count === 1 ? "" : "s"} updated`;
     const reviewLabel = `${methodSummary.review_count} row${methodSummary.review_count === 1 ? "" : "s"} need review`;
@@ -611,7 +612,8 @@ export function useMatrixImportWorkflow({
     chooseSource,
     commitMessage,
     commitWarning,
-    committedSourceDocumentName,
+    committedPreview,
+    committedSourceDocumentName: committedPreview?.source_document_name.trim() || null,
     dialog,
     fileInputRef,
     onFileChange,
