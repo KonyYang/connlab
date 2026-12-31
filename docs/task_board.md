@@ -2048,7 +2048,55 @@
       "closed_at": "2026-12-29T16:18:20.642584Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_CURRENT_MATRIX_FOUNDATION": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\30\\01a2c510-2dde-7a33-a17f-912080b1c1e4\\p01",
+      "branch": "codex/current-matrix-foundation",
+      "resources": [
+        "matrix-identity",
+        "project-library-portability",
+        "test-workspace"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+        "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "Staged current-plan identity, execution, results, isolated migration, portable library roundtrips, downstream compatibility and one-way output. No changes to live business data.",
+        "scope_paths": [
+          "backend/application",
+          "backend/domain",
+          "backend/api",
+          "backend/infrastructure/storage",
+          "backend/infrastructure/project_library",
+          "backend/infrastructure/office/report_authoring",
+          "backend/modules/test_plan",
+          "tests/integration",
+          "tests/unit",
+          "tests/fixtures",
+          "docs/architecture",
+          "docs/operational",
+          "docs/PROJECT_CONTEXT.md",
+          "frontend/src/features/report-workspace",
+          "frontend/src/features/matrix-editor",
+          "frontend/src/features/project-workbench",
+          "frontend/src/api",
+          "frontend/src/pages/ProjectReportWorkspacePage.tsx"
+        ],
+        "risk_reasons": [
+          "Cross-module data identity and persistence migration, portability, stale writes and output safety"
+        ],
+        "activation_head": "6d10ed2e144ffe0a29f115b4a529abbd964d824a",
+        "started_at": "2026-12-31T00:03:07.955511Z",
+        "updated_at": "2026-12-31T00:03:07.955511Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
