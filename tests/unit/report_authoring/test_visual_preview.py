@@ -4,6 +4,7 @@ import time
 from threading import Event, enumerate as threads
 from types import SimpleNamespace
 import sys
+from weakref import finalize
 
 import pytest
 
@@ -146,29 +147,39 @@ def test_failed_export_removes_partial_files_and_permits_retry():
     assert len(set(paths)) == 2 and not paths[1].exists()
 
 
-def test_mismatched_word_window_is_not_closed(monkeypatch, tmp_path):
+@pytest.mark.parametrize('probe_mismatch', [True, False])
+def test_mismatched_word_window_is_not_closed(monkeypatch, tmp_path, probe_mismatch):
     from backend.infrastructure.office.word_document_gateway import WordDocumentGateway
     from backend.infrastructure.office.office_lifecycle import OfficeAutomationUnavailable
 
+    class WindowDocument(SimpleNamespace):
+        pass
+
     calls = []
     def document(hwnd):
-        return SimpleNamespace(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=hwnd)),
+        proxy = WindowDocument(Windows=SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=hwnd)),
                                ReadOnly=True, Close=lambda **kwargs: calls.append(('close', hwnd)))
-    documents = SimpleNamespace(Count=0, Add=lambda **kw: document(999), Open=lambda *args: document(100))
+        finalize(proxy, calls.append, ('released', hwnd))
+        return proxy
+    documents = SimpleNamespace(Count=0, Add=lambda **kw: document(100 if probe_mismatch else 999),
+                                Open=lambda *args: document(100))
     word = SimpleNamespace(Documents=documents, Quit=lambda: calls.append(('quit',)),
                            Options=SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True))
     server = SimpleNamespace(ProcessId=999, ExecutablePath='WINWORD.EXE', CommandLine='/Automation -Embedding')
     client = SimpleNamespace(DispatchEx=lambda _: word, GetObject=lambda _: SimpleNamespace(ExecQuery=lambda _: [server]))
-    monkeypatch.setitem(sys.modules, 'pythoncom', SimpleNamespace(CoInitialize=lambda: None, CoUninitialize=lambda: None))
+    monkeypatch.setitem(sys.modules, 'pythoncom', SimpleNamespace(
+        CoInitialize=lambda: None, CoUninitialize=lambda: calls.append('uninit')))
     monkeypatch.setitem(sys.modules, 'win32com', SimpleNamespace(client=client))
     monkeypatch.setitem(sys.modules, 'win32com.client', client)
     monkeypatch.setitem(sys.modules, 'win32process', SimpleNamespace(
         EnumProcesses=lambda: [100], GetWindowThreadProcessId=lambda hwnd: (1, hwnd)))
     source = tmp_path / 'private.docx'
     source.write_bytes(b'private')
-    with pytest.raises(OfficeAutomationUnavailable, match='read-only report window'):
+    message = 'private Word window' if probe_mismatch else 'read-only report window'
+    with pytest.raises(OfficeAutomationUnavailable, match=message):
         WordDocumentGateway().export_preview_pdf(source, tmp_path / 'preview.pdf', on_owned_word=calls.append)
-    assert calls == [999, ('close', 999), None]
+    expected = [] if probe_mismatch else [999, ('close', 999), ('released', 999), None]
+    assert calls == [*expected, ('released', 100), 'uninit']
 
 
 def test_cancel_before_ownership_prevents_late_document_open(monkeypatch):
@@ -215,16 +226,24 @@ def word_server(monkeypatch):
             else:
                 state.output.write_bytes(dict(empty=b'', corrupt=b'bad', invalid=b'%PDF-invalid')[state.output_kind])
 
-    def export(path, *_):
-        state.output = Path(path)
-        call('export')
-        if state.foreign:
-            word.Documents.Count = 1
+    class DocumentProxy(SimpleNamespace):
+        def Repaginate(self):
+            call('repaginate')
+
+        def ExportAsFixedFormat(self, path, *_):
+            state.output = Path(path)
+            call('export')
+            if state.foreign:
+                documents.Count = 1
+
+        def Close(self, **_):
+            call('close')
 
     def opened(source, *_):
         call('open')
-        return SimpleNamespace(Windows=windows, FullName=source, ReadOnly=True, Repaginate=lambda: call('repaginate'),
-                               ExportAsFixedFormat=export, Close=lambda **_: call('close'))
+        document = DocumentProxy(Windows=windows, FullName=source, ReadOnly=True)
+        finalize(document, calls.append, 'release_document')
+        return document
 
     def identify(*_):
         call('wmi')
@@ -233,10 +252,19 @@ def word_server(monkeypatch):
 
     windows = SimpleNamespace(Item=lambda _: SimpleNamespace(Hwnd=state.pid))
     probe = SimpleNamespace(Windows=windows, Close=lambda **_: call('probe_close'))
-    word = SimpleNamespace(Documents=SimpleNamespace(Count=0, Add=lambda **_: probe, Open=opened),
-                           Quit=lambda: call('quit'), Options=SimpleNamespace(
-                               UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True))
-    client = SimpleNamespace(DispatchEx=lambda _: word, GetObject=lambda _: SimpleNamespace(ExecQuery=identify))
+    documents = SimpleNamespace(Count=0, Add=lambda **_: probe, Open=opened)
+    state.options = SimpleNamespace(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
+
+    class ApplicationProxy(SimpleNamespace):
+        def Quit(self):
+            call('quit')
+
+    def dispatch(_):
+        app = ApplicationProxy(Documents=documents, Options=state.options)
+        finalize(app, calls.append, 'release_application')
+        return app
+
+    client = SimpleNamespace(DispatchEx=dispatch, GetObject=lambda _: SimpleNamespace(ExecQuery=identify))
     monkeypatch.setitem(sys.modules, 'pythoncom', SimpleNamespace(CoInitialize=lambda: None, CoUninitialize=lambda: call('uninit')))
     monkeypatch.setitem(sys.modules, 'win32com', SimpleNamespace(client=client))
     monkeypatch.setitem(sys.modules, 'win32com.client', client)
@@ -255,6 +283,27 @@ def test_fresh_delayed_pdf_is_read_after_word_releases_it(word_server, when):
     assert not word_server.output.parent.exists()
 
 
+@pytest.mark.parametrize('failure,method', [
+    (None, None), ('export', 'ExportAsFixedFormat'), ('close', 'Close'), ('quit', 'Quit'),
+])
+def test_preview_releases_document_before_quitting_word(word_server, failure, method):
+    word_server.failure = failure
+    if failure:
+        with pytest.raises(ValueError) as error:
+            WordReportPreview().render(b'isolated', review={})
+        from traceback import extract_tb
+        cause = error.value.__cause__
+        assert isinstance(cause, RuntimeError) and str(cause) == f'first failure at {failure}'
+        assert method in [frame.name for frame in extract_tb(cause.__traceback__)]
+    else:
+        WordReportPreview().render(b'isolated', review={})
+    assert word_server.calls[-6:] == [
+        'close', 'release_document', 'quit', 'release_application', 'uninit', 'handle_close',
+    ]
+    assert vars(word_server.options) == dict(UpdateLinksAtOpen=True, UpdateLinksAtPrint=True, UpdateFieldsAtPrint=True)
+    assert not word_server.output.parent.exists()
+
+
 @pytest.mark.parametrize('failure', ['open', 'repaginate', 'export'])
 def test_first_word_failure_survives_close_quit_and_handle_errors(word_server, failure):
     word_server.failure = failure
@@ -262,7 +311,7 @@ def test_first_word_failure_survives_close_quit_and_handle_errors(word_server, f
     with pytest.raises(ValueError) as caught:
         WordReportPreview().render(b'isolated', review={})
     assert str(caught.value.__cause__) == f'first failure at {failure}'
-    assert word_server.calls[-3:] == ['quit', 'uninit', 'handle_close']
+    assert word_server.calls[-4:] == ['quit', 'release_application', 'uninit', 'handle_close']
 
 
 @pytest.mark.parametrize('kind', ['missing', 'empty', 'corrupt', 'invalid'])

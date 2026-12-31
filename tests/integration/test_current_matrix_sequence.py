@@ -185,23 +185,68 @@ def test_edited_size_survives_two_reorders_with_matching_sequence_methods_and_re
         output.rename(workspace['root'] / f'generated-{rise_first}.docx')
 
 
-@pytest.mark.office_integration
-def test_current_plan_preview_with_installed_word_and_later_result(workspace):
+def _check_word_preview(workspace, scratch, temperature):
     from base64 import b64decode
-    import pdfplumber
+    from contextlib import ExitStack
+    from time import monotonic
 
-    client = workspace['client']
-    _fill_current_results(workspace, '22.5')
-    publish(client, swap_temperature)
-    enter(client)
-    rendered = ok(preview(workspace))
+    import pdfplumber
+    import pythoncom
+    import win32api
+    import win32con
+    import win32event
+    from backend.infrastructure.office.report_authoring.visual_preview import WordReportPreview
+    from backend.shared.office_trace import trace_scope
+
+    handles, completed, interfaces = [], [], {}
+    with ExitStack() as stack:
+        def observe(event):
+            if event['phase'] == 'word_owned':
+                # A wait-only handle to the verified process survives PID reuse.
+                handle = win32api.OpenProcess(win32con.SYNCHRONIZE, False, event['owned_pid'])
+                stack.callback(handle.Close)
+                handles.append((event['owned_pid'], handle))
+            elif event.get('status') == 'passed':
+                completed.append((event['phase'], event.get('resource')))
+                if event['phase'] in ('com_initialize', 'com_uninitialize'):
+                    interfaces[event['phase']] = pythoncom._GetInterfaceCount()
+
+        with trace_scope(observer=observe, work_root=scratch):
+            rendered = ok(preview(workspace))
+        (pid, handle), = handles
+        started = monotonic()
+        # A bare Word instance can take over 10 s to exit after releasing every interface.
+        exited = win32event.WaitForSingleObject(handle, 30000) == win32event.WAIT_OBJECT_0
+        waited = monotonic() - started
+        assert exited, f'Word {pid} still alive after {waited:.2f} s, {interfaces=}'
+    assert {('close', None), ('quit', None), ('com_uninitialize', None),
+            ('cleanup', 'process_handle'), ('cleanup', 'temporary_directory')} <= set(completed)
+    assert WordReportPreview.available() and not list(scratch.iterdir())
+    assert interfaces['com_uninitialize'] == interfaces['com_initialize']
     with pdfplumber.open(BytesIO(b64decode(rendered['content_base64']))) as pdf:
         assert rendered['page_count'] == len(pdf.pages)
         visible = ''.join(''.join((page.extract_text(use_text_flow=True) or '').split()) for page in pdf.pages)
-    for token in ('5pcs', 'Enteredbytheoperator', '22.5', 'Nodetriment'):
+    for token in ('5pcs', 'Enteredbytheoperator', temperature, 'Nodetriment'):
         assert token in visible, visible
+    print(f'Word preview {temperature} C, PID {pid} exited after {waited:.2f} s wait, '
+          f'{interfaces=}, cleanup verified, PDF pages={rendered["page_count"]}')
+
+
+@pytest.mark.office_integration
+def test_current_plan_preview_with_installed_word_and_later_result(workspace):
+    from itertools import pairwise
+
+    client = workspace['client']
+    _fill_current_results(workspace, '20.5')
+    publish(client, swap_temperature)
+    enter(client)
+    scratch = workspace['root'] / 'word-preview'
+    scratch.mkdir()
     temp = target(snapshot(workspace['factory']), 1)
-    ok(client.post(DRAFTS, json=edit(1, **temp, result='23.5', observation='', comment='Pass', current_execution=True)))
+    for version, (temperature, updated) in enumerate(pairwise(('20.5', '21.5', '22.5', '23.5')), 1):
+        _check_word_preview(workspace, scratch, temperature)
+        ok(client.post(DRAFTS, json=edit(version, **temp, result=updated,
+                                         observation='', comment='Pass', current_execution=True)))
     report = Document(generate(workspace))
     check_document(report, True, with_results=False)
     assert '23.5' in report.element.xml and '22.5' not in report.element.xml
