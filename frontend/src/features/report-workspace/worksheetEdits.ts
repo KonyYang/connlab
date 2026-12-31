@@ -2,7 +2,7 @@ import {ApiRequestError} from '../../api/client';
 import {
   confirmWorksheetResult, getWorksheetDrafts, retryWorksheetSnapshot, saveWorksheetDraft, submitWorksheetBatch,
   type Outcome, type WorksheetBatch, type WorksheetBatchResult, type WorksheetConfirmation, type WorksheetDraft,
-  type WorksheetDrafts, type WorksheetReviewAction, type WorksheetSkip, type WorksheetWrite, type QuickFillSource,
+  type WorksheetDrafts, type WorksheetIdentity, type WorksheetReviewAction, type WorksheetSkip, type WorksheetWrite, type QuickFillSource,
 } from '../../api/resultsWorksheet';
 import {runtimeLocalStorage, runtimeSessionStorage as tab} from '../../runtimeEnvironment';
 import {checkBatch, checkWrite, rowKey, rowValues, sameText, sameSource, type Row} from './worksheetReplies';
@@ -109,6 +109,7 @@ function failure(cause:unknown) {
 export class WorksheetEdits {
   readonly currentExecution:boolean;
   matrixMoved=false;
+  renumberedStep?:WorksheetIdentity;
   private readonly history=new QuickHistory();
   testing?:QuickLookup;
   onCellAction?:(value:Row,field:Field,latest?:boolean)=>void;
@@ -177,7 +178,8 @@ export class WorksheetEdits {
     this.recover();
   }
   get snapshot() {return this.entries;}
-  savedOnUpdatedMatrix() {
+  savedOnUpdatedMatrix(step?:WorksheetIdentity) {
+    this.renumberedStep=step;
     this.matrixMoved=true;
     this.publish();
   }
@@ -699,6 +701,7 @@ export class WorksheetEdits {
     // Acknowledge the request without attaching the new key or progress to this old view.
     const key=rowKey(sent);
     const entry=this.entries.get(key)!;
+    this.renumberedStep=saved.matrix_id===sent.matrix_id?saved:undefined;
     this.matrixMoved=true;
     if (sameText(entry.value,sent) && (!entry.commentEdited || sent.comment_edited)) {
       this.update(key,{value:entry.value});

@@ -20,7 +20,9 @@ import {useCurrentExecution} from './useCurrentExecution';
 type ConfirmationNote={message:string;value?:Row;version?:number;revision:number;management?:number};
 type Undo={group:string;revision:number;request:string;count:number};
 type Problem={message:string;retry?:TestedCommand;backup?:boolean};
-type Props={onExecuting?:(pending:boolean)=>void;confirmation?:Confirmation;project:string;matrix:string;group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
+type Props={onExecuting?:(pending:boolean)=>void;confirmation?:Confirmation;project:string;matrix:string;
+  matrixRevision?:number;onNewerPlan?:(snapshot:TestedSnapshot)=>void;
+  group:WorksheetGroup;groups:WorksheetGroup[];exclusions:string;evidence?:string;children:ReactNode};
 
 // The server owns the history. This tab remembers only its own latest command
 // so a chapter change cannot turn Undo into a reversal of another user's work.
@@ -138,7 +140,7 @@ function useProgressRevisions(project:string,matrix:string,data?:TestedSnapshot,
   return {execution,management};
 }
 
-function useProgress({onExecuting,project,matrix,group,groups,exclusions,evidence,confirmation}:Props) {
+function useProgress({onExecuting,project,matrix,matrixRevision,onNewerPlan,group,groups,exclusions,evidence,confirmation}:Props) {
   const env=getRuntimeEnvironment();
   const scope=JSON.stringify([env?.environment,env?.instance_id,project,matrix]);
   const [data,setData]=useState<TestedSnapshot>();
@@ -179,6 +181,9 @@ function useProgress({onExecuting,project,matrix,group,groups,exclusions,evidenc
         const next=await getTested(project,matrix,signal);
         if(id!==generation.current || signal.aborted) return;
         if(!matches(next)) throw new Error();
+        // A notification is only a hint. Only a fresh response from this project's API can move the sheet.
+        if (matrixRevision!==undefined && next.current_execution && typeof next.matrix_revision==='number' &&
+            Number.isSafeInteger(next.matrix_revision) && next.matrix_revision>matrixRevision) onNewerPlan?.(next);
         setData(old=>newerProgress(old,next));
         setProblem(old=>old?.retry || old?.backup?old:undefined);
       } catch {
@@ -207,7 +212,7 @@ function useProgress({onExecuting,project,matrix,group,groups,exclusions,evidenc
       stop();
       stopResults?.();
     };
-  },[project,matrix,attempt,exclusions]);
+  },[project,matrix,attempt,exclusions,matrixRevision,onNewerPlan]);
 
   async function send(command:TestedCommand) {
     if(busy.current) return;

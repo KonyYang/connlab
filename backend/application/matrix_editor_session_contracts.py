@@ -115,6 +115,13 @@ class MatrixEditorSessionDraftConflictError(MatrixEditorSessionError):
     """Raised when saved editor draft tokens are missing or stale."""
 
 
+class MatrixConditionChange(MatrixEditorSessionError):
+    def __init__(self, steps: list[str], token: str):
+        super().__init__("The test condition changed for steps with recorded execution or results.")
+        self.steps = steps
+        self.token = token
+
+
 class ProjectStore(Protocol):
     """Project lookup operations required by this service."""
 
@@ -137,6 +144,8 @@ class ConfirmedStore(Protocol):
         previous_active_confirmed_matrix_id: str,
         snapshot: ConfirmedMatrixSnapshot,
         superseded_reason: str | None = None,
+        condition_action: str | None = None,
+        condition_token: str | None = None,
     ) -> ConfirmedMatrixSnapshot:
         """Supersede active authority and persist new active snapshot atomically."""
 
@@ -315,6 +324,7 @@ class MatrixEditorSessionSeed:
     saved_payload_signature: str | None = None
     point_profile_warning: str | None = None
     point_profile_prefilled_from_legacy: bool = False
+    current_plan: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -347,6 +357,8 @@ class MatrixEditorSessionConfirmCommand:
     point_overrides: tuple[MatrixStepPointOverride, ...] | None = None
     reviewed_matrix_id: str | None = None
     reviewed_signature: str | None = None
+    condition_action: Literal["correct", "retest"] | None = None
+    condition_token: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -183,6 +183,7 @@ class MatrixEditorSessionService(
             active.version.confirmed_revision if active is not None else None
         )
         active_source_import_id = active.version.source_import_id if active is not None else None
+        current_plan = bool(active and self._confirmed.is_current_copy(active_confirmed_matrix_id))
         active_source_snapshot_id = active.version.source_snapshot_id if active is not None else None
         source_snapshot = (
             self._sources.get_snapshot(editor_source_snapshot_id)
@@ -192,6 +193,7 @@ class MatrixEditorSessionService(
         if source_snapshot is None:
             return MatrixEditorSessionSeed(
                 project_id=project_id,
+                current_plan=current_plan,
                 active_confirmed_matrix_id=active_confirmed_matrix_id,
                 active_confirmed_revision=active_confirmed_revision,
                 active_source_import_id=active_source_import_id,
@@ -225,6 +227,7 @@ class MatrixEditorSessionService(
         )
         return MatrixEditorSessionSeed(
             project_id=project_id,
+            current_plan=current_plan,
             active_confirmed_matrix_id=active_confirmed_matrix_id,
             active_confirmed_revision=active_confirmed_revision,
             active_source_import_id=active_source_import_id,
@@ -519,6 +522,7 @@ class MatrixEditorSessionService(
                                 "Confirm payload differs from the saved Matrix draft. Save again before confirming."
                             )
                         return self._publish_saved_revision_result(
+                            command=command,
                             project_id=command.project_id,
                             saved_draft=saved_draft,
                             active=active,
@@ -551,6 +555,7 @@ class MatrixEditorSessionService(
                     "Confirm payload differs from the saved Matrix draft. Save again before confirming."
                 )
             return self._publish_saved_revision_result(
+                command=command,
                 project_id=command.project_id,
                 saved_draft=saved_draft,
                 active=active,

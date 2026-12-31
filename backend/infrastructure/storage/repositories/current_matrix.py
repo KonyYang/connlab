@@ -1,11 +1,15 @@
 """Publish a current-only Matrix in an explicitly isolated project copy."""
 from dataclasses import replace
+from hashlib import sha256
 import json
+from uuid import uuid4
 
 from sqlalchemy import delete, func, or_, select, update
 
-from backend.application.matrix_editor_session_contracts import MatrixEditorSessionDraftConflictError as Conflict
-from backend.application.matrix_step_identity import current_plan_snapshot, current_step_keys, quantity_key
+from backend.application.matrix_editor_session_contracts import (
+    MatrixConditionChange, MatrixEditorSessionDraftConflictError as Conflict,
+)
+from backend.application.matrix_step_identity import changed_conditions, current_plan_snapshot, current_step_keys, quantity_key
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.domain.group_progress import test_times
 from backend.domain.step_execution import ExecutionStart, validate_history
@@ -52,22 +56,27 @@ def enable_current_copy(session, project_id):
         session.flush()
 
 
-def _execution(store, root, targets):
+def _execution(store, root, retained):
     """Close the working journal at publication. Carry real times, never inferred decisions."""
     history = store.progress_history(root.project_id, root.confirmed_matrix_id)
     initial = decode_start(root.current_execution_json)
     states = validate_history(history, initial=initial)
     times = test_times(history, initial=initial)
-    if not states.keys() <= targets.keys():
+    if any(key not in retained for key in states):
         raise Conflict('A changed step has recorded execution. The plan and its data have been kept.')
     changes = dict(initial.last_changed)
     for revision, event in enumerate(history, start=initial.revision + 1):
         for change in event['changes']:
             changes[change['group_id'], change['row_id'], change['step_token']] = revision
+    return ExecutionStart(states, times, changes)
+
+
+def _remap_execution(facts, targets, retained):
     return encode_start(ExecutionStart(
-        {targets[k]: v for k, v in states.items()},
-        {targets[k]: v for k, v in times.items() if v},
-        {targets[k]: v for k, v in changes.items()},
+        # A cancelled check contributes only its concurrency counter to a new condition.
+        {retained[k]: v if k in targets else 'unknown' for k, v in facts.states.items()},
+        {targets[k]: v for k, v in facts.tested_at.items() if v and k in targets},
+        {retained[k]: v for k, v in facts.last_changed.items()},
     ))
 
 
@@ -89,6 +98,7 @@ def _check_retired_references(session, previous, snapshot):
 
 
 def _check_links(store, previous, snapshot, targets):
+    from backend.application.report_authoring.internal_state import ordinary_template_workspace
     project = previous.version.project_id
     if store.management_events(project) or store.group_records(project):
         raise Conflict('This copy contains group records or retests. Keep the existing plan.')
@@ -97,7 +107,8 @@ def _check_links(store, previous, snapshot, targets):
             raise Conflict('This copy contains protected measurements or records. Keep the existing plan.')
     reports = ReportAuthoringRepository(store.session)
     report = reports.get(project)
-    if (report.outputs or report.delivery or report.results or report.customer_outputs or report.assembly_plan
+    if ((report.outputs and not ordinary_template_workspace(report))
+            or report.delivery or report.results or report.customer_outputs or report.assembly_plan
             or any(d.get('formal_release') is True for d in reports.completed_deliveries(project))):
         raise Conflict('This copy contains protected report records. Keep the existing plan.')
     _check_retired_references(store.session, previous, snapshot)
@@ -114,17 +125,66 @@ def _check_links(store, previous, snapshot, targets):
         reports.save(replace(report, mappings=tuple(mappings)), report.revision)
 
 
-def _worksheet_moves(session, root, targets):
+def _worksheet_moves(session, root, targets, retained=None):
+    """Protect signed and professional data before offering any ordinary condition choice."""
     moves = []
-    for record in session.scalars(select(Worksheet).where(Worksheet.matrix_id == root.confirmed_matrix_id)):
+    changed = {}
+    rows = select(Worksheet).where(Worksheet.matrix_id == root.confirmed_matrix_id).order_by(Worksheet.version.desc())
+    for record in session.scalars(rows):
         key = record.group_id, record.row_id, record.step_token
-        target = targets.get(key)
+        target = targets.get(key) or (retained or {}).get(key)
         payload = json.loads(record.payload_json)
-        if not target or payload.get('decision') or payload.get('measurement_id'):
+        if not target or any(payload.get(field) for field in (
+                'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
             raise Conflict('This change would detach a recorded result. Its original plan has been kept.')
+        if key not in targets and key not in changed:
+            if any(payload.get(field) for field in (
+                    'base_result', 'base_comment', 'customer_exemption', 'excluded_from_execution',
+                    'exclusion_reason', 'suggestion_id', 'quick_fill', 'na_previous_comment')):
+                raise Conflict('A changed step has protected data. Its original plan has been kept.')
+            changed[key] = payload
         if target != key:
             moves.append((record, payload, target))
-    return moves
+    return moves, changed
+
+
+def _resolve_conditions(previous, plan, facts, changed, targets, retained, action, token):
+    affected = {key for key, state in facts.states.items() if state == 'tested' and key not in targets}
+    affected.update(k for k, row in changed.items() if any(row.get(f) for f in ('result', 'comment', 'observation')))
+    if not affected:
+        if action or token:
+            raise Conflict('The affected tests changed. Check the current plan before confirming.')
+        return {}
+    changes = changed_conditions(previous, plan, {k: retained[k] for k in sorted(affected)})
+    if changes.keys() != affected:
+        raise Conflict('A changed step has recorded execution or results. Its original plan has been kept.')
+    # Bind the decision to the affected facts, not the whole project's activity or new random row IDs.
+    evidence = [(k, label, changed.get(k, {}).get('version'), facts.last_changed.get(k))
+                for k, (label, _) in changes.items()]
+    basis = [plan.version.confirmed_matrix_id, plan.version.confirmed_revision, evidence]
+    expected = sha256(json.dumps(basis).encode()).hexdigest()
+    if token != expected or action not in ('correct', 'retest'):
+        raise MatrixConditionChange([label for label, _ in changes.values()], expected)
+    if action == 'correct':
+        targets.update({k: retained[k] for k in affected})
+        return {}
+    return {retained[k]: dict(condition=old, tested_at=facts.tested_at.get(k),
+                              state=facts.states.get(k, 'unknown'), worksheet_version=changed.get(k, {}).get('version', 0))
+            for k, (_, old) in changes.items()}
+
+
+def _start_retests(session, plan, retests):
+    # Keep the original entry and execution time. Only this blank row is current for the new condition.
+    for (group, row, step), prior in retests.items():
+        version = prior['worksheet_version'] + 1
+        payload = dict(group_id=group, row_id=row, step_token=step, version=version, current_execution=True,
+                       prior_execution=prior, result='', comment='', observation='', observation_mode='result',
+                       decision=None, basis='none', base_result='', base_comment='', body_fields={})
+        raw = json.dumps(payload, ensure_ascii=False)
+        session.add(Worksheet(project_id=plan.version.project_id, matrix_id=plan.version.confirmed_matrix_id,
+                              group_id=group, row_id=row, step_token=step, version=version,
+                              request_id=str(uuid4()), request_sha256=sha256(raw.encode()).hexdigest(),
+                              saved_at=plan.version.confirmed_at, payload_json=raw))
 
 
 def _replace_axis(session, root_id, model, order, items):
@@ -135,7 +195,7 @@ def _replace_axis(session, root_id, model, order, items):
         session.merge(item)
 
 
-def publish_current(repository, root, published):
+def publish_current(repository, root, published, condition_action=None, condition_token=None):
     """One transaction, one current root. Never activate this path for an existing library implicitly."""
     from .confirmed_matrix_authority import _to_group_models, _to_row_models, _to_version_model
     session = repository._session
@@ -144,6 +204,7 @@ def publish_current(repository, root, published):
     snapshot = current_plan_snapshot(previous, published)
     _require_complete_bindings(snapshot)
     targets = current_step_keys(previous, snapshot)
+    retained = current_step_keys(previous, snapshot, require_same_scope=False)
     # Take SQLite's write reservation before reading any worksheet data.
     locked = session.execute(update(Matrix).where(
         Matrix.confirmed_matrix_id == matrix, Matrix.is_active_authority.is_(True),
@@ -153,9 +214,12 @@ def publish_current(repository, root, published):
     if locked.rowcount != 1:
         raise LookupError('The current plan changed during publication.')
     store = WorksheetRepository(session)
-    start = _execution(store, root, targets)
-    moves = _worksheet_moves(session, root, targets)
+    facts = _execution(store, root, retained)
+    moves, changed = _worksheet_moves(session, root, targets, retained)
     _check_links(store, previous, snapshot, targets)
+    retests = _resolve_conditions(previous, snapshot, facts, changed, targets, retained,
+                                  condition_action, condition_token)
+    start = _remap_execution(facts, targets, retained)
     old_draft = session.get(Scratch, root.project_matrix_draft_id)
     scratch = session.get(Scratch, snapshot.version.project_matrix_draft_id)
     scratch.base_confirmed_matrix_id = None
@@ -172,6 +236,7 @@ def publish_current(repository, root, published):
         record.group_id, record.row_id, record.step_token = target
         payload.update(group_id=target[0], row_id=target[1], step_token=target[2])
         record.payload_json = json.dumps(payload, ensure_ascii=False)
+    _start_retests(session, snapshot, retests)
     session.flush()
     for model, order in ((Group, Group.group_order), (Row, Row.row_order)):
         session.execute(delete(model).where(model.confirmed_matrix_id == matrix, order < 0))

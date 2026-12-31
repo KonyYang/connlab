@@ -106,6 +106,7 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
     def project(events):
         result = execution_snapshot(plan, events, notes, active, exclusions, professional, initial=initial, drafts=drafts)
         result['management_revision'] = len(management)
+        result['matrix_revision'] = snapshot.version.confirmed_revision
         result['result_confirmation'] = True
         result['current_execution'] = True
         from ..group_completion_service import navigation
@@ -165,6 +166,12 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
     if batch != ('scope' in command) or (batch and not command['scope']):
         raise ValueError('A current group scope is required only for whole-group changes.')
     reordered = command is not original
+    # A current plan keeps its Matrix ID. A moved step still needs a verifiable
+    # destination, including when the client retries or the action was a no-op.
+    relocation = {}
+    if current_execution and reordered:
+        relocation = dict(retargeted_request_id=original['request_id'],
+                          retargeted_step={key: command[key] for key in ('group_id', 'row_id', 'step_token')})
     retry = (service.store.applied_step_action(command, history) if current_execution and not batch
              and 'row_id' in command and 'step_token' in command else previous)
     if retry and command['request_id'] == retry['command']['request_id']:
@@ -172,7 +179,7 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
             command = dict(command, revision=retry['command']['revision'])
         if command != retry['command']:
             raise Conflict('This Tested request ID has already been used.')
-        receipt = dict(current, changed=len(retry['changes']))
+        receipt = dict(current, changed=len(retry['changes']), **relocation)
         if current_execution:
             receipt['adopted'] = adopted_receipt(service, read.plan, command['request_id'])
         return receipt
@@ -194,7 +201,7 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
         if prior_scope and prior_scope != current['scopes'].get(command['group_id']):
             raise Conflict('The applicable steps changed. Refresh and check this group before undoing.')
     if not changes:
-        return dict(current, changed=0, **({'adopted': []} if current_execution else {}))
+        return dict(current, changed=0, **relocation, **({'adopted': []} if current_execution else {}))
     for change in changes:
         row = rows.get(step_key(change))
         if not row or row['state'] != change['before']:
@@ -216,4 +223,4 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
                                                    event['saved_at'], preserve_values)
                               if command['action'] == 'test' else [])
     service.store.append_progress(project_id, event)
-    return dict(updated, read_only=None, changed=len(changes))
+    return dict(updated, read_only=None, changed=len(changes), **relocation)

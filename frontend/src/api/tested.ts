@@ -17,6 +17,7 @@ export type ExecutionCounts = {
   not_tested:number; not_applicable:number; incomplete:number; conflict:number;
 };
 export type TestedSnapshot = {
+  matrix_revision?:number;
   current_execution?:boolean;
   result_confirmation?:boolean;
   management_revision?:number;
@@ -42,6 +43,7 @@ export type TestedCommand = {
 );
 export type TestedReceipt = TestedSnapshot & {
   changed:number;snapshot_failed?:boolean;adopted?:WorksheetDraft[];retargeted_request_id?:string;
+  retargeted_step?:WorksheetIdentity;
 };
 const url=(project:string)=>'/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/worksheet/tested';
 export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>

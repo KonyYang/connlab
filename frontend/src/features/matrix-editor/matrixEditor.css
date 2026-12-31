@@ -218,6 +218,9 @@
 .mx-review h2 { font-size: 18px; margin: 0; }
 .mx-review p { margin: 4px 0; }
 .mx-review .cl-bar { justify-content: end; }
+.mx-review.mx-condition { width: min(640px, 93vw); }
+.mx-condition .cl-bar { flex-wrap: wrap; }
+.mx-condition ul { margin: 0 0 12px; padding-left: 20px; }
 .mx-review-body { overflow: auto; padding: 10px 16px 16px; }
 .mx-review-body table { width: 100%; table-layout: fixed; margin-top: 10px; border-collapse: collapse; }
 .mx-review-body :is(th,td) { padding: 7px; text-align: left; vertical-align: top; border: 1px solid var(--cl-line); white-space: pre-wrap; }

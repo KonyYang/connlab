@@ -115,7 +115,7 @@ def inventory(root, *, exclude_portable=False, excluded_files=()):
     return sorted(result, key=lambda row: row["relative_path"])
 
 
-def copy_verified(source, target, entries):
+def copy_verified(source, target, entries, *, exclude_portable=False):
     source = checked_path(source)
     target = checked_path(target, must_exist=False)
     if target.exists():
@@ -142,7 +142,7 @@ def copy_verified(source, target, entries):
                 os.fsync(writer.fileno())
             if destination.stat().st_size != entry["size"] or file_hash(destination) != entry["sha256"]:
                 raise ProjectLibraryConflict("A source file changed while it was being copied. Review and retry.")
-    if inventory(source) != entries:
+    if inventory(source, exclude_portable=exclude_portable) != entries:
         raise ProjectLibraryConflict("Source files changed during intake. Review the source again.")
 
 

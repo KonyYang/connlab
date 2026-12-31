@@ -16,6 +16,7 @@ from tests.integration.test_current_step_samples import set_notes
 
 @pytest.mark.parametrize('note', [
     'Previous run tested 2/5 samples.', 'Previous run: 2 of 5 samples tested.',
+    'Previous run, tested 2/5 samples.', '上次测试，已测2/5样品',
     'Photo 2 of 5 samples tested in the training example.',
 ])
 def test_narrative_counts_do_not_record_the_current_sample_coverage(editor, note):
@@ -61,6 +62,13 @@ def test_local_coverage_in_a_measurement_step_and_a_description(editor):
     ('sample_note', 'tested 2/5 samples', True),
     ('condition', 'tested 2/5 samples', True),
     ('method', 'tested 2/5 samples', True),
+    ('sample_note', 'Previous run, tested 2/5 samples.', False),
+    ('sample_note', '上次测试，已测2/5样品', False),
+    ('sample_note', 'Current run: tested 2/5 samples.', True),
+    ('sample_note', 'Tested 2/5 samples only.', True),
+    ('sample_note', '本次仅测试2/5样品', True),
+    ('condition', 'Current run: tested 2/5 samples.', True),
+    ('method', 'Current run: tested 2/5 samples.', True),
 ])
 def test_manual_pass_is_current_only_for_an_executed_scope(lab, render, field, text, partial):
     client = lab['client']

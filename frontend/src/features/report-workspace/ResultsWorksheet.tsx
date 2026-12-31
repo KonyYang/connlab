@@ -15,9 +15,11 @@ import {ReadingPeerChapter,useInternalReport} from './reportContentMode';
 import type {Outcome, WorksheetGroup, WorksheetRow as Step, WordGroup} from '../../api/resultsWorksheet';
 import {ActionBar, ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
-import type {StepLink} from './stepLink';
+import {followStepLink,type StepLink} from './stepLink';
+import type {TestedSnapshot} from '../../api/tested';
 import {locateTarget} from './worksheetComparison';
 import {initialStep, rememberStep, useWorksheet, useWorksheetFlush} from './useWorksheet';
+import {VerifiedReadContext} from './verifiedRead';
 import {rowKey,rowValues, type Entry} from './worksheetEdits';
 import {usePreviewReader} from './previewInputs';
 import {WorksheetAttention} from './WorksheetAttention';
@@ -47,11 +49,19 @@ type ImportPosition = ScrollPosition & {step:StepLink;wide:boolean;field:Workshe
 
 export default function ResultsWorksheet(props:Props) {
   const [attempt,retry]=useState(0);
+  const [move,follow]=useState<{scope:string;step:StepLink;revision?:number}>();
   const basisVisit=useRef<BasisVisit>({});
   const restoredImport=useRef<ImportPosition | undefined>(undefined);
-  return <Sheet key={JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision,attempt])}
-    basisVisit={basisVisit}
-    {...props} retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
+  const scope=JSON.stringify([props.projectId,props.matrixId,props.target,props.reportRevision]);
+  const destination=move?.scope===scope?move.step:undefined;
+  const onMove=useCallback((step:StepLink,revision?:number)=>{
+    follow({scope,step,revision});
+  },[scope]);
+  const sheet=<Sheet key={JSON.stringify([scope,destination,move?.revision,attempt])} basisVisit={basisVisit}
+    {...props} target={destination ?? props.target} onMove={onMove}
+    retry={()=>retry(n=>n+1)} restoredImport={restoredImport}/>;
+  // A previously staged read still contains the old step numbers.
+  return destination?<VerifiedReadContext.Provider value={undefined}>{sheet}</VerifiedReadContext.Provider>:sheet;
 }
 const decisionStatus: Record<Outcome,string> = {
   pass:'Result confirmed',fail:'Result confirmed',pending:'Pending review',not_applicable:'Not applicable',
@@ -85,8 +95,9 @@ function restoreImportPosition(grid: HTMLDivElement, saved: ImportPosition) {
   (field ?? row?.querySelector<HTMLElement>('td[data-result]'))?.focus({preventScroll:true});
 }
 
-function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
-  openEvidence,sources,onDataTools,restoredImport,basisVisit}: Props & {basisVisit:RefObject<BasisVisit>;retry:()=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
+function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChange,onPendingChange,disabled,reportSave,photoEditor,
+  openEvidence,sources,onDataTools,restoredImport,basisVisit}: Props & {basisVisit:RefObject<BasisVisit>;retry:()=>void;
+    onMove:(step:StepLink,revision?:number)=>void;restoredImport:RefObject<ImportPosition | undefined>}) {
   const visible=useReportVisit()?.active ?? true;
   const [origin]=useState(target);
   const internal=useInternalReport();
@@ -169,7 +180,22 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
     item.key===exception && item.proposal ? {...item,proposal:undefined,reason:'Review individually'} : item
   ),[available,exception]);
   const [executing,setExecuting]=useState(false);
+  const [peerPlan,setPeerPlan]=useState<TestedSnapshot>();
   const pending=executing || unsaved || writeLocked || adoption.refresh || !!edits?.composingInput;
+  useLayoutEffect(()=>{
+    // Remount only after every queued edit has its own receipt. Never apply a moved result to the old grid.
+    if (!plan || !edits || pending || importing || !visible) return;
+    let step=edits.renumberedStep;
+    if (!step && peerPlan && edits.currentExecution && edits.canRefreshRows && selected && group) {
+      const matches=peerPlan.rows.filter(item=>item.group_id===group.id && item.row_id===selected.row);
+      if (matches.length===1 && group.rows.filter(item=>item.row_id===selected.row).length===1)
+        step=matches[0];
+    }
+    if (!step?.step_token) return;
+    const next={projectId,matrix:plan.matrix_id,group:step.group_id,row:step.row_id,token:step.step_token};
+    followStepLink(origin,next);
+    onMove(next,peerPlan?.matrix_revision);
+  },[edits,entries,pending,importing,plan,onMove,projectId,visible,selected,group,origin,peerPlan]);
   const writing=executing || writeLocked || Array.from(entries.values()).some(e=>e.status==='confirming');
   const flush=useWorksheetFlush(edits,entries,adoption.refresh);
   const onAuthored=reportSave?.onAuthored;
@@ -448,6 +474,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onStepChange,onPen
         <ActionButton size="compact" icon="refresh" onClick={retry}>Retry</ActionButton></div>}
       {!plan && !error && <div role="status">Loading test results…</div>}
       {plan && progress && group && comparison && active && activeKey && <TestedProvider key={JSON.stringify([projectId,plan.matrix_id])}
+        matrixRevision={plan.revision} onNewerPlan={setPeerPlan}
         onExecuting={setExecuting} project={projectId} matrix={plan.matrix_id} group={group} groups={plan.groups} exclusions={exclusions+edits?.progressEpoch} evidence={evidence && evidence+edits?.progressEpoch}
         confirmation={edits && word ? {direct:internal,edits,word,projection,comparison,targets,exception,groups:progress.groups,signer:leader.signer,flush,onEdit,
           locked:!!(readingPeer || readOnly || writeLocked || edits.checking || batch || adoption.stale || peerIssue || reportSave?.generating)} : undefined}>

@@ -237,6 +237,35 @@ def test_typed_na_restores_only_eligible_current_verdict_and_waiver(lab, render)
     assert preview(lab)['working_copy']
 
 
+@pytest.mark.parametrize("fragments", [("No", "Not", "Not applicabl"), ("Not appl",), ()])
+def test_long_keyboard_exclusion_restores_the_manual_verdict(lab, render, fragments):
+    client, _, _ = begin(lab)
+    temperature(client, 0, '20')
+    for version, comment in enumerate(("Fail", *fragments, "Not applicable"), start=1):
+        saved = ok(client.post(DRAFTS, json=edit(version, **step(1), result='Cracked', comment=comment,
+                                                 comment_edited=True, observation='Private observation')))
+        assert saved['comment'] == comment and not saved.get('excluded_from_execution')
+        if comment in fragments:
+            # An independently valid word is allowed until the user types the longer label.
+            assert preview(lab)['working_copy'] == (comment != 'No')
+    applicability(client, 1, 'exclude')
+    restored = applicability(client, 1, 'restore')
+    assert (restored['comment'], restored['observation']) == ('Fail', 'Private observation')
+    assert not preview(lab)['working_copy']
+    assert cells(render.docs[-1]) == [['Cracked', 'Fail'], ['20', 'Pass']]
+
+
+def test_unfinished_applicability_text_without_a_previous_verdict_is_a_draft(lab, render):
+    client, _, _ = begin(lab)
+    temperature(client, 0, '20', 'Not applicabl', comment_edited=True)
+    assert preview(lab)['working_copy']
+    temperature(client, 1, '20', 'No', comment_edited=True)
+    assert not preview(lab)['working_copy']
+    temperature(client, 2, '20', 'Not applicable', comment_edited=True)
+    applicability(client, 2, 'exclude')
+    assert applicability(client, 2, 'restore')['comment'] == 'No'
+
+
 def test_typed_na_does_not_turn_an_automatic_visual_pass_into_a_manual_verdict(lab, render):
     client, _, _ = begin(lab)
     ok(client.post(DRAFTS, json=edit(1, **step(1), result='No detriment', comment='N/A',

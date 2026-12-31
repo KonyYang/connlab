@@ -16,6 +16,53 @@ def uses_report_content(state):
     return bool((state.live or {}).get('document_content'))
 
 
+def ordinary_template_workspace(state):
+    """Template-backed content stays editable after chapter edits and one-way generation."""
+    if not state.outputs or not is_internal(state) or state.live.get('imported_issued'):
+        return False
+    if not uses_report_content(state):
+        return bool(state.outputs[-1].get('evidence', {}).get('initial_template') and untouched_template(state))
+    content = state.live.get('document_content') or {}
+    return bool(state.base_source_id and content.get('template_origin_source_id') == state.base_source_id
+                and content.get('source_id') == state.outputs[-1].get('output_id'))
+
+
+def _matrix_grids(content, number):
+    """Ignore narrative and photo edits when identifying changes to the generated grids."""
+    return [block['rows'] for chapter in content['chapters'] if chapter['number'] == number
+            for block in chapter['blocks'] if block['kind'] == 'table']
+
+
+def _authored_methods(generated, before, after):
+    """Remember only the original fingerprint of each manually changed method cell."""
+    from .project_information import digest
+    if len(before) != 1 or len(after) != 1 or len(before[0]) != len(after[0]):
+        return None
+    if 5 not in generated['chapters'] and not generated.get('method_cells'):
+        return None
+    cells = {(i, j): stamp for i, j, stamp in generated.get('method_cells', ())}
+    for i, (old, new) in enumerate(zip(before[0], after[0])):
+        if len(old) != 4 or len(new) != 4 or old[0] != new[0] or (not i and old != new):
+            return None
+        for j, value in enumerate(new):
+            if old[j] != value:
+                original = cells.setdefault((i, j), digest(old[j].strip()))
+                if digest(value.strip()) == original:
+                    del cells[i, j]
+    return [[i, j, stamp] for (i, j), stamp in cells.items()]
+
+
+def generated_tables(state):
+    if not ordinary_template_workspace(state) or not uses_report_content(state):
+        return None
+    if generated := state.live.get('generated_tables'):
+        return generated
+    # A pre-upgrade template is safe only while the initial content is still current.
+    if len(state.outputs) == 1 and state.live.get('initial_template_id') == latest(state).source_id:
+        return dict(signature=None, chapters=[4, 5, 6])
+    return None
+
+
 def migrated_layout_origin(state):
     """An adopted layout is provenance. Its source identity still records the old Word exactly."""
     if not uses_report_content(state):
@@ -191,7 +238,7 @@ def require_revision(live, project, expected):
 
 
 def persist(live, previous, updated, label, *, check=None, new_revision=False, new_draft=False, adoption=False,
-            content_storage=False, saved_projection=None, accepted_content_source_id=None):
+            content_storage=False, saved_projection=None, accepted_content_source_id=None, table_signature=None):
     """Append a report version and its structured projection under one optimistic reservation."""
     from .internal_content import project_content
     if updated.project_id != previous.project_id or not updated.outputs:
@@ -251,8 +298,19 @@ def persist(live, previous, updated, label, *, check=None, new_revision=False, n
         updated = replace(updated, outputs=(*updated.outputs[:-1], record))
     if not previous.outputs and updated.outputs[-1].get('evidence', {}).get('initial_template') and not adoption:
         marker['initial_template_id'] = item.source_id
+        if stored and table_signature:
+            marker['generated_tables'] = dict(signature=table_signature, chapters=[4, 5, 6])
     elif old.get('initial_template_id') == item.source_id and not marker.get('generation'):
         marker['initial_template_id'] = item.source_id
+    if template_origin and (generated := generated_tables(previous)):
+        unchanged = [n for n in generated['chapters'] if _matrix_grids(old['content'], n) == _matrix_grids(content, n)]
+        if 6 in unchanged:
+            if 5 not in unchanged:
+                cells = _authored_methods(generated, _matrix_grids(old['content'], 5), _matrix_grids(content, 5))
+                if cells == []:
+                    unchanged.append(5)
+                generated = dict(generated, method_cells=cells)
+            marker['generated_tables'] = dict(generated, chapters=unchanged)
     if withdrawing or new_revision or previous.base_source_id != updated.base_source_id:
         marker.pop('generation', None)
         if withdrawing and updated.live.get('generation'):
@@ -307,7 +365,8 @@ def initial(preparation, state, *, check=None, inputs=None, review=''):
             revision=state.revision, choice='template', review=review, previous_id=latest(state).source_id))
         updated = replace(updated, live=marker, assembly_plan=None)
     return persist(live, state, replace(updated, outputs=(*state.outputs, record)), 'Created from the approved template',
-                   check=check, new_draft=bool(state.outputs), content_storage=content_storage)
+                   check=check, new_draft=bool(state.outputs), content_storage=content_storage,
+                   table_signature=inputs.information.table_signature)
 
 
 def open_internal(preparation, project):

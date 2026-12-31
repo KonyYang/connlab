@@ -99,12 +99,14 @@ class MatrixEditorSessionPublicationMixin:
     def _publish_saved_revision_result(
         self,
         *,
+        command: MatrixEditorSessionConfirmCommand,
         project_id: str,
         saved_draft: ProjectMatrixDraftSnapshot,
         active: ConfirmedMatrixSnapshot,
         confirmed_by: str,
     ) -> MatrixEditorSessionConfirmResult:
         confirmed = self._publish_saved_revision(
+            command=command,
             draft=saved_draft,
             active=active,
             confirmed_by=confirmed_by,
@@ -127,6 +129,7 @@ class MatrixEditorSessionPublicationMixin:
     def _publish_saved_revision(
         self,
         *,
+        command: MatrixEditorSessionConfirmCommand,
         draft: ProjectMatrixDraftSnapshot,
         active: ConfirmedMatrixSnapshot,
         confirmed_by: str,
@@ -143,6 +146,8 @@ class MatrixEditorSessionPublicationMixin:
                 previous_active_confirmed_matrix_id=active.version.confirmed_matrix_id,
                 snapshot=continue_steps(active, revision_snapshot),
                 superseded_reason="Matrix Editor saved draft confirm.",
+                condition_action=command.condition_action,
+                condition_token=command.condition_token,
             )
         except LookupError as exc:
             raise MatrixEditorSessionActiveChangedError(

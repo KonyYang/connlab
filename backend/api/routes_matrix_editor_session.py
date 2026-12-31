@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from backend.application.matrix_editor_session_contracts import MatrixConditionChange
 from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTextOverride
 
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -70,6 +71,7 @@ def get_matrix_editor_session_seed(
     except MatrixEditorSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return MatrixEditorSessionSeedResponse(
+        current_plan=seed.current_plan,
         project_id=seed.project_id,
         active_confirmed_matrix_id=seed.active_confirmed_matrix_id,
         active_confirmed_revision=seed.active_confirmed_revision,
@@ -280,6 +282,8 @@ def confirm_matrix_editor_session(
                     project_id=project_id,
                     reviewed_matrix_id=request.reviewed_matrix_id,
                     reviewed_signature=request.reviewed_signature,
+                    condition_action=request.condition_action,
+                    condition_token=request.condition_token,
                     expected_active_confirmed_matrix_id=request.expected_active_confirmed_matrix_id,
                     expected_active_confirmed_revision=request.expected_active_confirmed_revision,
                     source_document_path=request.source_document_path,
@@ -317,6 +321,11 @@ def confirm_matrix_editor_session(
                 expected_fingerprint=request.expected_legacy_schedule_fingerprint,
                 matrix_publish_status=result.publish_status,
             )
+    except MatrixConditionChange as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "matrix_condition_change", "message": str(exc),
+            "steps": exc.steps, "change_token": exc.token,
+        }) from exc
     except MatrixEditorSessionReviewChangedError as exc:
         raise HTTPException(status_code=409, detail={"code": "matrix_review_changed", "message": str(exc)}) from exc
     except MatrixEditorSessionNotFoundError as exc:

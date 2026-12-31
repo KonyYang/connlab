@@ -9,6 +9,7 @@ from datetime import date, datetime
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import re
 from types import SimpleNamespace
 from uuid import uuid4
@@ -20,7 +21,7 @@ from backend.infrastructure.files.generation_journal import GenerationJournal
 from backend.infrastructure.files.report_revision_archive_receipt import require_report_revision_archive_clear
 from backend.infrastructure.project_library.files import (
     PORTABLE_FILE, SOFTWARE_MARKER, atomic_json, read_json, fingerprint, now,
-    checked_path, inventory, file_hash,
+    checked_path, inventory, file_hash, copy_verified,
 )
 from backend.infrastructure.project_library.assets import PortableAssets, project_inventory, decode_rows, decode_path
 from backend.infrastructure.project_library.ownership import capture, table, TABLES, MEASUREMENT_TABLES, validate_relations, typed_record
@@ -174,7 +175,7 @@ class ProjectPortability:
                 warnings.add("Historical source evidence gap [" + source + "]: " + description)
         return sorted(warnings)
 
-    def _capture(self, member):
+    def _capture(self, member, *, current_copy=False):
         if not member["project_id"]:
             raise ProjectLibraryError("Portable snapshots require a linked ConnLab project.")
         try:
@@ -198,7 +199,7 @@ class ProjectPortability:
             if state:
                 journal_history.append({"kind": name, "operation_id": state["operation_id"], "status": "completed",
                                         "completed_steps": state.get("completed_steps", []), "source_provenance_only": True})
-        rows = capture(self.store.session, member["project_id"])
+        rows = capture(self.store.session, member["project_id"], current_copy=current_copy)
         revisions = rows["report_authoring_revisions"]
         if revisions:
             latest = max(revisions, key=lambda row: row["revision"])
@@ -298,6 +299,37 @@ class ProjectPortability:
             if signature != expected:
                 raise ProjectLibraryConflict("Project data or files changed. Refresh the preparation review.")
             return self._publish_captured(member, current, assets, signature, persist_member=persist_member)
+
+    def extract_current_copy(self, member, destination):
+        """Explicit offline export into a new folder. Leave membership and all original packets alone."""
+        root = checked_path(member["folder_path"])
+        target = checked_path(destination, must_exist=False)
+        if target.exists() or target.is_relative_to(root) or member.get("disposition") == "recovery":
+            raise ProjectLibraryConflict("Choose a separate, unused folder for an active project's copy.")
+        checked_path(target.parent)
+        with self.files.lock(), self.files.project_lock(member["project_id"]):
+            marker = self.files.marker(root)
+            if not isinstance(marker, dict) or any(marker.get(k) != member[k] for k in ("member_id", "project_id")):
+                raise ProjectLibraryConflict("The source folder no longer identifies this project. Keep the original.")
+            content, assets = self._capture(member, current_copy=True)
+            signature = fingerprint(content)
+            body = {"format_version": 1, "created_at": now(), "member_id": member["member_id"],
+                    "source_signature": signature, **content, "warnings": sorted(set(assets.warnings))}
+            self._validate_snapshot(body)
+            with TemporaryDirectory(dir=target.parent, prefix=".extract-") as stage:
+                copy = Path(stage) / "project"
+                copy_verified(root, copy, inventory(root, exclude_portable=True), exclude_portable=True)
+                assets.copy_to(copy / PORTABLE_FILE.parent)
+                self._verify_files(copy, body)
+                after, _ = self._capture(member, current_copy=True)
+                if fingerprint(after) != signature or self.files.marker(copy) != marker:
+                    raise ProjectLibraryConflict("Project data changed while extracting the copy. Retry.")
+                atomic_json(copy / PORTABLE_FILE, {"body": body, "checksum": fingerprint(body)})
+                self._read_snapshot(copy)
+                if target.exists():
+                    raise ProjectLibraryConflict("The destination became occupied. Choose a new folder.")
+                copy.rename(target)
+        return target
 
     def _publish_captured(self, member, current, assets, signature, *, persist_member):
         """Caller holds the same locks from initial capture through publication."""

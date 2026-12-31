@@ -133,7 +133,7 @@ def selected(session, name, column, values):
     return rows_where(session, name, model.c[column].in_(values))
 
 
-def capture(session, project_id, *, validate_history=True):
+def capture(session, project_id, *, validate_history=True, current_copy=False):
     if session.new or session.dirty or session.deleted:
         raise ProjectLibraryConflict("Finish the current project update before preparing a snapshot.")
     connection = session.connection()
@@ -181,9 +181,13 @@ def capture(session, project_id, *, validate_history=True):
                     row.pop(column, None)
         for row in result["report_authoring_revisions"]:
             row.pop("id", None)  # Storage-local autoincrement identity is not a report revision.
-        issues = validate_relations(result) if validate_history else []
+        issues = validate_relations(result) if validate_history or current_copy else []
         if issues:
             raise ProjectLibraryError("Project history has unresolved references; review before taking it to another computer: " + "; ".join(issues[:5]))
+        if current_copy:
+            # Capture and the compatibility reads must share this SQLite read transaction.
+            from .current_copy import extract_plan
+            extract_plan(session, result)
         return {name: sorted(rows, key=lambda value: json.dumps(value, sort_keys=True, ensure_ascii=False)) for name, rows in result.items()}
     finally:
         session.rollback()

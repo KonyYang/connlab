@@ -82,6 +82,8 @@ class ConfirmedMatrixAuthorityRepository:
         previous_active_confirmed_matrix_id: str,
         snapshot: ConfirmedMatrixSnapshot,
         superseded_reason: str | None = None,
+        condition_action: str | None = None,
+        condition_token: str | None = None,
     ) -> ConfirmedMatrixSnapshot:
         """Supersede previous active version and create new active snapshot atomically."""
         previous_active = self._session.get(
@@ -92,7 +94,9 @@ class ConfirmedMatrixAuthorityRepository:
             raise LookupError("Previous active confirmed matrix not found.")
         if previous_active.current_execution_json is not None:
             from .current_matrix import publish_current
-            return publish_current(self, previous_active, snapshot)
+            return publish_current(self, previous_active, snapshot, condition_action, condition_token)
+        if condition_action or condition_token:
+            raise LookupError("This project is not a current plan copy.")
         previous_active.status = ConfirmedMatrixStatus.SUPERSEDED.value
         previous_active.is_active_authority = False
         previous_active.superseded_by_confirmed_matrix_id = snapshot.version.confirmed_matrix_id

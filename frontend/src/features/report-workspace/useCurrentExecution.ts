@@ -4,7 +4,7 @@ import type {WorksheetIdentity} from '../../api/resultsWorksheet';
 import {beginProgressChange,resultChanged} from '../../api/reportEvidenceChanges';
 import {publishTested,recordTested,type TestedCommand,type TestedRow,type TestedSnapshot} from '../../api/tested';
 import {runtimeSessionStorage as tab} from '../../runtimeEnvironment';
-import {rowKey} from './worksheetReplies';
+import {renumbered,rowKey} from './worksheetReplies';
 import type {Confirmation} from './testedResults';
 
 type Attempt={command:TestedCommand;error?:string;refresh?:boolean};
@@ -60,19 +60,28 @@ export function useCurrentExecution(scope:string,project:string,enabled:boolean,
         throw new Error('Save or resolve the affected result before changing Tested.');
       sent=true;
       const {adopted=[],...receipt}=await recordTested(project,command);
-      if (receipt.project_id===project && receipt.matrix_id && receipt.matrix_id!==command.matrix_id &&
-          receipt.retargeted_request_id===command.request_id) {
-        editor.savedOnUpdatedMatrix();
+      if (receipt.project_id!==project || !receipt.matrix_id || !Number.isSafeInteger(receipt.revision) ||
+          !Number.isInteger(receipt.changed) || !Array.isArray(receipt.rows)) throw new Error(uncertain);
+      const samePlan=receipt.matrix_id===command.matrix_id;
+      if (samePlan && receipt.revision<command.revision) throw new Error(uncertain);
+      if (!samePlan || receipt.retargeted_request_id!==undefined || receipt.retargeted_step!==undefined) {
+        if (!command.request_id || receipt.retargeted_request_id!==command.request_id ||
+            command.action==='undo' || !command.row_id) throw new Error(uncertain);
+        const target=receipt.retargeted_step;
+        if (samePlan && (!target || !renumbered(command,target))) throw new Error(uncertain);
+        if (target) {
+          const matches=receipt.rows.filter(row=>rowKey(row)===rowKey(target));
+          if (matches.length!==1 || (matches[0].state==='tested')!==(command.action==='test') ||
+              adopted.some(row=>rowKey(row)!==rowKey(target))) throw new Error(uncertain);
+        }
+        editor.savedOnUpdatedMatrix(samePlan?target:undefined);
         if (receipt.snapshot_failed) editor.importSnapshot(true);
         replace(command);
         view.onEdit?.('changed');
         resultChanged(project,'draft');
         return;
       }
-      if (receipt.project_id!==project || receipt.matrix_id!==command.matrix_id ||
-          !Number.isSafeInteger(receipt.revision) || receipt.revision<command.revision ||
-          !Number.isInteger(receipt.changed) || !Array.isArray(receipt.rows) ||
-          adopted.some(row=>!concerns(command,row) || !receipt.rows.some(item=>rowKey(item)===rowKey(row))))
+      if (adopted.some(row=>!concerns(command,row) || !receipt.rows.some(item=>rowKey(item)===rowKey(row))))
         throw new Error(uncertain);
       const group=view.groups.get(command.group_id);
       const targets=new Map(group?.targets?.map(item=>[item.key,item.current]));
