@@ -19,7 +19,10 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.shared.runtime_environment import output_path
 
-DEFAULT_ROOT = output_path("development", "TestArtifacts") / "pytest"
+QA_ROOT = Path("C:/ConnLabQAScratch") if os.name == "nt" else Path.home() / ".cache" / "connlab-qa"
+DEFAULT_ROOT = QA_ROOT / "a" if os.name == "nt" else output_path("development", "TestArtifacts") / "pytest"
+QA_MIN_FREE_BYTES = (15 if os.name == "nt" else 2) * 1024**3
+QA_RESERVE_ENV = "CONNLAB_QA_MIN_FREE_BYTES"
 ROOT_ENV = "CONNLAB_PYTEST_ARTIFACT_ROOT"
 
 
@@ -44,6 +47,52 @@ def _root_path(root: Path) -> Path:
             if not stat.S_ISDIR(_plain(part).st_mode):
                 raise ValueError(f"Artifact ancestor is not an ordinary directory: {part}")
     return root
+
+
+def validate_qa_destination(path: Path, checkout: Path, *, explicit_basetemp: bool = False) -> None:
+    """Reject the two known leaky storage locations before pytest creates/clears them."""
+    candidate = path.resolve()
+    repository_tmp = checkout.resolve() / "tmp"
+    # Detect another Git checkout's tmp too (for example a task worktree
+    # targeting the primary checkout's old batch directory).
+    legacy_tmp = candidate.is_relative_to(repository_tmp) or any(
+        part.name.lower() == "tmp" and (part.parent / ".git").exists()
+        for part in (candidate, *candidate.parents)
+    )
+    release_exception = explicit_basetemp and candidate == repository_tmp / "pytest-browser-release"
+    if legacy_tmp and not release_exception:
+        raise ValueError(f"QA scratch must not use checkout tmp: {candidate}; use scripts/run_qa.py.")
+    if os.name == "nt":
+        old_temp = [Path.home() / "AppData" / "Local" / "Temp"]
+        if os.environ.get("LOCALAPPDATA"):
+            old_temp.append(Path(os.environ["LOCALAPPDATA"]) / "Temp")
+        if any(candidate.is_relative_to(p.resolve()) for p in old_temp):
+            raise ValueError(f"QA scratch must not use Windows user Temp: {candidate}; use scripts/run_qa.py.")
+    if explicit_basetemp:
+        managed_parent = QA_ROOT.resolve()
+        if (managed_parent.is_relative_to(candidate)
+                or candidate in {managed_parent / name for name in ("a", "p", "t")}
+                or (candidate / ".connlab-pytest-root.json").exists()
+                or (candidate / ".run.json").exists()
+                or (candidate.name == "scratch" and (candidate.parent / ".run.json").exists())):
+            raise ValueError(f"QA scratch cannot be cleared as a shared basetemp: {candidate}.")
+
+
+def require_free_space(*paths: Path, minimum: int = QA_MIN_FREE_BYTES) -> None:
+    """Fail before a batch/test if either destination or checkout is short on space."""
+    for path in paths:
+        location = Path(path).absolute()
+        while not location.exists():
+            if location == location.parent:
+                raise ValueError(f"QA storage volume is unavailable: {path}")
+            location = location.parent
+        free = shutil.disk_usage(location).free
+        if free < minimum:
+            raise ValueError(
+                f"ConnLab QA disk reserve: {location} has {free / 1024**3:.2f} GiB free; "
+                f"requires {minimum / 1024**3:.2f} GiB. "
+                "Review retained QA artifacts before starting more tests."
+            )
 
 
 def _read(path: Path) -> dict:
@@ -140,6 +189,10 @@ class ManagedRun:
     _lease: _Lease
     _identity: tuple[int, int]
 
+    def abandon(self) -> None:
+        """Release the process lease without manufacturing a completion record."""
+        self._lease.close()
+
     def finish(self) -> None:
         if self._lease.stream.closed:
             return
@@ -153,6 +206,16 @@ class ManagedRun:
             _write_new(self.scratch.parent / ".finished.json", {**self._marker, "ended_at": time.time()})
         finally:
             self._lease.close()
+
+
+def acquire_qa_batch(root: Path) -> _Lease:
+    """One official QA launcher at a time per managed OS-temp store."""
+    root = _root_path(root)
+    _initialize(root)
+    try:
+        return _Lease(root / ".qa-batch.lock", create=True)
+    except OSError as error:
+        raise ValueError(f"Cannot acquire QA batch lease at {root}; another batch may be active: {error}") from error
 
 
 def start_run(root: Path | None = None) -> ManagedRun:

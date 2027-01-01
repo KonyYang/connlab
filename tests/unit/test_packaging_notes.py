@@ -31,7 +31,7 @@ def test_test_runner_uses_connlab_python_and_keeps_office_opt_in() -> None:
     source = (ROOT / "scripts" / "run_tests.ps1").read_text(encoding="utf-8")
 
     assert '[string]$PythonExe = "C:\\PythonEnvs\\connlab\\.venv\\Scripts\\python.exe"' in source
-    assert "& $PythonExe -m pytest" in source
+    assert '& $PythonExe (Join-Path $PSScriptRoot "run_qa.py") --' in source
     assert "& py -m pytest" not in source
     assert 'if ($OfficeOnly) { "office_integration" } else { "not office_integration" }' in source
 

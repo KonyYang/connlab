@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 from scripts.pytest_artifacts import start_run
 
 
@@ -39,6 +41,8 @@ def run_pytest_fixture(tmp_path: Path, *, explicit: bool = False) -> tuple[subpr
     if explicit:
         command.extend(["--basetemp", str(tmp_path / "explicit")])
     environment = {**os.environ, "CONNLAB_PYTEST_ARTIFACT_ROOT": str(root), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    # This compatibility probe deliberately invokes pytest outside the official QA launcher.
+    environment.pop("CONNLAB_QA_MIN_FREE_BYTES", None)
     result = subprocess.run(command, cwd=checkout, env=environment, capture_output=True, text=True, timeout=30)
     return result, checkout, root
 
@@ -207,6 +211,7 @@ def test_portable_location(portable_tmp_path):
     environment = {**os.environ, "CONNLAB_PYTEST_ARTIFACT_ROOT": str(root),
                    "CONNLAB_PYTEST_PORTABLE_ROOT": str(unused), "PYTHONPATH": str(REPOSITORY),
                    "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    environment.pop("CONNLAB_QA_MIN_FREE_BYTES", None)
     result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
                              "--basetemp", str(explicit)], cwd=checkout, env=environment,
                             capture_output=True, text=True, timeout=30)
@@ -214,3 +219,227 @@ def test_portable_location(portable_tmp_path):
     actual = Path((checkout / "location.txt").read_text(encoding="utf-8"))
     assert actual.is_relative_to(explicit)
     assert not root.exists() and not unused.exists()
+
+
+def test_qa_launcher_routes_all_batch_scratch_into_one_store(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout", """
+from pathlib import Path
+import json
+import tempfile
+def test_output(tmp_path, portable_tmp_path):
+    Path("locations.json").write_text(json.dumps({
+        "ordinary": str(tmp_path),
+        "portable": str(portable_tmp_path),
+        "system": tempfile.gettempdir(),
+    }), encoding="utf-8")
+""")
+    root = tmp_path / "qa"
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    evidence = legacy / "keep.txt"
+    evidence.write_text("keep", encoding="utf-8")
+    env = {**os.environ, "TEMP": str(legacy), "TMP": str(legacy),
+           "CONNLAB_PYTEST_ARTIFACT_ROOT": str(legacy / "a"),
+           "CONNLAB_PYTEST_PORTABLE_ROOT": str(legacy / "p"),
+           "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    command = [sys.executable, str(REPOSITORY / "scripts/run_qa.py"),
+               "--scratch-root", str(root), "--", "-q", "-p", "no:cacheprovider"]
+    locations = []
+    for _ in range(2):
+        result = subprocess.run(command, cwd=checkout, env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        location = json.loads((checkout / "locations.json").read_text(encoding="utf-8"))
+        locations.append(location)
+        for name, subroot in (("ordinary", "a"), ("portable", "p"), ("system", "t")):
+            assert Path(location[name]).is_relative_to(root / subroot)
+    assert all(locations[0][name] != locations[1][name] for name in locations[0])
+    assert {p.name for p in root.iterdir()} == {"a", "p", "t"}
+    assert list(legacy.iterdir()) == [evidence]
+    assert evidence.read_text(encoding="utf-8") == "keep"
+
+def test_qa_launcher_overlap_refuses_without_clearing_first_batch(tmp_path: Path) -> None:
+    first = fixture_checkout(tmp_path / "first", """
+from pathlib import Path
+import tempfile
+import time
+def test_hold(tmp_path):
+    for target in (tmp_path, Path(tempfile.gettempdir())):
+        (target / "keep.txt").write_text("keep", encoding="utf-8")
+    Path("location.txt").write_text(str(tmp_path), encoding="utf-8")
+    deadline = time.monotonic() + 15
+    while not Path("release").exists():
+        assert time.monotonic() < deadline
+        time.sleep(.02)
+    for target in (tmp_path, Path(tempfile.gettempdir())):
+        assert (target / "keep.txt").read_text(encoding="utf-8") == "keep"
+""")
+    second = fixture_checkout(tmp_path / "second")
+    evidence = tmp_path / "acceptance.txt"
+    evidence.write_text("approved evidence", encoding="utf-8")
+    root = tmp_path / "qa"
+    cmd = [sys.executable, str(REPOSITORY / "scripts/run_qa.py"),
+           "--scratch-root", str(root), "--", "-q", "-p", "no:cacheprovider"]
+    env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    process = subprocess.Popen(cmd, cwd=first, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        deadline = time.monotonic() + 10
+        while not (first / "location.txt").exists():
+            assert process.poll() is None
+            assert time.monotonic() < deadline
+            time.sleep(.02)
+        active = Path((first / "location.txt").read_text(encoding="utf-8"))
+        result = subprocess.run(cmd, cwd=second, env=env, capture_output=True, text=True, timeout=10)
+        assert result.returncode != 0
+        assert "QA batch lease" in result.stderr
+        assert not (second / "location.txt").exists()
+        assert (active / "keep.txt").read_text(encoding="utf-8") == "keep"
+        assert evidence.read_text(encoding="utf-8") == "approved evidence"
+    finally:
+        (first / "release").touch()
+        stdout, stderr = process.communicate(timeout=20)
+    assert process.returncode == 0, stdout + stderr
+
+
+def test_qa_launcher_low_space_stops_before_initializing_store(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout")
+    root = tmp_path / "qa"
+    result = subprocess.run([sys.executable, str(REPOSITORY / "scripts/run_qa.py"),
+                             "--scratch-root", str(root), "--min-free-gib", "1000000",
+                             "--", "-q"], cwd=checkout, capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "disk reserve" in result.stderr
+    assert not root.exists()
+    assert not (checkout / "location.txt").exists()
+
+
+def test_qa_launcher_rejects_configured_basetemp_before_pytest_clears_it(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout")
+    evidence = tmp_path / "protected"
+    evidence.mkdir()
+    sentinel = evidence / "keep.txt"
+    sentinel.write_text("approved evidence", encoding="utf-8")
+    root = tmp_path / "qa"
+    env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+           "PYTEST_ADDOPTS": f'--basetemp="{evidence}"'}
+    cmd = [sys.executable, str(REPOSITORY / "scripts/run_qa.py"),
+           "--scratch-root", str(root), "--", "-q", "-p", "no:cacheprovider"]
+    result = subprocess.run(cmd, cwd=checkout, env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "basetemp" in result.stderr
+    assert sentinel.read_text(encoding="utf-8") == "approved evidence"
+    assert not (checkout / "location.txt").exists()
+
+
+def test_qa_capacity_guard_stops_between_tests(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout", """
+from pathlib import Path
+from scripts import pytest_artifacts
+def test_simulate_disk_becoming_full():
+    class Disk:
+        free = 0
+    pytest_artifacts.shutil.disk_usage = lambda path: Disk()
+def test_must_not_start():
+    Path("started.txt").touch()
+""")
+    root = tmp_path / "qa"
+    env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    cmd = [sys.executable, str(REPOSITORY / "scripts/run_qa.py"),
+           "--scratch-root", str(root), "--", "-q", "-p", "no:cacheprovider"]
+    result = subprocess.run(cmd, cwd=checkout, env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "disk reserve" in result.stdout + result.stderr
+    assert not (checkout / "started.txt").exists()
+
+def test_legacy_batch_paths_are_rejected_even_without_launcher(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout")
+    legacy = checkout / "tmp" / "batch"
+    legacy.mkdir(parents=True)
+    sentinel = legacy / "protected.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    wanted_root = legacy / "managed"
+    env = {**os.environ, "CONNLAB_PYTEST_ARTIFACT_ROOT": str(wanted_root),
+           "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    env.pop("CONNLAB_QA_MIN_FREE_BYTES", None)
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    for args in (cmd + ["--basetemp", str(legacy)], cmd):
+        result = subprocess.run(args, cwd=checkout, env=env, capture_output=True, text=True, timeout=20)
+        assert result.returncode != 0
+        assert "QA scratch" in result.stderr
+        assert sentinel.read_text(encoding="utf-8") == "keep"
+        assert not wanted_root.exists()
+
+
+def test_windows_legacy_system_temp_managed_root_is_refused(tmp_path: Path) -> None:
+    if os.name != "nt":
+        pytest.skip("Windows user Temp policy")
+    checkout = fixture_checkout(tmp_path / "checkout")
+    local_appdata = tmp_path / "appdata"
+    legacy = local_appdata / "Temp" / "batch"
+    env = {**os.environ, "LOCALAPPDATA": str(local_appdata),
+           "CONNLAB_PYTEST_ARTIFACT_ROOT": str(legacy),
+           "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    env.pop("CONNLAB_QA_MIN_FREE_BYTES", None)
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+                            cwd=checkout, env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "QA scratch" in result.stderr
+    assert not legacy.exists()
+
+def test_existing_release_basetemp_remains_caller_owned(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout")
+    explicit = checkout / "tmp" / "pytest-browser-release"
+    explicit.parent.mkdir()  # pytest creates the base, not its caller-owned parent.
+    root = tmp_path / "unused"
+    env = {**os.environ, "CONNLAB_PYTEST_ARTIFACT_ROOT": str(root),
+           "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    env.pop("CONNLAB_QA_MIN_FREE_BYTES", None)
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                             "--basetemp", str(explicit)], cwd=checkout, env=env,
+                            capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert Path((checkout / "location.txt").read_text(encoding="utf-8")).is_relative_to(explicit)
+    assert not root.exists()
+
+
+def test_direct_explicit_basetemp_cannot_clear_managed_store(tmp_path: Path) -> None:
+    checkout = fixture_checkout(tmp_path / "checkout")
+    root = tmp_path / "managed"
+    run = start_run(root)
+    try:
+        run.scratch.mkdir()
+        sentinel = run.scratch / "keep.txt"
+        sentinel.write_text("keep", encoding="utf-8")
+        env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+        env.pop("CONNLAB_QA_MIN_FREE_BYTES", None)
+        result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                                 "--basetemp", str(root)], cwd=checkout, env=env,
+                                capture_output=True, text=True, timeout=20)
+        assert result.returncode != 0
+        assert "shared basetemp" in result.stderr
+        assert sentinel.read_text(encoding="utf-8") == "keep"
+    finally:
+        run.finish()
+
+def test_windows_direct_default_routes_process_temp_to_managed_store(tmp_path: Path) -> None:
+    if os.name != "nt":
+        pytest.skip("Windows default QA scratch")
+    checkout = fixture_checkout(tmp_path / "checkout", """
+from pathlib import Path
+import tempfile
+def test_location(tmp_path):
+    Path("location.txt").write_text(tempfile.gettempdir(), encoding="utf-8")
+""")
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    env = {**os.environ, "TEMP": str(legacy), "TMP": str(legacy), "TMPDIR": str(legacy),
+           "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    for key in ("CONNLAB_QA_MIN_FREE_BYTES", "CONNLAB_PYTEST_ARTIFACT_ROOT",
+                "CONNLAB_PYTEST_PORTABLE_ROOT"):
+        env.pop(key, None)
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+                            cwd=checkout, env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+    location = Path((checkout / "location.txt").read_text(encoding="utf-8"))
+    assert location.is_relative_to(Path("C:/ConnLabQAScratch/t"))
+    assert (location.parent / ".finished.json").is_file()
+    assert not list(legacy.iterdir())

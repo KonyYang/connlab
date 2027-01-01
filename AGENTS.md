@@ -86,6 +86,11 @@ commits if publication blocks. Never force a retry.
   the failed operation, stage and cause. Reuse existing diagnostics to fill gaps within scope.
   Preserve privacy, performance and business behavior. Verify the exported evidence when changing
   logging or diagnostic exports. Keep broader active diagnostics separate.
+- For all Python QA selections and batches, use `python scripts/run_qa.py -- <pytest arguments>`
+  with the fixed managed scratch parent. Never create per-batch artifact roots, put scratch in
+  checkout `tmp` or Windows user Temp, or pass QA `--basetemp`. Keep required evidence outside
+  disposable scratch, reuse valid completed evidence, and stop on disk-reserve refusal. Follow
+  [managed QA storage](docs/operational/pytest_artifact_management.md).
 - Run affected checks on the final edits. Use `.\scripts\run_tests.ps1` for the full non-Office gate,
   `-Suite Python` or `-Suite Frontend` for one side, and `-Suite Office` for installed Office.
   On this Windows host request narrow Vitest/esbuild permission up front and run tests and build

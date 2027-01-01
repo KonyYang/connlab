@@ -28,7 +28,7 @@ function Invoke-PythonTests {
     Push-Location $repositoryRoot
     try {
         Write-Host "Python test interpreter: $PythonExe"
-        & $PythonExe -m pytest -p no:cacheprovider -m $selection 2>&1 |
+        & $PythonExe (Join-Path $PSScriptRoot "run_qa.py") -- -p no:cacheprovider -m $selection 2>&1 |
             Tee-Object -FilePath $logPath
         if ($LASTEXITCODE -ne 0) {
             throw "Python test suite failed. See $logPath"

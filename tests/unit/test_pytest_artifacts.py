@@ -64,9 +64,12 @@ def test_unmanaged_root_is_never_adopted_or_cleaned(tmp_path: Path) -> None:
     assert data.read_text(encoding="utf-8") == "retain"
 
 
-def test_default_is_on_d_even_for_a_c_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_windows_default_is_the_fixed_qa_store(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CONNLAB_PYTEST_ARTIFACT_ROOT", raising=False)
-    assert str(configured_root()).replace("\\", "/") == "D:/ConnLabDevFiles/TestArtifacts/pytest"
+    if os.name == "nt":
+        assert configured_root().as_posix() == "C:/ConnLabQAScratch/a"
+    else:
+        assert configured_root().as_posix() == "D:/ConnLabDevFiles/TestArtifacts/pytest"
 
 
 def test_recent_completion_or_new_file_preserves_the_run(tmp_path: Path) -> None:

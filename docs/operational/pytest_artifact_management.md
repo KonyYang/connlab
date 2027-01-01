@@ -7,15 +7,36 @@ The original unreviewed proposal is retained at `a3999f4f`; do not cherry-pick i
 adopt, enumerate recursively, or clean existing `connlab/tmp`, `%TEMP%`, worktrees,
 acceptance evidence, databases, business files, or interrupted business-write recovery data.
 
-On Windows the default is `D:\ConnLabTestArtifacts\pytest`, regardless of checkout drive
-or current working directory. Set `CONNLAB_PYTEST_ARTIFACT_ROOT` to an explicit absolute
-local directory to use an isolated CI/test store. There is no silent fallback to C: when
-D: is absent or unwritable; pytest fails with the storage path and reason instead.
+On Windows all ordinary QA batches now use the fixed parent
+`C:\ConnLabQAScratch` (not the repository or Windows user Temp):
 
-An explicit pytest `--basetemp` takes precedence, including one supplied through pytest's
-existing argument configuration. Such a run neither initializes nor sweeps managed storage.
-Its output and pytest's own clearing semantics remain the caller's responsibility. The
-packaging scripts' existing explicit basetemp values are unchanged.
+- `a`: ordinary pytest managed runs; `p`: compact path-budget fixtures.
+- `t`: process-scoped `TEMP`, `TMP`, and `TMPDIR` for the pytest child.
+- Each store uses independent, leased `run-*/scratch` paths under the same parent.
+  The parent itself is never a pytest basetemp. The launcher refuses another
+  overlapping official batch before it starts. Direct managed pytest sessions retain
+  unique paths and leases.
+
+Do not create per-batch managed roots or use `--basetemp` for QA. Use
+`scripts/run_qa.py` for individual or grouped selections and `scripts/run_tests.ps1`
+for the supported gate. Inherited custom test/portable/temp roots are replaced only
+in the launcher child environment; there is no global Windows environment change.
+The launcher records its PID, checkout and scratch path. Start a batch only when
+both the scratch and checkout volumes have at least 15 GiB free on Windows
+(2 GiB on other platforms). It checks again before creating batch scratch; the
+pytest hook stops before the next test if either managed store or checkout falls
+below the reserve. The reserve can be increased, not lowered. This is not an OS disk
+quota: a single large running test or other process may still consume space.
+
+Direct pytest with the Windows default also leases a distinct process Temp run during
+pytest configuration. Prefer the launcher, which sets Temp before the child starts.
+Explicit local CI/test roots are supported outside legacy destinations, but the direct
+entry rejects managed roots and basetemp under a checkout's `tmp` or Windows user
+`AppData\Local\Temp`. The official launcher rejects explicit basetemp even when
+provided via pytest argument configuration. Existing isolated non-QA explicit basetemp
+is caller-owned; the one pre-existing browser-release path `tmp/pytest-browser-release`
+remains a narrow compatibility exception. Never pass a shared managed root or active
+run container as basetemp.
 
 ## Lifecycle and deletion boundary
 
@@ -54,25 +75,38 @@ retains the run as unfinished, with a diagnostic.
 
 ## Commands and compatibility
 
-Existing `scripts/run_tests.ps1` continues to invoke pytest normally. The root conftest
-applies the same policy to that runner and direct pytest; no second runner-specific
-deletion command is needed.
+The supported Python gate calls the same QA launcher. Select focused batches through
+the launcher, not a custom batch script. Keep JUnit XML, logs, screenshots and other
+required acceptance receipts in a separately named task evidence location outside
+the managed scratch stores, not in a pytest basetemp. Check planned/finished selections
+before rerunning; a new checkout or task label alone does not justify repeating QA.
 
 ```powershell
-# Preview only; default invocation never deletes.
-& 'C:\PythonEnvs\connlab\.venv\Scripts\python.exe' scripts/clean_tmp.py --dry-run
+# Focused batch (pytest options after --).
+& 'C:\PythonEnvs\connlab\.venv\Scripts\python.exe' scripts/run_qa.py -- -q -p no:cacheprovider tests/unit/test_logging.py
 
-# Explicitly apply the policy to already managed disposable test runs only.
-& 'C:\PythonEnvs\connlab\.venv\Scripts\python.exe' scripts/clean_tmp.py --delete
+# Full non-Office gate, when sufficient capacity and the change requires it.
+.\scripts\run_tests.ps1 -Suite Python
 
-# A private test store; does not enroll an existing generic tmp directory.
-$env:CONNLAB_PYTEST_ARTIFACT_ROOT = 'D:\MyIsolatedTestStore\pytest'
-& 'C:\PythonEnvs\connlab\.venv\Scripts\python.exe' -m pytest tests/unit/test_logging.py
+# Inspect the three marked managed stores; preview is the default.
+foreach ($store in 'a','p','t') {
+    & 'C:\PythonEnvs\connlab\.venv\Scripts\python.exe' scripts/clean_tmp.py --root "C:\ConnLabQAScratch\$store" --dry-run
+}
+
+# Apply existing seven-day policy only to a verified managed store.
+& 'C:\PythonEnvs\connlab\.venv\Scripts\python.exe' scripts/clean_tmp.py --root 'C:\ConnLabQAScratch\a' --delete
 ```
+
+`--scratch-root` is for intentionally isolated acceptance stores, not a new root per batch.
+`--min-free-gib` can raise the reserve. A nonzero launcher return means the batch failed,
+was refused, or lacked capacity; it must not be treated as a passing QA receipt.
+The launcher's OS-temp run is completed only on successful pytest exit; failed or crashed
+batch temp retains its unfinished marker/lease history for review. Regular pytest
+fixture stores keep the existing teardown-completion rules.
 
 `--root` selects a marked store; `--tmp-dir` is a safe alias, not permission to sweep
 arbitrary directories. `--retention-days` accepts a finite value of at least one day
-(default seven); automatic pytest retention always uses seven. `--quiet` keeps warnings
+(default seven); automatic retention always uses seven. `--quiet` keeps warnings
 visible. Invalid CLI arguments fail normally; ordinary cleanup failures return zero.
 The script uses no new dependencies and performs no application/Office/database startup.
 
@@ -80,7 +114,8 @@ The script uses no new dependencies and performs no application/Office/database 
 
 The public test seams are managed-run start/finish/cleanup, real pytest child sessions,
 and the cleaner CLI. Acceptance uses only newly created isolated directories, including
-real two-process pytest execution, Windows lease/junction/open-file checks, metadata
+real two-process pytest and QA launcher overlap, low-space rejection, Windows
+lease/junction/open-file checks, metadata
 corruption, preview/apply separation, failure/retry, and explicit-basetemp compatibility.
 
 Historical storage is deliberately not migrated. A separate read-only inventory and User
