@@ -2216,6 +2216,7 @@
           "frontend/src/features/project-workbench/GroupStatus.tsx",
           "frontend/src/features/project-workbench/MatrixStep.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
           "frontend/src/features/project-workbench/matrixProgress.test.ts",
           "frontend/src/features/project-workbench/matrixProgress.ts",
           "frontend/src/features/project-workbench/workbenchMatrix.css",
@@ -2225,7 +2226,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T09:57:28.818806Z",
+        "updated_at": "2027-01-01T09:57:40.852825Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
