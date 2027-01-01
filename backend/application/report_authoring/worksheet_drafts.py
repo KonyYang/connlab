@@ -315,7 +315,7 @@ class WorksheetDrafts:
         reason = self._protection(project_id)
         linked = self.store.associated_steps(project_id, matrix_id)
         limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
-        from .ordinary_history import historical_decision, ordinary_confirmation
+        from .ordinary_history import ordinary_confirmation
         from .worksheet_eligibility import SuggestionCheck
         suggestions = SuggestionCheck(self, plan, limits, linked=linked)
         rows = []
@@ -332,13 +332,7 @@ class WorksheetDrafts:
                 if issue := suggestions.issue(draft):
                     current = dict(current, quick_issue=issue)
             current = retest_evidence.observation(current, limits)
-            archived = draft
-            if draft.get('historical_version'):
-                archived = self.store.worksheet_revision(project_id, matrix_id, step_key(draft),
-                                                         draft['historical_version'])
-            if not current.get('decision') and ordinary_confirmation(archived):
-                current = dict(current, historical_decision=historical_decision(archived))
-            rows.append(current)
+            rows.append(self._with_archived_observation(project_id, matrix_id, current, draft, limits))
         from .detail_references import refresh_references
         refresh_references(self, project_id, rows)
         result = dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
@@ -348,6 +342,20 @@ class WorksheetDrafts:
             signed = {step_key(row) for row in rows if row.get('decision')}
             result['retest_reviews'] = [dict(zip(STEP_KEYS, key)) for key in sorted(limits.keys() - signed - linked)]
         return result
+
+    def _with_archived_observation(self, project_id, matrix_id, current, stored, limits):
+        from .ordinary_history import historical_decision, ordinary_confirmation
+        key = step_key(stored)
+        archived = stored
+        cutoff = limits.get(key, {}).get('version', 0)
+        if 0 < cutoff <= stored['version']:
+            # The completed retest identifies its original revision even after multiple autosaves.
+            archived = self.store.worksheet_revision(project_id, matrix_id, key, cutoff)
+        if (archived or {}).get('historical_version'):
+            archived = self.store.worksheet_revision(project_id, matrix_id, key, archived['historical_version'])
+        if ordinary_confirmation(archived):
+            return dict(current, historical_decision=historical_decision(archived))
+        return current
 
     def save(self, project_id, request):
         digest = _digest(request)
@@ -419,7 +427,18 @@ class WorksheetDrafts:
         has_history = (previous or {}).get('historical_version') or ordinary_confirmation(previous)
         professional = (linked or key in limits or any((previous or {}).get(k)
                         for k in ('measurement_id', 'temperature_basis', 'retest_completion')))
-        if has_history:
+        cutoff = limits.get(key, {}).get('version', 0)
+        retested_history = (
+            has_history and previous['version'] == cutoff and row['qualitative'] and not row.get('metrics')
+            and not linked and not self.store.protected_detail_source(project_id, matrix_id, key, ordinary_history=True)
+        )
+        if retested_history:
+            state = self.authoring.repository.get(project_id)
+            live = state.live or {}
+            if (live.get('imported_issued') or live.get('revision_branch') or (state.delivery or {}).get('formal_release')
+                    or any(item.get('issued') for item in live.get('history', ()))):
+                raise WorksheetLocked('This report has an issued revision. Review the signed copy in History.')
+        elif has_history:
             previous = ordinary_edit(self, plan, previous)
             if retry:
                 return previous
@@ -445,8 +464,8 @@ class WorksheetDrafts:
             if previous and (retry or same_body_edit(previous, values)):
                 from .quick_temperature import current_temperature
                 temperature_checked = current_temperature(self, plan, group, row, previous)
-                return current_decision(previous, row, {key} if linked else set(),
-                                        temperature_checked=temperature_checked)
+                current = current_decision(previous, row, {key} if linked else set(), temperature_checked=temperature_checked)
+                return self._with_archived_observation(project_id, matrix_id, current, previous, limits)
         if not professional:
             apply_current_edit(row, values, previous, request)
             if point_record:
@@ -469,4 +488,6 @@ class WorksheetDrafts:
         saved = preserve_withdrawal(values, previous)
         saved.update(version=version + 1, decision=None)
         self.store.append(project_id, matrix_id, saved, request['request_id'], digest, self.authoring._now())
+        if key in limits:
+            return self._with_archived_observation(project_id, matrix_id, saved, saved, limits)
         return with_history(self, plan, saved)

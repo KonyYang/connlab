@@ -65,6 +65,58 @@ def test_retest_reviews_only_the_affected_signature_and_rejects_stale_confirmati
     assert evidence(lab)[key('10(a)')]['retest_review']
 
 
+@pytest.mark.parametrize('external_word', [False, True])
+def test_autosave_after_retest_records_text_before_individual_review(lab, external_word):
+    from backend.application.report_authoring.delivery_scope import step_key
+    from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+
+    client = lab['client']
+    if external_word:
+        path = original(lab)
+    else:
+        scope(lab)
+    failure = confirm(result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail',
+                      basis=ok(client.get(WORD))['basis'])
+    original_fail = seed_signed(lab, failure)
+    ok(client.post(TESTED, json=group_command(client, 0)))
+    if external_word:
+        assert ok(adopt(client, adoption(client)))['saved'] == 1
+        before = path.read_bytes()
+    stale = _review(client)
+    finish(client)
+    source = ok(client.get(WORD))
+    original_cells = source['groups'][0]['rows'][0][4:6] if external_word else ['', '']
+    values = dict(result='No visible damage', comment='Pass', observation='No visible damage', observation_mode='result',
+                  basis=source['basis'], base_result=original_cells[0], base_comment=original_cells[1])
+    text = edit(1, **values)
+    saved = ok(client.post(DRAFTS, json=text))
+    assert ok(client.post(DRAFTS, json=text)) == saved
+    assert saved['historical_decision']['outcome'] == 'fail'
+    assert saved['version'] == 2 and not saved['decision'] and not saved.get('current_execution')
+    reopened, = ok(client.get(RECOVER))['rows']
+    assert reopened['result'] == 'No visible damage' and reopened['historical_decision']['outcome'] == 'fail'
+    status = evidence(lab)[key()]
+    assert status['retest_review'] and not status['verified_pass']
+    assert client.post(PROFESSIONAL, json=stale).status_code == 409
+    request = _review(client, **values, outcome='pass')
+    invalid = dict(request, rows=[dict(request['rows'][0], reviewed=False)])
+    assert ok(client.post(PROFESSIONAL, json=invalid))['skipped']
+    report = ok(client.post(PROFESSIONAL, json=request))
+    assert not report['skipped'], report['skipped']
+    reviewed, = report['confirmed']
+    assert reviewed['version'] == 3 and reviewed['retest_completion'] and reviewed['decision']['outcome'] == 'pass'
+    assert ok(client.post(PROFESSIONAL, json=request))['confirmed'] == [reviewed]
+    if external_word:
+        # Explicit adoption is required before a written Fail can be superseded.
+        assert path.read_bytes() == before
+        assert evidence(lab)[key()]['previous_fail']
+        assert ok(adopt(client, adoption(client)))['saved'] == 1
+        assert ok(client.get(WORD))['groups'][0]['rows'][0][4:6] == ['No visible damage', 'Pass']
+    assert evidence(lab)[key()]['verified_pass']
+    with lab['factory']() as db:
+        assert WorksheetRepository(db).worksheet_revision('P1', failure['matrix_id'], step_key(failure), 1) == original_fail
+
+
 def test_retested_step_without_an_observation_requires_individual_review(lab):
     client = lab['client']
     scope(lab)

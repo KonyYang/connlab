@@ -34,12 +34,14 @@ def _prior(check, item, previous, row, reviewed, temperature_basis):
         # This is a new observation after an actual completed retest. Its original
         # Word cells were checked above; never require overwriting the prior signed result first.
         return
-    # A saved edit to the current internal copy can be signed without comparing
-    # old prose. A shortcut may not change existing values behind the user's back.
+    # The reviewed text may differ from the old Word cells after a new retest.
+    # Use only the exact transcription already autosaved for that round.
+    saved_retest = (reviewed and limit and previous and previous['version'] > limit['version']
+                    and (not previous.get('decision') or previous.get('retest_completion') == limit['completion']))
     for field in ('result', 'comment'):
         original = item['base_' + field]
         if original and original != item[field] and not (
-                check.internal and previous and previous[field] == item[field]):
+                (check.internal or saved_retest) and previous and previous[field] == item[field]):
             raise Conflict('Save the current edit before confirming this step.')
     if previous is None:
         return

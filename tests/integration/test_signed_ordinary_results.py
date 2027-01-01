@@ -403,7 +403,7 @@ def test_correct_then_split_uses_current_fail_for_progress_word_customer_and_pac
     assert validate_explicit_references(packet)
 
 
-@pytest.mark.parametrize('protection', ['measurement', 'retest', 'issued', 'mismatched_receipt'])
+@pytest.mark.parametrize('protection', ['measurement', 'pending_retest', 'issued', 'mismatched_receipt'])
 def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, protection):
     plan, parent = signed
     client = legacy['client']
@@ -414,10 +414,9 @@ def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, p
         dataset = seed_llcr(legacy, outcome='fail', all_steps=True)
         assert step_key(target(plan, 1)) in {(e.confirmed_group_id, e.confirmed_row_id, e.matrix_step_token)
                                              for e in dataset.payload.entries}
-    elif protection == 'retest':
+    elif protection == 'pending_retest':
         group_id = target(plan, 1)['group_id']
         manage(client, 'request', ['1'], group_id=group_id, reason='Verify a replacement sample')
-        manage(client, 'complete', ['1'], group_id=group_id)
     else:
         with legacy['factory'].begin() as db:
             repo = ReportAuthoringRepository(db)
@@ -457,9 +456,13 @@ def test_completed_retest_accepts_a_new_professional_observation_without_rewriti
     worksheet = _check(client, plan)
     original, = worksheet['drafts']['rows']
     progress = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))
-    item = edit(original['version'], **target_row, result='Housing cracked', comment='Fail', observation='Housing cracked',
-                observation_mode='result', reviewed=True, outcome='fail', basis=worksheet['word']['basis'],
-                base_result='No detriment', base_comment='Pass')
+    entry = edit(original['version'], **target_row, result='Housing cracked', comment='Fail', observation='Housing cracked',
+                 observation_mode='result', basis=worksheet['word']['basis'], base_result='No detriment', base_comment='Pass')
+    draft = ok(client.post(DRAFTS, json=dict(entry, current_execution=True)))
+    assert not draft['decision'] and not draft.get('current_execution')
+    reopened, = _check(client, plan)['drafts']['rows']
+    assert reopened['historical_decision']['outcome'] == 'pass' and reopened['result'] == 'Housing cracked'
+    item = dict(entry, expected_version=draft['version'], request_id=str(uuid4()), reviewed=True, outcome='fail')
     proposal = dict(matrix_id=plan['matrix_id'], group_id=group, request_id=str(uuid4()), mode='row',
                     revision=progress['revision'], management_revision=progress['management_revision'],
                     scope=progress['scopes'][group], confirmed_by='Engineer', review_token=worksheet['drafts']['review_token'],
