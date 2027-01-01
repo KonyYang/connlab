@@ -2200,11 +2200,11 @@
     },
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "ebe0b42f9c955dc06ffd773e83e3d153abb0a0b8",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2219,9 +2219,49 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T08:52:00.853878Z",
+        "updated_at": "2027-01-01T08:56:12.645406Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "subject": "e752d4e654e6b9f9f817828790d46fa0d0efaa13",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "e752d4e654e6b9f9f817828790d46fa0d0efaa13",
+            "primary_before": "6df66e26005f5d653612153407b7fecef2e069d1",
+            "integrated_head": "ebe0b42f9c955dc06ffd773e83e3d153abb0a0b8",
+            "recovered": false
+          },
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "scope_ok": true,
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Two Vitest suites passed all 132 tests. The focused regression detected the original excess summary content. Coverage includes hover and focus, unconfirmed draft or prior values, blank results, F2 and dismissal."
+            },
+            {
+              "status": "passed",
+              "summary": "TypeScript and Vite build passed with the existing bundle size warning."
+            },
+            {
+              "status": "passed",
+              "summary": "Isolated Chrome samples verified the short Damage tooltip and a multiline Result within the viewport at 848 and 600 window widths."
+            }
+          ],
+          "summary": "工作台只为有效 Done 且保存了结果的步骤显示悬浮提示。提示按结果大小展开，保留 F2 和右键完整详情。",
+          "version": 1,
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the three-file diff, test coverage and computed CSS. git diff --check passed."
+            }
+          },
+          "changed_paths": [
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ]
+        }
       }
     }
   }
