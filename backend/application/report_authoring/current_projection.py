@@ -113,6 +113,8 @@ def _execution_rows(inputs, read):
             # Baseline text sent with a partial edit is not itself an adopted result.
             fields = authored_fields(draft)
             draft = dict(draft, **{field: '' for field in ('result', 'comment') if field not in fields})
+            if not draft['result'].strip() and _verdict(draft['comment']) in ('pass', 'accept'):
+                draft['comment'] = ''
         rows[key] = draft
     return rows
 

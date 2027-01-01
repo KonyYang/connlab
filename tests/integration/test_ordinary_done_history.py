@@ -88,6 +88,27 @@ def test_cleared_done_masks_preexisting_unsigned_temperature_draft_in_word(legac
     assert not progress(client)['steps'][2]['effective_tested']
 
 
+def test_working_copy_does_not_publish_a_pass_without_its_result(lab, render):
+    from io import BytesIO
+
+    from tests.integration.test_current_report_output import PREVIEW, WORD, adopt, current, result_cells, snapshot as output_request
+    from tests.integration.test_worksheet_tested import TESTED, command
+    from tests.integration.test_worksheet_write_plan import manual
+
+    client = lab['client']
+    path, base = manual(lab)
+    saved_bytes = path.read_bytes()
+    adopt(lab)
+    base['basis'] = ok(client.get(WORD))['basis']
+    saved = ok(client.post(DRAFTS, json=edit(result=base['base_result'], comment='Pass', observation='',
+                                            comment_edited=True, **base)))
+    assert saved['body_fields'] == {'comment': 'set'}
+    ok(client.post(TESTED, json=command(0, token='1')))
+    assert ok(client.post(PREVIEW, json=output_request(lab, **current(client))))['working_copy']
+    assert result_cells(BytesIO(render.docs[-1])) == ['', '']
+    assert path.read_bytes() == saved_bytes
+
+
 def test_historical_observation_can_be_corrected_before_the_first_word_exists(lab):
     client = lab['client']
     original = seed_signed(lab, confirm(result='Clear surface', comment='Pass', observation='Checked under magnification'))
