@@ -62,7 +62,8 @@ function PlanForm(props:FormProps) {
   const [action,choose]=useState(selection.action);
   const [undecided,requireChoice]=useState(!!selection.hint);
   const [position,move]=useState(selection.position ?? (step?.sequence ?? group.steps.length)+(action==='insert'?1:0));
-  const copy=source && origin.kind==='step' && origin.copy?copiedFields(source):undefined;
+  const copy=source && origin.kind==='step' && origin.copy?
+    copiedFields(source.generated_note?{...source,description:''}:source):undefined;
   const [fields,change]=useState(()=>action==='insert'?(source?copy?.fields ?? methodFields(source):
     {...emptyFields,test:origin.kind==='sequence'?origin.test:''}):{...stepFields(step!),
       ...(origin.kind==='method'?origin.typed:undefined)});
@@ -190,6 +191,7 @@ function PlanForm(props:FormProps) {
       {!undecided && (insert || edit) && <PlanFields groups={plan.groups} {...{group,insert,fields,change}}/>}
       {scopedText && <div className="rs-error" role="alert">Enter one requirement for the selected steps. Chapter 5 adds the group and step labels automatically.</div>}
       {!!copy?.omitted.length && <small role="status">Review blank fields. The original chart or table citations were left out.</small>}
+      {copy && source?.generated_note && <small>Matrix note {source.generated_note} stays with the original step.</small>}
       {edit && step && <PlanRange {...{oneStep,unscoped,related,range}} anchor={{group,step}} change={changeRange}/>}
       {!undecided && <PlanImpact {...{group,step,action,fields,position}} groups={plan.groups} selected={range.ids.length}/>}
       {action==='remove' && group.steps.length===1 && <div role="alert">Keep one step in this group or adjust the group in Matrix.</div>}

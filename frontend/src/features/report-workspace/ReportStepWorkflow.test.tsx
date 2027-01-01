@@ -92,7 +92,7 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();sessionStorage.clear();localStorag
 
 it('separates group ordering from substeps and uses the exact parent with a numeric footnote',async()=>{
   const parent=plan.groups[0].steps[2];
-  Object.assign(parent,{token:'3(1)',display_number:'3',description:thermal+' (1)'});
+  Object.assign(parent,{token:'3(1)',display_number:'3',description:thermal+' (1)',generated_note:'(1)'});
   saved=[{...draft('g7',[newDetail({test:'MFG'}),newDetail({test:'Temperature rise'})]),step_token:'3(1)'}];
   await show();
   expect(button('Group step 3 actions').textContent).toBe('3');
@@ -109,6 +109,12 @@ it('separates group ordering from substeps and uses the exact parent with a nume
   await screen.findByText('Group 7 · Step 3 → 4');
   click('Cancel');
   click('Group step 3 actions');
+  click('Duplicate step');
+  await screen.findByText('Group 7 · New Step 4');
+  expect(text('Step Description').value).toBe('');
+  expect(screen.getByText(/Matrix note \(1\) stays/)).toBeTruthy();
+  click('Cancel');
+  click('Group step 3 actions');
   click('Delete step');
   await screen.findByText('Group 7 · Remove Step 3');
   click('Cancel');
@@ -118,6 +124,24 @@ it('separates group ordering from substeps and uses the exact parent with a nume
   click('Cancel');
   expect(changeReportStepPlan).not.toHaveBeenCalled();
   expect(saveWorksheetDetails).not.toHaveBeenCalled();
+});
+
+it('protects the last main step consistently while still allowing an insertion and substeps',async()=>{
+  plan.groups[0].steps=plan.groups[0].steps.slice(0,1);
+  await show();
+  expect(button('Remove test step 1')).toHaveProperty('disabled',true);
+  expect(button('Remove test step 1').title).toMatch(/Keep at least one step/);
+  click('Group step 1 actions');
+  for (const action of ['Move up','Move down','Delete step']) expect(button(action)).toHaveProperty('disabled',true);
+  expect(button('Insert above')).toHaveProperty('disabled',false);
+  expect(button('Insert below')).toHaveProperty('disabled',false);
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  click('Details for step 1');
+  expect(button('Remove test step')).toHaveProperty('disabled',true);
+  expect(button('Move test step')).toHaveProperty('disabled',true);
+  click('Add substep 1-1');
+  expect(text('1-1 Test')).toBeTruthy();
+  expect(getReportStepPlan).not.toHaveBeenCalled();
 });
 
 it('supports keyboard and pointer ordering without moving past the group ends',async()=>{

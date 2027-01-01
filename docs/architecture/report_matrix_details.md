@@ -22,7 +22,7 @@
 
 已有普通结果首次展开时，用 Keep existing result in 选一个空明细。结果、Comment 和 Done 只带到这一行，再按其要求重新检查。单独的观察、测量签认、已留档专业数据或复测不能按普通结果搬移。有数据的明细要先明确清掉其结果及引用才能删除。没有接收原报告正文的步骤可以移除全部明细恢复普通行，不恢复拆分前的 Done。
 
-Duplicate 和 Copy from step 仅复用结构。Paste rows 接受 Excel 的制表符分隔列，依次为 Test、Requirement、Step Description、Condition。复制不继承读数、判定、Done、豁免或证据。
+Duplicate step 和 Copy from step 仅复用结构。原步骤默认描述里的 Matrix 脚注留在原步骤，手填描述仍可复制。Paste rows 接受 Excel 的制表符分隔列，依次为 Test、Requirement、Step Description、Condition。复制不继承读数、判定、Done、豁免或证据。
 
 ## 读写边界
 

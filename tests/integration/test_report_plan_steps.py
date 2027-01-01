@@ -94,6 +94,7 @@ def test_numeric_footnote_is_not_a_step_or_detail_number(workspace, render):
         sheet = ok(client.get(DRAFTS.removesuffix('/drafts')))['groups'][0]['rows']
         assert sheet[number - 1]['token'] == step['token'] == f'{number}(1)'
         assert sheet[number - 1]['display_number'] == str(number)
+        assert step['generated_note'] == '(1)'
         ok(preview(workspace))
         first, second = tables(render.docs[-1])
         assert [row[0] for row in first] == expected.split()
@@ -104,6 +105,12 @@ def test_numeric_footnote_is_not_a_step_or_detail_number(workspace, render):
     check('1 2 3 4-1 4-2 4-3 5 6', 4)
     ok(apply(client, added, action='remove', step_ids=[added['groups'][0]['steps'][2]['step_id']]))
     check('1 2 3-1 3-2 3-3 4 5', 3)
+    restored = read(client)
+    fourth = restored['groups'][0]['steps'][3]
+    changed = ok(apply(client, restored, action='edit', step_ids=[fourth['step_id']],
+                       description='Manual description (1)'))
+    manual = changed['groups'][0]['steps'][3]
+    assert manual['description'] == 'Manual description (1)' and 'generated_note' not in manual
 
 
 def test_insert_preserves_original_source_fee_and_two_groups_on_repeated_row(case):

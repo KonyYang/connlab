@@ -46,6 +46,10 @@ def report_steps(active, blocked=None):
                               method=step.method, condition=step.condition, requirement=step.requirement,
                               description=output[3], sequence_row_index=sequence_rows[step.test_item],
                               method_index=methods[step.test_item, step.method, step.condition]))
+            # An automatic note belongs to this Matrix occurrence. A manually
+            # authored description remains copyable even if it has the same text.
+            if step.suffix_note and step.description is None:
+                steps[-1]['generated_note'] = step.suffix_note.strip()
         aliases = report_step_numbers(steps)
         for item in steps:
             if item['token'] in aliases:

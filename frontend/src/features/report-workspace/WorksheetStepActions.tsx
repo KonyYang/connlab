@@ -14,6 +14,7 @@ import type {StepLink} from './stepLink';
 
 type Action=StepChange['action']|'duplicate'|'append'|'structure';
 type StepOptions={removeDetailId?:string;position?:number};
+const keepLastStep='Keep at least one step in this group. To remove the group, use Matrix.';
 export type StepOperation=StepOptions & {action:Action;anchor:HTMLElement;value:Row;step:WorksheetRow};
 export type StepActions={
   group:string;number:number;total:number;nextDetail:number;
@@ -46,6 +47,7 @@ export function StepControls({token,open,busy,popup}:{
 }) {
   const waiting=busy?'Wait for this step to finish saving, then try again.':undefined;
   const plan=waiting || open.planBlocked;
+  const removal=plan || (open.total===1?keepLastStep:undefined);
   const details=waiting || open.detailsBlocked;
   const {button,shown,show}=popup;
   const add=useRef<HTMLButtonElement>(null);
@@ -101,7 +103,7 @@ export function StepControls({token,open,busy,popup}:{
       variant="quiet" aria-disabled={!!details} aria-describedby={shown==='blocked'?id:undefined}
       onClick={e=>details?show(shown==='blocked'?undefined:'blocked'):open.launch('append',e.currentTarget)}/>
     <IconButton icon="trash" className="rs-remove" variant="quiet" label={'Remove test step '+token}
-      title={plan || 'Delete group step '+token+' from Matrix and Chapters 4–6'} disabled={!!plan}
+      title={removal || 'Delete group step '+token+' from Matrix and Chapters 4–6'} disabled={!!removal}
       onClick={event=>open.launch('remove',event.currentTarget)}/>
     {shown && createPortal(<div ref={menu} id={id} role="group" aria-label={shown==='plan'?label:substep}
       tabIndex={-1} className="rs-step-menu" onKeyDown={event=>{
@@ -120,8 +122,8 @@ export function StepControls({token,open,busy,popup}:{
         {item('Duplicate step','duplicate')}
         {item('Move up','move',number-1,number===1?'Already first in this group.':undefined)}
         {item('Move down','move',number+1,number===total?'Already last in this group.':undefined)}
-        {item('Delete step','remove',undefined,total===1?'Keep at least one step in this group.':undefined)}
-        {plan && <small>{plan}</small>}
+        {item('Delete step','remove',undefined,removal)}
+        {removal && <small>{removal}</small>}
       </>:<small>{details}</small>}
     </div>,document.body)}
   </>;
@@ -129,19 +131,20 @@ export function StepControls({token,open,busy,popup}:{
 
 export function PlanActions({open,details=false}:{open:StepActions;details?:boolean}) {
   const disabled=!!open.planBlocked;
+  const removal=open.planBlocked || (open.total===1?keepLastStep:undefined);
   return <ActionBar label="Test step actions">
     {details && <ActionButton size="compact" disabled={!!open.detailsBlocked} icon="edit"
       onClick={e=>open.launch('structure',e.currentTarget)}>Edit execution details</ActionButton>}
     {details && open.detailsBlocked && open.detailsBlocked!==open.planBlocked && <small>{open.detailsBlocked}</small>}
     <ActionButton size="compact" variant="quiet" disabled={disabled}
       onClick={e=>open.launch('edit',e.currentTarget)}>Edit test step</ActionButton>
-    <ActionButton size="compact" variant="quiet" disabled={disabled}
+    <ActionButton size="compact" variant="quiet" disabled={disabled || open.total===1}
       onClick={e=>open.launch('move',e.currentTarget)}>Move test step</ActionButton>
     <ActionButton size="compact" variant="quiet" disabled={disabled} title="Copy plan fields only"
       onClick={e=>open.launch('duplicate',e.currentTarget)}>Duplicate test step</ActionButton>
-    <ActionButton size="compact" variant="quiet" disabled={disabled}
+    <ActionButton size="compact" variant="quiet" disabled={!!removal}
       onClick={e=>open.launch('remove',e.currentTarget)}>Remove test step</ActionButton>
-    {open.planBlocked && <small>{open.planBlocked}</small>}
+    {removal && <small>{removal}</small>}
   </ActionBar>;
 }
 

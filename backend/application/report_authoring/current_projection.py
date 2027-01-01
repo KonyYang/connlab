@@ -249,15 +249,11 @@ def _expand_details(service, state, matrix, rows, data, written):
     # Resolve every reading and evidence reference against its original Matrix token
     # before numbering the disposable Chapter 6 output. Never renumber a retained body.
     numbers = {}
-    if matrix and blank_result_grid(state):
-        for group in matrix['groups']:
-            aliases = report_step_numbers(group['rows'])
-            for step in group['rows']:
-                if step['token'] in aliases:
-                    key = _key(group, step)
-                    numbers[key] = aliases[step['token']]
-                    if key in written:
-                        written[key[0], numbers[key]] = written.pop(key)
+    for group in matrix['groups'] if matrix else ():
+        aliases = report_step_numbers(group['rows'])
+        for step in group['rows']:
+            if step['token'] in aliases:
+                numbers[_key(group, step)] = aliases[step['token']]
     expansions, options = {}, None
     for draft in rows.values():
         if not draft.get('execution_details'):
@@ -288,7 +284,10 @@ def _expand_details(service, state, matrix, rows, data, written):
             if item['outcome'] in ('pending', 'ongoing'):
                 written[key[0], token] = dict(result=result, comment=comment)
         expansions[key] = values
-    if numbers:
+    if numbers and blank_result_grid(state):
+        for key, number in numbers.items():
+            if key in written:
+                written[key[0], number] = written.pop(key)
         return service.expand_worksheet_details(data, expansions, numbers=numbers)
     return service.expand_worksheet_details(data, expansions) if expansions else data
 
