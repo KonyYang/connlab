@@ -780,8 +780,10 @@ def test_appendix_text_works_without_flattening_protected_content(lab, render):
     assert path.read_bytes() == chosen
 
 
-def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(lab):
+@pytest.mark.parametrize('old_execution_flag', [False, True])
+def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(lab, render, old_execution_flag):
     from tests.integration.test_worksheet_drafts import confirm
+    from tests.integration.test_current_report_output import current
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
     client = lab['client']
     path = original(lab)
@@ -790,15 +792,20 @@ def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(la
     doc = Document(path)
     doc.add_paragraph('Independent external edit')
     doc.save(path)
-    seed_checked(lab, confirm(basis=basis, result='No damage'))
+    seed_checked(lab, confirm(basis=basis, result='No damage'), extra={'current_execution': old_execution_flag})
     path.unlink()
     row = ok(client.get(RECOVER))['rows'][0]
-    assert row['decision'] and row['decision']['outcome'] == 'pass'
+    assert not row['decision'] and row['historical_decision']['outcome'] == 'pass'
     with lab['factory']() as session:
         session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').condition = 'Changed test duration'
         session.commit()
     updated = ok(client.get(RECOVER))['rows'][0]
-    assert not updated.get('decision') or updated['decision'].get('stale')
+    assert not updated.get('decision') and updated['historical_decision'] == row['historical_decision']
+    assert updated.get('word_state') == 'conflict' or updated.get('quick_issue')
+    preview = client.post(PREVIEW, json=snapshot(lab, **current(client)))
+    assert preview.status_code == 409
+    assert 'Step 1' in preview.json()['detail'] and 'Compare this step' in preview.json()['detail']
+    assert not render.docs
     assert not path.exists()
 
 def test_superseded_generation_recovers_original_identity_without_replay(lab, monkeypatch):
@@ -902,7 +909,7 @@ def test_internal_basis_review_points_to_the_matrix_without_a_word_dependency(la
     ok(apply_signed(client, command(client)))
     path.unlink()
     before = ok(client.get(RECOVER))['rows'][0]
-    assert before['decision']['outcome'] == 'pass'
+    assert before['decision'] is None and before['historical_decision']['outcome'] == 'pass'
     with lab['factory']() as session:
         session.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').requirement = 'Changed acceptance criterion'
         session.commit()

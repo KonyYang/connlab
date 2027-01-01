@@ -83,6 +83,10 @@ def _execution_rows(inputs, read):
             rows[key] = draft
             continue
         historical = ordinary_confirmation(draft)
+        if (not draft.get('decision') and draft.get('quick_issue')
+                and (draft.get('historical_decision') or {}).get('version') == draft['version']):
+            # A held original revision may carry the old current_execution flag. It is not a new edit.
+            continue
         _, step = _target(plan, draft)
         manual = key not in limits and authored_ordinary_entry(step, draft)
         if (key in linked or draft.get('temperature_basis') or draft.get('measurement_id')

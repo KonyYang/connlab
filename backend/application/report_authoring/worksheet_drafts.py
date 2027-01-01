@@ -329,7 +329,10 @@ class WorksheetDrafts:
             current = _current_decision(draft, row, linked, temperature_checked=checked)
             if (ordinary_confirmation(draft) or draft.get('quick_fill') or draft.get('tested_confirmation')
                     or draft.get('fill_scope')):
-                if issue := suggestions.issue(draft):
+                issue = suggestions.issue(draft)
+                if ordinary_confirmation(draft) and not current.get('decision'):
+                    issue = 'The original observation no longer matches the current Matrix or evidence. Compare this step in Details.'
+                if issue:
                     current = dict(current, quick_issue=issue)
             current = retest_evidence.observation(current, limits)
             rows.append(self._with_archived_observation(project_id, matrix_id, current, draft, limits))

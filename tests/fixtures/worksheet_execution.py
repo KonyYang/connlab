@@ -4,7 +4,7 @@ from uuid import uuid4
 from tests.fixtures.worksheet_history import seed_signed
 
 
-def seed_checked(lab, command):
+def seed_checked(lab, command, *, extra=None):
     project = lab.get('project_id', 'P1')
     url = f'/api/projects/{project}/report-workspace/authoring/worksheet/tested'
     target = {k: command[k] for k in ('matrix_id', 'group_id', 'row_id', 'step_token')}
@@ -13,4 +13,4 @@ def seed_checked(lab, command):
     response.raise_for_status()
     event = client.post(url, json=dict(target, request_id=str(uuid4()), action='test', revision=response.json()['revision']))
     event.raise_for_status()
-    return seed_signed(lab, command)
+    return seed_signed(lab, command, extra=extra)

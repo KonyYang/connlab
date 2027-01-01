@@ -107,10 +107,15 @@ def _retain_body(comparison, rows, current_rows, info):
         if proposed is None or draft.get('historical_version') or ordinary_confirmation(draft):
             continue
         group, step = _target(comparison.plan, draft)
-        entry = comparison.cache[comparison.basis].get(_key(group, step))
+        location = _key(group, step)
+        entry = comparison.cache[comparison.basis].get(location)
         if not entry or not any(entry[2]):
             continue
         before = entry[2]
+        if not any(_cells(proposed)) and comparison.owns_text(comparison.text.get(key), location, entry):
+            # A verified worksheet receipt identifies the pair even when today's scope cannot credit it.
+            # Keep masking the pair on the output copy when an unrelated step is split.
+            continue
         if (_cells(draft) == before or not any(_cells(proposed))
                 or before != (draft['base_result'], draft['base_comment']) or not _compatible(step, entry)):
             if _cells(proposed) != before or not _compatible(step, entry):

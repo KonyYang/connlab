@@ -316,6 +316,7 @@ def test_conflicting_conditions_require_separate_destinations_and_preserve_neigh
     assert tables(content) == tables(render.docs[-1])
     rows = tables(content)[0]
     assert [r[0] for r in rows] == ['1', '2-1', '2-2', '3']
-    assert rows[0][-2:] == ['No detriment', 'Pass'] and rows[1][-2:] == ['', '']
+    assert rows[0][-2:] == ['', ''] and rows[1][-2:] == ['', '']
+    assert check(client, plan)['word']['groups'][0]['rows'][0][-2:] == ['No detriment', 'Pass']
     assert rows[2][-2:] == ['No detrimental condition observed.', 'Pass']
     assert _stored(retained).outputs == before.outputs and retained['old_file'].read_bytes() == original_bytes

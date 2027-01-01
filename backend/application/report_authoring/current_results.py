@@ -28,7 +28,7 @@ def authored_ordinary_entry(step, draft):
     """Earlier manual drafts recorded cell authorship before the current_execution flag existed."""
     return bool(supports_ordinary_entry(step) and draft.get('body_fields') and not any(draft.get(k) for k in (
         'decision', 'measurement_id', 'temperature_basis', 'retest_completion', 'revocation', 'suggestion_id',
-        'quick_fill', 'tested_confirmation', 'prior_execution', 'execution_details', 'excluded_from_execution',
+        'quick_fill', 'tested_confirmation', 'historical_decision', 'prior_execution', 'execution_details', 'excluded_from_execution',
     )))
 
 
