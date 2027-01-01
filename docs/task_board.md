@@ -2137,6 +2137,30 @@
           }
         }
       }
+    },
+    "TASK_REPORT_CHAPTER6_FIELD_FOCUS": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\c6-focus",
+      "branch": "codex/report-chapter6-field-focus",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_CHAPTER6_FIELD_FOCUS",
+        "summary": "第 6 章仅在实际编辑时显示圆角输入框焦点",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Remove the Result cell outline shown during row selection. Preserve the row tint, locate behavior and visual focus on editable inputs.",
+        "scope_paths": [
+          "frontend/src/features/report-workspace/resultsWorksheet.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "3b5c2614fbf7fe8ba477b821b0c53db30d47f7f8",
+        "started_at": "2027-01-01T06:45:17.424341Z",
+        "updated_at": "2027-01-01T06:45:17.424341Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
