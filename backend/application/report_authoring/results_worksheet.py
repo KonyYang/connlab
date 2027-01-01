@@ -33,6 +33,8 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None, include_template
                     row['result_templates'] = choices
                     continue
                 current = current_inspection(row)
+                if options := current.get('current_observation_options'):
+                    row['current_observation_options'] = options
                 if not row['qualitative'] and current.get('normal_result'):
                     row['current_normal_result'] = current['normal_result']
                 elif row['qualitative'] and not current.get('normal_result'):

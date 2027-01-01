@@ -815,6 +815,25 @@ it('uses the same observation defaults even when the old worksheet has no mode f
   expect(field('2 Comment').placeholder).toBe('Pass');
 });
 
+it('offers an observation without a criterion as a choice with Pending',async()=>{
+  const preset={...heat,test:'Durability',requirement:'',qualitative:false,
+    normal_result:undefined,wordings:undefined,current_observation_options:['No damage']};
+  rows=[blank,preset];
+  const {write}=currentExecution();
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce(async(_,row)=>({
+    ...receipt(row),auto_comment:true,comment:'Pending',
+  }));
+  await show();
+  expect(field('2 Result').placeholder).toBe('Enter result');
+  expect(field('2 Comment').placeholder).toBe('Pending');
+  expect(write).not.toHaveBeenCalled();
+  key('2 Result','ArrowDown',{altKey:true});
+  fireEvent.click(screen.getByRole('option',{name:'No damage'}));
+  await waitFor(()=>expect(tested(2).checked).toBe(true));
+  expect(field('2 Comment').value).toBe('Pending');
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0][1]).toMatchObject({result:'No damage',result_selected:true});
+});
+
 it('previews both fields and confirms the selected current result only after save',async()=>{
   rows=[blank,rise];
   const {write}=currentExecution();

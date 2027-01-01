@@ -10,7 +10,8 @@ export function decisionFor(comment:string):'pass'|'fail'|undefined {
 }
 
 export function resultOptions(row:WorksheetRow) {
-  if (!row.qualitative || row.metrics?.length) return [];
+  if (row.metrics?.length) return [];
+  if (!row.qualitative) return row.current_observation_options??[];
   const specific=row.category==='Coding' || row.category==='Mis-mating';
   const choices=[row.normal_result,...(specific?row.wordings??[]:[])];
   return [...new Set(choices.filter((text):text is string=>!!text?.trim()))];

@@ -10,6 +10,7 @@ from backend.domain.inspection_presets import change_test
 from backend.domain.report_result_semantics import electrical_measurement
 from backend.domain.resistance_review_limits import voltage_drop_rule
 from backend.domain.results_worksheet import measurement_text
+from backend.domain.step_semantics import llcr_limit, llcr_quantity
 from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
 
 # A figure space is selectable in the editor. It never represents a measured zero.
@@ -35,20 +36,32 @@ _RISE = rf'(?:(?:[∆Δ]T|T-rise)\s*)?(<|≤|>|≥|=)?([+-]?{_NUMBER})\s*°\s*C'
 _THERMAL = re.compile(_RISE + rf'(?:\s*@\s*({_NUMBER})A)?', re.I)
 _THERMAL_RESULT = re.compile(
     _RISE + rf'(?:\s+Max\.?)?(?:\s*(?:@|at\s+)\s*({_NUMBER})A)?', re.I)
+_TWO_RATINGS = re.compile(
+    rf'((?:[∆Δ]T|T-rise)?[<≤]{_NUMBER}°C\s*@\s*{_NUMBER}A)'
+    rf'\s*(?:[;,/]\s*)?((?:[∆Δ]T|T-rise)?[<≤]{_NUMBER}°C\s*@\s*{_NUMBER}A)', re.I)
 _EMPTY_READING = re.compile(r'^\s*N\s*~|[≤≥<>=:~øØ]\s*[+−-]?[.,]?\s*(?:°C|N|MΩ|GΩ|mΩ|mV|nA|mm|%)(?!\w)')
-_CONTACT = re.compile(rf'((?i:initial)|[Δ∆]R|CR)?([≤<])({_NUMBER})(mΩ|mV)(?:\s*;\s*[Δ∆]R([≤<])({_NUMBER})mΩ)?')
+_EMPTY_QUALIFIED_READING = re.compile(
+    r'(?:(?:^|[;；])\s*|\b(?:Header|Rec\.|Mating Force|Un-mating Force)\s*:?\s+)'
+    r'(?:N|[MGm]Ω)(?=\s*(?:[;；]|$))')
+_CONTACT = re.compile(rf'((?i:initial|final|after test)|[Δ∆]R|CR)?:?([≤<])({_NUMBER})(mΩ|mV)'
+                      rf'(?:\s*;\s*[Δ∆]R([≤<])({_NUMBER})mΩ)?')
+_CONTACT_PHASE = re.compile(r'^(initial|final|after)\b', re.I)
+_FINAL_CLAUSE = re.compile(r'(?:^|[;；,]\s*)final\b', re.I)
+_DELTA_DESCRIPTION = re.compile(r'(?:[Δ∆]\s*R\b|\bdelta\s+r\b)', re.I)
 _OPERATORS = {'≥': '>=', '≤': '<=', '>': '>', '<': '<'}
 
 
 @dataclass(frozen=True)
 class _Format:
     text: str
-    limits: tuple[Limit, ...]
+    limits: tuple[Limit, ...] = ()
     interval: bool = False
 
     def evaluate(self, result):
         # These are operator-entered extrema. Only the Requirement defines the
         # comparison. Never apply this convention to imported instrument bounds.
+        if not self.limits or self.text.count(SLOT) != len(self.limits):
+            return None
         numbers = re.findall(_NUMBER, result)
         if len(numbers) < len(self.limits):
             return None
@@ -62,6 +75,26 @@ class _Format:
         if self.limits[0].unit == '%' and Decimal(numbers[0]) > 100:
             return 'Pending'
         return 'Pass' if all(rule.satisfies(Decimal(value)) for rule, value in zip(self.limits, numbers)) else 'Fail'
+
+
+@dataclass(frozen=True)
+class _TemperaturePair:
+    ratings: tuple[tuple[str, Limit], ...]
+
+    @property
+    def text(self):
+        return '; '.join(f'ΔT ≤ {SLOT} °C @ {current} A' for current, _ in self.ratings)
+
+    def evaluate(self, result):
+        readings = {}
+        for part in re.split(r'[;；\n]+', result):
+            match = thermal_expression(part.strip(), result=True)
+            if not match or not match[3] or match[1] in ('>', '≥') or Decimal(match[3]) in readings:
+                return 'Pending'
+            readings[Decimal(match[3])] = Decimal(match[2])
+        if readings.keys() != {Decimal(current) for current, _ in self.ratings}:
+            return 'Pending'
+        return 'Pass' if all(limit.satisfies(readings[Decimal(current)]) for current, limit in self.ratings) else 'Fail'
 
 
 def _result_key(text):
@@ -93,6 +126,10 @@ def _electrical_limit(metric, op, value, source, target):
 def _insulation(text):
     limit = _IR.fullmatch(text)
     if not limit:
+        if re.fullmatch(r'MΩ\s*\(GΩ\)', text):
+            return [_Format(f'{SLOT} MΩ'), _Format(f'{SLOT} GΩ')]
+        if re.fullmatch(r'initially and (?:1,?000\s*megohms|500M\s*ohms) after environmental exposure', text, re.I):
+            return [_Format(f'{SLOT} MΩ')]
         return []
     op, amount, unit, other, other_unit = limit.groups()
     if other:
@@ -145,7 +182,14 @@ def _force(test, text):
             checks = (_limit(pair[2], pair[3], 'N'), _limit(pair[4], pair[5], 'N'))
             label = ' Force' if pair['suffix'] else ''
             return [_Format(f'Mating{label} ≤ {SLOT} N; Un-mating{label} ≥ {SLOT} N', checks)]
+        if re.fullmatch(r'N|Mating Force N\s*(?:;\s*)?Un[- ]?mating Force N', text, re.I):
+            return [_Format(f'Mating Force {SLOT} N; Un-mating Force {SLOT} N')]
         return []
+    if test.casefold() == 'contact retention force':
+        if re.fullmatch(r'Header N\s*;\s*Rec\.? N', text, re.I):
+            return [_Format(f'Header {SLOT} N; Rec. {SLOT} N')]
+        if text == 'N':
+            return [_Format(f'{SLOT} N')]
     single = re.fullmatch(rf'([≤≥<>])({_NUMBER})N( per beam)?', text)
     if single:
         symbol = '≤' if single[1] in ('<', '≤') else '≥'
@@ -178,17 +222,27 @@ def _other_measurements(name, text):
 
 def thermal_expression(text, *, result=False):
     """Use the same comparator, reading and optional current in the menu and verdict."""
+    text = re.sub(r'(?<=\d)[oO](?=C\b)', '°', text or '')
     if result:
         return _THERMAL_RESULT.fullmatch(_result_key(text))
     return _THERMAL.fullmatch(measurement_text(text).replace('<=', '≤').replace('>=', '≥'))
 
 
 def stated_current(step):
-    specified = re.fullmatch(rf'(?i:Method 2[,; ]+)?({_NUMBER})A(?: DC)?', measurement_text(step.get('condition')))
+    specified = re.fullmatch(
+        rf'(?i:Method 2[,; ]+(?:\d+\s*[x×]\s*\d+\s*AWG wires:\s*)?)?({_NUMBER})A(?: DC)?',
+        measurement_text(step.get('condition')))
     return specified[1] if specified else None
 
 
 def _thermal(step):
+    if CURRENT_RATING.fullmatch(step['test'].strip()):
+        if pair := _two_current_ratings(step):
+            return [] if _rating_conditions_issue(step, pair) else [pair]
+        if measurement_text(step['requirement']).casefold() in ('t-rise', '∆t', 'δt'):
+            current = stated_current(step)
+            suffix = f' @ {current} A' if current else ''
+            return [_Format(f'ΔT ≤ {SLOT} °C{suffix}')]
     limit = thermal_expression(step['requirement'])
     if not limit or limit[1] not in ('<', '≤') or Decimal(limit[2]) < 0:
         return []
@@ -202,11 +256,40 @@ def _thermal(step):
     return [_Format(f'ΔT {reading} @ {current} A' if current else reading, (_limit(limit[1], limit[2], '°C'),))]
 
 
+def _two_current_ratings(step):
+    if not CURRENT_RATING.fullmatch(step.get('test', '').strip()) or step.get('metrics') or step.get('execution_issue'):
+        return None
+    criteria = measurement_text(step.get('requirement')).replace('<=', '≤')
+    pair = _TWO_RATINGS.fullmatch(criteria)
+    if not pair:
+        return None
+    limits = [thermal_expression(part) for part in pair.groups()]
+    return _TemperaturePair(tuple((limit[3], _limit(limit[1], limit[2], '°C')) for limit in limits))
+
+
+def _rating_conditions_issue(step, pair):
+    currents = {Decimal(current) for current, _ in pair.ratings}
+    supplied = {Decimal(value) for value in re.findall(rf'(?<![\d.])({_NUMBER})\s*A\b', step.get('condition', ''))}
+    if len(currents) != 2 or min(currents) <= 0 or (supplied and supplied != currents):
+        return 'Check the current levels in Requirement and Condition.'
+    return ''
+
+
+def two_current_check(step, result):
+    if pair := _two_current_ratings(step):
+        if issue := _rating_conditions_issue(step, pair):
+            return 'Pending', issue
+        verdict = pair.evaluate(result)
+        return verdict, 'Enter one temperature rise for each specified current.' if verdict == 'Pending' else ''
+    return None, ''
+
+
 def _contact(text):
     limit = _CONTACT.fullmatch(text)
     if not limit:
         return []
-    label = {'initial': 'Initial ', 'cr': 'CR ', '': ''}.get((limit[1] or '').lower(), 'ΔR ')
+    label = {'initial': 'Initial ', 'final': 'Final ', 'after test': 'After test ',
+             'cr': 'CR ', '': ''}.get((limit[1] or '').lower(), 'ΔR ')
     if limit[5] and (label != 'Initial ' or limit[4] != 'mΩ'):
         return []
     checks = (_limit(limit[2], limit[3], limit[4]),)
@@ -214,6 +297,54 @@ def _contact(text):
         checks += (_limit(limit[5], limit[6], 'mΩ'),)
     change = f'; ΔR ≤ {SLOT} mΩ' if limit[5] else ''
     return [_Format(f'{label}≤ {SLOT} {limit[4]}{change}', checks)]
+
+
+def _contact_formats(step, text):
+    if step.get('metrics') == ['llcr']:
+        text = re.sub(r'(?i)^llcr(?=[≤<])', '', text)
+    description = step.get('description', '')
+    phase = _CONTACT_PHASE.match(description)
+    phase = phase[1].casefold() if phase else ''
+    followup = phase in ('after', 'final')
+    delta = bool(_DELTA_DESCRIPTION.search(description))
+    if text in ('≤mΩ', '<mΩ') or re.fullmatch(r'initially and 20\s*milliohm final', text, re.I):
+        # A step labelled ΔR can use the change format, but a final absolute
+        # value in the legacy sentence cannot supply a ΔR limit.
+        label = 'ΔR ' if delta else 'Initial ' if phase == 'initial' else 'Final ' if phase == 'final' else ''
+        return [_Format(f'{label}≤ {SLOT} mΩ')]
+    if phase == 'after' and _FINAL_CLAUSE.search(text):
+        return []
+    explicit = _CONTACT_PHASE.match(text)
+    if explicit and ((explicit[1].casefold() == 'initial' and followup)
+                     or (explicit[1].casefold() != 'initial' and phase == 'initial')):
+        # An explicit pair in the same confirmed requirement can still select the follow-up.
+        if not (followup and ';' in text):
+            return []
+    exact = _contact(text)
+    if exact and not (followup and explicit and explicit[1].casefold() == 'initial'):
+        if ((delta and ('ΔR' not in exact[0].text or len(exact[0].limits) > 1))
+                or (phase == 'initial' and exact[0].text.startswith('ΔR '))):
+            exact = []
+        else:
+            pattern = exact[0]
+            if phase in ('initial', 'final') and pattern.text.startswith('≤') and pattern.limits[0].unit == 'mΩ':
+                return [_Format(f'{phase.title()} {pattern.text}', pattern.limits), pattern]
+            return exact
+    if len(re.findall(r'[<≤]', text)) != 1 and not (phase or delta):
+        # A complete step override can contain both criteria. A generic LLCR
+        # description cannot choose which one the operator is reporting.
+        return []
+    stage = int(followup or delta)
+    specified = llcr_limit(step.get('requirement', ''), stage)
+    if not specified:
+        return []
+    op, value, clause = specified
+    change = llcr_quantity(clause, 0) == 'delta'
+    clause_phase = _CONTACT_PHASE.match(clause)
+    if value < 0 or (delta and not change) or (phase == 'initial' and change):
+        return []
+    label = 'ΔR ' if change else f'{clause_phase[1].title()} ' if clause_phase else ''
+    return [_Format(f'{label}≤ {SLOT} mΩ', (Limit(op, value, 'mΩ'),))]
 
 
 def _voltage_drop(step):
@@ -257,12 +388,11 @@ def _formats(step):
         if sep:
             first = _insulation(ir.strip())
             second = _dielectric(re.sub(r'^(?i:dwv)\s*:?\s*', '', dwv.strip()))
-            return [_Format(a.text + '; ' + b.text, a.limits + b.limits) for a in first for b in second]
+            return [_Format(a.text + '; ' + b.text, a.limits + b.limits if a.limits and b.limits else ())
+                    for a in first for b in second]
         return []
     if metrics and metrics <= {'llcr', 'cr'}:
-        if metrics == {'llcr'}:
-            text = re.sub(r'(?i)^llcr(?=[≤<])', '', text)
-        return _contact(text)
+        return _contact_formats(step, text)
     name = ' '.join(normalize('NFKC', test).casefold().split())
     if metrics == {'force'} or not metrics and (re.search(r'\bforce\b|插拔力|拔出力|保持力', test, re.I)
             or name in ('connector latch retention', 'contact retention')):
@@ -281,6 +411,8 @@ def measured_comment(step, result):
         return None
     if outcome := voltage_drop_comment(step, result):
         return outcome
+    if outcome := two_current_check(step, result)[0]:
+        return outcome
     if 'ir' in step.get('metrics', ()):
         result = re.sub(r'(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=\s*[MG]Ω)',
                         lambda match: match[0].replace(',', ''), result)
@@ -294,4 +426,4 @@ def measured_comment(step, result):
 def missing_reading(step, result):
     # Plain-text edits and pasted rows need not retain the original figure space.
     # Conversely a figure space between a number and a unit is ordinary typography.
-    return bool(_EMPTY_READING.search(result) and result_templates(step))
+    return bool((_EMPTY_READING.search(result) or _EMPTY_QUALIFIED_READING.search(result)) and result_templates(step))

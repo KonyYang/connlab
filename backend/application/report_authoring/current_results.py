@@ -7,9 +7,10 @@ from backend.domain.results_worksheet import current_inspection, inspection_conf
 
 from .delivery_scope import step_key
 from .result_templates import (
-    measured_comment, missing_reading, result_templates, stated_current, thermal_expression, voltage_drop_comment,
+    measured_comment, missing_reading, result_templates, stated_current, thermal_expression, two_current_check,
+    voltage_drop_comment,
 )
-from .thermal_conditions import TEMPERATURE_RISE
+from .thermal_conditions import CURRENT_RATING, TEMPERATURE_RISE
 
 _READING = re.compile(r'([+-]?\d+(?:\.\d+)?)\s*(?:°\s*C|℃)?', re.I)
 
@@ -44,7 +45,9 @@ def _same_reading(current, old):
 
 def _temperature_check(step, result):
     """Return an unambiguous outcome or explain why a proposed Pass needs review."""
-    if not TEMPERATURE_RISE.fullmatch(step.get('test', '').strip()):
+    test = step.get('test', '').strip()
+    rating = not step.get('metrics') and CURRENT_RATING.fullmatch(test)
+    if not rating and not TEMPERATURE_RISE.fullmatch(test):
         return None, None
     limit = thermal_expression(step.get('requirement'))
     if not limit or limit[1] not in ('<', '≤') or Decimal(limit[2]) < 0:
@@ -53,7 +56,7 @@ def _temperature_check(step, result):
     expected, actual = limit[3], observed[3] if observed else None
     specified = stated_current(step)
     currents = {Decimal(n) for n in (specified, expected, actual) if n}
-    if len(currents) > 1 or (expected and not actual) or (actual and not expected and not specified):
+    if len(currents) > 1 or ((expected or rating and specified) and not actual) or (actual and not expected and not specified):
         return None, 'Check the test current against the temperature requirement and condition.'
     if observed:
         op, number = observed[1], Decimal(observed[2])
@@ -64,7 +67,7 @@ def _temperature_check(step, result):
         if number is None:
             # Never promote a partial numeric parse (another unit, a range or
             # an unverified current) to an acceptable manual Pass.
-            if op or re.search(r'[\d@°]', text) or text.startswith(('ΔT', '∆T')):
+            if rating or op or re.search(r'[\d@°]', text) or text.startswith(('ΔT', '∆T')):
                 return None, 'Check the temperature rise and unit.'
             return None, None
     maximum = Decimal(limit[2])
@@ -84,7 +87,8 @@ def _temperature_comment(step, result):
 
 
 def temperature_conflict(step, draft):
-    return (draft.get('comment', '').strip().rstrip('.。').casefold() in ('pass', 'acceptable')
+    return (TEMPERATURE_RISE.fullmatch(step.get('test', '').strip()) is not None
+            and draft.get('comment', '').strip().rstrip('.。').casefold() in ('pass', 'acceptable')
             and _temperature_comment(step, draft.get('result', '')) == 'Fail'
             and not (draft.get('customer_exemption') or '').strip())
 
@@ -110,15 +114,20 @@ def result_conflict(step, draft):
     if comment not in ('pass', 'acceptable', 'fail', 'failed'):
         return None
     passing = comment in ('pass', 'acceptable')
+    dual, issue = two_current_check(step, draft['result'])
+    if issue:
+        return issue
     if voltage_drop_comment(step, draft['result']) == 'Pending':
         return 'Check the voltage drop in mV and test current against the contact resistance condition.'
     thermal, issue = _temperature_check(step, draft['result'])
     exempt = (draft.get('customer_exemption') or '').strip()
-    if passing:
-        if issue:
-            return issue
-        if thermal == 'Fail' and not exempt:
-            return 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.'
+    rating = CURRENT_RATING.fullmatch(step.get('test', '').strip())
+    if issue and (passing or rating):
+        return issue
+    if passing and rating and 'Fail' in (thermal, dual):
+        return 'Measured values indicate Fail. Check the readings and Comment against the requirement.'
+    if passing and not rating and thermal == 'Fail' and not exempt:
+        return 'Temperature exceeds the allowed range. Correct the decision or enter a customer exemption.'
     if not exempt and draft.get('observation_mode') != 'separate':
         expected = thermal or measured_comment(step, draft['result'])
         if expected in ('Pass', 'Fail'):
