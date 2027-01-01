@@ -102,9 +102,6 @@ export function StepControls({token,open,busy,popup}:{
     <IconButton ref={add} icon="plus" className="rs-plus" label={substep} title={details || substep+' · Chapter 6 only'}
       variant="quiet" aria-disabled={!!details} aria-describedby={shown==='blocked'?id:undefined}
       onClick={e=>details?show(shown==='blocked'?undefined:'blocked'):open.launch('append',e.currentTarget)}/>
-    <IconButton icon="trash" className="rs-remove" variant="quiet" label={'Remove test step '+token}
-      title={removal || 'Delete group step '+token+' from Matrix and Chapters 4–6'} disabled={!!removal}
-      onClick={event=>open.launch('remove',event.currentTarget)}/>
     {shown && createPortal(<div ref={menu} id={id} role="group" aria-label={shown==='plan'?label:substep}
       tabIndex={-1} className="rs-step-menu" onKeyDown={event=>{
         if (event.key==='Escape') {event.preventDefault();event.stopPropagation();show(undefined);anchor.current?.focus();}
