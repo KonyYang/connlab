@@ -16,7 +16,8 @@ from .thermal_conditions import TEMPERATURE_RISE
 
 _TECHNICAL = ('test', 'method', 'condition', 'requirement', 'samples')
 _THERMAL_STAGE = re.compile(r'\b(?:steady[- ]+state[- ]+current|current[- ]+(?:cycling|rating))\b', re.I)
-_READING = re.compile(r'[°℃@]|[Δ∆]\s*T|\d\s*C\b|^\s*[<>≤≥=+-]?\s*\d', re.I)
+_THERMAL_MARK = re.compile(r'[°℃℉@]|[Δ∆]\s*T|\d\s*[CF]\b', re.I)
+_BARE_READING = re.compile(r'[<>≤≥=+-]*\s*\d+(?:\.\d+)?(?:[.,;]?\s*(?:details see )?table[ -]?\d+)?', re.I)
 _CURRENT = re.compile(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', re.I)
 _PROFILE = re.compile(r'\bvoltage[- ]+drop[- ]+(?:profil(?:e|ing)|curve)\b|压降曲线', re.I)
 _CITATION = re.compile(r'(?:(?:details?\s+)?(?:see|refer to)\s+)?(?:table|fig(?:ure)?\.?)\s*-?\s*\d+',
@@ -35,9 +36,10 @@ def _thermal_context(step, parent):
     requirement = measurement_text(step.get('requirement'))
     if not (stage or direct or _rise(requirement) or re.match(r'[Δ∆]\s*T\b', requirement, re.I)):
         return
-    # A cycling exposure may call for a visual inspection alone.
+    # A count in "1 sample cracked" describes an observation, not a temperature.
+    result = step['result']
     if (stage and not direct and is_visual_requirement(requirement)
-            and not _rise(step['result']) and not _READING.search(step['result'])):
+            and not (_rise(result) or _THERMAL_MARK.search(result) or _BARE_READING.fullmatch(measurement_text(result)))):
         step['qualitative'] = True
         return
     # Recognition must survive a stage suffix or a limit we cannot evaluate.
@@ -100,7 +102,8 @@ def _status(item, step):
         return 'incomplete', 'Complete Result and Comment or choose Pending.'
     if issue := result_conflict(step, item):
         return 'review', issue
-    if step['test'] == 'Temperature rise' and (comment not in ('refer', 'ref') or _READING.search(result)):
+    if step['test'] == 'Temperature rise' and (comment not in ('refer', 'ref')
+            or _THERMAL_MARK.search(result) or re.match(r'[<>≤≥=+-]?\s*\d', result)):
         if not thermal_expression(step['requirement']):
             return 'review', 'Check the temperature rise limit and unit in Requirement.'
         if _temperature_comment(step, result) is None:

@@ -89,20 +89,23 @@ def test_customer_exemption_cannot_authorize_another_load(workspace):
     assert not saved['done'] and '450' in item['issue'] and not item.get('customer_exemption')
 
 
-def test_visual_cycle_checks_keep_observed_failures_without_excusing_a_temperature_reading(case, render):
+@pytest.mark.parametrize('observation,reading', [
+    ('Housing cracked', OVER_LIMIT), ('1 sample cracked', '35'), ('1 of 3 housings cracked', '35. Table 6'),
+])
+def test_visual_cycle_checks_keep_observed_failures_and_reject_temperature_readings(case, render, observation, reading):
     client, rows = case['client'], eight()
     plan = read(client)
     rows[2].update(test=INITIAL, requirement='No visible damage', result='No visible damage')
     rows[3].update(test='Current Cycling (160 cycles)', requirement='No detrimental condition',
-                   result='Housing cracked', comment='Fail')
-    rows[4].update(test=AFTER, requirement='No visible damage', result=OVER_LIMIT)
+                   result=observation, comment='Fail')
+    rows[4].update(test=AFTER, requirement='No visible damage', result=reading)
     saved = ok(client.post(DETAILS, json=save(plan, rows, group=1)))
     assert [row['outcome'] for row in saved['execution_details'][2:]] == ['pass', 'fail', 'review']
     assert saved['detail_summary']['failed'] == 1 and not saved['done']
     ok(preview(case))
     word = tables(render.docs[-1])[1]
     assert word[4][4:] == ['No visible damage', 'Pass']
-    assert word[5][4:] == ['Housing cracked', 'Fail'] and word[6][4:] == ['', '']
+    assert word[5][4:] == [observation, 'Fail'] and word[6][4:] == ['', '']
 
 
 def test_inherited_load_and_reference_only_text_are_checked_without_changing_inputs(case):
