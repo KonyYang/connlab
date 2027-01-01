@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {VerifiedReadContext} from './verifiedRead';
 import {useContext,useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
@@ -186,7 +187,12 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
             !retests.has(rowKey({group_id:group.id,row_id:step.row_id,step_token:step.token}))
               ? {...step,qualitative:true,normal_result:step.current_normal_result} : step)}))};
         }
-        setRead({plan,word,edits});
+        // Commit an async read and the external store subscription together. A change
+        // between mounting a cell and subscribing can otherwise restore stale text.
+        // Verified reads already run synchronously in this layout effect.
+        const install=()=>setRead({plan,word,edits});
+        if (verified) install();
+        else flushSync(install);
       } catch (cause) {
         if (signal.aborted) return;
         if (cause instanceof ApiRequestError && cause.status===409) {

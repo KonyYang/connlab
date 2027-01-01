@@ -495,6 +495,33 @@ it('invalidates only the linked ΔR during initial input and after save, and res
   expect(textBox().value).toBe('0.02 mΩ');
 });
 
+it('keeps the first result and updates its linked measurement as soon as the input appears',async()=>{
+  resistanceWorksheet();
+  // Dispatch before passive effects run, when an operator can first type in the mounted editor.
+  const firstEdit=vi.fn((input:HTMLTextAreaElement)=>{
+    enter('0.161',input);
+    const linked=measurementStatus('10(b)').getByText(/Review data|Measured · Pass/).textContent;
+    enter('Fail',textBox('Step 10(a) Comment'));
+    fireEvent.blur(input);
+    return linked;
+  });
+  const observer=new MutationObserver(()=>{
+    const input=screen.queryByRole('textbox',{name:'Step 10(a) Result'});
+    if (!input) return;
+    observer.disconnect();
+    firstEdit(input as HTMLTextAreaElement);
+  });
+  observer.observe(document.body,{childList:true,subtree:true});
+  try {
+    render(<ResultsWorksheet {...props}/>);
+    await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+    expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',expect.objectContaining({
+      step_token:'10(a)',result:'0.161',comment:'Fail',expected_version:2,
+    }));
+    expect(firstEdit).toHaveReturnedWith('Review data');
+  } finally {observer.disconnect();}
+});
+
 it('handles a version-zero initial and never revives its ΔR while an unknown save conflict needs rechecking',async()=>{
   resistanceWorksheet(0);
   vi.mocked(saveWorksheetDraft).mockRejectedValue(new ApiRequestError('Matrix changed',409,null));
