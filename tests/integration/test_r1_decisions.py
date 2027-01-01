@@ -1,17 +1,20 @@
-"""R1: Chapter 6 confirmations at the same public boundary used by both worksheet views."""
-import json
+"""Chapter 6 Done, observation safety and read-only interpretation of older receipts."""
 from uuid import uuid4
 
 import pytest
 
 from backend.application.project_library.automatic_snapshot import AutomaticPortableSnapshotService, AutomaticSnapshotResult
+from backend.application.report_authoring.worksheet_drafts import current_decision
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixCellModel, ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel,
 )
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import ok
-from tests.integration.test_worksheet_batch import BATCH, PLAN, count, leader
-from tests.integration.test_worksheet_drafts import CONFIRM, DRAFTS, RECOVER, confirm, edit
+from tests.integration.test_results_worksheet import PLAN
+from tests.integration.test_worksheet_batch import count, leader
+from tests.integration.test_worksheet_drafts import DRAFTS, RECOVER, confirm, edit
+from tests.integration.test_worksheet_tested import TESTED, group_command
 
 
 OLD_VISUAL = 'No detrimental condition observed.'
@@ -51,17 +54,30 @@ def _cell(step, version=0, **fields):
                 result=text, observation=text, observation_mode='result') | fields
 
 
-def _batch(client, rows, action='accept'):
-    return dict(action=action, batch_id=str(uuid4()), review_token=ok(client.get(RECOVER))['review_token'],
-                rows=rows, confirmed_by='Test Owner')
+def _done(client):
+    return dict(group_command(client, 0), current_execution=True)
 
 
-def test_one_group_one_transaction_replay_and_attributed_individual_revocation(lab, shock, monkeypatch):
+def _performed(client):
+    # The prior release recorded execution independently of the saved observation.
+    ok(client.post(TESTED, json=group_command(client, 0)))
+
+
+def _passed(client):
+    steps = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]['steps']
+    return {step['step_token'] for step in steps if step['verified_pass']}
+
+
+def _history(lab, cell, **fields):
+    return seed_signed(lab, confirm(**cell, confirmed_by='Test Owner'), extra=fields)
+
+
+def test_group_done_adopts_only_normal_values_once_without_signing(lab, shock, monkeypatch):
     plan = ok(shock.get(PLAN))['groups'][0]['rows']
     assert [r.get('normal_result') for r in plan] == ['No detriment', 'No damage', 'No detriment']
     assert OLD_VISUAL in plan[0]['normal_alternatives']
     assert 'transfer' in plan[1]['condition_review'].lower()
-    command = _batch(shock, [_cell(k) for k in '123'])
+    command = _done(shock)
     calls = []
 
     def refresh(self, project, *, project_locked):
@@ -71,57 +87,47 @@ def test_one_group_one_transaction_replay_and_attributed_individual_revocation(l
 
     monkeypatch.setattr(AutomaticPortableSnapshotService, 'refresh', refresh)
     assert count(lab)[0] == 0
-    signed = ok(shock.post(BATCH, json=command))
-    assert not signed['skipped'] and len(signed['rows']) == 3
-    assert all(row['decision']['outcome'] == 'pass' and row['decision']['confirmed_by'] == 'Test Owner'
-               and row['version'] == 1 for row in signed['rows'])
-    assert ok(shock.post(BATCH, json=command))['rows'] == signed['rows']
+    saved = ok(shock.post(TESTED, json=command))
+    assert saved['changed'] == 3
+    assert {r['step_token']: r['result'] for r in saved['adopted']} == {
+        '1': 'No detriment', '2': 'No damage', '3': 'No detriment'}
+    assert all(not r['decision'] and r['comment'] == 'Pass' and r['version'] == 1 for r in saved['adopted'])
+    replay = ok(shock.post(TESTED, json=command))
+    assert {r['step_token']: r for r in replay['adopted']} == {r['step_token']: r for r in saved['adopted']}
     assert calls == [3] and count(lab)[0] == 3
-    assert shock.post(BATCH, json=_batch(shock, [_cell('1', 1), _cell('3', 1)], 'revoke')).status_code == 422
-    action = _batch(shock, [_cell('2', 1)], 'revoke')
-    revoked = ok(shock.post(BATCH, json=action))
-    assert ok(shock.post(BATCH, json=action))['rows'] == revoked['rows']
-    row, = revoked['rows']
-    assert not row['decision'] and row['version'] == 2 and row['result'] == 'No damage' and row['comment'] == 'Pass'
-    assert row['revocation']['confirmed_by'] == 'Test Owner' and row['revocation']['confirmed_at']
-    # Group confirmation must never silently re-adopt an explicit withdrawal.
-    again = ok(shock.post(BATCH, json=_batch(shock, [_cell('2', 2), _cell('1', 1)])))
-    assert not again['rows'] and len(again['skipped']) == 2
-    recovered = {r['step_token']: r for r in ok(shock.get(RECOVER))['rows']}
-    assert recovered['1']['decision'] and not recovered['2']['decision'] and recovered['3']['decision']
-    assert count(lab)[0] == 4 and calls == [3, 4]
-    assert ok(shock.post(BATCH, json=_batch(shock, [_cell('2', 2)])))['rows'][0]['decision']
 
 
-def test_exact_user_text_is_preserved_and_conflicts_skip_only_the_affected_row(lab, shock):
-    old = _cell('1', result=OLD_VISUAL, observation=OLD_VISUAL)
-    ok(shock.post(DRAFTS, json=old))
-    ok(shock.post(DRAFTS, json=_cell('2', result=' No damage.', comment='PASS', observation='',
-                                           observation_mode='separate')))
-    protected = ok(shock.post(DRAFTS, json=_cell('3', result='Hairline crack', observation='Hairline crack',
-                                                comment='Accept.')))
-    command = _batch(shock, [_cell('1', 1, result=OLD_VISUAL, observation=OLD_VISUAL),
-                             _cell('2', 1, result=' No damage.', comment='PASS', observation=' No damage.'),
-                             _cell('3', 1)])
-    reply = ok(shock.post(BATCH, json=command))
-    assert [r['step_token'] for r in reply['skipped']] == ['3']
-    assert [r['result'] for r in reply['rows']] == [OLD_VISUAL, ' No damage.']
-    assert reply['rows'][1]['comment'] == 'PASS'
+def test_group_done_preserves_exact_user_text_and_separate_observation(lab, shock):
+    for item in (
+        _cell('1', result=OLD_VISUAL, observation=OLD_VISUAL, observation_mode='separate'),
+        _cell('2', result=' No damage.', comment='PASS', observation='', observation_mode='separate'),
+        _cell('3', result='Hairline crack', observation='Hairline crack', comment='Fail'),
+    ):
+        ok(shock.post(DRAFTS, json=dict(item, comment_edited=True)))
+    before = ok(shock.get(RECOVER))['rows']
+    saved = ok(shock.post(TESTED, json=_done(shock)))
+    assert saved['changed'] == 3 and not saved['adopted']
     current = {r['step_token']: r for r in ok(shock.get(RECOVER))['rows']}
-    assert current['3'] == protected and all(current[s]['decision'] for s in '12')
-    assert count(lab)[0] == 5
+    assert current == {r['step_token']: r for r in before}
+    assert current['1']['result'] == current['1']['observation'] == OLD_VISUAL
+    assert current['1']['observation_mode'] == 'separate'
+    assert current['2']['result'] == ' No damage.' and current['2']['comment'] == 'PASS'
+    assert current['2']['observation'] == '' and current['2']['observation_mode'] == 'separate'
+    assert current['3']['result'] == 'Hairline crack' and current['3']['comment'] == 'Fail'
+    assert '3' not in _passed(shock) and count(lab)[0] == 3
 
 
-def test_single_and_batch_review_matrix_facts_independently(lab, shock):
-    signed = ok(shock.post(CONFIRM, json=confirm(**_cell('2'), confirmed_by='Test Owner')))
-    assert signed['decision']['outcome'] == 'pass'
-    other = ok(shock.post(BATCH, json=_batch(shock, [_cell('1'), _cell('3')])))
-    assert len(other['rows']) == 2
+def test_matrix_method_invalidates_only_affected_historical_pass(lab, shock):
+    _performed(shock)
+    for token in '123':
+        _history(lab, _cell(token))
+    assert _passed(shock) == set('123')
     with lab['factory']() as db:
         db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-2').method = 'Different test method'
         db.commit()
     rows = {r['step_token']: r for r in ok(shock.get(RECOVER))['rows']}
-    assert rows['1']['decision'] and rows['3']['decision'] and not rows['2']['decision']
+    assert _passed(shock) == {'1', '3'}
+    assert rows['2']['historical_decision']['outcome'] == 'pass'
     assert rows['2']['result'] == 'No damage' and count(lab)[0] == 3
 
 
@@ -136,33 +142,26 @@ def test_environmental_name_cannot_override_measurements_or_incomplete_testing(l
     with lab['factory']() as db:
         setattr(db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-2'), field, value)
         db.commit()
-    assert shock.post(CONFIRM, json=confirm(**_cell('2'), confirmed_by='Test Owner')).status_code == 422
-    result = ok(shock.post(BATCH, json=_batch(shock, [_cell('1'), _cell('2')])))
-    assert [r['step_token'] for r in result['skipped']] == ['2']
-    assert [r['step_token'] for r in result['rows']] == ['1']
+    assert not ok(shock.get(PLAN))['groups'][0]['rows'][1].get('normal_result')
+    saved = ok(shock.post(TESTED, json=_done(shock)))
+    assert {r['step_token'] for r in saved['adopted']} == {'1', '3'}
+    assert '2' not in _passed(shock)
 
 
 def test_legacy_scope_keeps_signed_original_and_rechecks_recorded_facts(lab, shock):
-    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
-
-    # An actual pre-R1 batch signed six scope fields and the then-current normal wording.
-    values = _cell('1', result=OLD_VISUAL, observation=OLD_VISUAL)
-    saved = ok(shock.post(DRAFTS, json=values))
-    old = dict(saved, batch_id=str(uuid4()), decision=dict(confirmed_by='Previous leader',
-               confirmed_at='2026-12-16T16:11:49+00:00', outcome='pass'),
-               reviewed_scope=dict(category='Visual', phase='Initial', samples='17', sample_note='',
-                                   condition='10x min magnification', requirement='No detrimental condition'))
-    with lab['factory']() as db:
-        db.query(ResultsWorksheetRevisionModel).one().payload_json = json.dumps(old)
-        db.commit()
+    _performed(shock)
+    old = _history(lab, _cell('1', result=OLD_VISUAL, observation=OLD_VISUAL), batch_id=str(uuid4()),
+                   reviewed_scope=dict(category='Visual', phase='Initial', samples='17', sample_note='',
+                                       condition='10x min magnification', requirement='No detrimental condition'))
     assert ok(shock.get(PLAN))['groups'][0]['rows'][0]['normal_result'] == 'No detriment'
     restored, = ok(shock.get(RECOVER))['rows']
-    assert restored['decision'] == old['decision'] and restored['result'] == OLD_VISUAL
+    assert _passed(shock) == {'1'} and restored['result'] == OLD_VISUAL
     with lab['factory']() as db:
         db.get(ConfirmedMatrixGroupModel, old['group_id']).sample_quantity_expression = '18'
         db.commit()
     invalid, = ok(shock.get(RECOVER))['rows']
-    assert not invalid['decision'] and invalid['result'] == OLD_VISUAL and count(lab)[0] == 1
+    assert not _passed(shock) and invalid['result'] == OLD_VISUAL and count(lab)[0] == 1
+    assert invalid['historical_decision'] == restored['historical_decision']
 
 
 def test_transfer_warning_uses_saved_request_data_without_changing_matrix_or_draft(lab, shock):
@@ -203,101 +202,78 @@ def test_transfer_warning_uses_saved_request_data_without_changing_matrix_or_dra
     assert count(lab)[0] == 0
 
 
-def test_invalidated_observation_cannot_revive_through_save_or_sign_replay(lab, shock):
-    original = confirm(**_cell('1'), confirmed_by='Test Owner')
-    signed = ok(shock.post(CONFIRM, json=original))
-    assert signed['decision']['outcome'] == 'pass'
+def test_invalidated_observation_cannot_revive_through_save(lab, shock):
+    _performed(shock)
+    _history(lab, _cell('1'))
+    assert _passed(shock) == {'1'}
     with lab['factory']() as db:
         db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').condition = '20x min magnification'
         db.commit()
-    assert shock.post(CONFIRM, json=original).status_code == 422
-    assert ok(shock.post(DRAFTS, json=_cell('1', 1)))['decision'] is None
-    assert not ok(shock.get(RECOVER))['rows'][0]['decision'] and count(lab)[0] == 1
+    assert shock.post(DRAFTS, json=_cell('1', 1)).status_code == 409
+    assert not _passed(shock) and count(lab)[0] == 1
 
 
-@pytest.mark.parametrize('action', ['save', 'batch', 'confirm'])
-def test_reposting_verified_blank_word_baseline_does_not_erase_or_duplicate_decision(lab, action):
+def test_new_blank_word_does_not_erase_or_duplicate_historical_observation(lab):
     from tests.integration.test_worksheet_adoption import original
 
     client = lab['client']
     leader(lab)
-    first = ok(client.post(CONFIRM, json=confirm(confirmed_by='Test Owner')))
-    original(lab)  # New blank chapter 6 table, after a no-Word confirmation.
+    first = seed_signed(lab, confirm(confirmed_by='Test Owner'))
+    original(lab)
     projected, = ok(client.get(RECOVER))['rows']
-    assert projected['basis'] != first['basis'] and projected['decision'] == first['decision']
-    values = edit(1, basis=projected['basis'])
-    if action == 'batch':
-        response = ok(client.post(BATCH, json=_batch(client, [values], 'save')))['rows'][0]
-    elif action == 'confirm':
-        response = ok(client.post(CONFIRM, json=confirm(**values, confirmed_by='Test Owner')))
-    else:
-        response = ok(client.post(DRAFTS, json=values))
-    assert response['decision'] == first['decision']
-    assert response['basis'] == projected['basis'] and response['version'] == 1
-    assert count(lab)[0] == 1
+    assert projected['basis'] != first['basis']
+    assert projected['historical_decision']['result'] == first['result']
+    assert client.post(DRAFTS, json=edit(1, basis=projected['basis'])).status_code == 409
+    assert ok(client.get(RECOVER))['rows'] == [projected] and count(lab)[0] == 1
 
 
 @pytest.mark.parametrize('note', ['Test aborted', '测试中止', 'Test cancelled', '复测'])
 def test_stopped_or_repeated_test_blocks_sample_scope_and_legacy_decisions(lab, shock, note):
-    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
-
-    # A legacy single-row signature has no recorded sample note to compare.
-    signed = ok(shock.post(CONFIRM, json=confirm(**_cell('1'), confirmed_by='Test Owner')))
-    del signed['reviewed_scope']
+    _performed(shock)
+    signed = _history(lab, _cell('1'), reviewed_scope=None)
     with lab['factory']() as db:
-        db.query(ResultsWorksheetRevisionModel).one().payload_json = json.dumps(signed)
         db.get(ConfirmedMatrixGroupModel, signed['group_id']).sample_note = note
         db.commit()
-    command = _batch(shock, [_cell('1', 1), _cell('2'), _cell('3')])
-    response = ok(shock.post(BATCH, json=command))
-    assert not response['rows'] and len(response['skipped']) == 3
-    assert shock.post(CONFIRM, json=confirm(**_cell('2'), confirmed_by='Test Owner')).status_code == 422
     row = ok(shock.get(PLAN))['groups'][0]['rows'][1]
     assert 'Sample note' in row['execution_issue'] and not row.get('normal_result')
+    assert not _passed(shock)
     restored, = ok(shock.get(RECOVER))['rows']
-    assert not restored['decision'] and restored['result'] == 'No detriment' and count(lab)[0] == 1
+    assert restored['result'] == 'No detriment' and count(lab)[0] == 1
 
 
 @pytest.mark.parametrize('field,text', [
     ('comment', 'Pass, test aborted'), ('observation', '测试中止'), ('result', 'Test canceled'),
     ('comment', 'Pass, Previous report: “Test not aborted”; this test was terminated'),
 ])
-def test_interrupted_observation_cannot_be_confirmed_or_restored(lab, shock, field, text):
-    from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
-
-    item = _cell('2', observation_mode='separate', **{field: text})
-    saved = ok(shock.post(DRAFTS, json=item))
-    command = confirm(**{**item, 'expected_version': 1, 'request_id': str(uuid4())}, confirmed_by='Test Owner')
-    assert shock.post(CONFIRM, json=command).status_code == 422
-    old = dict(saved, decision=dict(confirmed_by='Historical engineer', confirmed_at='2026-12-17', outcome='pass'))
-    with lab['factory']() as db:
-        db.query(ResultsWorksheetRevisionModel).one().payload_json = json.dumps(old)
-        db.commit()
+def test_interrupted_observation_keeps_text_without_reviving_a_pass(lab, shock, field, text):
+    _performed(shock)
+    _history(lab, _cell('2', observation_mode='separate', **{field: text}))
     restored, = ok(shock.get(RECOVER))['rows']
-    assert not restored['decision'] and restored[field] == text and count(lab)[0] == 1
+    assert not _passed(shock) and restored[field] == text and count(lab)[0] == 1
 
 
-def test_denial_and_quoted_history_do_not_prevent_confirmation(lab, shock):
+def test_denial_and_quoted_history_do_not_invalidate_otherwise_valid_results(lab, shock):
     with lab['factory']() as db:
         db.get(ConfirmedMatrixGroupModel, 'cmg-cmv-1-1').sample_note = 'Test was not aborted. 无需复测'
         db.commit()
-    reply = ok(shock.post(BATCH, json=_batch(shock, [_cell('1'), _cell('2')])))
-    assert len(reply['rows']) == 2 and not reply['skipped']
     item = _cell('3', comment='Pass, Previous report: “Test aborted”. 本次试验未中止。No retest required.')
-    signed = ok(shock.post(CONFIRM, json=confirm(**item, confirmed_by='Test Owner')))
-    assert signed['decision']['outcome'] == 'pass'
+    signed = _history(lab, item)
+    row = ok(shock.get(PLAN))['groups'][0]['rows'][2]
+    assert current_decision(signed, row, set())['decision'] == signed['decision']
+    saved = ok(shock.post(TESTED, json=_done(shock)))
+    assert {r['step_token'] for r in saved['adopted']} == {'1', '2'}
+    assert _passed(shock) == {'1', '2'}  # A narrative comment is not an automatic Pass.
 
 
-
-@pytest.mark.parametrize(('note', 'status'), [
-    ('100 cycles', 200), ('30 minutes dwell time', 200), ('30min/dwell time', 200),
-    ('10 cycles', 422), ('20 minutes dwell time', 422), ('30 minutes transfer time', 422),
-    ('100 cycles, 50 V', 422), ('Not tested for 100 cycles', 422),
+@pytest.mark.parametrize(('note', 'valid'), [
+    ('100 cycles', True), ('30 minutes dwell time', True), ('30min/dwell time', True),
+    ('10 cycles', False), ('20 minutes dwell time', False), ('30 minutes transfer time', False),
+    ('100 cycles, 50 V', False), ('Not tested for 100 cycles', False),
 ])
-def test_exposure_comment_is_checked_against_same_condition(shock, note, status):
-    request = confirm(**_cell('2', comment='Pass, ' + note), confirmed_by='Test Owner')
-    assert shock.post(CONFIRM, json=request).status_code == status
-
+def test_exposure_comment_is_checked_against_same_condition(lab, shock, note, valid):
+    signed = _history(lab, _cell('2', comment='Pass, ' + note))
+    row = ok(shock.get(PLAN))['groups'][0]['rows'][1]
+    assert bool(current_decision(signed, row, set())['decision']) is valid
 
 
 @pytest.mark.parametrize(('condition', 'note'), [
@@ -308,5 +284,6 @@ def test_exposure_comment_does_not_turn_a_range_or_comparison_into_equality(lab,
     with lab['factory']() as db:
         db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-2').condition = condition
         db.commit()
-    request = confirm(**_cell('2', comment='Pass, ' + note), confirmed_by='Test Owner')
-    assert shock.post(CONFIRM, json=request).status_code == 422
+    signed = _history(lab, _cell('2', comment='Pass, ' + note))
+    row = ok(shock.get(PLAN))['groups'][0]['rows'][1]
+    assert current_decision(signed, row, set())['decision'] is None

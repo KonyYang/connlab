@@ -2,6 +2,7 @@
 import pytest
 
 from backend.application.report_authoring.delivery_scope import STEP_KEYS
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_group_management import manage
 from tests.integration.test_measurement_api import BASE as IMPORT, choice, command, electrical, review, upload as readings_upload
 from tests.integration.test_measurement_resistance import _plan, prepare, readings
@@ -9,10 +10,11 @@ from tests.integration.test_report_authoring_api import upload
 from tests.integration.test_report_delivery_api import ready_interim_pair, ready_pair, save_request
 from tests.integration.test_status_evidence import _applied_cr, _prepared_cr, evidence, key
 from tests.integration.test_worksheet_adoption import (
-    BASE, CONFIRM, DRAFTS, RECOVER, WORD, _stored, adopt, command as adoption, configured_profile,
+    BASE, DRAFTS, RECOVER, WORD, _stored, adopt, command as adoption, configured_profile,
     confirm, edit, lab, ok, original,
 )
-from tests.integration.test_worksheet_batch import BATCH, prepare as batch, scope
+from tests.integration.test_worksheet_batch import scope
+from tests.integration.test_worksheet_tested_confirmation import CONFIRM as PROFESSIONAL, _request
 from tests.integration.test_worksheet_tested import TESTED, command as mark_step, group_command
 
 
@@ -21,11 +23,18 @@ def finish(client, token='1'):
     manage(client, 'complete', [token])
 
 
+def _review(client, token='1', **values):
+    request = _request(client, token)
+    request['confirmed_by'] = 'Engineer'
+    request['rows'][0].update(reviewed=True, **values)
+    return request
+
+
 def test_retest_reviews_only_the_affected_signature_and_rejects_stale_confirmation(lab):
     client = lab['client']
     previous = scope(lab)
     for token in ('1', '10(a)', '10(b)'):
-        ok(client.post(CONFIRM, json=confirm(step_token=token)))
+        seed_signed(lab, confirm(step_token=token))
     ok(client.post(TESTED, json=group_command(client, 0)))
     manage(client, 'request', ['10(a)', '10(b)'], reason='Verify replacement samples')
     manage(client, 'cancel', ['10(b)'], reason='Sample retained')
@@ -44,33 +53,31 @@ def test_retest_reviews_only_the_affected_signature_and_rejects_stale_confirmati
     assert current['review_token'] != previous
     draft = next(d for d in current['rows'] if d['step_token'] == '10(a)')
     assert not draft['decision'] and draft['version'] == 1 and draft['comment'] == 'Pass'
-    for old in ({}, {'review_token': previous}):
-        assert client.post(CONFIRM, json=confirm(1, step_token='10(a)', **old)).status_code == 409
-    fresh = confirm(1, step_token='10(a)', review_token=current['review_token'])
-    signed = ok(client.post(CONFIRM, json=fresh))
-    assert signed['version'] == 2 and signed['decision']['outcome'] == 'pass'
-    assert ok(client.post(CONFIRM, json=fresh)) == signed
+    fresh = _review(client, '10(a)')
+    assert client.post(PROFESSIONAL, json=dict(fresh, review_token=previous)).status_code == 409
+    signed = ok(client.post(PROFESSIONAL, json=fresh))
+    record, = signed['confirmed']
+    assert record['version'] == 2 and record['decision']['outcome'] == 'pass'
+    assert ok(client.post(PROFESSIONAL, json=fresh))['confirmed'] == [record]
     assert evidence(lab)[key('10(a)')]['verified_pass']
     finish(client, '10(a)')
-    assert client.post(CONFIRM, json=fresh).status_code == 409
+    assert client.post(PROFESSIONAL, json=fresh).status_code == 409
     assert evidence(lab)[key('10(a)')]['retest_review']
 
 
 def test_retested_step_without_an_observation_requires_individual_review(lab):
     client = lab['client']
-    old = scope(lab)
+    scope(lab)
     ok(client.post(TESTED, json=group_command(client, 0)))
     finish(client)
-    assert client.post(BATCH, json=batch(old)).status_code == 409
     current = ok(client.get(RECOVER))
     assert current['retest_reviews'] == [dict(zip(STEP_KEYS, key()))]
-    for action in ('suggest', 'confirm', 'accept'):
-        request = batch(current['review_token'], action, steps=('1',))
-        if action != 'suggest':
-            request['confirmed_by'] = 'Engineer'
-        result = ok(client.post(BATCH, json=request))
-        assert not result['rows'] and 'retest' in result['skipped'][0]['reason']
-    ok(client.post(CONFIRM, json=confirm(review_token=current['review_token'])))
+    unreviewed = _review(client)
+    unreviewed['rows'][0]['reviewed'] = False
+    result = ok(client.post(PROFESSIONAL, json=unreviewed))
+    assert not result['confirmed'] and 'retest' in result['skipped'][0]['reason']
+    assert not ok(client.get(RECOVER))['rows']
+    assert ok(client.post(PROFESSIONAL, json=_review(client)))['confirmed']
     assert not ok(client.get(RECOVER))['retest_reviews']
     assert evidence(lab)[key()]['verified_pass']
 
@@ -79,9 +86,9 @@ def test_retest_preserves_word_failure_and_requires_new_adoption_for_delivery(la
     client = lab['client']
     path = original(lab)
     failed = dict(result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail')
-    ok(client.post(CONFIRM, json=confirm(**failed, basis=ok(client.get(WORD))['basis'])))
-    assert ok(adopt(client, adoption(client)))['saved'] == 1
+    seed_signed(lab, confirm(**failed, basis=ok(client.get(WORD))['basis']))
     ok(client.post(TESTED, json=group_command(client, 0)))
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
     before = _stored(lab), path.read_bytes()
     finish(client)
     row = evidence(lab)[key()]
@@ -89,10 +96,9 @@ def test_retest_preserves_word_failure_and_requires_new_adoption_for_delivery(la
     assert not (row['reported_fail'] or row['verified_fail'] or row['verified_pass'])
     assert (_stored(lab), path.read_bytes()) == before
     assert not ok(client.get(BASE + '/coverage'))['rows'][0]['applied_result_ids']
-    current = ok(client.get(RECOVER))
-    ok(client.post(CONFIRM, json=confirm(1, **failed, basis=ok(client.get(WORD))['basis'],
-                                         base_result='Broken lock', base_comment='Fail',
-                                         review_token=current['review_token'])))
+    review_request = _review(client, **failed, basis=ok(client.get(WORD))['basis'],
+                             base_result='Broken lock', base_comment='Fail')
+    assert ok(client.post(PROFESSIONAL, json=review_request))['confirmed']
     assert evidence(lab)[key()]['verified_fail']
     assert not ok(client.get(BASE + '/coverage'))['rows'][0]['applied_result_ids']
     assert ok(adopt(client, adoption(client)))['saved'] == 1
@@ -101,13 +107,25 @@ def test_retest_preserves_word_failure_and_requires_new_adoption_for_delivery(la
 
 def test_manual_failure_and_completed_retest_survive_another_cancel(lab):
     client = lab['client']
-    ok(client.post(DRAFTS, json=edit(comment='Fail')))
+    first = edit(result='Broken lock', observation='Broken lock', observation_mode='result', comment='Fail')
+    ok(client.post(DRAFTS, json=first))
     ok(client.post(TESTED, json=group_command(client, 0)))
+    before = evidence(lab)[key()]
+    assert before['verified_fail'] and not before['decision']
     finish(client)
+    retired = evidence(lab)[key()]
+    assert retired['retest_review'] and not retired['verified_fail']
+    saved, = ok(client.get(RECOVER))['rows']
+    assert saved['result'] == 'Broken lock' and saved['comment'] == 'Fail'
+
+    # This is a separate observation entered after the completed retest.
+    latest = edit(1, result='Still broken', observation='Still broken', observation_mode='result', comment='Fail')
+    ok(client.post(DRAFTS, json=latest))
     manage(client, 'request', ['1'], reason='Check again')
     manage(client, 'cancel', ['1'], reason='Cancelled')
     row = evidence(lab)[key()]
     assert row['retest_review'] and row['reported_fail'] and not row['verified_fail']
+    assert row['saved_result'] == 'Still broken' and not row['decision']
 
 
 @pytest.mark.parametrize('delta', [True, False])
