@@ -14,7 +14,7 @@ from .step_execution import _read
 from .worksheet_basis import confirmation_issue, continuity
 from .worksheet_drafts import (
     WorksheetLocked, _check_original, _digest, _target, _validate, _values,
-    check_legacy_action, current_decision, draft_baseline, record_body, reviewed_scope,
+    check_legacy_action, current_decision, draft_baseline, ordinary_history_keys, record_body, reviewed_scope,
 )
 from .worksheet_eligibility import SuggestionCheck, execution_issue
 
@@ -138,7 +138,6 @@ def _observation(check, group, row, item, previous, mode, decision, reviewed):
 
 
 def _approved(check, item, previous, attribution, command, baseline):
-    check_legacy_action(previous)
     key = step_key(item)
     if item.get('merge_token'):
         raise Conflict('Check the merged result before confirming it.')
@@ -225,6 +224,9 @@ def confirm_tested(service, project_id, command):
         saved = store.batch_records(project_id, request_id)
         digest = _digest(command)
         signer, recorded = _review(service, command, check, saved, digest)
+        protected = ordinary_history_keys(
+            service, plan, (prior[step_key(item)][2] for item in command['rows']
+                            if item['request_id'] not in saved and step_key(item) in prior))
     with stage('check_confirmation_basis'):
         baseline = draft_baseline(service, plan, confirming_internal=check.internal)
         now = service.authoring._now()
@@ -246,6 +248,7 @@ def confirm_tested(service, project_id, command):
                 confirmed.append(matched)
                 continue
             try:
+                check_legacy_action(protected, key)
                 row, changed = _approved(check, item, previous, attribution, command, baseline)
                 before = check.progress[1][key]['state']
                 marks_tested = row['decision']['outcome'] != 'not_applicable' and before != 'tested'

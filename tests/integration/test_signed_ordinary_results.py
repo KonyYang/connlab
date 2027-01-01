@@ -261,11 +261,13 @@ def test_legacy_matrix_confirmation_keeps_unsplit_correction_and_its_history(leg
     assert table[0][-2:] == expected and table[1][-2:] != ['No detriment', 'Pass']
 
 
-def test_legacy_save_cannot_drop_current_history_or_overwrite_another_edit(legacy, signed):
+@pytest.mark.parametrize('already_edited', [False, True])
+def test_legacy_save_cannot_drop_current_history_or_overwrite_another_edit(legacy, signed, already_edited):
     plan, parent = signed
     client = legacy['client']
     source, = _check(client, plan)['drafts']['rows']
-    current = ok(client.post(DRAFTS, json=_edit(plan, source, 'Housing split', 'Fail', comment_edited=True)))
+    current = (ok(client.post(DRAFTS, json=_edit(plan, source, 'Housing split', 'Fail', comment_edited=True)))
+               if already_edited else source)
     request = _edit(plan, current, 'See Table 3', 'Refer', comment_edited=True)
     request.pop('current_execution')
     assert client.post(DRAFTS, json=dict(request, base_result='Wrong original')).status_code == 409
@@ -286,18 +288,23 @@ def test_legacy_save_cannot_drop_current_history_or_overwrite_another_edit(legac
     _history(reopened, parent)
 
 
-def test_legacy_approval_and_batch_actions_cannot_replace_current_history(legacy, signed):
+@pytest.mark.parametrize('already_edited', [False, True])
+def test_legacy_approval_and_batch_actions_cannot_replace_current_history(legacy, signed, already_edited):
     plan, parent = signed
     client = legacy['client']
     source, = drafts(client, plan)
-    current = ok(client.post(DRAFTS, json=_edit(plan, source, 'Housing cracked', 'Fail', comment_edited=True)))
+    current = (ok(client.post(DRAFTS, json=_edit(plan, source, 'Housing cracked', 'Fail', comment_edited=True)))
+               if already_edited else source)
     review = _check(client, plan)['drafts']
     item = _edit(plan, current, 'No detriment', 'Pass')
     item.pop('current_execution')
     assert client.post(CONFIRM, json=dict(item, confirmed_by='Engineer', outcome='pass')).status_code == 409
     for action in ('save', 'confirm', 'accept', 'revoke'):
+        entry = dict(item, request_id=str(uuid4()))
+        if action == 'save':
+            entry.update(result='Edited via older client', observation='Edited via older client')
         command = dict(batch_id=str(uuid4()), action=action, review_token=review['review_token'],
-                       confirmed_by='Engineer', rows=[dict(item, request_id=str(uuid4()))])
+                       confirmed_by='Engineer', rows=[entry])
         response = ok(client.post(BATCH, json=command))
         assert not response['rows'] and response['skipped'][0]['step_token'] == '1'
     status = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))
@@ -309,7 +316,7 @@ def test_legacy_approval_and_batch_actions_cannot_replace_current_history(legacy
     assert not checked['confirmed'] and checked['skipped'][0]['step_token'] == '1'
     reopened, = drafts(client, plan)
     _history(reopened, parent)
-    assert reopened['version'] == current['version'] and reopened['result'] == 'Housing cracked'
+    assert reopened['version'] == current['version'] and reopened['result'] == current['result']
     assert not _record(legacy, plan, current['version'] + 1)
 
 
@@ -322,8 +329,15 @@ def test_later_confirmation_and_cleared_done_preserve_both_people_and_the_report
     basis = _check(client, plan)['word']['basis']
     values = dict(**step, basis=basis, base_result='No detriment', base_comment='Pass', comment='Pass',
                   observation_mode='result')
-    for version, value in enumerate(('No visible damage', 'No detriment'), first['version']):
-        draft = ok(client.post(DRAFTS, json=edit(version, **values, result=value, observation=value)))
+    # These two historical manual revisions predate current ordinary editing.
+    # Reproduce their stored shape without asking the live API to discard a signature.
+    with legacy['factory'].begin() as db:
+        store = WorksheetRepository(db)
+        for version, value in enumerate(('No visible damage', 'No detriment'), first['version'] + 1):
+            draft = dict(original, basis=basis, base_result='No detriment', base_comment='Pass',
+                         version=version, result=value, observation=value, decision=None, body_fields={})
+            draft.pop('reviewed_scope')
+            store.append('P1', plan['matrix_id'], draft, str(uuid4()), '0' * 64, first['decision']['confirmed_at'])
     leader = 'Second reviewer'
     get_profile_service(legacy['settings']).save(leader)
     review = _check(client, plan)['drafts']

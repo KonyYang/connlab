@@ -110,8 +110,30 @@ def preserve_withdrawal(values, previous):
     return values
 
 
-def check_legacy_action(previous):
-    if previous and previous.get('historical_version'):
+def ordinary_history_keys(service, plan, drafts):
+    """A legacy command needs the editor projection only before the first ordinary write."""
+    protected, candidates = set(), set()
+    for row in drafts:
+        if not row:
+            continue
+        if row.get('historical_version'):
+            protected.add(step_key(row))
+        elif ((row.get('decision') or {}).get('outcome') in ('pass', 'fail')
+              and not row.get('temperature_basis') and not row.get('measurement_id')):
+            candidates.add(step_key(row))
+    if candidates:
+        from .internal_state import is_internal
+        from .worksheet_adoption import worksheet_check
+        state = service.authoring.repository.get(plan['project_id'])
+        if state.outputs and is_internal(state):
+            view = worksheet_check(service, service.authoring.measurement_store, plan['project_id'], plan['matrix_id'])
+            protected.update(step_key(row) for row in view['drafts']['rows']
+                             if row.get('historical_decision') and step_key(row) in candidates)
+    return protected
+
+
+def check_legacy_action(protected, key):
+    if key in protected:
         raise Conflict('This step now uses ordinary results. Edit it directly in Chapter 6 to keep its history.')
 
 
@@ -393,8 +415,16 @@ class WorksheetDrafts:
             raise Conflict('This request ID was already used. Reload the saved version.')
         if not retry and request['expected_version'] != version:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
-        if confirm or request.get('quick_fill'):
-            check_legacy_action(previous)
+        # An old client can omit current_execution even on its first edit.
+        # Do not turn a projected ordinary observation back into an unlinked draft.
+        current_edit = bool(request.get('current_execution')) and not confirm
+        if not current_edit or request.get('quick_fill'):
+            protected = ordinary_history_keys(self, plan, (previous,))
+            if confirm or request.get('quick_fill'):
+                if not retry:
+                    check_legacy_action(protected, key)
+            else:
+                current_edit = key in protected
 
         if request.get('applicability'):
             if retry:
@@ -423,9 +453,6 @@ class WorksheetDrafts:
             if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
-        # A legacy client may omit the optional flag. The persisted origin still owns
-        # the current row and requires the same source checks on every subsequent edit.
-        current_edit = not confirm and bool(request.get('current_execution') or (previous or {}).get('historical_version'))
         if current_edit:
             from .current_results import apply_current_edit
             from .ordinary_history import ordinary_edit, remember_history, with_history
