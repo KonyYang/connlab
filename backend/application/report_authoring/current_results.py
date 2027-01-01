@@ -6,7 +6,9 @@ from uuid import UUID, uuid5
 from backend.domain.results_worksheet import current_inspection, inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
-from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression, voltage_drop_comment
+from .result_templates import (
+    measured_comment, missing_reading, result_templates, stated_current, thermal_expression, voltage_drop_comment,
+)
 from .thermal_conditions import TEMPERATURE_RISE
 
 _READING = re.compile(r'([+-]?\d+(?:\.\d+)?)\s*(?:°\s*C|℃)?', re.I)
@@ -18,8 +20,8 @@ def supports_current_result(step):
 
 
 def supports_ordinary_entry(step):
-    """Manual results use Done, including custom steps without an inspection template."""
-    return not step.get('metrics') or supports_current_result(step)
+    """A quantitative input format can suggest text without verifying a professional measurement."""
+    return supports_current_result(step) or (not step.get('metrics') and not result_templates(step))
 
 
 def authored_ordinary_entry(step, draft):

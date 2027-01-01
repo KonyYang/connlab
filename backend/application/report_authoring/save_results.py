@@ -125,6 +125,39 @@ def _retain_body(comparison, rows, current_rows, info):
     return keep
 
 
+def _verify_legacy_rows(comparison, originals, projected, linked):
+    """A current output can mask or reuse only attributable legacy cells on its disposable copy."""
+    from .ordinary_history import ordinary_confirmation
+    for row in originals:
+        key = step_key(row)
+        if key not in projected or row.get('execution_details'):
+            continue
+        signed = ordinary_confirmation(row)
+        if row.get('current_execution') and not signed:
+            continue
+        if key in linked:
+            del projected[key]
+            continue
+        group, step = _target(comparison.plan, row)
+        location = _key(group, step)
+        entry = comparison.cache[comparison.basis].get(location)
+        prefix = f"Group {group['label']} · Step {step['token']} · "
+        if not signed:
+            if not _compatible(step, entry) or (any(entry[2]) and not comparison.owns_text(
+                    comparison.text.get(key), location, entry)):
+                raise Conflict(prefix + 'Compare the saved Word cells with the current observation.')
+            continue
+        # Clearing Done makes the old verdict unusable. Its original receipt can still identify the cells to clear.
+        source = row if any(_cells(projected[key])) else dict(row, quick_issue=None)
+        checked = comparison.check(source)
+        if (checked.get('decision') or {}).get('outcome') == 'pending':
+            if (not checked.get('word_state') and _compatible(step, entry) and
+                    (not any(entry[2]) or checked.get('body_written') and _cells(checked) == entry[2])):
+                continue
+        if checked.get('word_state') not in ('ready', 'written') or not checked.get('decision'):
+            raise Conflict(prefix + 'Compare the original observation with Chapter 6.')
+
+
 def select_rows(service, inputs, data, info, *, current_rows=None):
     state, live, matrix, _, _ = inputs.snapshot
     changes = inputs.editor.get('worksheet', [])
@@ -168,32 +201,7 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     if result['rows']:
         linked.update(retained_dataset_steps(ws, matrix))
     if current_rows:
-        from .ordinary_history import ordinary_confirmation
-        for row in result['rows']:
-            key = step_key(row)
-            if (key in current_rows and not row.get('current_execution') and not ordinary_confirmation(row)
-                    and not row.get('execution_details')):
-                group, step = _target(matrix, row)
-                location = _key(group, step)
-                entry = comparison.cache[basis].get(location)
-                if key in linked:
-                    del current_rows[key]
-                    continue
-                if not _compatible(step, entry) or any(entry[2]) and not comparison.owns_text(
-                        comparison.text.get(key), location, entry):
-                    raise Conflict(f"Group {group['label']} · Step {step['token']} · Compare the saved Word cells with the current observation.")
-            if key in current_rows and ordinary_confirmation(row):
-                if key in linked:
-                    del current_rows[key]
-                    continue
-                checked = comparison.check(dict(row, quick_issue=None)) if not any(_cells(current_rows[key])) else comparison.check(row)
-                group, step = _target(matrix, row)
-                was_pending = (checked.get('decision') or {}).get('outcome') == 'pending'
-                if (was_pending and not checked.get('word_state') and not checked['base_result'] and not checked['base_comment']
-                        and _compatible(step, comparison.cache[basis].get(_key(group, step)))):
-                    continue
-                if checked.get('word_state') not in ('ready', 'written') or not checked.get('decision'):
-                    raise Conflict(f"Group {group['label']} · Step {step['token']} · Compare the original observation with Chapter 6.")
+        _verify_legacy_rows(comparison, result['rows'], current_rows, linked)
     # A chapter save must not install independently saved results into the template's
     # original step order. Preview and generation project them onto the current plan.
     independent = comparison.independent_steps(result) if current_rows is None and live['status'] == 'current' else set()

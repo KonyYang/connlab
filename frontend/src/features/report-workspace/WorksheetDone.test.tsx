@@ -124,4 +124,3 @@ it('keeps the target step in an older Workbench link without opening a compariso
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
   expect(reviewProfessionalResult).not.toHaveBeenCalled();
 });
-
