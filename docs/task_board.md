@@ -2140,11 +2140,11 @@
     },
     "TASK_REPORT_CHAPTER6_FIELD_FOCUS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\c6-focus",
       "branch": "codex/report-chapter6-field-focus",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "103598796a085c4e7740b88ff264cee93c8a5e51",
       "task": {
         "task_id": "TASK_REPORT_CHAPTER6_FIELD_FOCUS",
         "summary": "第 6 章仅在实际编辑时显示圆角输入框焦点",
@@ -2157,9 +2157,43 @@
         "risk_reasons": [],
         "activation_head": "3b5c2614fbf7fe8ba477b821b0c53db30d47f7f8",
         "started_at": "2027-01-01T06:45:17.424341Z",
-        "updated_at": "2027-01-01T06:45:17.424341Z",
+        "updated_at": "2027-01-01T06:49:46.969319Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "00e8cf815145bc9018015f5513cf600688377f5a",
+            "primary_before": "d4182385fd03fe8082f43b66b85806e06b890337",
+            "integrated_head": "103598796a085c4e7740b88ff264cee93c8a5e51",
+            "recovered": false
+          },
+          "summary": "第 6 章选中行时保留行底色和左侧定位线。编辑 Results 或 Comment 时，蓝色焦点框贴合圆角输入框。",
+          "version": 1,
+          "subject": "00e8cf815145bc9018015f5513cf600688377f5a",
+          "scope_ok": true,
+          "validation": [
+            {
+              "summary": "109 worksheet and step workflow tests passed in two Vitest suites.",
+              "status": "passed"
+            },
+            {
+              "summary": "Isolated Chromium rendering at 988 px and 640 px confirmed that the outer cell outline is gone on row selection and direct cell focus. Both editable controls retain a 2 px outline around their 5 px radius, and the row highlight stays visible.",
+              "status": "passed"
+            }
+          ],
+          "roles": {
+            "developer": {
+              "summary": "Self-reviewed the CSS-only diff, computed styles and before/after screenshots. git diff --check passed.",
+              "status": "passed"
+            }
+          },
+          "task_id": "TASK_REPORT_CHAPTER6_FIELD_FOCUS",
+          "changed_paths": [
+            "frontend/src/features/report-workspace/resultsWorksheet.css"
+          ]
+        }
       }
     }
   }
