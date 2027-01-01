@@ -26,23 +26,32 @@ export function StepSymbol({marker}:{marker:StepMarker}) {
   </span>;
 }
 
-function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
+function StepFacts({step,loading,compact=false}: {step:StepProgress;loading:boolean;compact?:boolean}) {
   const {cell,group,facts} = step;
   const status=loading ? markerLabels.loading[1] : facts ? reportLabel(step) :
     [markerLabels.unavailable[1],!step.unique && reportLabel(step)].filter(Boolean).join(" · ");
+  const execution=loading ? "…" : executionLabel(step);
+  const chapterStatus=compact && status.startsWith(execution+" · ") ? status.slice(execution.length+3) : status;
+  const issue=compact && !loading && (facts?.result_conflict || step.executionConflict ||
+    facts?.reasons?.find(reason=>reason && !status.includes(reason)));
   return <>
     <strong>{cell.groupLabel} · Step {cell.rawToken} · {cell.testItem}</strong>
+    {issue && !status.includes(issue) && <p className="wb-step-hint-reason">{issue}</p>}
     <dl>
-      {cell.description && cell.description !== cell.testItem && <><dt>Description</dt><dd>{cell.description}</dd></>}
-      <dt>Method</dt><dd>{cell.method || "—"}</dd>
-      <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
-      <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
-      <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
-      <dt>Group</dt><dd>{group ? groupLabel(group) : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
-      <dt>Execution</dt><dd>{loading ? "…" : executionLabel(step)}
-        {step.executionConflict && <div className="wb-execution-conflict">{step.executionConflict}</div>}</dd>
-      <dt>Chapter 6</dt><dd><span className={wordConflict(facts)?"wb-execution-conflict":undefined}>{status}</span>
-        {Array.from(new Set([facts?.result_conflict,...facts?.reasons ?? []])).map(reason =>
+      {!compact && <>
+        {cell.description && cell.description !== cell.testItem && <><dt>Description</dt><dd>{cell.description}</dd></>}
+        <dt>Method</dt><dd>{cell.method || "—"}</dd>
+        <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
+      </>}
+      {(!compact || cell.requirement) && <><dt>Requirement</dt><dd>{cell.requirement || "—"}</dd></>}
+      {!compact && <>
+        <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
+        <dt>Group</dt><dd>{group ? groupLabel(group) : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
+      </>}
+      <dt>Execution</dt><dd>{execution}
+        {!compact && step.executionConflict && <div className="wb-execution-conflict">{step.executionConflict}</div>}</dd>
+      <dt>Chapter 6</dt><dd><span className={!compact && wordConflict(facts)?"wb-execution-conflict":undefined}>{chapterStatus}</span>
+        {!compact && Array.from(new Set([facts?.result_conflict,...facts?.reasons ?? []])).map(reason =>
           reason && reason!==step.executionConflict && <div key={reason}
             className={reason===facts?.result_conflict?"wb-execution-conflict":undefined}>{reason}</div>)}</dd>
       {facts?.saved_comment && <><dt>Comment</dt><dd>{facts.saved_comment}</dd></>}
@@ -100,7 +109,7 @@ function Hint({step,loading,button,inspect,dismiss}: {
     };
   },[button,dismiss]);
   return <div className="wb-step-hint" ref={box} role="region" aria-label="Step summary">
-    <StepFacts step={step} loading={loading}/>
+    <StepFacts step={step} loading={loading} compact/>
     {step.unique && <ActionButton icon="reports" size="compact" variant="quiet" tabIndex={-1}
       onMouseDown={event => event.preventDefault()} onClick={inspect}>Report evidence · F2</ActionButton>}
   </div>;

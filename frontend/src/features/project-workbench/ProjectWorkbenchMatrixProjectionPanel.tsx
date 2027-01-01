@@ -5,7 +5,7 @@ import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 import {buildProgress, defaultView, stepSymbols, markerLabels, groupLabel as groupStatusLabel, groupProgress,
-  executionSummary, reviewCount, filters, matchesProgress, stepConflict, hasCurrentFailure, type Filter, type MatrixView} from "./matrixProgress";
+  executionSummary, reviewCount, filters, matchesProgress, hasCurrentFailure, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep,StepSymbol} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -175,7 +175,6 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   const written = steps.filter(step => step.written).length;
   const signed = steps.filter(step => matchesProgress(step,{search:"",filter:"signed"})).length;
   const attention = steps.filter(step => matchesProgress(step,{search:"",filter:"attention"})).length;
-  const conflict = steps.find(step=>stepConflict(step));
   const draftCount = steps.filter(step => matchesProgress(step,{search:"",filter:"draft"})).length;
   const detailGroup=detail && (navigation?.groups.get(detail.item.group_key) ?? detail.item);
   const jump=()=>{
@@ -242,9 +241,6 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
           </select>
         </div>
       </ActionBar>
-      {conflict && <p className="wb-result-conflict" role="status">
-        {conflict.cell.groupLabel} · Step {conflict.cell.rawToken} · {stepConflict(conflict)}
-      </p>}
       {outside && !waiting && <span role="status">Returned step is outside the filter. Change the filter to hide it.</span>}
       <div className="runtime-console-matrix-projection-table-wrap" role="region" aria-label="Matrix steps" tabIndex={0}>
         <table className="runtime-console-matrix-projection-table" ref={table}

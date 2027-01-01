@@ -8,7 +8,6 @@
   color: var(--cl-ink);
 }
 .wb-progress .error, .wb-progress [role="alert"] { margin: 0; color: var(--cl-danger); }
-.wb-progress .wb-result-conflict { margin: 0; padding: 4px 8px; overflow-wrap: anywhere; }
 .wb-progress-bar { gap: 6px 12px; min-height: var(--cl-compact); }
 .wb-progress-bar > :is(strong,span) {
   display: inline-flex;
@@ -162,11 +161,11 @@
 }
 .wb-progress .wb-step button[data-report] > [data-marker] { color:var(--step-ink); }
 /* Selection stays a blue outline. Reserve solid yellow for contradictory facts. */
-.wb-progress .wb-step button[data-conflict], .wb-progress .wb-result-conflict, .wb-execution-conflict {
+.wb-progress .wb-step button[data-conflict], .wb-execution-conflict {
   background: #ffef00;
   font-weight: var(--cl-emphasis);
 }
-.wb-progress .wb-result-conflict, .wb-execution-conflict { color: #803300; }
+.wb-execution-conflict { color: #803300; }
 .wb-progress .wb-step button[data-conflict] { border-color: #bc8800; }
 .wb-progress .wb-step button[data-conflict]:is([data-report="review"],[data-report="conflict"]),
 .wb-progress .wb-step button[data-conflict] :is([data-marker="review"],[data-marker="conflict"]) { --step-ink: #ad4100; }
@@ -200,6 +199,13 @@
   font-size: var(--cl-data);
 }
 .wb-step-hint { position: fixed; z-index: 60; }
+.wb-step-hint-reason {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--cl-warning-bg);
+  color: var(--cl-warning);
+}
 dialog.wb-evidence { width: min(600px, calc(100vw - 24px)); max-height: 84dvh; }
 .wb-evidence::backdrop { background: #182f4c46; }
 .wb-evidence > button { float: right; }
