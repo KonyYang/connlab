@@ -17,7 +17,7 @@
 }
 .c6-page[data-direct=true] .c6-grid[data-full=true] table { min-width: 890px; }
 @container worksheet (width > 690px) {
-  .c6-page[data-direct=true] .c6-grid tr > :first-child { width: 64px; }
+  .c6-page[data-direct=true] .c6-grid tr > :first-child { width: 98px; }
   .c6-page[data-direct=true] .c6-grid th { height: 42px; padding-block: 2px; }
   .c6-page[data-direct=true] .c6-grid[data-description=false] th:nth-child(2) { width: 25%; }
   .c6-page[data-direct=true] .c6-grid[data-description=false] th:nth-child(3) { width: 18%; }

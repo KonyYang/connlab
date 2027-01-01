@@ -78,7 +78,7 @@ function PlanForm(props:FormProps) {
   const panel=useRef<HTMLFieldSetElement>(null);
   useLayoutEffect(()=>{
     active.current=true;
-    panel.current?.querySelector<HTMLElement>('input[type=text], select, button')?.focus();
+    if (selection.action!=='remove') panel.current?.querySelector<HTMLElement>('input[type=text], select, button')?.focus();
     return ()=>{active.current=false;};
   },[]);
   const insert=action==='insert';
@@ -196,7 +196,7 @@ function PlanForm(props:FormProps) {
       <ActionBar label="Plan actions">
         <ActionButton variant={action==='remove'?'risk':'primary'} size="compact" busy={busy}
           disabled={!valid || !!blocked || undecided || scopedText} onClick={()=>void apply()}>Apply</ActionButton>
-        <ActionButton variant="quiet" size="compact" onClick={close}>Cancel</ActionButton>
+        <ActionButton variant="quiet" size="compact" autoFocus={selection.action==='remove'} onClick={close}>Cancel</ActionButton>
       </ActionBar>
     </fieldset>
     {receipt && !busy && <div className="rs-error" role="alert">

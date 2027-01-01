@@ -1,12 +1,12 @@
 import {Fragment,useState,type ReactNode} from 'react';
 import type {ExecutionDetail,WorksheetRow} from '../../api/resultsWorksheet';
-import {ActionButton} from '../../components/common/Actions';
+import {ActionButton,IconButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import {ExecutionDetailReview} from './ExecutionDetailReview';
 import {HistoricalDecision} from './HistoricalDecision';
-import {mergeDetailInput} from './executionDetails';
+import {detailRemovalBlocker,mergeDetailInput} from './executionDetails';
 import {CellInput} from './WorksheetInput';
-import {PlanActions,StepPlus,type StepActions} from './WorksheetStepActions';
+import {PlanActions,StepControls,type StepActions} from './WorksheetStepActions';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
@@ -98,7 +98,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
       data-attention={attention || undefined} onFocus={select} onClick={select}>
       <td data-label={headers[0]}>
         <span className="rs-step">{step.token}
-          {open && <StepPlus open={open} token={step.token}/>}</span>
+          {open && <StepControls open={open} token={step.token}/>}</span>
         <button type="button" className="c6-step-open" aria-label={'Details for step '+step.token}
           aria-expanded={menu} onClick={()=>toggle(!menu)}>Details</button>
       </td>
@@ -121,6 +121,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
     </td></tr>}
     {expanded && rows.map((row,i)=>{
       const token=step.token+'-'+(i+1);
+      const removalBlocked=open?.detailsBlocked || detailRemovalBlocker(row,!!entry.saved?.detail_origin && rows.length===1);
       const visible=active?.id===row.detail_id;
       const excluded=!!row.exclusion_reason;
       const issue=excluded?'':isExclusionMarker(row.comment)?'Add a reason to confirm N/A.':row.issue;
@@ -152,7 +153,12 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
       return <Fragment key={row.detail_id}>
         <tr className="rs-child" data-outcome={excluded?undefined:row.outcome==='fail'?'Fail':row.outcome==='pass'?'Pass':undefined}
           data-conflict={!!issue || undefined} onFocus={select} onClick={select}>
-          <td data-label={headers[0]}>{token}
+          <td data-label={headers[0]}>
+            <span className="rs-step">{token}
+              {open && <IconButton icon="trash" className="rs-remove" variant="quiet" label={'Remove execution detail '+token}
+                disabled={locked || !!removalBlocked} title={removalBlocked || 'Remove detail '+token+' from Chapter 6'}
+                onClick={event=>open.launch('structure',event.currentTarget,row.detail_id)}/>}
+            </span>
             <button type="button" className="c6-step-open" aria-label={'Details for step '+token} aria-expanded={visible}
               onClick={()=>visible?show(undefined):review(row)}>Details</button></td>
           <td data-label={headers[1]}><strong>{row.test}</strong>

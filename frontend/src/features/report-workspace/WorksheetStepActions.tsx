@@ -12,11 +12,11 @@ import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import type {StepLink} from './stepLink';
 
 type Action=StepChange['action']|'duplicate'|'append'|'structure';
-export type StepOperation={action:Action;anchor:HTMLElement;value:Row;step:WorksheetRow};
+export type StepOperation={action:Action;anchor:HTMLElement;value:Row;step:WorksheetRow;removeDetailId?:string};
 export type StepActions={
   planBlocked?:string;
   detailsBlocked?:string;
-  launch:(action:Action,anchor:HTMLElement)=>void;
+  launch:(action:Action,anchor:HTMLElement,removeDetailId?:string)=>void;
 };
 
 export function protectedDetailReason(saved?:Entry['saved']) {
@@ -24,7 +24,7 @@ export function protectedDetailReason(saved?:Entry['saved']) {
     return 'This step has protected results. Review the original record in Details first.';
 }
 
-export function StepPlus({token,open,busy}:{
+export function StepControls({token,open,busy}:{
   token:string;open:StepActions;busy?:boolean;
 }) {
   const waiting=busy?'Wait for this step to finish saving, then try again.':undefined;
@@ -69,6 +69,9 @@ export function StepPlus({token,open,busy}:{
   return <>
     <IconButton ref={button} icon="plus" className="rs-plus" label={'Add at step '+token} title="Insert test step or add execution detail"
       variant="quiet" aria-expanded={shown} aria-controls={shown?id:undefined} onClick={()=>show(!shown)}/>
+    <IconButton icon="trash" className="rs-remove" variant="quiet" label={'Remove test step '+token}
+      title={plan || 'Remove test step '+token+' from Matrix and Chapters 4–6'} disabled={!!plan}
+      onClick={event=>open.launch('remove',event.currentTarget)}/>
     {shown && createPortal(<div ref={menu} id={id} role="group" aria-label={'Add at step '+token}
       tabIndex={-1} aria-describedby={shared?id+'-reason':undefined} className="rs-add-menu" onKeyDown={event=>{
         if (event.key==='Escape') {event.preventDefault();event.stopPropagation();show(false);button.current?.focus();}
@@ -123,6 +126,7 @@ export function WorksheetStepEditor({operation,plan,edits,report,blocked,close,a
     const reason=edits.detailsBlocked || protectedDetailReason(current?.saved) ||
       (current?.status && !current.detailWrite?'Finish saving the current result first.':undefined);
     return <ExecutionStructure {...{step,plan,edits,anchor,close}} entry={current} value={current?.value ?? value}
+      removeDetailId={operation.removeDetailId}
       tested={row?.effective_tested ?? row?.state==='tested'} blocked={reason} append={action==='append'}/>;
   }
   const {project_id:project,matrix_id:matrix}=plan;
