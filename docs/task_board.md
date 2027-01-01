@@ -2200,7 +2200,7 @@
     },
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
@@ -2221,54 +2221,17 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T09:17:02.362645Z",
+        "updated_at": "2027-01-01T09:28:46.657016Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
           "stage": "revision",
           "status": "running",
-          "summary": "User feedback: show cleared and unconfirmed steps in the not-started color without a trailing exclamation mark.",
+          "summary": "User requests that unstarted and cleared steps do not count as pending review until reconfirmed, with history available in details.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
-          "subject": "7cd7b30e69869622e6cbd3966d5cfc8de8772bab",
-          "summary": "Unconfirmed Workbench steps use the not-started color and bare numbers. Secondary review exclamation marks are omitted for all step tokens. Review details and the review filter still expose the underlying facts.",
-          "scope_ok": true,
-          "changed_paths": [
-            "frontend/src/features/project-workbench/MatrixStep.tsx",
-            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
-            "frontend/src/features/project-workbench/matrixProgress.test.ts",
-            "frontend/src/features/project-workbench/matrixProgress.ts"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "Two focused Workbench suites passed 133 tests. The regression tests reproduced the old exclamation mark and conflict color on the prior code."
-            },
-            {
-              "status": "passed",
-              "summary": "TypeScript and Vite build passed with the existing bundle-size warning."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the exact scoped diff and coverage for current and compatibility status responses. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "7cd7b30e69869622e6cbd3966d5cfc8de8772bab",
-            "primary_before": "5b48de8f96cb549a922237649015aafc58f5322d",
-            "integrated_head": "e35d6b93fbca68281db42a239dea434ea6e75ef7",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
