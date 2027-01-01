@@ -2155,6 +2155,30 @@
           }
         }
       }
+    },
+    "TASK_WORKBENCH_CONFLICT_COLOR": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-conflict-color",
+      "branch": "codex/workbench-conflict-color",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKBENCH_CONFLICT_COLOR",
+        "summary": "统一工作台冲突步骤按钮和悬浮提醒的底色",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Use the existing warning background for the Workbench step conflict button. Keep the blue selection outline, conflict symbol and detailed warning presentation.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/workbenchMatrix.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "0867e1cff230f2a80e9ebd9cdad9ac1e28603b21",
+        "started_at": "2027-01-01T07:22:08.061851Z",
+        "updated_at": "2027-01-01T07:22:08.061851Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
