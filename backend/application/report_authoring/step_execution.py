@@ -10,7 +10,7 @@ from backend.domain.results_worksheet import checked_leader, execution_restricti
 from backend.domain.step_execution import inverse_changes, validate_history
 from backend.domain.worksheet_sample_notes import step_sample_notes
 from .delivery_scope import step_key
-from .detail_outcomes import detail_complete
+from .detail_outcomes import detail_complete, recheck_details
 from .worksheet_drafts import WorksheetLocked, _digest
 
 
@@ -33,7 +33,7 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
     times = test_times(history, initial=initial) if exclusions else {}
     # An explicit current N/A suspends sample coverage until the step is applicable again.
     ordinary_na = {step_key(d) for d in drafts if d.get('current_execution') and d.get('excluded_from_execution')}
-    summaries = {step_key(d): d['detail_summary'] for d in drafts if d.get('execution_details')}
+    composites = {step_key(d): d for d in drafts if d.get('execution_details')}
     rows, scopes, counts = [], {}, {}
     for group in plan['groups']:
         members = []
@@ -50,7 +50,7 @@ def execution_snapshot(plan, history, notes, active_exclusions, exclusions, prof
             excluded = key in active_exclusions
             issue = (None, None) if excluded and key in ordinary_na else execution_restriction(step, note)
             restriction, blocked = restrictions(issue, excluded, state, times.get(key), exclusions.get(key))
-            summary = summaries.get(key)
+            summary = recheck_details(composites[key], step) if key in composites else None
             if summary:
                 state = 'tested' if detail_complete(summary) else 'not_tested'
                 blocked = blocked or 'Edit Done on the execution details for this step.'

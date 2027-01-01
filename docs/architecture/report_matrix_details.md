@@ -37,6 +37,10 @@ Duplicate 和 Copy from step 仅复用结构。Paste rows 接受 Excel 的制表
 [明细规则](../../backend/application/report_authoring/detail_outcomes.py) 将 Done、完成和合格分开。父步骤在工作台计一次，显示已完成明细数和适用总数。
 
 - 有效 Pass、Acceptable、Fail 和有依据的 Ref. 或 Refer 计完成。Fail 保留失败，引用不算合格。只记录曲线的行使用引用，独立限值项目单独判定。
+- 温升、稳态电流和电流循环明细按本行要求核对读数。阶段后缀、限值末尾的 max 和读数后的紧凑表号（如 table1）不改变判定。限值或读数无法可靠解析时，手填 Pass 仍需复核。只填表号或图号时使用 Ref. 或 Refer。
+- 如果稳态或循环阶段明确只要求外观检查，且结果没有温升读数，按观察判定。观察到外壳开裂时，保留 Housing cracked 和 Fail。
+- 父温升步骤指定单一电流时，直接温升明细按该电流核对。更正 75 A 为 80 A 会保留旧文本，重新勾选 Done 或填写温升豁免不能消除电流冲突。稳态电流、电流循环等独立阶段采用自身条件。重新测试使用新明细标识和空结果。
+- 打开本地旧记录、统计进度和生成报告时重新核对已完成项。冲突项保留原读数和评语供修正，工作稿对应两格留空。读取过程不改写历史记录或已有输出。
 - Pending、进行中、缺读数、单位或判定冲突、无效引用不能计完成。工作稿不输出未确认或待核对的读数。
 - N/A 需要原因并从适用数中剔除。全部不适用时保留复核。原因、内部来源标识及客户豁免不进入报告正文。修改读数后重新核对客户副本资格。
 
@@ -53,4 +57,4 @@ Duplicate 和 Copy from step 仅复用结构。Paste rows 接受 Excel 的制表
 | P4 | Group 8 有 5 项计划和 9 行输出。Step 3 展开温升、压降曲线、初始稳态、循环、循环后稳态。两次稳态的 12.8°C 和 13.2°C 共用 Table 6，区分 Initial 和 After cycling |
 | P5 | 核对两窗写入、草稿、保护、重新打开、项目库恢复、工作台、客户副本、预览与真实 Word 分页。检查已生成文件的内容不随后续编辑变化 |
 
-定向回归入口为 [计划](../../tests/integration/test_report_plan_steps.py)、[明细](../../tests/integration/test_report_execution_details.py)、[压降和签认](../../tests/integration/test_report_voltage_drop.py)、[引用](../../tests/unit/test_report_detail_references.py)、[客户副本](../../tests/integration/test_current_workspace_customer.py) 和 [前端操作](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。完整验证按仓库测试脚本依次运行 Python、Frontend 和 Office 套件，Office 需要安装桌面版。
+定向回归入口为 [计划](../../tests/integration/test_report_plan_steps.py)、[明细](../../tests/integration/test_report_execution_details.py)、[判定与旧记录](../../tests/integration/test_execution_detail_verdicts.py)、[压降和签认](../../tests/integration/test_report_voltage_drop.py)、[引用](../../tests/unit/test_report_detail_references.py)、[客户副本](../../tests/integration/test_current_workspace_customer.py) 和 [前端操作](../../frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx)。完整验证按仓库测试脚本依次运行 Python、Frontend 和 Office 套件，Office 需要安装桌面版。
