@@ -443,10 +443,10 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     progressPreview("cm-1",["1","2"]);
     const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[]};
     const steps=[
-      {...base,step_token:"1",outcome:"fail",finished:true,verified_fail:true},
+      {...base,step_token:"1",outcome:"fail",finished:true,verified_fail:true,reported_fail:true},
       {...base,step_token:"2",outcome:other,finished:other==="refer"},
     ];
-    const summary={...counts,total:2,applicable:2,tested:2,finished,unknown:0,verified_fail:1};
+    const summary={...counts,total:2,applicable:2,tested:2,finished,unknown:0,verified_fail:1,reported_fail:1};
     const group={...initial,summary,status,completed:status==="completed",steps};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,completed_count:Number(group.completed),groups:[group]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
@@ -454,9 +454,13 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(header.textContent).toBe("Group 1");
     expect(header.getAttribute("data-current-fail")).toBe("true");
     expect(header.getAttribute("aria-description")).toBe(label+" · Fail");
-    const progress=screen.getByRole("button",{name:`Group 1 · ${label} · ${finished}/2 completed · 1 failed`});
+    const progress=screen.getByRole("button",{name:`Group 1 · ${label} · ${finished}/2 completed · 1 failed · 1 reported`});
     expect(progress.getAttribute("data-state")).toBe(status);
     expect(progress.textContent).toContain("× 1 failed");
+    const failed=screen.getByRole("button",{name:"1"});
+    expect(failed.textContent).toBe("×1");
+    expect(failed.getAttribute("aria-description")).toContain("Reported failure");
+    expect(screen.getByRole("button",{name:"1 reported"})).toBeTruthy();
   });
 
   it("keeps historical failures, active retests and unverified failure reports off the group number",async()=>{
@@ -477,6 +481,15 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(header.hasAttribute("data-current-fail")).toBe(false);
     expect(header.getAttribute("aria-description")).toBe("Retest required");
     expect(screen.getByRole("button",{name:/Group 1 · Retest required · 0\/5 completed · 2 failed/})).toBeTruthy();
+    for (const [index, label] of ["!1","2","!3","?4","!5"].entries()) {
+      const token=screen.getByRole("button",{name:String(index+1)});
+      expect(token.textContent).toBe(label);
+    }
+    expect(screen.getByRole("button",{name:"1"}).getAttribute("aria-description")).toContain("Retest required");
+    expect(screen.getByRole("button",{name:"5"}).getAttribute("aria-description")).toContain("Review after retest");
+    const key=screen.getByText("Step status");
+    fireEvent.click(key);
+    expect(key.parentElement?.textContent).not.toMatch(/[⚑↻◎]/);
   });
 
   it("finishes Refer without awarding a pass or asking for confirmation",async()=>{
@@ -714,7 +727,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     for(const [value,shown,hidden] of [["fail","3","3(a)"],["reported","3(a)","3"]]){
       fireEvent.change(filter,{target:{value}});
-      expect(screen.getByRole("button",{name:shown})).toBeTruthy();
+      expect(screen.getByRole("button",{name:shown}).textContent).toBe("×"+shown);
       expect(screen.queryByRole("button",{name:hidden})).toBeNull();
       expect(screen.getByText("2/2 tested")).toBeTruthy();
     }

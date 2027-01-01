@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabel, isNotStarted, markerLabels, stepCaption, stepSymbols, stepConflict, wordConflict, groupLabel, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
+import {executionLabel, isNotStarted, markerLabels, stepCaption, stepMarker, stepConflict, wordConflict, groupLabel, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -101,19 +101,18 @@ function Hint({result,button,dismiss}: {
   return <div className="wb-step-hint" ref={box} role="tooltip">{result}</div>;
 }
 
-function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
+function describeStep(step:StepProgress, loading:boolean) {
   if (loading) return markerLabels.loading[1];
   if (isNotStarted(step)) return executionLabel(step);
   const {execution,facts}=step;
   const progress=step.executionConflict ? "Check execution · "+step.executionConflict :
     !facts?.outcome && execution==="unknown" ? "Execution unknown" : executionLabel(step);
-  // The outcome, secondary marker and saved comment often say the same thing.
+  // The outcome and saved comment often say the same thing.
   // Keep the authored comment intact even when it contains a separator.
   const labels=new Set([progress,"Chapter 6",...reportLabel(step).split(" · ")]);
   if (!facts?.pending && !facts?.verified_pass && !facts?.verified_fail && !facts?.reported_fail) {
     labels.add(stepCaption(step));
   }
-  for(const key of risks) labels.add(markerLabels[key][1]);
   if(facts?.result_conflict) labels.add(facts.result_conflict);
   if(facts?.saved_comment && facts.outcome!=="not_started") labels.add(facts.saved_comment);
   return Array.from(labels).join(" · ");
@@ -128,8 +127,8 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
   const inspect = () => { hide(); setDetails(true); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
   const {cell,unique} = step;
-  const [main,...risks]=stepSymbols(step,loading);
-  const description=describeStep(step,loading,risks);
+  const main=stepMarker(step,loading);
+  const description=describeStep(step,loading);
   const result=!loading && step.execution==="tested" ? step.facts?.saved_result?.trim() : undefined;
   return <span className="wb-step"
     onMouseEnter={() => { if (result && !details) timer.current = window.setTimeout(() => setShow(true),250); }}
@@ -154,7 +153,6 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
         <StepSymbol marker={main}/>
         <span className="wb-step-number">{cell.rawToken}</span>
       </span>
-      {risks.map(key=><StepSymbol key={key} marker={key}/>)}
     </button>
     {show && result && !details && button.current && createPortal(
       <Hint result={result} button={button.current} dismiss={hide}/>,document.body)}
