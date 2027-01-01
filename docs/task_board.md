@@ -2164,6 +2164,39 @@
           }
         }
       }
+    },
+    "TASK_QA_SCRATCH_LIFECYCLE": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "D:\\PythonProject\\connlab-worktrees\\qa-scratch-270101",
+      "branch": "codex/qa-scratch-270101",
+      "resources": [
+        "qa-scratch"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_QA_SCRATCH_LIFECYCLE",
+        "summary": "Unify QA scratch and guard disk capacity",
+        "tier": "standard",
+        "route": "sol_build_review_qa",
+        "scope": "Shared fixed Windows managed QA roots, dedicated batch launcher, isolated per-run paths, capacity stop and focused regression protection. Preserve existing ownership/retention and explicit non-QA caller compatibility. No legacy deletion, business data, or global OS settings.",
+        "scope_paths": [
+          "conftest.py",
+          "scripts/pytest_artifacts.py",
+          "scripts/run_qa.py",
+          "scripts/run_tests.ps1",
+          "tests/integration/test_pytest_artifact_lifecycle.py",
+          "docs/operational/pytest_artifact_management.md",
+          "docs/python_testing.md",
+          "AGENTS.md"
+        ],
+        "risk_reasons": [],
+        "activation_head": "6e2df1bfcce318c636ab012902769e3021271633",
+        "started_at": "2027-01-01T07:50:46.238630Z",
+        "updated_at": "2027-01-01T07:50:46.238630Z",
+        "checkpoint": null,
+        "report": null
+      }
     }
   }
 }
