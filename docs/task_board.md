@@ -2069,7 +2069,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2078,7 +2078,7 @@
         "project-report-workspace",
         "report-office-validation"
       ],
-      "integrated_head": "59e3a0cc3322d825021fc50e1d658288b7d5a92d",
+      "integrated_head": "13bf88d7c4774fea130055a7c129fd8f90e8b3df",
       "task": {
         "task_id": "TASK_REPORT_MATRIX_DETAILS",
         "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
@@ -2109,7 +2109,7 @@
         ],
         "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
         "started_at": "2027-01-01T00:27:58.243577Z",
-        "updated_at": "2027-01-01T03:58:52.072420Z",
+        "updated_at": "2027-01-01T04:14:25.908235Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2119,7 +2119,73 @@
           "summary": "User reported missing removal control after adding a test in Report Editor Chapter 6, DL-2027-01-001 Group H. Support removal on the affected row, verify plan and report alignment and protect existing results. Local integration only.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_MATRIX_DETAILS",
+          "subject": "2d2d0c7ddaa1bc61e7835ccce0d49182e83ba1c7",
+          "scope_ok": true,
+          "summary": "第 6 章在步骤和执行明细行提供删除按钮，确认后仅移除指定的空步骤或空明细，保留既有记录和共享方法。核对模板重组后的空表及行上下文，保持 Matrix 和第 4 至 6 章一致。",
+          "changed_paths": [
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
+            "frontend/src/features/report-workspace/ExecutionStructure.tsx",
+            "frontend/src/features/report-workspace/ReportPlanEditor.tsx",
+            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepActions.tsx",
+            "frontend/src/features/report-workspace/executionDetails.ts",
+            "frontend/src/features/report-workspace/reportSteps.css",
+            "frontend/src/features/report-workspace/worksheetDirect.css",
+            "tests/integration/test_report_plan_steps.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "独立 QA 前端 67 个文件共 1018 项、tsc、生产构建、后端 74 项及 1 项装机 Office 通过。未重跑全仓和整套 Office。"
+            },
+            {
+              "status": "passed",
+              "summary": "DL-2027-01-001 隔离副本验证普通、窄屏和 Full table，取消、H4 同名增删与重开、空明细删除及恢复父步骤、已有记录防删。第 4 章 2,4 回到 2，第 5 章共享方法保留，第 6 章 11 行回到 10。按 step_id 和 scope_id 确认归属，物理 row_id 随 Matrix 重建。11 版历史、20 个源文件保持。证据 rmQA/run/evidence/verified.json。"
+            },
+            {
+              "status": "passed",
+              "summary": "第二独立副本上 H1 Done 和 H3 LLCR 草稿删除均返回 409，指定 H4 删除成功。生成 DOCX 的 5 组 38 行与 Matrix 对齐。复核 rmQA/dev/evidence/verified-output.json 的文档摘要及回读，保留 H2 与共享方法、H1 No detriment/Pass，H3 结果和结论空，H4(1) 恢复。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "原任务内规划步骤与明细的独立删除边界和记录保护。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "复用计划和明细原有保存路径，补齐删除入口、窄屏布局与空表回归。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立复审通过。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 在该提交上完成前后端、浏览器副本和 Office 验证。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "独立核对基线 239f3dc5、两次提交、13 个范围内文件、Git 清洁、三章联动和 Word 证据。上轮 10 个预填文件未变。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "2d2d0c7ddaa1bc61e7835ccce0d49182e83ba1c7",
+            "primary_before": "411773178175dc4408f11e41726c5b2292549d62",
+            "integrated_head": "13bf88d7c4774fea130055a7c129fd8f90e8b3df",
+            "recovered": false
+          }
+        }
       }
     }
   }
