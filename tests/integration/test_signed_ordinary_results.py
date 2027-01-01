@@ -475,3 +475,24 @@ def test_retained_professional_failure_prevents_a_conflicting_legacy_pass_in_wor
     assert blocked.status_code == 409 and 'Step 1' in blocked.text, blocked.text[:400]
     assert action(client, 'inspect-output', enter(client), **_current(legacy)).status_code == 409
     assert not render.docs and _record(legacy, plan, old['version']) == old
+
+
+@pytest.mark.parametrize('linked_failure', [False, True])
+def test_customer_checks_the_untouched_signed_row_against_current_measurements(legacy, signed, conversions,
+                                                                               linked_failure):
+    plan, parent = signed
+    client = legacy['client']
+    if linked_failure:
+        seed_llcr(legacy, outcome='fail', all_steps=True)
+    request = customer_request(enter(client))
+    review = client.post(BASE + '/customer/inspect', json=request)
+    output = client.post(BASE + '/customer/generate', json=request)
+    if linked_failure:
+        for response in (review, output):
+            assert response.status_code == 409 and 'Step 1' in response.text, response.text[:500]
+        assert not conversions
+    else:
+        ok(review)
+        ok(output)
+        assert tables(conversions[-1])[0][0][4:] == ['No detriment', 'Pass']
+    assert _record(legacy, plan, parent['version']) == parent

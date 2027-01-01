@@ -849,10 +849,13 @@ class ReportAuthoringService:
         template = self.assets.approved_template()
         basis = {}
         project_current = state.live.get('current_workspace')
-        if not project_current and (matrix := self.project_context(state.project_id).get('matrix_id')):
-            # A retained report stores the intact parent, not the additional projected rows.
-            project_current = any(row.get('historical_version') or row.get('execution_details')
-                                  for row in self.worksheet().store.rows(state.project_id, matrix))
+        matrix = None if project_current else self.project_context(state.project_id).get('matrix_id')
+        if matrix:
+            from .current_projection import result_identity
+
+            basis['result_stamp'] = result_identity(self, state)
+            drafts = self.worksheet().store.rows(state.project_id, matrix)
+            project_current = any(row.get('historical_version') or row.get('execution_details') for row in drafts)
         if project_current:
             from contextlib import nullcontext
             from .current_projection import OutputView
@@ -867,6 +870,11 @@ class ReportAuthoringService:
             basis.update(input_id=info['input_id'], result_stamp=info['result_stamp'])
         else:
             content = self.assets.compose_report(stored, template_bytes=template)
+            if matrix:
+                from .current_projection import check_retained_measurements
+
+                # A verified measurement can supersede an intact signed row without editing the saved layout.
+                check_retained_measurements(self, state.project_id, matrix, content, drafts)
         checksum = sha256(content).hexdigest()
         # Staging caches by source checksum. Never reuse the unprojected layout's path.
         candidate = replace(artifact, sha256=checksum, size_bytes=len(content))

@@ -122,6 +122,29 @@ def _complete(row, fact, evidence):
     return step_progress(fact | evidence, ordinary=True) in FINISHED_OUTCOMES
 
 
+def _check_measurement_verdicts(plan, status, read_cells):
+    cells = None
+    for (group_id, row_id, token), evidence in status.items():
+        if not (evidence.get('linked') and evidence.get('verified_fail')):
+            continue
+        group, step = _target(plan, dict(group_id=group_id, row_id=row_id, step_token=token))
+        if cells is None:
+            cells = read_cells()
+        entry = cells.get(_key(group, step))
+        if not matches_table(step, entry):
+            raise OutputStepReview(plan, group, step, 'Check the Chapter 6 row for the failed measurement.')
+        if _verdict(entry[2][1]) in ('pass', 'accept'):
+            raise OutputStepReview(plan, group, step,
+                                   'The linked measurement failed. Compare this result and Comment with its evidence.')
+
+
+def check_retained_measurements(service, project, matrix, content, drafts):
+    ws = service.worksheet()
+    plan = ws._plan(project, matrix)
+    status, _ = step_evidence(ws, service.measurement_store, plan, drafts=drafts)
+    _check_measurement_verdicts(plan, status, lambda: _index(*service.read_worksheet(content)))
+
+
 def _unconfirmed(service, inputs, info, data, read, current_rows):
     """Reuse the Workbench decisions and physical row matcher. Never infer Pass from a string."""
     plan = inputs.snapshot[2]
@@ -134,6 +157,7 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
     previous = ws.store.unresolved_signed_failures(plan['project_id'], plan['matrix_id'], current_rows.values())
     status, uncertain = step_evidence(ws, service.measurement_store, plan, drafts=read.drafts,
                                       linked=read.linked, previous_failures=previous, management_events=read.management)
+    _check_measurement_verdicts(plan, status, lambda: cells)
     pending = {step_key(row) for row in [*info['body_review'], *info['excluded']]}
     pending.update(step_key(row) for row in info['targets'] if row.get('body_only'))
     suggestions = {step_key(row) for row in [*info['retained'], *info['body_review']]
@@ -147,10 +171,6 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
         group, step = _target(plan, fact)
         entry = cells.get(_key(group, step))
         evidence = status[key]
-        if (entry and evidence.get('linked') and evidence.get('verified_fail')
-                and _verdict(entry[2][1]) in ('pass', 'accept')):
-            raise OutputStepReview(plan, group, step,
-                                   'The linked measurement failed. Compare this result and Comment with its evidence.')
         if key in current_rows:
             row = current_rows[key]
             if not matches_table(step, entry) or _cells(row) != entry[2]:
