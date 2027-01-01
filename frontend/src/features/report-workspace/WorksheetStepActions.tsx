@@ -8,16 +8,29 @@ import {ReportPlanEditor} from './ReportPlanEditor';
 import {StepPanel} from './StepPanel';
 import {ExecutionStructure} from './ExecutionStructure';
 import {useTestedStep} from './TestedProgress';
-import {rowKey,type Row,type WorksheetEdits} from './worksheetEdits';
+import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import type {StepLink} from './stepLink';
 
 type Action=StepChange['action']|'duplicate'|'append'|'structure';
 export type StepOperation={action:Action;anchor:HTMLElement;value:Row;step:WorksheetRow};
-export type LaunchStep=(action:Action,anchor:HTMLElement)=>void;
+export type StepActions={
+  planBlocked?:string;
+  detailsBlocked?:string;
+  launch:(action:Action,anchor:HTMLElement)=>void;
+};
 
-export function StepPlus({token,open,disabled}:{
-  token:string;open:LaunchStep;disabled:boolean;
+export function protectedDetailReason(saved?:Entry['saved']) {
+  if (saved?.decision || saved?.temperature_basis || saved?.retest_review || saved?.measurement_id || saved?.excluded_from_execution)
+    return 'This step has protected results. Review the original record in Details first.';
+}
+
+export function StepPlus({token,open,busy}:{
+  token:string;open:StepActions;busy?:boolean;
 }) {
+  const waiting=busy?'Wait for this step to finish saving, then try again.':undefined;
+  const plan=waiting || open.planBlocked;
+  const details=waiting || open.detailsBlocked;
+  const shared=plan===details?plan:undefined;
   const button=useRef<HTMLButtonElement>(null);
   const menu=useRef<HTMLDivElement>(null);
   const [shown,show]=useState(false);
@@ -36,7 +49,7 @@ export function StepPlus({token,open,disabled}:{
       if (!panel!.contains(event.target as Node) && !anchor!.contains(event.target as Node)) show(false);
     }
     position();
-    panel.querySelector('button')?.focus({preventScroll:true});
+    (panel.querySelector<HTMLButtonElement>('button:enabled') ?? panel).focus({preventScroll:true});
     window.addEventListener('scroll',position,true);
     window.addEventListener('resize',position);
     document.addEventListener('pointerdown',leave,true);
@@ -47,41 +60,48 @@ export function StepPlus({token,open,disabled}:{
       document.removeEventListener('pointerdown',leave,true);
       document.removeEventListener('focusin',leave,true);
     };
-  },[shown]);
-  function launch(action:Action) {
+  },[shown,plan,details]);
+  function launch(action:'insert'|'append') {
+    if (action==='insert'?plan:details) return;
     show(false);
-    if (button.current && !disabled) open(action,button.current);
+    if (button.current) open.launch(action,button.current);
   }
   return <>
     <IconButton ref={button} icon="plus" className="rs-plus" label={'Add at step '+token} title="Insert test step or add execution detail"
-      variant="quiet" aria-expanded={shown} aria-controls={shown?id:undefined} disabled={disabled} onClick={()=>show(!shown)}/>
+      variant="quiet" aria-expanded={shown} aria-controls={shown?id:undefined} onClick={()=>show(!shown)}/>
     {shown && createPortal(<div ref={menu} id={id} role="group" aria-label={'Add at step '+token}
-      className="rs-add-menu" onKeyDown={event=>{
+      tabIndex={-1} aria-describedby={shared?id+'-reason':undefined} className="rs-add-menu" onKeyDown={event=>{
         if (event.key==='Escape') {event.preventDefault();event.stopPropagation();show(false);button.current?.focus();}
         if (event.key==='ArrowDown' || event.key==='ArrowUp') {
           event.preventDefault();
-          const items=event.currentTarget.querySelectorAll('button');
-          items[event.target===items[0]?1:0].focus();
+          const items=event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled');
+          if (items.length===2) items[event.target===items[0]?1:0].focus();
         }
       }}>
-      <button type="button" onClick={()=>launch('insert')}>Insert test step<small>Update Matrix and Chapters 4–6</small></button>
-      <button type="button" onClick={()=>launch('append')}>Add execution detail<small>Expand this step in Chapter 6</small></button>
+      <button type="button" disabled={!!plan} onClick={()=>launch('insert')}>Insert test step
+        {!shared && <small>{plan || 'Update Matrix and Chapters 4–6'}</small>}</button>
+      <button type="button" disabled={!!details} onClick={()=>launch('append')}>Add execution detail
+        {!shared && <small>{details || 'Expand this step in Chapter 6'}</small>}</button>
+      {shared && <small id={id+'-reason'}>{shared}</small>}
     </div>,document.body)}
   </>;
 }
 
-export function PlanActions({open,disabled,details=false}:{open:LaunchStep;disabled:boolean;details?:boolean}) {
+export function PlanActions({open,details=false}:{open:StepActions;details?:boolean}) {
+  const disabled=!!open.planBlocked;
   return <ActionBar label="Test step actions">
-    {details && <ActionButton size="compact" disabled={disabled} icon="edit"
-      onClick={e=>open('structure',e.currentTarget)}>Edit execution details</ActionButton>}
+    {details && <ActionButton size="compact" disabled={!!open.detailsBlocked} icon="edit"
+      onClick={e=>open.launch('structure',e.currentTarget)}>Edit execution details</ActionButton>}
+    {details && open.detailsBlocked && open.detailsBlocked!==open.planBlocked && <small>{open.detailsBlocked}</small>}
     <ActionButton size="compact" variant="quiet" disabled={disabled}
-      onClick={e=>open('edit',e.currentTarget)}>Edit test step</ActionButton>
+      onClick={e=>open.launch('edit',e.currentTarget)}>Edit test step</ActionButton>
     <ActionButton size="compact" variant="quiet" disabled={disabled}
-      onClick={e=>open('move',e.currentTarget)}>Move test step</ActionButton>
+      onClick={e=>open.launch('move',e.currentTarget)}>Move test step</ActionButton>
     <ActionButton size="compact" variant="quiet" disabled={disabled} title="Copy plan fields only"
-      onClick={e=>open('duplicate',e.currentTarget)}>Duplicate test step</ActionButton>
+      onClick={e=>open.launch('duplicate',e.currentTarget)}>Duplicate test step</ActionButton>
     <ActionButton size="compact" variant="quiet" disabled={disabled}
-      onClick={e=>open('remove',e.currentTarget)}>Remove test step</ActionButton>
+      onClick={e=>open.launch('remove',e.currentTarget)}>Remove test step</ActionButton>
+    {open.planBlocked && <small>{open.planBlocked}</small>}
   </ActionBar>;
 }
 
@@ -100,10 +120,8 @@ export function WorksheetStepEditor({operation,plan,edits,report,blocked,close,a
         <span role="status">Saving the current result…</span>
         <ActionButton size="compact" variant="quiet" onClick={close}>Cancel</ActionButton>
       </StepPanel>;
-    const unsafe=current?.saved?.decision || current?.saved?.temperature_basis ||
-      current?.saved?.retest_review || current?.saved?.measurement_id || current?.saved?.excluded_from_execution;
-    const reason=unsafe?'This step has protected results. Review the original record in Details first.':
-      current?.status && !current.detailWrite?'Finish saving the current result first.':undefined;
+    const reason=edits.detailsBlocked || protectedDetailReason(current?.saved) ||
+      (current?.status && !current.detailWrite?'Finish saving the current result first.':undefined);
     return <ExecutionStructure {...{step,plan,edits,anchor,close}} entry={current} value={current?.value ?? value}
       tested={row?.effective_tested ?? row?.state==='tested'} blocked={reason} append={action==='append'}/>;
   }

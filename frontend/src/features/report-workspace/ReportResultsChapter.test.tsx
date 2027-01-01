@@ -40,7 +40,7 @@ vi.mock('../../api/reportAuthoringBatch', async importOriginal => ({
 vi.mock('../../api/resultsWorksheet', () => ({
   checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
     (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
-  getWorksheet:vi.fn(), getWorksheetWord:vi.fn(), getWorksheetDrafts:vi.fn(),
+  getWorksheet:vi.fn(), getWorksheetWord:vi.fn(), getWorksheetDrafts:vi.fn(), saveWorksheetDetails:vi.fn(),
   applyWorksheetResults:vi.fn(), submitWorksheetBatch:vi.fn(), saveWorksheetDraft:vi.fn(), confirmWorksheetResult:vi.fn(),
 }));
 
@@ -111,7 +111,7 @@ beforeEach(()=>{
 
 const edit=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
 const result=()=>screen.findByRole('textbox',{name:'Step 3(a) Result'});
-const button=(name:string)=>screen.getByRole('button',{name});
+const button=(name:string|RegExp)=>screen.getByRole('button',{name});
 const unload=()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}));
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
@@ -266,6 +266,56 @@ it.each([false,true])('generates from current cells without installing the old t
   expect(saveReport).not.toHaveBeenCalled();
   expect(vi.mocked(inspectReportOutput).mock.calls[0][2]).toMatchObject({current_content:true,
     worksheet_versions:[{group_id:'b',row_id:'v',step_token:'3(a)',version:1}]});
+});
+
+it('assigns a retained observation once, then previews and generates from the same saved details',async()=>{
+  mockPreview();
+  photosChapter();
+  vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,internal:true,structured_content:true}});
+  vi.mocked(inspectReportOutput).mockRejectedValue(new Error('Stop at output inspection'));
+  const word=publishedWorksheet();
+  word.groups[1].rows[0][4]='No damage';
+  vi.mocked(worksheet.getWorksheetWord).mockResolvedValue(word);
+  const parent={group_id:'b',row_id:'v',step_token:'1'};
+  const base={basis:word.basis,base_result:'No damage',base_comment:''};
+  let saved:worksheet.WorksheetDraft & {body_written?:boolean}={...parent,...base,version:7,current_execution:true,
+    body_written:true,result:'No damage',comment:'',observation:'',decision:null};
+  vi.mocked(worksheet.getWorksheetDrafts).mockImplementation(async()=>({
+    project_id:'P',matrix_id:'M',editable:true,current_execution:true,plan_editable:false,details_editable:true,reason:'',
+    rows:[{...saved,...base}],adoption:{basis:word.basis,token:'verified',ready:0,written:0,outdated:0,conflicts:0,
+      can_save:false,message:''},
+  }));
+  vi.mocked(worksheet.saveWorksheetDetails).mockImplementation(async(_,request)=>{
+    saved={...parent,basis:'none',base_result:'',base_comment:'',version:request.expected_version+1,current_execution:true,
+      result:'',comment:'',observation:'',decision:null,execution_details:request.execution_details.map(row=>
+        row.detail_id===request.adopt_into?{...row,result:'No damage'}:row)};
+    return saved;
+  });
+  render(<ReportWorkspace projectId="P" evidenceStep={{...target,token:'1'}} onBack={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Add at step 1'}));
+  fireEvent.click(button(/Add execution detail/));
+  edit('1-1 Test','Initial');
+  fireEvent.click(button('Add detail'));
+  edit('1-2 Test','Final');
+  expect(button('Apply')).toHaveProperty('disabled',true);
+  const assign=screen.getByRole('combobox',{name:'Keep existing result in'}) as HTMLSelectElement;
+  fireEvent.change(assign,{target:{value:assign.options[2].value}});
+  fireEvent.click(button('Apply'));
+  const latest=await screen.findByRole('textbox',{name:'Step 1-2 Result'});
+  expect(latest).toHaveProperty('value','No damage');
+  expect(screen.getByRole('checkbox',{name:'Done · Step 1-2'})).toHaveProperty('checked',false);
+  const field=screen.getByRole('textbox',{name:'Step 1-1 Result'});
+  expect(field).toHaveProperty('value','');
+  await waitFor(()=>expect(field).toHaveProperty('disabled',false));
+  fireEvent.change(field,{target:{value:'New reading'}});
+  const request=await showPreview();
+  const expected={current_content:true,worksheet_versions:[{...parent,version:9}]};
+  expect(request).toMatchObject(expected);
+  fireEvent.click(button('Back to editor'));
+  fireEvent.click(button('Generate Report'));
+  await waitFor(()=>expect(inspectReportOutput).toHaveBeenCalledOnce());
+  expect(vi.mocked(inspectReportOutput).mock.calls[0][2]).toMatchObject(expected);
+  expect(saveReport).not.toHaveBeenCalled();
 });
 
 it('does not generate from stale values when saving current cells fails',async()=>{

@@ -366,6 +366,13 @@ class Comparison:
             return dict(draft, decision=None, word_state='conflict', word_reason=reason)
         original = (draft['base_result'], draft['base_comment'])
         values = entry[2]
+        if draft.get('execution_details') and internal:
+            from .detail_parents import retained_parent
+            try:
+                retained_parent(self, draft)
+            except Conflict as exc:
+                return dict(draft, decision=None, word_state='conflict', word_reason=str(exc))
+            return dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
         exclusion = internal and _reviewed_exclusion(draft)
         owned = (receipt and receipt['matrix_id'] == self.plan['matrix_id']
                  and values == _cells(receipt) and receipt['context'] == _digest(entry[:2]))
@@ -566,12 +573,16 @@ def _drafts_without_word_evidence(result):
 
 def _plan_access(service, result, state):
     """Use the exact report already read for this worksheet, including large embedded content."""
+    from .detail_parents import detail_blocker
     from .summary_workspace import report_plan_blocker
 
-    reason = result.get('reason') or (
-        report_plan_blocker(state) if service.matrices.is_current_copy(result['matrix_id'])
-        else 'Open Matrix to edit this legacy plan.')
-    result.update(plan_editable=not reason, plan_blocked=reason)
+    reason = result.get('reason') or ''
+    if not reason and not service.matrices.is_current_copy(result['matrix_id']):
+        reason = service.matrices.legacy_plan_blocker(result['project_id'])
+    reason = reason or report_plan_blocker(state)
+    details = result.get('reason') or detail_blocker(state)
+    result.update(plan_editable=not reason, plan_blocked=reason,
+                  details_editable=not details, details_blocked=details)
 
 
 def worksheet_check(service, store, project, matrix):

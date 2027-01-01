@@ -126,24 +126,28 @@ class MatrixEditorSessionService(
         self._require_project(project_id)
         active = self._confirmed.get_active_by_project(project_id)
         reason = None
-        if not active or not self._confirmed.is_current_copy(active.version.confirmed_matrix_id):
+        if not active:
             reason = 'Plan edits require a current Matrix. Open Matrix to review this project.'
         elif self._get_current_editor_draft_record(active) or self._has_stale_draft(project_id, active):
             reason = 'A Matrix draft is open. Finish or discard it in Matrix before changing the plan.'
         elif active.version.point_overrides:
             reason = 'Review legacy test point exceptions in Matrix first.'
+        elif not self._confirmed.is_current_copy(active.version.confirmed_matrix_id):
+            reason = self._confirmed.legacy_plan_blocker(project_id)
         return active, report_steps(active, reason)
 
     def report_plan(self, project_id):
         return self._report_plan(project_id)[1]
 
     def apply_report_step(self, project_id, change, *, check_source):
-        if not self._confirmed.reserve_current(project_id, change['matrix_id'], change['revision']):
+        if not self._confirmed.reserve_active(project_id, change['matrix_id'], change['revision']):
             raise MatrixEditorSessionActiveChangedError('The Matrix changed. Reload the report and check this step.')
         check_source()
         active, plan = self._report_plan(project_id)
         if plan.get('blocked'):
             raise MatrixEditorSessionDraftConflictError(plan['blocked'])
+        if not self._confirmed.is_current_copy(change['matrix_id']):
+            self._confirmed.activate_current_plan(project_id)
         return publish_step(self, active, change)
 
     def get_seed(self, *, project_id: str) -> MatrixEditorSessionSeed:

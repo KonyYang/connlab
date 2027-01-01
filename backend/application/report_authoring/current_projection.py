@@ -10,7 +10,7 @@ from backend.infrastructure.office.report_authoring.report_watermark import Word
 from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
 from .current_results import supports_ordinary_entry
 from .delivery_scope import step_key
-from .internal_state import is_internal
+from .internal_state import blank_result_grid, is_internal
 from .project_information import digest
 from .result_templates import missing_reading, result_templates
 from .save_plan import _check_summary_tables, _construct
@@ -149,6 +149,8 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             if not matches_table(step, entry) or _cells(row) != entry[2]:
                 raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
             if row.get('execution_details'):
+                if not blank_result_grid(inputs.snapshot[0]) and not _compatible(step, entry):
+                    raise OutputStepReview(plan, group, step, 'Check the conditions and samples for these details.')
                 if evidence['linked']:
                     raise OutputStepReview(plan, group, step, 'Review the existing measurement and execution details.')
                 if (not row['done'] or not fact.get('effective_tested') or fact.get('confirmation_issue')
@@ -205,14 +207,14 @@ def _mark_suggestions(service, state, matrix, data, hints, info):
 
 def _expand_details(service, state, matrix, rows, data, written):
     from .detail_outcomes import checked_detail, output_values
-    from .internal_state import generated_tables
+    from .detail_parents import detail_blocker
     expansions, options = {}, None
     for draft in rows.values():
         if not draft.get('execution_details'):
             continue
         group, step = _target(matrix, draft)
-        if 6 not in (generated_tables(state) or {}).get('chapters', []):
-            raise OutputStepReview(matrix, group, step, 'Restore the generated Chapter 6 table before expanding details.')
+        if reason := detail_blocker(state):
+            raise OutputStepReview(matrix, group, step, reason)
         key = _key(group, step)
         if key in expansions:
             raise OutputStepReview(matrix, group, step, 'Check the duplicate Chapter 6 step.')

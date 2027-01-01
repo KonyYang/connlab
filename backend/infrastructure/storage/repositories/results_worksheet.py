@@ -2,7 +2,7 @@
 import json
 import logging
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.domain.report_authoring import ReportAuthoringConflict
@@ -55,6 +55,39 @@ class WorksheetRepository:
         if is_current_plan(self.session, matrix_id):
             return {}
         return prior_keys(self.session, project_id, matrix_id)
+
+    def protected_detail_source(self, project_id, matrix_id, key):
+        """Check the original scope. A continuation intentionally omits earlier signatures."""
+        from backend.infrastructure.storage.models_report_authoring import MeasurementReviewRevisionModel as Review
+        from backend.infrastructure.storage.models_result_dataset import ResultDatasetRevisionModel as Dataset
+
+        addresses = {(matrix_id, *key)}
+        if not is_current_plan(self.session, matrix_id):
+            addresses.update(prior_keys(self.session, project_id, matrix_id, key))
+        fields = ('decision', 'reviewed_scope', 'revocation', 'measurement_id', 'temperature_basis')
+        protected = select(Revision.version).where(
+            Revision.project_id == project_id,
+            tuple_(Revision.matrix_id, Revision.group_id, Revision.row_id, Revision.step_token).in_(addresses),
+            or_(*(func.json_extract(Revision.payload_json, '$.' + field).is_not(None) for field in fields)))
+        if self.session.scalar(protected.limit(1)) is not None:
+            return True
+        # Read only target identities from retained professional records, never the readings.
+        for model, matrix, path, names in (
+                (Review, Review.matrix_id, '$.rows', ('group_id', 'row_id', 'step_token')),
+                (Dataset, Dataset.confirmed_matrix_id, '$.entries',
+                 ('confirmed_group_id', 'confirmed_row_id', 'matrix_step_token'))):
+            entries = func.json_each(model.payload_json, path).table_valued('value', joins_implicitly=True)
+            keys = [func.json_extract(entries.c.value, '$.' + name) for name in names]
+            query = select(matrix).select_from(model, entries).where(
+                model.project_id == project_id, tuple_(matrix, *keys).in_(addresses))
+            if model is Review:
+                query = query.where(func.json_extract(entries.c.value, '$.status') == 'confirmed')
+            if self.session.scalar(query.limit(1)) is not None:
+                return True
+        return len(addresses) > 1 and any(
+            (event['matrix_id'], event['group_id'], row['row_id'], row['step_token']) in addresses
+            for event in self.management_events(project_id) if event['action'] == 'complete'
+            for row in event['basis']['rows'])
 
     def merge_facts(self, project_id, matrix_id):
         """Read execution and source boundaries, excluding unrelated text and output revisions."""
@@ -261,8 +294,8 @@ class WorksheetRepository:
                 raise ReportAuthoringConflict('The Matrix changed. Reopen this step from Workbench.')
             if active[2]:
                 self._check_current_targets(matrix_id, active[1], records)
-                if not editing_details:
-                    self._protect_details(project_id, matrix_id, records)
+            if not editing_details:
+                self._protect_details(project_id, matrix_id, records, legacy=not active[2])
         except IntegrityError as exc:
             self.session.rollback()
             raise ReportAuthoringConflict('This request or version was already saved. Reload this step.') from exc
@@ -275,11 +308,11 @@ class WorksheetRepository:
             self.session.rollback()
             raise
 
-    def _protect_details(self, project_id, matrix_id, records):
+    def _protect_details(self, project_id, matrix_id, records, *, legacy):
         """Recheck concurrent splits under the same write lock as batch, review and Done edits."""
         previous, progress = [], []
         for record in records:
-            if isinstance(record, Revision) and record.version > 1:
+            if isinstance(record, Revision) and (legacy or record.version > 1):
                 previous.append((record.group_id, record.row_id, record.step_token, record.version - 1))
             if isinstance(record, Execution):
                 for item in json.loads(record.payload_json)['changes']:
@@ -289,6 +322,8 @@ class WorksheetRepository:
         scope = (Revision.project_id == project_id, Revision.matrix_id == matrix_id)
         keys = (Revision.group_id, Revision.row_id, Revision.step_token)
         versioned = tuple_(*keys, Revision.version)
+        missing = set()
+        message = 'Step {} has execution details. Edit its individual rows.'
         for candidates, use_latest in ((previous, False), (progress, True)):
             for start in range(0, len(candidates), 200):
                 batch = candidates[start:start + 200]
@@ -296,12 +331,23 @@ class WorksheetRepository:
                 if use_latest:
                     versions = select(*keys, func.max(Revision.version)).where(
                         *scope, tuple_(*keys).in_(batch)).group_by(*keys)
-                token = self.session.scalar(select(Revision.step_token).where(
-                    *scope, versioned.in_(versions),
-                    func.json_array_length(Revision.payload_json, '$.execution_details') > 0).limit(1))
-                if token is None:
-                    continue
-                raise ReportAuthoringConflict(f'Step {token} has execution details. Edit its individual rows.')
+                if legacy:
+                    missing.update(item[:3] for item in batch)
+                count = func.json_array_length(Revision.payload_json, '$.execution_details')
+                query = select(*keys, count).where(*scope, versioned.in_(versions))
+                if not legacy:
+                    query = query.where(count > 0).limit(1)
+                for group, row, token, size in self.session.execute(query):
+                    if size:
+                        raise ReportAuthoringConflict(message.format(token))
+                    missing.discard((group, row, token))
+        # A first local write may still be replacing a prior version's result.
+        if missing:
+            key = next(iter(missing)) if len(missing) == 1 else None
+            inherited = continued_drafts(self.session, project_id, matrix_id, key)
+            for key in missing & inherited.keys():
+                if inherited[key][2].get('execution_details'):
+                    raise ReportAuthoringConflict(message.format(key[2]))
 
     def _check_current_targets(self, matrix_id, revision, records):
         """A publication can change the steps under a stable Matrix ID while we acquire the lock."""

@@ -6,7 +6,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
 from .detail_outcomes import detail_complete, detail_summary, evaluate_detail, recheck_details
-from .internal_state import blank_result_grid
+from .detail_parents import detail_origin
 from .measurement_summary import measurement_rows
 from .resistance_targets import retained_dataset_steps
 from .step_execution import read_execution
@@ -19,14 +19,13 @@ def _has_data(detail):
     ))
 
 
-def _protect(ws, store, state, read, key, previous):
-    if not blank_result_grid(state):
-        raise Conflict('Use a generated Chapter 6 table for execution details. Keep the existing report intact.')
+def _protect(ws, store, read, key, previous):
     fact = next(item for item in read.current['rows'] if step_key(item) == key)
     if fact.get('restriction') or fact.get('confirmation_issue'):
         raise Conflict(fact.get('confirmation_issue') or fact['blocked'])
     if (key in read.linked or not previous.get('execution_details') and (
-            previous.get('prior_execution') or key in retained_dataset_steps(ws, read.plan))
+            previous.get('prior_execution') or key in retained_dataset_steps(ws, read.plan)
+            or ws.store.protected_detail_source(read.plan['project_id'], read.plan['matrix_id'], key))
             or key in retest_evidence.completed_steps(read.management, read.plan['matrix_id'])
             or any(previous.get(k) for k in (
                 'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope',
@@ -72,7 +71,7 @@ def _adopt(previous, details, fact, into):
 
 def save_details(ws, store, project, request):
     matrix = request['matrix_id']
-    if not ws.matrices.reserve_current(project, matrix, request['matrix_revision']):
+    if not ws.matrices.reserve_active(project, matrix, request['matrix_revision']):
         raise Conflict('The plan changed. Keep your input and reopen this step.')
     key = step_key(request)
     if reason := ws._protection(project):
@@ -92,7 +91,10 @@ def save_details(ws, store, project, request):
     read = read_execution(ws, project, matrix)
     _, parent = _target(read.plan, request)
     state = ws.authoring.repository.get(project)
-    fact = _protect(ws, store, state, read, key, previous)
+    fact = _protect(ws, store, read, key, previous)
+    origin = detail_origin(ws, state, read.plan, request, previous)
+    if origin and not request['execution_details']:
+        raise Conflict('Keep one detail for the original report result. Edit that detail to correct the entry.')
     if request.get('adopt_into') and request.get('expected_done') != fact['effective_tested']:
         raise Conflict('The original Done status changed. Check the saved step before assigning its result.')
     entries = [dict(item) for item in request['execution_details']]
@@ -114,6 +116,8 @@ def save_details(ws, store, project, request):
                  version=request['expected_version'] + 1)
     if previous.get('prior_execution'):
         saved['prior_execution'] = previous['prior_execution']
+    if origin:
+        saved['detail_origin'] = origin
     if details:
         identities = [binding(q) for q in read.snapshot.step_quantities if quantity_key(q) == key]
         if len(identities) != 1:

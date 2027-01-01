@@ -172,10 +172,11 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         // project file or no stored row yet. It still returns a scope token.
         const empty=word.status!=='saved_content' && !drafts.adoption && drafts.review_token && word.basis &&
           (!drafts.rows.length || word.status==='none');
+        const detailBasis=word.generated_layout || word.status==='current' && drafts.details_editable ? word.basis : undefined;
         edits=new WorksheetEdits(empty?{...drafts,adoption:{
           token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,
           message:word.status==='none'?'Prepare a report to create Word.':'Confirm a result first.',
-        }}:drafts,internal,plan.revision,word.generated_layout?word.basis:undefined);
+        }}:drafts,internal,plan.revision,detailBasis);
         // The same verified plan may also be used by a legacy signing view.
         if (edits.currentExecution) {
           plan={...plan,groups:plan.groups.map(group=>({...group,rows:group.rows.map(step=>

@@ -4,7 +4,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {retainedWorksheetInput} from './worksheetEdits';
 
 type WorksheetSnapshot = {
-  generatedLayout?:boolean;
+  outputFromRows?:boolean;
   peer?:import('./chapterPeers').PeerSheet;
   pending?:PreviewRow[]; token?:string; blocked?:string; pause?:()=>()=>void; busy?:boolean;
   versions?:PreviewRequest['worksheet_versions']; flush?:(signal:AbortSignal)=>Promise<void>;

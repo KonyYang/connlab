@@ -88,10 +88,10 @@ export function useCurrentDraft(options:Options) {
       let revision=state.revision;
       const reader=channels?.worksheet?.();
       let versions=reader?.versions;
-      // Installing a worksheet-only edit into an old template would freeze its old order.
-      // Use the acknowledged current rows just as preview does.
+      // A retained parent cell cannot represent its execution details. Generate
+      // from the acknowledged rows, just as preview does, without rewriting it.
       const chapterChanges=dirty || options.headerPending;
-      if (reader?.generatedLayout && !chapterChanges && state.live?.structured_content) {
+      if (reader?.outputFromRows && !chapterChanges && state.live?.structured_content) {
         try {
           await reader.flush?.(new AbortController().signal);
         } catch (error) {
@@ -100,7 +100,7 @@ export function useCurrentDraft(options:Options) {
         }
         if (!alive.current) return;
         const latest=channels?.worksheet?.();
-        if (!latest?.generatedLayout || !latest.versions || latest.pending?.length || latest.flush ||
+        if (!latest?.outputFromRows || !latest.versions || latest.pending?.length || latest.flush ||
             current.current.dirty || current.current.headerPending || current.current.state.revision!==revision) {
           setIssue('Check the current edits in Chapter 6. No file was generated.');
           return;

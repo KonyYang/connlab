@@ -7,8 +7,16 @@ button.cl-action.rs-plus, button.cl-action.rs-sequence {
   padding: 1px;
   border-radius: 4px;
 }
-@media (hover:hover) {
-  tr:not(:hover,:focus-within,.is-target) button.rs-plus:not([aria-expanded=true]) { opacity: 0; }
+button.cl-action.rs-plus {
+  color: color-mix(in srgb, var(--cl-accent) 72%, var(--cl-paper));
+  width: 24px;
+  min-width: 24px;
+  min-height: 24px;
+}
+button.cl-action.rs-plus:is(:hover,:focus-visible,[aria-expanded=true]) {
+  color: var(--cl-accent-hover);
+  background: var(--cl-tint);
+  border-color: var(--cl-accent);
 }
 .rs-add-menu {
   position: fixed;
@@ -16,6 +24,9 @@ button.cl-action.rs-plus, button.cl-action.rs-sequence {
   display: grid;
   box-sizing: border-box;
   width: min(252px,calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 3px;
   border: 1px solid var(--cl-control-border);
   border-radius: var(--cl-radius);
@@ -39,9 +50,13 @@ button.cl-action.rs-plus, button.cl-action.rs-sequence {
   border-radius: 4px;
 }
 .rs-add-menu button::before { content: '+'; grid-row: span 2; color: var(--cl-accent); font-size: 18px; }
-.rs-add-menu button:is(:hover,:focus-visible) { background: var(--cl-tint); }
+.rs-add-menu button:enabled:is(:hover,:focus-visible) { background: var(--cl-tint); }
+.rs-add-menu button:disabled { cursor: not-allowed; color: var(--cl-muted); }
+.rs-add-menu button:disabled::before { color: inherit; }
 .rs-add-menu button + button { border-top: 1px solid var(--cl-line); }
 .rs-add-menu small, .rs-panel small { font-size: var(--cl-label); color: var(--cl-muted); font-weight: 400; }
+.rs-add-menu button:disabled small, .rs-add-menu > small { color: var(--cl-warning); }
+.rs-add-menu > small { padding: 4px 8px; }
 .rs-panel {
   box-sizing: border-box;
   width: min(760px, calc(100vw - 24px));

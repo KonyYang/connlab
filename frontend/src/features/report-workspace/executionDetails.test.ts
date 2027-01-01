@@ -12,8 +12,8 @@ const initial:WorksheetDraft={group_id:'g7',row_id:'rise',step_token:'3',current
   comment:'Pass',observation:'',version:3,basis:'none',base_result:'',base_comment:'',decision:null};
 const key=rowKey(initial);
 const data={project_id:'p',matrix_id:'m',editable:true,reason:'',current_execution:true,plan_editable:true};
-function store(row:WorksheetDraft) {
-  const edits=new WorksheetEdits({...data,rows:[row]},true);
+function store(row:WorksheetDraft,access:{plan_editable:boolean;details_editable?:boolean}=data) {
+  const edits=new WorksheetEdits({...data,...access,rows:[row]},true);
   edits.subscribe(()=>{});
   return edits;
 }
@@ -28,12 +28,23 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
 
-it.each([undefined,false])('does not start a detail write without confirmed plan access (%s)',async access=>{
-  const edits=new WorksheetEdits({...data,plan_editable:access,rows:[initial]},true,12);
+it.each([{plan_editable:undefined},{plan_editable:false},{details_editable:false},
+  {details_editable:true,editable:false},{details_editable:true,current_execution:false}])(
+  'does not start a detail write without confirmed access (%j)',async access=>{
+  const edits=new WorksheetEdits({...data,...access,rows:[initial]},true,12);
   expect(edits.changeDetails(initial,12,rows,{apply:true})).toBe(false);
   await vi.advanceTimersByTimeAsync(500);
   expect(saveWorksheetDetails).not.toHaveBeenCalled();
   expect(edits.snapshot.get(key)?.saved?.result).toBe(initial.result);
+  edits.stop();
+});
+
+it('requires a new worksheet check when another window changes plan or detail access',()=>{
+  const base={...data,merge_token:'same',details_editable:true,rows:[initial]};
+  const edits=new WorksheetEdits(base,true);
+  expect(edits.refreshRows(base)).toBe(true);
+  expect(edits.refreshRows({...base,details_editable:false})).toBe(false);
+  expect(edits.refreshRows({...base,plan_editable:false})).toBe(false);
   edits.stop();
 });
 
@@ -91,16 +102,22 @@ it('serializes edits during an in-flight detail save and pauses for composition'
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
 
-it('keeps both versions on conflict, merges only the selected edits and recovers input after reload',async()=>{
+it('keeps both versions on conflict and retries only with matching detail access after reload',async()=>{
   const base={...initial,execution_details:rows};
   const remote={...base,version:4,execution_details:[rows[0],rows[1],{...rows[2],comment:'Ref.'}]};
-  const edits=store(base);
+  const legacy={plan_editable:false,details_editable:true};
+  const edits=store(base,legacy);
   edits.changeDetails(initial,12,[{...rows[0],result:'No damage'},...rows.slice(1)]);
   edits.stop();
-  const again=store(base);
+  const protectedCopy=store(base,{plan_editable:true,details_editable:false});
+  protectedCopy.retry(key);
+  await vi.advanceTimersByTimeAsync(5);
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
+  protectedCopy.stop();
+  const again=store(base,legacy);
   expect(again.snapshot.get(key)?.status).toBe('failed');
   vi.mocked(saveWorksheetDetails).mockRejectedValueOnce(new ApiRequestError('Another window saved first',409,{}));
-  vi.mocked(getWorksheetDrafts).mockResolvedValue({...data,rows:[remote]});
+  vi.mocked(getWorksheetDrafts).mockResolvedValue({...data,...legacy,rows:[remote]});
   again.retry(key);
   await vi.advanceTimersByTimeAsync(5);
   expect(again.snapshot.get(key)?.latest).toEqual(remote);

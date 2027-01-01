@@ -133,6 +133,15 @@ class ProjectStore(Protocol):
 class ConfirmedStore(Protocol):
     """Confirmed matrix lookup operations required by this service."""
 
+    def reserve_active(self, project_id: str, matrix_id: str, revision: int) -> bool:
+        """Lock this active revision regardless of its storage format."""
+
+    def legacy_plan_blocker(self, project_id: str) -> str:
+        """Explain why this plan cannot switch to current storage without changing existing facts."""
+
+    def activate_current_plan(self, project_id: str) -> None:
+        """Switch an eligible, reserved plan in the same transaction as an explicit plan edit."""
+
     def reserve_current(self, project_id: str, matrix_id: str, revision: int) -> bool:
         """Reserve the exact writable plan before materializing an editor draft."""
 

@@ -5,7 +5,7 @@ import {UiIcon} from '../../components/common/UiIcon';
 import {ExecutionDetailReview} from './ExecutionDetailReview';
 import {mergeDetailInput} from './executionDetails';
 import {CellInput} from './WorksheetInput';
-import {PlanActions,StepPlus,type LaunchStep} from './WorksheetStepActions';
+import {PlanActions,StepPlus,type StepActions} from './WorksheetStepActions';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
@@ -13,7 +13,7 @@ import {isExclusionMarker} from './worksheetReplies';
 type Props={
   index:number;headers:string[];entry:Entry;edits:WorksheetEdits;revision:number;
   value:Row;step:WorksheetRow;selected:boolean;full:boolean;locked:boolean;select:()=>void;
-  open?:LaunchStep;sources?:ReactNode;
+  open?:StepActions;sources?:ReactNode;
 };
 
 function CompareDetails({entry,edits}:{entry:Entry;edits:WorksheetEdits}) {
@@ -31,8 +31,9 @@ function CompareDetails({entry,edits}:{entry:Entry;edits:WorksheetEdits}) {
           row.exclusion_reason,row.customer_exemption,...(row.references ?? []).map(r=>[r.label,r.section].filter(Boolean).join(' '))]
           .filter(Boolean).join(' · ')}</div>):' · '+[latest.result,latest.comment].filter(Boolean).join(' · ')}
     </div>}
-    {!latest && <ActionButton size="compact" icon="refresh" onClick={()=>edits.retry(key)}>Retry details</ActionButton>}
-    {canMerge && <ActionButton size="compact" onClick={()=>edits.keepDetailChanges(key)}>Keep my changes</ActionButton>}
+    {edits.detailsBlocked && <div>{edits.detailsBlocked}</div>}
+    {!latest && !edits.detailsBlocked && <ActionButton size="compact" icon="refresh" onClick={()=>edits.retry(key)}>Retry details</ActionButton>}
+    {canMerge && !edits.detailsBlocked && <ActionButton size="compact" onClick={()=>edits.keepDetailChanges(key)}>Keep my changes</ActionButton>}
     <ActionButton size="compact" variant="quiet" onClick={()=>edits.discard(key)}>{latest?'Use saved details':'Discard unsaved details'}</ActionButton>
   </div>;
 }
@@ -88,7 +89,6 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
   const problem=entry.status==='failed' || entry.status==='conflict' || entry.status==='rejected';
   const attention=rows.some(row=>!!row.issue || row.outcome==='review' || row.outcome==='fail');
   const width=full?7:6;
-  const busy=entry.status==='saving' || entry.status==='pending';
   function review(row:ExecutionDetail,exclude=false) {
     expand(true);show({id:row.detail_id,exclude});
   }
@@ -97,7 +97,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
       data-attention={attention || undefined} onFocus={select} onClick={select}>
       <td data-label={headers[0]}>
         <span className="rs-step">{step.token}
-          {open && <StepPlus open={open} token={step.token} disabled={locked || busy}/>}</span>
+          {open && <StepPlus open={open} token={step.token}/>}</span>
         <button type="button" className="c6-step-open" aria-label={'Details for step '+step.token}
           aria-expanded={menu} onClick={()=>toggle(!menu)}>Details</button>
       </td>
@@ -114,7 +114,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
     </tr>
     {problem && <tr className="c6-detail-row"><td colSpan={width}><CompareDetails {...{entry,edits}}/></td></tr>}
     {menu && <tr className="c6-detail-row"><td colSpan={width}>
-      {open && <PlanActions open={open} disabled={locked || busy} details/>}
+      {open && <PlanActions open={open} details/>}
       {sources}
     </td></tr>}
     {expanded && rows.map((row,i)=>{
