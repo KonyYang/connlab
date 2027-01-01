@@ -6,7 +6,9 @@ from uuid import uuid4
 
 from backend.domain.force_review_mapping import force_kind
 from backend.domain.group_progress import FINISHED_OUTCOMES, step_progress
-from backend.domain.results_worksheet import current_inspection, execution_restriction, measurement_text, selected_comment
+from backend.domain.results_worksheet import (
+    current_inspection, execution_restriction, is_visual_requirement, measurement_text, selected_comment,
+)
 from .current_results import _temperature_comment, na_placeholder, result_conflict
 from .electrical_workbooks import matrix_families
 from .result_templates import measured_comment, missing_reading, result_templates, thermal_expression
@@ -14,6 +16,7 @@ from .thermal_conditions import TEMPERATURE_RISE
 
 _TECHNICAL = ('test', 'method', 'condition', 'requirement', 'samples')
 _THERMAL_STAGE = re.compile(r'\b(?:steady[- ]+state[- ]+current|current[- ]+(?:cycling|rating))\b', re.I)
+_READING = re.compile(r'[°℃@]|[Δ∆]\s*T|\d\s*C\b|^\s*[<>≤≥=+-]?\s*\d', re.I)
 _CURRENT = re.compile(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', re.I)
 _PROFILE = re.compile(r'\bvoltage[- ]+drop[- ]+(?:profil(?:e|ing)|curve)\b|压降曲线', re.I)
 _CITATION = re.compile(r'(?:(?:details?\s+)?(?:see|refer to)\s+)?(?:table|fig(?:ure)?\.?)\s*-?\s*\d+',
@@ -28,8 +31,14 @@ def _thermal_context(step, parent):
     """Build comparison inputs only. Stage labels, conditions and readings remain operator text."""
     name = measurement_text(step['test'])
     stage = _THERMAL_STAGE.search(name)
+    direct = _rise(name)
     requirement = measurement_text(step.get('requirement'))
-    if not (stage or _rise(name) or _rise(requirement) or re.match(r'[Δ∆]\s*T\b', requirement, re.I)):
+    if not (stage or direct or _rise(requirement) or re.match(r'[Δ∆]\s*T\b', requirement, re.I)):
+        return
+    # A cycling exposure may call for a visual inspection alone.
+    if (stage and not direct and is_visual_requirement(requirement)
+            and not _rise(step['result']) and not _READING.search(step['result'])):
+        step['qualitative'] = True
         return
     # Recognition must survive a stage suffix or a limit we cannot evaluate.
     step['test'] = 'Temperature rise'
@@ -38,7 +47,7 @@ def _thermal_context(step, parent):
     currents = _CURRENT.findall(measurement_text(step['condition']))
     # A direct rise measurement follows the one load in its Matrix step.
     # Separate steady-state and cycling stages have their own test currents.
-    if _rise(name) and not (stage and stage.start() == 0) and _rise(parent.get('test', '')):
+    if direct and not (stage and stage.start() == 0) and _rise(parent.get('test', '')):
         loads = _CURRENT.findall(measurement_text(parent.get('condition')))
         if len(loads) == 1:
             if currents and any(Decimal(a) != Decimal(loads[0]) for a in currents):
@@ -91,8 +100,7 @@ def _status(item, step):
         return 'incomplete', 'Complete Result and Comment or choose Pending.'
     if issue := result_conflict(step, item):
         return 'review', issue
-    if step['test'] == 'Temperature rise' and (
-            comment not in ('refer', 'ref') or re.search(r'[°℃@]|^\s*[<>≤≥=+-]?\s*\d', result)):
+    if step['test'] == 'Temperature rise' and (comment not in ('refer', 'ref') or _READING.search(result)):
         if not thermal_expression(step['requirement']):
             return 'review', 'Check the temperature rise limit and unit in Requirement.'
         if _temperature_comment(step, result) is None:

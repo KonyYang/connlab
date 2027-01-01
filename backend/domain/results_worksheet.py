@@ -196,12 +196,16 @@ _EXPOSURE = re.compile(
     r'(?:°\s*c|%\s*rh|cycles?|minutes?|min|hours?|hrs?|h|seconds?|sec|s|秒|分钟|小时|次|循环)(?![a-z])')
 
 
+def is_visual_requirement(text):
+    """Match the complete visual criterion, never a clause inside a measurement requirement."""
+    return _phrase(text) in _VISUAL_NORMAL
+
+
 def _environmental_inspection(step):
     # Only named exposures with a complete visual criterion qualify. Removing a
     # temperature range from the execution conditions must not mask a second metric.
-    requirement = _phrase(step.requirement)
-    if requirement not in _VISUAL_NORMAL:
-        return InspectionIntent('Composite' if _specialist(requirement) else 'Review')
+    if not is_visual_requirement(step.requirement):
+        return InspectionIntent('Composite' if _specialist(_phrase(step.requirement)) else 'Review')
     details = (_ENVIRONMENT.sub(' ', _phrase(s)) for s in (step.condition, step.method, step.description))
     for text in details:
         rest = _EXPOSURE.sub(' ', text)
