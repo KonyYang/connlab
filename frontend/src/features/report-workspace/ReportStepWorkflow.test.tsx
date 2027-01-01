@@ -181,6 +181,67 @@ it('expands one result into three details, retains 3-2, and leaves Step 4 indepe
   expect(changeReportStepPlan).not.toHaveBeenCalled();
 });
 
+it('assigns the retained report and a conflicting worksheet draft to two explicit destinations',async()=>{
+  saved=[{...draft('g7'),result:'No detriment'}];
+  const original={group_id:'g7',row_id:'row-2',step_token:'3',condition:'10x min magnification',plan_condition:'Stereo',
+    result:' detrimental condition observed.',comment:'Acceptable',has_draft:true,same_draft:false};
+  vi.mocked(checkWorksheet).mockImplementation(async()=>({drafts:{...drafts(),details_editable:true,detail_originals:[original]},
+    word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}}));
+  await show();
+  click('Add at step 3');click(/Add execution detail/);
+  input('3-1 Test','Report inspection');click('Add detail');input('3-2 Test','Worksheet inspection');
+  const worksheet=panel().getByLabelText('Keep existing result in') as HTMLSelectElement;
+  const report=panel().getByLabelText('Keep original report text in') as HTMLSelectElement;
+  expect(button('Apply')).toHaveProperty('disabled',true);
+  fireEvent.change(worksheet,{target:{value:worksheet.options[2].value}});
+  expect(report.options[2].disabled).toBe(true);
+  fireEvent.change(report,{target:{value:report.options[1].value}});
+  click('Apply');
+  await waitFor(()=>expect(saveWorksheetDetails).toHaveBeenCalledTimes(1));
+  const sent=vi.mocked(saveWorksheetDetails).mock.calls[0][1];
+  expect(sent).toMatchObject({adopt_into:sent.execution_details[1].detail_id,original_into:sent.execution_details[0].detail_id,
+    original_result:original.result,original_comment:'Acceptable',original_condition:original.condition});
+});
+
+it('edits an ordinary historical confirmation in place and retains its trace after splitting',async()=>{
+  const history={outcome:'pass' as const,confirmed_by:'Engineer',confirmed_at:'2026-12-01T10:00:00Z',
+    result:'No detriment',comment:'Pass',version:19};
+  const parent={...draft('g7'),row_id:'row-0',step_token:'1',version:19,result:'No detriment',
+    historical_decision:history,auto_comment:true};
+  saved=[parent];
+  vi.mocked(saveWorksheetDraft).mockImplementation(async(_,request)=>{
+    const reply={...parent,...request,version:request.expected_version+1,historical_decision:history};
+    saved=[reply];return reply;
+  });
+  vi.mocked(saveWorksheetDetails).mockImplementation(async(_,request)=>{
+    const reply={...saved[0],result:'',comment:'',version:request.expected_version+1,
+      execution_details:request.execution_details.map(d=>d.detail_id===request.adopt_into?
+        {...d,result:'Housing cracked',comment:'Fail'}:d)};
+    saved=[reply];return reply;
+  });
+  await show();
+  input('Step 1 Result','Housing cracked');
+  expect(text('Step 1 Comment').value).toBe('');
+  input('Step 1 Comment','Fail');
+  await waitFor(()=>expect(saved[0].result).toBe('Housing cracked'));
+  click('Add at step 1');click(/Add execution detail/);
+  input('1-1 Test',visual);click('Add detail');input('1-2 Test','Housing inspection');
+  const keep=panel().getByLabelText('Keep existing result in') as HTMLSelectElement;
+  fireEvent.change(keep,{target:{value:keep.options[2].value}});
+  click('Apply');
+  await screen.findByRole('textbox',{name:'Step 1-2 Result'});
+  cleanup();await show();
+  expect(text('Step 1-2 Result').value).toBe('Housing cracked');
+  expect(text('Step 1-2 Comment').value).toBe('Fail');
+  expect(text('Step 1-1 Result').value).toBe('');
+  click('Details for step 1');
+  fireEvent.click(screen.getByText('Historical confirmation'));
+  expect(screen.getByText('Result · No detriment')).toBeTruthy();
+  expect(screen.getByText('Comment · Pass')).toBeTruthy();
+  expect(saveWorksheetDetails).toHaveBeenCalledTimes(1);
+  expect(changeReportStepPlan).not.toHaveBeenCalled();
+});
+
 it('keeps an added detail when the other window updates only a reading before Apply',async()=>{
   const row={...newDetail({test:'Temperature rise'}),result:'12.7°C',comment:'Pass',done:true};
   const base={...draft('g7',[row]),step_id:'step',execution_scope_id:'scope'};

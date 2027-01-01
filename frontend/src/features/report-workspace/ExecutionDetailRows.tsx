@@ -3,6 +3,7 @@ import type {ExecutionDetail,WorksheetRow} from '../../api/resultsWorksheet';
 import {ActionButton} from '../../components/common/Actions';
 import {UiIcon} from '../../components/common/UiIcon';
 import {ExecutionDetailReview} from './ExecutionDetailReview';
+import {HistoricalDecision} from './HistoricalDecision';
 import {mergeDetailInput} from './executionDetails';
 import {CellInput} from './WorksheetInput';
 import {PlanActions,StepPlus,type StepActions} from './WorksheetStepActions';
@@ -115,6 +116,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
     {problem && <tr className="c6-detail-row"><td colSpan={width}><CompareDetails {...{entry,edits}}/></td></tr>}
     {menu && <tr className="c6-detail-row"><td colSpan={width}>
       {open && <PlanActions open={open} details/>}
+      <HistoricalDecision record={entry.saved?.historical_decision}/>
       {sources}
     </td></tr>}
     {expanded && rows.map((row,i)=>{

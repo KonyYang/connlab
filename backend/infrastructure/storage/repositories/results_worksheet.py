@@ -56,7 +56,14 @@ class WorksheetRepository:
             return {}
         return prior_keys(self.session, project_id, matrix_id)
 
-    def protected_detail_source(self, project_id, matrix_id, key):
+    def worksheet_revision(self, project_id, matrix_id, key, version):
+        payload = self.session.scalar(select(Revision.payload_json).where(
+            Revision.project_id == project_id, Revision.matrix_id == matrix_id,
+            Revision.group_id == key[0], Revision.row_id == key[1], Revision.step_token == key[2],
+            Revision.version == version))
+        return json.loads(payload) if payload else None
+
+    def protected_detail_source(self, project_id, matrix_id, key, *, ordinary_history=False):
         """Check the original scope. A continuation intentionally omits earlier signatures."""
         from backend.infrastructure.storage.models_report_authoring import MeasurementReviewRevisionModel as Review
         from backend.infrastructure.storage.models_result_dataset import ResultDatasetRevisionModel as Dataset
@@ -64,7 +71,9 @@ class WorksheetRepository:
         addresses = {(matrix_id, *key)}
         if not is_current_plan(self.session, matrix_id):
             addresses.update(prior_keys(self.session, project_id, matrix_id, key))
-        fields = ('decision', 'reviewed_scope', 'revocation', 'measurement_id', 'temperature_basis')
+        fields = ('revocation', 'measurement_id', 'temperature_basis')
+        if not ordinary_history:
+            fields += ('decision', 'reviewed_scope')
         protected = select(Revision.version).where(
             Revision.project_id == project_id,
             tuple_(Revision.matrix_id, Revision.group_id, Revision.row_id, Revision.step_token).in_(addresses),

@@ -9,7 +9,7 @@ from backend.infrastructure.office.report_authoring import worksheet_writer
 
 from . import worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
-from .detail_parents import detail_blocker, retained_parent
+from .detail_parents import detail_blocker, retained_parent, retained_workspace
 from .internal_state import blank_result_grid
 from .preview_rows import pending_edits
 from .worksheet_adoption import Comparison, _compatible, _index, _key, _professional, _cells, matches_table
@@ -96,6 +96,33 @@ def _projection_row(comparison, row):
                 base_result=entry[2][0], base_comment=entry[2][1])
 
 
+def _retain_body(comparison, rows, current_rows, info):
+    """A split elsewhere must not turn an untouched historical cell into a blank."""
+    keep = set()
+    for draft in rows:
+        key = step_key(draft)
+        proposed = current_rows.get(key)
+        if proposed is None or draft.get('historical_version'):
+            continue
+        group, step = _target(comparison.plan, draft)
+        entry = comparison.cache[comparison.basis].get(_key(group, step))
+        if not entry or not any(entry[2]):
+            continue
+        before = entry[2]
+        if (_cells(draft) == before or not any(_cells(proposed))
+                or before != (draft['base_result'], draft['base_comment']) or not _compatible(step, entry)):
+            if _cells(proposed) != before or not _compatible(step, entry):
+                keep.add(key)
+                del current_rows[key]
+                info['body_review'].append(_notice(draft, 'original', 'Keep the original report text for review.'))
+            continue
+        fields = authored_fields(draft)
+        for field, value in zip(('result', 'comment'), before, strict=True):
+            if field not in fields:
+                proposed[field] = value
+    return keep
+
+
 def select_rows(service, inputs, data, info, *, current_rows=None):
     state, live, matrix, _, _ = inputs.snapshot
     changes = inputs.editor.get('worksheet', [])
@@ -106,13 +133,13 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     basis = sha256(data).hexdigest()
     result = deepcopy(inputs.drafts)
     comparison = Comparison(ws, state, matrix, data, basis)
-    parents = [r for r in result['rows'] if r.get('execution_details')]
+    parents = [r for r in result['rows'] if r.get('execution_details') or r.get('historical_version')]
     adopted = []
     if parents and (not blank_result_grid(state) or any(r.get('detail_origin') for r in parents)):
         if reason := detail_blocker(state):
             raise Conflict(reason)
         for row in parents:
-            if retained_parent(comparison, row) and current_rows is not None:
+            if retained_parent(comparison, row) and row.get('execution_details') and current_rows is not None:
                 # Clear only the verified parent on the disposable output copy.
                 # The writer checks its exact original pair before expansion.
                 adopted.append(_projection_row(comparison, row))
@@ -138,6 +165,8 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     # A chapter save must not install independently saved results into the template's
     # original step order. Preview and generation project them onto the current plan.
     independent = comparison.independent_steps(result) if current_rows is None and live['status'] == 'current' else set()
+    if parents and current_rows is not None and retained_workspace(state):
+        independent = _retain_body(comparison, result['rows'], current_rows, info)
     checked = [_projection_row(comparison, current_rows[step_key(row)])
                if current_rows and step_key(row) in current_rows else comparison.check(row)
                for row in result['rows'] if step_key(row) not in independent]

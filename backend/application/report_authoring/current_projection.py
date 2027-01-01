@@ -10,6 +10,7 @@ from backend.infrastructure.office.report_authoring.report_watermark import Word
 from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
 from .current_results import supports_ordinary_entry
 from .delivery_scope import step_key
+from .detail_parents import retained_workspace
 from .internal_state import blank_result_grid, is_internal
 from .project_information import digest
 from .result_templates import missing_reading, result_templates
@@ -17,7 +18,7 @@ from .save_plan import _check_summary_tables, _construct
 from .save_results import include_receipt_values, protected_rows
 from .status_evidence import _verdict, step_evidence
 from .step_execution import read_execution
-from .worksheet_adoption import _cells, _compatible, _index, _key, matches_table
+from .worksheet_adoption import _cells, _compatible, _index, _key, matches_table, saved_row_index
 from .worksheet_drafts import _target, authored_fields
 from .worksheet_eligibility import execution_issue
 
@@ -138,6 +139,8 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
     suggestions = {step_key(row) for row in [*info['retained'], *info['body_review']]
                    if row.get('status') == 'suggestion'}
     working = uncertain or not read.current['rows'] or bool(info['body_conflicts'])
+    state = inputs.snapshot[0]
+    original = saved_row_index(state.live['content']) if retained_workspace(state) else {}
     hints, written = [], {}
     for fact in read.current['rows']:
         key = step_key(fact)
@@ -149,8 +152,12 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             if not matches_table(step, entry) or _cells(row) != entry[2]:
                 raise OutputStepReview(plan, group, step, 'Check the current Chapter 6 result and destination.')
             if row.get('execution_details'):
-                if not blank_result_grid(inputs.snapshot[0]) and not _compatible(step, entry):
-                    raise OutputStepReview(plan, group, step, 'Check the conditions and samples for these details.')
+                if not blank_result_grid(state) and not _compatible(step, entry):
+                    prior = original.get(_key(group, step))
+                    if not row.get('detail_origin') or not prior or entry[:2] != prior[:2]:
+                        raise OutputStepReview(plan, group, step, 'Check the conditions and samples for these details.')
+                    # An explicitly compared older condition is not evidence that today's plan was met.
+                    working = True
                 if evidence['linked']:
                     raise OutputStepReview(plan, group, step, 'Review the existing measurement and execution details.')
                 if (not row['done'] or not fact.get('effective_tested') or fact.get('confirmation_issue')

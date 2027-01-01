@@ -15,6 +15,7 @@ from backend.application.current_report_update_service import CurrentReportFileC
 from backend.application.report_authoring.worksheet_batch import save_batch
 from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
 from backend.domain.report_authoring import ReportAuthoringConflict
+from backend.domain.results_worksheet import MAX_WORKSHEET_CELL_LENGTH
 
 
 router = APIRouter(prefix='/worksheet')
@@ -23,7 +24,7 @@ router = APIRouter(prefix='/worksheet')
 _WRITES = [Depends(require_registry_write_access)]
 
 Identity = Annotated[str, Field(min_length=1, max_length=256)]
-Cell = Annotated[str, Field(max_length=16384)]
+Cell = Annotated[str, Field(max_length=MAX_WORKSHEET_CELL_LENGTH)]
 Original = Annotated[str, Field(max_length=65536)]
 
 
@@ -104,6 +105,10 @@ class DetailWrite(BaseModel):
     request_id: UUID
     execution_details: list[ExecutionDetail]
     adopt_into: UUID | None = None
+    original_into: UUID | None = None
+    original_result: Original | None = None
+    original_comment: Original | None = None
+    original_condition: Original | None = None
     expected_done: bool | None = Field(default=None, strict=True)
     expand_record: bool | None = Field(default=None, strict=True)
 

@@ -6,6 +6,7 @@ import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {decisionFor,readingMatches,type DirectDecision} from './worksheetCurrent';
 import {isExclusionMarker} from './worksheetReplies';
 import {TemperatureSources} from './StepReportEvidence';
+import {HistoricalDecision} from './HistoricalDecision';
 import {pendingRetestLabel,useTestedStep} from './TestedProgress';
 
 const labels:Record<Outcome,string>={pass:'Pass',fail:'Fail',not_applicable:'N/A',pending:'Pending'};
@@ -171,6 +172,7 @@ export function WorksheetStepDetails(props:Props) {
       <IconButton icon="close" variant="quiet" label="Close details" onClick={close}/>
     </div>
     {props.planActions}
+    <HistoricalDecision record={entry?.saved?.historical_decision}/>
     {current && <strong>Confirmed · {labels[current]}{approver && ' · '+approver.confirmed_by+' · '+new Date(approver.confirmed_at).toLocaleString()}</strong>}
     {!na && (currentExecution && clear ?
       <ActionButton size="compact" icon="undo" disabled={disabled || !!failed} onClick={clear}>Clear conflicting Done</ActionButton>

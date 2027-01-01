@@ -848,7 +848,12 @@ class ReportAuthoringService:
             raise ReportAuthoringConflict('The saved report content changed. Reload before customer conversion.')
         template = self.assets.approved_template()
         basis = {}
-        if state.live.get('current_workspace'):
+        project_current = state.live.get('current_workspace')
+        if not project_current and (matrix := self.project_context(state.project_id).get('matrix_id')):
+            # A retained report stores the intact parent, not the additional projected rows.
+            project_current = any(row.get('historical_version') or row.get('execution_details')
+                                  for row in self.worksheet().store.rows(state.project_id, matrix))
+        if project_current:
             from contextlib import nullcontext
             from .current_projection import OutputView
 

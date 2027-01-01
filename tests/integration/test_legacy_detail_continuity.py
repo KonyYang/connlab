@@ -53,7 +53,7 @@ def test_reserve_exact_active_legacy_plan_without_converting_on_read(editor):
         plans = ConfirmedMatrixAuthorityRepository(db)
         assert not plans.reserve_active('P1', matrix, 1)
         reason = plans.legacy_plan_blocker('P1')
-        assert 'Matrix history' in reason and 'Chapter 6' in reason
+        assert 'Matrix history' in reason and 'test sequence' in reason
 
 
 def test_details_follow_exact_binding_and_block_ordinary_overwrite_even_after_two_publications(editor):

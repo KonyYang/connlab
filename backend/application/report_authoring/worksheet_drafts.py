@@ -419,7 +419,18 @@ class WorksheetDrafts:
         current_edit = not confirm and request.get('current_execution')
         if current_edit:
             from .current_results import apply_current_edit
+            from .ordinary_history import ordinary_edit, remember_history, with_history
             from .result_templates import result_templates
+            if previous and (previous.get('decision') or previous.get('historical_version')):
+                previous = ordinary_edit(self, plan, previous)
+                if retry:
+                    return previous
+                if ((values['base_result'], values['base_comment']) != (
+                        previous['base_result'], previous['base_comment']) or values['basis'] != previous['basis']
+                        and (values['basis'] != 'none' or previous.get('detail_origin'))):
+                    raise Conflict('The original result changed. Reload and compare the saved observation.')
+                values['basis'] = previous['basis']
+                remember_history(values, previous)
             check_source = request.get('result_selected') or result_templates(row)
             linked = bool(check_source) and key in self.store.associated_steps(project_id, matrix_id)
             apply_current_edit(row, values, previous, request, linked=linked)
@@ -436,7 +447,7 @@ class WorksheetDrafts:
         if unchanged and current_edit:
             unchanged = all(previous.get(k) == values.get(k)
                             for k in ('auto_comment', 'customer_exemption', 'temperature_conflict',
-                                      'current_execution', 'body_fields'))
+                                      'current_execution', 'body_fields', 'historical_version'))
         if retry or unchanged:
             if not confirm:
                 if previous['decision']:
@@ -462,4 +473,4 @@ class WorksheetDrafts:
             saved['reviewed_scope'] = reviewed_scope(row)
         saved.update(version=version + 1, decision=decision)
         self.store.append(project_id, matrix_id, saved, request['request_id'], digest, now)
-        return saved
+        return with_history(self, plan, saved) if current_edit else saved

@@ -44,11 +44,11 @@ def check_current_copy(session, project_id, *, for_editor=False):
     roots = session.scalars(select(Matrix).where(Matrix.project_id == project_id).limit(2)).all()
     if len(roots) != 1 or not roots[0].is_active_authority:
         if for_editor:
-            raise Conflict('Existing Matrix history protects this plan. Edit execution details in Chapter 6.')
+            raise Conflict('Matrix history locks the test sequence for this report.')
         raise Conflict('Prepare a separate single-plan copy before converting this project.')
     if roots[0].current_execution_json is None:
         if session.scalar(select(Event.revision).where(Event.project_id == project_id).limit(1)):
-            raise Conflict('Keep the original execution journal and edit execution details in Chapter 6.')
+            raise Conflict('The original execution journal is tied to this test sequence.')
         plan = ConfirmedMatrixAuthorityRepository(session).get_active_by_project(project_id)
         _require_complete_bindings(plan)
         targets = current_step_keys(plan, plan)
@@ -57,7 +57,7 @@ def check_current_copy(session, project_id, *, for_editor=False):
         _worksheet_moves(session, roots[0], targets)
         store = WorksheetRepository(session)
         if store.group_records(project_id) or store.management_events(project_id):
-            raise Conflict('Group records or retests protect this plan. Review the affected steps in Chapter 6.')
+            raise Conflict('Group completion or retest records are tied to this test sequence.')
         _check_links(store, plan, plan, targets)
     return roots[0]
 

@@ -209,7 +209,9 @@ export class WorksheetEdits {
         !remote.editable || !data.merge_token || data.merge_token!==remote.merge_token ||
         data.adoption?.basis!==remote.adoption?.basis || remote.review_token!==data.review_token) return false;
     if (this.currentExecution && (!remote.current_execution || data.plan_editable!==remote.plan_editable ||
-        data.details_editable!==remote.details_editable)) return false;
+        data.details_editable!==remote.details_editable ||
+        JSON.stringify(data.detail_originals)!==JSON.stringify(remote.detail_originals) ||
+        JSON.stringify(data.detail_blocks)!==JSON.stringify(remote.detail_blocks))) return false;
     const fresh=new Map(remote.rows.map(row=>[rowKey(row),row]));
     if (fresh.size!==remote.rows.length) return false;
     for (const [key,entry] of this.entries) {
@@ -403,7 +405,11 @@ export class WorksheetEdits {
     const current=this.entries.get(rowKey(before));
     if (this.locked || current?.needsRefresh || current?.status==='confirming' || conflictLocked(current) ||
         current?.detailWrite || current?.saved?.execution_details?.length) return;
-    const after=observation({...before,[field]:text,...(options.withdraw ? {comment:''}:{}),
+    const saved=current?.saved;
+    const historical=saved?.historical_decision;
+    const clearComment=options.withdraw || (field==='result' && historical && historical.version===saved?.version &&
+      text!==before.result && !current?.commentEdited && before.comment===historical.comment);
+    const after=observation({...before,[field]:text,...(clearComment ? {comment:''}:{}),
       ...(!before.result && options.normalResult && {result:options.normalResult}),
       ...(options.commentStart!==undefined && {commentStart:options.commentStart})});
     const keep=field==='result' && current?.quick && current.quick.field!=='result' && after.comment==='Pass';
@@ -411,7 +417,7 @@ export class WorksheetEdits {
     this.history.add({before,after,field,prior:current?.quick,source,initial:!current},!!options.menu || !!source);
     this.change(after,field,source,options.resultSelected);
     if (after.result!==before.result && field==='comment') this.onCellAction?.(after,'result',false);
-    if (options.withdraw) this.onCellAction?.(after,'comment');
+    if (clearComment) this.onCellAction?.(after,'comment');
     if (options.menu || options.source || options.withdraw) this.onCellAction?.(after,field);
     return true;
   }
@@ -481,9 +487,9 @@ export class WorksheetEdits {
     this.update(key,{value,quick,commentEdited,resultSelected,saved:current?.saved,uncertainWrite:current?.uncertainWrite,status:saving?'saving':'pending'});
     if (!saving && !this.composing.has(key)) this.schedule();
   }
-  changeDetails(value:Row,revision:number,details:ExecutionDetail[],options:{
-    adopt_into?:string;expected_done?:boolean;expand_record?:boolean;apply?:boolean;
-  }={}) {
+  changeDetails(value:Row,revision:number,details:ExecutionDetail[],options:
+    Pick<DetailWrite,'adopt_into'|'expected_done'|'original_into'|'original_result'|'original_comment'|'original_condition'|'expand_record'> &
+    {apply?:boolean}={}) {
     const key=rowKey(value);
     const current=this.entries.get(key);
     const saving=current?.status==='saving';
@@ -497,6 +503,8 @@ export class WorksheetEdits {
       execution_details:details,request_id:crypto.randomUUID(),expected_version:current?.saved?.version ?? 0,
       adopt_into:options.adopt_into ?? current?.detailWrite?.adopt_into,
       expected_done:options.expected_done ?? current?.detailWrite?.expected_done,
+      ...(options.original_into && {original_into:options.original_into,original_result:options.original_result,
+        original_comment:options.original_comment,original_condition:options.original_condition}),
       expand_record:options.expand_record ?? current?.detailWrite?.expand_record ?? current?.saved?.expand_record ?? false};
     this.update(key,{value,saved:current?.saved,detailWrite,status:saving?'saving':'pending'});
     if (options.apply) this.queueDetails(detailWrite);

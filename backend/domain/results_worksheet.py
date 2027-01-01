@@ -15,6 +15,9 @@ from backend.domain.worksheet_exposure import (
 from backend.domain.worksheet_sample_notes import sample_execution_text
 
 
+MAX_WORKSHEET_CELL_LENGTH = 16_384
+
+
 # Avoid normalizing superscripts into ordinary digits (10⁶ and 106 differ).
 _TYPOGRAPHY = str.maketrans({'–': '-', '‑': '-', '−': '-', '℃': '°C', '℉': '°F',
                              **{chr(i): chr(i - 0xFEE0) for i in range(0xFF01, 0xFF5F)}})

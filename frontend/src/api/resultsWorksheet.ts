@@ -49,6 +49,10 @@ export type ExecutionDetail={
 export type DetailWrite=WorksheetIdentity & {
   matrix_id:string;matrix_revision:number;expected_version:number;request_id:string;
   execution_details:ExecutionDetail[];adopt_into?:string;expected_done?:boolean;expand_record?:boolean;
+  original_into?:string;original_result?:string;original_comment?:string;original_condition?:string;
+};
+export type DetailOriginal=WorksheetIdentity & {
+  result:string;comment:string;has_draft:boolean;same_draft:boolean;condition:string;plan_condition:string;
 };
 export type WorksheetBase = {basis: string; base_result: string; base_comment: string};
 export type QuickFillSource = {
@@ -82,6 +86,7 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   undo_of?: string; undone_by?: string; undone_at?: string;
   word_state?: 'ready' | 'written' | 'outdated' | 'conflict'; word_reason?: string;
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;
+  historical_decision?:{outcome:Outcome;confirmed_by:string;confirmed_at:string;result:string;comment:string;version:number};
 };
 export type WorksheetMeasurement=WorksheetIdentity & {
   baseline?: WorksheetIdentity & {draft_version:number};
@@ -102,6 +107,8 @@ export type TemperatureCheck = WorksheetIdentity & {
 export type WorksheetDrafts = {
   plan_editable?:boolean;plan_blocked?:string;
   details_editable?:boolean;details_blocked?:string;
+  detail_originals?:DetailOriginal[];
+  detail_blocks?:(WorksheetIdentity & {reason:string})[];
   current_execution?:boolean;
   merge_token?:string;
   temperature_checks?:TemperatureCheck[];

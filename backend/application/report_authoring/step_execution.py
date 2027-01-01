@@ -240,5 +240,9 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
         updated['adopted'] = (adopt_inspection_results(service, read, changes, command['request_id'],
                                                    event['saved_at'], preserve_values)
                               if command['action'] == 'test' else [])
+        if not batch and command['action'] in ('test', 'clear') and len(changes) == 1:
+            from .ordinary_history import start_current_on_done
+            updated['adopted'].extend(start_current_on_done(service, read, changes[0], command['request_id'],
+                                                           event['saved_at']))
     service.store.append_progress(project_id, event)
     return dict(updated, read_only=None, changed=len(changes), **relocation)

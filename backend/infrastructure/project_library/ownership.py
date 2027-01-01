@@ -399,7 +399,7 @@ def _validate_current_plan(rows):
         if key not in keys or key != (data["group_id"], data["row_id"], data["step_token"]):
             raise ValueError("A worksheet entry does not belong to its current step.")
         latest[key] = max(latest.get(key, 0), record["version"])
-        if "execution_details" in data:
+        if "execution_details" in data or "historical_version" in data:
             if data["version"] != record["version"]:
                 raise ValueError("Execution detail revision mismatch.")
             details.append((key, data))
@@ -475,7 +475,7 @@ def _validate_legacy_details(rows):
     entries = []
     for record in rows["results_worksheet_revisions"]:
         data = json.loads(record["payload_json"])
-        if "execution_details" not in data:
+        if "execution_details" not in data and "historical_version" not in data:
             continue
         key = record["group_id"], record["row_id"], record["step_token"]
         if (key != (data["group_id"], data["row_id"], data["step_token"])
