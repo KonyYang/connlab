@@ -2158,11 +2158,11 @@
     },
     "TASK_WORKBENCH_CONFLICT_COLOR": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-conflict-color",
       "branch": "codex/workbench-conflict-color",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "c5c10e9198d6f7aa6968329e6879de164e3dd914",
       "task": {
         "task_id": "TASK_WORKBENCH_CONFLICT_COLOR",
         "summary": "统一工作台冲突步骤按钮和悬浮提醒的底色",
@@ -2175,9 +2175,39 @@
         "risk_reasons": [],
         "activation_head": "0867e1cff230f2a80e9ebd9cdad9ac1e28603b21",
         "started_at": "2027-01-01T07:22:08.061851Z",
-        "updated_at": "2027-01-01T07:22:08.061851Z",
+        "updated_at": "2027-01-01T07:23:17.399956Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "scope_ok": true,
+          "task_id": "TASK_WORKBENCH_CONFLICT_COLOR",
+          "version": 1,
+          "changed_paths": [
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ],
+          "summary": "工作台冲突步骤按钮使用与悬浮提醒相同的浅黄色背景。蓝色选中框和冲突符号保留。",
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the single-file CSS diff, screenshots and computed style results. git diff --check passed."
+            }
+          },
+          "schema": "connlab.sol-task-report",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "Isolated Chromium before/after at the noted 848-pixel window. The conflict button and summary reason now both compute to rgb(255, 246, 223). Blue selection outline and card containment were verified."
+            }
+          ],
+          "subject": "13dd292a89fa39e157f1d184a0cd419689b056d8",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "13dd292a89fa39e157f1d184a0cd419689b056d8",
+            "primary_before": "a07a800290fe1784a4484c482e4df197a7d695d3",
+            "integrated_head": "c5c10e9198d6f7aa6968329e6879de164e3dd914",
+            "recovered": false
+          }
+        }
       }
     }
   }
