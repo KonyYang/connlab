@@ -164,7 +164,7 @@ def test_signed_ordinary_parent_keeps_physical_row_protection(legacy, signed, mo
     assert not after.get('execution_details')
     changed = client.post(DRAFTS, json=_edit(plan, row, 'Broken housing', 'Fail', comment_edited=True))
     if column in (4, 5):
-        assert not row.get('historical_decision') and after['decision'] == parent['decision']
+        assert after['decision'] is None and row['historical_decision']['confirmed_at'] == parent['decision']['confirmed_at']
         assert changed.status_code == 409 and reason in changed.text
         assert not _record(legacy, plan, parent['version'] + 1)
     else:

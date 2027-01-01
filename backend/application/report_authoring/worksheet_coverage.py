@@ -8,6 +8,7 @@ from collections import Counter
 from backend.domain.report_authoring import ReportSource
 from .coverage import temperature_choice
 from .delivery_scope import step_key
+from .ordinary_history import ordinary_confirmation
 from .worksheet_adoption import Comparison, _active, _digest, _label, _professional, _signature, current_receipts
 
 
@@ -17,6 +18,8 @@ def stamp(service, state, context):
     ws = service.worksheet()
     rows = ws.store.rows(state.project_id, context['matrix_id'])
     changes = [_signature(r) for r in rows]
+    if any(ordinary_confirmation(r) for r in rows):
+        changes.append(ws.store.merge_facts(state.project_id, context['matrix_id']))
     # Reviews and source revisions are append-only. A mapping or a replacement
     # can invalidate a measurement without producing a Word or worksheet row.
     store = getattr(service, 'measurement_store', None)
@@ -73,9 +76,10 @@ def _measurement_issue(row, measurement):
 
 
 def _entry(row, draft, receipt):
-    valid = bool(draft and _active(draft) and draft.get('word_state') in (None, 'written', 'ready'))
+    valid = bool(draft and not draft.get('quick_issue') and _active(draft)
+                 and draft.get('word_state') in (None, 'written', 'ready'))
     adopted = valid and draft.get('word_state') == 'written'
-    reason = (draft or {}).get('word_reason', '')
+    reason = (draft or {}).get('quick_issue') or (draft or {}).get('word_reason', '')
     if draft and draft.get('temperature_basis'):
         # This is a transcription of the same measured result, not another
         # observation. Only professional adoption can grant delivery credit.
@@ -100,9 +104,10 @@ def _entry(row, draft, receipt):
     ident = 'worksheet:' + (_signature(draft) if draft else receipt['signature'])
     outcome = sign.get('outcome', 'pending') if valid else 'pending'
     status = ('not_applicable' if outcome == 'not_applicable' else 'ready') if valid else 'needs_review'
+    actor = '' if ordinary_confirmation(draft) else ' · '.join(
+        v for v in (sign.get('confirmed_by'), sign.get('confirmed_at')) if v)
     evidence = dict(result_id=ident, component='observation', source='Test observation',
-                    locator=' · '.join(v for v in (sign.get('confirmed_by'), sign.get('confirmed_at')) if v),
-                    outcome=outcome, status='applied' if adopted else 'available' if valid else 'stale',
+                    locator=actor, outcome=outcome, status='applied' if adopted else 'available' if valid else 'stale',
                     reason=reason)
     row.update(status=status, reasons=[reason] if reason else [],
                result_ids=[*row['result_ids'], ident], evidence=[*row['evidence'], evidence],

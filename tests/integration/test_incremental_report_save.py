@@ -9,6 +9,7 @@ import pytest
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixCellModel, ConfirmedMatrixVersionModel,
 )
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_report_preview_api import PREVIEW, render, request
 from tests.integration.test_report_save_dependencies import (
     _text, _paragraph, _sample, _gallery, _catalog, group_edit, action, FILES, _pictures, seven_photos, chapter,
@@ -136,7 +137,7 @@ def test_worksheet_keeps_ordinary_drafts_available_without_a_renderable_template
     assert pending['plan']['status'] == 'pending_only'
     assert pending['plan']['excluded'][0]['kind'] == 'worksheet'
     attempted = client.post(CONFIRM, json=confirm(1, basis=word['basis'], result='No damage'))
-    assert attempted.status_code == 409
+    assert attempted.status_code == 404
     for drafts in (ok(client.get(url))['drafts'], ok(client.get(RECOVER))):
         assert len(drafts['rows']) == 1 and not drafts.get('adoption')
         stored = drafts['rows'][0]
@@ -208,7 +209,7 @@ def test_no_matching_targets_still_create(lab):
     with lab['factory']() as db:
         db.get(ConfirmedMatrixCellModel, 'cmc-cmv-1-1').cell_value = '43'
         db.commit()
-    ok(client.post(CONFIRM, json=confirm(step_token='43')))
+    seed_checked(lab, confirm(step_token='43'))
     result = ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert result['plan']['status'] == 'partial' and not result['plan']['targets']
     assert (folder / result['state']['live']['file_name']).is_file()
@@ -219,7 +220,7 @@ def test_combined_save_preserves_missing_photo_and_adopts_only_confirmed_rows(la
     client = lab['client']
     _catalog(lab, monkeypatch)
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     purpose = _text(client, state, 1, 'Joint purpose.')
     sample = _sample(client, state, [_paragraph(client, state)], [_gallery(0, 'Lost')], FILES[:1])
     sample['files'][0].pop('content')
@@ -254,7 +255,7 @@ def test_preview_keeps_previously_confirmed_targets_when_editing_another_step(la
     scope(lab)
     begin(client)
     for step in ('1', '10(a)', '10(b)'):
-        ok(client.post(CONFIRM, json=confirm(step_token=step, result='No damage')))
+        seed_checked(lab, confirm(step_token=step, result='No damage'))
     state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
     path = folder / state['live']['file_name']
     basis = ok(client.get(WORD))['basis']
@@ -282,19 +283,20 @@ def test_preview_keeps_previously_confirmed_targets_when_editing_another_step(la
 def test_verified_human_result_no_word_version_or_new_signature(lab):
     path, base = manual(lab)
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm(result='No detriment', **base)))
+    signed = seed_checked(lab, confirm(result='No detriment', **base))
     old = path.read_bytes(), path.stat().st_mtime_ns, _stored(lab).outputs[-1]['output_id']
     result = ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert result['plan']['status'] == 'verify_only'
     row = ok(client.get(RECOVER))['rows'][0]
-    assert row['word_state'] == 'written' and row['decision'] == signed['decision']
+    assert row['word_state'] == 'written' and row['decision'] is None
+    assert row['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at']
     assert old == (path.read_bytes(), path.stat().st_mtime_ns, _stored(lab).outputs[-1]['output_id'])
 
 
 def test_current_save_from_another_section_requires_same_authority_but_not_mounted_table(lab, render):
     path = original(lab)
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     body = snapshot(lab)
     assert body['token']
     preview = ok(client.post(PREVIEW, json=body))
@@ -351,7 +353,7 @@ def test_two_real_groups_publish_together_with_photos_once(lab, render):
     edits = [_text(client, state, 1, 'Two groups.')]
     for step in state['context']['steps']:
         identity = {k: step[k] for k in ('group_id', 'row_id', 'step_token')}
-        ok(client.post(CONFIRM, json=confirm(**identity, result='No damage')))
+        seed_checked(lab, confirm(**identity, result='No damage'))
         photo = group_edit(client, state, upload_plan(), FILES)
         photo['request']['group_id'] = step['group_id']
         edits.append(photo)
@@ -457,33 +459,24 @@ def test_body_manual_one_column_clear_and_external_collision(lab):
 
 
 @pytest.mark.parametrize('legacy', [False, True])
-def test_undo_before_creation_retains_only_previously_adopted_body(lab, render, legacy):
+def test_preparation_retains_authored_cells_and_leaves_untouched_sibling_empty(lab, render, legacy):
     import json
     from backend.infrastructure.storage.models_report_authoring import ResultsWorksheetRevisionModel
-    from tests.integration.test_worksheet_batch import BATCH, scope, prepare
-    from tests.integration.test_worksheet_write_plan import _accept, _undo
+    from tests.integration.test_worksheet_batch import scope
     folder, _ = empty(lab)
     client = lab['client']
     scope(lab)
     begin(client)
-    token = ok(client.get(RECOVER))['review_token']
-    for action, step in (('save', '1'), ('suggest', '10(a)')):
-        assert len(ok(client.post(BATCH, json=prepare(token, action, (step,))))['rows']) == 1
+    for token in ('1', '10(a)'):
+        ok(client.post(DRAFTS, json=edit(step_token=token, result='No damage', comment='Pass',
+                                        observation='No damage', observation_mode='result')))
     if legacy:
-        # Plain pre-B3-B.1 autosave, before column intent was recorded.
-        with lab['factory']() as db:
+        with lab['factory'].begin() as db:
             record = db.query(ResultsWorksheetRevisionModel).filter_by(step_token='1').one()
-            old = json.loads(record.payload_json)
-            old.pop('body_fields')
-            record.payload_json = json.dumps(old)
-            db.commit()
-    request = dict(_accept(token), group_accept=True)
-    for row in request['rows'][:2]:
-        row['expected_version'] = 1
-    signed = ok(client.post(BATCH, json=request))
-    assert len(signed['rows']) == 3
-    ok(client.post(BATCH, json=_undo(request, signed)))
-    assert not any(r['decision'] for r in ok(client.get(RECOVER))['rows'])
+            saved = json.loads(record.payload_json)
+            saved.pop('current_execution')
+            saved.pop('body_fields')
+            record.payload_json = json.dumps(saved)
     body = snapshot(lab)
     preview = ok(client.post(PREVIEW, json=body))
     state = ok(client.post(SAVE, json=submit(body, plan_id=preview['plan_id'])))['state']
@@ -491,51 +484,14 @@ def test_undo_before_creation_retains_only_previously_adopted_body(lab, render, 
     for doc in (BytesIO(render.docs[-1]), path):
         assert [result_cells(doc, s) for s in ('1', '10(a)', '10(b)')] == [
             ['No damage', 'Pass'], ['No damage', 'Pass'], ['', '']]
-    rows = ok(client.get(RECOVER))['rows']
-    assert sum(bool(r.get('body_written')) for r in rows) == 2 and not any(r['decision'] for r in rows)
-
-
-@pytest.mark.parametrize('source', ['typed', 'group', 'fill'])
-def test_body_fill_then_group_verify_unchanged_doc(lab, source):
-    from tests.integration.test_worksheet_batch import BATCH, scope, prepare
-    from tests.integration.test_worksheet_write_plan import _accept
-    folder, _ = empty(lab)
-    client = lab['client']
-    scope(lab)
-    begin(client)
-    token = ok(client.get(RECOVER))['review_token']
-    batch = prepare(token, 'save' if source == 'typed' else 'suggest')
-    assert len(ok(client.post(BATCH, json=batch))['rows']) == 3
-    state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
-    path = folder / state['live']['file_name']
-    assert all(result_cells(path, t) == ['No damage', 'Pass'] for t in ('1', '10(a)', '10(b)'))
-    drafts = ok(client.get(RECOVER))
-    assert all(r['body_written'] and not r['decision'] for r in drafts['rows'])
-    before = path.read_bytes(), path.stat().st_mtime_ns
-    request = dict(_accept(drafts['review_token'], version=1), group_accept=True)
-    if source == 'fill':
-        request = dict(prepare(drafts['review_token'], 'confirm', version=1), confirmed_by='Engineer')
-    basis = ok(client.get(WORD))['basis']
-    for row in request['rows']:
-        row.update(basis=basis, base_result='No damage', base_comment='Pass')
-    verified = ok(client.post(BATCH, json=request))
-    assert len(verified['rows']) == 3 and not verified['skipped']
-    if source == 'typed':
-        from tests.integration.test_worksheet_write_plan import _undo
-        assert len(ok(client.post(BATCH, json=_undo(request, verified)))['rows']) == 3
-        drafts = ok(client.get(RECOVER))
-        assert all(r['body_written'] and not r['decision'] for r in drafts['rows'])
-        return
-    assert ok(client.post(SAVE, json=submit(snapshot(lab))))['plan']['status'] == 'verify_only'
-    assert before == (path.read_bytes(), path.stat().st_mtime_ns)
-    assert all(r['decision'] and r['word_state'] == 'written' for r in ok(client.get(RECOVER))['rows'])
+    assert not any(r['decision'] for r in ok(client.get(RECOVER))['rows'])
 
 
 def test_body_changed_after_confirmation_never_uses_previous_credit(lab):
     from tests.integration.test_worksheet_adoption import coverage
     client = lab['client']
     path = original(lab)
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis'], result='No damage'))
     ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert coverage(client)['applied_result_ids']
     ok(client.post(DRAFTS, json=edit(1, basis=ok(client.get(WORD))['basis'], base_result='No damage',
@@ -638,8 +594,7 @@ def test_fail_text_in_manual_word_is_compared_only_to_applicable_success(lab, co
 
 
 def test_partial_manual_word_row_is_not_a_batch_attestation(lab):
-    from tests.integration.test_worksheet_batch import BATCH, scope
-    from tests.integration.test_worksheet_write_plan import _accept
+    from tests.integration.test_worksheet_batch import scope
     folder, _ = empty(lab)
     scope(lab)
     client = lab['client']
@@ -655,10 +610,6 @@ def test_partial_manual_word_row_is_not_a_batch_attestation(lab):
     ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert result_cells(path) == ['No damage', 'Pass']
     drafts = ok(client.get(RECOVER))
-    request = dict(_accept(drafts['review_token'], ['1'], version=1), group_accept=True)
-    request['rows'][0].update(basis=ok(client.get(WORD))['basis'], base_result='No damage', base_comment='Pass')
-    reply = ok(client.post(BATCH, json=request))
-    assert not reply['rows'] and reply['skipped']
     assert drafts['rows'][0]['body_manual']
     assert not ok(client.get(RECOVER))['rows'][0]['decision']
 
@@ -678,32 +629,12 @@ def test_manual_llcr_text_retires_only_same_step_until_dataset_reapplied():
     assert word_coverage(state, dataset, projected, None, []) == (['1(a)', '1(b)'], {}, ())
 
 
-def test_withdraw_before_word_save_keeps_the_engineers_unwritten_changes(lab):
-    from tests.integration.test_worksheet_batch import BATCH
-    from tests.integration.test_worksheet_adoption import coverage
-    client = lab['client']
-    path = original(lab)
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
-    ok(client.post(SAVE, json=submit(snapshot(lab))))
-    values = dict(basis=ok(client.get(WORD))['basis'], base_result='No damage', base_comment='Pass',
-                  result='Cracked housing', comment='Fail', observation='Cracked housing', observation_mode='result')
-    ok(client.post(CONFIRM, json=confirm(1, outcome='fail', **values)))
-    drafts = ok(client.get(RECOVER))
-    request = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
-                   review_token=drafts['review_token'], rows=[edit(2, **values)])
-    assert ok(client.post(BATCH, json=request))['rows'][0]['revocation']
-    saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
-    assert saved['plan']['status'] == 'ready' and saved['plan']['targets'][0]['body_only']
-    assert result_cells(path) == ['Cracked housing', 'Fail']
-    assert not coverage(client)['applied_result_ids']
-
-
 def test_signed_single_column_na_keeps_text_without_an_adoption_receipt(lab):
     from tests.integration.test_worksheet_adoption import coverage
     path = original(lab)
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='', comment='N/A', observation='No tested pins in this group',
-                                         outcome='not_applicable', basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(result='', comment='N/A', observation='No tested pins in this group',
+                                         outcome='not_applicable', basis=ok(client.get(WORD))['basis']))
     reply = ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert reply['plan']['status'] == 'ready' and result_cells(path) == ['', 'N/A']
     assert reply['plan']['targets'][0]['body_only']

@@ -5,6 +5,7 @@ import pytest
 
 from backend.api.main import app
 from backend.infrastructure.storage.repositories import ConfirmedMatrixAuthorityRepository
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_matrix_editor_session_api import (
     _client, _legacy_first_confirmation, _matrix_editor_payload, _seed_project, _valid_matrix_dates,
 )
@@ -184,13 +185,13 @@ def test_annotation_is_not_a_step_identity(editor):
 def test_prior_exclusion_stays_out_of_progress_after_a_footnote_edit(editor):
     from backend.api.dependencies import get_settings
     from backend.api.routes_local_identity import get_profile_service
-    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
+    from tests.integration.test_worksheet_drafts import confirm
     client, factory = editor
     get_profile_service(app.dependency_overrides[get_settings]()).save('Engineer')
     first = target(snapshot(factory), 1)
     ok(client.post(TESTED, json=command(0, **first)))
-    ok(client.post(CONFIRM, json=confirm(**first, outcome='not_applicable',
-        result='N/A', comment='', observation='Excluded by customer scope')))
+    seed_signed({'client': editor[0], 'factory': editor[1]}, confirm(**first, outcome='not_applicable',
+        result='N/A', comment='', observation='Excluded by customer scope'))
     publish(client, lambda data: next(c for c in data['cells'] if c['cell_value'] == '1')
             .update(cell_value='1(a)'))
     matrix = snapshot(factory)
@@ -310,14 +311,14 @@ def test_comment_only_edit_with_linked_observation_remains_editable_after_reorde
 def test_retest_after_withdrawn_exclusion_remains_effective_after_reordering(editor):
     from backend.api.dependencies import get_settings
     from backend.api.routes_local_identity import get_profile_service
-    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
+    from tests.integration.test_worksheet_drafts import confirm
 
     client, factory = editor
     get_profile_service(app.dependency_overrides[get_settings]()).save("Engineer")
     first = target(snapshot(factory), 1)
     ok(client.post(TESTED, json=command(0, **first)))
-    ok(client.post(CONFIRM, json=confirm(**first, outcome="not_applicable",
-                                        result="N/A", comment="", observation="Not required")))
+    seed_signed({'client': editor[0], 'factory': editor[1]}, confirm(**first, outcome="not_applicable",
+                                        result="N/A", comment="", observation="Not required"))
     ok(client.post(DRAFTS, json=edit(1, **first)))
     ok(client.post(TESTED, json=command(1, "clear", **first)))
     ok(client.post(TESTED, json=command(2, **first)))

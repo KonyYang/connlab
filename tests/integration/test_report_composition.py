@@ -12,6 +12,7 @@ from backend.api.routes_report_chapters import GroupPhotoWrite, SampleWrite
 from backend.application.report_authoring.chapter_projection import chapter_inputs, project_chapters
 from backend.application.report_authoring.live import latest
 from backend.domain.report_authoring import ReportAuthoringConflict
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_report_group_photos import (
     FILES, chapter, prepare_groups, upload_plan, write,
 )
@@ -21,7 +22,7 @@ from tests.integration.test_report_revision import (
 from tests.integration.test_report_r3c_equipment import equipment, section_lab
 from tests.integration.test_report_tables import _draft
 from tests.integration.test_worksheet_adoption import (
-    BASE, CONFIRM, WORD, _stored, begin, configured_profile, confirm, empty, lab, ok, original, sync,
+    BASE, WORD, _stored, begin, configured_profile, confirm, empty, lab, ok, original, sync,
 )
 
 
@@ -85,7 +86,7 @@ def test_working_draft_renumbers_projected_result_but_write_still_guards_pending
     groups[0]['photos'].reverse()
     group = group_edit(client, saved, groups)
     before = path.read_bytes()
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 1.')))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 1.'))
     with session(lab) as (service, state, source):
         ws = service.worksheet()
         plan, current, _, result = worksheet_publish._inputs(ws, 'P1', 'cmv-1')
@@ -258,7 +259,7 @@ def test_new_test_conditions_flag_an_affected_working_result(lab):
     empty(lab)
     client = lab['client']
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     methods = chapter(client, state, 5)
     table = next(block for block in methods['blocks'] if block['kind'] == 'table')
     table['rows'][1][2] = 'Different test conditions'

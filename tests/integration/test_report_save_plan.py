@@ -10,14 +10,16 @@ from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixCellModel, ConfirmedMatrixVersionModel,
 )
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_measurement_api import electrical
 from tests.integration.test_isolated_report_preview import cells
 from tests.integration.test_report_composition import action, chapter
 from tests.integration.test_worksheet_adoption import (
-    CONFIRM, DRAFTS, RECOVER, WORD, _stored, adopt, begin, command, confirm,
+    DRAFTS, RECOVER, WORD, _stored, adopt, begin, command, confirm,
     configured_profile, edit, empty, lab, ok, original, sync,
 )
-from tests.integration.test_worksheet_write_plan import BATCH, _accept, manual, scope, three
+from tests.integration.test_worksheet_write_plan import manual, three
+from tests.integration.test_worksheet_batch import scope
 
 
 def run(lab, expected=None, **inputs):
@@ -30,7 +32,7 @@ def run(lab, expected=None, **inputs):
 
 def test_only_verify_does_not_create_output_or_credit_manual_original(lab):
     path, base = manual(lab)
-    ok(lab['client'].post(CONFIRM, json=confirm(result='No detriment', **base)))
+    seed_checked(lab, confirm(result='No detriment', **base))
     before = path.read_bytes(), _stored(lab)
     content, info = run(lab)
     assert content == before[0]
@@ -62,7 +64,7 @@ def test_missing_word_rows_do_not_veto_first_creation(lab):
     with lab['factory']() as db:
         db.get(ConfirmedMatrixCellModel, 'cmc-cmv-1-1').cell_value = '43'
         db.commit()
-    ok(client.post(CONFIRM, json=confirm(step_token='43')))
+    seed_checked(lab, confirm(step_token='43'))
     before = _stored(lab)
     from backend.application.report_authoring import worksheet_publish as legacy
     with lab['factory']() as db:
@@ -88,13 +90,11 @@ def test_pending_18_of_20_and_unsigned_text(lab):
         db.commit()
     begin(client)
     for step in ('4', '19'):
-        ok(client.post(CONFIRM, json=confirm(step_token=step, result='', comment='', outcome='pending',
-                                            observation='Inspection not finished')))
-    request = dict(_accept(ok(client.get(RECOVER))['review_token'], steps), group_accept=True)
-    for item in request['rows']:
-        if item['step_token'] in ('4', '19'):
-            item['expected_version'] = 1
-    ok(client.post(BATCH, json=request))
+        seed_checked(lab, confirm(step_token=step, result='', comment='', outcome='pending',
+                                            observation='Inspection not finished'))
+    for token in steps:
+        if token not in ('4', '19'):
+            seed_checked(lab, confirm(step_token=token, result='No damage', observation='No damage'))
     previous = _stored(lab)
     content, info = run(lab)
     assert info['status'] == 'ready' and len(info['targets']) == 18 and not info['excluded']
@@ -112,10 +112,10 @@ def test_pending_changes_stale_preview_and_unrelated_edits(lab):
     original_data, first = run(lab)
     assert original_data != path.read_bytes() and first['status'] == 'ready'
     assert cells(original_data) == [edit()['result'], edit()['comment']] and first['targets'][0]['body_only']
-    ok(client.post(CONFIRM, json=confirm(1, basis=base)))
+    seed_checked(lab, confirm(1, basis=base))
     with pytest.raises(ReportAuthoringConflict):
         run(lab, first['plan_id'])
-    ok(client.post(CONFIRM, json=confirm(step_token='2', basis=base)))
+    seed_checked(lab, confirm(step_token='2', basis=base))
     pending = dict(edit(result='', comment='', observation='', basis=base), version=2, state='cleared')
     data, partial = run(lab, worksheet=[pending])
     assert partial['status'] == 'partial' and [r['step_token'] for r in partial['targets']] == ['2']
@@ -133,7 +133,7 @@ def test_changed_method_writes_only_the_text_without_engineering_credit(lab):
     empty(lab)
     client = lab['client']
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     methods = chapter(client, state, 5)
     table = next(block for block in methods['blocks'] if block['kind'] == 'table')
     table['rows'][1][2] = 'Different test conditions'
@@ -172,33 +172,6 @@ def test_real_measurement_baseline_and_source_replacement(electrical, lab, delta
     assert [m['status'] for m in changed['measurements']] == ['review', 'review' if delta else 'confirmed']
 
 
-def test_withdrawal_never_credits_or_erases_prior_pass(lab):
-    from uuid import uuid4
-    client = lab['client']
-    path = original(lab)
-    doc = Document(path)
-    heading = next(p for p in doc.paragraphs if p.text.startswith('6. TEST RESULTS'))
-    heading.insert_paragraph_before('2. CONCLUSIONS')
-    heading.insert_paragraph_before('All tests were successful.')
-    doc.save(path)
-    sync(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage', basis=ok(client.get(WORD))['basis'])))
-    ok(adopt(client, command(client)))
-    before, signed = run(lab)
-    drafts = ok(client.get(RECOVER))
-    row = drafts['rows'][0]
-    revoke = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
-                  review_token=drafts['review_token'], rows=[edit(1, basis=row['basis'], base_result='No damage',
-                                                                 result='No damage', base_comment='Pass')])
-    ok(client.post(BATCH, json=revoke))
-    content, info = run(lab)
-    assert content == before == path.read_bytes()
-    assert info['input_id'] != signed['input_id'] and not info['targets'] and info['status'] == 'unchanged'
-    assert info['body_review'][0]['status'] == 'withdrawn'
-    assert info['issues'][0]['step_token'] == '1'
-    assert cells(content) == ['No damage', 'Pass']
-
-
 def test_protected_occupied_and_interrupted_receipts_never_apply(lab, monkeypatch):
     from dataclasses import replace
     from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
@@ -232,8 +205,8 @@ def test_no_false_pass_for_cleared_suggestion_or_fail_and_na(lab):
         ('2', 'fail', 'Damage observed', 'Fail', 'Cracked housing'),
         ('3', 'not_applicable', 'N/A', 'N/A', 'Excluded by customer scope'),
     ]:
-        ok(client.post(CONFIRM, json=confirm(step_token=token, outcome=outcome, basis=basis,
-                                            result=result, comment=comment, observation=observation)))
+        seed_checked(lab, confirm(step_token=token, outcome=outcome, basis=basis,
+                                            result=result, comment=comment, observation=observation))
     content, info = run(lab)
     assert [entry['comment'] for entry in info['targets']] == ['Fail', 'N/A']
     assert info['body_review'][0]['status'] == 'cleared'
@@ -323,7 +296,7 @@ def test_order_content_and_matrix_expire_in_independent_read_sessions(lab):
 def test_same_snapshot_creates_the_same_selection_as_real_legacy_apply(lab):
     client = lab['client']
     path = original(lab)
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     candidate, info = run(lab)
     assert info['status'] == 'ready' and info['word_changed']
     assert cells(path.read_bytes()) == ['', '']
@@ -349,7 +322,7 @@ def test_two_groups_signed_with_photos_and_independent_purpose(lab):
     edits = []
     for step in state['context']['steps']:
         identity = {k: step[k] for k in ('group_id', 'row_id', 'step_token')}
-        ok(client.post(CONFIRM, json=confirm(**identity, result='No damage')))
+        seed_checked(lab, confirm(**identity, result='No damage'))
         photo = group_edit(client, state, upload_plan(), FILES)
         photo['request']['group_id'] = step['group_id']
         edits.append(photo)
@@ -370,7 +343,7 @@ def test_proposed_method_change_rechecks_written_cells_without_erasing_them(lab)
     folder, _ = empty(lab)
     client = lab['client']
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     ticket = ok(client.get(RECOVER))['adoption']['worksheet_review']
     state = ok(live_action(client, state, 'create', worksheet_review=ticket))
     path = folder / state['live']['file_name']
@@ -416,7 +389,7 @@ def test_bookmark_is_local_but_document_protection_blocks_every_edit(lab, restri
     basis = ok(client.get(WORD))['basis']
     if not restricted:
         for token in ('1', '2'):
-            ok(client.post(CONFIRM, json=confirm(step_token=token, basis=basis, result='No damage')))
+            seed_checked(lab, confirm(step_token=token, basis=basis, result='No damage'))
     purpose = chapter(client, state, 1)
     change = action('chapter', dict(expected_revision=state['revision'], chapter_id=purpose['id'],
                                     edits=[dict(id=purpose['blocks'][0]['id'], text='Independent edit.')]))

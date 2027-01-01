@@ -5,11 +5,13 @@ import pytest
 from backend.infrastructure.storage.models_confirmed_matrix_authority import (
     ConfirmedMatrixCellModel, ConfirmedMatrixGroupModel, ConfirmedMatrixRowModel,
 )
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import ok
 from tests.integration.test_worksheet_tested import (
-    GROUP, PROGRESS, ROW, TESTED, CONFIRM, DRAFTS, command, confirm, edit, group_command, leader,
+    GROUP, PROGRESS, ROW, TESTED, DRAFTS, command, group_command, leader,
 )
+from tests.integration.test_worksheet_drafts import confirm, edit
 
 STATUS = '/api/projects/P1/group-completion'
 
@@ -24,9 +26,9 @@ def seven(lab, note=None):
     return lab['client']
 
 
-def exclude(client, token='7'):
-    return ok(client.post(CONFIRM, json=confirm(step_token=token, outcome='not_applicable',
-              result='N/A', comment='', observation='Excluded by customer scope')))
+def exclude(lab, token='7'):
+    return seed_signed(lab, confirm(step_token=token, outcome='not_applicable',
+                                   result='N/A', comment='', observation='Excluded by customer scope'))
 
 
 def check(client):
@@ -53,7 +55,7 @@ def test_actual_denominator_and_bulk_scope(lab, kind, applicable, eligible, comp
             saved = ok(client.post(TESTED, json=command(n, token=str(n+1))))
     else:
         if kind == 'not_applicable':
-            exclude(client)
+            exclude(lab)
         saved = ok(client.post(TESTED, json=group_command(client, 0)))
         assert saved['changed'] == 6
     group = check(client)
@@ -67,7 +69,7 @@ def test_actual_denominator_and_bulk_scope(lab, kind, applicable, eligible, comp
 def test_all_excluded_is_neither_complete_nor_pass(lab):
     client = seven(lab)
     for i in range(1, 8):
-        exclude(client, str(i))
+        exclude(lab, str(i))
     assert check(client)['status'] == 'not_applicable'
     view = ok(client.get(STATUS))
     assert view['total_count'] == 1 and view['summary']['na_groups'] == 1
@@ -78,7 +80,7 @@ def test_late_exclusion_preserves_history_without_silently_reinstating_it(lab):
     client = seven(lab)
     request = group_command(client, 0)
     ok(client.post(TESTED, json=request))
-    exclude(client)
+    exclude(lab)
     assert check(client)['summary']['tested'] == 6
     assert client.post(TESTED, json=command(1, 'undo', undo_request_id=request['request_id'])).status_code == 409
     cleared = ok(client.post(TESTED, json=group_command(client, 1, 'clear')))
@@ -88,13 +90,15 @@ def test_late_exclusion_preserves_history_without_silently_reinstating_it(lab):
     assert row['state'] == 'tested' and row['restriction'] == 'conflict' and not row['effective_tested']
     ok(client.post(TESTED, json=command(2, 'clear', token='7')))
     ok(client.post(TESTED, json=group_command(client, 3)))
-    assert check(client)['completed']
+    group = check(client)
+    assert group['summary']['tested'] == group['summary']['applicable'] == 7
+    assert not group['steps'][6]['restriction'] and not group['passed']
 
 
 def test_expired_exclusion_never_reactivates_earlier_execution(lab):
     client = seven(lab)
     ok(client.post(TESTED, json=group_command(client, 0)))
-    exclude(client)
+    exclude(lab)
     assert check(client)['summary']['applicable'] == 6
     with lab['factory']() as db:
         db.get(ConfirmedMatrixRowModel, ROW).requirement = 'No deformation'
@@ -113,7 +117,7 @@ def test_completed_group_verdict_requires_verified_evidence(lab, outcome):
         evidence = confirm(step_token=str(index))
         if index == 4 and outcome == 'fail':
             evidence.update(result='Damage observed', comment='Fail', observation='Sample 3 cracked', outcome='fail')
-        ok(client.post(CONFIRM, json=evidence))
+        seed_signed(lab, evidence)
     group = check(client)
     assert group['completed'] and group['passed'] == (outcome == 'pass')
     assert group['summary']['verified_fail'] == int(outcome == 'fail')
@@ -190,7 +194,7 @@ def test_word_conflict_invalidates_adopted_exclusion_on_all_surfaces(lab):
     path = original(lab)
     evidence = confirm(outcome='not_applicable', basis=ok(client.get(WORD))['basis'],
                        result='N/A', comment='N/A', observation='Excluded by customer scope')
-    ok(client.post(CONFIRM, json=evidence))
+    seed_signed(lab, evidence)
     ok(adopt(client, adoption(client)))
     assert check(client)['status'] == 'not_applicable'
     doc = Document(path)

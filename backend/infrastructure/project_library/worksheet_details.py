@@ -31,6 +31,7 @@ def _references(item, files, measurements):
 def _validate_ordinary_history(rows, entries):
     """References to former decisions must stay on their original step, without granting credit."""
     from backend.application.report_authoring.worksheet_adoption import _cells, _digest, _signature
+    from backend.application.report_authoring.ordinary_history import ordinary_confirmation
     records = {(r['matrix_id'], r['group_id'], r['row_id'], r['step_token'], r['version']):
                json.loads(r['payload_json']) for r in rows['results_worksheet_revisions']}
     receipts = {}
@@ -46,7 +47,7 @@ def _validate_ordinary_history(rows, entries):
         signed = records.get((*key, version))
         if (type(version) is not int or not signed or version >= data['version'] or signed['version'] != version
                 or data.get('current_execution') is not True or not signed.get('reviewed_scope')
-                or (signed.get('decision') or {}).get('outcome') not in ('pass', 'fail')
+                or not ordinary_confirmation(signed)
                 or any(data.get(k) for k in ('decision', 'historical_decision', 'reviewed_scope', 'tested_confirmation'))
                 or any(row.get(k) for row in (signed, data) for k in (
                     'temperature_basis', 'measurement_id', 'revocation', 'retest_review'))):

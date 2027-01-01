@@ -5,10 +5,11 @@ from docx import Document
 import pytest
 
 from backend.infrastructure.office.report_authoring.visual_preview import WordReportPreview
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_isolated_report_preview import Recorder, cells
 from tests.integration.test_worksheet_batch import scope
 from tests.integration.test_worksheet_adoption import (
-    BASE, CONFIRM, DRAFTS, RECOVER, WORD, _stored, action, adopt, begin, command, confirm,
+    BASE, DRAFTS, RECOVER, WORD, _stored, action, adopt, begin, command, confirm,
     configured_profile, edit, empty, lab, ok, original, sync,
 )
 from tests.integration.test_worksheet_write_plan import FILES, chapter, manual, three, write
@@ -42,7 +43,7 @@ def test_unprepared_suggestions_and_first_creation_never_publish(lab, render):
     assert 'unconfirmed' in cells(render.docs[-1])[1].lower()
     assert _stored(lab) == before and not list(folder.iterdir())
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     before = _stored(lab)
     proof = dict(worksheet_review=ok(client.get(RECOVER))['adoption']['worksheet_review'],
                  creation_review=state['live'].get('creation_review', ''))
@@ -60,7 +61,7 @@ def test_create_preview_never_invents_another_windows_review(lab, render):
     old = request(lab, 'write', 'create', worksheet_review=state['live'].get('worksheet_review', ''),
                   creation_review=state['live'].get('creation_review', ''))
     assert not old['worksheet_review']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     assert action(client, state, 'create').status_code == 409
     assert client.post(PREVIEW, json=old).status_code == 409
     assert not render.docs and not list(folder.iterdir())
@@ -88,7 +89,7 @@ def test_current_buffer_beats_draft_but_never_enters_write(lab, render):
     retained = ok(client.post(PREVIEW, json=dict(body, mode='write')))
     assert not retained['targets'] and retained['excluded'] and render.docs[-1] == before[0]
     assert before == (path.read_bytes(), _stored(lab))
-    ok(client.post(CONFIRM, json=confirm(1, basis=basis)))
+    seed_checked(lab, confirm(1, basis=basis))
     assert client.post(PREVIEW + '/validate', json=validate).status_code == 409
     assert client.post(PREVIEW, json=body).status_code == 409
 
@@ -138,7 +139,7 @@ def test_manual_text_and_external_revision_are_protected(lab, render):
 def test_untouched_results_are_not_applied_by_unrelated_action(lab, render):
     path = original(lab)
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     before = path.read_bytes(), _stored(lab)
     remaining = ok(client.post(PREVIEW, json=request(lab, 'write')))
     assert not remaining['targets'] and cells(render.docs[-1]) == ['', '']
@@ -158,7 +159,7 @@ def test_scene_10_hold_apply_restore_photos_and_reopen(lab, render):
     state = ok(write(client, ok(client.get(BASE)), pair, FILES[:2]))
     basis = ok(client.get(WORD))['basis']
     for step, value in [('1', 'No damage'), ('3', 'No damage. See Figure 1.')]:
-        ok(client.post(CONFIRM, json=confirm(step_token=step, result=value, basis=basis)))
+        seed_checked(lab, confirm(step_token=step, result=value, basis=basis))
 
     def photos():
         current = ok(client.get(BASE))
@@ -192,7 +193,7 @@ def test_scene_10_hold_apply_restore_photos_and_reopen(lab, render):
     ok(adopt(client, dict(save, plan_id=plan['plan_id'])))
     assert content(render.docs[-1]) == content(path.read_bytes())
     assert client.post(PREVIEW, json=request(lab, chapters=[changed])).status_code == 409
-    ok(client.post(CONFIRM, json=confirm(step_token='2', basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(step_token='2', basis=ok(client.get(WORD))['basis']))
     resumed = photos()
     plan = ok(client.post(PREVIEW, json=request(lab, 'write', 'photos', chapters=[resumed])))
     assert not plan['targets'] and plan['edits'] == ['group']
@@ -250,7 +251,7 @@ def test_occupied_word_has_no_enabled_write_and_expires_on_unlock(lab, render, m
     from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
     path = original(lab)
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     before = path.read_bytes(), _stored(lab)
     payload = request(lab, 'write', 'worksheet', token=command(client)['token'])
     with monkeypatch.context() as hold:
@@ -266,7 +267,7 @@ def test_delayed_signing_during_render_and_matrix_switch_discard_the_pdf(lab, re
     client = lab['client']
     path = original(lab)
     basis = ok(client.get(WORD))['basis']
-    render.on_render = lambda: ok(client.post(CONFIRM, json=confirm(basis=basis)))
+    render.on_render = lambda: seed_checked(lab, confirm(basis=basis))
     body = request(lab)
     assert client.post(PREVIEW, json=body).status_code == 409
     assert client.post(PREVIEW, json=dict(body, matrix_id='other')).status_code == 409
@@ -307,7 +308,7 @@ def test_worksheet_edit_downgrades_visible_success_without_altering_written_rece
     title.insert_paragraph_before('All tests were successful.')
     doc.save(path)
     sync(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage', basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(result='No damage', basis=ok(client.get(WORD))['basis']))
     ok(adopt(client, command(client)))
     before = _stored(lab), path.read_bytes()
     row = edit(result='Check for cracks', comment='Pending', basis=ok(client.get(WORD))['basis'],

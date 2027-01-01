@@ -5,9 +5,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_measurement_api import electrical
 from tests.integration.test_incremental_report_save import (
-    BASE, SAVE, PREVIEW, WORD, DRAFTS, CONFIRM, RECOVER, _stored, begin,
+    BASE, SAVE, PREVIEW, WORD, DRAFTS, RECOVER, _stored, begin,
     configured_profile, confirm, edit, empty, lab, manual, ok, original, render,
     snapshot, submit, sync, _text, _gallery, FILES, group_edit, package,
 )
@@ -22,7 +23,7 @@ def test_installed_and_db_interrupted_recovers_exact_receipt_once(lab, render, m
         path = folder / state['live']['file_name']
         changes = [_text(client, state, 1, 'Retained purpose.'),
                    group_edit(client, state, [_gallery(0, 'Setup')], FILES[:1])]
-        ok(client.post(CONFIRM, json=confirm(result='No damage')))
+        seed_checked(lab, confirm(result='No damage'))
     else:
         path = original(lab)
         state = sync(client)
@@ -66,10 +67,10 @@ def test_changed_signature_or_external_word_invalidates_preview(lab, render):
     path = original(lab)
     initial = path.read_bytes()
     basis = ok(client.get(WORD))['basis']
-    ok(client.post(CONFIRM, json=confirm(basis=basis)))
+    seed_checked(lab, confirm(basis=basis))
     body = snapshot(lab)
     view = ok(client.post(PREVIEW, json=body))
-    ok(client.post(CONFIRM, json=confirm(1, basis=basis, result='No damage')))
+    seed_checked(lab, confirm(1, basis=basis, result='No damage'))
     assert client.post(PREVIEW+'/validate', json=dict(body, input_id=view['input_id'])).status_code == 409
     assert client.post(SAVE, json=submit(body, plan_id=view['plan_id'])).status_code == 409
     assert client.post(SAVE, json=submit(body)).status_code == 409
@@ -88,7 +89,7 @@ def test_edited_wording_preserves_previous_version_and_cannot_carry_forward_sign
     client = lab['client']
     folder, _ = empty(lab)
     begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     state = ok(client.post(SAVE, json=submit(snapshot(lab))))['state']
     path = folder / state['live']['file_name']
     original = path.read_bytes()
@@ -105,7 +106,8 @@ def test_edited_wording_preserves_previous_version_and_cannot_carry_forward_sign
     assert 'Updated purpose.' in Document(path)._element.xml
     row = ok(client.get(RECOVER))['rows'][0]
     assert row['result'] == 'Recheck' and not row['decision'] and row['body_written']
-    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['Recheck', 'Pass']
+    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['Recheck', 'Pending']
+    assert row['historical_decision']['comment'] == 'Pass'
     assert client.get(state['outputs'][-1]['download_url']).content == original
     assert client.post(SAVE, json=dict(body, chapters=[])).status_code == 409
 
@@ -141,7 +143,7 @@ def test_joint_save_does_not_authorize_a_conclusion_review(lab, render):
 def test_failed_file_save_never_commits_and_retry_checks_latest_version(lab, monkeypatch):
     client = lab['client']
     path = original(lab)
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     request = submit(snapshot(lab))
     other = submit(snapshot(lab))
     before = path.read_bytes(), _stored(lab)
@@ -160,7 +162,7 @@ def test_failed_file_save_never_commits_and_retry_checks_latest_version(lab, mon
 def test_delivery_protection_blocks_incremental_publication(lab, reason):
     path = original(lab)
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     from dataclasses import replace
     from backend.application.public_folder_workflow_service import PublicFolderWorkflowState
     from backend.infrastructure.storage.repositories.public_folder_workflow import PublicFolderWorkflowRepository

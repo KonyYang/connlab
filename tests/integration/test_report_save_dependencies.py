@@ -12,12 +12,13 @@ import pytest
 from backend.api import dependencies
 from backend.api.routes_report_chapters import SampleWrite
 from backend.infrastructure.office.test_report_document_gateway import TestReportDocumentGateway as EquipmentWriter
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_report_composition import action, group_edit
 from tests.integration.test_report_group_photos import FILES, chapter, write
 from tests.integration.test_report_revision import _selection, initial_release_draft
 from tests.integration.test_report_save_plan import run
 from tests.integration.test_worksheet_adoption import (
-    CONFIRM, DRAFTS, WORD, _stored, begin, configured_profile, confirm, edit, empty, lab, ok, original, sync,
+    DRAFTS, WORD, _stored, begin, configured_profile, confirm, edit, empty, lab, ok, original, sync,
 )
 
 
@@ -71,7 +72,7 @@ def test_result_and_narrative_follow_both_group_swaps_then_sample_insertion(lab,
     path, edits = galleries
     before = path.read_bytes()
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 3.')))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 3.'))
     doc, rows, applied, excluded = _project(lab, edits)
     assert not excluded and [a['index'] for a in applied] == [3, 2, 1, 0]
     assert len(doc.inline_shapes) == 5
@@ -150,7 +151,7 @@ def test_prepared_draft_combines_equipment_narratives_table_and_reviewed_results
     client = lab['client']
     _catalog(lab, monkeypatch)
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     rev = state['revision']
     equipment = action('equipment', dict(expected_revision=rev, report_ids=['DG-L-0002'],
                                          expected_sha256=state['outputs'][-1]['artifact']['sha256']))
@@ -455,7 +456,7 @@ def test_missing_photo_cannot_lend_its_number_to_a_signed_result_or_purpose(lab,
     else:
         sample['files'][0].pop('content')
     purpose = _text(client, state, 1, 'See Figure 1.')
-    ok(client.post(CONFIRM, json=confirm(result='No damage. See Figure 1.')))
+    seed_checked(lab, confirm(result='No damage. See Figure 1.'))
     before = _stored(lab)
     data, plan = run(lab, chapters=[purpose, sample])
     doc = Document(BytesIO(data))
@@ -599,7 +600,7 @@ def test_missing_eighth_preserves_signed_reference_and_sample_text_with_retained
     client = lab['client']
     state, path, group, _ = seven_photos
     original_bytes = path.read_bytes()
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 7.')))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 7.'))
     current = chapter(client, state, 3)['photo_plan']['groups']
     sample = _sample(client, state, [_paragraph(client, state, 'See Figures 1&2.')], current)
     doc, rows, _, excluded = _project(lab, [sample, group])
@@ -663,7 +664,7 @@ def test_missing_replacement_does_not_borrow_the_old_number_for_wording_or_a_sig
     purpose = _text(client, state, 1, 'New setup. See Figure 3.')
     sample = action('chapter', dict(expected_revision=state['revision'],
                     chapter_id=chapter(client, state, 3)['id'], edits=[_paragraph(client, state, 'See Figure 2.')]))
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 3.')))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis'], result='No damage. See Figure 3.'))
     doc, rows, _, excluded = _project(lab, [purpose, sample, group])
     assert 'See Figure 2.' in _paragraphs(doc)
     assert 'New setup. See Figure 3.' not in _paragraphs(doc) and not rows, excluded
@@ -694,7 +695,7 @@ def test_private_receipt_follows_each_move_without_resigning(lab, galleries, pre
     path, edits = galleries
     before, client = path.read_bytes(), lab['client']
     basis = ok(client.get(WORD))['basis']
-    signed = ok(client.post(CONFIRM, json=confirm(basis=basis, result='No damage. See Figure 3.')))
+    signed = seed_checked(lab, confirm(basis=basis, result='No damage. See Figure 3.'))
     if previously_written:
         ok(adopt(client, command(client)))
         before = path.read_bytes()
@@ -779,7 +780,7 @@ def test_new_upload_does_not_lend_its_number_to_a_signature_or_replace_a_staged_
     empty(lab)
     client = lab['client']
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='See Figure 1.')))
+    seed_checked(lab, confirm(result='See Figure 1.'))
     sample = _sample(client, state, [_paragraph(client, state)], [_gallery(0, 'Conflict')],
                      [(FILES[0][0], FILES[1][1])])
     group = group_edit(client, state, [_gallery(0, 'Accepted')], FILES[:1])

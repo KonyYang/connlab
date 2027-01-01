@@ -855,7 +855,7 @@ class ReportAuthoringService:
 
             basis['result_stamp'] = result_identity(self, state)
             drafts = self.worksheet().store.rows(state.project_id, matrix)
-            project_current = any(row.get('historical_version') or row.get('execution_details') for row in drafts)
+            project_current = any(row.get('current_execution') or row.get('execution_details') for row in drafts)
         if project_current:
             from contextlib import nullcontext
             from .current_projection import OutputView
@@ -871,10 +871,10 @@ class ReportAuthoringService:
         else:
             content = self.assets.compose_report(stored, template_bytes=template)
             if matrix:
-                from .current_projection import check_retained_measurements
+                from .current_projection import check_retained_results
 
                 # A verified measurement can supersede an intact signed row without editing the saved layout.
-                check_retained_measurements(self, state.project_id, matrix, content, drafts)
+                check_retained_results(self, state.project_id, matrix, content, drafts)
         checksum = sha256(content).hexdigest()
         # Staging caches by source checksum. Never reuse the unprojected layout's path.
         candidate = replace(artifact, sha256=checksum, size_bytes=len(content))

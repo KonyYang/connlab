@@ -7,6 +7,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
 from .delivery_scope import STEP_KEYS, step_key
 from .live import bound, latest
+from .ordinary_history import ordinary_confirmation
 from .worksheet_adoption import (
     Comparison, _active, _cells, _digest, _index, _key, _signature, _target,
     creation_ticket, project_drafts,
@@ -29,7 +30,7 @@ def _guard(ws, plan, drafts, *, state=None, records=()):
     versions = [(step_key(d), d['version']) for d in drafts]
     def reviewed(rows):
         return {step_key(d): d.get('quick_issue') for d in rows
-                if d.get('quick_fill') or d.get('tested_confirmation') or d.get('fill_scope')}
+                if ordinary_confirmation(d) or d.get('quick_fill') or d.get('tested_confirmation') or d.get('fill_scope')}
 
     checks = reviewed(drafts)
     measurements = {step_key(r): r['signature'] for r in records if r.get('measurement')}
@@ -37,10 +38,10 @@ def _guard(ws, plan, drafts, *, state=None, records=()):
     def verify():
         current = ws._plan(project, matrix)
         rows = ws.recover_plan(current)['rows'] if checks else ws.store.rows(project, matrix)
-        if checks and reviewed(rows) != checks:
-            raise Conflict('Testing or review changed during save. Check the current results.')
         if token != ws._review_token(current) or versions != [(step_key(d), d['version']) for d in rows]:
             raise Conflict('Worksheet or Matrix changed during save. Refresh and review the current steps.')
+        if checks and reviewed(rows) != checks:
+            raise Conflict('Testing or review changed during save. Check the current results.')
         if measurements:
             projected = project_drafts(ws, _recover(ws, current), state=state, include_measurement_writes=True)
             eligible = {step_key(r): _signature(r) for r in projected.get('measurement_writes', ())

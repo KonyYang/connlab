@@ -99,11 +99,12 @@ def _projection_row(comparison, row):
 
 def _retain_body(comparison, rows, current_rows, info):
     """A split elsewhere must not turn an untouched historical cell into a blank."""
+    from .ordinary_history import ordinary_confirmation
     keep = set()
     for draft in rows:
         key = step_key(draft)
         proposed = current_rows.get(key)
-        if proposed is None or draft.get('historical_version'):
+        if proposed is None or draft.get('historical_version') or ordinary_confirmation(draft):
             continue
         group, step = _target(comparison.plan, draft)
         entry = comparison.cache[comparison.basis].get(_key(group, step))
@@ -134,7 +135,8 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     basis = sha256(data).hexdigest()
     result = deepcopy(inputs.drafts)
     comparison = Comparison(ws, state, matrix, data, basis)
-    parents = [r for r in result['rows'] if r.get('execution_details') or r.get('historical_version')]
+    parents = [r for r in result['rows'] if r.get('execution_details')
+               or r.get('historical_version') and (state.live or {}).get('internal')]
     adopted = []
     if parents and (not blank_result_grid(state) or any(r.get('detail_origin') for r in parents)):
         if reason := detail_blocker(state):
@@ -165,6 +167,33 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     linked = {step_key(item) for item in result['blocked']}
     if result['rows']:
         linked.update(retained_dataset_steps(ws, matrix))
+    if current_rows:
+        from .ordinary_history import ordinary_confirmation
+        for row in result['rows']:
+            key = step_key(row)
+            if (key in current_rows and not row.get('current_execution') and not ordinary_confirmation(row)
+                    and not row.get('execution_details')):
+                group, step = _target(matrix, row)
+                location = _key(group, step)
+                entry = comparison.cache[basis].get(location)
+                if key in linked:
+                    del current_rows[key]
+                    continue
+                if not _compatible(step, entry) or any(entry[2]) and not comparison.owns_text(
+                        comparison.text.get(key), location, entry):
+                    raise Conflict(f"Group {group['label']} · Step {step['token']} · Compare the saved Word cells with the current observation.")
+            if key in current_rows and ordinary_confirmation(row):
+                if key in linked:
+                    del current_rows[key]
+                    continue
+                checked = comparison.check(dict(row, quick_issue=None)) if not any(_cells(current_rows[key])) else comparison.check(row)
+                group, step = _target(matrix, row)
+                was_pending = (checked.get('decision') or {}).get('outcome') == 'pending'
+                if (was_pending and not checked.get('word_state') and not checked['base_result'] and not checked['base_comment']
+                        and _compatible(step, comparison.cache[basis].get(_key(group, step)))):
+                    continue
+                if checked.get('word_state') not in ('ready', 'written') or not checked.get('decision'):
+                    raise Conflict(f"Group {group['label']} · Step {step['token']} · Compare the original observation with Chapter 6.")
     # A chapter save must not install independently saved results into the template's
     # original step order. Preview and generation project them onto the current plan.
     independent = comparison.independent_steps(result) if current_rows is None and live['status'] == 'current' else set()

@@ -10,6 +10,7 @@ import pytest
 from docx import Document
 from lxml import etree
 from PIL import Image
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_worksheet_drafts import configured_profile
 from tests.integration.test_incremental_report_save import (
     BASE, SAVE, WORD, DRAFTS, RECOVER, _stored, lab, empty, original, ok, snapshot,
@@ -780,7 +781,7 @@ def test_appendix_text_works_without_flattening_protected_content(lab, render):
 
 
 def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(lab):
-    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
+    from tests.integration.test_worksheet_drafts import confirm
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
     client = lab['client']
     path = original(lab)
@@ -789,7 +790,7 @@ def test_external_change_does_not_revoke_visual_review_but_matrix_change_does(la
     doc = Document(path)
     doc.add_paragraph('Independent external edit')
     doc.save(path)
-    ok(client.post(CONFIRM, json=confirm(basis=basis, result='No damage')))
+    seed_checked(lab, confirm(basis=basis, result='No damage'))
     path.unlink()
     row = ok(client.get(RECOVER))['rows'][0]
     assert row['decision'] and row['decision']['outcome'] == 'pass'
@@ -879,9 +880,9 @@ def test_migration_resolves_prior_installation_before_source_selection(lab, monk
 
 
 def test_internal_apply_signed_rows_has_no_external_side_effect(lab):
-    from tests.integration.test_worksheet_adoption import command, adopt as apply_signed, CONFIRM, confirm
+    from tests.integration.test_worksheet_adoption import command, adopt as apply_signed, confirm
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm()))
+    seed_checked(lab, confirm())
     path = original(lab)
     state = adopt(lab)
     path.unlink()
@@ -892,10 +893,10 @@ def test_internal_apply_signed_rows_has_no_external_side_effect(lab):
 
 def test_internal_basis_review_points_to_the_matrix_without_a_word_dependency(lab):
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
-    from tests.integration.test_worksheet_adoption import command, adopt as apply_signed, CONFIRM, confirm, PLAN
+    from tests.integration.test_worksheet_adoption import command, adopt as apply_signed, confirm, PLAN
 
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm()))
+    seed_checked(lab, confirm())
     path = original(lab)
     adopt(lab)
     ok(apply_signed(client, command(client)))

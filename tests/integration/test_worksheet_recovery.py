@@ -7,8 +7,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_worksheet_adoption import (
-    CONFIRM, RECOVER, WORD, _stored, action, adopt, begin, command, configured_profile,
+    RECOVER, WORD, _stored, action, adopt, begin, command, configured_profile,
     confirm, empty, lab, ok, original, sync,
 )
 
@@ -36,7 +37,7 @@ def _no_rewrite(*args, **kwargs):
 @pytest.mark.parametrize('retry', ['sync', 'same request'])
 def test_update_recovers_only_the_original_receipt(lab, monkeypatch, retry):
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    signed = seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     state = _stored(lab)
     request = command(client)
@@ -54,7 +55,7 @@ def test_update_recovers_only_the_original_receipt(lab, monkeypatch, retry):
     assert saved.outputs[-1]['evidence']['worksheet_request'] == request['request_id']
     assert path.read_bytes() == published
     row = ok(client.get(RECOVER))['rows'][0]
-    assert row['word_state'] == 'written' and row['decision'] == signed['decision'] and row['version'] == 1
+    assert row['word_state'] == 'written' and row['decision'] is None and row['historical_decision']['outcome'] == signed['decision']['outcome'] and row['version'] == 1
     assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['No damage', 'Pass']
 
 
@@ -64,7 +65,7 @@ def test_first_creation_never_replaces_published_rows_with_empty_template(lab, m
     folder, _ = empty(lab)
     state = begin(client)
     path = folder / state['live']['file_name']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     ticket = ok(client.get(RECOVER))['adoption']['worksheet_review']
     with interrupted(monkeypatch, path):
         assert action(client, state, 'create', worksheet_review=ticket).status_code == 409
@@ -82,7 +83,7 @@ def test_first_creation_never_replaces_published_rows_with_empty_template(lab, m
 @pytest.mark.parametrize('change', ['same text', 'exact file copy'])
 def test_external_replacement_after_interruption_is_not_a_publication_receipt(lab, monkeypatch, change):
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     request = command(client)
     with interrupted(monkeypatch, path):
@@ -106,7 +107,7 @@ def test_external_replacement_after_interruption_is_not_a_publication_receipt(la
 def test_second_commit_interruption_keeps_receipt_and_history_retryable(lab, monkeypatch):
     from tests.integration.test_live_report import LIVE
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     state = _stored(lab)
     request = command(client)
@@ -124,7 +125,7 @@ def test_second_commit_interruption_keeps_receipt_and_history_retryable(lab, mon
 def test_staged_but_not_installed_candidate_is_not_a_receipt(lab, monkeypatch):
     from backend.infrastructure.office.report_authoring import live_files
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     state = _stored(lab)
     request = command(client)

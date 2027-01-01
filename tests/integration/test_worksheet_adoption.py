@@ -8,6 +8,7 @@ import pytest
 
 from backend.application.report_authoring.delivery_scope import step_key
 
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_live_report import lab, BASE, official_report, sync, ok, empty
 from tests.integration.test_report_first_entry import action, begin
 from tests.integration.test_measurement_api import electrical
@@ -104,10 +105,10 @@ def test_internal_report_adopts_the_exact_current_resistance_review(electrical, 
 
 def test_signed_before_word_then_partial_apply_retry_reopen_withdraw(lab):
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm()))
+    signed = seed_checked(lab, confirm())
     path = original(lab)
     before = ok(client.get(RECOVER))
-    assert before['rows'][0]['decision'] == signed['decision']
+    assert before['rows'][0]['decision'] is None and before['rows'][0]['historical_decision']['outcome'] == 'pass'
     assert before['rows'][0]['basis'] == ok(client.get(WORD))['basis']
     assert before['adoption']['ready'] == 1
     assert not coverage(client)['applied_result_ids']
@@ -120,14 +121,14 @@ def test_signed_before_word_then_partial_apply_retry_reopen_withdraw(lab):
     assert ok(adopt(client, command(client)))['saved'] == 0
     assert _stored(lab) == current and after == path.read_bytes()
     row = ok(client.get(RECOVER))['rows'][0]
-    assert row['word_state'] == 'written' and row['version'] == 1 and row['decision'] == signed['decision']
+    assert row['word_state'] == 'written' and row['version'] == 1 and row['decision'] is None and row['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at']
     assert coverage(client)['status'] == 'ready' and coverage(client)['applied_result_ids']
     doc = Document(path)
     doc.add_paragraph('Equipment note')
     doc.save(path)
     sync(client)
     row = ok(client.get(RECOVER))['rows'][0]
-    assert row['decision'] == signed['decision'] and row['word_state'] == 'written'
+    assert row['decision'] is None and row['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at'] and row['word_state'] == 'written'
     ok(client.post(DRAFTS, json=edit(1, result='Changed', basis=row['basis'],
                                    base_result=signed['result'], base_comment='Pass')))
     row = ok(client.get(RECOVER))['rows'][0]
@@ -140,9 +141,9 @@ def test_separate_revision_and_external_original_are_never_overwritten(lab):
     client = lab['client']
     path = original(lab)
     basis = ok(client.get(WORD))['basis']
-    ok(client.post(CONFIRM, json=confirm(basis=basis)))
+    seed_checked(lab, confirm(basis=basis))
     request = command(client)
-    ok(client.post(CONFIRM, json=confirm(1, basis=basis, result='No damage')))
+    seed_checked(lab, confirm(1, basis=basis, result='No damage'))
     assert adopt(client, request).status_code == 409
     current = command(client)
     doc = Document(path)
@@ -160,7 +161,7 @@ def test_first_create_checks_signature_set_and_adopts_confirmed_only(lab):
     client = lab['client']
     folder, _ = empty(lab)
     state = begin(client)
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     assert action(client, state, 'create').status_code == 409
     ticket = ok(client.get(RECOVER))['adoption']['worksheet_review']
     state = ok(action(client, state, 'create', worksheet_review=ticket))
@@ -178,7 +179,7 @@ def review(lab):
 def test_review_and_conclusion_cannot_credit_withdrawn_word_pass(lab):
     from backend.application.report_authoring.conclusion_draft import _outcome, _lacks_result_record
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     original(lab)
     assert ok(adopt(client, command(client)))['written'] == 1
     before = review(lab)
@@ -186,10 +187,8 @@ def test_review_and_conclusion_cannot_credit_withdrawn_word_pass(lab):
     assert _outcome(coverage(client)) == 'pass'
     drafts = ok(client.get(RECOVER))
     row = drafts['rows'][0]
-    cmd = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
-               review_token=drafts['review_token'], rows=[edit(1, basis=row['basis'], base_result='No damage',
-                                                                result='No damage', base_comment='Pass')])
-    ok(client.post(PLAN + '/batch', json=cmd))
+    ok(client.post(DRAFTS, json=edit(1, basis=row['basis'], base_result='No damage', base_comment='Pass',
+                                     result='Rechecking the surface', comment='Pending')))
     after = review(lab)
     assert before['review_sha256'] != after['review_sha256']
     assert not after['complete'] and any(i['code'] == 'worksheet_review' for i in after['findings'])
@@ -200,7 +199,7 @@ def test_review_and_conclusion_cannot_credit_withdrawn_word_pass(lab):
 def test_failed_publish_is_retryable_and_never_records_a_false_receipt(lab, monkeypatch):
     from backend.infrastructure.office.report_authoring.live_files import LiveReportFiles
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     request = command(client)
     before, original_bytes = _stored(lab), path.read_bytes()
@@ -287,7 +286,7 @@ def test_unpublished_figure_reference_cannot_silently_switch_photographs(lab):
     from tests.integration.test_report_group_photos import FILES, chapter, write
 
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage. See Figure 1.')))
+    seed_checked(lab, confirm(result='No damage. See Figure 1.'))
     path = original(lab)
     state = ok(client.get(BASE))
     pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
@@ -306,7 +305,7 @@ def test_unpublished_external_citation_does_not_pin_the_local_photo(lab):
 
     client = lab['client']
     text = 'No damage. See Figure 1 of the product specification GS-12-2226.'
-    signed = ok(client.post(CONFIRM, json=confirm(result=text)))
+    signed = seed_checked(lab, confirm(result=text))
     original(lab)
     pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
     updated = ok(write(client, ok(client.get(BASE)), pair, FILES[:2]))
@@ -314,7 +313,7 @@ def test_unpublished_external_citation_does_not_pin_the_local_photo(lab):
     groups[0]['photos'].pop(0)
     ok(write(client, updated, groups))
     row, = ok(client.get(RECOVER))['rows']
-    assert row['result'] == text and row['decision'] == signed['decision']
+    assert row['result'] == text and row['decision'] is None and row['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at']
     assert ok(adopt(client, command(client)))['saved'] == 1
 
 
@@ -322,7 +321,7 @@ def test_renumbering_follows_photo_identity_without_resigning(lab):
     from tests.integration.test_report_group_photos import FILES, chapter, write
 
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm(result='No damage. See Figure 1.')))
+    signed = seed_checked(lab, confirm(result='No damage. See Figure 1.'))
     path = original(lab)
     state = ok(client.get(BASE))
     pair = [dict(caption='Inspection', photos=[dict(file_index=i) for i in range(2)])]
@@ -337,7 +336,7 @@ def test_renumbering_follows_photo_identity_without_resigning(lab):
     assert len(tables) >= 2, [(len(t.rows), len(t.columns)) for t in tables]
     assert next(t for t in tables if len(t.columns) == 6).rows[1].cells[4].text == 'No damage. See Figure 2.'
     row, = ok(client.get(RECOVER))['rows']
-    assert row['decision'] == signed['decision'] and row['version'] == signed['version']
+    assert row['decision'] is None and row['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at'] and row['version'] == signed['version']
     assert row['word_state'] == 'written' and row['base_result'].endswith('Figure 2.')
     assert coverage(client)['applied_result_ids']
     assert ok(adopt(client, command(client)))['saved'] == 0
@@ -346,24 +345,19 @@ def test_renumbering_follows_photo_identity_without_resigning(lab):
     groups[0]['photos'].pop()
     assert write(client, updated, groups).status_code in (409, 422)
     assert path.read_bytes() == before
-    drafts = ok(client.get(RECOVER))
-    withdrawal = edit(1, basis=row['basis'], base_result=row['base_result'], base_comment='Pass',
-                      result=signed['result'])
-    cmd = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
-               review_token=drafts['review_token'], rows=[withdrawal])
-    ok(client.post(PLAN + '/batch', json=cmd))
+    correction = edit(1, basis=row['basis'], base_result=row['base_result'], base_comment='Pass',
+                      result=row['base_result'], comment='Pending', comment_edited=True)
+    ok(client.post(DRAFTS, json=correction))
     pending, = ok(client.get(RECOVER))['rows']
     assert pending['word_state'] == 'outdated' and pending['result'] == 'No damage. See Figure 2.'
-    signed_again = ok(client.post(CONFIRM, json=confirm(2, result=pending['result'], basis=row['basis'],
-                                                    base_result=row['base_result'], base_comment='Pass')))
-    assert signed_again['result'] == pending['result']
-    assert ok(adopt(client, command(client)))['saved'] == 1
+    assert pending['decision'] is None and pending['comment'] == 'Pending'
+    assert pending['historical_decision']['result'] == signed['result']
     assert path.read_bytes() == before
 
 
 def test_human_clear_after_adoption_does_not_reactivate_pre_word_signature(lab):
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     request = command(client)
     assert ok(adopt(client, request))['saved'] == 1
@@ -393,11 +387,11 @@ def test_clearing_method_conditions_blocks_signing_and_previous_applicability(la
     doc.save(path)
     sync(client)
     basis = ok(client.get(WORD))['basis']
-    assert client.post(CONFIRM, json=confirm(basis=basis)).status_code == 409
+    assert client.post(CONFIRM, json=confirm(basis=basis)).status_code == 404
     table.cell(1, 2).text = 'C1'
     doc.save(path)
     sync(client)
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis']))
     assert ok(client.get(RECOVER))['adoption']['ready'] == 1
     table.cell(1, 2).text = 'C2'
     doc.save(path)

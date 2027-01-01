@@ -5,9 +5,10 @@ from docx import Document
 
 from backend.infrastructure.office.report_authoring import worksheet_writer
 from backend.infrastructure.storage.repositories.public_folder_workflow import PublicFolderWorkflowRepository
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_measurement_api import BASE, book, choice, command, electrical, upload
 from tests.integration.test_worksheet_adoption import (
-    CONFIRM, DRAFTS, PLAN, RECOVER, WORD, _stored, configured_profile, confirm, edit, lab, ok, original,
+    DRAFTS, PLAN, RECOVER, WORD, _stored, configured_profile, confirm, edit, lab, ok, original,
 )
 from tests.integration.test_results_worksheet import _source, official_report
 
@@ -49,7 +50,7 @@ def test_original_manual_changes_duplicates_and_ambiguous_reports_stay_read_only
 
 def test_read_once_per_check_rechecks_external_changes_and_preserves_history(lab, monkeypatch):
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm()))
+    signed = seed_checked(lab, confirm())
     path = original(lab)
     before = _stored(lab)
     separate = dict(word=ok(client.get(WORD)), drafts=ok(client.get(RECOVER)))
@@ -63,7 +64,9 @@ def test_read_once_per_check_rechecks_external_changes_and_preserves_history(lab
     monkeypatch.setattr(worksheet_writer, 'read_worksheet', record)
     response = ok(client.get(CHECK))
     assert response == separate and calls == [path.read_bytes()]
-    assert response['drafts']['rows'][0]['decision'] == signed['decision']
+    first = response['drafts']['rows'][0]
+    assert first['decision'] is None
+    assert first['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at']
     doc = Document(path)
     next(t for t in doc.tables if len(t.columns) == 6).rows[1].cells[4].text = 'Hand edit'
     doc.save(path)
@@ -77,7 +80,7 @@ def test_read_once_per_check_rechecks_external_changes_and_preserves_history(lab
 
 def test_unreadable_result_table_cannot_release_an_existing_signature(lab, monkeypatch):
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm()))
+    seed_checked(lab, confirm())
     path = original(lab)
     doc = Document(path)
     table = next(t for t in doc.tables if len(t.columns) == 6)

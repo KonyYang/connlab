@@ -18,8 +18,16 @@ def supports_current_result(step):
 
 
 def supports_ordinary_entry(step):
-    """Display and project the same ordinary results, without expanding N/A eligibility."""
-    return supports_current_result(step) or bool(current_inspection(step).get('qualitative') and not step.get('metrics'))
+    """Manual results use Done, including custom steps without an inspection template."""
+    return not step.get('metrics') or supports_current_result(step)
+
+
+def authored_ordinary_entry(step, draft):
+    """Earlier manual drafts recorded cell authorship before the current_execution flag existed."""
+    return bool(supports_ordinary_entry(step) and draft.get('body_fields') and not any(draft.get(k) for k in (
+        'decision', 'measurement_id', 'temperature_basis', 'retest_completion', 'revocation', 'suggestion_id',
+        'quick_fill', 'tested_confirmation', 'prior_execution', 'execution_details', 'excluded_from_execution',
+    )))
 
 
 def _reading(value):

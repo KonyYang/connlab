@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import ok
 from tests.integration.test_workspace_progress import STATUS, check, seven, exclude
@@ -106,7 +107,7 @@ def test_reasons_and_guarded_stop_with_backfill(lab):
     assert check(client)['status'] == 'stopped'
     assert manage(client, 'reopen', reason='Replacements')['groups'][0]['status'] == 'in_progress'
     assert client.post(MANAGE, json=proposal(client, 'request', ['2'], reason='Never tested')).status_code == 409
-    exclude(client)
+    exclude(lab)
     assert client.post(MANAGE, json=proposal(client, 'request', ['7'], reason='Excluded')).status_code == 409
     manage(client, 'request', ['1'], reason='Check damage')
     manage(client, 'hold', reason='Customer request')
@@ -248,7 +249,8 @@ def test_twelve_group_mix_includes_two_historical_and_excludes_only_na(lab):
     from backend.infrastructure.storage.models_confirmed_matrix_authority import (
         ConfirmedMatrixCellModel as Cell, ConfirmedMatrixGroupModel as Group)
     from backend.infrastructure.storage.models_project_matrix_draft import ProjectMatrixDraftGroupModel as Draft
-    from tests.integration.test_worksheet_tested import ROW, CONFIRM, confirm
+    from tests.integration.test_worksheet_tested import ROW
+    from tests.integration.test_worksheet_drafts import confirm
 
     client = seven(lab)
     with lab['factory']() as db:
@@ -281,8 +283,8 @@ def test_twelve_group_mix_includes_two_historical_and_excludes_only_na(lab):
         ok(client.post(TESTED, json=command(i-3, token='1', group_id=f'g{i}')))
     manage(client, 'hold', group_id='g9', reason='Awaiting samples')
     manage(client, 'stop', group_id='g10', reason='Project scope change', confirmed=True)
-    ok(client.post(CONFIRM, json=confirm(group_id='g11', outcome='not_applicable', result='N/A',
-                                        comment='', observation='Customer scope')))
+    seed_signed(lab, confirm(group_id='g11', outcome='not_applicable', result='N/A',
+                                        comment='', observation='Customer scope'))
     check(client)
     view = ok(client.get(STATUS))
     assert (view['completed_count'], view['total_count']) == (6, 11)
@@ -411,15 +413,15 @@ def test_management_prefers_current_session_over_the_profile(lab):
 def test_new_manual_word_failure_survives_a_retested_previous_fail(lab):
     from backend.api.routes_local_identity import get_profile_service
     from tests.integration.test_status_evidence import Document, evidence, key, original, sync
-    from tests.integration.test_worksheet_adoption import CONFIRM, WORD, confirm, adopt, command as adoption
+    from tests.integration.test_worksheet_adoption import WORD, confirm, adopt, command as adoption
 
     client = lab['client']
     get_profile_service(lab['settings']).save('Engineer')
     path = original(lab)
     failed = dict(result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail')
-    ok(client.post(CONFIRM, json=confirm(**failed, basis=ok(client.get(WORD))['basis'])))
-    assert ok(adopt(client, adoption(client)))['saved'] == 1
     ok(client.post(TESTED, json=group_command(client, 0)))
+    seed_signed(lab, confirm(**failed, basis=ok(client.get(WORD))['basis']))
+    assert ok(adopt(client, adoption(client)))['saved'] == 1
     manage(client, 'request', ['1'], reason='Check fracture')
     manage(client, 'complete', ['1'])
     first = evidence(lab)[key()]

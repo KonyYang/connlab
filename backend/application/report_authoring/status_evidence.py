@@ -15,6 +15,7 @@ from .first_report import preparing
 from .llcr_projection import applied_dataset_evidence
 from .live import latest
 from .measurement_summary import measurement_rows
+from .ordinary_history import ordinary_confirmation
 from .results_worksheet import _source
 from .worksheet_adoption import (
     Comparison, _ERRORS, _cells, _compatible, _key, _observation_compatible, _professional, _same_facts, matches_table,
@@ -196,6 +197,16 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
                           saved_comment=draft['comment'] if 'comment' in fields else '')
             return _authored_values(draft, fields)
         return ()
+    if ordinary_confirmation(draft):
+        # The old signature belongs to the archived observation. Only the current
+        # execution ledger plus compatible result cells can finish this step.
+        result.update(decision=None, current_result=True, saved_result=checked['result'],
+                      saved_comment=checked['comment'], previous_fail=False)
+        from .current_results import result_conflict
+        if reason := result_conflict(step, checked):
+            result['result_conflict'] = reason
+            _review(result, reason)
+        return ()
     result.update(decision=decision, pending=pending, saved_result=checked['result'],
                   suggestion=bool(draft.get('suggestion_id') and not decision),
                   verified_pass=decision == 'pass', verified_fail=decision == 'fail')
@@ -211,8 +222,8 @@ def _observation(result, group, step, draft, linked, comparison, has_word):
     return authored
 
 
-def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
-    from .current_results import result_conflict, supports_ordinary_entry
+def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, internal_editor=False):
+    from .current_results import authored_ordinary_entry, result_conflict, supports_ordinary_entry
     from .result_templates import missing_reading
     by_key = {step_key(d): d for d in drafts}
     if comparison and any(d.get('measurement_id') for d in by_key.values()):
@@ -244,15 +255,26 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
                     row['result_conflict'] = reason
                     _review(row, reason)
                 continue
-            if (draft and draft.get('current_execution') and not row['linked']
+            current_entry = (draft and (draft.get('current_execution') or authored_ordinary_entry(step, draft))
+                    and not row['linked']
                     and not any(draft.get(k) for k in ('decision', 'suggestion_id', 'revocation', 'temperature_basis'))
                     and supports_ordinary_entry(step)
-                    and _verdict(draft['comment']) != 'not_applicable'):
+                    and _verdict(draft['comment']) != 'not_applicable')
+            independent = (draft and draft.get('current_execution') and
+                           (internal_editor or comparison and (comparison.state.live or {}).get('internal')))
+            unverified_word = has_word and comparison is None and not internal_editor
+            if current_entry and (not has_word or independent or unverified_word and draft.get('current_execution')):
                 # Keep the ordinary workspace separate from signed or imported evidence.
                 fields = authored_fields(draft)
                 row.update(saved_result=draft['result'] if 'result' in fields else '',
                            saved_comment=draft['comment'] if 'comment' in fields else '',
                            draft=True, current_result='comment' in fields)
+                if unverified_word:
+                    row['word_unverified'] = True
+                verdicts = {_verdict(v) for v in _authored_values(draft, fields)}
+                row.update(na_text='not_applicable' in verdicts, reported_fail='fail' in verdicts)
+                if 'accept' in verdicts:
+                    _review(row, 'Review Accept. separately with the engineer.')
                 if {'result', 'comment'} <= fields.keys() and (reason := result_conflict(step, draft)):
                     row['result_conflict'] = reason
                     _review(row, reason)
@@ -261,6 +283,9 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False):
                 continue
             original = _word_cells(row, comparison, group, step, key, former)
             changed = _observation(row, group, step, draft, linked, comparison, has_word)
+            if (current_entry and comparison and row['word_state'] != 'conflict'
+                    and not row['body_basis_review'] and 'comment' in authored_fields(draft)):
+                row['current_result'] = True
             # An automatic Comment is only worksheet wording. Preserve all the
             # specialist checks and do not make this a verified measurement.
             if (draft and draft.get('current_execution') and not row['linked']
@@ -460,7 +485,7 @@ def _finish(rows):
             row.update(previous_fail=False, reported_fail=False)
         elif row['previous_fail']:
             _review(row, _SIGNATURE)
-        elif row['reported_fail']:
+        elif row['reported_fail'] and not row.get('current_result'):
             _review(row, 'Confirm the reported failure in Report.')
         elif row['linked'] and not row['not_applicable'] and not row['verified_pass'] and not row['review_required']:
             _review(row, _SOURCE)
@@ -481,9 +506,9 @@ def _with_history(rows, previous_failures):
     return _finish(rows)
 
 
-def draft_evidence(plan, drafts, linked, *, has_word=False, previous_failures=(), management_events=()):
+def draft_evidence(plan, drafts, linked, *, has_word=False, internal_editor=False, previous_failures=(), management_events=()):
     """Projects can show signed observations and authored text without parsing Word."""
-    rows = _worksheet(plan, drafts, linked, has_word=has_word)
+    rows = _worksheet(plan, drafts, linked, has_word=has_word, internal_editor=internal_editor)
     if management_events:
         limits = retest_evidence.completed_steps(management_events, plan['matrix_id'])
         _retire_decisions(rows, {step_key(d): d for d in drafts}, limits)
