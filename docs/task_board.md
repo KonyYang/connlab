@@ -2200,11 +2200,11 @@
     },
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
       "branch": "codex/workbench-done-result-hint",
       "resources": [],
-      "integrated_head": "e35d6b93fbca68281db42a239dea434ea6e75ef7",
+      "integrated_head": "571bb8330015ca4828277b657896ac650b85f28d",
       "task": {
         "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
         "summary": "工作台悬浮仅显示已 Done 的步骤结果",
@@ -2225,7 +2225,7 @@
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T09:32:59.215400Z",
+        "updated_at": "2027-01-01T09:34:27.495486Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2235,7 +2235,52 @@
           "summary": "User requests that unstarted and cleared steps do not count as pending review until reconfirmed, with history available in details.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+          "subject": "fcb3e989fba2d7b273b9e81c31ad415fcc7f0743",
+          "summary": "Exclude unstarted and cleared steps from Workbench review queues and summary counts. Keep the evidence and re-surface unresolved conflicts when Done is reconfirmed.",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/domain/group_progress.py",
+            "frontend/src/features/project-workbench/GroupStatus.tsx",
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.test.ts",
+            "frontend/src/features/project-workbench/matrixProgress.ts",
+            "tests/integration/test_current_execution.py",
+            "tests/integration/test_current_step_applicability.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "150 front-end tests across status mapping, Workbench Matrix and group management passed. The focused test reproduced the original inclusion before the fix."
+            },
+            {
+              "status": "passed",
+              "summary": "55 isolated back-end integration tests passed. A conflict was excluded before Done, included after Done, excluded after clear and included again after reconfirmation. N/A eligibility and conflict details remained available."
+            },
+            {
+              "status": "passed",
+              "summary": "TypeScript and Vite build passed, with the existing chunk-size warning."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the exact diff, retained evidence and independent execution blockers. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "fcb3e989fba2d7b273b9e81c31ad415fcc7f0743",
+            "primary_before": "81a63286e9016f6890bfd1d115c7dc111fa1780f",
+            "integrated_head": "571bb8330015ca4828277b657896ac650b85f28d",
+            "recovered": false
+          }
+        }
       }
     }
   }
