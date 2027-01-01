@@ -41,7 +41,7 @@ function useRemoteDrafts(edits:WorksheetEdits|undefined,entries:Map<string,Entry
 // decision, adoption may need a fresh ticket after the draft response.
 export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<string,Entry>, refreshing:boolean) {
   const waiting=useRef<((error?:Error)=>void)|undefined>(undefined);
-  const flushing=refreshing || edits?.checking || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
+  const flushing=refreshing || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
   useLayoutEffect(()=>{
     if (!waiting.current) return;
     if (!flushing) waiting.current();
@@ -175,10 +175,10 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         const detailBasis=word.generated_layout || word.status==='current' && drafts.details_editable ? word.basis : undefined;
         edits=new WorksheetEdits(empty?{...drafts,adoption:{
           token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,
-          message:word.status==='none'?'Prepare a report to create Word.':'Confirm a result first.',
-        }}:drafts,internal,plan.revision,detailBasis);
-        // The same verified plan may also be used by a legacy signing view.
-        if (edits.currentExecution) {
+          message:word.status==='none'?'Prepare a report to create Word.':'Enter a result first.',
+        }}:drafts,plan.revision,detailBasis);
+        // Use the verified plan's wording for editable rows without changing the shared Matrix.
+        if (drafts.editable) {
           plan={...plan,groups:plan.groups.map(group=>({...group,rows:group.rows.map(step=>
             step.current_normal_result && !step.metrics?.length && !step.execution_issue
               ? {...step,qualitative:true,normal_result:step.current_normal_result} : step)}))};

@@ -19,7 +19,7 @@ export function worksheetAction(approval:WorksheetAdoption|undefined, status:Wor
     return {action:'blocked',count:0,feedback:approval?.message};
   }
   if (status==='none' || status==='preparing') {
-    return {action:'prepare',count,feedback:count?'Create report to write confirmed results':approval.message};
+    return {action:'prepare',count,feedback:count?'Create report to write results':approval.message};
   }
   if (status!=='current') return {action:'blocked',count:0,feedback:approval.message};
   if (count && approval.can_save && approval.token) {
@@ -28,7 +28,7 @@ export function worksheetAction(approval:WorksheetAdoption|undefined, status:Wor
   if (approval.outdated || approval.conflicts) return {action:'review',count:0,
     feedback:approval.outdated?'Previous results in Word · Review again':'Review Word differences before saving'};
   return {action:'idle',count:0,feedback:approval.written ? approval.written+' written to Word':
-    approval.message || 'Confirm a result first.'};
+    approval.message || 'Enter a result first.'};
 }
 
 export function matchesPublication(receipt:WorksheetReceipt,

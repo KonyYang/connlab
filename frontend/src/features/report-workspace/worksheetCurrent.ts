@@ -1,22 +1,18 @@
 import type {TemperatureCheck,WorksheetRow} from '../../api/resultsWorksheet';
-import type {TestedInput} from '../../api/tested';
 import type {Entry,Row} from './worksheetEdits';
 import {rowKey} from './worksheetReplies';
 
-export type DirectDecision=NonNullable<TestedInput['outcome']>;
-
-export function decisionFor(comment:string):DirectDecision|undefined {
+export function decisionFor(comment:string):'pass'|'fail'|undefined {
   switch(comment.trim().toLowerCase().replace(/[.。]+$/,'')) {
     case 'pass': return 'pass';
     case 'fail': case 'failed': return 'fail';
   }
 }
 
-export function resultOptions(row:WorksheetRow,current=false) {
+export function resultOptions(row:WorksheetRow) {
   if (!row.qualitative || row.metrics?.length) return [];
   const specific=row.category==='Coding' || row.category==='Mis-mating';
-  const choices=[row.normal_result,...(!current?row.normal_alternatives??[]:[]),
-    ...(!current || specific?row.wordings??[]:[])];
+  const choices=[row.normal_result,...(specific?row.wordings??[]:[])];
   return [...new Set(choices.filter((text):text is string=>!!text?.trim()))];
 }
 

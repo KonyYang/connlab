@@ -2,7 +2,7 @@ import {act, cleanup, fireEvent, waitFor, render, screen, within} from '@testing
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {getTested} from '../../api/tested';
 import {ApiRequestError} from '../../api/client';
-import {getWorksheetDrafts, saveWorksheetDraft, confirmWorksheetResult, type WorksheetDraft, getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
+import {getWorksheetDrafts, saveWorksheetDraft, type WorksheetDraft, getWorksheet, getWorksheetWord, type WorksheetWord} from '../../api/resultsWorksheet';
 import ResultsWorksheet from './ResultsWorksheet';
 import {loadVerifiedWorksheet} from './useWorksheet';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
@@ -10,7 +10,7 @@ import type {ReportAuthoringState} from '../../api/reportAuthoring';
 vi.mock('../../api/resultsWorksheet', () => ({
   checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
     (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
-  getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),confirmWorksheetResult:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
+  getWorksheetDrafts:vi.fn(), saveWorksheetDraft:vi.fn(),getWorksheet:vi.fn(), getWorksheetWord:vi.fn()}));
 
 vi.mock('../../api/tested',()=>({getTested:vi.fn(),listenTested:()=>()=>{}}));
 const profile=vi.hoisted(()=>({profile:{display_name:'QA'},loaded:true,busy:false,error:null}));
@@ -74,7 +74,6 @@ it('saves ordinary worksheet drafts when only the saved report content is availa
   })));
   expect(screen.queryByRole('button',{name:'Quick fill'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Fill normal results'})).toBeNull();
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it('preserves manual text, header and the differing Matrix requirement', async () => {
@@ -141,16 +140,13 @@ it('shows the group name separately from the option progress, keeps Fail and upd
       decision:{outcome:'fail',confirmed_by:'QA',confirmed_at:'2026-12-20'}}]});
   render(<ResultsWorksheet {...props}/>);
   const picker=await screen.findByRole('combobox',{name:'Current group'});
-  await within(picker).findByRole('option',{name:'B · 2/2 tested · Fail'});
+  await within(picker).findByRole('option',{name:'B · 2/2 done · Fail'});
   expect(screen.getByText('Group B')).toBeTruthy();
   expect(screen.getByText('17 sets')).toBeTruthy();
-  expect(screen.getByText('1/2 confirmed')).toBeTruthy();
-  expect(screen.getByText('0 written to Word')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Previous group'}));
   expect(screen.getByText('Group A')).toBeTruthy();
   expect(screen.getByText('3+2')).toBeTruthy();
   expect(screen.queryByText('17 sets')).toBeNull();
-  expect(screen.getByText('0/2 confirmed')).toBeTruthy();
   expect(getWorksheet).toHaveBeenCalledTimes(1);
 });
 
@@ -242,7 +238,6 @@ it('waits for both reads, then serializes changes without replaying an older inp
     expected_version:1,step_token:'10(b)',result:'Second',comment:'Pass',observation:'Second',basis:'none',
   }));
   expect(textBox().value).toBe('Second');
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
   expect(getWorksheetWord).toHaveBeenCalledTimes(1);
 });
 it('respects composition and moves down in the same column only on a plain Enter',async()=>{
@@ -272,6 +267,7 @@ it('keeps local text after an error, retries the identical request, and blocks l
   fireEvent.blur(textBox());
   await screen.findByText(/Save failed/);
   expect(props.onPendingChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(b)'}));
   fireEvent.click(screen.getByRole('button',{name:'Retry save'}));
   await screen.findByText(/Draft saved/);
   expect(textBox().value).toBe('Retain this');
@@ -288,13 +284,14 @@ it('can compare a later committed row after both editors hit the write lock toge
   await screen.findByRole('textbox',{name:'Step 10(b) Result'});
   enter('My note');
   fireEvent.blur(textBox());
-  fireEvent.click(await screen.findByRole('button',{name:'Compare latest draft'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(b)'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Compare saved value'}));
   await screen.findByText(/No newer draft/);
   expect(textBox().value).toBe('My note');
-  fireEvent.click(screen.getByRole('button',{name:'Compare latest draft'}));
+  fireEvent.click(screen.getByRole('button',{name:'Compare saved value'}));
   await screen.findByText(/Their note/);
   expect(textBox().value).toBe('My note');
-  fireEvent.click(screen.getByRole('button',{name:'Use latest'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use saved value'}));
   expect(textBox().value).toBe('Their note');
   expect(saveWorksheetDraft).toHaveBeenCalledOnce();
 });
@@ -309,10 +306,11 @@ it('shows both versions after a simultaneous save without an automatic overwrite
   await screen.findByRole('textbox',{name:'Step 10(b) Result'});
   enter('My note');
   fireEvent.blur(textBox());
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(b)'}));
   await screen.findByText(/Their note/);
   expect(textBox().value).toBe('My note');
   expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button',{name:'Use latest'}));
+  fireEvent.click(screen.getByRole('button',{name:'Use saved value'}));
   expect(textBox().value).toBe('Their note');
   expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
 });
@@ -320,64 +318,27 @@ it('shows both versions after a simultaneous save without an automatic overwrite
 const saved:WorksheetDraft={group_id:'idB',row_id:'contact',step_token:'10(b)',version:2,basis:'none',
   result:'No damage',comment:'Pass',observation:'No damage on housing',base_result:'',base_comment:'',
   decision:{outcome:'pass',confirmed_at:'2026-12-15T08:00:00Z',confirmed_by:'QA'}};
-it('requires a separate verdict, locks both inputs during confirmation and invalidates on edit',async()=>{
-  qualitative();
-  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,version:1,decision:null}]});
-  let release!:()=>void;
-  vi.mocked(confirmWorksheetResult).mockReturnValue(new Promise(resolve=>{release=()=>resolve(saved);}));
-  render(<ResultsWorksheet {...props}/>);
-  fireEvent.click(await screen.findByText('Review step'));
-  expect(textBox('Step 10(b) Comment').value).toBe('Pass');
-  expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
-  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
-  expect(screen.queryByLabelText('Engineer')).toBeNull();
-  const submit=screen.getByText('Confirm observation').closest('button')!;
-  fireEvent.click(submit);
-  fireEvent.click(submit);
-  expect(confirmWorksheetResult).toHaveBeenCalledTimes(1);
-  expect(textBox().disabled).toBe(true);
-  expect(textBox('Step 10(b) Comment').disabled).toBe(true);
-  expect(screen.queryByText('Result confirmed')).toBeNull();
-  await act(async()=>release());
-  await screen.findByText('Decision · Pass');
-  enter('A crack');
-  expect(screen.queryByText('Decision · Pass')).toBeNull();
-  fireEvent.blur(textBox());
-  await screen.findByText('Draft saved');
-  expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',expect.objectContaining({
-    expected_version:2,result:'A crack',observation:'No damage on housing',
-  }));
-  expect(confirmWorksheetResult).toHaveBeenCalledTimes(1);
-});
 it('suppresses a stale verdict when a first Word file arrives and never auto-adopts it',async()=>{
   qualitative();
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[saved]});
   vi.mocked(getWorksheetWord).mockResolvedValue({...word,groups:[{...word.groups[0],
     rows:[['10(b)','Visual inspection','No damage','Final LLCR','Crack on latch','Fail']]}]});
   render(<ResultsWorksheet {...props}/>);
-  await screen.findByText(/Previous Word/);
+  fireEvent.click(await screen.findByRole('button',{name:'Review step 10(b)'}));
   expect(textBox().disabled).toBe(true);
   expect(textBox().value).toBe('No damage');
-  expect(screen.getByText(/Current Word · Crack on latch/)).toBeTruthy();
+  expect(screen.getByText('Crack on latch',{selector:'bdi'})).toBeTruthy();
   expect(screen.queryByText('Result confirmed')).toBeNull();
   expect(screen.queryByText('Decision · Pass')).toBeNull();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Use current Word'));
+  fireEvent.click(screen.getByText('Use current report'));
   await waitFor(()=>expect(textBox().value).toBe('Crack on latch'));
   fireEvent.blur(textBox());
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledWith('P1',
     expect.objectContaining({expected_version:2,basis:word.basis,base_result:'Crack on latch',comment:'Fail',observation:''})));
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
-it('undoes a quick choice and respects a locked project',async()=>{
+it('respects a locked project',async()=>{
   qualitative();
-  const page=render(<ResultsWorksheet {...props}/>);
-  fireEvent.click(await screen.findByText('Review step'));
-  fireEvent.change(await screen.findByLabelText('Insert observation wording'),{target:{value:'No damage'}});
-  expect(textBox().value).toBe('No damage');
-  fireEvent.click(screen.getByRole('button',{name:'Undo quick selection'}));
-  expect(textBox().value).toBe('');
-  page.unmount();
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,editable:false,reason:'Project submitted',rows:[saved]});
   render(<ResultsWorksheet {...props}/>);
   await screen.findByText('Project submitted');
@@ -390,9 +351,10 @@ it('does not restore a previous signature after discarding a Matrix conflict',as
   vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[saved]});
   vi.mocked(saveWorksheetDraft).mockRejectedValue(new ApiRequestError('Matrix changed',409,null));
   render(<ResultsWorksheet {...props}/>);
-  await screen.findByText('Decision · Pass');
+  await screen.findByDisplayValue('No damage');
   enter('My note');
   fireEvent.blur(textBox());
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(b)'}));
   fireEvent.click(await screen.findByText('Discard local changes'));
   expect(textBox().disabled).toBe(true);
   expect(screen.queryByText('Decision · Pass')).toBeNull();
@@ -414,6 +376,7 @@ it('serializes different rows under the project write lock and treats registry b
   fireEvent.blur(textBox());
   expect(saveWorksheetDraft).toHaveBeenCalledTimes(1);
   await act(async()=>release());
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(b)'}));
   fireEvent.click(await screen.findByText('Retry save'));
   await screen.findByText('Draft saved');
   expect(saveWorksheetDraft).toHaveBeenCalledTimes(3);
@@ -422,111 +385,26 @@ it('serializes different rows under the project write lock and treats registry b
   expect(getWorksheetDrafts).toHaveBeenCalledTimes(1);
 });
 
-it('requires a fresh read instead of showing a stale signature when an acknowledgement is lost',async()=>{
+it('retries the identical request instead of restoring a stale signature when an acknowledgement is lost',async()=>{
   qualitative();
   vi.mocked(getWorksheetDrafts).mockResolvedValueOnce({...empty,rows:[saved]}).mockResolvedValue({...empty,
     rows:[{...saved,result:'Cracked',comment:'Fail',version:3,decision:null}]});
   vi.mocked(saveWorksheetDraft).mockRejectedValueOnce(new Error('Response lost'));
   render(<ResultsWorksheet {...props}/>);
-  await screen.findByText('Decision · Pass');
+  await screen.findByDisplayValue('No damage');
   enter('Cracked');
   enter('Fail',textBox('Step 10(b) Comment'));
   fireEvent.blur(textBox());
-  fireEvent.click(await screen.findByText('Discard local changes'));
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(b)'}));
+  expect(screen.queryByText('Discard local changes')).toBeNull();
   expect(screen.queryByText('Decision · Pass')).toBeNull();
-  expect(textBox().disabled).toBe(true);
-  fireEvent.click(screen.getByText('Recheck project'));
-  await screen.findByDisplayValue('Cracked');
+  fireEvent.click(await screen.findByRole('button',{name:'Retry save'}));
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(saveWorksheetDraft).mock.calls[0]).toEqual(vi.mocked(saveWorksheetDraft).mock.calls[1]);
+  await waitFor(()=>expect(textBox().value).toBe('Cracked'));
   expect(textBox('Step 10(b) Comment').value).toBe('Fail');
   expect(screen.queryByText('Decision · Pass')).toBeNull();
 });
-
-
-it('offers the applicable engagement observations without preselecting a result or decision',async()=>{
-  const wordings=['No engagement with different codes','Different codes could be engaged'];
-  vi.mocked(getWorksheetWord).mockResolvedValue(blank);
-  vi.mocked(getWorksheet).mockResolvedValue({...plan,groups:plan.groups.map(g=>({...g,rows:g.rows.map(r=>({
-    ...r,test:'Polarisation and coding',qualitative:true,condition:'80N max,Keep 6 second',
-    requirement:'Not be engaged with different codes',wordings,
-  }))}))});
-  render(<ResultsWorksheet {...props}/>);
-  fireEvent.click(await screen.findByText('Review step'));
-  const list=await screen.findByLabelText('Insert observation wording');
-  expect(textBox().value).toBe('');
-  expect(within(list).getAllByRole('option').map(o=>o.textContent)).toEqual(['Insert wording…',...wordings]);
-  fireEvent.change(list,{target:{value:wordings[1]}});
-  expect(textBox().value).toBe(wordings[1]);
-  expect(textBox('Step 10(b) Comment').value).toBe('');
-  expect(screen.getByText(/80N max,Keep 6 second/)).toBeTruthy();
-  expect(screen.queryByLabelText('Actual observation')).toBeNull();
-  expect(screen.getByText('Separate observation')).toBeTruthy();
-  expect((screen.getByLabelText('Decision') as HTMLSelectElement).value).toBe('');
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
-  await screen.findByText(/Draft saved/);
-});
-
-
-it.each([
-  ['pending','Pending review'],['not_applicable','Not applicable'],['pass','Result confirmed'],['fail','Result confirmed'],
-] as const)('displays the restored %s decision for the active step only',async(outcome,label)=>{
-  qualitative();
-  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,comment:'',
-    decision:{...saved.decision!,outcome}}]});
-  render(<ResultsWorksheet {...props}/>);
-  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
-  await waitFor(()=>expect(screen.getByRole('status').textContent).toBe(label));
-  act(()=>textBox('Step 10(a) Result').focus());
-  expect(screen.getByRole('status').textContent).toBe('Draft saved · Worksheet only');
-  act(()=>textBox().focus());
-  expect(screen.getByRole('status').textContent).toBe(label);
-});
-
-it('reuses the displayed leader and factual result without a second entry',async()=>{
-  qualitative();
-  render(<ResultsWorksheet {...props}/>);
-  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
-  enter('No damage');
-  await screen.findByText('Draft saved');
-  fireEvent.click(screen.getByText('Review step'));
-  expect(screen.queryByText('Use Result')).toBeNull();
-  expect(screen.queryByLabelText('Engineer')).toBeNull();
-  expect(screen.queryByLabelText('Actual observation')).toBeNull();
-  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
-  vi.mocked(confirmWorksheetResult).mockResolvedValueOnce({...saved,comment:'',observation:'No damage',observation_mode:'result'});
-  fireEvent.click(screen.getByText('Confirm observation'));
-  expect(confirmWorksheetResult).toHaveBeenCalledWith('P1',expect.objectContaining({
-    confirmed_by:'QA',observation_mode:'result',observation:'No damage',result:'No damage',
-  }));
-  await screen.findByText('Decision · Pass');
-});
-it.each(['Lab   User','TBD','[Unknown]','1234','Not available','Awaiting confirmation','To-be-assigned'])('keeps ordinary drafts available but never signs with %s',async name=>{
-  profile.profile.display_name=name;
-  qualitative();
-  render(<ResultsWorksheet {...props}/>);
-  await screen.findByRole('textbox',{name:'Step 10(b) Result'});
-  enter('No damage');
-  await screen.findByText('Draft saved');
-  fireEvent.click(screen.getByText('Review step'));
-  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
-  expect(screen.getByText('Set Project Leader')).toBeTruthy();
-  expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',true);
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
-});
-
-it('requires explicit review of a changed local leader before signing',async()=>{
-  qualitative();
-  vi.mocked(getWorksheetDrafts).mockResolvedValue({...empty,rows:[{...saved,decision:null}]});
-  const page=render(<ResultsWorksheet {...props}/>);
-  fireEvent.click(await screen.findByText('Review step'));
-  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pass'}});
-  profile.profile.display_name='New leader';
-  page.rerender(<ResultsWorksheet {...props}/>);
-  expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',true);
-  fireEvent.click(screen.getByText('Use updated leader · New leader'));
-  expect(screen.getByText('Confirm observation').closest('button')).toHaveProperty('disabled',false);
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
-});
-
 
 it('explains conflicting Matrix notes without signing old text or locking a different suffix',async()=>{
   const issue='Sample note indicates incomplete testing or sample coverage. Check the Matrix before recording Pass or Fail.';
@@ -542,20 +420,12 @@ it('explains conflicting Matrix notes without signing old text or locking a diff
   expect(textBox('Step 10(b) Result').disabled).toBe(false);
   expect(screen.queryByText('Decision · Pass')).toBeNull();
   expect(await screen.findByText(issue)).toBeTruthy();
-  expect(within(input.closest('tr')!).getByText('Check Matrix')).toBeTruthy();
-  fireEvent.click(screen.getByText('Review step'));
-  const choices=()=>Array.from((screen.getByLabelText('Decision') as HTMLSelectElement).options)
-    .filter(option=>option.disabled).map(option=>option.value).sort();
-  expect(choices()).toEqual(['fail','pass']);
+  fireEvent.click(within(input.closest('tr')!).getByRole('button',{name:'Review step 10(b)'}));
   expect(screen.getByText(/Before test/)).toBeTruthy();
   expect(screen.getByText(/未测/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Decision'),{target:{value:'pending'}});
-  expect(screen.getByText('Reason for decision')).toBeTruthy();
   fireEvent.focus(textBox('Step 10(a) Result'));
-  await waitFor(()=>expect(screen.queryByText(issue)).toBeNull());
-  fireEvent.click(screen.getByText('Review step'));
-  expect(choices()).toEqual([]);
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
+  expect(textBox('Step 10(a) Result').disabled).toBe(false);
+  expect(within(textBox('Step 10(a) Result').closest('tr')!).queryByText(issue)).toBeNull();
   expect(saveWorksheetDraft).not.toHaveBeenCalled();
 });
 
@@ -596,7 +466,6 @@ it.each(['Result','Comment','both'])('edits %s over a professional proposal with
   await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('P1',expect.objectContaining({
     result:field==='Comment'?'':'0.2 mΩ',comment:field==='Result'?'':'Pass',expected_version:candidate.version,
   })));
-  expect(confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it('invalidates only the linked ΔR during initial input and after save, and restores an unchanged unsaved edit',async()=>{
@@ -635,6 +504,7 @@ it('handles a version-zero initial and never revives its ΔR while an unknown sa
   const initial=textBox('Step 10(a) Result');
   act(()=>initial.focus());
   enter('0.161',initial);
+  fireEvent.click(await screen.findByRole('button',{name:'Resolve step 10(a)'}));
   await screen.findByText('Discard local changes');
   expect(measurementStatus('10(b)').getByText('Review data')).toBeTruthy();
   fireEvent.click(screen.getByText('Discard local changes'));
@@ -739,7 +609,6 @@ it('shows written text separately from a pending basis check even without a save
   const onReviewBasis=vi.fn();
   render(<ResultsWorksheet {...props} reportSave={{slot:null,onReviewBasis}}/>);
   await screen.findByText('Written to Word');
-  expect(screen.getByLabelText('Report progress').textContent).toContain('0/4 confirmed · 1 written');
   expect(screen.queryByText(/Worksheet only/)).toBeNull();
   expect(screen.queryByText('Result confirmed')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Go to Chapter 5'}));

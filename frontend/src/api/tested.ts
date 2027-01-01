@@ -20,7 +20,6 @@ export type ExecutionCounts = {
 export type TestedSnapshot = {
   matrix_revision?:number;
   current_execution?:boolean;
-  result_confirmation?:boolean;
   management_revision?:number;
   project_id:string;
   matrix_id:string;
@@ -46,24 +45,24 @@ export type TestedReceipt = TestedSnapshot & {
   changed:number;snapshot_failed?:boolean;adopted?:WorksheetDraft[];retargeted_request_id?:string;
   retargeted_step?:WorksheetIdentity;
 };
-const url=(project:string)=>'/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/worksheet/tested';
+const url=(project:string,operation='tested')=>'/api/projects/'+encodeURIComponent(project)+'/report-workspace/authoring/worksheet/'+operation;
 export const getTested=(project:string,matrix:string,signal?:AbortSignal)=>
   requestJson<TestedSnapshot>(url(project)+'?matrix_id='+encodeURIComponent(matrix),{signal});
 export const recordTested=(project:string,command:TestedCommand)=>
   reportWrite<TestedReceipt>(project,url(project),{method:'POST',body:JSON.stringify(command)});
 
-export type TestedInput=WorksheetWrite & {
-  outcome?:'pass'|'fail'|'not_applicable'; reviewed?:true; source_token?:string;
-};
-export type ConfirmExecution={
+export type ReviewOutcome='pass'|'fail'|'not_applicable';
+export type ProfessionalReview = {
   matrix_id:string; group_id:string; request_id:string; revision:number; management_revision:number;
-  scope:string; review_token:string; confirmed_by:string; mode:'row'|'group'; rows:TestedInput[];
+  scope:string; review_token:string; confirmed_by:string; mode:'row';
+  rows:[WorksheetWrite & {outcome:ReviewOutcome; reviewed:true; source_token?:string}];
 };
-type ConfirmationReceipt=TestedReceipt & {
+type ProfessionalReceipt=TestedReceipt & {
   request_id:string; confirmed:WorksheetDraft[]; skipped:(WorksheetIdentity & {reason:string})[];
 };
-export const confirmExecution=(project:string,command:ConfirmExecution)=>
-  reportWrite<ConfirmationReceipt>(project,url(project)+'-confirm',{method:'POST',body:JSON.stringify(command)});
+export const reviewProfessionalResult=(project:string,command:ProfessionalReview)=>
+  reportWrite<ProfessionalReceipt>(project,url(project,'professional-review'),
+    {method:'POST',body:JSON.stringify(command)});
 
 function scope() {
   const runtime=getRuntimeEnvironment();

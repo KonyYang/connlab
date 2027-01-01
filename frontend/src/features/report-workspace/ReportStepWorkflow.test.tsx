@@ -44,7 +44,7 @@ function sheet():WorksheetPlan {
     qualitative:s.test===visual,normal_result:s.test===visual?'No detriment':undefined}))}))};
 }
 function drafts() {
-  return {...identity,current_execution:true,editable:true,plan_editable:true,reason:'',rows:saved,result_confirmation:true,review_token:'current',
+  return {...identity,current_execution:true,editable:true,plan_editable:true,reason:'',rows:saved,review_token:'current',
     adoption:{basis:'none',token:'draft',can_save:false,message:'',ready:0,written:0,outdated:0,conflicts:0}};
 }
 function progress() {

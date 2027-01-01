@@ -6,7 +6,7 @@ import {rowKey, type Entry, type Row} from './worksheetEdits';
 
 type Comparison=ReturnType<typeof compareGroup>;
 export type ConfirmTarget={
-  key:string; token:string; signed:boolean; reason:string; current:Row; proposal?:Row; individual?:boolean; direct?:boolean;
+  key:string; token:string; signed:boolean; reason:string; current:Row; proposal?:Row;
   bodyWritten?:boolean;
 };
 const normalize=(s:string)=>s.trim().toLowerCase().replace(/[.。]+$/,'').trim();
@@ -54,11 +54,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
       if (state.review) return {...item,reason:'Check Word'};
       if (!state.signed) return {...item,reason:'Pending review'};
       if (step.execution_issue && draft.decision.outcome!=='not_applicable') return {...item,reason:'Incomplete testing'};
-      const direct=state.outcome==='pass' && step.qualitative && !step.metrics?.length &&
-        !state.written && !base.result && !base.comment && !match.differences.includes(3) &&
-        draft.observation_mode==='result' && current.result===current.observation &&
-        approved(current.result) && normalize(current.comment)==='pass';
-      return {...item,signed:true,direct,reason:''};
+      return {...item,signed:true,reason:''};
     }
     if (draft?.retest_review || retests?.has(key)) return {...item,reason:'Review after retest'};
     if (!step.qualitative || step.metrics?.length) return {...item,reason:step.metrics?.length?'Import or review data':'Check test criteria'};
@@ -79,7 +75,7 @@ export function groupTargets(group:WorksheetGroup,comparison:Comparison,word:Wor
     if (independent || !approved(result) || (current.comment && normalize(current.comment)!=='pass') ||
         (current.observation && current.observation!==current.result)) return {...item,reason:'Review individually'};
     const proposal:Row={...current,result,comment:current.comment || 'Pass',observation:result,observation_mode:'result'};
-    return {...item,reason:'',proposal,individual};
+    return {...item,reason:'',proposal};
   });
   return targets.map(item=>counts.get(item.token)===1?item:{...item,signed:false,proposal:undefined,reason:'Duplicate step'});
 }

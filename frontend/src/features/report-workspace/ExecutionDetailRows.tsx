@@ -136,7 +136,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
         const detail={token,change:(key:'result'|'comment',text:string,chosen:boolean)=>change(cellChange(row,key,text,chosen))};
         return <td data-label={headers[result?4:5]} data-column={field} className="c6-entry">
           <CellInput field={field} value={{...value,result:row.result,comment:row.comment}} edits={edits}
-            detail={detail} excluded={excluded} locked={locked || excluded} quick={false} withdraw={false} direct
+            detail={detail} excluded={excluded} locked={locked || excluded}
             hint={result?row.normal_result || 'Enter result':'Pending'} wordings={result && row.normal_result?[row.normal_result]:undefined}
             templates={result?resultTemplates(row.result_templates):undefined}
             onExclude={()=>review(row,true)}/>

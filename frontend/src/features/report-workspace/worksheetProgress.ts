@@ -96,7 +96,7 @@ export function worksheetProgress(plan:WorksheetPlan, word:WorksheetWord|undefin
   const retests=new Set(data?.retest_reviews?.map(rowKey));
   for (const group of plan.groups) {
     const comparison=comparisons.byGroup.get(group.id)!;
-    const targets=word && data?.adoption && groupTargets(group,comparison,word,projection,reserved,professional,retests);
+    const targets=word && data && groupTargets(group,comparison,word,projection,reserved,professional,retests);
     const total=group.rows.length;
     let signed=0, written=0, specialist=0, hasFailure=false;
     for (const item of targets ?? []) {
