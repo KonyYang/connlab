@@ -96,6 +96,7 @@ it('separates group ordering from substeps and uses the exact parent with a nume
   saved=[{...draft('g7',[newDetail({test:'MFG'}),newDetail({test:'Temperature rise'})]),step_token:'3(1)'}];
   await show();
   expect(button('Group step 3 actions').textContent).toBe('3');
+  expect(screen.queryByRole('button',{name:'Remove test step 3'})).toBeNull();
   expect(fireEvent.contextMenu(text('Step 3-2 Result'))).toBe(true);
   expect(fireEvent.contextMenu(text('Step 4 Result'))).toBe(true);
   expect(screen.queryByText('Insert below')).toBeNull();
@@ -129,9 +130,8 @@ it('separates group ordering from substeps and uses the exact parent with a nume
 it('protects the last main step consistently while still allowing an insertion and substeps',async()=>{
   plan.groups[0].steps=plan.groups[0].steps.slice(0,1);
   await show();
-  expect(button('Remove test step 1')).toHaveProperty('disabled',true);
-  expect(button('Remove test step 1').title).toMatch(/Keep at least one step/);
   click('Group step 1 actions');
+  expect(button('Delete step').title).toMatch(/Keep at least one step/);
   for (const action of ['Move up','Move down','Delete step']) expect(button(action)).toHaveProperty('disabled',true);
   expect(button('Insert above')).toHaveProperty('disabled',false);
   expect(button('Insert below')).toHaveProperty('disabled',false);
@@ -199,15 +199,18 @@ it('keeps the ordinary worksheet quiet and inserts a reused method once with foc
     revision:4,action:'insert',group_id:'g7',position:3,test:visual,method:'EIA-364-18B'}));
 });
 
-it('removes only the chosen occurrence directly from the step column after Apply',async()=>{
+it('keeps deletion off the main row and removes only the selected occurrence via the menu after Apply',async()=>{
   const refreshed=await show();
-  const remove='Remove test step 1';
-  click(remove);
+  expect(screen.queryByRole('button',{name:/Remove test step \d/})).toBeNull();
+  expect(button('Add substep 1-1')).toBeTruthy();
+  fireEvent.contextMenu(button('Group step 1 actions'));
+  click('Delete step');
   await screen.findByText('Group 7 · Step 1 · '+visual);
   expect(document.activeElement).toBe(button('Cancel'));
   click('Cancel');
   expect(changeReportStepPlan).not.toHaveBeenCalled();
-  click(remove);
+  click('Group step 1 actions');
+  click('Delete step');
   await screen.findByText('Group 7 · Step 1 · '+visual);
   vi.mocked(changeReportStepPlan).mockImplementationOnce(async()=>{
     const remaining=plan.groups[0].steps.slice(1).map((s,i)=>({...s,sequence:i+1,token:String(i+1)}));
@@ -219,8 +222,8 @@ it('removes only the chosen occurrence directly from the step column after Apply
   await waitFor(()=>expect(document.activeElement).toBe(text('Step 1 Result')));
   expect(changeReportStepPlan).toHaveBeenCalledExactlyOnceWith(identity.project_id,expect.objectContaining({
     revision:4,action:'remove',step_ids:['g7-1']}));
-  expect(screen.queryByRole('button',{name:'Remove test step 5'})).toBeNull();
-  expect(button('Remove test step 4').closest('tr')?.textContent).toContain(visual);
+  expect(screen.queryByRole('button',{name:'Group step 5 actions'})).toBeNull();
+  expect(button('Group step 4 actions').closest('tr')?.textContent).toContain(visual);
 });
 
 it('can remove an empty detail from its own row without deleting the parent or a recorded sibling',async()=>{
@@ -536,8 +539,10 @@ it('explains read-only status without exposing either write path',async()=>{
   vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),details_editable:true,editable:false,reason},
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
   await show();
-  expect(button('Remove test step 3')).toHaveProperty('disabled',true);
-  expect(button('Remove test step 3').title).toContain(reason);
+  click('Group step 3 actions');
+  expect(button('Delete step')).toHaveProperty('disabled',true);
+  expect(button('Delete step').title).toContain(reason);
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
   click('Add substep 3-1');
   expect(within(screen.getByRole('group',{name:'Add substep 3-1'})).getByText(reason)).toBeTruthy();
   expect(screen.queryByText('Insert below')).toBeNull();
