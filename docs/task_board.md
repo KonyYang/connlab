@@ -2189,12 +2189,13 @@
           "scripts/run_qa.py",
           "scripts/run_tests.ps1",
           "tests/integration/test_pytest_artifact_lifecycle.py",
+          "tests/unit/test_packaging_notes.py",
           "tests/unit/test_pytest_artifacts.py"
         ],
         "risk_reasons": [],
         "activation_head": "6e2df1bfcce318c636ab012902769e3021271633",
         "started_at": "2027-01-01T07:50:46.238630Z",
-        "updated_at": "2027-01-01T07:54:49.275535Z",
+        "updated_at": "2027-01-01T07:57:00.201355Z",
         "checkpoint": null,
         "report": null
       }
