@@ -60,17 +60,17 @@ it.each([
   [{saved_comment:'Fail',verified_fail:true}, '×'],
   [{saved_comment:'Failed',verified_fail:true}, '×'],
   [{saved_comment:'Failed',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Confirm failure']}, '×⚑'],
-  [{saved_comment:'Fail',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Basis','Confirm failure']}, '×⚑!'],
-  [{saved_comment:'Failed',reported_fail:true,review_required:true,restriction:'conflict',retest_id:'new'}, '×⚑!↻'],
+  [{saved_comment:'Fail',reported_fail:true,review_required:true,evidence_review_required:true,reasons:['Basis','Confirm failure']}, '×⚑'],
+  [{saved_comment:'Failed',reported_fail:true,review_required:true,restriction:'conflict',retest_id:'new'}, '×⚑↻'],
   [{saved_comment:'Fail',reported_fail:true,review_required:true}, '×⚑'],
   [{saved_comment:'Pending',pending:true,review_required:true,pending_only:true}, '?'],
-  [{saved_comment:'Pending',pending:true,review_required:true}, '?!'],
-  [{saved_comment:'N/A'}, '/!'],
+  [{saved_comment:'Pending',pending:true,review_required:true}, '?'],
+  [{saved_comment:'N/A'}, '/'],
   [{saved_comment:'N/A',restriction:'not_applicable'}, '/'],
   [{saved_comment:'Refer'}, '●'],
   [{saved_comment:' Acceptable '}, '◐'],
   [{saved_comment:'See attached data'}, '✎'],
-  [{saved_comment:'Refer',review_required:true}, '●!'],
+  [{saved_comment:'Refer',review_required:true}, '●'],
   [{saved_comment:'Pass',retest_id:'new',verified_pass:true}, '◐↻'],
   [{verified_fail:true,retest_id:'new'}, '×↻'],
   [{previous_fail:true,retest_review:true}, '!◎'],
@@ -85,6 +85,8 @@ it.each([
 it.each([
   [{outcome:'not_started',state:'not_tested',pending:true,saved_comment:'Pending'},['not_tested'],true],
   [{outcome:'not_started',state:'unknown',saved_comment:'Fail'},['not_tested'],true],
+  [{outcome:'not_started',state:'not_tested',word_state:'conflict',review_required:true,reported_fail:true,
+    retest_review:true},['not_tested'],true],
   [{outcome:'pending'},['pending'],true],
   [{outcome:'ongoing'},['tested'],true],
   [{outcome:'incomplete'},['tested'],true],
@@ -94,7 +96,7 @@ it.each([
   [{outcome:'fail',finished:true,verified_fail:true},['fail'],false],
   [{outcome:'not_applicable',restriction:'not_applicable'},['not_applicable'],false],
   [{outcome:'review',result_conflict:'Check result',review_required:true},['review'],true],
-  [{outcome:'pending',result_conflict:'Check result',review_required:true},['pending','review'],true],
+  [{outcome:'pending',result_conflict:'Check result',review_required:true},['pending'],true],
   [{outcome:'pass',retest_id:'new'},['tested','retest'],true],
 ] as [Partial<StepStatus>,string[],boolean][])('uses the current outcome and remaining scope: %o',(facts,expected,remaining)=>{
   const step=stepFor([{...match,decision:null,verified_pass:false,finished:false,...facts}]);
@@ -104,10 +106,12 @@ it.each([
   expect(matchesProgress(step,{filter:'attention',search:''})).toBe(!!facts.review_required);
 });
 
-it('retains independent management review when a failure already has its own flag',()=>{
+it('keeps management review in the attention filter when a failure has its own flag',()=>{
   const steps=[{...match,verified_pass:false,reported_fail:true,review_required:true,reasons:['Confirm failure']}];
   const group={group_key:'g',group_id:'g',steps,management:{review:true}};
-  expect(stepSymbols(stepFor(steps,{groups:[group]}))).toEqual(['fail','reported','review']);
+  const step=stepFor(steps,{groups:[group]});
+  expect(stepSymbols(step)).toEqual(['fail','reported']);
+  expect(matchesProgress(step,{filter:'attention',search:''})).toBe(true);
 });
 
 it('requires one complete matching identity for both execution and evidence',()=>{

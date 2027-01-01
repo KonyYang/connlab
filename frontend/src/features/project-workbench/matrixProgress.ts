@@ -75,44 +75,38 @@ export function stepMarkers({execution,facts,group}:StepProgress):StepMarker[] {
 
 // The server resolves the current round, including explicit Done and exclusions.
 // A saved Comment alone cannot supersede it or reactivate a cleared step.
-function currentSymbols(step:StepProgress, outcome:NonNullable<StepStatus["outcome"]>): StepMarker[] {
-  const {facts,group,execution}=step;
-  if (!facts) return ["unavailable"];
-  const conflict=stepConflict(step);
-  const warning=conflict || facts.review_required && !facts.pending_only || group?.management?.review ||
-    execution==="conflict" || execution==="incomplete";
+function currentSymbols(facts:StepStatus, outcome:NonNullable<StepStatus["outcome"]>): StepMarker[] {
+  if (outcome==="not_started") return ["not_tested"];
   let primary:StepMarker=outcomeMarkers[outcome];
   if (facts.retest_id && (primary==="pass" || primary==="acceptable")) primary="tested";
   const markers:StepMarker[]=[primary];
   if (facts.reported_fail) markers.push("reported");
-  if (warning && primary!=="review" && (!facts.reported_fail || conflict ||
-    group?.management?.review || facts.reasons?.length>1)) markers.push("review");
   if (facts.retest_id || facts.retest_review) markers.push(facts.retest_id?"retest":"recheck");
   return markers;
 }
 
-export function stepSymbols(step:StepProgress, loading=false):StepMarker[] {
-  const {facts,execution}=step;
-  if(!facts) return [loading?"loading":"unavailable"];
-  if(facts.outcome) return currentSymbols(step,facts.outcome);
-  // Older responses can supply evidence without a resolved step outcome.
+function legacySymbols(step:StepProgress, facts:StepStatus): StepMarker[] {
+  const {execution}=step;
+  if(execution==="not_tested") return ["not_tested"];
   const markers=stepMarkers(step);
   if(facts.verified_fail || facts.reported_fail) {
-    // A reported failure itself contributes one review reason. Keep separate
-    // warnings even when review comes from the group rather than the step.
-    const standaloneReport=facts.reported_fail && !facts.previous_fail && !facts.retest_review &&
-      !facts.body_basis_review && !step.group?.management?.review && (facts.reasons?.length ?? 0)<=1;
-    const extras=markers.filter(m=>m!=="fail" && !(m==="review" && standaloneReport));
-    return ["fail",...extras];
+    return ["fail",...markers.filter(marker=>marker!=="fail")];
   }
   if(execution==="not_applicable" || facts.pending) return markers;
   if(execution!=="tested") return markers.includes("pass")?[execution]:markers;
   const wording=commentSymbol(facts.saved_comment?.trim().toLowerCase());
-  if(!wording) return markers;
-  if(wording==="acceptable" && !markers.includes("pass")) return markers;
-  const extras=markers.filter(m=>m!=="tested" && m!=="unknown" && m!=="pass");
-  if(wording==="not_applicable" && !extras.includes("review")) extras.push("review");
+  if(!wording || (wording==="acceptable" && !markers.includes("pass"))) return markers;
+  const extras=markers.filter(marker=>marker!=="tested" && marker!=="unknown" && marker!=="pass");
   return [wording,...extras];
+}
+
+export function stepSymbols(step:StepProgress, loading=false):StepMarker[] {
+  const {facts}=step;
+  if(!facts) return [loading?"loading":"unavailable"];
+  if(facts.outcome) return currentSymbols(facts,facts.outcome);
+  // Older responses can supply evidence without a resolved step outcome.
+  const [primary,...extras]=legacySymbols(step,facts);
+  return [primary,...extras.filter(marker=>marker!=="review" && marker!=="conflict")];
 }
 
 function commentSymbol(comment?:string):StepMarker|undefined {
