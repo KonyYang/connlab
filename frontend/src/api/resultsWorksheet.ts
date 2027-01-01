@@ -63,7 +63,7 @@ export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIde
 }
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
   step_id?:string;execution_scope_id?:string;
-  execution_details?:ExecutionDetail[];expand_record?:boolean;
+  execution_details?:ExecutionDetail[];expand_record?:boolean;detail_origin?:string;
   detail_summary?:{finished:number;applicable:number;total:number;failed:number;references:number;passed:number;review:number};
   current_execution?:boolean;
   matrix_id?:string; retargeted_request_id?:string;
@@ -101,6 +101,7 @@ export type TemperatureCheck = WorksheetIdentity & {
 };
 export type WorksheetDrafts = {
   plan_editable?:boolean;plan_blocked?:string;
+  details_editable?:boolean;details_blocked?:string;
   current_execution?:boolean;
   merge_token?:string;
   temperature_checks?:TemperatureCheck[];

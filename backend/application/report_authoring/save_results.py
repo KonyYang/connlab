@@ -9,6 +9,8 @@ from backend.infrastructure.office.report_authoring import worksheet_writer
 
 from . import worksheet_publish
 from .delivery_scope import STEP_KEYS, step_key
+from .detail_parents import detail_blocker, retained_parent
+from .internal_state import blank_result_grid
 from .preview_rows import pending_edits
 from .worksheet_adoption import Comparison, _compatible, _index, _key, _professional, _cells, matches_table
 from .worksheet_drafts import _digest, _target, authored_fields
@@ -104,11 +106,21 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     basis = sha256(data).hexdigest()
     result = deepcopy(inputs.drafts)
     comparison = Comparison(ws, state, matrix, data, basis)
-    if current_rows is None and any(r.get('execution_details') for r in result['rows']):
+    parents = [r for r in result['rows'] if r.get('execution_details')]
+    adopted = []
+    if parents and (not blank_result_grid(state) or any(r.get('detail_origin') for r in parents)):
+        if reason := detail_blocker(state):
+            raise Conflict(reason)
+        for row in parents:
+            if retained_parent(comparison, row) and current_rows is not None:
+                # Clear only the verified parent on the disposable output copy.
+                # The writer checks its exact original pair before expansion.
+                adopted.append(_projection_row(comparison, row))
+    if current_rows is None and parents:
         # A chapter edit, e.g. an MFG footnote, must not write unrelated
         # signed measurements into the generated blank grid. Project them
         # together with the execution details on preview and generation.
-        if changes or not comparison.generated_layout:
+        if changes:
             raise Conflict('Review the current Chapter 6 worksheet before saving these changes.')
         return [], comparison
     # Execution details are rendered only on the verified output copy. Their
@@ -227,7 +239,7 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
                 notice = _notice(item, status, 'No recorded decision.')
             info['retained'].append(notice)
     _review_measurements(measurements.values(), {k for k, item in ready.items() if item.get('body_only')})
-    return list(ready.values()), comparison
+    return [*ready.values(), *adopted], comparison
 
 
 def include_receipt_values(inputs, comparison, info):

@@ -258,7 +258,9 @@ def test_method_wording_cannot_change_the_standard_revision(case, render):
 ])
 def test_method_wording_preserves_duration_and_current_type(case, render, test, bad, wording):
     from tests.integration.test_current_matrix_workspace import edit_method
+    from tests.integration.test_report_execution_details import DETAILS, save, seven
     client = case['client']
+    ok(client.post(DETAILS, json=save(read(client), seven())))
     table = rows(summaries(client, enter(client))[2])
     row = next(i for i, entry in enumerate(table) if entry[0] == test)
     edit_method(client, enter(client), row=row, column=2, value=bad)

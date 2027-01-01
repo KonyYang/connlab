@@ -1,6 +1,6 @@
 import '../../api/runtime.testHelpers';
 import {runtimeLocalStorage} from '../../runtimeEnvironment';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {useState} from 'react';
 import {ApiRequestError} from '../../api/client';
@@ -63,12 +63,14 @@ const input=(label:string,value:string)=>fireEvent.change(text(label),{target:{v
 const panel=()=>within(screen.getByRole('dialog'));
 async function show(group='g7') {
   const move=vi.fn();
-  render(<InternalReportMode.Provider value>
-    <ResultsWorksheet projectId={identity.project_id} matrixId={identity.matrix_id}
-      target={{projectId:identity.project_id,matrix:identity.matrix_id,group,row:'row-0',token:'1'}}
-      reportSave={{slot:null,onMatrixMove:move}}/>
-  </InternalReportMode.Provider>);
-  await screen.findByRole('textbox',{name:'Step 1 Result'});
+  await act(async()=>{
+    render(<InternalReportMode.Provider value>
+      <ResultsWorksheet projectId={identity.project_id} matrixId={identity.matrix_id}
+        target={{projectId:identity.project_id,matrix:identity.matrix_id,group,row:'row-0',token:'1'}}
+        reportSave={{slot:null,onMatrixMove:move}}/>
+    </InternalReportMode.Provider>);
+  });
+  await screen.findByRole('button',{name:'Details for step 1'});
   return move;
 }
 beforeEach(()=>{
@@ -272,13 +274,109 @@ it('can build several empty rows first, copy structure, order them and enter sam
   expect(command.execution_details[0].detail_id).not.toBe(prior.detail_id);
 });
 
-it.each([false,undefined])('keeps ordinary input without offering plan edits when access is %s',async access=>{
+it('adds and edits details on a legacy plan without loading or writing the plan',async()=>{
+  const reason='Resolve the existing draft in Matrix before editing the plan.';
+  vi.mocked(checkWorksheet).mockImplementation(async()=>({
+    drafts:{...drafts(),plan_editable:false,plan_blocked:reason,details_editable:true},
+    word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]},
+  }));
+  saved=[draft('g7')];
+  await show();
+  const add=button('Add at step 3');
+  fireEvent.click(add);
+  expect(button(/Insert test step/)).toHaveProperty('disabled',true);
+  expect(screen.getByText(reason)).toBeTruthy();
+  expect(document.activeElement).toBe(button(/Add execution detail/));
+  fireEvent.keyDown(document.activeElement!,{key:'ArrowUp'});
+  expect(document.activeElement).toBe(button(/Add execution detail/));
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  expect(document.activeElement).toBe(add);
+  fireEvent.click(add);
+  click(/Add execution detail/);
+  input('3-1 Test','MFG');
+  click('Add detail');
+  input('3-2 Test','Temperature rise');
+  click('Apply');
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(text('Step 3-2 Result').value).toBe('≤12.6°C@75A');
+  input('Step 3-1 Result','No damage');
+  await waitFor(()=>expect(saveWorksheetDetails).toHaveBeenCalledTimes(2));
+  cleanup();
+  await show();
+  expect(text('Step 3-1 Result').value).toBe('No damage');
+  expect(text('Step 3-2 Result').disabled).toBe(false);
+  click('Details for step 3');
+  expect(button('Edit test step')).toHaveProperty('disabled',true);
+  expect(screen.getByText(reason)).toBeTruthy();
+  click('Edit execution details');
+  expect(text('3-1 Test').value).toBe('MFG');
+  click('Cancel');
+  expect(getReportStepPlan).not.toHaveBeenCalled();
+  expect(changeReportStepPlan).not.toHaveBeenCalled();
+  expect(saveWorksheetDraft).not.toHaveBeenCalled();
+});
+
+it('keeps a correction row when an adopted result has since been cleared',async()=>{
+  saved=[{...draft('g7',[newDetail({test:'MFG'})]),detail_origin:'saved-source'}];
+  await show();
+  click('Details for step 3');
+  click('Edit execution details');
+  expect(button('Remove detail 3-1')).toHaveProperty('disabled',true);
+  expect(screen.getByText(/Keep one detail for the original report result/)).toBeTruthy();
+  click('Add detail');
+  expect(button('Remove detail 3-1')).toHaveProperty('disabled',false);
+});
+
+it.each([false,undefined])('explains blocked additions and keeps ordinary input when access is %s',async access=>{
   vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),plan_editable:access},
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
   await show();
   expect(text('Step 1 Result').disabled).toBe(false);
-  expect(screen.queryByRole('button',{name:'Add at step 3'})).toBeNull();
+  click('Add at step 3');
+  expect(button(/Insert test step/)).toHaveProperty('disabled',true);
+  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  expect(screen.getByText(/Open Matrix/)).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  expect(document.activeElement).toBe(button('Add at step 3'));
   expect(getReportStepPlan).not.toHaveBeenCalled();
+});
+
+it('respects a separate detail blocker even with plan access, including existing details',async()=>{
+  const reason='Review the measurements in Details before changing execution details.';
+  saved=[draft('g7',[newDetail({test:'MFG'})])];
+  vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),details_editable:false,details_blocked:reason},
+    word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
+  await show();
+  expect(text('Step 3-1 Result').disabled).toBe(true);
+  click('Add at step 3');
+  expect(button(/Insert test step/)).toHaveProperty('disabled',false);
+  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  expect(screen.getByText(reason)).toBeTruthy();
+  click(/Add execution detail/);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
+});
+
+it('explains read-only status without exposing either write path',async()=>{
+  const reason='This report is locked. Open the current report to edit.';
+  vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),details_editable:true,editable:false,reason},
+    word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
+  await show();
+  click('Add at step 3');
+  expect(within(screen.getByRole('group',{name:'Add at step 3'})).getByText(reason)).toBeTruthy();
+  expect(button(/Insert test step/)).toHaveProperty('disabled',true);
+  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  expect(getReportStepPlan).not.toHaveBeenCalled();
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
+});
+
+it('explains a signed result before letting the operator start a split',async()=>{
+  saved=[{...draft('g7'),decision:{outcome:'pass',confirmed_by:'Lab',confirmed_at:'2026-12-15'}}];
+  await show();
+  click('Add at step 3');
+  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  expect(screen.getByText(/protected results.*Details/)).toBeTruthy();
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
 });
 
 function tables(number:number,currentGroup?:string,edition?:{matrix_id:string;matrix_revision:number}) {
@@ -506,7 +604,8 @@ async function openWorkspace(options:{stale?:boolean;pending?:'chapter'|'photo';
   }
   render(<Workspace/>);
   await screen.findByRole('textbox',{name:'Step 2 Result'});
-  click('Add at step 2');click(/Insert test step/);
+  click('Add at step 2');
+  await act(async()=>{click(/Insert test step/);});
   return {changed,outline,edition};
 }
 

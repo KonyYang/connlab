@@ -340,6 +340,11 @@ def validate_explicit_references(rows):
             _validate_step_bindings(rows)
         except (KeyError, TypeError, ValueError) as exc:
             issues.append("Invalid Matrix step binding: " + str(exc))
+    if not current and rows.get("results_worksheet_revisions"):
+        try:
+            _validate_legacy_details(rows)
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            issues.append("Invalid execution detail history: " + str(exc))
     if not current and rows.get("step_execution_revisions"):
         try:
             _validate_step_execution(rows)
@@ -461,6 +466,44 @@ def _validate_step_bindings(rows):
         previous[project] = revision, current
     if by_matrix:
         raise ValueError("The confirmed plan for this step is missing.")
+
+
+def _validate_legacy_details(rows):
+    """Resolve a detail against its original snapshot, never the active row at the same number."""
+    from .worksheet_details import validate_details
+
+    entries = []
+    for record in rows["results_worksheet_revisions"]:
+        data = json.loads(record["payload_json"])
+        if "execution_details" not in data:
+            continue
+        key = record["group_id"], record["row_id"], record["step_token"]
+        if (key != (data["group_id"], data["row_id"], data["step_token"])
+                or data["version"] != record["version"]):
+            raise ValueError("Execution detail coordinates or revision mismatch.")
+        entries.append(((record["matrix_id"], *key), data))
+    if not entries:
+        return
+
+    needed = {key for key, _ in entries}
+    bindings = {}
+    for item in rows["confirmed_matrix_step_quantities"]:
+        token = str(item["step_sequence"]) + (item["step_suffix_note"] or "").strip()
+        key = item["confirmed_matrix_id"], item["confirmed_group_id"], item["confirmed_row_id"], token
+        if key not in needed:
+            continue
+        if key in bindings:
+            raise ValueError("Ambiguous execution detail parent.")
+        physical = item["confirmed_step_quantity_id"]
+        bindings[key] = item.get("step_id") or physical, item.get("execution_scope_id") or physical
+    if bindings.keys() != needed:
+        raise ValueError("Missing execution detail parent.")
+    versions = {v["confirmed_matrix_id"]: v for v in rows["confirmed_matrix_versions"]}
+    for matrix in {key[0] for key in needed}:
+        locations = {key[1:] for key in needed if key[0] == matrix}
+        if not locations <= _execution_step_keys(rows, versions[matrix]):
+            raise ValueError("The execution detail parent is missing from its original Matrix cells.")
+    validate_details(rows, entries, bindings, versions=None)
 
 
 def _execution_step_keys(rows, version):

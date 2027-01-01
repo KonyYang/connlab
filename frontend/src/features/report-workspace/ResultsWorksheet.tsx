@@ -24,7 +24,7 @@ import {usePreviewReader} from './previewInputs';
 import {WorksheetAttention} from './WorksheetAttention';
 import {WorksheetDirectRow} from './WorksheetDirectRow';
 import {ExecutionDetailRows,RetainedDetails} from './ExecutionDetailRows';
-import {PlanActions,WorksheetStepEditor,type LaunchStep,type StepOperation} from './WorksheetStepActions';
+import {PlanActions,protectedDetailReason,WorksheetStepEditor,type StepActions,type StepOperation} from './WorksheetStepActions';
 import {WorksheetStepDetails} from './WorksheetStepDetails';
 import {useWorksheetImport,WorksheetImportSlot} from './WorksheetImportHost';
 import {context, identify, WorksheetRow, WorksheetTools} from './WorksheetCells';
@@ -80,6 +80,15 @@ function statusOf(entries:Map<string,Entry>,outcome?:Outcome) {
     problem?'Save failed':issues.some(e=>e.status==='confirming')?'Confirming…':issues.length?'Saving…':
     outcome?decisionStatus[outcome]:Array.from(entries.values()).some(e=>e.saved)?'Draft saved':'';
   return {problem,label,pending:issues.length>0};
+}
+function stepActionBlocker(state:ReturnType<typeof context>,entry?:Entry) {
+  if (entry?.detachedDetail) return 'Review the unsent details from the previous plan first.';
+  if (!state.allowed || state.stale || entry?.needsRefresh) return 'Check this step against the current report in Details.';
+  const failed=entry?.status==='failed' || entry?.status==='rejected' || entry?.status==='conflict';
+  // Rejected detail input can be corrected by reopening its own structure.
+  if (entry?.uncertainWrite || failed && (!entry?.detailWrite || state.locked))
+    return 'Resolve the unsaved changes on this step first.';
+  if (state.locked || entry?.detailWrite && !failed) return 'Wait for this step to finish saving, then try again.';
 }
 function focusedCell(table:HTMLElement|null,step:StepLink):import('./ReportVisit').EditedCell | undefined {
   const input=document.activeElement;
@@ -343,6 +352,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
   const importAvailable=group?.rows.some(row=>row.metrics?.length) ||
     edits?.data.measurements?.some(item=>item.group_id===group?.id);
   const readOnly=word && (moved || adoption.applied || !word.basis || !edits?.data.editable || disabled || edits.undoConflict);
+  const stepBlocker=moved || peerIssue || reportSave?.uncertain ? 'Recheck the current Matrix and report before editing.' :
+    readOnly || readingPeer ? edits?.data.reason || 'This worksheet is read only. Open the current report to edit.' :
+    batch || reportSave?.generating || writeLocked || operation ? 'Finish the current operation before editing this step.' : undefined;
   const groupTitle=group && (/^group\s/i.test(group.label)?group.label:'Group '+group.label);
   const canSign=!!(!readingPeer && edits && !draftOnly && !readOnly && !pending && !batch && !adoption.stale && !peerIssue && !reportSave?.generating &&
     !adoption.applied && leader.signer);
@@ -394,7 +406,8 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     onClick={()=>{if (!saveBlocked) void adoption.save();}}>Save report</ActionButton>;
   const feedback=reportSave?.blocked || (adoption.refresh?'Checking results…':publication.feedback);
   usePreviewReader('worksheet',()=>({
-    generatedLayout:internal && word?.generated_layout,
+    outputFromRows:internal && (word?.generated_layout || !!edits?.currentExecution &&
+      Array.from(entries.values()).some(entry=>entry.saved?.execution_details?.length)),
     pending:edits?Array.from(entries.values()).filter(entry=>entry.status)
       .map(entry=>({...rowValues(entry.value),version:entry.saved?.version ?? 0})):undefined,
     peer:internal && selected && edits && !importing && !batch && !detail && !reportSave?.uncertain && !readOnly ?
@@ -618,13 +631,17 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   writeLocked:moved || writeLocked || adoption.applied || !!operation || !!record?.detachedDetail,
                   readback:progress.readbacks.get(key)};
                 const state=context(common);
-                const openStep:LaunchStep|undefined=edits?.currentExecution && edits.data.plan_editable && state.allowed && !readOnly &&
-                  !batch && !peerIssue && !readingPeer && !reportSave?.generating && !reportSave?.uncertain ?
-                  (action,anchor)=>{
+                const blockedStep=stepBlocker || stepActionBlocker(state,record);
+                const openStep:StepActions|undefined=edits?.currentExecution ? {
+                  planBlocked:blockedStep || edits.planBlocked,
+                  detailsBlocked:blockedStep || edits.detailsBlocked || protectedDetailReason(saved) ||
+                    (common.measurements?'Review the linked measurement in Details before adding execution details.':undefined),
+                  launch:(action,anchor)=>{
                     select(match);
                     launch({action,anchor,step:match.step,value:state.value});
                     if (unsaved && !edits.composingInput) edits.flushForReport();
-                  }:undefined;
+                  },
+                }:undefined;
                 const panel=operation && edits && rowKey(operation.value)===key &&
                   <tr className="c6-detail-row rs-panel-row"><td colSpan={showDescription?7:6}>
                     <WorksheetStepEditor {...{operation,plan,edits}} flush={flushForExecution} close={()=>launch(undefined)}
@@ -637,14 +654,14 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                 if (edits?.currentExecution && entry && (entry.detailWrite && !panel || saved?.execution_details?.length)) {
                   return <Fragment key={key}><ExecutionDetailRows headers={headers} index={index}
                     edits={edits} entry={entry} value={state.value} step={match.step} revision={plan.revision}
-                    locked={!!(state.locked || !state.allowed || readOnly || entry.uncertainWrite || !edits.data.plan_editable)}
+                    locked={!!(state.locked || !state.allowed || stepBlocker || entry.uncertainWrite || edits.detailsBlocked)}
                     open={openStep} full={showDescription} selected={match===active} select={()=>select(match)}
                     sources={sources && selected && match===active ? <details><summary>Step sources</summary>
                       {sources(selected)}</details>:undefined}/>{panel}</Fragment>;
                 }
                 const detail=open && key===activeKey && selected && edits && !batch ?
                   <WorksheetStepDetails key={key} step={match.step} link={selected} entry={entry} base={state.base}
-                    planActions={openStep && <PlanActions open={openStep} disabled={!!state.locked}/>}
+                    planActions={openStep && <PlanActions open={openStep}/>}
                     value={state.value} edits={edits} signed={!!targetRow?.signed} stale={state.stale}
                     editable={state.allowed && !state.locked} measurement={common.measurements} applicability={applicability}
                     showReason={open.showReason}

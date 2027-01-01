@@ -27,6 +27,7 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
   const [priorInput]=useState(entry?.detailWrite);
   const needsTarget=!entry?.saved?.execution_details?.length && !!(value.result || value.comment || value.observation || tested);
   const [rows,set]=useState<ExecutionDetail[]>(()=>prior.length?[...prior,...(append?[newDetail()]:[])]:[newDetail()]);
+  const keepLast=!!entry?.saved?.detail_origin && rows.length<=1;
   const [record,expand]=useState(!!(entry?.detailWrite?.expand_record ?? entry?.saved?.expand_record));
   const [adoption,adopt]=useState(entry?.detailWrite?.adopt_into);
   const [mode,show]=useState<'copy'|'paste'>();
@@ -125,8 +126,9 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
               const next=[...rows];next.splice(i+1,0,copy(row));set(next);focus(i+1);
             }}/>
             <IconButton icon="close" label={'Remove detail '+token(i)}
-              title={detailHasData(row)?'Recorded details are protected. Use N/A with a reason.':'Remove empty detail'}
-              disabled={detailHasData(row)} onClick={()=>set(rows.filter(item=>item!==row))}/>
+              title={keepLast?'Keep one detail for the original report result.':
+                detailHasData(row)?'Recorded details are protected. Use N/A with a reason.':'Remove empty detail'}
+              disabled={keepLast || detailHasData(row)} onClick={()=>set(rows.filter(item=>item!==row))}/>
           </div>
           <details className="rs-detail-method"><summary>Details{[row.method,row.condition,row.samples].filter(Boolean)
             .map((item,index)=><span key={index}> · {item}</span>)}</summary>
@@ -159,13 +161,14 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
       </div>}
       {!!rows.length && <label className="rs-option"><input type="checkbox" checked={record}
         onChange={e=>expand(e.target.checked)}/>Expand in Test Record</label>}
-      {!rows.length && !!prior.length && <small>Apply to restore an ordinary step.</small>}
+      {keepLast?<small>Keep one detail for the original report result. Edit it to correct the entry.</small>:
+        !rows.length && !!prior.length && <small>Apply to restore an ordinary step.</small>}
       {copyNote && <small role="status">{copyNote}</small>}
       {(error || issue) && <div role="alert" className="rs-error">{error || issue}</div>}
       <ActionBar label="Execution detail actions">
         {combined && <ActionButton size="compact" icon="refresh" onClick={useSaved}>Keep new rows and saved results</ActionButton>}
         <ActionButton size="compact" variant="primary" busy={submitted}
-          disabled={!!blocked || !!saving || stale || conflict || !rows.length && !prior.length ||
+          disabled={!!blocked || !!saving || stale || conflict || !rows.length && (!prior.length || keepLast) ||
             rows.some(row=>!row.test.trim()) || needsTarget && !target || !!(mode==='paste' && text.trim())} onClick={apply}>Apply</ActionButton>
         <ActionButton size="compact" variant="quiet" onClick={cancel}>Cancel</ActionButton>
       </ActionBar>

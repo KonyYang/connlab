@@ -172,7 +172,7 @@ export class WorksheetEdits {
   applying=false;
 
   constructor(readonly data: WorksheetDrafts,internal=false,readonly matrixRevision?:number,
-      private readonly generatedBasis?:string) {
+      private readonly detailBasis?:string) {
     // Editing rules belong to the loaded worksheet, even while the separate Tested read is pending.
     this.currentExecution=internal && !!data.current_execution;
     this.backup = backupKey(data.project_id,data.matrix_id);
@@ -185,6 +185,15 @@ export class WorksheetEdits {
     this.recover();
   }
   get snapshot() {return this.entries;}
+  get planBlocked() {
+    if (!this.currentExecution || !this.data.editable) return this.data.reason || 'Open the current report to edit this step.';
+    if (!this.data.plan_editable) return this.data.plan_blocked || 'Open Matrix to check the current plan before editing.';
+  }
+  get detailsBlocked() {
+    // Older worksheet replies granted both actions through the single plan flag.
+    if (!this.currentExecution || !this.data.editable || this.data.details_editable===undefined) return this.planBlocked;
+    if (!this.data.details_editable) return this.data.details_blocked || 'Review this step in Details before adding execution details.';
+  }
   savedOnUpdatedMatrix(step?:WorksheetIdentity) {
     this.renumberedStep=step;
     this.matrixMoved=true;
@@ -199,6 +208,8 @@ export class WorksheetEdits {
     if (!this.canRefreshRows || remote.project_id!==data.project_id || remote.matrix_id!==data.matrix_id ||
         !remote.editable || !data.merge_token || data.merge_token!==remote.merge_token ||
         data.adoption?.basis!==remote.adoption?.basis || remote.review_token!==data.review_token) return false;
+    if (this.currentExecution && (!remote.current_execution || data.plan_editable!==remote.plan_editable ||
+        data.details_editable!==remote.details_editable)) return false;
     const fresh=new Map(remote.rows.map(row=>[rowKey(row),row]));
     if (fresh.size!==remote.rows.length) return false;
     for (const [key,entry] of this.entries) {
@@ -476,7 +487,7 @@ export class WorksheetEdits {
     const key=rowKey(value);
     const current=this.entries.get(key);
     const saving=current?.status==='saving';
-    if (!this.currentExecution || !this.data.plan_editable || this.locked || this.matrixMoved || current?.needsRefresh ||
+    if (this.detailsBlocked || this.locked || this.matrixMoved || current?.needsRefresh ||
         current?.detachedDetail || this.matrixRevision!==undefined && revision!==this.matrixRevision ||
         current?.status==='confirming' || conflictLocked(current) || this.history.checking(key) ||
         (current?.status && !current.detailWrite) || options.apply && saving) return false;
@@ -494,7 +505,7 @@ export class WorksheetEdits {
   }
   keepDetailChanges(key:string) {
     const entry=this.entries.get(key);
-    if (!entry?.detailWrite || !this.data.plan_editable || this.locked || entry.status!=='conflict' || !entry.latest ||
+    if (!entry?.detailWrite || this.detailsBlocked || this.locked || this.matrixMoved || entry.status!=='conflict' || !entry.latest ||
         !entry.saved || entry.saved.version>=entry.latest.version) return;
     const {detailWrite,latest,saved}=entry;
     const merged=mergeDetailInput(saved.execution_details ?? [],detailWrite.execution_details,latest.execution_details ?? []);
@@ -507,8 +518,7 @@ export class WorksheetEdits {
   private queueDetails(request:DetailWrite) {
     const key=rowKey(request);
     const current=this.entries.get(key);
-    if (!current || current.detailWrite!==request || current.detachedDetail || !this.data.plan_editable ||
-        !this.currentExecution || this.matrixMoved) return;
+    if (!current || current.detailWrite!==request || current.detachedDetail || this.detailsBlocked || this.matrixMoved) return;
     this.update(key,{value:current.value,saved:current.saved,detailWrite:request,status:'saving'});
     this.writes.push(async()=>{
       try {
@@ -516,12 +526,13 @@ export class WorksheetEdits {
           execution_details:request.execution_details.map(inputOnly)});
         if (this.stopped) return;
         checkDetailReceipt(request,receipt);
-        // /details stores observations independently. Match /check's projection
-        // only for the verified, empty generated table this user is editing.
-        const saved=this.generatedBasis && current.value.basis===this.generatedBasis &&
-          !current.value.base_result && !current.value.base_comment &&
+        // /details returns observations without the report projection. Keep the
+        // verified parent cells as comparison data only, never as new results.
+        const {basis,base_result,base_comment}=current.value;
+        const saved=this.detailBasis && basis===this.detailBasis &&
+          (this.data.details_editable || !base_result && !base_comment) &&
           receipt.basis==='none' && !receipt.base_result && !receipt.base_comment ?
-          {...receipt,basis:this.generatedBasis}:receipt;
+          {...receipt,basis,base_result,base_comment}:receipt;
         this.recordSnapshot(saved.snapshot_failed);
         this.recordAuthored([request],[saved]);
         this.progressEpoch++;

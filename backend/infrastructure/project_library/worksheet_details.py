@@ -36,9 +36,13 @@ def validate_details(rows, entries, bindings, versions):
     for key, data in entries:
         identity, scope = bindings[key]
         items = data['execution_details']
+        # Legacy snapshots are immutable. Only an in-place current plan can
+        # have older worksheet revisions bound to an earlier execution scope.
+        check_scope = versions is None or data['version'] == versions[key]
         if (not isinstance(items, list) or not items or data.get('step_id') != identity
                 or data.get('current_execution') is not True
-                or data['version'] == versions[key] and data.get('execution_scope_id') != scope
+                or check_scope and data.get('execution_scope_id') != scope
+                or 'detail_origin' in data and not re.fullmatch('[a-f0-9]{64}', data['detail_origin'])
                 or any(data.get(k) for k in ('result', 'comment', 'decision', 'measurement_id', 'temperature_basis'))):
             raise ValueError('Execution details do not match the parent step and conditions.')
         seen = set()

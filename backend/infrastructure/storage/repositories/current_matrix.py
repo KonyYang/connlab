@@ -38,24 +38,35 @@ def _require_complete_bindings(plan):
         raise Conflict('The plan has incomplete step identities. Keep the original copy.')
 
 
-def enable_current_copy(session, project_id):
-    """Explicit conversion entry for a single-plan copy. Never called at application startup."""
+def check_current_copy(session, project_id, *, for_editor=False):
+    """Read-only admission check, repeated under the plan write lock before an explicit edit."""
     from .confirmed_matrix_authority import ConfirmedMatrixAuthorityRepository
-    roots = session.scalars(select(Matrix).where(Matrix.project_id == project_id)).all()
+    roots = session.scalars(select(Matrix).where(Matrix.project_id == project_id).limit(2)).all()
     if len(roots) != 1 or not roots[0].is_active_authority:
-        raise ValueError('Prepare a separate single-plan copy before converting this project.')
+        if for_editor:
+            raise Conflict('Existing Matrix history protects this plan. Edit execution details in Chapter 6.')
+        raise Conflict('Prepare a separate single-plan copy before converting this project.')
     if roots[0].current_execution_json is None:
         if session.scalar(select(Event.revision).where(Event.project_id == project_id).limit(1)):
-            raise Conflict('Preserve the original execution journal. Prepare a separate current-only copy.')
+            raise Conflict('Keep the original execution journal and edit execution details in Chapter 6.')
         plan = ConfirmedMatrixAuthorityRepository(session).get_active_by_project(project_id)
         _require_complete_bindings(plan)
         targets = current_step_keys(plan, plan)
+        if len(targets) != len(plan.step_quantities):
+            raise Conflict('Review duplicate step identities in Matrix before editing this plan.')
         _worksheet_moves(session, roots[0], targets)
         store = WorksheetRepository(session)
         if store.group_records(project_id) or store.management_events(project_id):
-            raise Conflict('Preserve the original group completion records. Prepare a separate current-only copy.')
+            raise Conflict('Group records or retests protect this plan. Review the affected steps in Chapter 6.')
         _check_links(store, plan, plan, targets)
-        roots[0].current_execution_json = '[]'
+    return roots[0]
+
+
+def enable_current_copy(session, project_id):
+    """Explicit conversion entry for a single-plan copy. Never called at application startup."""
+    root = check_current_copy(session, project_id)
+    if root.current_execution_json is None:
+        root.current_execution_json = '[]'
         session.flush()
 
 
@@ -157,6 +168,8 @@ def _check_links(store, previous, snapshot, targets):
         mappings.append(item)
     outputs = _photo_links(report, previous.version.confirmed_matrix_id, targets)
     if tuple(mappings) != report.mappings or outputs is not report.outputs:
+        if previous is snapshot:
+            raise Conflict('Open Matrix to review the existing report links before editing this plan.')
         reports.save(replace(report, mappings=tuple(mappings), outputs=outputs), report.revision)
     # Current, editable references now have their new address in this transaction.
     # Immutable older receipts still pointing at a retired row must block the whole change.
@@ -204,6 +217,8 @@ def _worksheet_moves(session, root, targets, retained=None, withdrawn=None):
         key = record.group_id, record.row_id, record.step_token
         target = targets.get(key) or (retained or {}).get(key)
         payload = json.loads(record.payload_json)
+        if payload.get('detail_origin'):
+            raise _protected_entry(session, key, 'Chapter 6 result')
         if any(payload.get(field) for field in (
                 'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope')):
             kind = 'measurement' if payload.get('measurement_id') or payload.get('temperature_basis') else 'result'

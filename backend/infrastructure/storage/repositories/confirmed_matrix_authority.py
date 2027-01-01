@@ -51,15 +51,35 @@ class ConfirmedMatrixAuthorityRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def reserve_active(self, project_id: str, matrix_id: str, revision: int) -> bool:
+        return self._reserve(project_id, matrix_id, revision, current_only=False)
+
     def reserve_current(self, project_id: str, matrix_id: str, revision: int) -> bool:
+        return self._reserve(project_id, matrix_id, revision, current_only=True)
+
+    def _reserve(self, project_id, matrix_id, revision, *, current_only):
         """Acquire SQLite's write reservation before reading drafts or worksheet state."""
         root = ConfirmedMatrixVersionModel
-        locked = self._session.execute(update(root).where(
+        statement = update(root).where(
             root.project_id == project_id, root.confirmed_matrix_id == matrix_id,
             root.confirmed_revision == revision, root.is_active_authority.is_(True),
-            root.current_execution_json.is_not(None),
-        ).values(confirmed_revision=revision))
+        )
+        if current_only:
+            statement = statement.where(root.current_execution_json.is_not(None))
+        locked = self._session.execute(statement.values(confirmed_revision=revision))
         return locked.rowcount == 1
+
+    def legacy_plan_blocker(self, project_id: str) -> str:
+        from .current_matrix import Conflict, check_current_copy
+        try:
+            check_current_copy(self._session, project_id, for_editor=True)
+        except Conflict as exc:
+            return str(exc)
+        return ''
+
+    def activate_current_plan(self, project_id: str) -> None:
+        from .current_matrix import enable_current_copy
+        enable_current_copy(self._session, project_id)
 
     def create_current_plan(self, snapshot: ConfirmedMatrixSnapshot) -> ConfirmedMatrixSnapshot:
         """First confirmation only. Existing plans retain their original storage format."""
@@ -118,11 +138,9 @@ class ConfirmedMatrixAuthorityRepository:
             return publish_current(self, previous_active, snapshot, condition_action, condition_token)
         if condition_action or condition_token:
             raise LookupError("This project is not a current plan copy.")
-        previous_active.status = ConfirmedMatrixStatus.SUPERSEDED.value
-        previous_active.is_active_authority = False
-        previous_active.superseded_by_confirmed_matrix_id = snapshot.version.confirmed_matrix_id
-        previous_active.superseded_at = snapshot.version.confirmed_at
-        previous_active.superseded_reason = _normalize_optional_text(superseded_reason)
+        if not self.reserve_active(snapshot.version.project_id, previous_active_confirmed_matrix_id,
+                                   snapshot.version.confirmed_revision - 1):
+            raise LookupError("The active plan changed during publication.")
         if any(q.execution_scope_id for q in snapshot.step_quantities):
             project = previous_active.project_id
             events = management_history(self._session, [project]).get(project, [])
@@ -130,6 +148,13 @@ class ConfirmedMatrixAuthorityRepository:
                 previous_steps = self._session.scalars(select(ConfirmedMatrixStepQuantityModel).where(
                     ConfirmedMatrixStepQuantityModel.confirmed_matrix_id == previous_active_confirmed_matrix_id))
                 snapshot = separate_open_retests(snapshot, previous_active_confirmed_matrix_id, previous_steps, events)
+        from .step_continuity import check_detail_continuity
+        check_detail_continuity(self, previous_active, snapshot)
+        previous_active.status = ConfirmedMatrixStatus.SUPERSEDED.value
+        previous_active.is_active_authority = False
+        previous_active.superseded_by_confirmed_matrix_id = snapshot.version.confirmed_matrix_id
+        previous_active.superseded_at = snapshot.version.confirmed_at
+        previous_active.superseded_reason = _normalize_optional_text(superseded_reason)
         return self.create_snapshot(snapshot)
 
     def get(self, confirmed_matrix_id: str) -> ConfirmedMatrixSnapshot | None:
