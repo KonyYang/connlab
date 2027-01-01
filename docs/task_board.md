@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_MATRIX_DETAILS",
-    "tier": "high_risk",
-    "subject": "73123168f348b4b98dc83370cab6d4e46be0640f",
-    "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
+    "task_id": "TASK_REPORT_CHAPTER6_FIELD_FOCUS",
+    "tier": "micro",
+    "subject": "00e8cf815145bc9018015f5513cf600688377f5a",
+    "summary": "第 6 章仅在实际编辑时显示圆角输入框焦点",
     "disposition": "completed",
-    "decision_ref": "用户明确回复“关闭任务”，关闭当前唯一待验收的 TASK_REPORT_MATRIX_DETAILS，按仓库流程对关闭后的精确提交执行受保护的快进发布。",
-    "closed_at": "2027-01-01T05:37:45.217653Z"
+    "decision_ref": "用户明确选择本地关闭第 6 章圆角焦点并登记本次工作台悬浮提示优化。",
+    "closed_at": "2027-01-01T06:58:45.478188Z"
   },
   "retained_history": [
     {
@@ -2073,6 +2073,15 @@
       "disposition": "completed",
       "decision_ref": "用户明确确认验收通过并要求关闭原任务 TASK_REPORT_MATRIX_DETAILS，按仓库正常 Close 执行受保护的快进发布。侧窗独立复验 36 项通过，四组 20 页预览与生成一致。",
       "closed_at": "2027-01-01T00:19:21.402921Z"
+    },
+    {
+      "task_id": "TASK_REPORT_MATRIX_DETAILS",
+      "tier": "high_risk",
+      "subject": "73123168f348b4b98dc83370cab6d4e46be0640f",
+      "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
+      "disposition": "completed",
+      "decision_ref": "用户明确回复“关闭任务”，关闭当前唯一待验收的 TASK_REPORT_MATRIX_DETAILS，按仓库流程对关闭后的精确提交执行受保护的快进发布。",
+      "closed_at": "2027-01-01T05:37:45.217653Z"
     }
   ],
   "tasks": {
@@ -2138,62 +2147,31 @@
         }
       }
     },
-    "TASK_REPORT_CHAPTER6_FIELD_FOCUS": {
+    "TASK_WORKBENCH_STEP_HINT": {
       "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\c6-focus",
-      "branch": "codex/report-chapter6-field-focus",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-step-hint",
+      "branch": "codex/workbench-step-hint",
       "resources": [],
-      "integrated_head": "103598796a085c4e7740b88ff264cee93c8a5e51",
+      "integrated_head": null,
       "task": {
-        "task_id": "TASK_REPORT_CHAPTER6_FIELD_FOCUS",
-        "summary": "第 6 章仅在实际编辑时显示圆角输入框焦点",
+        "task_id": "TASK_WORKBENCH_STEP_HINT",
+        "summary": "工作台移除整行冲突横条并精简步骤悬浮提示",
         "tier": "micro",
         "route": "sol_direct",
-        "scope": "Remove the Result cell outline shown during row selection. Preserve the row tint, locate behavior and visual focus on editable inputs.",
+        "scope": "Remove the full-width conflict banner in the Workbench Matrix. Keep conflict markers, the review filter, and full details. Show the step status, specific issue, standard and saved result and comment in the rounded hover and focus summary.",
         "scope_paths": [
-          "frontend/src/features/report-workspace/resultsWorksheet.css"
+          "frontend/src/features/project-workbench/MatrixStep.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+          "frontend/src/features/project-workbench/workbenchMatrix.css"
         ],
         "risk_reasons": [],
-        "activation_head": "3b5c2614fbf7fe8ba477b821b0c53db30d47f7f8",
-        "started_at": "2027-01-01T06:45:17.424341Z",
-        "updated_at": "2027-01-01T06:49:46.969319Z",
+        "activation_head": "46f6f94fca2221faa8853da6a224e1dc05a5f217",
+        "started_at": "2027-01-01T06:58:45.750925Z",
+        "updated_at": "2027-01-01T06:58:45.750925Z",
         "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "00e8cf815145bc9018015f5513cf600688377f5a",
-            "primary_before": "d4182385fd03fe8082f43b66b85806e06b890337",
-            "integrated_head": "103598796a085c4e7740b88ff264cee93c8a5e51",
-            "recovered": false
-          },
-          "summary": "第 6 章选中行时保留行底色和左侧定位线。编辑 Results 或 Comment 时，蓝色焦点框贴合圆角输入框。",
-          "version": 1,
-          "subject": "00e8cf815145bc9018015f5513cf600688377f5a",
-          "scope_ok": true,
-          "validation": [
-            {
-              "summary": "109 worksheet and step workflow tests passed in two Vitest suites.",
-              "status": "passed"
-            },
-            {
-              "summary": "Isolated Chromium rendering at 988 px and 640 px confirmed that the outer cell outline is gone on row selection and direct cell focus. Both editable controls retain a 2 px outline around their 5 px radius, and the row highlight stays visible.",
-              "status": "passed"
-            }
-          ],
-          "roles": {
-            "developer": {
-              "summary": "Self-reviewed the CSS-only diff, computed styles and before/after screenshots. git diff --check passed.",
-              "status": "passed"
-            }
-          },
-          "task_id": "TASK_REPORT_CHAPTER6_FIELD_FOCUS",
-          "changed_paths": [
-            "frontend/src/features/report-workspace/resultsWorksheet.css"
-          ]
-        }
+        "report": null
       }
     }
   }
