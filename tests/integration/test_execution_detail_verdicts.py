@@ -132,6 +132,21 @@ def test_compact_table_number_preserves_the_reading_and_load_in_group_seven(case
         assert not saved['done'] and saved['execution_details'][1]['outcome'] == 'review'
 
 
+def test_multiple_references_alone_cannot_replace_a_finding(case, render):
+    client, original = case['client'], seven()[0]
+    citations = ('Tables 1 and 2', 'Table 1, Table 2', 'Fig. 19 and Fig. 20', 'Details see Fig.19&20', '详见表 2、表 3')
+    rows = [dict(original, detail_id=str(uuid4()), result=text, comment='Pass') for text in citations]
+    rows[1]['comment'] = 'Acceptable'
+    rows.append(original)
+    saved = ok(client.post(DETAILS, json=save(read(client), rows)))
+    assert saved['detail_summary']['review'] == len(citations) and not saved['done']
+    assert not progress(client)['steps'][2]['finished']
+    ok(preview(case))
+    word = tables(render.docs[-1])[0][2:-2]
+    assert all(row[4:] == ['', ''] for row in word[:-1])
+    assert word[-1][4:] == [original['result'], 'Acceptable']
+
+
 def seed_legacy_pass(case, request):
     """Simulate the old writer's cached Pass and completed parent in the isolated fixture."""
     ok(case['client'].post(DETAILS, json=request))

@@ -20,8 +20,10 @@ _THERMAL_MARK = re.compile(r'[°℃℉@]|[Δ∆]\s*T|\d\s*[CF]\b', re.I)
 _BARE_READING = re.compile(r'[<>≤≥=+-]*\s*\d+(?:\.\d+)?(?:[.,;]?\s*(?:details see )?table[ -]?\d+)?', re.I)
 _CURRENT = re.compile(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', re.I)
 _PROFILE = re.compile(r'\bvoltage[- ]+drop[- ]+(?:profil(?:e|ing)|curve)\b|压降曲线', re.I)
-_CITATION = re.compile(r'(?:(?:details?\s+)?(?:see|refer to)\s+)?(?:table|fig(?:ure)?\.?)\s*-?\s*\d+',
-                       re.I)
+_LABEL = r'(?:tables?|fig(?:ure)?s?\.?|表|图)\s*-?\s*'
+_CITATION = re.compile(
+    rf'(?:(?:details?\s+)?(?:see|refer to)\s+|(?:详见|参见|见)\s*)?{_LABEL}\d+'
+    rf'(?:\s*(?:and|to|[,;、&/~\-])\s*(?:{_LABEL})?\d+)*', re.I)
 
 
 def _rise(name):
