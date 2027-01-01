@@ -110,6 +110,11 @@ def preserve_withdrawal(values, previous):
     return values
 
 
+def check_legacy_action(previous):
+    if previous and previous.get('historical_version'):
+        raise Conflict('This step now uses ordinary results. Edit it directly in Chapter 6 to keep its history.')
+
+
 def _normalized(text):
     return ' '.join(text.lower().split())
 
@@ -388,6 +393,8 @@ class WorksheetDrafts:
             raise Conflict('This request ID was already used. Reload the saved version.')
         if not retry and request['expected_version'] != version:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
+        if confirm or request.get('quick_fill'):
+            check_legacy_action(previous)
 
         if request.get('applicability'):
             if retry:
@@ -416,7 +423,9 @@ class WorksheetDrafts:
             if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
-        current_edit = not confirm and request.get('current_execution')
+        # A legacy client may omit the optional flag. The persisted origin still owns
+        # the current row and requires the same source checks on every subsequent edit.
+        current_edit = not confirm and bool(request.get('current_execution') or (previous or {}).get('historical_version'))
         if current_edit:
             from .current_results import apply_current_edit
             from .ordinary_history import ordinary_edit, remember_history, with_history

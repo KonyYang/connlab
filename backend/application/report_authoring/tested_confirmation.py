@@ -14,7 +14,7 @@ from .step_execution import _read
 from .worksheet_basis import confirmation_issue, continuity
 from .worksheet_drafts import (
     WorksheetLocked, _check_original, _digest, _target, _validate, _values,
-    current_decision, draft_baseline, record_body, reviewed_scope,
+    check_legacy_action, current_decision, draft_baseline, record_body, reviewed_scope,
 )
 from .worksheet_eligibility import SuggestionCheck, execution_issue
 
@@ -138,6 +138,7 @@ def _observation(check, group, row, item, previous, mode, decision, reviewed):
 
 
 def _approved(check, item, previous, attribution, command, baseline):
+    check_legacy_action(previous)
     key = step_key(item)
     if item.get('merge_token'):
         raise Conflict('Check the merged result before confirming it.')

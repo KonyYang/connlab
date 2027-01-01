@@ -39,7 +39,8 @@ def check_detail_continuity(repository, root, published):
 
     session = repository._session
     rows = WorksheetRepository(session).latest(root.project_id, root.confirmed_matrix_id)
-    details = {key: row for key, (_, _, row) in rows.items() if row.get('execution_details')}
+    details = {key: row for key, (_, _, row) in rows.items()
+               if row.get('execution_details') or row.get('historical_version')}
     if not details:
         return
     previous = repository._build_snapshot(root)
@@ -59,6 +60,11 @@ def check_detail_continuity(repository, root, published):
     for key, draft in details.items():
         group = labels.get(key[0], 'Unknown group')
         name = f"{'Group ' if group.isdigit() else ''}{group} · Step {key[2]}"
+        if draft.get('historical_version'):
+            # The immutable revision belongs to a physical Matrix address. An inherited
+            # result at the new address cannot establish the identity of that signature.
+            raise Conflict(f'{name} is linked to an earlier signed observation on this Matrix. '
+                           'Keep this version and edit the current result in Chapter 6.')
         if draft.get('detail_origin'):
             raise Conflict(f'{name} uses an original Chapter 6 result tied to this Matrix version. '
                            'Keep this version and edit its execution details in Chapter 6.')

@@ -6,7 +6,7 @@ from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import read_word_source
 from .worksheet_drafts import (
     WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, preserve_withdrawal, record_body, same_body_edit, _target,
-    _validate, _values, reviewed_scope,
+    _validate, _values, check_legacy_action, reviewed_scope,
 )
 from .worksheet_eligibility import SuggestionCheck, execution_issue
 from .worksheet_undo import remember_accept, undo_accept
@@ -137,6 +137,7 @@ def _revoke(item, previous, row, signer, timestamp, receipt):
 def _row_change(item, current, *, action, batch_id, plan, group, row, word, linked, signer, timestamp,
                 individual, managed, suggestions):
     request_id, digest, previous = current
+    check_legacy_action(previous)
     if previous and previous.get('execution_details'):
         raise Conflict('Edit the execution details individually. The batch was not applied.')
     version = previous['version'] if previous else 0

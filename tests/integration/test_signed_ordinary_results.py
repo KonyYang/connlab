@@ -11,6 +11,7 @@ from backend.infrastructure.project_library.ownership import capture, validate_e
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
 from tests.integration.test_current_matrix_sequence import SAVE, _current, _text, enter, request as save_request, submit
+from tests.integration.test_current_matrix_steps import confirm_response, reorder, snapshot
 from tests.integration.test_current_workspace_customer import BASE, conversions, customer_request
 from tests.integration.test_done_progress import mark, put
 from tests.integration.test_group_management import manage
@@ -21,6 +22,7 @@ from tests.integration.test_report_execution_details import (
     DETAILS, DRAFTS, TESTED, command, drafts, edit, ok, read, save, tables, target,
 )
 from tests.integration.test_report_batch_llcr_api import seed_llcr
+from tests.integration.test_worksheet_batch import BATCH
 from tests.integration.test_worksheet_drafts import CONFIRM, confirm
 from tests.integration.test_worksheet_tested_confirmation import CONFIRM as TESTED_CONFIRM
 
@@ -233,6 +235,82 @@ def test_done_alone_uses_an_ordinary_entry_without_reissuing_the_signoff(legacy,
     ok(preview(legacy))
     assert tables(render.docs[-1])[0][0][-2:] == ['No detriment', 'Pass']
     assert _record(legacy, plan, parent['version']) == original
+
+
+@pytest.mark.parametrize('action', ['change', 'clear'])
+def test_legacy_matrix_confirmation_keeps_unsplit_correction_and_its_history(legacy, signed, render, action):
+    plan, parent = signed
+    client, factory = legacy['client'], legacy['factory']
+    initial = snapshot(factory)
+    row, = drafts(client, plan)
+    if action == 'change':
+        ok(client.post(DRAFTS, json=_edit(plan, row, 'Housing cracked', 'Fail', comment_edited=True)))
+        expected = ['Housing cracked', 'Fail']
+    else:
+        mark(client, 1, target(plan, 1), 'clear')
+        expected = ['', '']
+    before, = drafts(client, plan)
+    _history(before, parent)
+    response = confirm_response(client, reorder)
+    assert response.status_code == 409 and 'Step 1' in response.text, response.text
+    assert snapshot(factory) == initial and read(client)['matrix_id'] == plan['matrix_id']
+    current, = drafts(client, plan)
+    assert current == before and not current.get('execution_details')
+    ok(preview(legacy))
+    table = tables(render.docs[-1])[0]
+    assert table[0][-2:] == expected and table[1][-2:] != ['No detriment', 'Pass']
+
+
+def test_legacy_save_cannot_drop_current_history_or_overwrite_another_edit(legacy, signed):
+    plan, parent = signed
+    client = legacy['client']
+    source, = _check(client, plan)['drafts']['rows']
+    current = ok(client.post(DRAFTS, json=_edit(plan, source, 'Housing split', 'Fail', comment_edited=True)))
+    request = _edit(plan, current, 'See Table 3', 'Refer', comment_edited=True)
+    request.pop('current_execution')
+    assert client.post(DRAFTS, json=dict(request, base_result='Wrong original')).status_code == 409
+    result = ok(client.post(DRAFTS, json=request))
+    _history(result, parent)
+    assert ok(client.post(DRAFTS, json=request)) == result
+    assert result['historical_version'] == parent['version'] and result['detail_origin'] == current['detail_origin']
+    assert result['version'] == current['version'] + 1
+    for row in (drafts(client, plan)[0], _check(client, plan)['drafts']['rows'][0]):
+        _history(row, parent)
+        assert row['result'] == 'See Table 3' and row['comment'] == 'Refer'
+    stale = _edit(plan, current, 'No detriment', 'Pass')
+    assert client.post(DRAFTS, json=stale).status_code == 409
+    latest = ok(client.post(DRAFTS, json=_edit(plan, result, 'Cracked', 'Fail', comment_edited=True)))
+    assert client.post(DRAFTS, json=request).status_code == 409
+    reopened, = drafts(client, plan)
+    assert reopened['version'] == latest['version'] and reopened['result'] == 'Cracked'
+    _history(reopened, parent)
+
+
+def test_legacy_approval_and_batch_actions_cannot_replace_current_history(legacy, signed):
+    plan, parent = signed
+    client = legacy['client']
+    source, = drafts(client, plan)
+    current = ok(client.post(DRAFTS, json=_edit(plan, source, 'Housing cracked', 'Fail', comment_edited=True)))
+    review = _check(client, plan)['drafts']
+    item = _edit(plan, current, 'No detriment', 'Pass')
+    item.pop('current_execution')
+    assert client.post(CONFIRM, json=dict(item, confirmed_by='Engineer', outcome='pass')).status_code == 409
+    for action in ('save', 'confirm', 'accept', 'revoke'):
+        command = dict(batch_id=str(uuid4()), action=action, review_token=review['review_token'],
+                       confirmed_by='Engineer', rows=[dict(item, request_id=str(uuid4()))])
+        response = ok(client.post(BATCH, json=command))
+        assert not response['rows'] and response['skipped'][0]['step_token'] == '1'
+    status = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))
+    proposal = dict(matrix_id=plan['matrix_id'], group_id=item['group_id'], request_id=str(uuid4()), mode='row',
+                    revision=status['revision'], management_revision=status['management_revision'],
+                    scope=status['scopes'][item['group_id']], confirmed_by='Engineer',
+                    review_token=review['review_token'], rows=[dict(item, reviewed=True)])
+    checked = ok(client.post(TESTED_CONFIRM, json=proposal))
+    assert not checked['confirmed'] and checked['skipped'][0]['step_token'] == '1'
+    reopened, = drafts(client, plan)
+    _history(reopened, parent)
+    assert reopened['version'] == current['version'] and reopened['result'] == 'Housing cracked'
+    assert not _record(legacy, plan, current['version'] + 1)
 
 
 def test_later_confirmation_and_cleared_done_preserve_both_people_and_the_report_receipt(legacy, signed):
