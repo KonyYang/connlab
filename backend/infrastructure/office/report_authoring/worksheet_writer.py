@@ -247,8 +247,10 @@ def _replace_parent(physical, values):
     row.getparent().remove(row)
 
 
-def expand_details(content, expansions):
-    """Only expand verified blank parent slots in a disposable output package."""
+def expand_details(content, expansions, *, numbers=None):
+    """Project main numbers and expand verified blank parents in a disposable output package."""
+    numbers = numbers or {}
+    targets = expansions.keys() | numbers.keys()
     with ZipFile(BytesIO(content)) as archive:
         _check_package(archive)
         root, tables = _root(archive), []
@@ -256,25 +258,33 @@ def expand_details(content, expansions):
         seen = set()
         for group, table in zip(groups, tables, strict=True):
             label = group_key(group['label'])
-            if not any((label, row[0].strip()) in expansions for row in group['rows']):
+            if not any((label, row[0].strip()) in targets for row in group['rows']):
                 continue
             cells = visible_rows(table)
             expected = []
             for index, row in enumerate(group['rows']):
                 key = label, row[0].strip()
-                if key not in expansions:
+                if key not in targets:
                     expected.append(row)
                     continue
-                if key in seen or any(row[4:]) or not expansions[key]:
-                    raise ValueError(f'Group {label} Step {key[1]} needs a unique blank parent row.')
+                if key in seen:
+                    raise ValueError(f'Check duplicate Chapter 6 step numbers in Group {label}.')
                 seen.add(key)
+                if key not in expansions:
+                    cell = _physical_row(table, group['rows'], index, cells)[0]
+                    write_cell(cell, numbers[key])
+                    expected.append([numbers[key], *row[1:]])
+                    continue
+                if any(row[4:]) or not expansions[key]:
+                    raise ValueError(f'Group {label} Step {key[1]} needs a unique blank parent row.')
                 _replace_parent(_detail_cells(table, group['rows'], index, cells), expansions[key])
                 expected.extend(expansions[key])
             if len({row[0].strip() for row in expected}) != len(expected):
                 raise ValueError(f'Check duplicate Chapter 6 step numbers in Group {label}.')
             group['rows'] = expected
-            protect_expanded_results(table)
-        if seen != expansions.keys():
+            if any(key[0] == label for key in expansions):
+                protect_expanded_results(table)
+        if seen != targets:
             raise ValueError('Check missing execution detail destinations in Chapter 6.')
         output = _copy_package(root, archive)
     if _readback(output) != groups:

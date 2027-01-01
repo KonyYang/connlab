@@ -90,19 +90,92 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();sessionStorage.clear();localStorage.clear();});
 
+it('separates group ordering from substeps and uses the exact parent with a numeric footnote',async()=>{
+  const parent=plan.groups[0].steps[2];
+  Object.assign(parent,{token:'3(1)',display_number:'3',description:thermal+' (1)',generated_note:'(1)'});
+  saved=[{...draft('g7',[newDetail({test:'MFG'}),newDetail({test:'Temperature rise'})]),step_token:'3(1)'}];
+  await show();
+  expect(button('Group step 3 actions').textContent).toBe('3');
+  expect(fireEvent.contextMenu(text('Step 3-2 Result'))).toBe(true);
+  expect(fireEvent.contextMenu(text('Step 4 Result'))).toBe(true);
+  expect(screen.queryByText('Insert below')).toBeNull();
+  fireEvent.contextMenu(button('Group step 3 actions').closest('tr')!.cells[1]);
+  click('Insert above');
+  await screen.findByText('Group 7 · Step 3 · '+thermal);
+  expect(screen.getByText('Group 7 · New Step 3')).toBeTruthy();
+  click('Cancel');
+  click('Group step 3 actions');
+  click('Move down');
+  await screen.findByText('Group 7 · Step 3 → 4');
+  click('Cancel');
+  click('Group step 3 actions');
+  click('Duplicate step');
+  await screen.findByText('Group 7 · New Step 4');
+  expect(text('Step Description').value).toBe('');
+  expect(screen.getByText(/Matrix note \(1\) stays/)).toBeTruthy();
+  click('Cancel');
+  click('Group step 3 actions');
+  click('Delete step');
+  await screen.findByText('Group 7 · Remove Step 3');
+  click('Cancel');
+  click('Add substep 3-3');
+  expect(text('3-3 Test')).toBeTruthy();
+  expect(screen.queryByText('Insert below')).toBeNull();
+  click('Cancel');
+  expect(changeReportStepPlan).not.toHaveBeenCalled();
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
+});
+
+it('protects the last main step consistently while still allowing an insertion and substeps',async()=>{
+  plan.groups[0].steps=plan.groups[0].steps.slice(0,1);
+  await show();
+  expect(button('Remove test step 1')).toHaveProperty('disabled',true);
+  expect(button('Remove test step 1').title).toMatch(/Keep at least one step/);
+  click('Group step 1 actions');
+  for (const action of ['Move up','Move down','Delete step']) expect(button(action)).toHaveProperty('disabled',true);
+  expect(button('Insert above')).toHaveProperty('disabled',false);
+  expect(button('Insert below')).toHaveProperty('disabled',false);
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  click('Details for step 1');
+  expect(button('Remove test step')).toHaveProperty('disabled',true);
+  expect(button('Move test step')).toHaveProperty('disabled',true);
+  click('Add substep 1-1');
+  expect(text('1-1 Test')).toBeTruthy();
+  expect(getReportStepPlan).not.toHaveBeenCalled();
+});
+
+it('supports keyboard and pointer ordering without moving past the group ends',async()=>{
+  await show();
+  fireEvent.keyDown(button('Group step 1 actions'),{key:'F10',shiftKey:true});
+  expect(button('Move up')).toHaveProperty('disabled',true);
+  expect(document.activeElement).toBe(button('Insert above'));
+  fireEvent.keyDown(document.activeElement!,{key:'ArrowUp'});
+  expect(document.activeElement).toBe(button('Delete step'));
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  expect(document.activeElement).toBe(button('Group step 1 actions'));
+  fireEvent.contextMenu(button('Group step 5 actions'));
+  expect(button('Move down')).toHaveProperty('disabled',true);
+  click('Move up');
+  await screen.findByText('Group 7 · Step 5 → 4');
+  vi.mocked(changeReportStepPlan).mockResolvedValueOnce({...plan,revision:5});
+  click('Apply');
+  await waitFor(()=>expect(changeReportStepPlan).toHaveBeenCalledExactlyOnceWith(
+    identity.project_id,expect.objectContaining({action:'move',step_ids:['g7-5'],position:4})));
+});
+
 it('keeps the ordinary worksheet quiet and inserts a reused method once with focus on the new empty result',async()=>{
   saved=[draft('g7',[{...newDetail({test:'MFG'}),result:'Slight discoloration'}])];
   const refreshed=await show();
   expect(getReportStepPlan).not.toHaveBeenCalled();
   expect(getDetailReferences).not.toHaveBeenCalled();
-  click('Add at step 2');
-  click(/Insert test step/);
+  click('Group step 2 actions');
+  click('Insert below');
   fireEvent.change(await screen.findByLabelText('Test'),{target:{value:visual}});
   expect(text('Method').value).toBe('EIA-364-18B');
   expect(screen.getByText(/1, 5 → 1, 3, 6/)).toBeTruthy();
   click('Cancel');
   expect(changeReportStepPlan).not.toHaveBeenCalled();
-  click('Add at step 2');click(/Insert test step/);
+  click('Group step 2 actions');click('Insert below');
   fireEvent.change(await screen.findByLabelText('Test'),{target:{value:visual}});
   vi.mocked(changeReportStepPlan).mockRejectedValueOnce(new Error('Resolve the current draft in Matrix.'));
   click('Apply');
@@ -187,7 +260,7 @@ it('expands one result into three details, retains 3-2, and leaves Step 4 indepe
       saved[0].execution_details?.length ? {...row,blocked:'Edit Done on the execution details for this step.'}:row)};
   });
   await show();
-  click('Add at step 3');click(/Add execution detail/);
+  click('Add substep 3-1');
   click('Paste rows');
   input('Excel rows · Test, Requirement, Step Description, Condition',
     'MFG\tNo damage\t96 h unmated\nTemperature rise\t≤30°C\tTemperature rise\t75 A\nVoltage Drop Profiling\tRecord test data');
@@ -231,7 +304,7 @@ it('assigns the retained report and a conflicting worksheet draft to two explici
   vi.mocked(checkWorksheet).mockImplementation(async()=>({drafts:{...drafts(),details_editable:true,detail_originals:[original]},
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}}));
   await show();
-  click('Add at step 3');click(/Add execution detail/);
+  click('Add substep 3-1');
   input('3-1 Test','Report inspection');click('Add detail');input('3-2 Test','Worksheet inspection');
   const worksheet=panel().getByLabelText('Keep existing result in') as HTMLSelectElement;
   const report=panel().getByLabelText('Keep original report text in') as HTMLSelectElement;
@@ -267,7 +340,7 @@ it('edits an ordinary historical confirmation in place and retains its trace aft
   expect(text('Step 1 Comment').value).toBe('');
   input('Step 1 Comment','Fail');
   await waitFor(()=>expect(saved[0].result).toBe('Housing cracked'));
-  click('Add at step 1');click(/Add execution detail/);
+  click('Add substep 1-1');
   input('1-1 Test',visual);click('Add detail');input('1-2 Test','Housing inspection');
   const keep=panel().getByLabelText('Keep existing result in') as HTMLSelectElement;
   fireEvent.change(keep,{target:{value:keep.options[2].value}});
@@ -290,7 +363,7 @@ it('keeps an added detail when the other window updates only a reading before Ap
   const base={...draft('g7',[row]),step_id:'step',execution_scope_id:'scope'};
   saved=[base];
   await show();
-  click('Add at step 3');click(/Add execution detail/);
+  click('Add substep 3-2');
   input('3-2 Test',visual);
   input('3-2 Step Description','Final housing check');
   saved=[{...base,version:2,execution_details:[{...row,result:'13.2°C'}]}];
@@ -353,7 +426,7 @@ it('can build several empty rows first, copy structure, order them and enter sam
   saved=[draft('g8',[{...prior,
     result:'Measured',comment:'Pass',done:true,customer_exemption:'Old',references:[{id:'a',kind:'figure',label:'Fig. 4'}]}])];
   await show();
-  click('Add at step 3');click(/Add execution detail/);
+  click('Add substep 3-1');
   click('Add detail');
   expect(text('3-2 Test')).toBeTruthy();
   input('3-1 Test','MFG');
@@ -386,17 +459,12 @@ it('adds and edits details on a legacy plan without loading or writing the plan'
   }));
   saved=[draft('g7')];
   await show();
-  const add=button('Add at step 3');
-  fireEvent.click(add);
-  expect(button(/Insert test step/)).toHaveProperty('disabled',true);
+  click('Group step 3 actions');
+  expect(button('Insert below')).toHaveProperty('disabled',true);
   expect(screen.getByText(reason)).toBeTruthy();
-  expect(document.activeElement).toBe(button(/Add execution detail/));
-  fireEvent.keyDown(document.activeElement!,{key:'ArrowUp'});
-  expect(document.activeElement).toBe(button(/Add execution detail/));
   fireEvent.keyDown(document.activeElement!,{key:'Escape'});
-  expect(document.activeElement).toBe(add);
-  fireEvent.click(add);
-  click(/Add execution detail/);
+  expect(document.activeElement).toBe(button('Group step 3 actions'));
+  click('Add substep 3-1');
   input('3-1 Test','MFG');
   click('Add detail');
   input('3-2 Test','Temperature rise');
@@ -436,12 +504,12 @@ it.each([false,undefined])('explains blocked additions and keeps ordinary input 
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
   await show();
   expect(text('Step 1 Result').disabled).toBe(false);
-  click('Add at step 3');
-  expect(button(/Insert test step/)).toHaveProperty('disabled',true);
-  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  click('Add substep 3-1');
+  expect(screen.queryByText('Insert below')).toBeNull();
+  expect(button('Add substep 3-1').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByText(/Open Matrix/)).toBeTruthy();
   fireEvent.keyDown(document.activeElement!,{key:'Escape'});
-  expect(document.activeElement).toBe(button('Add at step 3'));
+  expect(document.activeElement).toBe(button('Add substep 3-1'));
   expect(getReportStepPlan).not.toHaveBeenCalled();
 });
 
@@ -452,11 +520,13 @@ it('respects a separate detail blocker even with plan access, including existing
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
   await show();
   expect(text('Step 3-1 Result').disabled).toBe(true);
-  click('Add at step 3');
-  expect(button(/Insert test step/)).toHaveProperty('disabled',false);
-  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  click('Group step 3 actions');
+  expect(button('Insert below')).toHaveProperty('disabled',false);
+  fireEvent.keyDown(document.activeElement!,{key:'Escape'});
+  click('Add substep 3-2');
+  expect(button('Add substep 3-2').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByText(reason)).toBeTruthy();
-  click(/Add execution detail/);
+  click('Add substep 3-2');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(saveWorksheetDetails).not.toHaveBeenCalled();
 });
@@ -468,10 +538,10 @@ it('explains read-only status without exposing either write path',async()=>{
   await show();
   expect(button('Remove test step 3')).toHaveProperty('disabled',true);
   expect(button('Remove test step 3').title).toContain(reason);
-  click('Add at step 3');
-  expect(within(screen.getByRole('group',{name:'Add at step 3'})).getByText(reason)).toBeTruthy();
-  expect(button(/Insert test step/)).toHaveProperty('disabled',true);
-  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  click('Add substep 3-1');
+  expect(within(screen.getByRole('group',{name:'Add substep 3-1'})).getByText(reason)).toBeTruthy();
+  expect(screen.queryByText('Insert below')).toBeNull();
+  expect(button('Add substep 3-1').getAttribute('aria-disabled')).toBe('true');
   expect(getReportStepPlan).not.toHaveBeenCalled();
   expect(saveWorksheetDetails).not.toHaveBeenCalled();
 });
@@ -479,8 +549,8 @@ it('explains read-only status without exposing either write path',async()=>{
 it('explains a signed result before letting the operator start a split',async()=>{
   saved=[{...draft('g7'),decision:{outcome:'pass',confirmed_by:'Lab',confirmed_at:'2026-12-15'}}];
   await show();
-  click('Add at step 3');
-  expect(button(/Add execution detail/)).toHaveProperty('disabled',true);
+  click('Add substep 3-1');
+  expect(button('Add substep 3-1').getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByText(/protected results.*Details/)).toBeTruthy();
   expect(saveWorksheetDetails).not.toHaveBeenCalled();
 });
@@ -563,7 +633,7 @@ it('defaults Chapter 4 technical edits to the selected occurrence, keeping other
 it('prefers a unique method in the current group when another group has a different method',async()=>{
   plan.groups[1].steps[1].condition='Separate condition for Group 8';
   await show();
-  click('Add at step 2');click(/Insert test step/);
+  click('Group step 2 actions');click('Insert below');
   fireEvent.change(await screen.findByLabelText('Test'),{target:{value:'LLCR'}});
   expect(text('Condition').value).toBe('20mV max');
   input('Step Description','Additional LLCR reading');
@@ -710,8 +780,8 @@ async function openWorkspace(options:{stale?:boolean;pending?:'chapter'|'photo';
   }
   render(<Workspace/>);
   await screen.findByRole('textbox',{name:'Step 2 Result'});
-  click('Add at step 2');
-  await act(async()=>{click(/Insert test step/);});
+  click('Group step 2 actions');
+  await act(async()=>{click('Insert below');});
   return {changed,outline,edition};
 }
 

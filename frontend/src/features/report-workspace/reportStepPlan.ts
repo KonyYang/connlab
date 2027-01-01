@@ -4,7 +4,9 @@ import type {WorksheetIdentity} from '../../api/resultsWorksheet';
 
 export type PlanItem={group:PlanGroup;step:PlanStep};
 export const groupName=(group:PlanGroup)=>/^group\b/i.test(group.label)?group.label:'Group '+group.label;
-export const stepName=({group,step}:PlanItem)=>groupName(group)+' · Step '+step.token;
+// Only labels use the display number. Requests and deep links always keep the original Matrix token.
+export const stepNumber=(step:{token:string;display_number?:string})=>step.display_number ?? step.token;
+export const stepName=({group,step}:PlanItem)=>groupName(group)+' · Step '+stepNumber(step);
 export const groupLabel=(name:string)=>name.replace(/^group\s*#?\s*/i,'').trim().toLowerCase();
 export const clean=(name:string)=>(name||'').replace(/\s+/g,' ').trim();
 export const emptyFields:StepFields={test:'',method:'',condition:'',requirement:'',description:''};
@@ -23,7 +25,7 @@ export function copiedFields(source:StepFields & {samples?:string}) {
 }
 type ChapterBasis={matrix_id?:string;revision?:number};
 export type PlanOrigin=
-  | {kind:'step';step:WorksheetIdentity;action:StepChange['action'];copy?:boolean;revision:number}
+  | {kind:'step';step:WorksheetIdentity;action:StepChange['action'];copy?:boolean;revision:number;position?:number}
   | ChapterBasis & {kind:'sequence';label:string;test:string;index:number;original:string;typed?:string}
   | ChapterBasis & {kind:'method';row:string[];index:number;currentGroup?:string;typed?:Partial<StepFields>};
 export type ApplyPlan=(next:ReportStepPlan,report?:ReportAuthoringState)=>void;
@@ -56,7 +58,7 @@ export function locatePlanStep(plan:ReportStepPlan,origin:PlanOrigin):PlanSelect
   if (origin.kind==='step') {
     const group=one(groups.filter(g=>g.id===origin.step.group_id),mismatch);
     const step=one(group.steps.filter(s=>s.row_id===origin.step.row_id && s.token===origin.step.step_token),mismatch);
-    return {group,step,source:origin.copy?step:undefined,matches:[step],action:origin.action};
+    return {group,step,source:origin.copy?step:undefined,matches:[step],action:origin.action,position:origin.position};
   }
   if (origin.kind==='method') {
     const related=groups.flatMap(group=>group.steps.filter(s=>s.method_index===origin.index).map(step=>({group,step})));
@@ -138,7 +140,7 @@ export function renumbered(group:PlanGroup,action:StepChange['action'],position:
 export function inferSequenceChange(group:PlanGroup,test:string,text:string):StepChange|undefined {
   const value=text.trim();
   if (value && !/^[1-9]\d*(?:\s*[,，]\s*[1-9]\d*)*$/.test(value)) return;
-  if (group.steps.some((step,i)=>step.sequence!==i+1 || step.token!==String(i+1))) return;
+  if (group.steps.some((step,i)=>step.sequence!==i+1 || stepNumber(step)!==String(i+1))) return;
   const numbers=value?value.split(/[,，]/).map(Number):[];
   if (numbers.some((n,i)=>n>group.steps.length+1 || i>0 && numbers[i-1]>=n)) return;
   const after=numbers.join(', ');

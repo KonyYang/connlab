@@ -6,6 +6,15 @@ from backend.application.confirmed_matrix_test_record_preview_service import (
 from backend.application.matrix_editor_test_record_authority import (
     ConfirmedMatrixTestRecordAuthorityMatcher, build_matrix_editor_test_record_signature,
 )
+from backend.application.matrix_step_output_fields import report_step_numbers
+
+
+def test_group_display_numbers_keep_ambiguous_legacy_tokens_intact():
+    rows = [{'token': value} for value in ('1', '2(1)', '3（2）')]
+    assert report_step_numbers(rows) == {'2(1)': '2', '3（2）': '3'}
+    for token in ('3(1)', '5(1)', '4(a)', '4-1'):
+        assert report_step_numbers([*rows, {'token': token}]) == {}
+    assert [row['token'] for row in rows] == ['1', '2(1)', '3（2）']
 
 
 def snapshot():

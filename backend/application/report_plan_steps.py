@@ -14,7 +14,9 @@ from backend.application.matrix_editor_session_projection import (
     _build_editor_draft_from_active, _confirm_command_from_save_command,
 )
 from backend.application.matrix_step_identity import binding, quantity_key
-from backend.application.matrix_step_output_fields import _test_sequence_group_label, report_methods, report_results
+from backend.application.matrix_step_output_fields import (
+    _test_sequence_group_label, report_methods, report_results, report_step_numbers,
+)
 from backend.domain.project_matrix_draft_models import ProjectMatrixDraftStepTextOverride
 
 
@@ -44,6 +46,14 @@ def report_steps(active, blocked=None):
                               method=step.method, condition=step.condition, requirement=step.requirement,
                               description=output[3], sequence_row_index=sequence_rows[step.test_item],
                               method_index=methods[step.test_item, step.method, step.condition]))
+            # An automatic note belongs to this Matrix occurrence. A manually
+            # authored description remains copyable even if it has the same text.
+            if step.suffix_note and step.description is None:
+                steps[-1]['generated_note'] = step.suffix_note.strip()
+        aliases = report_step_numbers(steps)
+        for item in steps:
+            if item['token'] in aliases:
+                item['display_number'] = aliases[item['token']]
         data['groups'].append(dict(id=group.steps[0].confirmed_group_id,
                                    label=_test_sequence_group_label(group.group_label), steps=steps))
     if blocked:

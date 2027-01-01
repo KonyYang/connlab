@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Callable
 
+from backend.application.matrix_step_output_fields import report_step_numbers
 from backend.domain.group_progress import FINISHED_OUTCOMES, step_progress
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_draft_file_name
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
@@ -245,6 +246,14 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
 def _expand_details(service, state, matrix, rows, data, written):
     from .detail_outcomes import checked_detail, output_values
     from .detail_parents import detail_blocker
+    # Resolve every reading and evidence reference against its original Matrix token
+    # before numbering the disposable Chapter 6 output. Never renumber a retained body.
+    numbers = {}
+    for group in matrix['groups'] if matrix else ():
+        aliases = report_step_numbers(group['rows'])
+        for step in group['rows']:
+            if step['token'] in aliases:
+                numbers[_key(group, step)] = aliases[step['token']]
     expansions, options = {}, None
     for draft in rows.values():
         if not draft.get('execution_details'):
@@ -269,12 +278,17 @@ def _expand_details(service, state, matrix, rows, data, written):
                     raise OutputStepReview(matrix, group, step, item['issue'])
         values = []
         for i, item in enumerate(entries, 1):
-            token = f"{step['token']}-{i}"
+            token = f"{numbers.get(key, step['token'])}-{i}"
             result, comment = output_values(item)
             values.append([token, item['test'], item['requirement'], item['description'], result, comment])
             if item['outcome'] in ('pending', 'ongoing'):
                 written[key[0], token] = dict(result=result, comment=comment)
         expansions[key] = values
+    if numbers and blank_result_grid(state):
+        for key, number in numbers.items():
+            if key in written:
+                written[key[0], number] = written.pop(key)
+        return service.expand_worksheet_details(data, expansions, numbers=numbers)
     return service.expand_worksheet_details(data, expansions) if expansions else data
 
 

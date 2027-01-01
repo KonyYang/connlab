@@ -8,7 +8,7 @@ from backend.domain.confirmed_matrix_authority_models import ConfirmedMatrixSnap
 
 from backend.application.confirmed_matrix_test_record_preview_service import project_confirmed_matrix
 from backend.application.current_report_update_service import CurrentReportFileConflictError
-from backend.application.matrix_step_output_fields import report_methods, report_results
+from backend.application.matrix_step_output_fields import report_methods, report_results, report_step_numbers
 from backend.application.test_report_template_resource import TestReportTemplateResourceError
 from backend.domain.report_authoring import ReportAuthoringConflict, ReportTemplateContentConflict
 from backend.domain.force_review_mapping import force_kind
@@ -28,7 +28,10 @@ def worksheet_plan(matrices, project_id, *, read_transfer=None, include_template
     if include_templates:
         # Menu content must not change the review token or the report identity.
         for group in plan['groups']:
+            numbers = report_step_numbers(group['rows'])
             for row in group['rows']:
+                if row['token'] in numbers:
+                    row['display_number'] = numbers[row['token']]
                 if choices := result_templates(row):
                     row['result_templates'] = choices
                     continue

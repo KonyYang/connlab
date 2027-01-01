@@ -5,7 +5,8 @@ import type {WorksheetIdentity} from './resultsWorksheet';
 
 export type StepFields={test:string;method:string;condition:string;requirement:string;description:string};
 export type PlanStep=StepFields & {
-  step_id:string;scope_id:string;row_id:string;token:string;sequence:number;method_index?:number;sequence_row_index?:number;
+  step_id:string;scope_id:string;row_id:string;token:string;display_number?:string;sequence:number;method_index?:number;sequence_row_index?:number;
+  generated_note?:string;
 };
 export type PlanGroup={id:string;label:string;steps:PlanStep[]};
 export type ReportEdition={report_revision:number;report_output_id:string};

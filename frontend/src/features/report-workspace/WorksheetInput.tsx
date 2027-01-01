@@ -67,12 +67,13 @@ function move(event:KeyboardEvent<HTMLTextAreaElement>,column:Field) {
 }
 
 type Props={
+  displayNumber?:string;
   detail?:{token:string;change:(field:Field,text:string,chosen:boolean)=>void};
   field:Field;hint?:string;value:Row;edits:WorksheetEdits;locked:boolean;
   help?:string;wordings?:string[];reading?:TemperatureCheck;templates?:string[];cleared?:boolean;
   onExclude?:()=>void;excluded?:boolean;onChoice?:()=>void;normalResult?:string;
 };
-export function CellInput({field,value,edits,locked,hint,help,wordings,reading,detail,
+export function CellInput({field,value,edits,locked,hint,help,wordings,reading,detail,displayNumber,
     onExclude,excluded,onChoice,normalResult,templates=[],cleared}:Props) {
   const input=useRef<HTMLTextAreaElement>(null);
   const composing=useRef(false);
@@ -189,7 +190,7 @@ export function CellInput({field,value,edits,locked,hint,help,wordings,reading,d
     }
     move(event,field);
   }
-  const token=detail?.token ?? value.step_token;
+  const token=detail?.token ?? displayNumber ?? value.step_token;
   const name='Step '+token+' '+(comment?'Comment':'Result');
   const textarea=<textarea ref={input} data-field={field} data-edit-key={key} disabled={locked} rows={1} maxLength={16384}
     aria-label={name} aria-describedby={help} aria-keyshortcuts={items.length?'Alt+ArrowDown':undefined}

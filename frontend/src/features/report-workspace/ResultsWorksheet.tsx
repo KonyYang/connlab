@@ -553,12 +553,14 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
               const blockedStep=stepBlocker || stepActionBlocker(state,record);
               const detailBlock=edits?.data.detail_blocks?.find(item=>rowKey(item)===key)?.reason || protectedDetailReason(saved);
               const openStep:StepActions|undefined=edits ? {
+                group:groupTitle!,number:index+1,total:group.rows.length,
+                nextDetail:1+(entry?.detailWrite?.execution_details?.length ?? saved?.execution_details?.length ?? 0),
                 planBlocked:blockedStep || edits.planBlocked,
                 detailsBlocked:stepBlocker || edits.detailsBlocked || detailBlock || blockedStep ||
                   (common.measurements?'Review the linked measurement in Details before adding execution details.':undefined),
-                launch:(action,anchor,removeDetailId)=>{
+                launch:(action,anchor,options)=>{
                   select(match);
-                  launch({action,anchor,step:match.step,value:state.value,removeDetailId});
+                  launch({action,anchor,step:match.step,value:state.value,...options});
                   if (unsaved && !edits.composingInput) edits.flushForReport();
                 },
               }:undefined;

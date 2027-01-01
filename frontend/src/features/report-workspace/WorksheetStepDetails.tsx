@@ -1,3 +1,4 @@
+import {stepNumber} from './reportStepPlan';
 import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {ActionButton,IconButton} from '../../components/common/Actions';
 import type {Outcome,WorksheetMeasurement,WorksheetRow} from '../../api/resultsWorksheet';
@@ -141,7 +142,7 @@ export function WorksheetStepDetails(props:Props) {
   const signed=props.signed && !!row && !entry?.status && !status.roundPending && !status.reviewCurrent;
   const failed=entry && (props.stale || entry.status==='conflict' || entry.status==='failed' || entry.status==='rejected');
   const decision=signed?entry?.saved?.decision:undefined;
-  const heading='Step '+step.token+' · '+step.test;
+  const heading='Step '+stepNumber(step)+' · '+step.test;
   const current=decision?.outcome ?? (signed?measurement?.outcome:undefined);
   const approver=decision ?? (signed?measurement:undefined);
   const tested=row?.state==='tested';

@@ -1680,9 +1680,9 @@ def get_report_authoring_service(session: Session = Depends(get_session), settin
         from backend.infrastructure.office.report_authoring.worksheet_writer import write_worksheet
         return write_worksheet(data, rows)
 
-    def expand_worksheet_details(data, expansions):
+    def expand_worksheet_details(data, expansions, *, numbers=None):
         from backend.infrastructure.office.report_authoring.worksheet_writer import expand_details
-        return expand_details(data, expansions)
+        return expand_details(data, expansions, numbers=numbers)
 
     def report_chapters(data):
         from backend.infrastructure.office.report_authoring.chapters import WordChapters

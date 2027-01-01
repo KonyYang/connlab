@@ -23,6 +23,19 @@ def record_step_values(step) -> tuple[str, ...]:
     )
 
 
+def report_step_numbers(rows):
+    """Display-only aliases. Never collapse duplicate, gapped or lettered legacy steps."""
+    numbers = {}
+    for number, row in enumerate(rows, 1):
+        token = row['token']
+        if token == str(number):
+            continue
+        if not re.fullmatch(rf'{number}\s*(?:\(\d+\)|（\d+）)', token):
+            return {}
+        numbers[token] = str(number)
+    return numbers
+
+
 def report_sequences(group) -> dict[str, str]:
     tokens: dict[str, list[str]] = {}
     for step in group.steps:
