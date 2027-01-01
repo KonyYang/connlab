@@ -81,11 +81,7 @@
 .c6-scroll tbody tr:hover td { background: var(--cl-head); }
 .c6-scroll tbody tr.is-target td { background: var(--cl-tint); }
 .c6-scroll tr.is-target td:first-child { box-shadow: inset 3px 0 var(--cl-accent); color: var(--cl-accent); }
-.c6-scroll tr.is-target:not(:focus-within) td[data-result], .c6-scroll td.c6-entry:focus-within, .c6-scroll td:focus {
-  outline: 2px solid var(--cl-accent);
-  outline-offset: -2px;
-  background: #fff;
-}
+.c6-grid td[data-result]:focus { outline: none; }
 .c6-note, .c6-warning, .c6-difference, .c6-original { margin-top: 6px; overflow-wrap: anywhere; }
 .c6-warning, .c6-difference { background: var(--cl-warning-bg); color: var(--cl-warning); padding: 6px 8px; border-radius: 5px; }
 .c6-warning { font-size: var(--cl-data); margin-bottom: 8px; }
