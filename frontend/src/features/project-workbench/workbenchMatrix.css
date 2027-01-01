@@ -160,13 +160,12 @@
   --step-ink:#2b56ca; font-weight:var(--cl-emphasis);
 }
 .wb-progress .wb-step button[data-report] > [data-marker] { color:var(--step-ink); }
-/* Selection stays a blue outline. Reserve solid yellow for contradictory facts. */
+/* Keep the selected step's blue outline distinct from its warning background. */
 .wb-progress .wb-step button[data-conflict], .wb-execution-conflict {
-  background: #ffef00;
   font-weight: var(--cl-emphasis);
 }
-.wb-execution-conflict { color: #803300; }
-.wb-progress .wb-step button[data-conflict] { border-color: #bc8800; }
+.wb-execution-conflict { background: #ffef00; color: #803300; }
+.wb-progress .wb-step button[data-conflict] { background: var(--cl-warning-bg); border-color: #bc8800; }
 .wb-progress .wb-step button[data-conflict]:is([data-report="review"],[data-report="conflict"]),
 .wb-progress .wb-step button[data-conflict] :is([data-marker="review"],[data-marker="conflict"]) { --step-ink: #ad4100; }
 .wb-progress tbody .runtime-console-matrix-meta-row:nth-child(n) > * {
