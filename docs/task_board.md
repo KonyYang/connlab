@@ -2149,11 +2149,11 @@
     },
     "TASK_WORKBENCH_STEP_HINT": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-step-hint",
       "branch": "codex/workbench-step-hint",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "ed47de36c586731fce64207da5ab624826d29500",
       "task": {
         "task_id": "TASK_WORKBENCH_STEP_HINT",
         "summary": "工作台移除整行冲突横条并精简步骤悬浮提示",
@@ -2169,9 +2169,50 @@
         "risk_reasons": [],
         "activation_head": "46f6f94fca2221faa8853da6a224e1dc05a5f217",
         "started_at": "2027-01-01T06:58:45.750925Z",
-        "updated_at": "2027-01-01T06:58:45.750925Z",
+        "updated_at": "2027-01-01T07:05:16.157388Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "changed_paths": [
+            "frontend/src/features/project-workbench/MatrixStep.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/workbenchMatrix.css"
+          ],
+          "task_id": "TASK_WORKBENCH_STEP_HINT",
+          "scope_ok": true,
+          "subject": "5d893426c9f80a253de33afc73ee34866b1a67a3",
+          "summary": "工作台移除矩阵上方的整行冲突横条。鼠标悬浮或键盘聚焦时，圆角提示显示主要复核原因、状态、规格和可用的已保存结果。步骤标识及完整详情入口仍可用。",
+          "schema": "connlab.sol-task-report",
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "130 tests passed in ProjectWorkbenchMatrixProjectionPanel and matrixProgress. The focused test reproduced the original banner before implementation."
+            },
+            {
+              "status": "passed",
+              "summary": "TypeScript and Vite build passed. Existing chunk size notice only."
+            },
+            {
+              "status": "passed",
+              "summary": "Visual and computed-style checks on isolated Chrome samples at 988 and 640 window widths confirmed that the rounded card and warning were contained within the viewport."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reviewed the presentation-only diff and confirmed the existing review filter, highlight, focus, Escape and F2 remain available."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "5d893426c9f80a253de33afc73ee34866b1a67a3",
+            "primary_before": "6e2064ab827cd8ab8ee15fe4653cf25b4fa641da",
+            "integrated_head": "ed47de36c586731fce64207da5ab624826d29500",
+            "recovered": false
+          },
+          "version": 1
+        }
       }
     }
   }
