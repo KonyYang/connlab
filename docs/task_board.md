@@ -2069,7 +2069,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2078,7 +2078,7 @@
         "project-report-workspace",
         "report-office-validation"
       ],
-      "integrated_head": "e84a79d3b91faaed62a2bc0f3fbf74f4e8649216",
+      "integrated_head": "362145aded7e003b6b9aa5c8c22dbcae78bbf98b",
       "task": {
         "task_id": "TASK_REPORT_MATRIX_DETAILS",
         "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
@@ -2109,7 +2109,7 @@
         ],
         "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
         "started_at": "2027-01-01T00:27:58.243577Z",
-        "updated_at": "2027-01-01T02:50:32.332672Z",
+        "updated_at": "2027-01-01T03:52:16.580302Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2119,7 +2119,164 @@
           "summary": "Unify ordinary completion on Done, retire writable Tested confirmation paths and verify historical project restoration on isolated copies.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_MATRIX_DETAILS",
+          "subject": "ca9ef9f238a1a715d9a0ee0b5c99ca1982cb8ef3",
+          "summary": "第 6 章普通结果由 Done 统一控制进度和输出，保留可追溯的历史观察，专业测量及复测独立核验。切换执行范围时防止沿用原结果。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/api/routes_worksheet_drafts.py",
+            "backend/application/group_completion_service.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/current_results.py",
+            "backend/application/report_authoring/detail_parents.py",
+            "backend/application/report_authoring/ordinary_history.py",
+            "backend/application/report_authoring/save_results.py",
+            "backend/application/report_authoring/service.py",
+            "backend/application/report_authoring/status_evidence.py",
+            "backend/application/report_authoring/step_execution.py",
+            "backend/application/report_authoring/tested_confirmation.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/application/report_authoring/worksheet_batch.py",
+            "backend/application/report_authoring/worksheet_coverage.py",
+            "backend/application/report_authoring/worksheet_drafts.py",
+            "backend/application/report_authoring/worksheet_eligibility.py",
+            "backend/application/report_authoring/worksheet_publish.py",
+            "backend/application/report_authoring/worksheet_undo.py",
+            "backend/infrastructure/project_library/files.py",
+            "backend/infrastructure/project_library/worksheet_details.py",
+            "backend/infrastructure/storage/repositories/progress_reads.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/api/tested.ts",
+            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
+            "frontend/src/features/report-workspace/HistoricalDecision.tsx",
+            "frontend/src/features/report-workspace/MeasurementImport.test.tsx",
+            "frontend/src/features/report-workspace/R1Worksheet.test.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+            "frontend/src/features/report-workspace/ReportVisit.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.test.tsx",
+            "frontend/src/features/report-workspace/TestedProgress.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetBatch.tsx",
+            "frontend/src/features/report-workspace/WorksheetCells.tsx",
+            "frontend/src/features/report-workspace/WorksheetConfirm.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetDone.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetQuick.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetRowReview.css",
+            "frontend/src/features/report-workspace/WorksheetRowReview.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
+            "frontend/src/features/report-workspace/concurrentWorksheet.ts",
+            "frontend/src/features/report-workspace/executionDetails.test.ts",
+            "frontend/src/features/report-workspace/resultsWorksheet.css",
+            "frontend/src/features/report-workspace/testedResults.ts",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/worksheetConfirmations.ts",
+            "frontend/src/features/report-workspace/worksheetCurrent.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.test.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.test.ts",
+            "frontend/src/features/report-workspace/worksheetProgress.ts",
+            "frontend/src/features/report-workspace/worksheetQuick.ts",
+            "frontend/src/features/report-workspace/worksheetReplies.ts",
+            "frontend/src/features/report-workspace/worksheetScope.ts",
+            "frontend/src/features/report-workspace/worksheetState.ts",
+            "frontend/src/features/report-workspace/worksheetUndo.ts",
+            "tests/fixtures/worksheet_execution.py",
+            "tests/fixtures/worksheet_history.py",
+            "tests/integration/test_current_applicability.py",
+            "tests/integration/test_current_execution_output.py",
+            "tests/integration/test_current_matrix_steps.py",
+            "tests/integration/test_current_report_output.py",
+            "tests/integration/test_current_step_applicability.py",
+            "tests/integration/test_current_step_portability.py",
+            "tests/integration/test_group_management.py",
+            "tests/integration/test_incremental_report_save.py",
+            "tests/integration/test_internal_authoring.py",
+            "tests/integration/test_isolated_report_preview.py",
+            "tests/integration/test_legacy_detail_continuity.py",
+            "tests/integration/test_ordinary_done_history.py",
+            "tests/integration/test_project_library_api.py",
+            "tests/integration/test_r1_decisions.py",
+            "tests/integration/test_r1_result_safety.py",
+            "tests/integration/test_report_composition.py",
+            "tests/integration/test_report_conclusion_consistency.py",
+            "tests/integration/test_report_incremental_recovery.py",
+            "tests/integration/test_report_preview_api.py",
+            "tests/integration/test_report_save_dependencies.py",
+            "tests/integration/test_report_save_plan.py",
+            "tests/integration/test_report_table_format.py",
+            "tests/integration/test_retained_report_details.py",
+            "tests/integration/test_retest_evidence.py",
+            "tests/integration/test_signed_ordinary_results.py",
+            "tests/integration/test_status_evidence.py",
+            "tests/integration/test_worksheet_adoption.py",
+            "tests/integration/test_worksheet_basis.py",
+            "tests/integration/test_worksheet_batch.py",
+            "tests/integration/test_worksheet_check.py",
+            "tests/integration/test_worksheet_direct_entry.py",
+            "tests/integration/test_worksheet_drafts.py",
+            "tests/integration/test_worksheet_quick_check.py",
+            "tests/integration/test_worksheet_recovery.py",
+            "tests/integration/test_worksheet_tested.py",
+            "tests/integration/test_worksheet_tested_confirmation.py",
+            "tests/integration/test_worksheet_write_plan.py",
+            "tests/integration/test_workspace_progress.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "最终普通历史、Word、保留正文和拆分回归 77 项通过，条件变更及内部生成 34 项通过。另有定量 96、历史边界 71、明细 132 项分组回归通过，各组不累加。"
+            },
+            {
+              "status": "passed",
+              "summary": "前端全套 2584 通过，1 跳过，生产构建通过。未重跑全部后端和整套 Office 测试。"
+            },
+            {
+              "status": "passed",
+              "summary": "DL-2026-12-003、005、006 隔离副本经实际编辑和生成，网页预览与生成 Word 重渲染分别 3、3、11 页，逐页文本和像素一致。005 历史 Matrix 数量记录存在孤立引用，整库导出仍受保护，不改原库。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "按原任务复核 Done 和历史数据、专业证据及报告输出的边界。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "普通编辑和进度统一使用 Done，移除重复的普通签认写入路径，保护已存观察、复测、专业测量及跨范围的结果归属。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "独立复审通过。核查结果录入、历史记录和专业来源保护。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "独立 QA 对三个隔离项目复核拆分、重开及报告结果，合计 17 页文字和渲染像素匹配，记录 005 历史数据限制。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "核对注册分支、共同基点、11 个提交、104 个范围内路径、双工作树状态和验收证据，使用版本 2 任务脚本校验集成树。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "ca9ef9f238a1a715d9a0ee0b5c99ca1982cb8ef3",
+            "primary_before": "6ba4f23ff03858559009df9fe5f63949ac1f886d",
+            "integrated_head": "362145aded7e003b6b9aa5c8c22dbcae78bbf98b",
+            "recovered": false
+          }
+        }
       }
     }
   }
