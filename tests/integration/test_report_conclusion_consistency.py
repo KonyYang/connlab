@@ -2,6 +2,7 @@
 import pytest
 from docx import Document
 
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_live_report import BASE, lab, sync, ok
 from tests.integration.test_live_report_delivery import customer_request
 from tests.integration.test_measurement_api import (
@@ -33,7 +34,7 @@ def chapter(client):
 
 def test_early_success_is_retained_but_never_credited_until_adoption(lab):
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     with_conclusion(lab)
     pending = chapter(client)
     assert pending['blocks'][0]['text'] == SUCCESS

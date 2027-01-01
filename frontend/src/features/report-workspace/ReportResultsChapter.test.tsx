@@ -41,7 +41,7 @@ vi.mock('../../api/resultsWorksheet', () => ({
   checkWorksheet: async (...args:Parameters<typeof import('../../api/resultsWorksheet').checkWorksheet>) =>
     (await import('./worksheetCheck.testHelpers')).checkedRead(...args),
   getWorksheet:vi.fn(), getWorksheetWord:vi.fn(), getWorksheetDrafts:vi.fn(), saveWorksheetDetails:vi.fn(),
-  applyWorksheetResults:vi.fn(), submitWorksheetBatch:vi.fn(), saveWorksheetDraft:vi.fn(), confirmWorksheetResult:vi.fn(),
+  applyWorksheetResults:vi.fn(), saveWorksheetDraft:vi.fn(),
 }));
 
 vi.mock('./MeasurementImport',()=>({
@@ -99,12 +99,6 @@ beforeEach(()=>{
   }));
   vi.mocked(worksheet.saveWorksheetDraft).mockImplementation(async(_,request)=>{
     saved={...request,version:request.expected_version+1,decision:null};
-    return saved;
-  });
-  vi.mocked(worksheet.confirmWorksheetResult).mockImplementation(async(_,request)=>{
-    saved={...request,version:request.expected_version+1,decision:{
-      outcome:request.outcome,confirmed_by:request.confirmed_by,confirmed_at:'2026-12-15',
-    }};
     return saved;
   });
 });
@@ -346,7 +340,6 @@ it('persists focused internal cells on Ctrl+S without dropping the next characte
   }));
   expect(document.activeElement).toBe(field);
   expect(saveReport).not.toHaveBeenCalled();
-  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it.each(['New wording 123','Initial wording'])('prepares the latest paragraph during a photo read after a worksheet edit (%s)',async(text)=>{
@@ -389,7 +382,6 @@ it.each(['New wording 123','Initial wording'])('prepares the latest paragraph du
     else expect(sent.find(part=>part.kind==='chapter')?.request).toMatchObject({chapter_id:'a1',edits:[{text}]});
     await waitFor(()=>expect(document.activeElement).toBe(screen.getByDisplayValue(text)));
     expect(screen.queryByText('Retry save')).toBeNull();
-    expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
   } finally {read.mockRestore();}
 },12500);
 
@@ -415,7 +407,6 @@ it('routes one deliberate Ctrl+S from a worksheet input through the guarded repo
   expect(worksheet.saveWorksheetDraft).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
     row_id:'v',step_token:'3(a)',result:'Initial observation',comment:'',
   }));
-  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it('flushes the exact suffixed row once before preview and keeps its reviewed version across chapters',async()=>{
@@ -451,7 +442,6 @@ it('flushes the exact suffixed row once before preview and keeps its reviewed ve
     worksheet_versions:versions,worksheet:[],plan_id:'previewed',
   })));
   expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
-  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it.each(['Preview report','Save report'])('waits for the last edit during an in-flight draft before %s',async action=>{
@@ -481,7 +471,6 @@ it.each(['Preview report','Save report'])('waits for the last edit during an in-
   expect(request).toMatchObject({worksheet:[],worksheet_versions:[
     {group_id:'b',row_id:'v',step_token:'3(a)',version:2},
   ]});
-  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it('keeps entered professional text, a single-column clear and an untouched suggestion distinct on immediate save',async()=>{
@@ -495,22 +484,17 @@ it('keeps entered professional text, a single-column clear and an untouched sugg
       rows:rows.map(r=>[r.token,r.test,r.requirement,r.description,...(r.token==='3(a)'?['Original','Pass']:['',''])])}]});
   vi.mocked(worksheet.getWorksheetDrafts).mockResolvedValue({...id,review_token:'r',editable:true,reason:'',rows:[],
     blocked:[{group_id:'b',row_id:'v',step_token:'2'}]});
-  vi.mocked(worksheet.submitWorksheetBatch).mockImplementation(async(_,request)=>({
-    batch_id:request.batch_id,rows:request.rows.map(row=>({...row,version:1,decision:null})),skipped:[],
-  }));
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   expect(await result()).toHaveProperty('value','Original');
-  expect(screen.getByPlaceholderText('No damage')).toHaveProperty('value','');
+  expect(screen.getByRole('textbox',{name:'Step 1 Result'})).toHaveProperty('value','');
   fireEvent.change(screen.getByRole('textbox',{name:'Step 2 Result'}),{target:{value:'20N~30N\nRef.'}});
   edit('Step 3(a) Comment','');
   fireEvent.click(button('Save report'));
   await waitFor(()=>expect(saveReport).toHaveBeenCalledOnce());
-  expect(worksheet.submitWorksheetBatch).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
-    action:'save',rows:[
-      expect.objectContaining({step_token:'2',result:'20N~30N\nRef.',comment:''}),
-      expect.objectContaining({step_token:'3(a)',base_result:'Original',result:'Original',base_comment:'Pass',comment:''}),
-    ],
-  }));
+  expect(vi.mocked(worksheet.saveWorksheetDraft).mock.calls.map(([,row])=>row)).toEqual([
+    expect.objectContaining({current_execution:true,step_token:'2',result:'20N~30N\nRef.',comment:''}),
+    expect.objectContaining({current_execution:true,step_token:'3(a)',base_result:'Original',result:'Original',base_comment:'Pass',comment:''}),
+  ]);
   expect(vi.mocked(saveReport).mock.lastCall![1]).toMatchObject({worksheet:[],worksheet_versions:[
     {group_id:'b',row_id:'v',step_token:'2',version:1},{group_id:'b',row_id:'v',step_token:'3(a)',version:1},
   ]});
@@ -601,7 +585,6 @@ it('saves one group under its table, protects pending photos and signatures, and
   expect(unload()).toBe(true);
   expect(screen.queryByText('Save photos')).toBeNull();
   expect(worksheet.applyWorksheetResults).not.toHaveBeenCalled();
-  expect(worksheet.submitWorksheetBatch).not.toHaveBeenCalled();
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect((await import('./pendingChapter')).readPending('P','W',7)).toBeUndefined();
   visit.unmount();
@@ -687,20 +670,18 @@ it.each(['immediate','delayed'])('refreshes conclusions on the same Word revisio
     if (saved && timing==='delayed') return new Promise<worksheet.WorksheetDrafts>((_,reject)=>{rejectCheck=reject;});
     return {
       project_id:'P',matrix_id:'M',editable:true,reason:'',rows:saved?[saved]:[],review_token:'plan',
-      adoption:saved?{...adoption,basis:'none',worksheet_review:'checked',can_save:false}:undefined,
+      adoption:{...adoption,basis:'none',worksheet_review:saved?'checked':'initial',can_save:false},
     };
   });
-  vi.mocked(worksheet.confirmWorksheetResult).mockImplementation(async(_,request)=>{
-    saved={...request,version:1,decision:{outcome:'pass',confirmed_by:'Reviewer',confirmed_at:'2026-12-17'}};
+  vi.mocked(worksheet.saveWorksheetDraft).mockImplementation(async(_,request)=>{
+    saved={...request,version:1,decision:null,word_state:'ready'};
     return saved;
   });
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   fireEvent.change(await result(),{target:{value:'No damage'}});
   edit('Step 3(a) Comment','Pass');
-  fireEvent.click(button('Review step'));
-  edit('Decision','pass');
-  fireEvent.click(button('Confirm observation'));
-  await screen.findByText('Decision · Pass');
+  fireEvent.blur(screen.getByLabelText('Step 3(a) Comment'));
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
   if (timing==='delayed') {
     expect(button('2. Conclusions')).toHaveProperty('disabled',true);
     await act(async()=>rejectCheck(new Error('Temporary network failure')));
@@ -711,7 +692,7 @@ it.each(['immediate','delayed'])('refreshes conclusions on the same Word revisio
   expect(getReportChapters).toHaveBeenCalledTimes(2);
 });
 
-it('recovers the same confirmed step in the full editor and after reopening without a deep link',async()=>{
+it('recovers the same edited step in the full editor and after reopening without a deep link',async()=>{
   history.replaceState({},'', '/projects/P/report-workspace?matrix=M&group=b&row=v&step=3%28a%29&worksheet=6');
   const visit=render(<ProjectReportWorkspacePage projectId="P" entryProject={project} onBackToWorkbench={vi.fn()}/>);
   const field=await result();
@@ -726,19 +707,13 @@ it('recovers the same confirmed step in the full editor and after reopening with
   vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
   const full=render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   expect(await result()).toHaveProperty('value','Surface intact');
-  fireEvent.click(button('Step 3(a) · Not written'));
-  expect(screen.getByText('v1')).toBeTruthy();
-  fireEvent.click(button('Close comparison'));
   expect(screen.getAllByRole('table',{name:'Test results for B'})).toHaveLength(1);
-  fireEvent.click(button('Review step'));
-  expect(screen.queryByText('Use Result')).toBeNull();
-  edit('Decision','pass');
-  expect(screen.queryByLabelText('Engineer')).toBeNull();
-  fireEvent.click(button('Confirm observation'));
-  await screen.findByText('Decision · Pass');
-  expect(worksheet.confirmWorksheetResult).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
-    result:'Surface intact',observation:'Surface intact',outcome:'pass',expected_version:1,step_token:'3(a)',group_id:'b',
-  }));
+  edit('Step 3(a) Comment','Pass');
+  fireEvent.blur(screen.getByLabelText('Step 3(a) Comment'));
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(worksheet.saveWorksheetDraft).mock.lastCall![1]).toMatchObject({
+    result:'Surface intact',comment:'Pass',expected_version:1,step_token:'3(a)',group_id:'b',current_execution:true,
+  });
   expect(screen.queryByText(/Finish editing this tool/)).toBeNull();
   expect(unload()).toBe(true);
   full.unmount();
@@ -750,11 +725,8 @@ it('recovers the same confirmed step in the full editor and after reopening with
   expect(document.activeElement).toBe(restored);
   expect(restored).toHaveProperty('value','Surface intact');
   expect(screen.getByRole('table',{name:'Test results for B'})).toBeTruthy();
-  expect(screen.getByText('Decision · Pass')).toBeTruthy();
-  fireEvent.click(button('Step 3(a) · Not written'));
-  expect(screen.getByText('v2')).toBeTruthy();
-  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce();
-  expect(worksheet.confirmWorksheetResult).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText('Step 3(a) Comment')).toHaveProperty('value','Pass');
+  expect(worksheet.saveWorksheetDraft).toHaveBeenCalledTimes(2);
   expect(liveReportAction).not.toHaveBeenCalled();
   expect(saveWordChapter).not.toHaveBeenCalled();
   expect(getReportCoverage).not.toHaveBeenCalled();
@@ -835,7 +807,7 @@ it('publishes independent table edits after a worksheet draft failure and keeps 
   expect(await result()).toHaveProperty('value','Cracked');
 });
 
-it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confirmation in Chapter 6',async()=>{
+it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and a comment in Chapter 6',async()=>{
   let rejectSave!:(reason:Error)=>void;
   vi.mocked(worksheet.saveWorksheetDraft).mockImplementationOnce(()=>new Promise((_,reject)=>{rejectSave=reject;}));
   vi.mocked(saveReportTables).mockResolvedValue({...report,revision:8});
@@ -866,15 +838,13 @@ it('protects unsaved Chapters 4 and 5 through a delayed save, recovery and confi
     expect(unload()).toBe(false);
     expect(button('5. Test methods')).toHaveProperty('disabled',true);
     expect(field).toHaveProperty('value','Cracked');
+    fireEvent.click(button('Resolve step 3(a)'));
     fireEvent.click(button('Retry save'));
     await screen.findByText('Draft saved');
     expect(worksheet.getWorksheetWord).toHaveBeenCalledOnce();
-    fireEvent.click(button('Review step'));
-    expect(screen.queryByText('Use Result')).toBeNull();
-    edit('Decision','fail');
-    expect(screen.queryByLabelText('Engineer')).toBeNull();
-    fireEvent.click(button('Confirm observation'));
-    await screen.findByText('Decision · Fail');
+    edit('Step 3(a) Comment','Fail');
+    fireEvent.blur(screen.getByLabelText('Step 3(a) Comment'));
+    await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledTimes(3));
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     expect(button('Save report')).toHaveProperty('disabled',false);
     expect(unload()).toBe(true);
@@ -954,7 +924,6 @@ it('edits a written signed row directly and waits for the revised review ticket 
   await waitFor(()=>expect(saveReport).toHaveBeenCalledExactlyOnceWith('P',expect.objectContaining({
     token:'after-change',worksheet:[],worksheet_versions:[{group_id:'b',row_id:'v',step_token:'3(a)',version:6}],
   })));
-  expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
 });
 
 it('saves confirmed worksheet results with the full report footer and refreshes the Word revision without a chapter edit',async()=>{
@@ -986,7 +955,7 @@ it('saves confirmed worksheet results with the full report footer and refreshes 
   await waitFor(()=>expect(vi.mocked(getReportChapters).mock.calls.at(-1)?.[2]).toBe(8));
 });
 
-it('uses the new worksheet ticket when creating the first Word immediately after a confirmation',async()=>{
+it('uses the new worksheet ticket when creating the first Word immediately after an edit',async()=>{
   mockPreview();
   vi.mocked(syncLiveReport).mockResolvedValue({...report,live:{...report.live!,status:'preparing'}});
   vi.mocked(worksheet.getWorksheetWord).mockResolvedValue({
@@ -995,20 +964,18 @@ it('uses the new worksheet ticket when creating the first Word immediately after
   let saved:worksheet.WorksheetDraft|undefined;
   vi.mocked(worksheet.getWorksheetDrafts).mockImplementation(async()=>({
     project_id:'P',matrix_id:'M',editable:true,reason:'',rows:saved?[saved]:[],review_token:'plan',
-    adoption:saved?{...adoption,basis:'none',worksheet_review:'checked',can_save:false}:undefined,
+    adoption:{...adoption,basis:'none',worksheet_review:saved?'checked':'initial',can_save:false},
   }));
-  vi.mocked(worksheet.confirmWorksheetResult).mockImplementation(async(_,request)=>{
-    saved={...request,version:1,decision:{outcome:'pass',confirmed_by:'Reviewer',confirmed_at:'2026-12-17'}};
+  vi.mocked(worksheet.saveWorksheetDraft).mockImplementation(async(_,request)=>{
+    saved={...request,version:1,decision:null,word_state:'ready'};
     return saved;
   });
   vi.mocked(liveReportAction).mockResolvedValue({...report,revision:8});
   render(<ReportWorkspace projectId="P" evidenceStep={target} onBack={vi.fn()}/>);
   fireEvent.change(await result(),{target:{value:'No damage'}});
   fireEvent.change(screen.getByRole('textbox',{name:'Step 3(a) Comment'}),{target:{value:'Pass'}});
-  fireEvent.click(button('Review step'));
-  edit('Decision','pass');
-  fireEvent.click(button('Confirm observation'));
-  await screen.findByText('Decision · Pass');
+  fireEvent.blur(screen.getByLabelText('Step 3(a) Comment'));
+  await waitFor(()=>expect(worksheet.saveWorksheetDraft).toHaveBeenCalledOnce());
   await waitFor(()=>expect(button('Create report')).toHaveProperty('disabled',false));
   expect(await showPreview()).toMatchObject({mode:'save',action:'none',worksheet_review:'checked'});
   expect(liveReportAction).not.toHaveBeenCalled();
@@ -1066,6 +1033,7 @@ it('blocks navigation after a draft failure and reuses the same live session on 
   fireEvent.click(five);
   expect(syncLiveReport).toHaveBeenCalledOnce();
   expect(field).toHaveProperty('value','Retain this observation');
+  fireEvent.click(button('Resolve step 3(a)'));
   fireEvent.click(button('Retry save'));
   await screen.findByText('Draft saved');
   fireEvent.click(five);
@@ -1320,7 +1288,6 @@ it.each(['chapter release','continued text','text during refresh','composition s
     expect([current.selectionStart,current.selectionEnd,current.selectionDirection]).toEqual([1,4,'backward']);
     expect(current.value).toBe('Failed');
     expect(worksheet.saveWorksheetDraft).not.toHaveBeenCalled();
-    expect(worksheet.confirmWorksheetResult).not.toHaveBeenCalled();
   },
 );
 

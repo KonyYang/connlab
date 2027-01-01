@@ -13,7 +13,7 @@ const initial:WorksheetDraft={group_id:'g7',row_id:'rise',step_token:'3',current
 const key=rowKey(initial);
 const data={project_id:'p',matrix_id:'m',editable:true,reason:'',current_execution:true,plan_editable:true};
 function store(row:WorksheetDraft,access:{plan_editable:boolean;details_editable?:boolean}=data) {
-  const edits=new WorksheetEdits({...data,...access,rows:[row]},true);
+  const edits=new WorksheetEdits({...data,...access,rows:[row]});
   edits.subscribe(()=>{});
   return edits;
 }
@@ -31,7 +31,7 @@ afterEach(()=>{vi.useRealTimers();sessionStorage.clear();});
 it.each([{plan_editable:undefined},{plan_editable:false},{details_editable:false},
   {details_editable:true,editable:false},{details_editable:true,current_execution:false}])(
   'does not start a detail write without confirmed access (%j)',async access=>{
-  const edits=new WorksheetEdits({...data,...access,rows:[initial]},true,12);
+  const edits=new WorksheetEdits({...data,...access,rows:[initial]},12);
   expect(edits.changeDetails(initial,12,rows,{apply:true})).toBe(false);
   await vi.advanceTimersByTimeAsync(500);
   expect(saveWorksheetDetails).not.toHaveBeenCalled();
@@ -41,7 +41,7 @@ it.each([{plan_editable:undefined},{plan_editable:false},{details_editable:false
 
 it('requires a new worksheet check when another window changes plan or detail access',()=>{
   const base={...data,merge_token:'same',details_editable:true,rows:[initial]};
-  const edits=new WorksheetEdits(base,true);
+  const edits=new WorksheetEdits(base);
   expect(edits.refreshRows(base)).toBe(true);
   expect(edits.refreshRows({...base,details_editable:false})).toBe(false);
   expect(edits.refreshRows({...base,plan_editable:false})).toBe(false);
@@ -134,7 +134,7 @@ it('does not attach an earlier draft to a different plan at the same visible num
   const edits=store(current);
   edits.changeDetails(initial,12,[{...rows[0],result:'Observed before the move'},...rows.slice(1)]);
   edits.stop();
-  const later=new WorksheetEdits({...data,rows:[current]},true,13);
+  const later=new WorksheetEdits({...data,rows:[current]},13);
   expect(later.snapshot.get(key)?.detachedDetail).toBe(true);
   expect(later.snapshot.get(key)?.detailWrite?.execution_details[0].result).toBe('Observed before the move');
   later.retry(key);

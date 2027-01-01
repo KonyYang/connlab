@@ -3,9 +3,10 @@ from uuid import uuid4
 
 from docx import Document
 
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_live_report import BASE, INFO, LIVE, create, empty, lab, ok, sync
 from tests.integration.test_worksheet_adoption import (
-    CONFIRM, PLAN, RECOVER, WORD, adopt, command, configured_profile, confirm, coverage, edit, original,
+    DRAFTS, RECOVER, WORD, adopt, command, configured_profile, confirm, coverage, edit, original,
 )
 from tests.unit.report_authoring.test_word_table_format import mark
 
@@ -93,7 +94,7 @@ def test_external_change_after_format_review_never_overwritten(lab):
 
 def test_format_repair_respects_written_and_withdrawn_observations(lab):
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    signed = seed_checked(lab, confirm(result='No damage'))
     path = original(lab)
     doc = Document(path)
     table = next(t for t in doc.tables if len(t.columns) == 6)
@@ -115,12 +116,11 @@ def test_format_repair_respects_written_and_withdrawn_observations(lab):
     formatted = repair(state)
     recovered = ok(client.get(RECOVER))
     row = recovered['rows'][0]
-    assert row['decision'] == signed['decision'] and row['word_state'] == 'written'
+    assert row['decision'] is None and row['word_state'] == 'written'
+    assert row['historical_decision']['confirmed_at'] == signed['decision']['confirmed_at']
     assert coverage(client)['applied_result_ids']
-    cmd = dict(batch_id=str(uuid4()), action='revoke', confirmed_by='Engineer',
-               review_token=recovered['review_token'], rows=[edit(1, basis=row['basis'], base_result='No damage',
-                                                                  result='No damage', base_comment='Pass')])
-    ok(client.post(PLAN + '/batch', json=cmd))
+    ok(client.post(DRAFTS, json=edit(1, basis=row['basis'], base_result='No damage', base_comment='Pass',
+                                     result='Rechecking the surface', comment='Pending')))
     restored = ok(client.post(LIVE + '/restore', json=dict(expected_revision=formatted['revision'], output_id=prior)))
     repair(restored)
     row = ok(client.get(RECOVER))['rows'][0]

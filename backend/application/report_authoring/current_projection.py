@@ -7,20 +7,20 @@ from backend.domain.group_progress import FINISHED_OUTCOMES, step_progress
 from backend.domain.report_authoring import ReportAuthoringConflict as Conflict, report_draft_file_name
 from backend.infrastructure.office.report_authoring.report_watermark import WordReportWatermark
 
-from . import retest_evidence, save_inputs, worksheet_coverage, worksheet_publish
-from .current_results import supports_ordinary_entry
+from . import retest_evidence, save_inputs, worksheet_coverage
+from .current_results import authored_ordinary_entry, supports_ordinary_entry
 from .delivery_scope import step_key
 from .detail_parents import retained_workspace
 from .internal_state import blank_result_grid, is_internal
+from .ordinary_history import ordinary_confirmation
 from .project_information import digest
 from .result_templates import missing_reading, result_templates
 from .save_plan import _check_summary_tables, _construct
-from .save_results import include_receipt_values, protected_rows
+from .save_results import include_receipt_values
 from .status_evidence import _verdict, step_evidence
 from .step_execution import read_execution
 from .worksheet_adoption import _cells, _compatible, _index, _key, matches_table, saved_row_index
 from .worksheet_drafts import _target, authored_fields
-from .worksheet_eligibility import execution_issue
 
 
 def result_identity(service, state):
@@ -82,10 +82,21 @@ def _execution_rows(inputs, read):
                 raise OutputStepReview(plan, group, step, 'Check the evidence linked to these execution details.')
             rows[key] = draft
             continue
-        if (not draft.get('current_execution') or key in linked or draft.get('decision')
-                or draft.get('measurement_id') or draft.get('temperature_basis')):
+        historical = ordinary_confirmation(draft)
+        if (not draft.get('decision') and draft.get('quick_issue')
+                and (draft.get('historical_decision') or {}).get('version') == draft['version']):
+            # A held original revision may carry the old current_execution flag. It is not a new edit.
             continue
         _, step = _target(plan, draft)
+        manual = key not in limits and authored_ordinary_entry(step, draft)
+        if (key in linked or draft.get('temperature_basis') or draft.get('measurement_id')
+                or not historical and (draft.get('decision') or not (draft.get('current_execution') or manual))):
+            continue
+        if historical:
+            if key in limits or step.get('metrics'):
+                continue
+            # select_rows checks the original receipt on the actual table before projecting these cells.
+            draft = dict(draft, decision=None, quick_issue=None, body_fields={'result': 'set', 'comment': 'set'})
         # A partially filled format is recoverable in the editor only. An
         # unchecked historical DWV phrase must not assert an observation.
         if (not draft.get('excluded_from_execution') and
@@ -106,6 +117,8 @@ def _execution_rows(inputs, read):
             # Baseline text sent with a partial edit is not itself an adopted result.
             fields = authored_fields(draft)
             draft = dict(draft, **{field: '' for field in ('result', 'comment') if field not in fields})
+            if not draft['result'].strip() and _verdict(draft['comment']) in ('pass', 'accept'):
+                draft['comment'] = ''
         rows[key] = draft
     return rows
 
@@ -138,11 +151,30 @@ def _check_measurement_verdicts(plan, status, read_cells):
                                    'The linked measurement failed. Compare this result and Comment with its evidence.')
 
 
-def check_retained_measurements(service, project, matrix, content, drafts):
+def check_retained_results(service, project, matrix, content, drafts):
     ws = service.worksheet()
     plan = ws._plan(project, matrix)
     status, _ = step_evidence(ws, service.measurement_store, plan, drafts=drafts)
-    _check_measurement_verdicts(plan, status, lambda: _index(*service.read_worksheet(content)))
+    from functools import cache
+
+    @cache
+    def cells():
+        return _index(*service.read_worksheet(content))
+
+    _check_measurement_verdicts(plan, status, cells)
+    historical = [draft for draft in drafts if not status[step_key(draft)]['linked'] and (
+        ordinary_confirmation(draft) or authored_ordinary_entry(_target(plan, draft)[1], draft))]
+    if historical:
+        read = read_execution(ws, project, matrix)
+        facts = {step_key(row): row for row in read.current['rows']}
+        for draft in historical:
+            key = step_key(draft)
+            group, step = _target(plan, draft)
+            evidence = status[key]
+            entry = cells().get(_key(group, step))
+            if (not evidence.get('current_result') or not _compatible(step, entry) or _cells(draft) != entry[2]
+                    or step_progress(facts[key] | evidence, ordinary=True) not in FINISHED_OUTCOMES):
+                raise OutputStepReview(plan, group, step, 'Check the current Done, Result and Comment in Chapter 6.')
 
 
 def _unconfirmed(service, inputs, info, data, read, current_rows):
@@ -152,7 +184,7 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
     cells = _index(*service.read_worksheet(data)) if plan else {}
     _check_omissions(inputs, info, cells, drafts)
     if not plan:
-        return True, [], {}
+        return True, {}
     ws = service.worksheet()
     previous = ws.store.unresolved_signed_failures(plan['project_id'], plan['matrix_id'], current_rows.values())
     status, uncertain = step_evidence(ws, service.measurement_store, plan, drafts=read.drafts,
@@ -160,12 +192,10 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
     _check_measurement_verdicts(plan, status, lambda: cells)
     pending = {step_key(row) for row in [*info['body_review'], *info['excluded']]}
     pending.update(step_key(row) for row in info['targets'] if row.get('body_only'))
-    suggestions = {step_key(row) for row in [*info['retained'], *info['body_review']]
-                   if row.get('status') == 'suggestion'}
     working = uncertain or not read.current['rows'] or bool(info['body_conflicts'])
     state = inputs.snapshot[0]
     original = saved_row_index(state.live['content']) if retained_workspace(state) else {}
-    hints, written = [], {}
+    written = {}
     for fact in read.current['rows']:
         key = step_key(fact)
         group, step = _target(plan, fact)
@@ -209,31 +239,7 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
             values = {name: draft[name] for name in ('result', 'comment') if name in fields and draft[name]}
             if values:
                 written[_key(group, step)] = values
-        # A grey suggestion is not data. Only mark a still-empty, unambiguous
-        # destination. An explicit clear, even of an old suggestion, wins.
-        prior_hint = draft and draft.get('suggestion_id') and 'body_fields' not in draft and not draft.get('decision')
-        if (key in suggestions and (not draft or prior_hint) and key not in read.linked and
-                not execution_issue(fact, require_tested=False) and not evidence['review_required'] and
-                _compatible(step, entry) and not any(entry[2])):
-            hints.append(dict(group_id=key[0], row_id=key[1], step_token=key[2], version=0,
-                              base_result='', base_comment='', result='To confirm', comment='To confirm',
-                              body_only=True, body_fields={}))
-    return working, hints, written
-
-
-def _mark_suggestions(service, state, matrix, data, hints, info):
-    """Never let an optional cue overwrite a bookmark or prevent a usable working copy."""
-    try:
-        return worksheet_publish.compose(service.worksheet(), state, matrix, hints, data=data)[0]
-    except Conflict:
-        raise
-    except ValueError:
-        protected = {step_key(row) for row in protected_rows(data, matrix, hints)}
-        if not protected:
-            raise
-        keep = [row for row in hints if step_key(row) not in protected]
-        info['warnings'].append('Protected cells were left blank. Suggestions are not confirmed results.')
-        return worksheet_publish.compose(service.worksheet(), state, matrix, keep, data=data)[0] if keep else data
+    return working, written
 
 
 def _expand_details(service, state, matrix, rows, data, written):
@@ -289,11 +295,9 @@ def project(preparation, project_id, editor):
         # An ordinary report never supplies a release receipt, even when its text was saved before.
         info['projection_only'] = True
     include_receipt_values(inputs, comparison, info)
-    working, hints, written = _unconfirmed(service, inputs, info, data, read, current_rows)
+    working, written = _unconfirmed(service, inputs, info, data, read, current_rows)
     if summary is not None:
         _check_summary_tables(service.report_chapters(data), summary)
-    if hints:
-        data = _mark_suggestions(service, state, matrix, data, hints, info)
     data = _expand_details(service, state, matrix, current_rows, data, written)
     if working:
         data = WordReportWatermark.working_copy(data, unconfirmed=written)

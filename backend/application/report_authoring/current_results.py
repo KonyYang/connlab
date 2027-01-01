@@ -6,7 +6,9 @@ from uuid import UUID, uuid5
 from backend.domain.results_worksheet import current_inspection, inspection_conflict, measurement_text, selected_comment
 
 from .delivery_scope import step_key
-from .result_templates import measured_comment, missing_reading, stated_current, thermal_expression, voltage_drop_comment
+from .result_templates import (
+    measured_comment, missing_reading, result_templates, stated_current, thermal_expression, voltage_drop_comment,
+)
 from .thermal_conditions import TEMPERATURE_RISE
 
 _READING = re.compile(r'([+-]?\d+(?:\.\d+)?)\s*(?:°\s*C|℃)?', re.I)
@@ -18,8 +20,16 @@ def supports_current_result(step):
 
 
 def supports_ordinary_entry(step):
-    """Display and project the same ordinary results, without expanding N/A eligibility."""
-    return supports_current_result(step) or bool(current_inspection(step).get('qualitative') and not step.get('metrics'))
+    """A quantitative input format can suggest text without verifying a professional measurement."""
+    return supports_current_result(step) or (not step.get('metrics') and not result_templates(step))
+
+
+def authored_ordinary_entry(step, draft):
+    """Earlier manual drafts recorded cell authorship before the current_execution flag existed."""
+    return bool(supports_ordinary_entry(step) and draft.get('body_fields') and not any(draft.get(k) for k in (
+        'decision', 'measurement_id', 'temperature_basis', 'retest_completion', 'revocation', 'suggestion_id',
+        'quick_fill', 'tested_confirmation', 'historical_decision', 'prior_execution', 'execution_details', 'excluded_from_execution',
+    )))
 
 
 def _reading(value):

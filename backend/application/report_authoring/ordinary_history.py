@@ -3,8 +3,9 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 
 from .current_results import supports_ordinary_entry
 from .delivery_scope import STEP_KEYS, step_key
-from .internal_state import blank_result_grid
-from .worksheet_adoption import _cells, _compatible, _key, _signature
+from .internal_state import blank_result_grid, is_internal
+from .live import bound, latest
+from .worksheet_adoption import Comparison, _cells, _compatible, _key, _signature, matches_table
 from .worksheet_drafts import _digest, _target, reviewed_scope
 
 
@@ -13,11 +14,15 @@ def _history(ws, plan, row):
                                        row.get('historical_version', row['version']))
 
 
+def ordinary_confirmation(row):
+    """These receipts describe earlier observations. Measurement and retest reviews own their own evidence."""
+    return bool(row and (row.get('decision') or {}).get('outcome') in ('pass', 'fail', 'pending')
+                and not any(row.get(k) for k in ('temperature_basis', 'measurement_id', 'retest_completion')))
+
+
 def _ordinary(record, step):
-    return (record and (record.get('decision') or {}).get('outcome') in ('pass', 'fail')
+    return (ordinary_confirmation(record)
             and record.get('reviewed_scope') == reviewed_scope(step)
-            and record.get('observation_mode') != 'separate'
-            and record.get('observation') in ('', None, record.get('result'))
             and not any(record.get(field) for field in (
                 'measurement_id', 'temperature_basis', 'revocation', 'retest_review', 'prior_execution',
                 'execution_details', 'excluded_from_execution', 'historical_version')))
@@ -65,24 +70,42 @@ def verified_history(comparison, row):
     return signed, origin
 
 
-def _summary(signed):
-    return dict(signed['decision'], version=signed['version'], result=signed['result'], comment=signed['comment'])
+def historical_decision(signed):
+    summary = dict(signed['decision'], version=signed['version'], result=signed['result'], comment=signed['comment'],
+                   reviewed_scope=signed.get('reviewed_scope', {}))
+    if signed.get('observation') and signed['observation'] != signed['result']:
+        summary['observation'] = signed['observation']
+    return summary
+
+
+def _current_row(row, signed, basis, values, origin=None):
+    if row.get('historical_version'):
+        return dict(row, historical_decision=historical_decision(signed), basis=basis,
+                    base_result=values[0], base_comment=values[1])
+    result = {k: row[k] for k in (*STEP_KEYS, 'result', 'comment', 'version')}
+    result.update(current_execution=True, decision=None, observation=row['result'], observation_mode='result',
+                  historical_decision=historical_decision(signed), basis=basis,
+                  base_result=values[0], base_comment=values[1], auto_comment=True,
+                  body_fields={k: 'set' for k in ('result', 'comment') if row[k]})
+    if origin:
+        result['detail_origin'] = origin
+    return result
 
 
 def editor_row(comparison, row):
     signed, origin = verified_history(comparison, row)
     group, step = _target(comparison.plan, row)
     values = comparison.cache[comparison.basis][_key(group, step)][2]
-    if row.get('historical_version'):
-        return dict(row, historical_decision=_summary(signed), basis=comparison.basis,
-                    base_result=values[0], base_comment=values[1])
-    result = {k: row[k] for k in (*STEP_KEYS, 'result', 'comment', 'version')}
-    result.update(current_execution=True, decision=None, observation=row['result'], observation_mode='result',
-                  historical_decision=_summary(signed), basis=comparison.basis,
-                  base_result=values[0], base_comment=values[1], auto_comment=True,
-                  body_fields={k: 'set' for k in ('result', 'comment') if row[k]})
-    if origin:
-        result['detail_origin'] = origin
+    return _current_row(row, signed, comparison.basis, values, origin)
+
+
+def history_for_display(result):
+    # A receipt can be shown even when no Word is bound or the original cannot be edited.
+    for row in result['rows']:
+        if ordinary_confirmation(row):
+            if 'historical_decision' not in row:
+                row['historical_decision'] = historical_decision(row)
+            row['decision'] = None
     return result
 
 
@@ -92,7 +115,7 @@ def with_history(ws, plan, saved):
     signed = _history(ws, plan, saved)
     if not signed or not signed.get('decision'):
         raise Conflict('Review the original signed observation in History.')
-    return dict(saved, historical_decision=_summary(signed))
+    return dict(saved, historical_decision=historical_decision(signed))
 
 
 def ordinary_edit(ws, plan, previous, *, read=None, split=False):
@@ -102,10 +125,41 @@ def ordinary_edit(ws, plan, previous, *, read=None, split=False):
     from .step_execution import read_execution
     project = plan['project_id']
     state = ws.authoring.repository.get(project)
-    if reason := detail_blocker(state):
-        raise Conflict(reason)
-    comparison = detail_comparison(ws, state, plan, previous, results_only=not split)
-    row = editor_row(comparison, previous)
+    from .first_report import preparing
+    first_draft = preparing(state) and not any(state.live.get(k) for k in ('replacement', 'selected_legacy', 'relative_path'))
+    standalone = ((not state.outputs or first_draft) and previous.get('basis') == 'none'
+                  and not previous.get('base_result') and not previous.get('base_comment'))
+    external = bound(state) and not is_internal(state)
+    if not split and (standalone or external):
+        group, step = _target(plan, previous)
+        signed = _history(ws, plan, previous)
+        if (not _ordinary(signed, step) or not supports_ordinary_entry(step) or step.get('metrics') or
+                ws.store.protected_detail_source(project, plan['matrix_id'], step_key(previous), ordinary_history=True)):
+            raise Conflict(f"Step {step['token']} · Check the original worksheet scope and evidence.")
+        basis, values = 'none', ('', '')
+        if external:
+            from .results_worksheet import _source
+            # Only the worksheet text is editable. A Word receipt still owns its original cells.
+            live = state.live or {}
+            if (live.get('imported_issued') or live.get('revision_branch') or (state.delivery or {}).get('formal_release')
+                    or any(h.get('issued') for h in live.get('history', ()))):
+                raise Conflict(detail_blocker(state))
+            status, _, data, _ = _source(ws.authoring, state)
+            if status != 'current':
+                raise Conflict('Synchronize the saved report and compare the original result before editing.')
+            basis = latest(state).sha256
+            comparison = Comparison(ws, state, plan, data, basis)
+            location = _key(group, step)
+            entry = comparison.cache[basis].get(location)
+            if comparison.labels[location[0]] != 1 or not matches_table(step, entry):
+                raise Conflict(f"Step {step['token']} · Check the original Chapter 6 row against the Matrix.")
+            values = entry[2]
+        row = _current_row(previous, signed, basis, values)
+    else:
+        if reason := detail_blocker(state):
+            raise Conflict(reason)
+        comparison = detail_comparison(ws, state, plan, previous, results_only=not split)
+        row = editor_row(comparison, previous)
     read = read or read_execution(ws, project, plan['matrix_id'])
     _protect(ws, ws.authoring.measurement_store, read, step_key(row), row, retained=True, ordinary_history=True)
     return row
@@ -126,7 +180,7 @@ def start_current_on_done(ws, read, change, request_id, now):
     from .worksheet_adoption import current_receipts
     key = step_key(change)
     draft = next((r for r in read.drafts if step_key(r) == key), None)
-    if not draft or not draft.get('decision') or draft.get('temperature_basis') or draft.get('measurement_id'):
+    if not ordinary_confirmation(draft):
         return []
     project = read.plan['project_id']
     state = ws.authoring.repository.get(project)

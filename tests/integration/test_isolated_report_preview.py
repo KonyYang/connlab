@@ -9,8 +9,9 @@ from docx import Document
 from backend.api.dependencies import get_report_authoring_service
 from backend.api.routes_report_authoring import get_working_report_preparation
 from backend.domain.report_authoring import ReportAuthoringConflict
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_worksheet_adoption import (
-    CONFIRM, DRAFTS, WORD, _stored, action, adopt, begin, command, configured_profile,
+    DRAFTS, WORD, _stored, action, adopt, begin, command, configured_profile,
     confirm, edit, empty, lab, ok, original,
 )
 from tests.integration.test_worksheet_write_plan import manual, preview
@@ -56,7 +57,7 @@ def test_before_begin_and_before_create(lab, isolated):
     assert cells(recorder.docs[-1]) == ['', '']
     assert _stored(lab) == before and not list(folder.iterdir())
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     with pytest.raises(ReportAuthoringConflict):
         report.validate('P1', new['input_id'])
     assert len(report.render('P1')['targets']) == 1
@@ -79,7 +80,7 @@ def test_bound_preview_matches_publication_and_excludes_plain_drafts(lab, isolat
     ok(client.post(DRAFTS, json=edit(basis=basis)))
     unsigned = report.render('P1')
     assert not unsigned['targets'] and recorder.docs[-1] == before
-    ok(client.post(CONFIRM, json=confirm(1, basis=basis, result='No damage')))
+    seed_checked(lab, confirm(1, basis=basis, result='No damage'))
     request = command(client)
     expected = ok(preview(client, request))
     state = _stored(lab)
@@ -97,7 +98,7 @@ def test_bound_preview_matches_publication_and_excludes_plain_drafts(lab, isolat
 def test_manual_source_and_concurrent_external_change(lab, isolated):
     report, recorder = isolated
     path, base = manual(lab)
-    ok(lab['client'].post(CONFIRM, json=confirm(result='No damage', **base)))
+    seed_checked(lab, confirm(result='No damage', **base))
     before = path.read_bytes()
     result = report.render('P1')
     assert not result['targets'] and recorder.docs[-1] == before
@@ -138,7 +139,7 @@ def test_busy_word_is_source_only_and_becomes_stale_on_unlock(lab, isolated, mon
     path = original(lab)
     before = path.read_bytes()
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(result='No damage', basis=ok(client.get(WORD))['basis'])))
+    seed_checked(lab, confirm(result='No damage', basis=ok(client.get(WORD))['basis']))
     with monkeypatch.context() as patch:
         patch.setattr(LiveReportFiles, 'busy', lambda *args: True)
         held = report.render('P1')
@@ -167,7 +168,7 @@ def test_pending_collision_never_offers_a_creation_ticket(lab, isolated):
     report, recorder = isolated
     folder, _ = empty(lab)
     state = begin(lab['client'])
-    ok(lab['client'].post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     path = folder / state['live']['file_name']
     data = docx_bytes()
     path.write_bytes(data)
@@ -181,7 +182,7 @@ def test_incompatible_prepared_conditions_are_source_only(lab, isolated):
     report, recorder = isolated
     empty(lab)
     state = begin(lab['client'])
-    ok(lab['client'].post(CONFIRM, json=confirm(result='No damage')))
+    seed_checked(lab, confirm(result='No damage'))
     with lab['factory']() as db:
         service = get_report_authoring_service(db, lab['settings'])
         output = state['outputs'][-1]['output_id']
@@ -205,7 +206,7 @@ def test_diagnostic_source_and_current_save_plan_remain_independent_and_read_onl
     report, recorder = isolated
     client = lab['client']
     path = original(lab)
-    ok(client.post(CONFIRM, json=confirm(basis=ok(client.get(WORD))['basis'], result='No damage')))
+    seed_checked(lab, confirm(basis=ok(client.get(WORD))['basis'], result='No damage'))
     before = path.read_bytes(), _stored(lab)
     assert report.diagnostic_source('P1') == before[0]
     data, info, composition = report.diagnostic_candidate('P1')

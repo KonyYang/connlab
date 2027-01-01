@@ -140,7 +140,7 @@ def _require_result_cells(blocks, group, step):
                        "Keep the original cells intact and review this step in Details.")
 
 
-def project_detail_sources(comparison, result, data):
+def project_detail_sources(comparison, result, data, originals):
     """Describe explicit assignments from the same verified table used to open the editor."""
     state = comparison.state
     history = any(row.get('decision') or row.get('historical_version') for row in result['rows'])
@@ -156,7 +156,9 @@ def project_detail_sources(comparison, result, data):
     if not retained and not blocks and not history:
         return
     from .ordinary_history import editor_row
-    drafts = {step_key(d): d for d in result['rows']}
+    drafts = {step_key(d): d for d in originals}
+    display = {step_key(d): dict(d) for d in result['rows']}
+    result['rows'] = list(display.values())
     linked = {step_key(row) for field in ('blocked', 'measurements', 'retest_reviews')
               for row in result.get(field, ())}
     for group in comparison.plan['groups']:
@@ -168,8 +170,8 @@ def project_detail_sources(comparison, result, data):
                 if key not in linked and (row.get('decision') or row.get('historical_version')):
                     _require_result_cells(result_blocks, group, step)
                     current = editor_row(comparison, row)
-                    row.clear()
-                    row.update(current)
+                    display[key].clear()
+                    display[key].update(current)
                     _require_free_row(blocks, group, step)
                     continue
                 _require_free_row(blocks, group, step)

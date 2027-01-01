@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import {VerifiedReadContext} from './verifiedRead';
 import {useContext,useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
@@ -7,7 +8,7 @@ import {getWorksheet, checkWorksheet,getWorksheetDrafts, type WorksheetPlan, typ
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
 import type {StepLink} from './stepLink';
 import {compareGroup,locateTarget} from './worksheetComparison';
-import {WorksheetEdits, type Entry} from './worksheetEdits';
+import {rowKey,WorksheetEdits, type Entry} from './worksheetEdits';
 
 type Read = {plan?: WorksheetPlan; word?: WorksheetWord; edits?: WorksheetEdits; error?: string};
 const empty=new Map<string,Entry>();
@@ -41,7 +42,7 @@ function useRemoteDrafts(edits:WorksheetEdits|undefined,entries:Map<string,Entry
 // decision, adoption may need a fresh ticket after the draft response.
 export function useWorksheetFlush(edits:WorksheetEdits|undefined, entries:Map<string,Entry>, refreshing:boolean) {
   const waiting=useRef<((error?:Error)=>void)|undefined>(undefined);
-  const flushing=refreshing || edits?.checking || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
+  const flushing=refreshing || Array.from(entries.values()).some(e=>e.status==='pending' || e.status==='saving');
   useLayoutEffect(()=>{
     if (!waiting.current) return;
     if (!flushing) waiting.current();
@@ -175,15 +176,23 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         const detailBasis=word.generated_layout || word.status==='current' && drafts.details_editable ? word.basis : undefined;
         edits=new WorksheetEdits(empty?{...drafts,adoption:{
           token:'',basis:word.basis,ready:0,written:0,outdated:0,conflicts:0,can_save:false,
-          message:word.status==='none'?'Prepare a report to create Word.':'Confirm a result first.',
-        }}:drafts,internal,plan.revision,detailBasis);
-        // The same verified plan may also be used by a legacy signing view.
-        if (edits.currentExecution) {
+          message:word.status==='none'?'Prepare a report to create Word.':'Enter a result first.',
+        }}:drafts,plan.revision,detailBasis);
+        // Use the verified plan's wording for editable rows without changing the shared Matrix.
+        if (drafts.editable) {
+          // An ordinary wording suggestion cannot authorize a qualitative retest review.
+          const retests=new Set(drafts.retest_reviews?.map(rowKey));
           plan={...plan,groups:plan.groups.map(group=>({...group,rows:group.rows.map(step=>
-            step.current_normal_result && !step.metrics?.length && !step.execution_issue
+            step.current_normal_result && !step.metrics?.length && !step.execution_issue &&
+            !retests.has(rowKey({group_id:group.id,row_id:step.row_id,step_token:step.token}))
               ? {...step,qualitative:true,normal_result:step.current_normal_result} : step)}))};
         }
-        setRead({plan,word,edits});
+        // Commit an async read and the external store subscription together. A change
+        // between mounting a cell and subscribing can otherwise restore stale text.
+        // Verified reads already run synchronously in this layout effect.
+        const install=()=>setRead({plan,word,edits});
+        if (verified) install();
+        else flushSync(install);
       } catch (cause) {
         if (signal.aborted) return;
         if (cause instanceof ApiRequestError && cause.status===409) {

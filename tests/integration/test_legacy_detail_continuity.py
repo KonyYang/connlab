@@ -9,6 +9,7 @@ from backend.application.matrix_step_identity import binding
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.infrastructure.storage.repositories import ConfirmedMatrixAuthorityRepository
 from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_current_matrix_steps import (
     TESTED, command, confirm_response, editor, ok, publish, reorder, snapshot, target,
 )
@@ -120,7 +121,7 @@ def test_legacy_signed_result_protects_only_its_own_execution_scope(editor, kind
     from backend.api.main import app
     from backend.api.routes_local_identity import get_profile_service
     from backend.infrastructure.storage.models_report_authoring import MeasurementReviewRevisionModel
-    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
+    from tests.integration.test_worksheet_drafts import confirm
 
     client, factory = editor
     initial = snapshot(factory)
@@ -128,7 +129,7 @@ def test_legacy_signed_result_protects_only_its_own_execution_scope(editor, kind
     if kind == 'signed':
         get_profile_service(app.dependency_overrides[get_settings]()).save('Engineer')
         ok(client.post(TESTED, json=command(0, **step)))
-        ok(client.post(CONFIRM, json=confirm(**step)))
+        seed_signed({'client': editor[0], 'factory': editor[1]}, confirm(**step))
     else:
         with factory.begin() as db:
             db.add(MeasurementReviewRevisionModel(

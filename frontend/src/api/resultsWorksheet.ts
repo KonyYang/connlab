@@ -58,13 +58,6 @@ export type WorksheetBase = {basis: string; base_result: string; base_comment: s
 export type QuickFillSource = {
   revision:number; management_revision:number; scope:string; review_token:string; field:'result'|'comment'|'retained';
 };
-type QuickCheck = WorksheetIdentity & Omit<QuickFillSource,'field'> & {project_id:string;matrix_id:string};
-export function checkQuickStep(project:string,matrix_id:string,step:WorksheetIdentity,signal:AbortSignal,restoreVersion?:number) {
-  const {group_id,row_id,step_token}=step;
-  const query=new URLSearchParams({matrix_id,group_id,row_id,step_token});
-  if (restoreVersion!==undefined) query.set('restore_version',String(restoreVersion));
-  return requestJson<QuickCheck>(url(project)+'/quick-check?'+query,{signal,cache:'no-store'});
-}
 export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase & {
   step_id?:string;execution_scope_id?:string;
   execution_details?:ExecutionDetail[];expand_record?:boolean;detail_origin?:string;
@@ -83,10 +76,10 @@ export type WorksheetDraft = WorksheetIdentity & WorksheetText & WorksheetBase &
   retest_review?:boolean;
   version: number; manual_candidate?:boolean; suggestion_id?: string; batch_id?: string; snapshot_failed?: boolean | null;
   revocation?: {confirmed_by: string; confirmed_at: string; version: number};
-  undo_of?: string; undone_by?: string; undone_at?: string;
   word_state?: 'ready' | 'written' | 'outdated' | 'conflict'; word_reason?: string;
   decision: {outcome: Outcome; confirmed_by: string; confirmed_at: string} | null;
-  historical_decision?:{outcome:Outcome;confirmed_by:string;confirmed_at:string;result:string;comment:string;version:number};
+  historical_decision?:{outcome:Outcome;confirmed_by:string;confirmed_at:string;result:string;comment:string;version:number;
+    observation?:string;reviewed_scope?:Partial<Pick<WorksheetRow,'test'|'condition'|'requirement'|'method'|'samples'|'sample_note'|'phase'|'description'>>};
 };
 export type WorksheetMeasurement=WorksheetIdentity & {
   baseline?: WorksheetIdentity & {draft_version:number};
@@ -112,7 +105,6 @@ export type WorksheetDrafts = {
   current_execution?:boolean;
   merge_token?:string;
   temperature_checks?:TemperatureCheck[];
-  result_confirmation?:boolean;
   retest_reviews?:WorksheetIdentity[];
   adoption?: WorksheetAdoption;
   measurements?:WorksheetMeasurement[];
@@ -125,14 +117,11 @@ export type WorksheetWrite = WorksheetIdentity & WorksheetText & WorksheetBase &
   exclusion_reason?:string;
   customer_exemption?:string;
   merge_token?:string;
-  quick_fill?:QuickFillSource;
   comment_edited?:true;
   result_selected?:true;
   comment_continues?:boolean;
   matrix_id: string; expected_version: number; request_id: string;
 };
-export type WorksheetConfirmation = WorksheetWrite & {outcome: Outcome; confirmed_by: string; review_token?:string};
-
 export const checkWorksheet = (id:string, matrix:string, signal:AbortSignal) =>
   requestJson<{word:WorksheetWord; drafts:WorksheetDrafts}>(url(id) + '/check?matrix_id=' + encodeURIComponent(matrix), {signal});
 export const getWorksheetDrafts = (id: string, matrix: string, signal?: AbortSignal, overview=false) =>
@@ -148,24 +137,6 @@ export function getDetailReferences(id:string,matrix_id:string,step:WorksheetIde
   const query=new URLSearchParams({matrix_id,group_id,row_id,step_token});
   return requestJson<{references:DetailReference[]}>(url(id)+'/detail-references?'+query,{signal,cache:'no-store'});
 }
-export const confirmWorksheetResult = (id: string, data: WorksheetConfirmation) =>
-  reportWrite<WorksheetDraft>(id,url(id) + '/confirm', {method:'POST', body:JSON.stringify(data)})
-    .then(value => { resultChanged(id); return value; });
-
-export type WorksheetReviewAction = 'suggest' | 'confirm' | 'remove' | 'accept' | 'revoke';
-export type WorksheetBatchAction = WorksheetReviewAction | 'save' | 'undo';
-export type WorksheetBatch = {
-  testing?: {revision:number; management_revision:number; scopes:Record<string,string>};
-  batch_id: string; review_token?: string; action: WorksheetBatchAction; rows: WorksheetWrite[]; confirmed_by?: string;
-  group_accept?: boolean; undo_batch_id?: string;
-};
-export type WorksheetSkip = WorksheetIdentity & {reason: string};
-export type WorksheetBatchResult = {
-  batch_id: string; rows: WorksheetDraft[]; skipped: WorksheetSkip[]; snapshot_failed?: boolean | null;
-};
-export const submitWorksheetBatch = (id: string, data: WorksheetBatch) =>
-  reportWrite<WorksheetBatchResult>(id,url(id) + '/batch', {method:'POST', body:JSON.stringify(data)})
-    .then(value => { if (value.rows.length) resultChanged(id,data.action==='save'?'draft':'evidence'); return value; });
 export const retryWorksheetSnapshot = (id: string) =>
   reportWrite<{snapshot_failed: boolean}>(id,url(id) + '/snapshot-retry', {method:'POST'});
 

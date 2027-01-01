@@ -273,7 +273,8 @@ def _project(snapshot, history, records, facts, detailed, *, registry=False, wor
                           else 'Check Tested before using the previous joint confirmation.')
                 item.update(verified_pass=False, review_required=True, evidence_review_required=True,
                             reasons=[reason, *item['reasons']])
-            if facts.get('current_plan') or facts.get('internal_editor') or row['group_id'] in current_groups:
+            if (facts.get('current_plan') or facts.get('internal_editor') or item.get('current_result')
+                    or row['group_id'] in current_groups):
                 _current_progress(item)
             grouped[row['group_id']].append(item)
     groups = []
@@ -313,13 +314,16 @@ def _current_progress(item):
                     pending=outcome == 'pending', review_required=outcome == 'review')
         return
     ordinary = item.pop('current_result', False)
+    if ordinary and item['reported_fail'] and not item['effective_tested']:
+        item['review_required'] = True
+        item['reasons'].append('Check the reported failure and mark Done when the observation is complete.')
     if (item['effective_tested'] and not item['has_entry'] and not item['linked']
             and not item['written'] and not item['review_required']):
         # The blank editor shows Pending. Never persist the prompt as a reading.
         item['pending'] = True
     outcome = step_progress(item, ordinary=ordinary)
     if ordinary and item['effective_tested'] and not item['review_required']:
-        if outcome in ('pass', 'acceptable', 'fail'):
+        if outcome in ('pass', 'acceptable', 'fail') and not item.get('word_unverified'):
             item.update(verified_pass=outcome != 'fail', verified_fail=outcome == 'fail')
         if outcome in FINISHED_OUTCOMES or outcome in ('pending', 'ongoing'):
             item['draft'] = False
@@ -335,6 +339,7 @@ def _evidence(plan, facts, detailed):
         return step_evidence(worksheet, measurements, plan, drafts=facts['drafts'], linked=facts['linked'],
                              previous_failures=previous, management_events=facts.get("management", []))
     return draft_evidence(plan, facts['drafts'], facts['linked'], has_word=facts['has_word'],
+                          internal_editor=facts.get('internal_editor', False),
                           previous_failures=previous, management_events=facts.get("management", [])), False
 
 

@@ -3,9 +3,10 @@ from dataclasses import replace
 
 from docx import Document
 
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_measurement_api import electrical
 from tests.integration.test_worksheet_adoption import original
-from tests.integration.test_worksheet_drafts import CONFIRM, DRAFTS, RECOVER, confirm, configured_profile, edit
+from tests.integration.test_worksheet_drafts import DRAFTS, RECOVER, confirm, configured_profile, edit
 from tests.integration.test_results_worksheet import PLAN, _stored, lab
 from tests.integration.test_live_report import ok, sync
 
@@ -18,7 +19,7 @@ def test_retired_comparison_is_not_available(lab):
 
 def test_rereading_a_manual_correction_never_reinstates_the_previous_decision(lab, configured_profile):
     client = lab['client']
-    signed = ok(client.post(CONFIRM, json=confirm()))
+    signed = seed_checked(lab, confirm())
     assert signed['decision']['outcome'] == 'pass'
     ok(client.post(DRAFTS, json=edit(1, result='Crack observed', comment='Fail')))
     before = _stored(lab)

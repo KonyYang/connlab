@@ -81,14 +81,15 @@ def authority_library(tmp_path):
     engine.dispose()
 
 
-def test_existing_ltr_is_revalidated_adopted_and_snapshotted_without_reusing_source_identity(authority_library, tmp_path):
+@pytest.mark.parametrize("manifest", [{"schema_version": 1}, {"schema_version": 2, "creation_kind": "basic"}])
+def test_existing_ltr_is_revalidated_adopted_and_snapshotted_without_reusing_source_identity(authority_library, tmp_path, manifest):
     import json
 
     client, settings, engine, authority = authority_library
     source = tmp_path / "DL-2026-11-013"
     (source / ".connlab").mkdir(parents=True)
     (source / ".connlab" / "manifest.json").write_text(json.dumps({
-        "schema_version": 1, "project_id": "other-computer-project", "dl_number": "DL-2026-11-013",
+        **manifest, "project_id": "other-computer-project", "dl_number": "DL-2026-11-013",
     }), encoding="utf-8")
     (source / "result.txt").write_text("source evidence", encoding="utf-8")
     original = {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()}

@@ -1,7 +1,7 @@
 """Recoverable Chapter 6 edits share the report's protection and Matrix identity.
 
-Only an explicit confirmation records an observation. It is not a file-backed
-report result, an appendix instruction, a Word update or a completion event.
+Editing an observation and marking a step Done are separate transactions.
+Only specialist review may issue a new signed result.
 """
 from functools import cache
 from hashlib import sha256
@@ -12,7 +12,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from backend.domain.results_worksheet import authored_fields as authored_fields, checked_leader, validate_observation
 from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
-from .results_worksheet import worksheet_plan, worksheet_word
+from .results_worksheet import worksheet_plan
 
 
 class WorksheetLocked(ValueError):
@@ -108,32 +108,6 @@ def preserve_withdrawal(values, previous):
     if previous and previous.get('revocation'):
         values['revocation'] = previous['revocation']
     return values
-
-
-def ordinary_history_keys(service, plan, drafts):
-    """Guard ordinary signatures even if current evidence blocks editing. Specialist reviews own their own rows."""
-    protected, candidates = set(), set()
-    for row in drafts:
-        if not row:
-            continue
-        if row.get('historical_version'):
-            protected.add(step_key(row))
-        elif ((row.get('decision') or {}).get('outcome') in ('pass', 'fail')
-              and not row.get('temperature_basis') and not row.get('measurement_id')):
-            candidates.add(step_key(row))
-    if candidates:
-        from .internal_state import is_internal
-        state = service.authoring.repository.get(plan['project_id'])
-        if state.outputs and is_internal(state):
-            # The single-row save verifies the physical source, execution and evidence.
-            # A missing edit authorization must never grant a less restricted legacy write.
-            protected.update(candidates)
-    return protected
-
-
-def check_legacy_action(protected, key):
-    if key in protected:
-        raise Conflict('Review the original evidence in Chapter 6. Edit ordinary results there to keep their history.')
 
 
 def _normalized(text):
@@ -341,6 +315,7 @@ class WorksheetDrafts:
         reason = self._protection(project_id)
         linked = self.store.associated_steps(project_id, matrix_id)
         limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
+        from .ordinary_history import ordinary_confirmation
         from .worksheet_eligibility import SuggestionCheck
         suggestions = SuggestionCheck(self, plan, limits, linked=linked)
         rows = []
@@ -352,35 +327,55 @@ class WorksheetDrafts:
             from .quick_temperature import current_temperature
             checked = current_temperature(self, plan, group, row, draft)
             current = _current_decision(draft, row, linked, temperature_checked=checked)
-            if draft.get('quick_fill') or draft.get('tested_confirmation') or draft.get('fill_scope'):
-                if issue := suggestions.issue(draft):
+            if (ordinary_confirmation(draft) or draft.get('quick_fill') or draft.get('tested_confirmation')
+                    or draft.get('fill_scope')):
+                issue = suggestions.issue(draft)
+                if ordinary_confirmation(draft) and not current.get('decision'):
+                    issue = 'The original observation no longer matches the current Matrix or evidence. Compare this step in Details.'
+                if issue:
                     current = dict(current, quick_issue=issue)
-            rows.append(retest_evidence.observation(current, limits))
+            current = retest_evidence.observation(current, limits)
+            rows.append(self._with_archived_observation(project_id, matrix_id, current, draft, limits))
         from .detail_references import refresh_references
         refresh_references(self, project_id, rows)
         result = dict(project_id=project_id, matrix_id=matrix_id, editable=not reason, reason=reason, rows=rows,
-                      current_execution=True, result_confirmation=True, review_token=self._review_token(plan, limits),
+                      current_execution=True, review_token=self._review_token(plan, limits),
                       blocked=[dict(zip(STEP_KEYS, key)) for key in sorted(linked)])
         if limits:
             signed = {step_key(row) for row in rows if row.get('decision')}
             result['retest_reviews'] = [dict(zip(STEP_KEYS, key)) for key in sorted(limits.keys() - signed - linked)]
         return result
 
-    def save(self, project_id, request, *, confirm=False):
+    def _with_archived_observation(self, project_id, matrix_id, current, stored, limits):
+        from .ordinary_history import historical_decision, ordinary_confirmation
+        key = step_key(stored)
+        archived = stored
+        cutoff = limits.get(key, {}).get('version', 0)
+        if 0 < cutoff <= stored['version']:
+            # The completed retest identifies its original revision even after multiple autosaves.
+            archived = self.store.worksheet_revision(project_id, matrix_id, key, cutoff)
+        if (archived or {}).get('historical_version'):
+            archived = self.store.worksheet_revision(project_id, matrix_id, key, archived['historical_version'])
+        if ordinary_confirmation(archived):
+            return dict(current, historical_decision=historical_decision(archived))
+        return current
+
+    def save(self, project_id, request):
         digest = _digest(request)
         original = request
-        if not confirm and not request.get('merge_token') and not request.get('quick_fill'):
+        if request.get('quick_fill'):
+            raise Conflict('Enter the result and Comment directly in Chapter 6.')
+        if not request.get('merge_token'):
             from backend.application.matrix_step_identity import current_target
             request = current_target(self.matrices, project_id, request)
-        saved = self._save_target(project_id, request, confirm, digest)
-        if request.get('current_execution') and request is not original:
+        saved = self._save_target(project_id, request, digest)
+        if request is not original:
             return dict(saved, matrix_id=request['matrix_id'], retargeted_request_id=request['request_id'])
         return saved
 
     def _check_applicability(self, project_id, request, row, previous):
         from .step_execution import read_execution
-        if (not request.get('current_execution') or request.get('merge_token')
-                or request.get('quick_fill') or not row.get('current_applicability')):
+        if request.get('merge_token') or not row.get('current_applicability'):
             raise ValueError('Change applicability on an ordinary inspection or manual temperature step.')
         key, matrix_id = step_key(request), request['matrix_id']
         execution = read_execution(self, project_id, matrix_id, conservative_exclusions=True)
@@ -397,7 +392,7 @@ class WorksheetDrafts:
                 or previous and any(previous.get(k) for k in protected)):
             raise Conflict('Check the linked measurement, confirmed result or retest before changing applicability.')
 
-    def _save_target(self, project_id, request, confirm, digest):
+    def _save_target(self, project_id, request, digest):
         matrix_id = request['matrix_id']
         plan = self._plan(project_id, matrix_id)
         if reason := self._protection(project_id):
@@ -414,17 +409,6 @@ class WorksheetDrafts:
             raise Conflict('This request ID was already used. Reload the saved version.')
         if not retry and request['expected_version'] != version:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
-        # An old client can omit current_execution even on its first edit.
-        # Do not turn a projected ordinary observation back into an unlinked draft.
-        current_edit = bool(request.get('current_execution')) and not confirm
-        if not current_edit or request.get('quick_fill'):
-            protected = ordinary_history_keys(self, plan, (previous,))
-            if confirm or request.get('quick_fill'):
-                if not retry:
-                    check_legacy_action(protected, key)
-            else:
-                current_edit = key in protected
-
         if request.get('applicability'):
             if retry:
                 return previous
@@ -439,73 +423,74 @@ class WorksheetDrafts:
             raise Conflict('Restore applicability before editing this step.')
         limits = retest_evidence.boundaries(self.store, project_id, matrix_id)
         if not retry and request.get('merge_token'):
-            if confirm:
-                raise Conflict('Check the merged result before confirming it.')
             self.check_merge(request, self.merge_token(project_id, matrix_id, self._review_token(plan, limits)))
-        if confirm:
-            if key in limits and request.get('review_token') != self._review_token(plan, limits):
-                raise Conflict('A retest was completed. Reload the step and verify the current observation.')
-            _validate(request, row)
-            word = worksheet_word(self.authoring, self.reader, project_id, matrix_id, confirming=True)
-            _check_original(plan, group, row, word, request)
-            linked = self.store.associated_steps(project_id, matrix_id)
-            if key in linked:
-                raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
-        # Keep retries and unchanged writes idempotent, including on a legacy row.
-        if current_edit:
-            from .current_results import apply_current_edit
-            from .ordinary_history import ordinary_edit, remember_history, with_history
-            from .result_templates import result_templates
-            if previous and (previous.get('decision') or previous.get('historical_version')):
-                previous = ordinary_edit(self, plan, previous)
-                if retry:
-                    return previous
-                if ((values['base_result'], values['base_comment']) != (
-                        previous['base_result'], previous['base_comment']) or values['basis'] != previous['basis']
-                        and (values['basis'] != 'none' or previous.get('detail_origin'))):
-                    raise Conflict('The original result changed. Reload and compare the saved observation.')
-                values['basis'] = previous['basis']
-                remember_history(values, previous)
-            check_source = request.get('result_selected') or result_templates(row)
-            linked = bool(check_source) and key in self.store.associated_steps(project_id, matrix_id)
-            apply_current_edit(row, values, previous, request, linked=linked)
-        else:
-            previous = draft_baseline(self, plan)(previous, request)
+        from .current_results import apply_current_edit
+        from .ordinary_history import ordinary_confirmation, ordinary_edit, remember_history, with_history
+        linked = key in self.store.associated_steps(project_id, matrix_id)
+        has_history = (previous or {}).get('historical_version') or ordinary_confirmation(previous)
+        professional = (linked or key in limits or any((previous or {}).get(k)
+                        for k in ('measurement_id', 'temperature_basis', 'retest_completion')))
+        cutoff = limits.get(key, {}).get('version', 0)
+        retested_history = (
+            has_history and previous['version'] == cutoff and row['qualitative'] and not row.get('metrics')
+            and not linked and not self.store.protected_detail_source(project_id, matrix_id, key, ordinary_history=True)
+        )
+        if retested_history:
+            state = self.authoring.repository.get(project_id)
+            live = state.live or {}
+            if (live.get('imported_issued') or live.get('revision_branch') or (state.delivery or {}).get('formal_release')
+                    or any(item.get('issued') for item in live.get('history', ()))):
+                raise WorksheetLocked('This report has an issued revision. Review the signed copy in History.')
+        elif has_history:
+            previous = ordinary_edit(self, plan, previous)
+            if retry:
+                return previous
+            if ((values['base_result'], values['base_comment']) != (
+                    previous['base_result'], previous['base_comment']) or values['basis'] != previous['basis']
+                    and (values['basis'] != 'none' or previous.get('detail_origin'))):
+                raise Conflict('The original result changed. Reload and compare the saved observation.')
+            values['basis'] = previous['basis']
+            remember_history(values, previous)
         previous = retest_evidence.observation(previous, limits)
-        if not retry and not confirm and (request.get('quick_fill') or (previous or {}).get('quick_fill')):
-            from .worksheet_eligibility import SuggestionCheck
-            SuggestionCheck(self, plan, limits).record_edit(values, request, previous)
-        unchanged = same_body_edit(previous, values)
-        if current_edit:
-            record_body(values, previous, comment_edited=request.get('comment_edited'),
-                        result_selected=request.get('result_selected'))
-        if unchanged and current_edit:
-            unchanged = all(previous.get(k) == values.get(k)
-                            for k in ('auto_comment', 'customer_exemption', 'temperature_conflict',
-                                      'current_execution', 'body_fields', 'historical_version'))
+        point_record = False
+        if not professional and {'llcr', 'cr'}.intersection(row.get('metrics', ())):
+            from .measurement_targets import electrical_targets
+            snapshot = self.matrices.get_active_by_project(project_id)
+            if not snapshot or snapshot.version.confirmed_matrix_id != matrix_id:
+                raise Conflict('The Matrix changed. Reopen this step before editing its point record.')
+            targets = electrical_targets(snapshot, plan, self.read_points)
+            point_record = bool(targets[_digest([matrix_id, key])].get('expected_points'))
+        if professional or point_record:
+            # Specialist transcriptions remain drafts until their source is reviewed.
+            # Editing their wording must not grant ordinary Done completion or a new signature.
+            previous = draft_baseline(self, plan)(previous, request)
+            if previous and (retry or same_body_edit(previous, values)):
+                from .quick_temperature import current_temperature
+                temperature_checked = current_temperature(self, plan, group, row, previous)
+                current = current_decision(previous, row, {key} if linked else set(), temperature_checked=temperature_checked)
+                return self._with_archived_observation(project_id, matrix_id, current, previous, limits)
+        if not professional:
+            apply_current_edit(row, values, previous, request)
+            if point_record:
+                # A Matrix point assignment still owns this row. Its handwritten body and
+                # calculated hint can be saved without taking ownership of existing Word cells.
+                values.pop('current_execution')
+        # A historical shortcut Pass is still unverified after a result-only edit.
+        prior_quick = (previous or {}).get('quick_fill') or {}
+        if (prior_quick.get('field') in ('comment', 'retained') and not request.get('comment_edited')
+                and previous['comment'] == values['comment'] == 'Pass'
+                and (previous['result'] != values['result'] or prior_quick['field'] == 'retained')):
+            values.update(quick_fill=dict(prior_quick, field='retained'), quick_scope=previous.get('quick_scope'))
+        record_body(values, previous, comment_edited=request.get('comment_edited'),
+                    result_selected=request.get('result_selected'))
+        unchanged = same_body_edit(previous, values) and all(previous.get(k) == values.get(k)
+            for k in ('auto_comment', 'customer_exemption', 'temperature_conflict',
+                      'current_execution', 'body_fields', 'historical_version'))
         if retry or unchanged:
-            if not confirm:
-                if previous['decision']:
-                    return _current_decision(previous, row, self.store.associated_steps(project_id, matrix_id))
-                return previous
-            signed = previous['decision']
-            if signed and previous.get('reviewed_scope'):
-                # A fresh request or a renamed leader must not revive an invalid signature.
-                if not _current_decision(previous, row, linked)['decision']:
-                    raise ValueError('The reviewed scope changed. Check the samples and observation before confirming.')
-            if (signed and signed['outcome'] == request['outcome']
-                    and signed['confirmed_by'] == request['confirmed_by'].strip()):
-                return previous
-
-        # Any new draft supersedes the current decision, never its audit trail.
-        now = self.authoring._now()
-        decision = (dict(outcome=request['outcome'], confirmed_by=self._leader(request['confirmed_by']),
-                         confirmed_at=now) if confirm else None)
-        if not current_edit:
-            record_body(values, previous)
-        saved = values if confirm else preserve_withdrawal(values, previous)
-        if decision:
-            saved['reviewed_scope'] = reviewed_scope(row)
-        saved.update(version=version + 1, decision=decision)
-        self.store.append(project_id, matrix_id, saved, request['request_id'], digest, now)
-        return with_history(self, plan, saved) if current_edit else saved
+            return with_history(self, plan, previous)
+        saved = preserve_withdrawal(values, previous)
+        saved.update(version=version + 1, decision=None)
+        self.store.append(project_id, matrix_id, saved, request['request_id'], digest, self.authoring._now())
+        if key in limits:
+            return self._with_archived_observation(project_id, matrix_id, saved, saved, limits)
+        return with_history(self, plan, saved)

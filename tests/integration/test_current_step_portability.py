@@ -35,8 +35,8 @@ from tests.integration.test_project_library_portability import app_at
 from tests.integration.test_project_library_step_execution import LIBRARY, _prepare, _restore_and_prepare, _write_packet
 from tests.integration.test_report_authoring_api import BASE, upload
 from tests.integration.test_report_sample_chapter import png
-from tests.integration.test_worksheet_batch import BATCH
-from tests.integration.test_worksheet_drafts import CONFIRM, DRAFTS, confirm, edit
+from tests.fixtures.worksheet_history import seed_signed
+from tests.integration.test_worksheet_drafts import DRAFTS, confirm, edit
 from tests.integration.test_worksheet_tested import TESTED, command
 
 
@@ -92,8 +92,8 @@ def _seed_existing_work(client, factory, matrix):
     get_profile_service(app.dependency_overrides[get_settings]()).save("Engineer")
     ok(client.post(DRAFTS, json=edit(**first, result="Housing cracked", comment="Fail", observation="样品 2 有裂纹")))
     ok(client.post(TESTED, json=command(0, **first)))
-    ok(client.post(CONFIRM, json=confirm(**second, outcome="not_applicable",
-                                        result="N/A", comment="", observation="Excluded by customer scope")))
+    seed_signed({"client": client, "factory": factory}, confirm(**second, outcome="not_applicable",
+                result="N/A", comment="", observation="Excluded by customer scope"))
     ok(client.post(DRAFTS, json=edit(**third, result="20", comment="Pass")))
     ok(client.post(DRAFTS, json=edit(1, **third, result="", comment="", observation="复核传感器安装位置")))
 
@@ -274,14 +274,8 @@ def test_temperature_link_moves_with_step_only_while_its_execution_scope_survive
     temperature, visual = target(matrix, 1), target(matrix, 3)
     recovered = ok(client.get(DRAFTS, params={"matrix_id": temperature["matrix_id"]}))
     assert recovered["blocked"] == [{k: v for k, v in temperature.items() if k != "matrix_id"}]
-    batch = ok(client.post(BATCH, json={
-        "action": "suggest", "batch_id": str(uuid4()), "review_token": recovered["review_token"],
-        "rows": [edit(**step, result="No detriment", observation="No detriment", observation_mode="result")
-                 for step in (temperature, visual)],
-    }))
-    assert [r["step_token"] for r in batch["rows"]] == ["3"]
-    skipped, = batch["skipped"]
-    assert skipped["step_token"] == "1" and "professional evidence" in skipped["reason"]
+    saved = ok(client.post(DRAFTS, json=edit(**visual, result='No detriment', observation='No detriment')))
+    assert saved['step_token'] == '3' and not saved.get('decision')
     for amps in ("500 A", "450 A"):
         publish(client, lambda plan: plan["rows"][2].update(condition=amps))
         current = snapshot(factory).version.confirmed_matrix_id

@@ -123,7 +123,6 @@ def read_execution(service, project_id, matrix_id, *, conservative_exclusions=Fa
         result = execution_snapshot(plan, events, notes, active, exclusions, professional, initial=initial, drafts=drafts)
         result['management_revision'] = len(management)
         result['matrix_revision'] = snapshot.version.confirmed_revision
-        result['result_confirmation'] = True
         result['current_execution'] = True
         from ..group_completion_service import navigation
         navigation(result, versions, records, prior, management, current=current_plan)
@@ -224,7 +223,7 @@ def change_progress(service, project_id, command, *, current_execution=False, pr
         row = rows.get(step_key(change))
         if not row or row.get('detail_summary') or row['state'] != change['before']:
             raise Conflict('Step identity changed. Refresh to review progress.')
-        if current_execution and row['restriction'] == 'not_applicable':
+        if row['restriction'] == 'not_applicable':
             raise Conflict('Restore applicability before changing Tested.')
         if (change['after'] == 'tested' or command['action'] == 'undo') and row['blocked']:
             raise Conflict(row['blocked'])

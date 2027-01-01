@@ -10,6 +10,7 @@ from backend.application.report_authoring.delivery_scope import step_key
 from backend.infrastructure.project_library.ownership import capture, validate_explicit_references
 from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
 from backend.infrastructure.storage.repositories.results_worksheet import WorksheetRepository
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_current_matrix_sequence import SAVE, _current, _text, enter, request as save_request, submit
 from tests.integration.test_current_matrix_steps import confirm_response, reorder, snapshot
 from tests.integration.test_current_workspace_customer import BASE, conversions, customer_request
@@ -37,9 +38,9 @@ def signed(legacy, request):
     basis = _stored(legacy).outputs[-1]['artifact']['sha256']
     failed = getattr(request, 'param', '') == 'failed'
     result, comment = ('Housing cracked', 'Fail') if failed else ('No detriment', 'Pass')
-    signed = ok(client.post(CONFIRM, json=confirm(
+    signed = seed_signed(legacy, confirm(
         **step, basis=basis, observation=result, result=result, observation_mode='result',
-        comment=comment, outcome=comment.lower())))
+        comment=comment, outcome=comment.lower()))
     if getattr(request, 'param', '') == 'blank':
         return plan, signed
     change = _text(client, enter(client), 1, 'Keep the original.')
@@ -68,7 +69,8 @@ def _check(client, plan):
 def _history(row, parent):
     assert row['current_execution'] and not row.get('decision')
     assert row['historical_decision'] == dict(parent['decision'], version=parent['version'],
-                                               result=parent['result'], comment=parent['comment'])
+                                               result=parent['result'], comment=parent['comment'],
+                                               reviewed_scope=parent['reviewed_scope'])
     assert not row.get('tested_confirmation') and not row.get('reviewed_scope')
 
 
@@ -135,7 +137,7 @@ def test_ordinary_result_correction_preserves_original_signature_and_recomputes_
 
 
 @pytest.mark.parametrize('signed', ['failed'], indirect=True)
-def test_unresolved_signed_failure_keeps_the_corrected_report_a_working_copy(legacy, signed, render, conversions):
+def test_corrected_current_pass_completes_the_report_and_retains_the_original_failure(legacy, signed, render, conversions):
     plan, parent = signed
     client = legacy['client']
     original = _record(legacy, plan, parent['version'])
@@ -151,10 +153,10 @@ def test_unresolved_signed_failure_keeps_the_corrected_report_a_working_copy(leg
     mark(client, 2, target(plan, 3))
     put(client, target(plan, 3), 0, '20', 'Pass')
     status = progress(client)['steps'][0]
-    assert status['previous_fail'] and not status['finished']
-    assert ok(preview(legacy))['working_copy']
+    assert status['finished']
+    assert not ok(preview(legacy))['working_copy']
     assert tables(render.docs[-1])[0][0][-2:] == ['No detriment', 'Pass']
-    assert client.post(BASE + '/customer/generate', json=customer_request(enter(client))).status_code == 409
+    ok(client.post(BASE + '/customer/inspect', json=customer_request(enter(client))))
     first, second = _children()
     second.update(result='No damage', comment='Pass', done=True)
     split = save(plan, [first, second], reopened['version'], number=1,
@@ -163,13 +165,13 @@ def test_unresolved_signed_failure_keeps_the_corrected_report_a_working_copy(leg
     _history(saved, parent)
     assert saved['detail_summary']['passed'] == 2
     status = progress(client)['steps'][0]
-    assert status['previous_fail'] and not status['finished'] and not status['verified_pass']
-    assert ok(preview(legacy))['working_copy']
+    assert status['finished'] and status['verified_pass']
+    assert not ok(preview(legacy))['working_copy']
     rows = _generate(legacy, render)
     assert [r[0] for r in rows] == ['1-1', '1-2', '2', '3']
-    assert enter(client)['live']['generated_working_copy']
-    assert client.post(BASE + '/customer/generate', json=customer_request(enter(client))).status_code == 409
-    assert not conversions
+    assert not enter(client)['live']['generated_working_copy']
+    ok(client.post(BASE + '/customer/generate', json=customer_request(enter(client))))
+    assert conversions
     assert _record(legacy, plan, parent['version']) == original
 
 
@@ -298,15 +300,14 @@ def test_legacy_approval_and_batch_actions_cannot_replace_current_history(legacy
     review = _check(client, plan)['drafts']
     item = _edit(plan, current, 'No detriment', 'Pass')
     item.pop('current_execution')
-    assert client.post(CONFIRM, json=dict(item, confirmed_by='Engineer', outcome='pass')).status_code == 409
+    assert client.post(CONFIRM, json=dict(item, confirmed_by='Engineer', outcome='pass')).status_code == 404
     for action in ('save', 'confirm', 'accept', 'revoke'):
         entry = dict(item, request_id=str(uuid4()))
         if action == 'save':
             entry.update(result='Edited via older client', observation='Edited via older client')
         command = dict(batch_id=str(uuid4()), action=action, review_token=review['review_token'],
                        confirmed_by='Engineer', rows=[entry])
-        response = ok(client.post(BATCH, json=command))
-        assert not response['rows'] and response['skipped'][0]['step_token'] == '1'
+        assert client.post(BATCH, json=command).status_code == 404
     status = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))
     proposal = dict(matrix_id=plan['matrix_id'], group_id=item['group_id'], request_id=str(uuid4()), mode='row',
                     revision=status['revision'], management_revision=status['management_revision'],
@@ -339,19 +340,11 @@ def test_later_confirmation_and_cleared_done_preserve_both_people_and_the_report
             draft.pop('reviewed_scope')
             store.append('P1', plan['matrix_id'], draft, str(uuid4()), '0' * 64, first['decision']['confirmed_at'])
     leader = 'Second reviewer'
-    get_profile_service(legacy['settings']).save(leader)
-    review = _check(client, plan)['drafts']
-    status = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))
-    row = edit(draft['version'], **values, result='No detriment', observation='No detriment', reviewed=True)
-    proposal = dict(matrix_id=plan['matrix_id'], group_id=step['group_id'], request_id=str(uuid4()), mode='row',
-                    revision=status['revision'], management_revision=status['management_revision'],
-                    scope=status['scopes'][step['group_id']], confirmed_by=leader,
-                    review_token=review['review_token'], rows=[row])
-    response = ok(client.post(TESTED_CONFIRM, json=proposal))
-    assert not response['skipped']
-    latest, = response['confirmed']
-    assert latest['tested_confirmation'] and latest['decision']['confirmed_by'] == leader
-    ok(client.post(TESTED, json=command(response['revision'], 'clear', **step)))
+    row = confirm(draft['version'], **values, result='No detriment', observation='No detriment', confirmed_by=leader)
+    latest = seed_signed(legacy, row, extra=dict(tested_confirmation=True))
+    assert latest['decision']['confirmed_by'] == leader
+    revision = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))['revision']
+    ok(client.post(TESTED, json=command(revision, 'clear', **step)))
     reopened, = drafts(client, plan)
     _history(reopened, latest)
     children = _children()
@@ -410,7 +403,7 @@ def test_correct_then_split_uses_current_fail_for_progress_word_customer_and_pac
     assert validate_explicit_references(packet)
 
 
-@pytest.mark.parametrize('protection', ['measurement', 'retest', 'issued', 'mismatched_receipt'])
+@pytest.mark.parametrize('protection', ['measurement', 'pending_retest', 'issued', 'mismatched_receipt'])
 def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, protection):
     plan, parent = signed
     client = legacy['client']
@@ -421,10 +414,9 @@ def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, p
         dataset = seed_llcr(legacy, outcome='fail', all_steps=True)
         assert step_key(target(plan, 1)) in {(e.confirmed_group_id, e.confirmed_row_id, e.matrix_step_token)
                                              for e in dataset.payload.entries}
-    elif protection == 'retest':
+    elif protection == 'pending_retest':
         group_id = target(plan, 1)['group_id']
         manage(client, 'request', ['1'], group_id=group_id, reason='Verify a replacement sample')
-        manage(client, 'complete', ['1'], group_id=group_id)
     else:
         with legacy['factory'].begin() as db:
             repo = ReportAuthoringRepository(db)
@@ -437,7 +429,9 @@ def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, p
             repo.save(state, state.revision)
     before = _stored(legacy)
     checked = _check(client, plan)['drafts']
-    assert not checked['rows'][0].get('historical_decision')
+    archived = checked['rows'][0].get('historical_decision')
+    if archived:
+        assert archived['version'] == parent['version'] and archived['confirmed_by'] == original['decision']['confirmed_by']
     children = _children()
     split = save(plan, children, parent['version'], number=1, adopt_into=children[0]['detail_id'], expected_done=True)
     assert client.post(DRAFTS, json=current_edit).status_code in (409, 423)
@@ -445,14 +439,40 @@ def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, p
     old_edit.pop('current_execution')
     assert client.post(DRAFTS, json=old_edit).status_code in (409, 423)
     batch = dict(batch_id=str(uuid4()), action='save', review_token=checked['review_token'], rows=[old_edit])
-    answer = client.post(BATCH, json=batch)
-    if answer.status_code == 200:
-        assert not answer.json()['rows'] and answer.json()['skipped'][0]['step_token'] == '1'
-    else:
-        assert answer.status_code in (409, 423)
+    assert client.post(BATCH, json=batch).status_code == 404
     assert client.post(DETAILS, json=split).status_code in (409, 423)
     assert _record(legacy, plan, parent['version']) == original and _stored(legacy) == before
     assert not _record(legacy, plan, parent['version'] + 1)
+
+
+
+def test_completed_retest_accepts_a_new_professional_observation_without_rewriting_the_old_signature(legacy, signed):
+    plan, parent = signed
+    client = legacy['client']
+    target_row = target(plan, 1)
+    group = target_row['group_id']
+    manage(client, 'request', ['1'], group_id=group, reason='Qualification retest')
+    manage(client, 'complete', ['1'], group_id=group)
+    worksheet = _check(client, plan)
+    original, = worksheet['drafts']['rows']
+    progress = ok(client.get(TESTED, params={'matrix_id': plan['matrix_id']}))
+    entry = edit(original['version'], **target_row, result='Housing cracked', comment='Fail', observation='Housing cracked',
+                 observation_mode='result', basis=worksheet['word']['basis'], base_result='No detriment', base_comment='Pass')
+    draft = ok(client.post(DRAFTS, json=dict(entry, current_execution=True)))
+    assert not draft['decision'] and not draft.get('current_execution')
+    reopened, = _check(client, plan)['drafts']['rows']
+    assert reopened['historical_decision']['outcome'] == 'pass' and reopened['result'] == 'Housing cracked'
+    item = dict(entry, expected_version=draft['version'], request_id=str(uuid4()), reviewed=True, outcome='fail')
+    proposal = dict(matrix_id=plan['matrix_id'], group_id=group, request_id=str(uuid4()), mode='row',
+                    revision=progress['revision'], management_revision=progress['management_revision'],
+                    scope=progress['scopes'][group], confirmed_by='Engineer', review_token=worksheet['drafts']['review_token'],
+                    rows=[item])
+    result = ok(client.post(TESTED_CONFIRM, json=proposal))
+    assert not result['skipped'], result['skipped']
+    reviewed, = result['confirmed']
+    assert reviewed['retest_completion'] and reviewed['decision']['outcome'] == 'fail'
+    assert _record(legacy, plan, parent['version']) == parent
+    assert _record(legacy, plan, reviewed['version'])['decision'] == reviewed['decision']
 
 
 def test_retained_professional_failure_prevents_a_conflicting_legacy_pass_in_word(legacy, signed, render):

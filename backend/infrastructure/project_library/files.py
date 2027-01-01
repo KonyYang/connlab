@@ -312,8 +312,11 @@ class LibraryFiles:
                     if not isinstance(candidate, dict):
                         metadata_damaged = True
                         continue
-                    versions = (candidate.get("format_version", 1), candidate.get("schema_version", 1))
-                    newer_version = newer_version or any(type(version) is int and version > 1 for version in versions)
+                    # Basic workspaces write a v2 manifest alongside the independent v1 library marker.
+                    manifest_schema = 2 if relative != SOFTWARE_MARKER and candidate.get("creation_kind") == "basic" else 1
+                    versions = ((candidate.get("format_version", 1), 1),
+                                (candidate.get("schema_version", 1), manifest_schema))
+                    newer_version = newer_version or any(type(v) is int and v > supported for v, supported in versions)
                     if any(candidate.get(key) is not None and not isinstance(candidate[key], str)
                            for key in ("project_id", "source_project_id", "member_id", "ltr_number", "dl_number")):
                         metadata_damaged = True

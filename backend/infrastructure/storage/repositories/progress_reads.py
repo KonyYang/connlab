@@ -23,7 +23,8 @@ def signed_failures(session, by_scope):
     unresolved = defaultdict(set)
     for scope, drafts in by_scope.items():
         for draft in drafts:
-            if draft['version'] > 1 and (draft.get('decision') or {}).get('outcome') not in _FINAL_DECISIONS:
+            if (draft['version'] > 1 and not draft.get('historical_version')
+                    and (draft.get('decision') or {}).get('outcome') not in _FINAL_DECISIONS):
                 unresolved[scope].add((draft['group_id'], draft['row_id'], draft['step_token']))
     failures = defaultdict(set)
     if not unresolved:

@@ -1,6 +1,7 @@
 """Ordinary execution and explicit applicability use the same facts on all four surfaces."""
 import pytest
 
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_current_execution import mark, read
 from tests.integration.test_current_matrix_steps import (
     DRAFTS, TESTED, command, edit, editor, ok, publish, reorder, snapshot, target,
@@ -282,14 +283,14 @@ def test_restore_inherited_exclusion_preserves_private_observation(editor, marke
     from backend.api.dependencies import get_settings
     from backend.api.main import app
     from backend.api.routes_local_identity import get_profile_service
-    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
+    from tests.integration.test_worksheet_drafts import confirm
 
     client, factory = editor
     get_profile_service(app.dependency_overrides[get_settings]()).save("Engineer")
     first = target(snapshot(factory), 1)
     fields = dict(result="", comment="", observation="Original scope note")
     fields[marker] = "N/A"
-    ok(client.post(CONFIRM, json=confirm(**first, outcome="not_applicable", **fields)))
+    seed_signed({'client': editor[0], 'factory': editor[1]}, confirm(**first, outcome="not_applicable", **fields))
     assert client.post(DRAFTS, json=applicability(first, 1)).status_code == 409
     publish(client, reorder)
     plan = snapshot(factory)

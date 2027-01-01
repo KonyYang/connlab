@@ -2,8 +2,9 @@
 from backend.api.dependencies import get_settings
 from backend.api.main import app
 from backend.api.routes_local_identity import get_profile_service
+from tests.fixtures.worksheet_history import seed_signed
 from tests.integration.test_current_matrix_steps import editor, ok, publish, reorder, snapshot, target
-from tests.integration.test_worksheet_drafts import CONFIRM, DRAFTS, PLAN, confirm, edit
+from tests.integration.test_worksheet_drafts import DRAFTS, PLAN, confirm, edit
 from tests.integration.test_worksheet_tested import TESTED, command
 
 
@@ -39,8 +40,8 @@ def test_confirmed_exclusion_follows_only_its_step_until_edited(editor):
     get_profile_service(app.dependency_overrides[get_settings]()).save('Engineer')
     first = target(snapshot(factory), 1)
     reason = 'Excluded by customer scope'
-    ok(client.post(CONFIRM, json=confirm(**first, outcome='not_applicable',
-                                        result='', comment='N/A', observation=reason)))
+    seed_signed({'client': editor[0], 'factory': editor[1]}, confirm(**first, outcome='not_applicable',
+                                        result='', comment='N/A', observation=reason))
     for number in (2, 1):
         publish(client, reorder)
         current = target(snapshot(factory), number)
@@ -76,8 +77,8 @@ def test_current_exclusion_and_inherited_exclusion_can_coexist(editor):
 
     def exclude_first(reason):
         first = target(snapshot(factory), 1)
-        ok(client.post(CONFIRM, json=confirm(**first, outcome='not_applicable',
-                                            result='N/A', comment='', observation=reason)))
+        seed_signed({'client': editor[0], 'factory': editor[1]}, confirm(**first, outcome='not_applicable',
+                                            result='N/A', comment='', observation=reason))
 
     exclude_first('First scope exception')
     publish(client, reorder)

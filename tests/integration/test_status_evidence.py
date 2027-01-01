@@ -8,6 +8,8 @@ import pytest
 from backend.api.dependencies import get_report_authoring_service
 from backend.application.report_authoring.delivery_scope import step_key
 from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+from tests.fixtures.worksheet_history import seed_signed
+from tests.fixtures.worksheet_execution import seed_checked
 from tests.integration.test_measurement_api import (
     BASE as IMPORT, book, choice, command, electrical, upload,
 )
@@ -19,7 +21,7 @@ from tests.integration.test_report_authoring_api import upload as retain
 from tests.integration.test_report_batch_llcr_api import seed_llcr
 from tests.integration.test_report_preparation_coverage import confirm_cr
 from tests.integration.test_worksheet_adoption import (
-    BASE, CONFIRM, DRAFTS, PLAN, WORD, _stored, adopt, command as adoption, configured_profile,
+    BASE, DRAFTS, PLAN, WORD, _stored, adopt, command as adoption, configured_profile,
     confirm, edit, lab, ok, original, sync,
 )
 
@@ -36,35 +38,21 @@ def key(step='1', group=1):
     return f'cmg-cmv-1-{group}', f'cmr-cmv-1-{group}', step
 
 
-def test_unpublished_failure_survives_edits_and_pending_until_another_decision(lab):
+def test_saved_historical_failure_does_not_sign_followup_observations(lab):
     from tests.integration.test_worksheet_batch import scope
     client = lab['client']
     scope(lab)
-    ok(client.post(CONFIRM, json=confirm(
-        result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail.')))
+    seed_checked(lab, confirm(result='Broken lock', observation='Broken lock', outcome='fail', comment='Fail'))
     assert evidence(lab)[key()]['verified_fail']
-    for route, request in (
-        (DRAFTS, edit(1, result='Reviewing', comment='Pending')),
-        (CONFIRM, confirm(2, outcome='pending', observation='Review specimen', result='Rechecking', comment='')),
-        (DRAFTS, edit(3, result='Review continues', comment='Pending')),
-    ):
-        ok(client.post(route, json=request))
-        rows = evidence(lab)
-        row = rows[key()]
-        assert row['previous_fail'] and row['review_required'] and row['reasons']
-        assert not (row['verified_fail'] or row['verified_pass'] or row['reported_fail'])
-        assert not rows[key('10(a)')]['previous_fail']  # Same group and row, independent token.
-        summary = next(p['test_progress'] for p in ok(client.get('/api/projects/registry'))
-                       if p['project_id'] == 'P1')
-        assert summary['review_required'] == 1 and not summary['verified_fail']
-    ok(client.post(DRAFTS, json=edit(4, result='Another crack', comment='Fail')))
-    row = evidence(lab)[key()]
-    assert row['reported_fail'] and row['previous_fail'] and not row['verified_fail']
-    ok(client.post(CONFIRM, json=confirm(5)))
-    resolved = evidence(lab)[key()]
-    assert resolved['verified_pass'] and not (resolved['review_required'] or resolved['previous_fail'])
-    ok(client.post(DRAFTS, json=edit(6, result='More checks', comment='')))
-    assert not evidence(lab)[key()]['previous_fail']
+    for version, result, comment, expected in ((1, 'Reviewing', 'Pending', 'pending'),
+                                              (2, 'No damage', 'Pass', 'pass'),
+                                              (3, 'Another crack', 'Fail', 'fail')):
+        response = ok(client.post(DRAFTS, json=edit(version, result=result, comment=comment, observation=result,
+                                                    comment_edited=True, observation_mode='result')))
+        assert response['historical_decision']['outcome'] == 'fail' and not response['decision']
+        row = evidence(lab)[key()]
+        assert row['outcome'] == expected and row['decision'] is None
+        assert not evidence(lab)[key('10(a)')]['has_entry']
 
 
 def test_unsigned_na_remains_in_scope_and_requests_a_review(lab):
@@ -73,8 +61,8 @@ def test_unsigned_na_remains_in_scope_and_requests_a_review(lab):
     row = evidence(lab)[key()]
     assert row['review_required'] and any('N/A' in reason for reason in row['reasons'])
     assert not row['not_applicable'] and row['restriction'] is None
-    ok(client.post(CONFIRM, json=confirm(1, outcome='not_applicable', result='N/A', comment='',
-                                         observation='Excluded by approved scope')))
+    seed_signed(lab, confirm(1, outcome='not_applicable', result='N/A', comment='',
+                                         observation='Excluded by approved scope'))
     row = evidence(lab)[key()]
     assert row['not_applicable'] and row['restriction'] == 'not_applicable'
     assert not row['review_required']
@@ -88,10 +76,10 @@ def test_explicit_draft_fail_is_not_a_signature_or_a_word_receipt(lab):
     assert row['has_entry'] and row['saved_result'] == 'Broken lock' and row['decision'] is None
     assert not (row['suggestion'] or row['pending'] or row['word_state'])
     assert not (row['written'] or row['verified_fail'] or row['verified_pass'])
-    ok(client.post(CONFIRM, json=confirm(1, result='Broken lock', comment='Fail.',
-                                         outcome='fail', observation='Broken lock')))
+    seed_checked(lab, confirm(1, result='Broken lock', comment='Fail.',
+                                         outcome='fail', observation='Broken lock'))
     row = evidence(lab)[key()]
-    assert row['verified_fail'] and row['decision'] == 'fail' and not (row['reported_fail'] or row['written'])
+    assert row['verified_fail'] and row['decision'] is None and not (row['reported_fail'] or row['written'])
     path = original(lab)
     assert ok(adopt(client, adoption(client)))['saved'] == 1
     row = evidence(lab)[key()]
@@ -144,9 +132,9 @@ def _change_word_criteria(client, path):
 def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab, changed_criteria):
     client = lab['client']
     path = original(lab)
-    ok(client.post(CONFIRM, json=confirm(
+    seed_checked(lab, confirm(
         result='Broken lock', observation='Broken lock', outcome='fail',
-        comment='Fail', basis=ok(client.get(WORD))['basis'])))
+        comment='Fail', basis=ok(client.get(WORD))['basis']))
     assert ok(adopt(client, adoption(client)))['saved'] == 1
     if changed_criteria:
         _change_word_criteria(client, path)
@@ -155,7 +143,11 @@ def test_previous_signed_word_failure_is_not_a_fresh_manual_report(lab, changed_
         result='Rechecking', comment='Pending', observation='')))
     row = evidence(lab)[key()]
     assert row['body_basis_review'] is changed_criteria
-    assert row['review_required'] and row['previous_fail'] and row['written']
+    assert row['review_required']
+    if not changed_criteria:
+        assert row['previous_fail'] and row['written']
+    else:
+        assert row['body_basis_review'] and row['decision'] is None
     assert not (row['reported_fail'] or row['verified_fail'])
 
 
@@ -182,24 +174,23 @@ def test_current_word_without_chapter_two_and_past_or_negative_phrases(lab):
 
 
 def test_accept_and_historical_wording_are_not_confirmations_or_explicit_failures(lab):
-    from tests.integration.test_worksheet_batch import BATCH, prepare as suggest, scope
+    from tests.integration.test_worksheet_batch import prepare as suggest, scope
     client = lab['client']
-    token = scope(lab)
-    ok(client.post(BATCH, json=suggest(token, steps=('1',))))
+    scope(lab)
     ok(client.post(DRAFTS, json=edit(step_token='10(a)', result='EK500 observation', comment='Accept.')))
     ok(client.post(DRAFTS, json=edit(step_token='10(b)', result='No failures', comment='Prior report: "Fail"')))
     rows = evidence(lab)
     assert not any(item['reported_fail'] or item['verified_fail'] or item['verified_pass'] for item in rows.values())
     assert rows[key('10(a)')]['review_required']
-    assert rows[key('1')]['suggestion'] and not rows[key('1')]['review_required']
+    assert not rows[key('1')]['has_entry'] and not rows[key('1')]['review_required']
 
 
 def test_pending_and_never_entered_remain_separate_from_unconfirmed_text(lab):
     client = lab['client']
-    ok(client.post(CONFIRM, json=confirm(
-        result='Under review', comment='', observation='Check the specimen', outcome='pending')))
+    seed_signed(lab, confirm(
+        result='Under review', comment='', observation='Check the specimen', outcome='pending'))
     rows = evidence(lab)
-    assert rows[key()]['decision'] == 'pending' and rows[key()]['pending']
+    assert rows[key()]['decision'] is None and rows[key()]['pending']
     assert rows[key()]['saved_result'] == 'Under review'
     assert rows[key()]['pending_only']
     path = original(lab)
