@@ -135,6 +135,57 @@ def test_insert_keeps_repeated_step_results_and_refreshes_all_tables(case, rende
     assert not list(case['folder'].iterdir())
 
 
+def test_chapter_six_matches_the_plan_after_inserting_and_removing_a_repeat(case, monkeypatch):
+    from zipfile import ZipFile
+    from backend.infrastructure.files.report_authoring_assets import ReportAuthoringAssets
+
+    client = case['client']
+    plan = read(client)
+    query = {'matrix_id': plan['matrix_id']}
+    check = DRAFTS.removesuffix('/drafts') + '/check'
+    original = ok(client.get(check, params=query))['word']
+    ok(client.post(DRAFTS, json=edit(**target(plan, 5), current_execution=True,
+                                    result='Original last visual', comment='Pass', observation='')))
+    updated = ok(apply(client, plan, **insert(plan)))
+    compose = ReportAuthoringAssets.compose_report
+
+    def repackage(assets, *args, **kwargs):
+        data = BytesIO(compose(assets, *args, **kwargs))
+        with ZipFile(data, 'a') as archive:
+            archive.comment = b'Recomposed from the approved template'
+        return data.getvalue()
+
+    monkeypatch.setattr(ReportAuthoringAssets, 'compose_report', repackage)
+
+    def assert_current(last_token):
+        checked = ok(client.get(check, params=query))
+        word = checked['word']
+        assert word['basis'] != original['basis']
+        # The physical template stays intact. Only a verified empty layout can use Matrix order.
+        assert word['groups'] == original['groups'] and word.get('generated_layout')
+        assert checked['drafts']['plan_editable']
+        row, = checked['drafts']['rows']
+        assert (row['step_token'], row['result']) == (last_token, 'Original last visual')
+        assert row['basis'] == word['basis'] and row.get('word_state') != 'conflict'
+
+    assert_current('6')
+    added = updated['groups'][0]['steps'][2]
+    removed = ok(apply(client, updated, action='remove', step_ids=[added['step_id']]))
+    assert_current('5')
+    assert [s['step_id'] for s in removed['groups'][0]['steps']] == [s['step_id'] for s in plan['groups'][0]['steps']]
+
+    def changed_result(assets, *args, **kwargs):
+        doc = Document(BytesIO(compose(assets, *args, **kwargs)))
+        table = next(t for t in doc.tables if t.cell(0, 0).text == 'Step')
+        table.cell(1, 4).text = 'Manually entered result'
+        data = BytesIO()
+        doc.save(data)
+        return data.getvalue()
+
+    monkeypatch.setattr(ReportAuthoringAssets, 'compose_report', changed_result)
+    assert not ok(client.get(check, params=query))['word'].get('generated_layout')
+
+
 def test_two_moves_must_not_reuse_an_old_write_address_for_a_sibling(case):
     client = case['client']
     plan = read(client)

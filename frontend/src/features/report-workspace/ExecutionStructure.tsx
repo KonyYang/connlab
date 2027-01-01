@@ -2,13 +2,13 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {ExecutionDetail,WorksheetPlan,WorksheetRow} from '../../api/resultsWorksheet';
 import {ActionBar,ActionButton,IconButton} from '../../components/common/Actions';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
-import {detailHasData,newDetail,parseDetailRows,suggestedAdoption,withSavedReadings} from './executionDetails';
+import {detailHasData,detailRemovalBlocker,newDetail,parseDetailRows,suggestedAdoption,withSavedReadings} from './executionDetails';
 import {StepPanel} from './StepPanel';
 import {copiedFields} from './reportStepPlan';
 
 type Props={
   plan:WorksheetPlan;step:WorksheetRow;value:Row;edits:WorksheetEdits;entry?:Entry;anchor:HTMLElement;
-  append:boolean;tested:boolean;blocked?:string;close:()=>void;
+  append:boolean;tested:boolean;blocked?:string;close:()=>void;removeDetailId?:string;
 };
 function sources(plan:WorksheetPlan,edits:WorksheetEdits,current:Row) {
   return plan.groups.flatMap(group=>group.rows.flatMap(step=>{
@@ -21,14 +21,24 @@ function sources(plan:WorksheetPlan,edits:WorksheetEdits,current:Row) {
   }));
 }
 
-export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,tested,blocked,close}:Props) {
+export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,tested,blocked,close,removeDetailId}:Props) {
   const saved=entry?.saved?.execution_details;
   const original=!saved?.length?edits.data.detail_originals?.find(item=>rowKey(item)===rowKey(value)):undefined;
   const prior=entry?.detailWrite?.execution_details ?? saved ?? [];
   const [base,rebase]=useState(entry?.saved);
   const [priorInput]=useState(entry?.detailWrite);
   const needsTarget=!saved?.length && (original?original.has_draft:!!(value.result || value.comment || value.observation || tested));
-  const [rows,set]=useState<ExecutionDetail[]>(()=>prior.length?[...prior,...(append?[newDetail()]:[])]:[newDetail()]);
+  const [removal]=useState(()=>{
+    if (!removeDetailId) return;
+    const index=prior.findIndex(row=>row.detail_id===removeDetailId);
+    const row=prior[index];
+    if (!row || detailRemovalBlocker(row,!!base?.detail_origin && prior.length===1)) return;
+    return {row,label:step.token+'-'+(index+1)+' · '+row.test};
+  });
+  const [rows,set]=useState<ExecutionDetail[]>(()=>{
+    if (removal) return prior.filter(row=>row!==removal.row);
+    return prior.length?[...prior,...(append?[newDetail()]:[])]:[newDetail()];
+  });
   const keepLast=!!entry?.saved?.detail_origin && rows.length<=1;
   const [record,expand]=useState(!!(entry?.detailWrite?.expand_record ?? entry?.saved?.expand_record));
   const [adoption,adopt]=useState(entry?.detailWrite?.adopt_into);
@@ -63,7 +73,9 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
     if (conflict) edits.discard(rowKey(value));
     set(combined);rebase(latest);report('');
   }
-  const issue=blocked || (combined?'Another window saved results. Keep those results with your new rows, then apply.':
+  const missingTarget=!!removeDetailId && !removal;
+  const issue=blocked || (missingTarget?'This detail changed. Reopen the step to review its results.':
+    combined?'Another window saved results. Keep those results with your new rows, then apply.':
     stale?'The parent step changed. Reopen the details before applying.':
     conflict?'Another change was saved first. Compare the saved details on the step.':entry?.message);
   useEffect(()=>{
@@ -113,7 +125,8 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
     else report('Finish saving this step and try again. Your entries are still here.');
   }
   const token=(i:number)=>step.token+'-'+(i+1);
-  const title=(prior.length?'Edit execution details':'Add execution detail')+' · Step '+step.token+' · '+step.test;
+  const title=removal?'Remove execution detail '+removal.label:
+    (prior.length?'Edit execution details':'Add execution detail')+' · Step '+step.token+' · '+step.test;
   function cancel() {
     if (!priorInput && entry?.detailWrite && !entry.latest && !entry.uncertainWrite &&
         (entry.status==='rejected' || entry.status==='conflict')) edits.discard(rowKey(value));
@@ -122,6 +135,7 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
   return <StepPanel anchor={anchor} title={title} close={cancel} wide busy={submitted}>
     <fieldset className="rs-form" disabled={submitted}>
       <small>Chapter 6 only · Matrix and Chapters 4–5 keep Step {step.token}.</small>
+      {!removeDetailId && <>
       <div className="rs-structure" ref={list}>
         {rows.map((row,i)=><div className="rs-detail" key={row.detail_id}>
           <strong>{token(i)}</strong>
@@ -134,9 +148,8 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
               const next=[...rows];next.splice(i+1,0,copy(row));set(next);focus(i+1);
             }}/>
             <IconButton icon="close" label={'Remove detail '+token(i)}
-              title={keepLast?'Keep one detail for the original report result.':
-                detailHasData(row)?'Recorded details are protected. Use N/A with a reason.':'Remove empty detail'}
-              disabled={keepLast || detailHasData(row)} onClick={()=>set(rows.filter(item=>item!==row))}/>
+              title={detailRemovalBlocker(row,keepLast) || 'Remove empty detail'}
+              disabled={!!detailRemovalBlocker(row,keepLast)} onClick={()=>set(rows.filter(item=>item!==row))}/>
           </div>
           <details className="rs-detail-method"><summary>Details{[row.method,row.condition,row.samples].filter(Boolean)
             .map((item,index)=><span key={index}> · {item}</span>)}</summary>
@@ -179,16 +192,17 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
         <div>Matrix · {original.plan_condition}</div></div>}
       {!!rows.length && <label className="rs-option"><input type="checkbox" checked={record}
         onChange={e=>expand(e.target.checked)}/>Expand in Test Record</label>}
+      </>}
       {keepLast?<small>Keep one detail for the original report result. Edit it to correct the entry.</small>:
         !rows.length && !!prior.length && <small>Apply to restore an ordinary step.</small>}
       {copyNote && <small role="status">{copyNote}</small>}
       {(error || issue) && <div role="alert" className="rs-error">{error || issue}</div>}
       <ActionBar label="Execution detail actions">
         {combined && <ActionButton size="compact" icon="refresh" onClick={useSaved}>Keep new rows and saved results</ActionButton>}
-        <ActionButton size="compact" variant="primary" busy={submitted}
-          disabled={!!blocked || !!saving || stale || conflict || !!invalidOriginal || !rows.length && (!prior.length || keepLast) ||
+        <ActionButton size="compact" variant={removal?'risk':'primary'} busy={submitted}
+          disabled={missingTarget || !!blocked || !!saving || stale || conflict || !!invalidOriginal || !rows.length && (!prior.length || keepLast) ||
             rows.some(row=>!row.test.trim()) || needsTarget && !target || !!(mode==='paste' && text.trim())} onClick={apply}>Apply</ActionButton>
-        <ActionButton size="compact" variant="quiet" onClick={cancel}>Cancel</ActionButton>
+        <ActionButton size="compact" variant="quiet" autoFocus={!!removal} onClick={cancel}>Cancel</ActionButton>
       </ActionBar>
     </fieldset>
   </StepPanel>;

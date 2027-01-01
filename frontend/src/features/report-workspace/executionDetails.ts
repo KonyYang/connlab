@@ -13,6 +13,11 @@ export function detailHasData(detail:ExecutionDetail) {
     detail.exclusion_reason || detail.references?.length);
 }
 
+export function detailRemovalBlocker(detail:ExecutionDetail,keepLast:boolean) {
+  if (keepLast) return 'Keep one detail for the original report result.';
+  if (detailHasData(detail)) return 'Recorded details are protected. Use N/A with a reason.';
+}
+
 export function inputOnly(detail:ExecutionDetail):ExecutionDetail {
   const {detail_id,result,comment,done,exclusion_reason,customer_exemption,auto_comment,references}=detail;
   return {detail_id,...stepFields(detail),samples:detail.samples,result,comment,done,exclusion_reason,customer_exemption,auto_comment,

@@ -8,7 +8,7 @@ import {quickHints} from './worksheetQuick';
 import {decisionFor,resultOptions} from './worksheetCurrent';
 import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
-import {StepPlus,type StepActions} from './WorksheetStepActions';
+import {StepControls,type StepActions} from './WorksheetStepActions';
 import './worksheetDirect.css';
 
 type Props=WorksheetContext & {
@@ -108,7 +108,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
             normalResult={hints.comment==='Pass'?hints.result:undefined}
             reading={status.reading} hint={hint(field)}/> :
             i===0 && props.openStep ? <span className="rs-step">{text}
-              <StepPlus token={step.token} busy={tested.savingExecution} open={props.openStep}/>
+              <StepControls token={step.token} busy={tested.savingExecution} open={props.openStep}/>
             </span> :
             i===1 ? <strong>{text}</strong> :
             field && entry && !unmatched && !measurements?.adopted ? value[field] : text}

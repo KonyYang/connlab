@@ -191,6 +191,7 @@ class Comparison:
     def __init__(self, ws, state, plan, data, basis, *, current_index=None):
         self.ws, self.state, self.plan = ws, state, plan
         self.basis = basis
+        self._source_data = data
         self.labels = Counter(map(_label, plan['groups']))
         self.records, self.text = current_receipts(state)
         content = (state.live or {}).get('content') or {}
@@ -465,9 +466,25 @@ class Comparison:
     @cached_property
     def generated_layout(self):
         from .internal_state import blank_result_grid
-        return bool(not self.records and not self.text and blank_result_grid(self.state)
-                    and self.basis == latest(self.state).sha256
-                    and self.ws.matrices.is_current_copy(self.plan['matrix_id']))
+        if (self.records or self.text or not blank_result_grid(self.state)
+                or not self.ws.matrices.is_current_copy(self.plan['matrix_id'])):
+            return False
+        if self.basis == latest(self.state).sha256:
+            return True
+        # Recomposing the same empty worksheet from an approved template can change
+        # the DOCX bytes. Verify every saved row and its context before using Matrix order.
+        content = saved_worksheet_content(self.state)
+        if not content or not self._source_data:
+            return False
+        try:
+            groups, contexts = self.ws.authoring.read_worksheet(self._source_data)
+        except _ERRORS:
+            return False
+        if groups != content['groups']:
+            return False
+        index = _index(groups, contexts)
+        return (len(index) == sum(len(group['rows']) for group in groups)
+                and bool(index) and all(index.values()) and index == saved_row_index(content))
 
     def independent_steps(self, result):
         # An empty generated table does not own an observation. The current step

@@ -556,9 +556,9 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                 planBlocked:blockedStep || edits.planBlocked,
                 detailsBlocked:stepBlocker || edits.detailsBlocked || detailBlock || blockedStep ||
                   (common.measurements?'Review the linked measurement in Details before adding execution details.':undefined),
-                launch:(action,anchor)=>{
+                launch:(action,anchor,removeDetailId)=>{
                   select(match);
-                  launch({action,anchor,step:match.step,value:state.value});
+                  launch({action,anchor,step:match.step,value:state.value,removeDetailId});
                   if (unsaved && !edits.composingInput) edits.flushForReport();
                 },
               }:undefined;

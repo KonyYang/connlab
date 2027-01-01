@@ -126,6 +126,49 @@ it('keeps the ordinary worksheet quiet and inserts a reused method once with foc
     revision:4,action:'insert',group_id:'g7',position:3,test:visual,method:'EIA-364-18B'}));
 });
 
+it('removes only the chosen occurrence directly from the step column after Apply',async()=>{
+  const refreshed=await show();
+  const remove='Remove test step 1';
+  click(remove);
+  await screen.findByText('Group 7 · Step 1 · '+visual);
+  expect(document.activeElement).toBe(button('Cancel'));
+  click('Cancel');
+  expect(changeReportStepPlan).not.toHaveBeenCalled();
+  click(remove);
+  await screen.findByText('Group 7 · Step 1 · '+visual);
+  vi.mocked(changeReportStepPlan).mockImplementationOnce(async()=>{
+    const remaining=plan.groups[0].steps.slice(1).map((s,i)=>({...s,sequence:i+1,token:String(i+1)}));
+    plan={...plan,revision:5,groups:[{...plan.groups[0],steps:remaining},plan.groups[1]]};
+    return plan;
+  });
+  click('Apply');
+  await waitFor(()=>expect(refreshed).toHaveBeenCalledTimes(1));
+  await waitFor(()=>expect(document.activeElement).toBe(text('Step 1 Result')));
+  expect(changeReportStepPlan).toHaveBeenCalledExactlyOnceWith(identity.project_id,expect.objectContaining({
+    revision:4,action:'remove',step_ids:['g7-1']}));
+  expect(screen.queryByRole('button',{name:'Remove test step 5'})).toBeNull();
+  expect(button('Remove test step 4').closest('tr')?.textContent).toContain(visual);
+});
+
+it('can remove an empty detail from its own row without deleting the parent or a recorded sibling',async()=>{
+  const recorded={...newDetail({test:'Temperature rise'}),result:'12.6°C',comment:'Pass',done:true};
+  saved=[draft('g7',[newDetail({test:'MFG'}),recorded])];
+  await show();
+  expect(button('Remove execution detail 3-2')).toHaveProperty('disabled',true);
+  click('Remove execution detail 3-1');
+  expect(screen.getByRole('dialog').textContent).toContain('3-1 · MFG');
+  click('Cancel');
+  expect(saveWorksheetDetails).not.toHaveBeenCalled();
+  click('Remove execution detail 3-1');
+  click('Apply');
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(saveWorksheetDetails).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(saveWorksheetDetails).mock.calls[0][1].execution_details)
+    .toEqual([expect.objectContaining({detail_id:recorded.detail_id,result:'12.6°C',done:true})]);
+  expect(text('Step 3-1 Result').value).toBe('12.6°C');
+  expect(changeReportStepPlan).not.toHaveBeenCalled();
+});
+
 it('expands one result into three details, retains 3-2, and leaves Step 4 independent',async()=>{
   saved=[draft('g7')];
   const basis='c151e3'.padEnd(64,'0');
@@ -423,6 +466,8 @@ it('explains read-only status without exposing either write path',async()=>{
   vi.mocked(checkWorksheet).mockResolvedValueOnce({drafts:{...drafts(),details_editable:true,editable:false,reason},
     word:{...identity,basis:'none',status:'none',notice:'',file_name:'',groups:[]}});
   await show();
+  expect(button('Remove test step 3')).toHaveProperty('disabled',true);
+  expect(button('Remove test step 3').title).toContain(reason);
   click('Add at step 3');
   expect(within(screen.getByRole('group',{name:'Add at step 3'})).getByText(reason)).toBeTruthy();
   expect(button(/Insert test step/)).toHaveProperty('disabled',true);
