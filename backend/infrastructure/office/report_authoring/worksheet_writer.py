@@ -18,7 +18,7 @@ from .chapters import PART, W, _parse_body, _root
 from .pagination import protect_expanded_results
 from .word_projection import LastWordProjection
 from .results_worksheet import _groups, read_result_tables
-from .table_cells import visible_rows, write_cell
+from .table_cells import editable_cell, visible_rows, write_cell
 from .word_copy import NS
 from .worksheet_context import group_key, step_context
 
@@ -29,16 +29,27 @@ _body_results = LastWordProjection(capacity=3)
 
 def read_worksheet(content: bytes) -> tuple[list, dict]:
     """Return the existing final-view projection and per-step basis in one read."""
+    return _read_projection(content, for_details=False)[:2]
+
+
+def read_detail_layout(content: bytes) -> tuple[list, dict, dict, dict]:
+    """Check copying a whole row separately from updating only its two result cells."""
+    return _read_projection(content, for_details=True)
+
+
+def _read_projection(content, *, for_details):
     plain = content.startswith(b'PK')
     clear = nullcontext(content) if plain else readable_word_bytes(content)
     try:
         with clear as package, ZipFile(BytesIO(package)) as archive:
+            if for_details:
+                _check_package(archive)
             xml = archive.read(PART)
 
             def project():
-                root = _parse_body(xml)
-                groups = _groups(root)
-                return groups, step_context(root, groups)
+                root, tables = _parse_body(xml), []
+                groups = _groups(root, physical_tables=tables)
+                return groups, step_context(root, groups), *_detail_blocks(groups, tables)
 
             return _body_results.read(xml, project) if plain else project()
     except (BadZipFile, KeyError, etree.XMLSyntaxError) as exc:
@@ -180,12 +191,50 @@ def _copy_package(root, archive):
     return output.getvalue()
 
 
+def _detail_cells(table, rows, index, cells):
+    physical = _physical_row(table, rows, index, cells)
+    row = physical[0].getparent()
+    if row.xpath('.//w:bookmarkStart | .//w:bookmarkEnd', namespaces=NS):
+        raise ValueError('This row contains a Word bookmark.')
+    if row.xpath('.//w:numPr | .//w:vMerge | .//w:hMerge'
+                 ' | .//w:gridSpan[@w:val!="1"] | .//w:drawing | .//w:fldChar | .//w:fldSimple'
+                 ' | .//w:commentRangeStart | .//w:commentRangeEnd | .//w:tbl', namespaces=NS) or any(
+            not editable_cell(cell) for cell in physical):
+        raise ValueError('This row contains protected numbering, formatting or objects.')
+    return physical
+
+
+def _detail_blocks(groups, tables):
+    blocked, result_blocks = {}, {}
+    for group, table in zip(groups, tables, strict=True):
+        label = group_key(group['label'])
+        cells = visible_rows(table)
+        for index, row in enumerate(group['rows']):
+            token = row[0].strip()
+            base, _, suffix = token.rpartition('-')
+            if base and suffix.isdecimal():
+                blocked.setdefault((label, base), f'Step {token} already exists in the report.')
+            try:
+                _detail_cells(table, group['rows'], index, cells)
+            except ValueError as exc:
+                blocked[label, token] = str(exc)
+                try:
+                    physical = _physical_row(table, group['rows'], index, cells)
+                except ValueError as row_error:
+                    result_blocks[label, token] = str(row_error)
+                    continue
+                for col, name in ((4, 'Result'), (5, 'Comment')):
+                    cell = physical[col]
+                    if not editable_cell(cell) or cell.xpath(
+                            './/w:bookmarkStart | .//w:bookmarkEnd | .//w:numPr | .//w:vMerge | .//w:hMerge'
+                            ' | .//w:gridSpan[@w:val!="1"]', namespaces=NS):
+                        result_blocks[label, token] = f'The {name} cell contains protected Word objects or formatting.'
+                        break
+    return blocked, result_blocks
+
+
 def _replace_parent(physical, values):
     row = physical[0].getparent()
-    if row.xpath('.//w:bookmarkStart | .//w:bookmarkEnd | .//w:numPr | .//w:vMerge | .//w:hMerge'
-                 ' | .//w:gridSpan[@w:val!="1"] | .//w:drawing | .//w:fldChar | .//w:fldSimple'
-                 ' | .//w:commentRangeStart | .//w:commentRangeEnd | .//w:tbl', namespaces=NS):
-        raise ValueError('Keep the protected formatting and objects in the original Chapter 6 row.')
     for fields in values:
         clone = deepcopy(row)
         for column, (cell, text) in enumerate(zip(clone.findall('w:tc', NS), fields, strict=True)):
@@ -219,7 +268,7 @@ def expand_details(content, expansions):
                 if key in seen or any(row[4:]) or not expansions[key]:
                     raise ValueError(f'Group {label} Step {key[1]} needs a unique blank parent row.')
                 seen.add(key)
-                _replace_parent(_physical_row(table, group['rows'], index, cells), expansions[key])
+                _replace_parent(_detail_cells(table, group['rows'], index, cells), expansions[key])
                 expected.extend(expansions[key])
             if len({row[0].strip() for row in expected}) != len(expected):
                 raise ValueError(f'Check duplicate Chapter 6 step numbers in Group {label}.')

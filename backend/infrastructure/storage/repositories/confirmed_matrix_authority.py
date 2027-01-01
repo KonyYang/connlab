@@ -138,8 +138,12 @@ class ConfirmedMatrixAuthorityRepository:
             return publish_current(self, previous_active, snapshot, condition_action, condition_token)
         if condition_action or condition_token:
             raise LookupError("This project is not a current plan copy.")
+        # Retained snapshots may skip revision numbers. Reserve the active row we actually read.
+        previous_revision = previous_active.confirmed_revision
+        if snapshot.version.confirmed_revision <= previous_revision:
+            raise LookupError("The new revision must be newer than the active plan.")
         if not self.reserve_active(snapshot.version.project_id, previous_active_confirmed_matrix_id,
-                                   snapshot.version.confirmed_revision - 1):
+                                   previous_revision):
             raise LookupError("The active plan changed during publication.")
         if any(q.execution_scope_id for q in snapshot.step_quantities):
             project = previous_active.project_id

@@ -6,7 +6,7 @@ from backend.domain.report_authoring import ReportAuthoringConflict as Conflict
 from . import retest_evidence
 from .delivery_scope import STEP_KEYS, step_key
 from .detail_outcomes import detail_complete, detail_summary, evaluate_detail, recheck_details
-from .detail_parents import detail_origin
+from .detail_parents import detail_origin, retained_workspace
 from .measurement_summary import measurement_rows
 from .resistance_targets import retained_dataset_steps
 from .step_execution import read_execution
@@ -19,18 +19,19 @@ def _has_data(detail):
     ))
 
 
-def _protect(ws, store, read, key, previous):
+def _protect(ws, store, read, key, previous, *, retained, ordinary_history=False):
     fact = next(item for item in read.current['rows'] if step_key(item) == key)
     if fact.get('restriction') or fact.get('confirmation_issue'):
         raise Conflict(fact.get('confirmation_issue') or fact['blocked'])
-    if (key in read.linked or not previous.get('execution_details') and (
+    if (key in read.linked or not retained and (previous.get('base_result') or previous.get('base_comment'))
+            or not previous.get('execution_details') and (
             previous.get('prior_execution') or key in retained_dataset_steps(ws, read.plan)
-            or ws.store.protected_detail_source(read.plan['project_id'], read.plan['matrix_id'], key))
+            or not ordinary_history and ws.store.protected_detail_source(read.plan['project_id'], read.plan['matrix_id'], key))
             or key in retest_evidence.completed_steps(read.management, read.plan['matrix_id'])
             or any(previous.get(k) for k in (
                 'decision', 'measurement_id', 'temperature_basis', 'revocation', 'reviewed_scope',
                 'body_written', 'excluded_from_execution', 'suggestion_id',
-                'tested_confirmation', 'quick_fill', 'base_result', 'base_comment',
+                'tested_confirmation', 'quick_fill',
             ))):
         raise Conflict(f'Step {key[2]} has a protected result, measurement or retest. Review the original entry.')
     drafts = {step_key(d): d for d in read.drafts}
@@ -40,7 +41,7 @@ def _protect(ws, store, read, key, previous):
     return fact
 
 
-def _adopt(previous, details, fact, into):
+def _adopt(previous, details, fact, into, *, retained):
     old = previous.get('execution_details') or []
     existing = {item['detail_id']: item for item in old}
     incoming = {item['detail_id']: item for item in details}
@@ -56,7 +57,8 @@ def _adopt(previous, details, fact, into):
         if not details and not old:
             raise ValueError('Add at least one execution detail.')
         return existing
-    if previous and (not previous.get('current_execution') or previous.get('observation_mode') == 'separate'
+    if previous and (not previous.get('current_execution') and not retained
+                     or previous.get('observation_mode') == 'separate'
                      or previous.get('observation') not in ('', None, previous.get('result'))):
         raise Conflict('Keep the separate observation. Review the original result before splitting.')
     if into not in incoming or _has_data(incoming[into]):
@@ -64,12 +66,52 @@ def _adopt(previous, details, fact, into):
     adopted = incoming[into]
     adopted.update(result=previous.get('result', ''), comment=previous.get('comment', ''),
                    done=fact['effective_tested'], auto_comment=False)
+    history = previous.get('historical_decision')
+    if history and previous.get('auto_comment') and history['result'] == adopted['result']:
+        adopted.update(comment='Pending', done=False)
     if previous.get('customer_exemption'):
         adopted['customer_exemption'] = previous['customer_exemption']
     return existing
 
 
+def _assign_original(source, request, entries):
+    target = request.get('original_into')
+    if not source:
+        if target:
+            raise Conflict('The original result changed. Reload this step before assigning it.')
+        return set()
+    into = request.get('adopt_into')
+    original = next((item for item in entries if item['detail_id'] == target), None)
+    if (not original or (target == into) != source['same_draft'] or bool(into) != source['has_draft']
+            or not source['same_draft'] and _has_data(original)):
+        raise Conflict('Keep different report and worksheet results in separate empty details.')
+    different = source['condition'] != source['plan_condition']
+    if not source['same_draft']:
+        # The historical Comment remains on the untouched report. It is not a verdict on a new detail.
+        original.update(result=source['result'], comment='Pending', done=False, auto_comment=False,
+                        condition=source['condition'])
+    if different:
+        original['condition'] = source['condition']
+        for item in entries:
+            if item['detail_id'] in (target, into):
+                item.update(done=False, auto_comment=False, comment='Pending')
+        return {target, into}
+    return set()
+
+
+def _evaluate_entries(entries, existing, parent, state, store):
+    details = [evaluate_detail(item, parent, existing.get(item['detail_id'])) for item in entries]
+    if any(item.get('references') for item in details):
+        from .detail_references import catalog, check_manual_numbers, resolve_references
+        resolve_references(catalog(state, store), details)
+        for item in details:
+            previous_links = existing.get(item['detail_id'], {}).get('references', ())
+            check_manual_numbers(item, previous_links, persist=True)
+    return details
+
+
 def save_details(ws, store, project, request):
+    from .ordinary_history import ordinary_edit, remember_history, with_history
     matrix = request['matrix_id']
     if not ws.matrices.reserve_active(project, matrix, request['matrix_revision']):
         raise Conflict('The plan changed. Keep your input and reopen this step.')
@@ -85,14 +127,20 @@ def save_details(ws, store, project, request):
         if previous.get('execution_details'):
             _, parent = _target(ws._plan(project, matrix), request)
             recheck_details(previous, parent)
-        return previous
+        return with_history(ws, dict(project_id=project, matrix_id=matrix), previous)
     if previous.get('version', 0) != request['expected_version']:
         raise Conflict('Another edit was saved first. Compare the saved details before retrying.')
     read = read_execution(ws, project, matrix)
     _, parent = _target(read.plan, request)
     state = ws.authoring.repository.get(project)
-    fact = _protect(ws, store, read, key, previous)
-    origin = detail_origin(ws, state, read.plan, request, previous)
+    retained = retained_workspace(state)
+    if previous.get('decision') or previous.get('historical_version'):
+        previous = ordinary_edit(ws, read.plan, previous, read=read, split=True)
+        fact = next(item for item in read.current['rows'] if step_key(item) == key)
+        origin, source = previous.get('detail_origin'), None
+    else:
+        fact = _protect(ws, store, read, key, previous, retained=retained)
+        origin, source = detail_origin(ws, state, read.plan, request, previous)
     if origin and not request['execution_details']:
         raise Conflict('Keep one detail for the original report result. Edit that detail to correct the entry.')
     if request.get('adopt_into') and request.get('expected_done') != fact['effective_tested']:
@@ -102,20 +150,21 @@ def save_details(ws, store, project, request):
                  for item in draft.get('execution_details', ())}
     if any(item['detail_id'] in other_ids for item in entries):
         raise Conflict('These details already belong to a different step. Copy the structure with new identities.')
-    existing = _adopt(previous, entries, fact, request.get('adopt_into'))
-    details = [evaluate_detail(item, parent, existing.get(item['detail_id'])) for item in entries]
-    if any(item.get('references') for item in details):
-        from .detail_references import catalog, check_manual_numbers, resolve_references
-        resolve_references(catalog(state, store), details)
-        for item in details:
-            previous_links = existing.get(item['detail_id'], {}).get('references', ())
-            check_manual_numbers(item, previous_links, persist=True)
+    if source and not source['has_draft']:
+        fact = dict(fact, effective_tested=False)
+    existing = _adopt(previous, entries, fact, request.get('adopt_into'), retained=retained)
+    review = _assign_original(source, request, entries)
+    details = _evaluate_entries(entries, existing, parent, state, store)
+    for item in details:
+        if item['detail_id'] in review:
+            item.update(outcome='review', issue='Compare the original report and Matrix conditions before marking Done.')
     saved = {field: request[field] for field in STEP_KEYS}
     saved.update(result='', comment='', observation='', observation_mode='result', decision=None, basis='none',
                  base_result='', base_comment='', current_execution=True, body_fields={},
                  version=request['expected_version'] + 1)
     if previous.get('prior_execution'):
         saved['prior_execution'] = previous['prior_execution']
+    remember_history(saved, previous)
     if origin:
         saved['detail_origin'] = origin
     if details:
@@ -139,4 +188,4 @@ def save_details(ws, store, project, request):
             **{field: request[field] for field in STEP_KEYS}, matrix_id=matrix,
             action='clear', revision=read.current['revision'], request_id=str(uuid5(UUID(request_id), 'clear')),
         ), current_execution=True)
-    return saved
+    return with_history(ws, read.plan, saved)

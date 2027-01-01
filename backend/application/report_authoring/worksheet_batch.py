@@ -6,7 +6,7 @@ from .delivery_scope import STEP_KEYS, step_key
 from .results_worksheet import read_word_source
 from .worksheet_drafts import (
     WorksheetLocked, _check_original, current_decision, _digest, draft_baseline, preserve_withdrawal, record_body, same_body_edit, _target,
-    _validate, _values, reviewed_scope,
+    _validate, _values, check_legacy_action, ordinary_history_keys, reviewed_scope,
 )
 from .worksheet_eligibility import SuggestionCheck, execution_issue
 from .worksheet_undo import remember_accept, undo_accept
@@ -190,9 +190,13 @@ def save_batch(service, project_id, command):
             raise Conflict('This save request changed. Check the latest draft.')
     word, context = _source(service, plan, command)
     linked = store.associated_steps(project_id, matrix_id)
+    protected = set() if history else ordinary_history_keys(
+        service, plan, (current[step_key(item)][2] for item in command['rows'] if step_key(item) in current))
     signing = action in {'accept', 'revoke', 'confirm', 'undo'}
     signer = service._leader(command.get('confirmed_by')) if signing and not history else None
     if action == 'undo':
+        for item in command['rows']:
+            check_legacy_action(protected, step_key(item))
         return undo_accept(store, command, plan, current, word, context, linked, signer,
                            service.authoring._now(), history, digest)
     individual = len(command['rows']) == 1 and not command.get('group_accept')
@@ -219,6 +223,7 @@ def save_batch(service, project_id, command):
         key, request_id = step_key(item), item['request_id']
         prior = current.get(key, (None, None, None))
         try:
+            check_legacy_action(protected, key)
             group, row = _target(plan, item)
             if action in ('save', 'confirm'):
                 prior = prior[0], prior[1], baseline(prior[2], item)

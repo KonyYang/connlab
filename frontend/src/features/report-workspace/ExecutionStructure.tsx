@@ -22,14 +22,17 @@ function sources(plan:WorksheetPlan,edits:WorksheetEdits,current:Row) {
 }
 
 export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,tested,blocked,close}:Props) {
-  const prior=entry?.detailWrite?.execution_details ?? entry?.saved?.execution_details ?? [];
+  const saved=entry?.saved?.execution_details;
+  const original=!saved?.length?edits.data.detail_originals?.find(item=>rowKey(item)===rowKey(value)):undefined;
+  const prior=entry?.detailWrite?.execution_details ?? saved ?? [];
   const [base,rebase]=useState(entry?.saved);
   const [priorInput]=useState(entry?.detailWrite);
-  const needsTarget=!entry?.saved?.execution_details?.length && !!(value.result || value.comment || value.observation || tested);
+  const needsTarget=!saved?.length && (original?original.has_draft:!!(value.result || value.comment || value.observation || tested));
   const [rows,set]=useState<ExecutionDetail[]>(()=>prior.length?[...prior,...(append?[newDetail()]:[])]:[newDetail()]);
   const keepLast=!!entry?.saved?.detail_origin && rows.length<=1;
   const [record,expand]=useState(!!(entry?.detailWrite?.expand_record ?? entry?.saved?.expand_record));
   const [adoption,adopt]=useState(entry?.detailWrite?.adopt_into);
+  const [originalId,assignOriginal]=useState(entry?.detailWrite?.original_into ?? '');
   const [mode,show]=useState<'copy'|'paste'>();
   const [text,paste]=useState('');
   const [error,report]=useState('');
@@ -45,7 +48,10 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
   const list=useRef<HTMLDivElement>(null);
   const choices=useMemo(()=>sources(plan,edits,value),[plan,edits,value]);
   const chosen=choices.find(item=>item.id===source);
-  const target=adoption && rows.some(d=>d.detail_id===adoption)?adoption:suggestedAdoption(step,rows);
+  const target=adoption && rows.some(d=>d.detail_id===adoption)?adoption:original?'':suggestedAdoption(step,rows);
+  const originalTarget=original?.same_draft && needsTarget?target:originalId;
+  const invalidOriginal=original && (!rows.some(d=>d.detail_id===originalTarget) ||
+    needsTarget && !original.same_draft && originalTarget===target);
   const saving=entry?.status==='saving' || entry?.status==='pending';
   const stale=(entry?.saved?.version ?? 0)!==(base?.version ?? 0);
   const conflict=entry?.status==='conflict' && !!entry.latest;
@@ -100,6 +106,8 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
   function apply() {
     report('');
     if (edits.changeDetails(value,plan.revision,rows,{apply:true,expand_record:record,
+        ...(original && {original_into:originalTarget,original_result:original.result,original_comment:original.comment,
+          original_condition:original.condition}),
         adopt_into:needsTarget?target:undefined,expected_done:needsTarget?!!tested:undefined}))
       wait(true);
     else report('Finish saving this step and try again. Your entries are still here.');
@@ -154,11 +162,21 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
         <ActionButton size="compact" disabled={!chosen} onClick={()=>chosen && appendRows(chosen.rows.map(copy))}>Copy details</ActionButton>
       </div>}
       {needsTarget && <div className="rs-adopt">
+        {original && <strong>{original.same_draft?'Report and worksheet':'Worksheet draft'}</strong>}
         <span>{[value.result || value.observation,value.comment,tested?'Done':''].filter(Boolean).join(' · ')}</span>
         <label>Keep existing result in<select value={target} onChange={e=>adopt(e.target.value)}>
           <option value="">Choose a detail</option>{rows.map((row,i)=><option key={row.detail_id} value={row.detail_id}>
             {token(i)} · {row.test}</option>)}</select></label>
       </div>}
+      {original && !(needsTarget && original.same_draft) && <div className="rs-adopt">
+        <strong>Original report</strong><span>{[original.result,original.comment].filter(Boolean).join(' · ')}</span>
+        <label>Keep original report text in<select value={originalTarget} onChange={e=>assignOriginal(e.target.value)}>
+          <option value="">Choose a detail</option>{rows.map((row,i)=><option key={row.detail_id} value={row.detail_id}
+            disabled={needsTarget && row.detail_id===target}>{token(i)} · {row.test}</option>)}</select></label>
+      </div>}
+      {original && original.condition!==original.plan_condition && <div className="rs-impact" role="note">
+        <strong>Review the test conditions</strong><div>Report · {original.condition}</div>
+        <div>Matrix · {original.plan_condition}</div></div>}
       {!!rows.length && <label className="rs-option"><input type="checkbox" checked={record}
         onChange={e=>expand(e.target.checked)}/>Expand in Test Record</label>}
       {keepLast?<small>Keep one detail for the original report result. Edit it to correct the entry.</small>:
@@ -168,7 +186,7 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
       <ActionBar label="Execution detail actions">
         {combined && <ActionButton size="compact" icon="refresh" onClick={useSaved}>Keep new rows and saved results</ActionButton>}
         <ActionButton size="compact" variant="primary" busy={submitted}
-          disabled={!!blocked || !!saving || stale || conflict || !rows.length && (!prior.length || keepLast) ||
+          disabled={!!blocked || !!saving || stale || conflict || !!invalidOriginal || !rows.length && (!prior.length || keepLast) ||
             rows.some(row=>!row.test.trim()) || needsTarget && !target || !!(mode==='paste' && text.trim())} onClick={apply}>Apply</ActionButton>
         <ActionButton size="compact" variant="quiet" onClick={cancel}>Cancel</ActionButton>
       </ActionBar>

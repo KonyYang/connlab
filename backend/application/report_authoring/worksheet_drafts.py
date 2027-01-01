@@ -110,6 +110,32 @@ def preserve_withdrawal(values, previous):
     return values
 
 
+def ordinary_history_keys(service, plan, drafts):
+    """Guard ordinary signatures even if current evidence blocks editing. Specialist reviews own their own rows."""
+    protected, candidates = set(), set()
+    for row in drafts:
+        if not row:
+            continue
+        if row.get('historical_version'):
+            protected.add(step_key(row))
+        elif ((row.get('decision') or {}).get('outcome') in ('pass', 'fail')
+              and not row.get('temperature_basis') and not row.get('measurement_id')):
+            candidates.add(step_key(row))
+    if candidates:
+        from .internal_state import is_internal
+        state = service.authoring.repository.get(plan['project_id'])
+        if state.outputs and is_internal(state):
+            # The single-row save verifies the physical source, execution and evidence.
+            # A missing edit authorization must never grant a less restricted legacy write.
+            protected.update(candidates)
+    return protected
+
+
+def check_legacy_action(protected, key):
+    if key in protected:
+        raise Conflict('Review the original evidence in Chapter 6. Edit ordinary results there to keep their history.')
+
+
 def _normalized(text):
     return ' '.join(text.lower().split())
 
@@ -388,6 +414,16 @@ class WorksheetDrafts:
             raise Conflict('This request ID was already used. Reload the saved version.')
         if not retry and request['expected_version'] != version:
             raise Conflict('Another edit was saved first. Compare the saved version before retrying.')
+        # An old client can omit current_execution even on its first edit.
+        # Do not turn a projected ordinary observation back into an unlinked draft.
+        current_edit = bool(request.get('current_execution')) and not confirm
+        if not current_edit or request.get('quick_fill'):
+            protected = ordinary_history_keys(self, plan, (previous,))
+            if confirm or request.get('quick_fill'):
+                if not retry:
+                    check_legacy_action(protected, key)
+            else:
+                current_edit = key in protected
 
         if request.get('applicability'):
             if retry:
@@ -416,10 +452,20 @@ class WorksheetDrafts:
             if key in linked:
                 raise Conflict('An existing source is linked to this step. Review the evidence in Report.')
         # Keep retries and unchanged writes idempotent, including on a legacy row.
-        current_edit = not confirm and request.get('current_execution')
         if current_edit:
             from .current_results import apply_current_edit
+            from .ordinary_history import ordinary_edit, remember_history, with_history
             from .result_templates import result_templates
+            if previous and (previous.get('decision') or previous.get('historical_version')):
+                previous = ordinary_edit(self, plan, previous)
+                if retry:
+                    return previous
+                if ((values['base_result'], values['base_comment']) != (
+                        previous['base_result'], previous['base_comment']) or values['basis'] != previous['basis']
+                        and (values['basis'] != 'none' or previous.get('detail_origin'))):
+                    raise Conflict('The original result changed. Reload and compare the saved observation.')
+                values['basis'] = previous['basis']
+                remember_history(values, previous)
             check_source = request.get('result_selected') or result_templates(row)
             linked = bool(check_source) and key in self.store.associated_steps(project_id, matrix_id)
             apply_current_edit(row, values, previous, request, linked=linked)
@@ -436,7 +482,7 @@ class WorksheetDrafts:
         if unchanged and current_edit:
             unchanged = all(previous.get(k) == values.get(k)
                             for k in ('auto_comment', 'customer_exemption', 'temperature_conflict',
-                                      'current_execution', 'body_fields'))
+                                      'current_execution', 'body_fields', 'historical_version'))
         if retry or unchanged:
             if not confirm:
                 if previous['decision']:
@@ -462,4 +508,4 @@ class WorksheetDrafts:
             saved['reviewed_scope'] = reviewed_scope(row)
         saved.update(version=version + 1, decision=decision)
         self.store.append(project_id, matrix_id, saved, request['request_id'], digest, now)
-        return saved
+        return with_history(self, plan, saved) if current_edit else saved

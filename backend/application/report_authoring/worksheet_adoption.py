@@ -366,6 +366,8 @@ class Comparison:
             return dict(draft, decision=None, word_state='conflict', word_reason=reason)
         original = (draft['base_result'], draft['base_comment'])
         values = entry[2]
+        if internal and draft.get('historical_decision'):
+            return dict(draft, basis=self.basis, base_result=values[0], base_comment=values[1])
         if draft.get('execution_details') and internal:
             from .detail_parents import retained_parent
             try:
@@ -662,6 +664,9 @@ def _project(service, result, state, source, *, overview=False, plan=None, curre
         if plan is None:
             plan = service._plan(result['project_id'], result['matrix_id'])
         diff = comparison or Comparison(service, state, plan, data, basis, current_index=current_index)
+        if not overview and result.get('details_editable') and status == 'current':
+            from .detail_parents import project_detail_sources
+            project_detail_sources(diff, result, data)
         rows = diff.editor_rows(result)
         _professional(result, diff)
         measurements = diff.measurement_rows(result)

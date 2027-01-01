@@ -632,9 +632,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   readback:progress.readbacks.get(key)};
                 const state=context(common);
                 const blockedStep=stepBlocker || stepActionBlocker(state,record);
+                const detailBlock=edits?.data.detail_blocks?.find(item=>rowKey(item)===key)?.reason || protectedDetailReason(saved);
                 const openStep:StepActions|undefined=edits?.currentExecution ? {
                   planBlocked:blockedStep || edits.planBlocked,
-                  detailsBlocked:blockedStep || edits.detailsBlocked || protectedDetailReason(saved) ||
+                  detailsBlocked:stepBlocker || edits.detailsBlocked || detailBlock || blockedStep ||
                     (common.measurements?'Review the linked measurement in Details before adding execution details.':undefined),
                   launch:(action,anchor)=>{
                     select(match);
@@ -654,7 +655,7 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                 if (edits?.currentExecution && entry && (entry.detailWrite && !panel || saved?.execution_details?.length)) {
                   return <Fragment key={key}><ExecutionDetailRows headers={headers} index={index}
                     edits={edits} entry={entry} value={state.value} step={match.step} revision={plan.revision}
-                    locked={!!(state.locked || !state.allowed || stepBlocker || entry.uncertainWrite || edits.detailsBlocked)}
+                    locked={!!(state.locked || !state.allowed || stepBlocker || entry.uncertainWrite || edits.detailsBlocked || detailBlock)}
                     open={openStep} full={showDescription} selected={match===active} select={()=>select(match)}
                     sources={sources && selected && match===active ? <details><summary>Step sources</summary>
                       {sources(selected)}</details>:undefined}/>{panel}</Fragment>;

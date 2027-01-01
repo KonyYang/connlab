@@ -244,5 +244,7 @@ def adopt_inspection_results(service, read, changes, request_id, saved_at, prese
 
 
 def adopted_receipt(service, plan, request_id):
-    return [row for key, (saved_id, _, row) in service.store.latest(plan['project_id'], plan['matrix_id']).items()
+    from .ordinary_history import with_history
+    return [with_history(service, plan, row)
+            for key, (saved_id, _, row) in service.store.latest(plan['project_id'], plan['matrix_id']).items()
             if saved_id == _request_id(request_id, key)]

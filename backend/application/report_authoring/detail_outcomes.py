@@ -106,6 +106,9 @@ def _status(item, step):
         return 'review', 'Choose N/A and enter a reason.'
     if comment in ('refer', 'ref') and not result and item.get('references'):
         return 'refer', ''
+    if (comment in ('pass', 'acceptable') and re.fullmatch(
+            r'(?:a |the )?detrimental conditions?(?: (?:was|were))? observed[.。]?', measurement_text(result), re.I)):
+        return 'review', 'The result reports a detrimental condition. Check Result and Comment.'
     if (not result or not comment or result.rstrip('.。').casefold() in ('pending', 'pending*', 'ongoing', 'on-going')
             or missing_reading(step, result)):
         return 'incomplete', 'Complete Result and Comment or choose Pending.'
