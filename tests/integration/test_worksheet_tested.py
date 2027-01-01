@@ -14,7 +14,8 @@ from tests.integration.test_internal_report_generation_api import lab
 from tests.integration.test_live_report import ok
 from tests.integration.test_results_worksheet import PLAN, WORD, _stored
 from tests.integration.test_worksheet_batch import leader, scope
-from tests.integration.test_worksheet_drafts import CONFIRM, DRAFTS, RECOVER, confirm, edit
+from tests.fixtures.worksheet_history import seed_signed
+from tests.integration.test_worksheet_drafts import DRAFTS, RECOVER, confirm, edit
 
 
 TESTED = PLAN + '/tested'
@@ -41,12 +42,11 @@ def test_group_scope_does_not_expand_when_another_window_removes_an_exclusion(la
     client = lab['client']
     scope(lab)
     leader(lab, 'Engineer')
-    ok(client.post(CONFIRM, json=confirm(result='N/A', comment='', outcome='not_applicable',
-                                         observation='Excluded by customer scope')))
+    ok(client.post(DRAFTS, json=edit(applicability='exclude', exclusion_reason='Customer scope')))
     group = group_command(client, 0)
     assert client.post(TESTED, json=command(0)).status_code == 422
     assert client.post(TESTED, json=command(0, token='10(a)', scope=group['scope'])).status_code == 422
-    ok(client.post(DRAFTS, json=edit(1)))
+    ok(client.post(DRAFTS, json=edit(1, applicability="restore")))
     assert client.post(TESTED, json=group).status_code == 409
     current = group_command(client, 0)
     assert current['scope'] != group['scope']
@@ -115,16 +115,18 @@ def test_group_skips_explicit_non_applicability_and_incomplete_run_but_not_pendi
     with lab['factory']() as session:
         session.get(ConfirmedMatrixGroupModel, GROUP).sample_note = 'Step 10(a): tested 2/5 samples'
         session.commit()
-    signed = ok(client.post(CONFIRM, json=confirm(outcome='not_applicable', result='N/A',
-                comment='', observation='Excluded by customer scope')))
-    pending = ok(client.post(CONFIRM, json=confirm(step_token='10(b)', outcome='pending',
-                 result='Under review', comment='', observation='Analysis in progress')))
+    signed = seed_signed(lab, confirm(outcome='not_applicable', result='N/A',
+                comment='', observation='Excluded by customer scope'))
+    pending = seed_signed(lab, confirm(step_token='10(b)', outcome='pending',
+                 result='Under review', comment='', observation='Analysis in progress'))
     rows = {row['step_token']: row for row in ok(client.get(PROGRESS))['rows'] if row['group_id'] == GROUP}
     assert rows['1']['blocked'] and rows['10(a)']['blocked'] and not rows['10(b)']['blocked']
     assert client.post(TESTED, json=command(0, token='1')).status_code == 409
     group = ok(client.post(TESTED, json=group_command(client, 0)))
     assert group['changed'] == 1 and states(group) == {'1': 'unknown', '10(a)': 'unknown', '10(b)': 'tested'}
-    assert ok(client.get(RECOVER))['rows'] == [signed, pending]
+    saved_exclusion, saved_pending = ok(client.get(RECOVER))['rows']
+    assert saved_exclusion == signed and saved_pending['decision'] is None
+    assert saved_pending['historical_decision']['outcome'] == pending['decision']['outcome']
 
 
 def test_professional_and_unclassified_steps_need_neither_word_nor_evidence_to_be_tested(lab):
@@ -251,7 +253,7 @@ def test_legacy_upgrade_and_matrix_supersession_never_infer_or_carry_progress(la
 
     client = lab['client']
     leader(lab, 'Engineer')
-    signed = ok(client.post(CONFIRM, json=confirm()))
+    signed = seed_signed(lab, confirm())
     # Reproduce an existing pre-Tested database using the isolated lab only.
     engine = lab['factory'].kw['bind']
     StepExecutionRevisionModel.__table__.drop(engine)
@@ -261,7 +263,8 @@ def test_legacy_upgrade_and_matrix_supersession_never_infer_or_carry_progress(la
     ok(client.post(TESTED, json=old))
     init_db(engine)
     assert states(ok(client.get(PROGRESS))) == {'1': 'tested'}
-    assert ok(client.get(RECOVER))['rows'] == [signed]
+    retained, = ok(client.get(RECOVER))['rows']
+    assert retained['decision'] is None and retained['historical_decision']['outcome'] == signed['decision']['outcome']
     with lab['factory']() as session:
         repo = ConfirmedMatrixAuthorityRepository(session)
         draft = ProjectMatrixDraftRepository(session).get(repo.get('cmv-1').version.project_matrix_draft_id)
@@ -311,8 +314,8 @@ def test_undo_never_reinstates_tested_over_a_new_explicit_exception(lab):
     ok(client.post(TESTED, json=group_command(client, 0)))
     clear = group_command(client, 1, 'clear')
     previous = ok(client.post(TESTED, json=clear))
-    ok(client.post(CONFIRM, json=confirm(step_token='10(a)', outcome='not_applicable', result='N/A',
-                                         comment='', observation='Excluded by customer scope')))
+    seed_signed(lab, confirm(step_token='10(a)', outcome='not_applicable', result='N/A',
+                                         comment='', observation='Excluded by customer scope'))
     assert client.post(TESTED, json=command(2, 'undo', undo_request_id=clear['request_id'])).status_code == 409
     assert states(ok(client.get(PROGRESS))) == states(previous)
 

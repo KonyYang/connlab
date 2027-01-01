@@ -10,7 +10,7 @@ from tests.integration.test_internal_authoring import enter
 from tests.integration.test_incremental_report_save import BASE, SAVE, empty, snapshot, submit
 from tests.integration.test_report_preview_api import PREVIEW, render
 from tests.integration.test_results_worksheet import PLAN, WORD
-from tests.integration.test_worksheet_batch import BATCH, count, leader, scope
+from tests.integration.test_worksheet_batch import count, leader, scope
 from tests.integration.test_worksheet_drafts import DRAFTS, RECOVER, edit
 from tests.integration.test_worksheet_tested import GROUP, PROGRESS, TESTED, command, states
 from tests.integration.test_worksheet_tested_confirmation import CONFIRM, _request
@@ -33,32 +33,6 @@ def typed(token, text, comment, version=0, **kwargs):
                 observation=text, observation_mode='result', **kwargs)
 
 
-def test_current_pass_failure_pending_are_independent_and_idempotent(lab, client):
-    first = ok(client.post(CONFIRM, json=_request(client, '1')))['confirmed'][0]
-    crack = typed('10(a)', 'Crack at latch', 'Failed')
-    pending = typed('10(b)', 'Under investigation', 'Pending')
-    ok(client.post(DRAFTS, json=crack))
-    ok(client.post(DRAFTS, json=pending))
-    before = count(lab)
-    request = _request(client, '1', '10(a)', '10(b)')
-    request['rows'] = [request['rows'][0] | dict(outcome='pass'),
-                       crack | dict(expected_version=1, request_id=str(uuid4()), outcome='fail'),
-                       pending | dict(expected_version=1, request_id=str(uuid4()))]
-    receipt = ok(client.post(CONFIRM, json=request))
-    retained, failure = receipt['confirmed']
-    assert retained == first
-    assert failure['decision']['outcome'] == 'fail' and failure['comment'] == 'Failed'
-    assert [row['step_token'] for row in receipt['skipped']] == ['10(b)']
-    assert states(receipt) == {'1': 'tested', '10(a)': 'tested', '10(b)': 'unknown'}
-    assert count(lab)[0] == before[0] + 1
-    assert ok(client.post(CONFIRM, json=request))['confirmed'] == receipt['confirmed']
-    assert count(lab)[0] == before[0] + 1
-    assert step_status(client, '10(a)')['verified_fail']
-    assert step_status(client, '10(b)')['pending']
-    assert not step_status(client, '10(b)')['verified_pass']
-    assert ok(client.get(PROGRESS))['revision'] == 2
-
-
 @pytest.mark.parametrize('comment', ('Pass', 'Fail', 'Failed', 'Pending', 'N/A', 'Refer', 'Acceptable', 'Ref.'))
 def test_unconfirmed_comment_visible_without_an_inferred_verdict(client, comment):
     manual = typed('1', 'Inspection entry', comment)
@@ -66,7 +40,7 @@ def test_unconfirmed_comment_visible_without_an_inferred_verdict(client, comment
     state = step_status(client)
     assert state['saved_comment'] == comment
     assert state['pending'] is (comment == 'Pending')
-    assert state['reported_fail'] is (comment in ('Fail', 'Failed'))
+    assert not state['finished'] and state['outcome'] == 'not_started'
     assert not (state['verified_pass'] or state['verified_fail'] or state['not_applicable'])
     assert state['state'] == 'unknown'
 
@@ -90,24 +64,20 @@ def test_pending_comment_survives_result_only_edit_and_reopen(lab, client):
         current = step_status(client)
         assert current['saved_comment'] == 'Pending' and current['pending']
         assert current['state'] == 'tested' and not current['verified_pass']
-        assert current['review_required'] and current['pending_only']
+        assert not current['finished'] and current['outcome'] == 'pending'
 
 
 def test_not_applicable_needs_individual_reason_and_never_marks_tested(client):
-    request = _request(client, '1')
-    row = request['rows'][0]
-    row.update(result='N/A', comment='N/A', observation='N/A', outcome='not_applicable')
-    assert ok(client.post(CONFIRM, json=request))['skipped']
-    row.update(reviewed=True, observation='No locking feature on this variant.', observation_mode='separate')
-    assert not ok(client.post(CONFIRM, json=request | dict(mode='group')))['confirmed']
-    response = ok(client.post(CONFIRM, json=request))
-    assert response['confirmed'][0]['decision']['outcome'] == 'not_applicable'
-    assert states(response)['1'] == 'unknown' and response['changed'] == 0
-    assert response['group_counts'][GROUP]['applicable'] == 2
-    assert response['group_counts'][GROUP] == ok(client.get(PROGRESS))['group_counts'][GROUP]
+    row = typed('1', '', '')
+    assert client.post(DRAFTS, json=dict(row, applicability='exclude')).status_code == 422
+    reason = 'No locking feature on this variant.'
+    request = dict(row, applicability='exclude', exclusion_reason=reason)
+    saved = ok(client.post(DRAFTS, json=request))
+    assert saved['excluded_from_execution'] and saved['decision'] is None
+    assert ok(client.post(DRAFTS, json=request)) == saved
+    progress = ok(client.get(PROGRESS))
+    assert states(progress)['1'] == 'unknown' and progress['group_counts'][GROUP]['applicable'] == 2
     assert step_status(client)['not_applicable']
-    replay = ok(client.post(CONFIRM, json=request))
-    assert replay['confirmed'] == response['confirmed'] and replay['revision'] == 0
 
 
 def test_individual_na_with_explicitly_cleared_result_keeps_reason_and_denominator(lab):
@@ -124,18 +94,14 @@ def test_individual_na_with_explicitly_cleared_result_keeps_reason_and_denominat
     values = dict(result='', comment='N/A', observation=reason, observation_mode='separate', **base)
     draft = ok(client.post(DRAFTS, json=edit(**values)))
     assert draft['body_fields'] == {'result': 'clear', 'comment': 'set'}
-    request = _request(client, '1')
-    request['rows'][0].update(**values, reviewed=True, outcome='not_applicable')
-    confirmed = ok(client.post(CONFIRM, json=request))
-    assert confirmed['confirmed'], confirmed['skipped']
-    assert confirmed['changed'] == 0 and states(confirmed)['1'] == 'unknown'
-    assert confirmed['group_counts'][GROUP]['applicable'] == 0
+    applied = ok(client.post(DRAFTS, json=edit(1, **values, applicability='exclude', exclusion_reason=reason)))
+    assert applied['decision'] is None and applied['exclusion_reason'] == reason
     assert step_status(client)['not_applicable']
     saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
     assert not saved['plan']['excluded']
     after = ok(client.get(RECOVER))['rows'][0]
     assert after['result'] == '' and after['comment'] == 'N/A' and after['observation'] == reason
-    assert after['decision']['outcome'] == 'not_applicable'
+    assert after['decision'] is None and after['excluded_from_execution']
     assert ok(client.get(PROGRESS))['group_counts'][GROUP]['applicable'] == 0
     status = step_status(client)
     assert status['not_applicable'] and not status['verified_pass'] and not status['verified_fail']
@@ -143,8 +109,8 @@ def test_individual_na_with_explicitly_cleared_result_keeps_reason_and_denominat
 
 
 def test_retest_requires_individual_confirmation_and_keeps_the_rechecked_decision(client):
-    saved = ok(client.post(CONFIRM, json=_request(client, '1')))
-    assert saved['changed'] == 1
+    saved = ok(client.post(DRAFTS, json=typed('1', 'No damage', 'Pass')))
+    ok(client.post(TESTED, json=command(0, token='1')))
     manage(client, 'request', ['1'], reason='Verify latch again.')
     manage(client, 'complete', ['1'])
     request = _request(client, '1')
@@ -154,73 +120,13 @@ def test_retest_requires_individual_confirmation_and_keeps_the_rechecked_decisio
     assert not result['skipped']
     row = ok(client.get(RECOVER))['rows'][0]
     assert row['decision']['outcome'] == 'pass' and not row.get('quick_issue')
-    assert row['version'] > saved['confirmed'][0]['version'] and row['retest_completion']
+    assert row['version'] > saved['version'] and row['retest_completion']
     assert step_status(client)['verified_pass']
     manage(client, 'request', ['1'], reason='Check another round.')
     assert not step_status(client)['verified_pass']
 
 
-def test_only_recognised_wording_or_an_explicit_individual_review_can_pass(client):
-    request = _request(client, '1')
-    row = request['rows'][0]
-    row.update(outcome='pass', comment='Acceptable', result='Inspection completed', observation='Inspection completed')
-    assert ok(client.post(CONFIRM, json=request))['skipped']
-    row.update(reviewed=True, observation='Inspection complete, no damage found.', observation_mode='separate')
-    assert ok(client.post(CONFIRM, json=request | dict(mode='group')))['skipped']
-    signed = ok(client.post(CONFIRM, json=request))['confirmed'][0]
-    assert signed['comment'] == 'Acceptable' and signed['decision']['outcome'] == 'pass'
-    assert step_status(client)['verified_pass']
-
-
-@pytest.mark.parametrize('revision,accepted', ((2, True), (3, False)))
-def test_original_unsigned_text_needs_unbroken_step_identity_for_group_review(lab, revision, accepted):
-    from docx import Document
-    from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
-    from tests.integration.test_internal_authoring import adopt
-    from tests.integration.test_live_report import sync
-    from tests.integration.test_worksheet_basis import supersede, with_scope
-
-    client = lab['client']
-    leader(lab)
-    with lab['factory']() as db:
-        db.get(ConfirmedMatrixRowModel, 'cmr-cmv-1-1').requirement = 'No damage'
-        db.commit()
-    # Same English in both cases. A gap in the physical lineage cannot be
-    # bridged by matching a display token, a test label or the result text.
-    path = with_scope(lab)
-    doc = Document(path)
-    method = next(t for t in doc.tables if len(t.columns) == 4)
-    method.cell(1, 3).text = 'No damage'
-    result = next(t for t in doc.tables if len(t.columns) == 6)
-    result.cell(1, 2).text = 'No damage'
-    result.cell(1, 4).text, result.cell(1, 5).text = 'No damage.', 'Pass'
-    doc.save(path)
-    sync(client)
-    adopt(lab)
-    identity = supersede(lab, revision)
-    with lab['factory']() as db:
-        db.get(ConfirmedMatrixRowModel, identity['row_id']).requirement = 'No damage'
-        db.commit()
-    params = dict(matrix_id=identity['matrix_id'])
-    check = ok(client.get(PLAN + '/check', params=params))
-    progress = ok(client.get(TESTED, params=params))
-    values = typed('1', 'No damage.', 'Pass', basis=check['word']['basis'], base_result='No damage.',
-                   base_comment='Pass', outcome='pass', **identity)
-    request = dict(request_id=str(uuid4()), **params, group_id=identity['group_id'], mode='group',
-                   review_token=check['drafts']['review_token'], scope=progress['scopes'][identity['group_id']],
-                   management_revision=progress['management_revision'], revision=progress['revision'],
-                   rows=[values], confirmed_by='Test Owner')
-    receipt = ok(client.post(CONFIRM, json=request))
-    assert bool(receipt['confirmed']) is accepted, receipt['skipped']
-    if accepted:
-        row = receipt['confirmed'][0]
-        assert row['result'] == 'No damage.' and not row.get('continued_from')
-    else:
-        assert not receipt['changed'] and not ok(client.get(DRAFTS, params=params))['rows']
-
-
-@pytest.mark.parametrize('command_name', ('apply', 'batch'))
-def test_disjoint_edit_token_rechecked_inside_write_guard(client, command_name):
+def test_disjoint_edit_token_rechecked_inside_write_guard(client):
     ok(client.post(TESTED, json=command(0, token='1')))
     original = ok(client.get(RECOVER))
     stamp = original['merge_token']
@@ -230,17 +136,11 @@ def test_disjoint_edit_token_rechecked_inside_write_guard(client, command_name):
 
     def send(version, token):
         item = typed('1', 'First value', 'Pending', version, merge_token=token)
-        if command_name == 'batch':
-            return client.post(BATCH, json=dict(action='save', batch_id=str(uuid4()),
-                                                review_token=original['review_token'], rows=[item]))
         return client.post(DRAFTS, json=item)
 
     manage(client, 'request', ['1'], reason='Check again')
     blocked = send(1, stamp)
-    if command_name == 'batch':
-        assert ok(blocked)['skipped'] and not ok(blocked)['rows']
-    else:
-        assert blocked.status_code == 409
+    assert blocked.status_code == 409
     current = ok(client.get(RECOVER))
     assert current['merge_token'] != stamp and current['rows'][0]['comment'] == ''
     manage(client, 'cancel', ['1'], reason='Resolved')
@@ -310,7 +210,6 @@ def test_linked_temperature_marks_only_typed_unconfirmed_values_in_private_outpu
     assert not pending_cells(client.get(generated['outputs'][-1]['download_url']).content)
 
 
-
 def test_temperature_retest_requires_one_reviewed_reading_from_the_new_round(lab, thermal):
     client, _ = thermal
     temperature_source(lab)
@@ -341,7 +240,8 @@ def test_temperature_retest_requires_one_reviewed_reading_from_the_new_round(lab
         payload = _request(client, '1') | dict(mode=mode, rows=[dict(proposed, **overrides)])
         return ok(client.post(CONFIRM, json=payload))
 
-    for blocked in (attempt('group'), attempt(), attempt(reviewed=True, source_token=old['source_token'])):
+    assert client.post(CONFIRM, json=_request(client, '1') | dict(mode='group', rows=[proposed])).status_code == 422
+    for blocked in (attempt(), attempt(reviewed=True, source_token=old['source_token'])):
         assert blocked['skipped'] and not blocked['confirmed']
     assert not step_status(client)['verified_pass']
     confirmed = attempt(reviewed=True)['confirmed']
@@ -625,63 +525,3 @@ def test_direct_t_rise_uses_single_verified_peak_and_distinguishes_changed_sourc
     assert current['state'] == 'tested'
     assert current['saved_result'] == '21 °C' and current['saved_comment'] == 'Pass'
     assert not current['verified_pass'] and not current['decision']
-
-
-def test_current_internal_text_can_be_confirmed_after_edit_without_replacing_observation(lab, client):
-    folder, _ = empty(lab)
-    enter(client)
-    first = typed('1', 'No damage.', 'Pass', basis=ok(client.get(WORD))['basis'])
-    ok(client.post(DRAFTS, json=first))
-    ok(client.post(SAVE, json=submit(snapshot(lab))))
-    before = ok(client.get(WORD))
-    assert before['groups'][0]['rows'][0][-2:] == ['No damage.', 'Pass']
-    changed = typed('1', 'No damage', 'Pass', version=1, basis=before['basis'],
-                    base_result='No damage.', base_comment='Pass')
-    ok(client.post(DRAFTS, json=changed))
-    request = _request(client, '1')
-    row = changed | dict(request_id=str(uuid4()), outcome='pass', expected_version=2)
-    wrong = dict(row, result='No visible damage', observation='No visible damage')
-    assert ok(client.post(CONFIRM, json=request | dict(rows=[wrong])))['skipped']
-    wrong_base = dict(row, base_result='Not checked')
-    mismatch, = ok(client.post(CONFIRM, json=request | dict(rows=[wrong_base])))['skipped']
-    assert mismatch['reason'] == 'The current report values differ. Review Result and Comment before confirming.'
-    recorded = ok(client.post(CONFIRM, json=request | dict(rows=[row])))
-    assert not recorded['skipped'] and recorded['changed'] == 1
-    assert step_status(client)['verified_pass']
-    ok(client.post(SAVE, json=submit(snapshot(lab))))
-    assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['No damage', 'Pass']
-    assert step_status(client)['verified_pass'] and not list(folder.iterdir())
-
-
-def test_internal_save_between_review_and_confirmation_checks_the_actual_step(lab, client):
-    empty(lab)
-    enter(client)
-    basis = ok(client.get(WORD))['basis']
-    observed = typed('1', 'No damage', 'Pass', basis=basis)
-    ok(client.post(DRAFTS, json=observed))
-    other = typed('10(a)', 'Not inspected', 'Pending', basis=basis)
-    ok(client.post(DRAFTS, json=other))
-    request = _request(client, '1', '10(a)', '10(b)')
-    request['rows'] = [observed | dict(request_id=str(uuid4()), expected_version=1, outcome='pass'),
-                       other | dict(request_id=str(uuid4()), expected_version=1),
-                       typed('10(b)', 'No damage', 'Pass', basis=basis, outcome='pass')]
-    ok(client.post(SAVE, json=submit(snapshot(lab))))
-    assert ok(client.get(WORD))['basis'] != basis
-    latest = ok(client.get(WORD))['basis']
-    # A competing edit to one of the frozen inputs must never be signed.
-    ok(client.post(DRAFTS, json=typed('10(a)', 'Damaged', 'Fail', version=1, basis=latest,
-                                      base_result='Not inspected', base_comment='Pending')))
-    receipt = ok(client.post(CONFIRM, json=request))
-    assert [s['step_token'] for s in receipt['confirmed']] == ['1', '10(b)']
-    assert receipt['changed'] == 2
-    assert [s['step_token'] for s in receipt['skipped']] == ['10(a)']
-    assert step_status(client, '10(a)')['reported_fail']
-    drafts_before, _ = count(lab)
-    ok(client.post(SAVE, json=submit(snapshot(lab))))
-    # Saving the internal document advances the registry. The following
-    # repeated confirmation must not advance either the registry or drafts.
-    before = count(lab)
-    assert before[0] == drafts_before
-    replay = ok(client.post(CONFIRM, json=request))
-    assert [s['step_token'] for s in replay['confirmed']] == ['1', '10(b)']
-    assert count(lab) == before

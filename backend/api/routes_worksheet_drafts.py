@@ -1,18 +1,17 @@
 """Chapter 6 row revisions use the registry write guard, never the file-writing routes."""
-import logging
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.dependencies import get_worksheet_drafts, get_measurement_store
 from backend.api.report_edit_diagnostics import report_edit_stage
 from backend.application.report_authoring.measurement_summary import recover
+from backend.application.report_authoring.ordinary_history import history_for_display
 from backend.api.project_registry_access_guard import require_registry_write_access
 from backend.api.project_folder_write_guard import require_project_folder_write_slot
 from backend.application.current_report_update_service import CurrentReportFileConflictError
-from backend.application.report_authoring.worksheet_batch import save_batch
 from backend.application.report_authoring.worksheet_drafts import WorksheetLocked
 from backend.domain.report_authoring import ReportAuthoringConflict
 from backend.domain.results_worksheet import MAX_WORKSHEET_CELL_LENGTH
@@ -26,16 +25,6 @@ _WRITES = [Depends(require_registry_write_access)]
 Identity = Annotated[str, Field(min_length=1, max_length=256)]
 Cell = Annotated[str, Field(max_length=MAX_WORKSHEET_CELL_LENGTH)]
 Original = Annotated[str, Field(max_length=65536)]
-
-
-class QuickFill(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-
-    revision: int = Field(ge=0, strict=True)
-    management_revision: int = Field(ge=0, strict=True)
-    scope: str = Field(pattern=r'^[0-9a-f]{64}$')
-    review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
-    field: Literal['result', 'comment', 'retained']
 
 
 class DraftEdit(BaseModel):
@@ -54,7 +43,6 @@ class DraftEdit(BaseModel):
     basis: str = Field(pattern=r'^(?:none|[0-9a-f]{64})$')
     base_result: Original
     base_comment: Original
-    quick_fill: QuickFill | None = None
     comment_edited: Literal[True] | None = None
     current_execution: Literal[True] | None = None
     customer_exemption: str | None = Field(default=None, max_length=500)
@@ -119,46 +107,19 @@ class TestedObservation(DraftEdit):
     source_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
-class ConfirmObservation(DraftEdit):
-    review_token: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
-    outcome: Literal['pass', 'fail', 'not_applicable', 'pending']
-    confirmed_by: str = Field(min_length=1, max_length=120)
-
-
-class TestingScope(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-
-    revision: int = Field(ge=0, strict=True)
-    management_revision: int = Field(ge=0, strict=True)
-    scopes: dict[Identity, Annotated[str, Field(pattern=r'^[0-9a-f]{64}$')]]
-
-
-class WorksheetBatch(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-
-    batch_id: UUID
-    review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
-    action: Literal['save', 'suggest', 'remove', 'confirm', 'accept', 'revoke', 'undo']
-    undo_batch_id: UUID | None = None
-    group_accept: bool | None = Field(default=None, strict=True)
-    testing: TestingScope | None = None
-    confirmed_by: str | None = Field(default=None, max_length=120)
-    rows: list[DraftEdit] = Field(min_length=1, max_length=1000)
-
-
-class ConfirmTested(BaseModel):
+class ProfessionalReview(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     matrix_id: Identity
     group_id: Identity
     request_id: UUID
-    mode: Literal['row', 'group']
+    mode: Literal['row']
     revision: int = Field(ge=0, strict=True)
     management_revision: int = Field(ge=0, strict=True)
     scope: str = Field(pattern=r'^[0-9a-f]{64}$')
     review_token: str = Field(pattern=r'^[0-9a-f]{64}$')
     confirmed_by: str = Field(min_length=1, max_length=120)
-    rows: list[TestedObservation] = Field(min_length=1, max_length=1000)
+    rows: list[TestedObservation] = Field(min_length=1, max_length=1)
 
 
 class RetainedCell(BaseModel):
@@ -205,7 +166,9 @@ def check_worksheet(project_id: str, matrix_id: str, response: Response,
     from backend.application.report_authoring.worksheet_adoption import worksheet_check
 
     response.headers['Cache-Control'] = 'no-store'
-    return _request(worksheet_check, service, store, project_id, matrix_id)
+    result = _request(worksheet_check, service, store, project_id, matrix_id)
+    result['drafts'] = history_for_display(result['drafts'])
+    return result
 
 
 @router.get('/drafts')
@@ -216,7 +179,7 @@ def worksheet_drafts(project_id: str, matrix_id: str, response: Response, overvi
     from backend.application.report_authoring.worksheet_adoption import project_drafts
 
     result = _request(recover, service, store, project_id, matrix_id, overview)
-    return _request(project_drafts, service, result, overview=overview)
+    return history_for_display(_request(project_drafts, service, result, overview=overview))
 
 
 def _receipt(request, project_id, saved):
@@ -236,35 +199,14 @@ def tested_progress(project_id: str, matrix_id: Identity, response: Response,
     return _request(progress, service, project_id, matrix_id)
 
 
-@router.get('/quick-check')
-def check_quick_fill(project_id: str, matrix_id: Identity, group_id: Identity, row_id: Identity,
-                     step_token: Identity, response: Response,
-                     restore_version: Annotated[int | None, Query(ge=0)] = None,
-                     service=Depends(get_worksheet_drafts)):
-    from backend.application.report_authoring.worksheet_eligibility import quick_check
-
-    response.headers['Cache-Control'] = 'no-store'
-    try:
-        return _request(quick_check, service, project_id, matrix_id,
-                        dict(group_id=group_id, row_id=row_id, step_token=step_token),
-                        restore_version=restore_version)
-    except HTTPException as exc:
-        # Export bounded failure evidence only. Never log step identities or observations.
-        logging.getLogger('connlab.operations').info(
-            'operation=worksheet_quick_check stage=verify_eligibility type=%s status_code=%s',
-            type(exc.__cause__).__name__, exc.status_code)
-        exc.headers = {**(exc.headers or {}), 'Cache-Control': 'no-store'}
-        raise
-
-
-@router.post('/tested-confirm', dependencies=_WRITES)
-def confirm_tested_rows(request: Request, project_id: str, command: ConfirmTested,
+@router.post('/professional-review', dependencies=_WRITES)
+def review_professional_row(request: Request, project_id: str, command: ProfessionalReview,
                         service=Depends(get_worksheet_drafts)):
-    from backend.application.report_authoring.tested_confirmation import confirm_tested
+    from backend.application.report_authoring.tested_confirmation import review_professional
     from backend.shared.operation_diagnostics import operation, stage
 
-    with operation('worksheet_confirm_tested', operation_id=str(command.request_id), project_id=project_id):
-        saved = _request(confirm_tested, service, project_id, command.model_dump(mode='json', exclude_none=True))
+    with operation('worksheet_professional_review', operation_id=str(command.request_id), project_id=project_id):
+        saved = _request(review_professional, service, project_id, command.model_dump(mode='json', exclude_none=True))
         with stage('commit_confirmation'):
             return _receipt(request, project_id, saved)
 
@@ -306,18 +248,6 @@ def save_execution_details(request: Request, project_id: str, edit: DetailWrite,
 @router.post('/drafts', dependencies=_WRITES)
 def save_worksheet(request: Request, project_id: str, edit: WorksheetEdit, service=Depends(get_worksheet_drafts)):
     saved = _request(service.save, project_id, edit.model_dump(mode='json', exclude_none=True))
-    return _receipt(request, project_id, saved)
-
-
-@router.post('/confirm', dependencies=_WRITES)
-def confirm_observation(request: Request, project_id: str, edit: ConfirmObservation, service=Depends(get_worksheet_drafts)):
-    saved = _request(service.save, project_id, edit.model_dump(mode='json', exclude_none=True), confirm=True)
-    return _receipt(request, project_id, saved)
-
-
-@router.post('/batch', dependencies=_WRITES)
-def batch(request: Request, project_id: str, command: WorksheetBatch, service=Depends(get_worksheet_drafts)):
-    saved = _request(save_batch, service, project_id, command.model_dump(mode='json', exclude_none=True))
     return _receipt(request, project_id, saved)
 
 
