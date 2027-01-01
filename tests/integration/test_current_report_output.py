@@ -5,6 +5,8 @@ from zipfile import ZipFile
 
 import pytest
 
+from tests.fixtures.worksheet_history import seed_signed
+from tests.integration.test_worksheet_tested import TESTED, command as done_command
 from tests.integration.test_internal_authoring import (
     BASE, DRAFTS, PREVIEW, RECOVER, SAVE, WORD, _stored, action, adopt, configured_profile, edit,
     empty, enter, lab, ok, original, render, result_cells, snapshot, submit,
@@ -57,7 +59,7 @@ def pending_cells(data):
 
 @pytest.mark.parametrize('wording', [('No visible damage', 'Pending'), ('Defect A', 'Failed'),
                                     ('20 °C', ''), ('', 'Refer'), ('Yellowish', 'Acceptable')])
-def test_view_and_generate_share_unconfirmed_text_without_touching_original(lab, render, wording):
+def test_unchecked_text_stays_in_editor_while_preview_and_generated_cells_stay_blank(lab, render, wording):
     client = lab['client']
     path = original(lab)
     old = path.read_bytes()
@@ -72,7 +74,8 @@ def test_view_and_generate_share_unconfirmed_text_without_touching_original(lab,
     view = ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))
     preview = render.docs[-1]
     assert view['working_copy'] and watermark(preview)
-    assert result_cells(BytesIO(preview)) == list(wording)
+    assert result_cells(BytesIO(preview)) == ['', '']
+    assert [drafts['rows'][0][k] for k in ('result', 'comment')] == list(wording)
     check, request = reviewed(client, state)
     assert check['working_copy'] and not check['exists'] and check['file_name'].endswith('_Draft.docx')
     target = path.with_name(check['file_name'])
@@ -81,8 +84,8 @@ def test_view_and_generate_share_unconfirmed_text_without_touching_original(lab,
     assert result['live']['generated_current'] and result['live']['generated_working_copy']
     assert result['live']['generated_name'] == target.name
     assert watermark(target.read_bytes())
-    assert result_cells(target) == list(wording)
-    assert pending_cells(preview) == pending_cells(target.read_bytes()) == [text for text in wording if text]
+    assert result_cells(target) == ['', '']
+    assert pending_cells(preview) == pending_cells(target.read_bytes()) == []
     assert path.read_bytes() == old and lab['template'].read_bytes() == template
     assert ok(client.get(RECOVER))['rows'] == drafts['rows']
     assert not drafts['rows'][0].get('decision')
@@ -93,7 +96,7 @@ def test_view_and_generate_share_unconfirmed_text_without_touching_original(lab,
     assert action(client, 'generate', state, **legacy).status_code == 409
 
 
-def test_empty_candidates_stay_unconfirmed_and_preview_is_private(lab, render):
+def test_empty_rows_stay_blank_and_preview_is_private(lab, render):
     from tests.integration.test_worksheet_batch import scope
     client = lab['client']
     folder, _ = empty(lab)
@@ -102,7 +105,7 @@ def test_empty_candidates_stay_unconfirmed_and_preview_is_private(lab, render):
     view = ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))
     assert view['working_copy']
     cells = result_cells(BytesIO(render.docs[-1]))
-    assert cells == ['To confirm', 'To confirm']
+    assert cells == ['', ''] and watermark(render.docs[-1])
     assert not list(folder.iterdir()) and ok(client.get(RECOVER))['rows'] == []
     check, request = reviewed(client, state)
     ok(action(client, 'generate', state, **request))
@@ -112,7 +115,7 @@ def test_empty_candidates_stay_unconfirmed_and_preview_is_private(lab, render):
     assert ok(client.get(WORD))['groups'][0]['rows'][0][-2:] == ['', '']
 
 
-def test_protected_blank_allows_optional_cue_to_be_skipped_but_never_omits_real_input(lab, render):
+def test_protected_blank_is_preserved_and_real_input_cannot_be_silently_omitted(lab, render):
     from docx import Document
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
@@ -146,12 +149,12 @@ def test_protected_blank_allows_optional_cue_to_be_skipped_but_never_omits_real_
     assert view['working_copy'] and path.read_bytes() == before
     for data in (render.docs[-1], draft):
         groups, _ = read_worksheet(data)
-        assert [row[-2:] for row in groups[0]['rows']] == [
-            ['', ''], ['To confirm', 'To confirm'], ['To confirm', 'To confirm']]
+        assert [row[-2:] for row in groups[0]['rows']] == [['', '']] * 3
         with ZipFile(BytesIO(data)) as package:
             assert b'RetainedCell' in package.read('word/document.xml')
     basis = ok(client.get(WORD))['basis']
     ok(client.post(DRAFTS, json=edit(basis=basis, result='Cracked', observation='', comment='Failed')))
+    ok(client.post(TESTED, json=done_command(0, token='1', current_execution=True)))
     state = ok(client.get(BASE))
     blocked = action(client, 'inspect-output', state, **current(client))
     assert blocked.status_code == 409 and 'Step 1' in blocked.text
@@ -159,21 +162,27 @@ def test_protected_blank_allows_optional_cue_to_be_skipped_but_never_omits_real_
     assert path.read_bytes() == before and path.with_name(target['file_name']).read_bytes() == draft
 
 
-def test_untouched_manual_comment_keeps_its_text_and_formatting(lab, render):
+@pytest.mark.parametrize('adopt_comment', [False, True])
+def test_only_a_deliberately_adopted_comment_follows_a_new_result(lab, render, adopt_comment):
     from tests.integration.test_worksheet_write_plan import manual
 
     client = lab['client']
     path, base = manual(lab)
     state = adopt(lab)
     base['basis'] = ok(client.get(WORD))['basis']
-    ok(client.post(DRAFTS, json=edit(result='New observation', comment='Pass', observation='', **base)))
+    request = edit(result='New observation', comment='Pass', observation='', **base)
+    if adopt_comment:
+        request['comment_edited'] = True
+    row = ok(client.post(DRAFTS, json=request))
+    assert ('comment' in row['body_fields']) is adopt_comment
+    ok(client.post(TESTED, json=done_command(0, token='1', current_execution=True)))
     view = ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))
     target, command = reviewed(client, state)
     ok(action(client, 'generate', state, **command))
     assert view['working_copy'] and result_cells(path) == ['No detriment', 'Pass']
     for data in (render.docs[-1], path.with_name(target['file_name']).read_bytes()):
-        assert result_cells(BytesIO(data)) == ['New observation', 'Pass']
-        assert pending_cells(data) == ['New observation']
+        assert result_cells(BytesIO(data)) == ['New observation', 'Pass' if adopt_comment else '']
+        assert pending_cells(data) == ([] if adopt_comment else ['New observation'])
 
 
 def test_explicit_blank_is_not_a_suggestion_and_only_open_can_use_working_copy(lab, render, monkeypatch):
@@ -260,6 +269,7 @@ def test_clicked_content_includes_project_draft_without_promoting_or_replacing_o
     wording = ['No detrimental condition observed.', 'Pending']
     basis = ok(client.get(WORD))['basis']
     ok(client.post(DRAFTS, json=edit(result=wording[0], comment=wording[1], observation='', basis=basis)))
+    ok(client.post(TESTED, json=done_command(0, token='1', current_execution=True)))
     assert client.post(PREVIEW + '/validate', json=validation).status_code == 409
     checked, command = reviewed(client, state)
     assert checked['working_copy']
@@ -280,6 +290,7 @@ def test_preview_then_chapter_and_last_character_edit_generate_only_the_new_cont
     state = enter(client)
     basis = ok(client.get(WORD))['basis']
     ok(client.post(DRAFTS, json=edit(basis=basis, result='12.3', comment='Pending', observation='')))
+    ok(client.post(TESTED, json=done_command(0, token='1', current_execution=True)))
     _, purpose = chapter_edit(client, state, 'First proposal', send=False)
     chapter = dict(kind='chapter', request=purpose)
     ok(client.post(PREVIEW, json=snapshot(lab, chapter, **current(client))))
@@ -332,10 +343,9 @@ def test_generation_becomes_previous_when_same_report_gets_another_worksheet_edi
 
 
 def confirmed_rows(lab, outcome, *, provisional_second=False, save_body=True):
-    """Make a whole Matrix eligible, including a second physical group."""
+    """Two physical groups with earlier observations and separately recorded execution."""
     from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
-    from tests.integration.test_worksheet_drafts import CONFIRM, confirm
-    from tests.integration.test_worksheet_tested import TESTED, command
+    from tests.integration.test_worksheet_drafts import confirm
 
     with lab['factory']() as db:
         for no in (1, 2):
@@ -355,9 +365,9 @@ def confirmed_rows(lab, outcome, *, provisional_second=False, save_body=True):
             continue
         verdict = outcome if no == 1 else 'pass'
         value = 'No damage' if verdict == 'pass' else 'Crack on side wall'
-        ok(client.post(TESTED, json=command(no - 1, **identity)))
-        ok(client.post(CONFIRM, json=confirm(**identity, result=value, observation=value, comment=verdict.title(),
-                                             basis=basis, outcome=verdict)))
+        ok(client.post(TESTED, json=done_command(no - 1, **identity)))
+        seed_signed(lab, confirm(**identity, result=value, observation=value, comment=verdict.title(),
+                                 basis=basis, outcome=verdict))
     if not save_body:
         return ok(client.get(BASE)), folder
     saved = ok(client.post(SAVE, json=submit(snapshot(lab))))
@@ -383,19 +393,47 @@ def test_generation_alone_does_not_issue_a_body_receipt_for_results_not_yet_adop
             verify_output(service.live, service.repository.get('P1'))
 
 
-def test_confirmed_and_provisional_identical_strings_only_mark_the_unconfirmed_cells(lab, render):
+def test_identical_observations_only_appear_for_the_step_marked_done(lab, render):
     client = lab['client']
     state, folder = confirmed_rows(lab, 'pass', provisional_second=True)
+    original = client.get(state['outputs'][-1]['download_url']).content
     view = ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))
-    assert view['working_copy'] and pending_cells(render.docs[-1]) == ['No damage', 'Pass']
+    assert view['working_copy'] and pending_cells(render.docs[-1]) == []
     target, request = reviewed(client, state)
     generated = ok(action(client, 'generate', state, **request))
     report = folder / target['file_name']
     assert generated['live']['generated_working_copy'] and watermark(report.read_bytes())
-    assert pending_cells(report.read_bytes()) == ['No damage', 'Pass']
-    assert pending_cells(client.get(generated['outputs'][-1]['download_url']).content) == []
+    assert client.get(generated['outputs'][-1]['download_url']).content == original
+    assert not pending_cells(original)
+    for data in (render.docs[-1], report.read_bytes()):
+        assert pending_cells(data) == []
+        assert result_cells(BytesIO(data), '1') == ['No damage', 'Pass']
+        assert result_cells(BytesIO(data), '2') == ['', '']
     drafts = ok(client.get(RECOVER))['rows']
-    assert sum(bool(row.get('decision')) for row in drafts) == 1
+    assert all(not row.get('decision') for row in drafts)
+    assert sum(bool(row.get('historical_decision')) for row in drafts) == 1
+
+
+def test_corrected_failure_replaces_a_historical_pass_only_in_current_output(lab, render):
+    client = lab['client']
+    state, folder = confirmed_rows(lab, 'pass')
+    before = client.get(state['outputs'][-1]['download_url']).content
+    assert result_cells(BytesIO(before)) == ['No damage', 'Pass']
+    row = ok(client.post(DRAFTS, json=edit(
+        1, result='Housing cracked', observation='Housing cracked', observation_mode='result',
+        comment='Fail', comment_edited=True, basis=ok(client.get(WORD))['basis'],
+        base_result='No damage', base_comment='Pass')))
+    assert not row['decision'] and row['historical_decision']['outcome'] == 'pass'
+    step = ok(client.get('/api/projects/P1/group-completion'))['groups'][0]['steps'][0]
+    assert step['finished'] and step['outcome'] == 'fail' and not step['verified_pass']
+    assert not ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))['working_copy']
+    checked, request = reviewed(client, state)
+    generated = ok(action(client, 'generate', state, **request))
+    for data in (render.docs[-1], (folder / checked['file_name']).read_bytes()):
+        assert not watermark(data) and not pending_cells(data)
+        assert result_cells(BytesIO(data), '1') == ['Housing cracked', 'Fail']
+        assert result_cells(BytesIO(data), '2') == ['No damage', 'Pass']
+    assert client.get(generated['outputs'][-1]['download_url']).content == before
 
 
 def test_customer_preparation_never_uses_working_copy_as_its_source(lab, monkeypatch):
@@ -422,8 +460,6 @@ def test_customer_preparation_never_uses_working_copy_as_its_source(lab, monkeyp
 
 @pytest.mark.parametrize('outcome', ['pass', 'fail'])
 def test_confirmed_group_uses_normal_name_and_keeps_true_fail(lab, render, outcome):
-    from tests.integration.test_worksheet_tested import command, TESTED
-
     client = lab['client']
     state, folder = confirmed_rows(lab, outcome)
     preview = ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))
@@ -439,12 +475,18 @@ def test_confirmed_group_uses_normal_name_and_keeps_true_fail(lab, render, outco
     assert result_cells(report)[1] == outcome.title()
     assert result_cells(report) == result_cells(BytesIO(render.docs[-1]))
     before = report.read_bytes()
-    ok(client.post(TESTED, json=command(2, 'clear', token='1')))
+    ok(client.post(TESTED, json=done_command(2, 'clear', token='1', current_execution=True)))
     assert not ok(client.get(BASE))['live']['generated_current']
     incomplete, request = reviewed(client, generated)
     assert incomplete['working_copy'] and incomplete['file_name'] != report.name and not incomplete['exists']
+    assert ok(client.post(PREVIEW, json=snapshot(lab, **current(client))))['working_copy']
     ok(action(client, 'generate', generated, **request))
-    assert report.read_bytes() == before
+    for data in (render.docs[-1], (folder / incomplete['file_name']).read_bytes()):
+        assert watermark(data) and result_cells(BytesIO(data), '1') == ['', '']
+        assert result_cells(BytesIO(data), '2') == ['No damage', 'Pass']
+    row = next(r for r in ok(client.get(RECOVER))['rows'] if r['step_token'] == '1')
+    assert not row['decision'] and row['historical_decision']['outcome'] == outcome
+    assert row['comment'] == outcome.title() and report.read_bytes() == before
 
 
 def test_working_copy_requires_fresh_explicit_overwrite_and_preserves_history(lab):
