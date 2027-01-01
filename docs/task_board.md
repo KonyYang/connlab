@@ -2069,7 +2069,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2109,104 +2109,17 @@
         ],
         "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
         "started_at": "2027-01-01T00:27:58.243577Z",
-        "updated_at": "2027-01-01T02:19:11.148821Z",
+        "updated_at": "2027-01-01T02:50:32.332672Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_REPORT_MATRIX_DETAILS",
           "stage": "revision",
           "status": "running",
-          "summary": "Retained internal report details for DL-2026-12-003/005/006 and actionable menu reasons",
+          "summary": "Unify ordinary completion on Done, retire writable Tested confirmation paths and verify historical project restoration on isolated copies.",
           "requires_user": false
         },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_MATRIX_DETAILS",
-          "subject": "398f3d305c72664aa57ece0f1bcedc956985f33c",
-          "summary": "已核对来源的普通历史结果可在第 6 章直接修正或拆分，保留原签认及其归属。旧客户端首次写入、计划换版、客户报告与专业测量冲突均有保护。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/api/routes_worksheet_drafts.py",
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/current_results.py",
-            "backend/application/report_authoring/detail_outcomes.py",
-            "backend/application/report_authoring/detail_parents.py",
-            "backend/application/report_authoring/execution_details.py",
-            "backend/application/report_authoring/ordinary_history.py",
-            "backend/application/report_authoring/save_results.py",
-            "backend/application/report_authoring/service.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/tested_confirmation.py",
-            "backend/application/report_authoring/worksheet_adoption.py",
-            "backend/application/report_authoring/worksheet_batch.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
-            "backend/infrastructure/project_library/ownership.py",
-            "backend/infrastructure/project_library/worksheet_details.py",
-            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
-            "backend/infrastructure/storage/repositories/current_matrix.py",
-            "backend/infrastructure/storage/repositories/results_worksheet.py",
-            "backend/infrastructure/storage/repositories/step_continuity.py",
-            "docs/architecture/report_matrix_details.md",
-            "frontend/src/api/resultsWorksheet.ts",
-            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
-            "frontend/src/features/report-workspace/ExecutionStructure.tsx",
-            "frontend/src/features/report-workspace/HistoricalDecision.tsx",
-            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
-            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
-            "frontend/src/features/report-workspace/worksheetEdits.ts",
-            "tests/integration/test_legacy_detail_continuity.py",
-            "tests/integration/test_retained_report_details.py",
-            "tests/integration/test_signed_ordinary_results.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "独立 QA 342 项通过，最终提交复验 74 项通过。另核对客户报告、专业测量和历史写入两组回归，36 项及 11 项通过。测试集可能重叠。"
-            },
-            {
-              "status": "passed",
-              "summary": "前端全套 2713 通过、1 跳过，生产构建通过。"
-            },
-            {
-              "status": "passed",
-              "summary": "DL-2026-12-003、005、006 一致性隔离副本实际网页和 Word 验收。65 份原始文件核验通过，三份报告分别 3、3、11 页，网页预览与生成件逐页文字和像素一致。005 保留历史普通签认，修正后 Fail 归入一条明细。未重跑整仓 Python 及整套 Office。"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "summary": "按原任务复核存量报告的历史结果、来源归属与现有计划和测量保护范围。"
-            },
-            "developer": {
-              "status": "passed",
-              "summary": "补齐旧报告行核验、普通历史签认追溯、旧客户端首次写入和客户报告测量保护及回归。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "summary": "独立复审通过，核对修正和拆分结果的归属、专业测量冲突及换版保护。"
-            },
-            "qa": {
-              "status": "passed",
-              "summary": "独立验收通过，342 项回归及最终提交 74 项检查，另核对隔离副本和界面证据。"
-            },
-            "integrator": {
-              "status": "passed",
-              "summary": "核对登记分支、共同基点、6 个提交、34 个范围内路径、干净工作树和本轮验收证据，使用版本 2 写入器校验本地合并树。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "398f3d305c72664aa57ece0f1bcedc956985f33c",
-            "primary_before": "82e2cf0b374f7514a7d515f4c9db0c4967c98dab",
-            "integrated_head": "e84a79d3b91faaed62a2bc0f3fbf74f4e8649216",
-            "recovered": false
-          }
-        }
+        "report": null
       }
     }
   }
