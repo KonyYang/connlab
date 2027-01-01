@@ -2181,19 +2181,20 @@
         "route": "sol_build_review_qa",
         "scope": "Shared fixed Windows managed QA roots, dedicated batch launcher, isolated per-run paths, capacity stop and focused regression protection. Preserve existing ownership/retention and explicit non-QA caller compatibility. No legacy deletion, business data, or global OS settings.",
         "scope_paths": [
+          "AGENTS.md",
           "conftest.py",
+          "docs/operational/pytest_artifact_management.md",
+          "docs/python_testing.md",
           "scripts/pytest_artifacts.py",
           "scripts/run_qa.py",
           "scripts/run_tests.ps1",
           "tests/integration/test_pytest_artifact_lifecycle.py",
-          "docs/operational/pytest_artifact_management.md",
-          "docs/python_testing.md",
-          "AGENTS.md"
+          "tests/unit/test_pytest_artifacts.py"
         ],
         "risk_reasons": [],
         "activation_head": "6e2df1bfcce318c636ab012902769e3021271633",
         "started_at": "2027-01-01T07:50:46.238630Z",
-        "updated_at": "2027-01-01T07:50:46.238630Z",
+        "updated_at": "2027-01-01T07:54:49.275535Z",
         "checkpoint": null,
         "report": null
       }
