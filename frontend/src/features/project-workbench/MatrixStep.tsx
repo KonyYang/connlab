@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
-import {executionLabel, markerLabels, stepCaption, stepSymbols, stepConflict, wordConflict, groupLabel, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
+import {executionLabel, isNotStarted, markerLabels, stepCaption, stepSymbols, stepConflict, wordConflict, groupLabel, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
 import type {MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 
 type Props = {
@@ -103,6 +103,7 @@ function Hint({result,button,dismiss}: {
 
 function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
   if (loading) return markerLabels.loading[1];
+  if (isNotStarted(step)) return executionLabel(step);
   const {execution,facts}=step;
   const progress=step.executionConflict ? "Check execution · "+step.executionConflict :
     !facts?.outcome && execution==="unknown" ? "Execution unknown" : executionLabel(step);

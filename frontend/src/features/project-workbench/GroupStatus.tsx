@@ -4,7 +4,7 @@ import {noteChanged} from "../../api/reportEvidenceChanges";
 import {ApiRequestError,updateGroupCompletion,type TestGroup} from "../../api/client";
 import {ActionButton,IconButton} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
-import {executionLabel,executionLabels,groupLabel,countProgress,isRemaining,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
+import {executionLabel,executionLabels,groupLabel,countProgress,isNotStarted,isRemaining,stepCaption,stepConflict,reviewCount,type StepProgress} from "./matrixProgress";
 import type {useOverviewReads} from "./overviewReads";
 import {actionLabels,useGroupCommands} from "./groupCommands";
 import {ManagementActions,ManagementForm,ManagementHistory} from "./GroupManagement";
@@ -69,6 +69,7 @@ type DetailsProps={
 };
 
 function actionReason(step:StepProgress) {
+  if (isNotStarted(step)) return executionLabel(step);
   const facts=step.facts;
   return [...new Set([
     facts?.verified_fail && "Verified Fail",
@@ -87,9 +88,10 @@ function GroupSteps({item,steps:all,open,disabled}:Pick<DetailsProps,"item"|"ste
   const retests=all.filter(step=>step.facts?.retest_id);
   const steps=all.filter(step=>!step.facts?.retest_id);
   const next=steps.find(step=>step.cell.rawToken===item.next_step && isRemaining(step));
-  const exceptional=(step:StepProgress)=>step.facts?.verified_fail || step.facts?.reported_fail ||
-    step.facts?.review_required || step.facts?.retest_review || step.facts?.outcome==="review" ||
-    step.facts?.result_conflict || step.execution==="incomplete" || step.execution==="conflict";
+  const exceptional=(step:StepProgress)=>!isNotStarted(step) &&
+    (step.facts?.verified_fail || step.facts?.reported_fail || step.facts?.review_required ||
+     step.facts?.retest_review || step.facts?.outcome==="review" || step.facts?.result_conflict ||
+     step.execution==="incomplete" || step.execution==="conflict");
   const priority=steps.filter(exceptional);
   const remaining=steps.filter(step=>step!==next && !exceptional(step) && isRemaining(step));
   const pending=steps.filter(step=>step.facts?.finished==null && !exceptional(step) &&
@@ -100,7 +102,7 @@ function GroupSteps({item,steps:all,open,disabled}:Pick<DetailsProps,"item"|"ste
     return <div className="wb-group-step" key={step.cell.tokenReference+index}>
       <ActionButton size="compact" variant="quiet" icon="arrow-right" onClick={()=>open(step)}
         disabled={!step.unique || disabled}>Step {step.cell.rawToken} · {step.cell.testItem}</ActionButton>
-      {reason && <span className={stepConflict(step)?"wb-execution-conflict":
+      {reason && <span className={isNotStarted(step)?undefined:stepConflict(step)?"wb-execution-conflict":
         step.facts?.verified_fail?"wb-failed":step.facts?.reported_fail?"wb-reported":undefined}>{reason}</span>}
       {request && <span>{[request.reason,request.detail].filter(Boolean).join(" · ")}</span>}
     </div>;

@@ -27,6 +27,7 @@ export function executionLabel(step:StepProgress) {
       (step.facts.finished?' · Done':'');
   }
   if (step.facts?.outcome) {
+    if (step.facts.outcome==="not_started") return "Not started";
     if (step.execution==="tested") return "Done";
     if (step.execution==="not_tested" || step.execution==="unknown") return "Not started";
   }
@@ -261,6 +262,10 @@ export function buildProgress(plan:MatrixProjectionViewModel,completion:GroupCom
   return {steps,groups};
 }
 
+export function isNotStarted({facts,execution}:StepProgress) {
+  return facts?.outcome ? facts.outcome==="not_started" : execution==="not_tested";
+}
+
 export function matchesProgress(step: StepProgress, view: MatrixView) {
   if (!step.words.includes(view.search.trim().toLowerCase())) return false;
   const {report,group,facts} = step;
@@ -271,13 +276,15 @@ export function matchesProgress(step: StepProgress, view: MatrixView) {
     case "retest_required": return !!facts?.retest_id;
     case "remaining": return isRemaining(step);
     case "tested": return step.execution === "tested";
-    case "not_tested": return facts?.outcome ? facts.outcome==="not_started" : step.execution==="not_tested";
+    case "not_tested": return isNotStarted(step);
     case "execution_unknown": return step.execution === "unknown";
-    case "attention": return step.facts
-      ? !!(step.facts.outcome==="review" || stepConflict(step) || step.facts.review_required || step.facts.reported_fail || step.facts.retest_review || group?.management?.review ||
-           step.execution==="incomplete" ||
-           group?.status==="check_completion" || group?.status==="review_required" || group?.status==="check_matrix")
-      : !!step.executionConflict || !!group?.needs_review || ["pending","review","word_review"].includes(report);
+    case "attention":
+      if (isNotStarted(step)) return false;
+      return facts
+        ? !!(facts.outcome==="review" || stepConflict(step) || facts.review_required || facts.reported_fail || facts.retest_review ||
+             group?.management?.review || step.execution==="incomplete" ||
+             group?.status==="check_completion" || group?.status==="review_required" || group?.status==="check_matrix")
+        : !!step.executionConflict || !!group?.needs_review || ["pending","review","word_review"].includes(report);
     case "fail": return !!step.facts?.verified_fail;
     case "reported": return !!step.facts?.reported_fail;
     case "written": return step.written;

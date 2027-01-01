@@ -103,7 +103,7 @@ it.each([
   expect(stepSymbols(step)).toEqual(expected);
   expect(matchesProgress(step,{filter:'remaining',search:''})).toBe(remaining);
   expect(matchesProgress(step,{filter:'pending',search:''})).toBe(facts.outcome==='pending');
-  expect(matchesProgress(step,{filter:'attention',search:''})).toBe(!!facts.review_required);
+  expect(matchesProgress(step,{filter:'attention',search:''})).toBe(facts.outcome!=='not_started' && !!facts.review_required);
 });
 
 it('keeps management review in the attention filter when a failure has its own flag',()=>{

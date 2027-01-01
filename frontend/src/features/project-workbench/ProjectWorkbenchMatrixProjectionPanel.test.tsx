@@ -507,7 +507,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       {...base,state:"not_tested",step_token:"2",outcome:"not_started",pending:true,saved_comment:"Pending",
         word_state:"conflict",review_required:true,reasons:[reason]},
     ];
-    const summary={...counts,total:2,applicable:2,tested:1,finished:0,unknown:0,review_required:2};
+    const summary={...counts,total:2,applicable:2,tested:1,finished:0,unknown:0,review_required:1};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
     apiMocks.getReportCoverage.mockResolvedValue({matrix_id:"cm-1",pending_mappings:[],rows:[
       {group_id:"ga",row_id:"r1",step_token:"1",status:"missing",reasons:[],result_ids:[]},
@@ -524,7 +524,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(unconfirmed.textContent).toBe("2");
     expect(unconfirmed.getAttribute("data-report")).toBe("not_tested");
     expect(unconfirmed.hasAttribute("data-conflict")).toBe(false);
-    expect(screen.getByRole("button",{name:"2 steps to review"})).toBeTruthy();
+    const review=screen.getByRole("button",{name:"1 step to review"});
     expect(screen.queryByText("Group 1 · Step 1 · "+reason)).toBeNull();
     expect(screen.queryByText(reason)).toBeNull();
     await user.hover(conflict);
@@ -541,6 +541,9 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(previous.getByText(reason)).toBeTruthy();
     expect(await previous.findByRole("link",{name:"View this step in Report Workspace"})).toBeTruthy();
     fireEvent.click(previous.getByRole("button",{name:"Close details"}));
+    fireEvent.click(review);
+    expect(screen.getByRole("button",{name:"1"})).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"2"})).toBeNull();
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"pending"}});
     expect(screen.queryByRole("button",{name:"2"})).toBeNull();
   });
@@ -568,7 +571,12 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       act(()=>vi.advanceTimersByTime(300));
       expect(screen.queryByRole("tooltip")).toBeNull();
     } finally { vi.useRealTimers(); }
-    expect(button.getAttribute("aria-description")).toContain("Check report");
+    const description=button.getAttribute("aria-description");
+    if (record.outcome==="review") expect(description).toContain("Check report");
+    else {
+      expect(description).toContain("Not started");
+      expect(description).not.toContain("Check report");
+    }
   });
 
   it("puts the symbol before each full step number and leaves the wording in details and the key", async()=>{

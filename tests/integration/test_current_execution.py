@@ -185,6 +185,36 @@ def test_direct_temperature_comparison_preserves_human_choice(editor, reading, e
     assert changed["temperature_conflict"] and not changed.get("customer_exemption")
 
 
+def test_conflicting_result_enters_review_only_while_done(editor):
+    client, factory = editor
+    plan = snapshot(factory)
+    step = target(plan, 3)
+    saved = ok(client.post(DRAFTS, json=edit(**step, current_execution=True, result="35",
+                                            comment="Pass", comment_edited=True)))
+    assert saved["temperature_conflict"]
+
+    def check_review(confirmed):
+        status = ok(client.get("/api/projects/P1/group-completion"))
+        group, = status["groups"]
+        row = next(item for item in group["steps"] if item["step_token"] == "3")
+        assert row["effective_tested"] is confirmed
+        assert row["outcome"] == ("review" if confirmed else "not_started")
+        assert row["review_required"] and row["result_conflict"]
+        for summary in (group["summary"], status["summary"]):
+            assert summary["review_required"] == summary["pending_review"] == int(confirmed)
+        _, drafts = read(client, plan)
+        draft, = [item for item in drafts if item["step_token"] == "3"]
+        assert (draft["result"], draft["comment"], draft["version"]) == ("35", "Pass", saved["version"])
+
+    check_review(False)
+    revision = mark(client, 0, step)["revision"]
+    check_review(True)
+    revision = mark(client, revision, step, "clear")["revision"]
+    check_review(False)
+    mark(client, revision, step)
+    check_review(True)
+
+
 def test_display_only_threshold_edits_cannot_hide_temperature_conflict(editor):
     client, factory = editor
     step = target(snapshot(factory), 3)
