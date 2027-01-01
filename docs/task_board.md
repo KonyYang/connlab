@@ -2075,7 +2075,34 @@
       "closed_at": "2027-01-01T00:19:21.402921Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_MAIN_STEP_PLUS_ONLY": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
+      "branch": "codex/report-step-plus-only",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
+        "summary": "精简第 6 章主步骤编号旁的操作，保留加号并移除主步骤垃圾桶",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Remove the inline main-step trash button only; preserve menu deletion, confirmation, detail controls, update tests and instructions.",
+        "scope_paths": [
+          "docs/architecture/report_matrix_details.md",
+          "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+          "frontend/src/features/report-workspace/WorksheetStepActions.tsx"
+        ],
+        "risk_reasons": [],
+        "activation_head": "9a96db0d7ae46531bdc53f0541f448f430b83441",
+        "started_at": "2027-01-01T05:39:09.072210Z",
+        "updated_at": "2027-01-01T05:39:09.072210Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
