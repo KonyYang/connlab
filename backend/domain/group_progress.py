@@ -88,6 +88,12 @@ def step_progress(step, *, ordinary=False):
             'failed': 'fail', 'refer': 'refer', 'ref': 'refer'}.get(comment, 'review')
 
 
+def _awaiting_done(step):
+    if outcome := step.get('outcome'):
+        return outcome == 'not_started'
+    return step['state'] == 'not_tested' and not step['restriction']
+
+
 def group_progress(steps, *, attested, stale, prior_conflict, reliable):
     counts = execution_counts(steps)
     applicable = counts['applicable']
@@ -118,13 +124,16 @@ def group_progress(steps, *, attested, stale, prior_conflict, reliable):
     else:
         status = 'unknown'
 
-    for field in ('verified_pass', 'verified_fail', 'reported_fail', 'review_required'):
+    for field in ('verified_pass', 'verified_fail', 'reported_fail'):
         counts[field] = sum(bool(s[field]) for s in steps)
+    # Details keep the full evidence, including conclusions awaiting a new Done.
+    reviewable = [s for s in steps if not _awaiting_done(s)]
     counts.update(historical=int(historical), na_groups=int(status == 'not_applicable'),
+                  review_required=sum(bool(s['review_required']) for s in reviewable),
                   pending_review=sum(s['restriction'] != 'not_applicable' and
                                      (s['review_required'] or (s['effective_tested'] and s.get('outcome') != 'refer' and not
                                       (s['verified_pass'] or s['verified_fail'])))
-                                     for s in steps))
+                                     for s in reviewable))
     review = status in ('check_completion', 'check_execution', 'review_required', 'check_matrix')
     passed = automatic and counts['verified_pass'] == applicable and not any(
         counts[key] for key in ('verified_fail', 'reported_fail', 'review_required', 'pending_review'))

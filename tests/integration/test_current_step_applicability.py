@@ -8,7 +8,7 @@ from tests.integration.test_worksheet_drafts import DRAFTS, PLAN, confirm, edit
 from tests.integration.test_worksheet_tested import TESTED, command
 
 
-def _reopen(client, current, *, excluded, reviews=0):
+def _reopen(client, current, *, excluded, review_evidence=False):
     params = {'matrix_id': current['matrix_id']}
     report = ok(client.get(TESTED, params=params))
     workspace = ok(client.get('/api/projects/P1/group-completion'))
@@ -24,9 +24,9 @@ def _reopen(client, current, *, excluded, reviews=0):
     assert step['row_id'] == progress['row_id'] == current['row_id']
     assert step['restriction'] == progress['restriction']
     assert step['not_applicable'] == (current['step_token'] in excluded), step['reasons']
-    assert step['review_required'] == step['evidence_review_required'] == bool(reviews)
+    assert step['review_required'] == step['evidence_review_required'] == review_evidence
     for counts in (group['summary'], workspace['summary'], project['test_progress']):
-        assert counts['review_required'] == reviews
+        assert counts['review_required'] == counts['pending_review'] == 0
     drafts = ok(client.get(PLAN + '/check', params=params))['drafts']['rows']
     draft, = [r for r in drafts if r['step_token'] == current['step_token']]
     assert (draft['row_id'], draft['step_token']) == (current['row_id'], current['step_token'])
@@ -66,7 +66,7 @@ def test_unconfirmed_na_text_never_excludes_a_reordered_step(editor):
     first = target(snapshot(factory), 1)
     ok(client.post(DRAFTS, json=edit(**first, result='', comment='N/A', observation='')))
     publish(client, reorder)
-    step, draft = _reopen(client, target(snapshot(factory), 2), excluded=set(), reviews=1)
+    step, draft = _reopen(client, target(snapshot(factory), 2), excluded=set(), review_evidence=True)
     assert step['eligible'] and any('N/A' in reason for reason in step['reasons'])
     assert draft['comment'] == 'N/A' and not draft.get('excluded_from_execution')
 
