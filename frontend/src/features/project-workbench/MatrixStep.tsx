@@ -1,6 +1,6 @@
 import {memo, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
-import {ActionButton, IconButton} from "../../components/common/Actions";
+import {IconButton} from "../../components/common/Actions";
 import {StepReportEvidence} from "../report-workspace/StepReportEvidence";
 import {stepQuery} from "../report-workspace/stepLink";
 import {executionLabel, markerLabels, stepCaption, stepSymbols, stepConflict, wordConflict, groupLabel, reportLabel, type StepMarker, type StepProgress} from "./matrixProgress";
@@ -26,32 +26,23 @@ export function StepSymbol({marker}:{marker:StepMarker}) {
   </span>;
 }
 
-function StepFacts({step,loading,compact=false}: {step:StepProgress;loading:boolean;compact?:boolean}) {
+function StepFacts({step,loading}: {step:StepProgress;loading:boolean}) {
   const {cell,group,facts} = step;
   const status=loading ? markerLabels.loading[1] : facts ? reportLabel(step) :
     [markerLabels.unavailable[1],!step.unique && reportLabel(step)].filter(Boolean).join(" · ");
-  const execution=loading ? "…" : executionLabel(step);
-  const chapterStatus=compact && status.startsWith(execution+" · ") ? status.slice(execution.length+3) : status;
-  const issue=compact && !loading && (facts?.result_conflict || step.executionConflict ||
-    facts?.reasons?.find(reason=>reason && !status.includes(reason)));
   return <>
     <strong>{cell.groupLabel} · Step {cell.rawToken} · {cell.testItem}</strong>
-    {issue && !status.includes(issue) && <p className="wb-step-hint-reason">{issue}</p>}
     <dl>
-      {!compact && <>
-        {cell.description && cell.description !== cell.testItem && <><dt>Description</dt><dd>{cell.description}</dd></>}
-        <dt>Method</dt><dd>{cell.method || "—"}</dd>
-        <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
-      </>}
-      {(!compact || cell.requirement) && <><dt>Requirement</dt><dd>{cell.requirement || "—"}</dd></>}
-      {!compact && <>
-        <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
-        <dt>Group</dt><dd>{group ? groupLabel(group) : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
-      </>}
-      <dt>Execution</dt><dd>{execution}
-        {!compact && step.executionConflict && <div className="wb-execution-conflict">{step.executionConflict}</div>}</dd>
-      <dt>Chapter 6</dt><dd><span className={!compact && wordConflict(facts)?"wb-execution-conflict":undefined}>{chapterStatus}</span>
-        {!compact && Array.from(new Set([facts?.result_conflict,...facts?.reasons ?? []])).map(reason =>
+      {cell.description && cell.description !== cell.testItem && <><dt>Description</dt><dd>{cell.description}</dd></>}
+      <dt>Method</dt><dd>{cell.method || "—"}</dd>
+      <dt>Condition</dt><dd>{cell.condition || "—"}</dd>
+      <dt>Requirement</dt><dd>{cell.requirement || "—"}</dd>
+      <dt>Samples</dt><dd>{cell.sampleQuantityExpression}</dd>
+      <dt>Group</dt><dd>{group ? groupLabel(group) : loading ? "…" : "Unknown"}{group?.historical && " · Historical"}</dd>
+      <dt>Execution</dt><dd>{loading ? "…" : executionLabel(step)}
+        {step.executionConflict && <div className="wb-execution-conflict">{step.executionConflict}</div>}</dd>
+      <dt>Chapter 6</dt><dd><span className={wordConflict(facts)?"wb-execution-conflict":undefined}>{status}</span>
+        {Array.from(new Set([facts?.result_conflict,...facts?.reasons ?? []])).map(reason =>
           reason && reason!==step.executionConflict && <div key={reason}
             className={reason===facts?.result_conflict?"wb-execution-conflict":undefined}>{reason}</div>)}</dd>
       {facts?.saved_comment && <><dt>Comment</dt><dd>{facts.saved_comment}</dd></>}
@@ -85,10 +76,9 @@ function Evidence({step,loading,close,openReport}: {step:StepProgress; loading:b
   </dialog>;
 }
 
-// The popover is outside the scrollable table. Hover and focus only use the
-// already loaded plan and worksheet summary, never the full coverage reader.
-function Hint({step,loading,button,inspect,dismiss}: {
-  step:StepProgress; loading:boolean; button:HTMLButtonElement; inspect:()=>void; dismiss:()=>void;
+// The tooltip stays outside the scrollable table and uses the saved worksheet result.
+function Hint({result,button,dismiss}: {
+  result:string; button:HTMLButtonElement; dismiss:()=>void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -108,11 +98,7 @@ function Hint({step,loading,button,inspect,dismiss}: {
       window.removeEventListener("resize",hide);
     };
   },[button,dismiss]);
-  return <div className="wb-step-hint" ref={box} role="region" aria-label="Step summary">
-    <StepFacts step={step} loading={loading} compact/>
-    {step.unique && <ActionButton icon="reports" size="compact" variant="quiet" tabIndex={-1}
-      onMouseDown={event => event.preventDefault()} onClick={inspect}>Report evidence · F2</ActionButton>}
-  </div>;
+  return <div className="wb-step-hint" ref={box} role="tooltip">{result}</div>;
 }
 
 function describeStep(step:StepProgress, loading:boolean, risks:StepMarker[]) {
@@ -143,16 +129,17 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
   const {cell,unique} = step;
   const [main,...risks]=stepSymbols(step,loading);
   const description=describeStep(step,loading,risks);
+  const result=!loading && step.execution==="tested" ? step.facts?.saved_result?.trim() : undefined;
   return <span className="wb-step"
-    onMouseEnter={() => { if (!details) timer.current = window.setTimeout(() => setShow(true),250); }}
+    onMouseEnter={() => { if (result && !details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
       ref={button} type="button" data-report={main} data-conflict={stepConflict(step) ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
-      aria-description={[cell.groupLabel,cell.testItem,description,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
+      aria-description={[cell.groupLabel,cell.testItem,description,result,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
       aria-keyshortcuts="F2"
-      onFocus={() => { if (!restoring.current && !details) setShow(true); }}
+      onFocus={() => { if (result && !restoring.current && !details) setShow(true); }}
       onBlur={hide}
       onContextMenu={event => {event.preventDefault(); inspect();}}
       onKeyDown={event => {
@@ -167,8 +154,8 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
       </span>
       {risks.map(key=><StepSymbol key={key} marker={key}/>)}
     </button>
-    {show && !details && button.current && createPortal(
-      <Hint step={step} loading={loading} button={button.current} inspect={inspect} dismiss={hide}/>,document.body)}
+    {show && result && !details && button.current && createPortal(
+      <Hint result={result} button={button.current} dismiss={hide}/>,document.body)}
     {details && createPortal(<Evidence step={step} loading={loading} close={() => setDetails(false)}
       openReport={() => { if (button.current) activate(cell,button.current,true); }}/>,document.body)}
   </span>;

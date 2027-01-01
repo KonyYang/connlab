@@ -496,7 +496,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(status.textContent).not.toMatch(/Pass|Review/);
   });
 
-  it("shows the conflict on the step and in its summary, with full facts available in details",async()=>{
+  it("shows only the saved result of a Done step and keeps the conflict in F2 details",async()=>{
     const user=userEvent.setup();
     progressPreview("cm-1",["1","2"]);
     const base={group_id:"ga",row_id:"r1",finished:false,reasons:[]};
@@ -522,14 +522,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByText("Group 1 · Step 1 · "+reason)).toBeNull();
     expect(screen.queryByText(reason)).toBeNull();
     await user.hover(conflict);
-    const hint=within(await screen.findByRole("region",{name:"Step summary"}));
-    expect(hint.getByText("Group 1 · Step 1 · Visual")).toBeTruthy();
-    for (const value of [reason,"Done","Review required","Damage","Pass","No damage"]) {
-      expect(hint.getByText(value)).toBeTruthy();
-    }
-    expect(hint.queryByText("Inspect")).toBeNull();
-    expect(hint.queryByText("10x")).toBeNull();
-    expect(hint.queryByText("3+3")).toBeNull();
+    const result=await screen.findByText("Damage");
+    expect(result.closest(".wb-step-hint")?.textContent).toBe("Damage");
     expect(apiMocks.getReportCoverage).not.toHaveBeenCalled();
     fireEvent.keyDown(conflict,{key:"F2"});
     const details=within(screen.getByRole("dialog",{name:"Step details"}));
@@ -540,24 +534,30 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("button",{name:"2"})).toBeNull();
   });
 
-  it("shows the Report review reason for a conflict without current measurements",async()=>{
+  it.each([
+    {state:"not_tested",saved_result:"Draft damage"},
+    {state:"tested",effective_tested:false,saved_result:"Previous damage"},
+    {state:"tested",effective_tested:true,saved_result:"  "},
+  ])("hides the result tooltip for a non-Done step or a blank result (%j)",async record=>{
     progressPreview("cm-1",["1"]);
     const reasons=["Check the current result and its Matrix conditions in Report.","Review the previous decision."];
-    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"not_tested",outcome:"not_started",
-      word_state:"conflict",reasons}];
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",outcome:"not_started",
+      word_state:"conflict",reasons,...record}];
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({groups:[{...initial,steps}]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     await screen.findByText("0/1 tested");
     const button=await screen.findByRole("button",{name:"1"});
     expect(button.hasAttribute("data-conflict")).toBe(true);
     fireEvent.focus(button);
-    const hint=within(screen.getByRole("region",{name:"Step summary"}));
-    expect(hint.getByText(reasons[0])).toBeTruthy();
-    expect(hint.getByText("Check report · Conflicting result")).toBeTruthy();
-    expect(hint.getAllByText(/Not started/)).toHaveLength(1);
-    expect(hint.queryByText(reasons[1])).toBeNull();
-    expect(hint.queryByText("Saved result")).toBeNull();
-    expect(hint.queryByText("Comment")).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.blur(button);
+    vi.useFakeTimers();
+    try {
+      fireEvent.mouseEnter(button);
+      act(()=>vi.advanceTimersByTime(300));
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    } finally { vi.useRealTimers(); }
+    expect(button.getAttribute("aria-description")).toContain("Check report");
   });
 
   it("puts the symbol before each full step number and leaves the wording in details and the key", async()=>{
@@ -567,7 +567,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const steps=[
       {...base,step_token:"1",pending:true,saved_comment:"Pending",review_required:true,reasons:["Check observation"]},
       {...base,step_token:"3(a)",verified_pass:true,saved_comment:"Pass"},
-      {...base,step_token:"2",verified_fail:true,saved_comment:"Failed"},
+      {...base,step_token:"2",verified_fail:true,saved_comment:"Failed",saved_result:"Crack found"},
     ];
     let deliver!:()=>void;
     const summary={...counts,total:3,applicable:3,tested:3,unknown:0,review_required:1,verified_pass:1,verified_fail:1};
@@ -582,7 +582,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(one.getAttribute("aria-description")).toContain("Loading status");
     expect(one.getAttribute("aria-description")).not.toContain("Unable to verify");
     fireEvent.focus(one);
-    expect(screen.getByRole("region",{name:"Step summary"}).textContent).toContain("Loading status");
+    expect(screen.queryByRole("tooltip")).toBeNull();
     await act(async()=>deliver());
     expect(screen.getByText("3/3 tested · 1 decision pending")).toBeTruthy();
     expect(one.textContent).toBe("?1!");
@@ -591,15 +591,12 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
     expect(one.getAttribute("aria-description")?.match(/Pending/g)).toHaveLength(1);
     expect(one.getAttribute("aria-description")?.match(/Review required/g)).toHaveLength(1);
-    const hint=screen.getByRole("region",{name:"Step summary"});
-    expect(hint.textContent).not.toContain("Loading status");
-    expect(hint.textContent).toContain("Check observation");
-    expect(hint.textContent).toContain("Pending");
-    fireEvent.keyDown(one,{key:"Escape"});
-    expect(screen.queryByRole("region",{name:"Step summary"})).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
     const two=screen.getByRole("button",{name:"2"});
     fireEvent.focus(two);
-    expect(within(screen.getByRole("region",{name:"Step summary"})).getByText("Failed")).toBeTruthy();
+    expect(screen.getByRole("tooltip").textContent).toBe("Crack found");
+    fireEvent.keyDown(two,{key:"Escape"});
+    expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.blur(two);
     const key=screen.getByText("Step status");
     fireEvent.click(key);
@@ -608,15 +605,17 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
   });
 
-  it("dismisses the step summary on window resize without changing keyboard focus",async()=>{
+  it("dismisses the result tooltip on window resize without changing keyboard focus",async()=>{
     progressPreview("cm-1",["3(a)"]);
-    apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot());
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"3(a)",state:"tested",saved_result:"Damage"}];
+    apiMocks.getGroupCompletion.mockResolvedValueOnce(snapshot({groups:[{...initial,steps}]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     await screen.findByText("0/1 tested");
     const step=screen.getByRole("button",{name:"3(a)"});
     act(()=>step.focus());
     const description=step.getAttribute("aria-description");
-    const hint=screen.getByRole("region",{name:"Step summary"});
+    const hint=screen.getByRole("tooltip");
+    expect(hint.textContent).toBe("Damage");
     fireEvent.scroll(hint);
     expect(hint.isConnected).toBe(true);
     fireEvent(window,new Event("resize"));
@@ -674,7 +673,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const one=screen.getByRole("button",{name:"1"});
     expect(one.textContent).toBe("⊘1");
     fireEvent.focus(one);
-    expect(screen.getByRole("region",{name:"Step summary"}).textContent).toContain("Unable to verify");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(one.getAttribute("aria-description")).toContain("Unable to verify");
     expect(screen.getByRole("alert").textContent).toContain("Refresh");
   });
 
@@ -761,7 +761,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const rows = [{...base,step_token:"3"}, {...base,step_token:"3(a)"}];
 
     const summary={...counts,applicable:2,total:2,tested:1,unknown:0,conflict:1};
-    const steps=[{...rows[0],state:"tested"},{...rows[1],state:"tested",restriction:"conflict",blocked}];
+    const steps=[{...rows[0],state:"tested"},{...rows[1],state:"tested",restriction:"conflict",blocked,saved_result:"Earlier reading"}];
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({revision:2,summary,groups:[{...initial,summary,steps,status:"check_execution"}]}));
     const open = vi.fn();
     render(<LaunchWorksheet.Provider value={open}><ProjectWorkbenchMatrixProjectionPanel projectId="P1"/></LaunchWorksheet.Provider>);
@@ -773,7 +773,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(target.hasAttribute("data-conflict")).toBe(true);
     expect(screen.queryByText("Group 1 · Step 3(a) · "+blocked)).toBeNull();
     fireEvent.focus(target);
-    expect(within(screen.getByRole("region",{name:"Step summary"})).getByText(blocked)).toBeTruthy();
+    expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.click(target);
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
     const current={...summary,conflict:0,applicable:1,not_applicable:1};
@@ -862,12 +862,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
       expect(token(step).getAttribute("aria-description")).toContain(report);
     }
     fireEvent.focus(token("3"));
-    const hint=within(screen.getByRole("region",{name:"Step summary"}));
-    expect(hint.getByText("No damage")).toBeTruthy();
-    expect(hint.queryByText("10x")).toBeNull();
-    expect(hint.queryByText("Inspect")).toBeNull();
-    fireEvent.keyDown(token("3"), {key:"Escape"});
-    expect(screen.queryByRole("region",{name:"Step summary"})).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
 
