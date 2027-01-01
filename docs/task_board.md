@@ -2069,7 +2069,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2078,7 +2078,7 @@
         "project-report-workspace",
         "report-office-validation"
       ],
-      "integrated_head": null,
+      "integrated_head": "de3035c2f30edceb84e97e24afa61913969571c6",
       "task": {
         "task_id": "TASK_REPORT_MATRIX_DETAILS",
         "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
@@ -2109,9 +2109,98 @@
         ],
         "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
         "started_at": "2027-01-01T00:27:58.243577Z",
-        "updated_at": "2027-01-01T00:27:58.243577Z",
+        "updated_at": "2027-01-01T00:53:59.710864Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_MATRIX_DETAILS",
+          "subject": "989b8626b32fa31ea7db220e00a458c12c0c2123",
+          "summary": "存量内部报告按步骤核验结果归属并保存第 6 章执行明细。常驻 ＋ 分开控制计划和明细，保留历史记录、受保护资料与原文件。",
+          "scope_ok": true,
+          "changed_paths": [
+            "backend/application/matrix_editor_session_contracts.py",
+            "backend/application/matrix_editor_session_service.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/detail_parents.py",
+            "backend/application/report_authoring/execution_details.py",
+            "backend/application/report_authoring/save_results.py",
+            "backend/application/report_authoring/worksheet_adoption.py",
+            "backend/infrastructure/project_library/ownership.py",
+            "backend/infrastructure/project_library/worksheet_details.py",
+            "backend/infrastructure/storage/repositories/confirmed_matrix_authority.py",
+            "backend/infrastructure/storage/repositories/current_matrix.py",
+            "backend/infrastructure/storage/repositories/results_worksheet.py",
+            "backend/infrastructure/storage/repositories/step_continuity.py",
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
+            "frontend/src/features/report-workspace/ExecutionStructure.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepActions.tsx",
+            "frontend/src/features/report-workspace/executionDetails.test.ts",
+            "frontend/src/features/report-workspace/previewInputs.ts",
+            "frontend/src/features/report-workspace/reportSteps.css",
+            "frontend/src/features/report-workspace/useCurrentDraft.ts",
+            "frontend/src/features/report-workspace/useWorksheet.ts",
+            "frontend/src/features/report-workspace/worksheetEdits.ts",
+            "tests/integration/test_legacy_detail_continuity.py",
+            "tests/integration/test_legacy_detail_package.py",
+            "tests/integration/test_legacy_execution_details.py",
+            "tests/integration/test_report_plan_steps.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "两组定向 Python 回归共 141 项通过。另 1 项已安装 Word 回归单独运行两次均通过。Word.Quit 出现的 COM 0x800706be 调试栈在 c13745b2 同样复现，两边均正常退出且未遗留 Word。"
+            },
+            {
+              "status": "passed",
+              "summary": "前端全套 2711 通过、1 跳过，类型检查与生产构建通过。"
+            },
+            {
+              "status": "passed",
+              "summary": "DL-2026-12-006 一致性隔离副本实测常驻入口、3-1/3-2、重开与组进度。两版 Matrix、原 29 次工作表修订、8 条执行日志和 18 份文件不变。实际 Word 与网页预览 11 页逐页文字和像素一致。未重跑全仓 Python 和整套 Office。"
+            },
+            {
+              "status": "passed",
+              "summary": "提交 989b8626 上使用第二份全新隔离副本经实际接口重放 v5 到 v8，与浏览器一致。历史计划改动与错误 Done 均返回 409。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "compat_planner 独立核对旧版计划、原有正文及可安全接收的回执。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "主控及 legacy_ui、compat_storage、compat_package 完成存量明细、计划准入、项目包和受保护边界回归。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "compat_review 对精确提交复审，已有报告换版、旧包校验、方法润色和最后一条明细保护均已核对，15 项探针通过。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "compat_qa 独立复验隔离副本、32 项回归、冲突场景及 11 页 Word 对比。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "compat_integrate 核对登记分支、Git 父提交、32 个范围内路径、干净工作树及验收证据。由版本 2 写入器校验合并树。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "989b8626b32fa31ea7db220e00a458c12c0c2123",
+            "primary_before": "c13745b23f048fe581e2b707d4e2b707e32addae",
+            "integrated_head": "de3035c2f30edceb84e97e24afa61913969571c6",
+            "recovered": false
+          }
+        }
       }
     }
   }
