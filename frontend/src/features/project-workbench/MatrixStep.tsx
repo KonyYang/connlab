@@ -134,7 +134,8 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
     onMouseEnter={() => { if (result && !details) timer.current = window.setTimeout(() => setShow(true),250); }}
     onMouseLeave={hide}>
     <button
-      ref={button} type="button" data-report={main} data-conflict={stepConflict(step) ? true : undefined}
+      ref={button} type="button" data-report={main}
+      data-conflict={main!=="not_tested" && stepConflict(step) ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
       aria-description={[cell.groupLabel,cell.testItem,description,result,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}

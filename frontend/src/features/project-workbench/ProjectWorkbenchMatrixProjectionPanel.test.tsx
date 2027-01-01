@@ -504,12 +504,14 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const steps=[
       {...base,state:"tested",step_token:"1",outcome:"review",result_conflict:reason,reasons:[reason],
         saved_result:"Damage",saved_comment:"Pass",review_required:true},
-      {...base,state:"not_tested",step_token:"2",outcome:"not_started",pending:true,saved_comment:"Pending"},
+      {...base,state:"not_tested",step_token:"2",outcome:"not_started",pending:true,saved_comment:"Pending",
+        word_state:"conflict",review_required:true,reasons:[reason]},
     ];
-    const summary={...counts,total:2,applicable:2,tested:1,finished:0,unknown:0,review_required:1};
+    const summary={...counts,total:2,applicable:2,tested:1,finished:0,unknown:0,review_required:2};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,groups:[{...initial,summary,status:"in_progress",steps}]}));
     apiMocks.getReportCoverage.mockResolvedValue({matrix_id:"cm-1",pending_mappings:[],rows:[
       {group_id:"ga",row_id:"r1",step_token:"1",status:"missing",reasons:[],result_ids:[]},
+      {group_id:"ga",row_id:"r1",step_token:"2",status:"missing",reasons:[],result_ids:[]},
     ]});
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     await screen.findByText("0/2 completed");
@@ -518,7 +520,11 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(conflict.classList.contains("is-selected")).toBe(true);
     expect(conflict.hasAttribute("data-conflict")).toBe(true);
     expect(conflict.getAttribute("aria-description")).toContain(reason);
-    expect(screen.getByRole("button",{name:"2"}).textContent).toBe("2");
+    const unconfirmed=screen.getByRole("button",{name:"2"});
+    expect(unconfirmed.textContent).toBe("2");
+    expect(unconfirmed.getAttribute("data-report")).toBe("not_tested");
+    expect(unconfirmed.hasAttribute("data-conflict")).toBe(false);
+    expect(screen.getByRole("button",{name:"2 steps to review"})).toBeTruthy();
     expect(screen.queryByText("Group 1 · Step 1 · "+reason)).toBeNull();
     expect(screen.queryByText(reason)).toBeNull();
     await user.hover(conflict);
@@ -530,24 +536,29 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     for (const value of ["Inspect","10x","3+3",reason]) expect(details.getByText(value)).toBeTruthy();
     expect(await details.findByRole("link",{name:"View this step in Report Workspace"})).toBeTruthy();
     fireEvent.click(details.getByRole("button",{name:"Close details"}));
+    fireEvent.keyDown(unconfirmed,{key:"F2"});
+    const previous=within(screen.getByRole("dialog",{name:"Step details"}));
+    expect(previous.getByText(reason)).toBeTruthy();
+    expect(await previous.findByRole("link",{name:"View this step in Report Workspace"})).toBeTruthy();
+    fireEvent.click(previous.getByRole("button",{name:"Close details"}));
     fireEvent.change(screen.getByRole("combobox"),{target:{value:"pending"}});
     expect(screen.queryByRole("button",{name:"2"})).toBeNull();
   });
 
   it.each([
-    {state:"not_tested",saved_result:"Draft damage"},
-    {state:"tested",effective_tested:false,saved_result:"Previous damage"},
-    {state:"tested",effective_tested:true,saved_result:"  "},
+    {state:"not_tested",outcome:"not_started",saved_result:"Draft damage"},
+    {state:"tested",outcome:"not_started",effective_tested:false,saved_result:"Previous damage"},
+    {state:"tested",outcome:"review",effective_tested:true,saved_result:"  "},
   ])("hides the result tooltip for a non-Done step or a blank result (%j)",async record=>{
     progressPreview("cm-1",["1"]);
     const reasons=["Check the current result and its Matrix conditions in Report.","Review the previous decision."];
-    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",outcome:"not_started",
-      word_state:"conflict",reasons,...record}];
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",word_state:"conflict",reasons,...record}];
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({groups:[{...initial,steps}]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     await screen.findByText("0/1 tested");
     const button=await screen.findByRole("button",{name:"1"});
-    expect(button.hasAttribute("data-conflict")).toBe(true);
+    expect(button.hasAttribute("data-conflict")).toBe(record.outcome==="review");
+    expect(button.textContent).toBe(record.outcome==="review" ? "!1" : "1");
     fireEvent.focus(button);
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.blur(button);
@@ -585,7 +596,7 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     await act(async()=>deliver());
     expect(screen.getByText("3/3 tested · 1 decision pending")).toBeTruthy();
-    expect(one.textContent).toBe("?1!");
+    expect(one.textContent).toBe("?1");
     expect(one.hasAttribute("data-conflict")).toBe(false);
     expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("✓3(a)");
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
