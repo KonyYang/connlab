@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_WORKBENCH_CONFLICT_COLOR",
+    "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
     "tier": "micro",
-    "subject": "13dd292a89fa39e157f1d184a0cd419689b056d8",
-    "summary": "统一工作台冲突步骤按钮和悬浮提醒的底色",
+    "subject": "b800c98291d285290f2e5d254b712c416070c226",
+    "summary": "精简第 6 章主步骤编号旁的操作，保留加号并移除主步骤垃圾桶",
     "disposition": "completed",
-    "decision_ref": "用户对刚交付的工作台冲突步骤配色微任务明确回复“关闭任务”。",
-    "closed_at": "2027-01-01T07:27:49.756764Z"
+    "decision_ref": "用户明确选择本地关闭「主步骤加号」，登记本次只显示已 Done 的 Result 微任务。",
+    "closed_at": "2027-01-01T08:52:00.555754Z"
   },
   "retained_history": [
     {
@@ -2100,71 +2100,18 @@
       "disposition": "completed",
       "decision_ref": "用户对本会话刚交付的工作台悬浮提示优化明确回复“关闭任务”。",
       "closed_at": "2027-01-01T07:06:12.198686Z"
+    },
+    {
+      "task_id": "TASK_WORKBENCH_CONFLICT_COLOR",
+      "tier": "micro",
+      "subject": "13dd292a89fa39e157f1d184a0cd419689b056d8",
+      "summary": "统一工作台冲突步骤按钮和悬浮提醒的底色",
+      "disposition": "completed",
+      "decision_ref": "用户对刚交付的工作台冲突步骤配色微任务明确回复“关闭任务”。",
+      "closed_at": "2027-01-01T07:27:49.756764Z"
     }
   ],
   "tasks": {
-    "TASK_REPORT_MAIN_STEP_PLUS_ONLY": {
-      "slot": "micro",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
-      "branch": "codex/report-step-plus-only",
-      "resources": [],
-      "integrated_head": "a4b09b1e1cc7b29053a9923fc9a3ae962515c3d8",
-      "task": {
-        "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
-        "summary": "精简第 6 章主步骤编号旁的操作，保留加号并移除主步骤垃圾桶",
-        "tier": "micro",
-        "route": "sol_direct",
-        "scope": "Remove the inline main-step trash button only; preserve menu deletion, confirmation, detail controls, update tests and instructions.",
-        "scope_paths": [
-          "docs/architecture/report_matrix_details.md",
-          "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
-          "frontend/src/features/report-workspace/WorksheetStepActions.tsx"
-        ],
-        "risk_reasons": [],
-        "activation_head": "9a96db0d7ae46531bdc53f0541f448f430b83441",
-        "started_at": "2027-01-01T05:39:09.072210Z",
-        "updated_at": "2027-01-01T05:43:23.097635Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
-          "subject": "b800c98291d285290f2e5d254b712c416070c226",
-          "summary": "移除第 6 章主步骤编号旁的删除按钮，保留菜单删除与确认，＋ 直接添加小步骤，保留明细删除按钮。",
-          "scope_ok": true,
-          "changed_paths": [
-            "docs/architecture/report_matrix_details.md",
-            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
-            "frontend/src/features/report-workspace/WorksheetStepActions.tsx"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "113 tests passed across ReportStepWorkflow, ReportResultsChapter and reportStepPlan. Two cases failed on the pre-change UI."
-            },
-            {
-              "status": "passed",
-              "summary": "Group H isolated Chrome at 887 and 1143 px: 11 main steps, 2 child rows, menu delete/cancel, plus opens next substep, plan and drafts unchanged."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the three-file diff, tests, screenshots and scope. git diff --check passed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "b800c98291d285290f2e5d254b712c416070c226",
-            "primary_before": "f8f7934d205fa148ae52a1f4851c7b5bd39e2058",
-            "integrated_head": "a4b09b1e1cc7b29053a9923fc9a3ae962515c3d8",
-            "recovered": false
-          }
-        }
-      }
-    },
     "TASK_QA_SCRATCH_LIFECYCLE": {
       "slot": "main",
       "state": "ready_for_close",
@@ -2249,6 +2196,32 @@
           "summary": "Fixed QA scratch parent, process-local temp, serial launch lease, legacy direct path rejection, 15 GiB Windows disk reserve, and preserved existing ownership/retention.",
           "schema": "connlab.sol-task-report"
         }
+      }
+    },
+    "TASK_WORKBENCH_DONE_RESULT_HINT": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-result-tooltip",
+      "branch": "codex/workbench-done-result-hint",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKBENCH_DONE_RESULT_HINT",
+        "summary": "工作台悬浮仅显示已 Done 的步骤结果",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Only show the saved Result in the step hover and keyboard-focus tooltip when the effective execution state is Done and a result exists. Preserve the full F2 and context-menu details and existing status markers.",
+        "scope_paths": [
+          "frontend/src/features/project-workbench/MatrixStep.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+          "frontend/src/features/project-workbench/workbenchMatrix.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
+        "started_at": "2027-01-01T08:52:00.853878Z",
+        "updated_at": "2027-01-01T08:52:00.853878Z",
+        "checkpoint": null,
+        "report": null
       }
     }
   }
