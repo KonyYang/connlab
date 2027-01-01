@@ -147,6 +147,10 @@ def _unconfirmed(service, inputs, info, data, read, current_rows):
         group, step = _target(plan, fact)
         entry = cells.get(_key(group, step))
         evidence = status[key]
+        if (entry and evidence.get('linked') and evidence.get('verified_fail')
+                and _verdict(entry[2][1]) in ('pass', 'accept')):
+            raise OutputStepReview(plan, group, step,
+                                   'The linked measurement failed. Compare this result and Comment with its evidence.')
         if key in current_rows:
             row = current_rows[key]
             if not matches_table(step, entry) or _cells(row) != entry[2]:

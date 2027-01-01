@@ -12,6 +12,7 @@ from .delivery_scope import STEP_KEYS, step_key
 from .detail_parents import detail_blocker, retained_parent, retained_workspace
 from .internal_state import blank_result_grid
 from .preview_rows import pending_edits
+from .resistance_targets import retained_dataset_steps
 from .worksheet_adoption import Comparison, _compatible, _index, _key, _professional, _cells, matches_table
 from .worksheet_drafts import _digest, _target, authored_fields
 
@@ -162,6 +163,8 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
     affected = set(pending)
     _review_measurements(measurements.values(), affected)
     linked = {step_key(item) for item in result['blocked']}
+    if result['rows']:
+        linked.update(retained_dataset_steps(ws, matrix))
     # A chapter save must not install independently saved results into the template's
     # original step order. Preview and generation project them onto the current plan.
     independent = comparison.independent_steps(result) if current_rows is None and live['status'] == 'current' else set()
@@ -228,6 +231,11 @@ def select_rows(service, inputs, data, info, *, current_rows=None):
             if previous and previous['matrix_id'] != matrix['matrix_id']:
                 previous = None
             target = _body_target(row, originals[key], entry, live, previous)
+            if (target and specialist and entry and any(entry[2])
+                    and (key in linked or measure and measure.get('status') == 'confirmed')):
+                info['excluded'].append(_notice(item, 'conflict',
+                    'Review the linked measurement before using a manual result for this step.'))
+                continue
             if target and matches_table(step, entry):
                 ready[key] = target
             elif row.get('word_state') == 'conflict' and not row.get('measurement_id'):

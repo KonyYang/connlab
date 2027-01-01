@@ -111,7 +111,7 @@ def preserve_withdrawal(values, previous):
 
 
 def ordinary_history_keys(service, plan, drafts):
-    """A legacy command needs the editor projection only before the first ordinary write."""
+    """Guard ordinary signatures even if current evidence blocks editing. Specialist reviews own their own rows."""
     protected, candidates = set(), set()
     for row in drafts:
         if not row:
@@ -123,18 +123,17 @@ def ordinary_history_keys(service, plan, drafts):
             candidates.add(step_key(row))
     if candidates:
         from .internal_state import is_internal
-        from .worksheet_adoption import worksheet_check
         state = service.authoring.repository.get(plan['project_id'])
         if state.outputs and is_internal(state):
-            view = worksheet_check(service, service.authoring.measurement_store, plan['project_id'], plan['matrix_id'])
-            protected.update(step_key(row) for row in view['drafts']['rows']
-                             if row.get('historical_decision') and step_key(row) in candidates)
+            # The single-row save verifies the physical source, execution and evidence.
+            # A missing edit authorization must never grant a less restricted legacy write.
+            protected.update(candidates)
     return protected
 
 
 def check_legacy_action(protected, key):
     if key in protected:
-        raise Conflict('This step now uses ordinary results. Edit it directly in Chapter 6 to keep its history.')
+        raise Conflict('Review the original evidence in Chapter 6. Edit ordinary results there to keep their history.')
 
 
 def _normalized(text):

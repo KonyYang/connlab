@@ -441,6 +441,37 @@ def test_ordinary_signature_does_not_bypass_protected_evidence(legacy, signed, p
     children = _children()
     split = save(plan, children, parent['version'], number=1, adopt_into=children[0]['detail_id'], expected_done=True)
     assert client.post(DRAFTS, json=current_edit).status_code in (409, 423)
+    old_edit = dict(current_edit, result='Misleading result', observation='Misleading result', comment='Pass')
+    old_edit.pop('current_execution')
+    assert client.post(DRAFTS, json=old_edit).status_code in (409, 423)
+    batch = dict(batch_id=str(uuid4()), action='save', review_token=checked['review_token'], rows=[old_edit])
+    answer = client.post(BATCH, json=batch)
+    if answer.status_code == 200:
+        assert not answer.json()['rows'] and answer.json()['skipped'][0]['step_token'] == '1'
+    else:
+        assert answer.status_code in (409, 423)
     assert client.post(DETAILS, json=split).status_code in (409, 423)
     assert _record(legacy, plan, parent['version']) == original and _stored(legacy) == before
     assert not _record(legacy, plan, parent['version'] + 1)
+
+
+def test_retained_professional_failure_prevents_a_conflicting_legacy_pass_in_word(legacy, signed, render):
+    plan, parent = signed
+    client = legacy['client']
+    row, = drafts(client, plan)
+    seed_llcr(legacy, outcome='fail', all_steps=True)
+    # Previously stored with the older text-only API. Its audit record stays recoverable.
+    values = _edit(plan, row, 'Misleading result', 'Pass')
+    for name in ('current_execution', 'request_id', 'matrix_id', 'expected_version'):
+        values.pop(name)
+    old = dict(values, version=parent['version'] + 1, decision=None, body_fields={'result': 'set', 'comment': 'set'})
+    with legacy['factory'].begin() as db:
+        WorksheetRepository(db).append('P1', plan['matrix_id'], old, str(uuid4()), '2' * 64,
+                                       parent['decision']['confirmed_at'])
+    assert progress(client)['steps'][0]['verified_fail']
+    retained, = drafts(client, plan)
+    assert retained['result'] == old['result'] and retained['comment'] == old['comment']
+    blocked = preview(legacy)
+    assert blocked.status_code == 409 and 'Step 1' in blocked.text, blocked.text[:400]
+    assert action(client, 'inspect-output', enter(client), **_current(legacy)).status_code == 409
+    assert not render.docs and _record(legacy, plan, old['version']) == old
