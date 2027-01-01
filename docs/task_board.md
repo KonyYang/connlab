@@ -2078,11 +2078,11 @@
   "tasks": {
     "TASK_REPORT_MAIN_STEP_PLUS_ONLY": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-step-plus-only",
       "resources": [],
-      "integrated_head": null,
+      "integrated_head": "a4b09b1e1cc7b29053a9923fc9a3ae962515c3d8",
       "task": {
         "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
         "summary": "精简第 6 章主步骤编号旁的操作，保留加号并移除主步骤垃圾桶",
@@ -2097,9 +2097,45 @@
         "risk_reasons": [],
         "activation_head": "9a96db0d7ae46531bdc53f0541f448f430b83441",
         "started_at": "2027-01-01T05:39:09.072210Z",
-        "updated_at": "2027-01-01T05:39:09.072210Z",
+        "updated_at": "2027-01-01T05:43:23.097635Z",
         "checkpoint": null,
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
+          "subject": "b800c98291d285290f2e5d254b712c416070c226",
+          "summary": "移除第 6 章主步骤编号旁的删除按钮，保留菜单删除与确认，＋ 直接添加小步骤，保留明细删除按钮。",
+          "scope_ok": true,
+          "changed_paths": [
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepActions.tsx"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "113 tests passed across ReportStepWorkflow, ReportResultsChapter and reportStepPlan. Two cases failed on the pre-change UI."
+            },
+            {
+              "status": "passed",
+              "summary": "Group H isolated Chrome at 887 and 1143 px: 11 main steps, 2 child rows, menu delete/cancel, plus opens next substep, plan and drafts unchanged."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Self-reviewed the three-file diff, tests, screenshots and scope. git diff --check passed."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "b800c98291d285290f2e5d254b712c416070c226",
+            "primary_before": "f8f7934d205fa148ae52a1f4851c7b5bd39e2058",
+            "integrated_head": "a4b09b1e1cc7b29053a9923fc9a3ae962515c3d8",
+            "recovered": false
+          }
+        }
       }
     }
   }
