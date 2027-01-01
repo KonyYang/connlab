@@ -4,7 +4,7 @@ import {ActionBar, ActionButton, SearchField} from "../../components/common/Acti
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
-import {buildProgress, defaultView, stepSymbols, markerLabels, groupLabel as groupStatusLabel, groupProgress,
+import {buildProgress, defaultView, stepMarker, markerLabels, groupLabel as groupStatusLabel, groupProgress,
   executionSummary, reviewCount, filters, matchesProgress, hasCurrentFailure, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep,StepSymbol} from "./MatrixStep";
@@ -166,7 +166,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   };
   const steps = Array.from(progress?.steps.values() ?? []);
   const loadingStatus = loadingGroups && !completionError;
-  const markers = new Set(steps.flatMap(step=>stepSymbols(step,loadingStatus)));
+  const markers = new Set(steps.map(step=>stepMarker(step,loadingStatus)));
   const summary=completion?.summary;
   // This total has the same scope as the Pending filter, even while the
   // engineer is looking at a different subset of the Matrix.

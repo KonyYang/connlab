@@ -136,10 +136,6 @@
   line-height: 1;
 }
 .wb-progress [data-marker="acceptable"] svg { vertical-align: -3px; }
-.wb-progress .wb-step button > [data-marker] {
-  font-size: var(--cl-label);
-  align-self: flex-start;
-}
 .wb-progress .wb-step button[data-report] > span { color: inherit; }
 .wb-progress :is([data-marker], button[data-report]) { color: var(--step-ink, #172033); }
 .wb-progress :is([data-report="unknown"], [data-marker="unknown"], [data-report="not_tested"], [data-marker="not_tested"]) { --step-ink:#000; }
@@ -147,19 +143,12 @@
   [data-marker="comment"], [data-report="comment"]) { --step-ink:#2057c8; }
 .wb-progress :is([data-marker="pass"], [data-report="pass"]) { --step-ink:#11633e; }
 .wb-progress :is([data-marker="acceptable"], [data-report="acceptable"]) { --step-ink:#2e7b3c; }
-.wb-progress :is([data-marker="fail"], [data-marker="reported"], [data-report="fail"]) {
-  --step-ink:#c12733;
-}
-.wb-progress .wb-step button:has([data-marker="reported"]) { border-style: dashed; }
+.wb-progress :is([data-marker="fail"], [data-report="fail"]) { --step-ink:#c12733; }
 .wb-progress :is([data-report="loading"], [data-report="unavailable"], [data-report="not_applicable"],
   [data-marker="loading"], [data-marker="unavailable"], [data-marker="not_applicable"]) { --step-ink:#58677b; }
 .wb-progress :is([data-report="pending"], [data-marker="pending"]) { --step-ink:#946800; }
 .wb-progress :is([data-report="review"], [data-report="conflict"], [data-report="incomplete"],
   [data-marker="review"], [data-marker="conflict"], [data-marker="incomplete"]) { --step-ink:#bd5000; }
-.wb-progress :is([data-marker="retest"], [data-marker="recheck"]) {
-  --step-ink:#2b56ca; font-weight:var(--cl-emphasis);
-}
-.wb-progress .wb-step button[data-report] > [data-marker] { color:var(--step-ink); }
 /* Keep the selected step's blue outline distinct from its warning background. */
 .wb-progress .wb-step button[data-conflict], .wb-execution-conflict {
   font-weight: var(--cl-emphasis);

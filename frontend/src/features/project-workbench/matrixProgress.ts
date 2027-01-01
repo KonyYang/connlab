@@ -33,8 +33,7 @@ export function executionLabel(step:StepProgress) {
   }
   return executionLabels[step.execution];
 }
-// The number and its main symbol share a tone. Secondary symbols retain
-// simultaneous risks, without turning a historical result into this round's decision.
+// Each step number shares the tone of its primary status.
 export const markerLabels = {
   tested:["◐","On-going"], not_tested:["","Not started"], unknown:["","Unknown"],
   incomplete:["△","Incomplete"], conflict:["!","Check execution"], not_applicable:["/","N/A"],
@@ -76,38 +75,23 @@ export function stepMarkers({execution,facts,group}:StepProgress):StepMarker[] {
 
 // The server resolves the current round, including explicit Done and exclusions.
 // A saved Comment alone cannot supersede it or reactivate a cleared step.
-function currentSymbols(facts:StepStatus, outcome:NonNullable<StepStatus["outcome"]>): StepMarker[] {
-  if (outcome==="not_started") return ["not_tested"];
-  let primary:StepMarker=outcomeMarkers[outcome];
-  if (facts.retest_id && (primary==="pass" || primary==="acceptable")) primary="tested";
-  const markers:StepMarker[]=[primary];
-  if (facts.reported_fail) markers.push("reported");
-  if (facts.retest_id || facts.retest_review) markers.push(facts.retest_id?"retest":"recheck");
-  return markers;
-}
-
-function legacySymbols(step:StepProgress, facts:StepStatus): StepMarker[] {
-  const {execution}=step;
-  if(execution==="not_tested") return ["not_tested"];
-  const markers=stepMarkers(step);
-  if(facts.verified_fail || facts.reported_fail) {
-    return ["fail",...markers.filter(marker=>marker!=="fail")];
+export function stepMarker(step:StepProgress, loading=false):StepMarker {
+  const {facts,execution}=step;
+  if(!facts) return loading?"loading":"unavailable";
+  if(facts.outcome) {
+    const primary=outcomeMarkers[facts.outcome];
+    return facts.retest_id && (primary==="pass" || primary==="acceptable") ? "tested" : primary;
   }
-  if(execution==="not_applicable" || facts.pending) return markers;
-  if(execution!=="tested") return markers.includes("pass")?[execution]:markers;
-  const wording=commentSymbol(facts.saved_comment?.trim().toLowerCase());
-  if(!wording || (wording==="acceptable" && !markers.includes("pass"))) return markers;
-  const extras=markers.filter(marker=>marker!=="tested" && marker!=="unknown" && marker!=="pass");
-  return [wording,...extras];
-}
 
-export function stepSymbols(step:StepProgress, loading=false):StepMarker[] {
-  const {facts}=step;
-  if(!facts) return [loading?"loading":"unavailable"];
-  if(facts.outcome) return currentSymbols(facts,facts.outcome);
   // Older responses can supply evidence without a resolved step outcome.
-  const [primary,...extras]=legacySymbols(step,facts);
-  return [primary,...extras.filter(marker=>marker!=="review" && marker!=="conflict")];
+  if(execution==="not_tested") return "not_tested";
+  if(facts.verified_fail || facts.reported_fail) return "fail";
+  const [primary]=stepMarkers(step);
+  if(execution==="not_applicable" || facts.pending) return primary;
+  if(execution!=="tested") return primary==="pass" ? execution : primary;
+  const wording=commentSymbol(facts.saved_comment?.trim().toLowerCase());
+  if(!wording || (wording==="acceptable" && primary!=="pass")) return primary;
+  return wording;
 }
 
 function commentSymbol(comment?:string):StepMarker|undefined {
@@ -126,7 +110,7 @@ function commentSymbol(comment?:string):StepMarker|undefined {
 export function stepCaption(step:StepProgress) {
   const {facts,execution}=step;
   if (!facts) return "Unable to verify";
-  if (facts.outcome) return facts.outcome==="incomplete" ? "Incomplete" : markerLabels[stepSymbols(step)[0]][1];
+  if (facts.outcome) return facts.outcome==="incomplete" ? "Incomplete" : markerLabels[stepMarker(step)][1];
   const markers=stepMarkers(step);
   const state=execution==="unknown"?"Not recorded":executionLabels[execution];
   const review=execution==="conflict"?"Conflict":facts.body_basis_review?"Check basis":
@@ -309,6 +293,8 @@ export function reportLabel(step:StepProgress) {
     written ? "Saved in report" : facts.word_state==="ready" && facts.decision ? "Not yet written" : undefined;
   const label=result ?? (facts.pending ? "Pending" : facts.linked ? "Specialist link · Check mapping and evidence" :
     facts.suggestion ? "Suggestion" : facts.draft ? "Draft" : undefined);
-  return [label,word,facts.retest_id && (facts.previous_pass || facts.verified_pass) && "Previous Pass",facts.retest_id && "Retest required",facts.retest_review ? "Review after retest" :
+  return [label,word,facts.reported_fail && result!=="Fail reported" && markerLabels.reported[1],
+    facts.retest_id && (facts.previous_pass || facts.verified_pass) && "Previous Pass",
+    facts.retest_id && markerLabels.retest[1],facts.retest_review ? markerLabels.recheck[1] :
     facts.review_required && !facts.pending_only && facts.outcome!=="review" && "Review required"].filter(Boolean).join(" · ") || (report==="pass"?"Review required":reports[report][0]);
 }
