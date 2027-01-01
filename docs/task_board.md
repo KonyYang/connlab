@@ -2069,7 +2069,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2078,7 +2078,7 @@
         "project-report-workspace",
         "report-office-validation"
       ],
-      "integrated_head": "13bf88d7c4774fea130055a7c129fd8f90e8b3df",
+      "integrated_head": "ecc11ba288443b1ae0293098b10565694eb39124",
       "task": {
         "task_id": "TASK_REPORT_MATRIX_DETAILS",
         "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
@@ -2109,7 +2109,7 @@
         ],
         "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
         "started_at": "2027-01-01T00:27:58.243577Z",
-        "updated_at": "2027-01-01T04:44:34.114307Z",
+        "updated_at": "2027-01-01T05:11:57.418770Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2119,7 +2119,84 @@
           "summary": "User requests explicit group step insert and delete controls in Chapter 6, consecutive numbering within each group independent of notes and execution details. Local integration only.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_REPORT_MATRIX_DETAILS",
+          "subject": "73123168f348b4b98dc83370cab6d4e46be0640f",
+          "scope_ok": true,
+          "summary": "第 6 章沿用 Matrix 右键交互管理组内主步骤，主步骤编号旁的 ＋ 只增加小步骤。组内连续编号，技术脚注随原测试保留，主步骤和执行明细的结果、引用及身份均受保护。",
+          "changed_paths": [
+            "backend/api/dependencies.py",
+            "backend/application/matrix_step_output_fields.py",
+            "backend/application/report_authoring/current_projection.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/application/report_plan_steps.py",
+            "backend/infrastructure/office/report_authoring/worksheet_writer.py",
+            "docs/architecture/report_matrix_details.md",
+            "frontend/src/api/reportStepPlan.ts",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/ExecutionDetailRows.tsx",
+            "frontend/src/features/report-workspace/ExecutionStructure.tsx",
+            "frontend/src/features/report-workspace/PlanStepFields.tsx",
+            "frontend/src/features/report-workspace/ReportPlanEditor.tsx",
+            "frontend/src/features/report-workspace/ReportResultsChapter.test.tsx",
+            "frontend/src/features/report-workspace/ReportStepWorkflow.test.tsx",
+            "frontend/src/features/report-workspace/ResultsWorksheet.tsx",
+            "frontend/src/features/report-workspace/WorksheetDirectRow.tsx",
+            "frontend/src/features/report-workspace/WorksheetInput.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepActions.tsx",
+            "frontend/src/features/report-workspace/WorksheetStepDetails.tsx",
+            "frontend/src/features/report-workspace/reportStepPlan.ts",
+            "frontend/src/features/report-workspace/reportSteps.css",
+            "tests/integration/test_report_plan_steps.py",
+            "tests/unit/test_matrix_step_text_outputs.py"
+          ],
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "开发定向前端 113 项、后端 21 和 5 项及原报告数字脚注 1 项通过。rmQA 下 num、llcr 两个隔离副本预览与生成件各 8 页，共 16 页逐页文字和渲染像素一致。"
+            },
+            {
+              "status": "passed",
+              "summary": "独立 QA 在 73123168 上验证 83 项 Python、1 项装机 Office、67 个前端文件 1021 项，tsc -b 和 vite build 通过。Word 退出时两次 0x800706be 日志，退出码 0，无新增残留进程。未跑全仓和其余 Office。"
+            },
+            {
+              "status": "passed",
+              "summary": "DL-2027-01-001 的 H 组隔离副本实际浏览器验证 11 行删至 10，重开再插回 11 行，明细 5-1 和 5-2、组切换及 409 保护有效。4 种布局 132 个按钮，20 份源文件不变。原 11 条 worksheet 历史仅重映射物理 row_id，原记录内容和稳定身份保留，原报告版本不变。证据 mainQA/run/evidence/verified.json。"
+            }
+          ],
+          "roles": {
+            "planner": {
+              "status": "passed",
+              "summary": "remove_plan 规划主步骤操作、明细入口、编号与原始证据边界。"
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "主窗口完成交互、编号及脚注保护，定向回归和隔离报告核对通过。"
+            },
+            "reviewer": {
+              "status": "passed",
+              "summary": "number_review 独立两轮复审通过。"
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "remove_qa 独立验收最终提交，覆盖前后端、浏览器隔离副本和 Office。"
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "核实两次提交、24 个受控路径、原任务板和工作区状态，复核回归记录、Word 逐页比对和历史数据重映射。"
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "73123168f348b4b98dc83370cab6d4e46be0640f",
+            "primary_before": "43761a617c29183230039aab39e4989421212d65",
+            "integrated_head": "ecc11ba288443b1ae0293098b10565694eb39124",
+            "recovered": false
+          }
+        }
       }
     }
   }
