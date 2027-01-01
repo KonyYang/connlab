@@ -5,7 +5,7 @@ import {getReportAuthoring} from '../../api/reportAuthoring';
 import type {WorksheetIdentity} from '../../api/resultsWorksheet';
 import {MatrixConditionDecision,readConditionChange,type ConditionAction,type ConditionChange} from '../matrix-editor/MatrixConditionDecision';
 import {PlanFields,PlanImpact,PlanRange,type PlanScope} from './PlanStepFields';
-import {checkPlan,copiedFields,editionOf,emptyFields,groupName,insertCommand,locatePlanStep,methodFields,relatedSteps,stepFields,
+import {checkPlan,copiedFields,editionOf,emptyFields,groupName,insertCommand,locatePlanStep,methodFields,relatedSteps,stepFields,stepNumber,
   type ApplyPlan,type PlanOrigin,type PlanSelection} from './reportStepPlan';
 import {StepPanel} from './StepPanel';
 
@@ -13,7 +13,7 @@ type Props={
   project:string;matrix:string;origin:PlanOrigin;anchor:HTMLElement;blocked?:string;
   report?:ReportEdition;begin?:()=>Promise<()=>void>;close:()=>void;applied:ApplyPlan;go?:(step:WorksheetIdentity)=>void;
 };
-const actions={insert:'Insert test step',edit:'Edit test step',move:'Move test step',remove:'Remove test step'};
+const actions={insert:'Insert group step',edit:'Edit test step',move:'Move group step',remove:'Delete group step'};
 const message=(cause:unknown)=>cause instanceof Error?cause.message:'Could not verify the Matrix plan. Try again.';
 
 function OpenMatrix({project}:{project:string}) {
@@ -39,7 +39,8 @@ export function ReportPlanEditor(props:Props) {
     }).catch(cause=>{if (!stop.signal.aborted) report(message(cause));});
     return ()=>stop.abort();
   },[project,matrix,source,attempt]);
-  const title=source.kind==='method'?'Edit shared method':source.kind==='sequence'?'Test sequence · '+source.test:actions[source.action];
+  const title=source.kind==='method'?'Edit shared method':source.kind==='sequence'?'Test sequence · '+source.test:
+    source.copy?'Duplicate group step':actions[source.action];
   return <StepPanel {...{anchor,title,busy,close}}>
     {loaded?<PlanForm {...props} {...loaded} origin={source} busy={busy} wait={wait}/>:
       <>
@@ -164,27 +165,27 @@ function PlanForm(props:FormProps) {
               <option value={key} key={key}>{text}</option>)}</select></label>}
           {step && (matches.length>1?<label>Occurrence<select value={step.step_id}
             onChange={event=>reset(action,matches.find(item=>item.step_id===event.target.value))}>
-            {matches.map(item=><option key={item.step_id} value={item.step_id}>Step {item.token}{item.condition && ' · '+item.condition}</option>)}
-          </select></label>:<span>Step {step.token}</span>)}
+            {matches.map(item=><option key={item.step_id} value={item.step_id}>Step {stepNumber(item)}{item.condition && ' · '+item.condition}</option>)}
+          </select></label>:<span>Step {stepNumber(step)}</span>)}
           {go && step && <ActionButton size="compact" variant="quiet" onClick={()=>go({
             group_id:group.id,row_id:step.row_id,step_token:step.token})}>Go to test results</ActionButton>}
         </div>
       </>}
-      {origin.kind==='step' && <strong>{groupName(group)} · Step {step!.token} · {step!.test}</strong>}
-      {origin.kind==='method' && <small>{related.length===1 && step && groupName(group)+' · Step '+step.token+' · '}
+      {origin.kind==='step' && <strong>{groupName(group)} · Step {stepNumber(step!)} · {step!.test}</strong>}
+      {origin.kind==='method' && <small>{related.length===1 && step && groupName(group)+' · Step '+stepNumber(step)+' · '}
         Use the Chapter 5 text cells for wording only.</small>}
       {origin.kind==='method' && new Set(related.map(item=>item.step.requirement)).size>1 &&
         <div className="rs-requirements">{related.map(item=><div key={item.step.step_id}>
-          <strong>{groupName(item.group)} · Step {item.step.token}</strong> {item.step.requirement || 'No requirement'}
+          <strong>{groupName(item.group)} · Step {stepNumber(item.step)}</strong> {item.step.requirement || 'No requirement'}
         </div>)}</div>}
       {!undecided && origin.kind==='sequence' && insert && step && <div className="rs-line">
-        <ActionButton size="compact" onClick={()=>move(step.sequence)}>Insert before Step {step.token}</ActionButton>
-        <ActionButton size="compact" onClick={()=>move(step.sequence+1)}>Insert after Step {step.token}</ActionButton>
+        <ActionButton size="compact" onClick={()=>move(step.sequence)}>Insert before Step {stepNumber(step)}</ActionButton>
+        <ActionButton size="compact" onClick={()=>move(step.sequence+1)}>Insert after Step {stepNumber(step)}</ActionButton>
       </div>}
       {!undecided && (insert || action==='move') && <label className="rs-position">Position
         <select value={position} onChange={event=>move(Number(event.target.value))}>
-          <option value={1}>Before Step {positions[0]?.token ?? '1'}</option>
-          {positions.map((item,i)=><option key={item.step_id} value={i+2}>After Step {item.token} · {item.test}</option>)}
+          <option value={1}>Before Step {positions.length?stepNumber(positions[0]):'1'}</option>
+          {positions.map((item,i)=><option key={item.step_id} value={i+2}>After Step {stepNumber(item)} · {item.test}</option>)}
         </select></label>}
       {!undecided && (insert || edit) && <PlanFields groups={plan.groups} {...{group,insert,fields,change}}/>}
       {scopedText && <div className="rs-error" role="alert">Enter one requirement for the selected steps. Chapter 5 adds the group and step labels automatically.</div>}

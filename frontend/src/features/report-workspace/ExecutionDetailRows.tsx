@@ -1,3 +1,4 @@
+import {stepNumber} from './reportStepPlan';
 import {Fragment,useState,type ReactNode} from 'react';
 import type {ExecutionDetail,WorksheetRow} from '../../api/resultsWorksheet';
 import {ActionButton,IconButton} from '../../components/common/Actions';
@@ -6,7 +7,7 @@ import {ExecutionDetailReview} from './ExecutionDetailReview';
 import {HistoricalDecision} from './HistoricalDecision';
 import {detailRemovalBlocker,mergeDetailInput} from './executionDetails';
 import {CellInput} from './WorksheetInput';
-import {PlanActions,StepControls,type StepActions} from './WorksheetStepActions';
+import {PlanActions,StepControls,useStepMenu,type StepActions} from './WorksheetStepActions';
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
@@ -17,7 +18,7 @@ type Props={
   open?:StepActions;sources?:ReactNode;
 };
 
-function CompareDetails({entry,edits}:{entry:Entry;edits:WorksheetEdits}) {
+function CompareDetails({entry,edits,step}:{entry:Entry;edits:WorksheetEdits;step:WorksheetRow}) {
   const key=rowKey(entry.value);
   const {latest,saved,detailWrite,message}=entry;
   if (!detailWrite) return null;
@@ -28,7 +29,7 @@ function CompareDetails({entry,edits}:{entry:Entry;edits:WorksheetEdits}) {
     {latest && <div>
       Saved in another window
       {latest.execution_details?.length?latest.execution_details.map((row,i)=><div key={row.detail_id}>
-        {[latest.step_token+'-'+(i+1),row.test,row.method,row.condition,row.requirement,row.samples,row.result,row.comment,row.done?'Done':'',
+        {[(latest.step_token===step.token?stepNumber(step):latest.step_token)+'-'+(i+1),row.test,row.method,row.condition,row.requirement,row.samples,row.result,row.comment,row.done?'Done':'',
           row.exclusion_reason,row.customer_exemption,...(row.references ?? []).map(r=>[r.label,r.section].filter(Boolean).join(' '))]
           .filter(Boolean).join(' · ')}</div>):' · '+[latest.result,latest.comment].filter(Boolean).join(' · ')}
     </div>}
@@ -78,11 +79,12 @@ function Summary({entry,rows,step,review}:{
     {references>0 && <span>{references} {references===1?'reference':'references'}</span>}
     {finished<applicable && <span>Pending</span>}
     {index>=0 && <button type="button" className="c6-step-open c6-direct-problem" onClick={()=>review(rows[index])}>
-      Check {step.token}-{index+1}</button>}
+      Check {stepNumber(step)}-{index+1}</button>}
   </div>;
 }
 
 export function ExecutionDetailRows({index,headers,entry,edits,revision,value,step,selected,full,locked,select,open,sources}:Props) {
+  const popup=useStepMenu();
   const [expanded,expand]=useState(true);
   const [menu,toggle]=useState(false);
   const [active,show]=useState<{id:string;exclude?:boolean}>();
@@ -95,16 +97,16 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
   }
   return <>
     <tr data-step-row="" data-step-index={index} className={'rs-parent'+(selected?' is-target':'')}
-      data-attention={attention || undefined} onFocus={select} onClick={select}>
+      data-attention={attention || undefined} onFocus={select} onClick={select} onContextMenu={popup.contextMenu}>
       <td data-label={headers[0]}>
-        <span className="rs-step">{step.token}
-          {open && <StepControls open={open} token={step.token}/>}</span>
-        <button type="button" className="c6-step-open" aria-label={'Details for step '+step.token}
+        <span className="rs-step">
+          {open?<StepControls popup={popup} open={open} token={stepNumber(step)}/>:stepNumber(step)}</span>
+        <button type="button" className="c6-step-open" aria-label={'Details for step '+stepNumber(step)}
           aria-expanded={menu} onClick={()=>toggle(!menu)}>Details</button>
       </td>
       <td data-label={headers[1]} colSpan={full?3:2}>
         <button type="button" className="rs-parent-test" aria-expanded={expanded}
-          aria-label={(expanded?'Collapse':'Expand')+' step '+step.token+' execution details'} onClick={()=>expand(!expanded)}>
+          aria-label={(expanded?'Collapse':'Expand')+' step '+stepNumber(step)+' execution details'} onClick={()=>expand(!expanded)}>
           <UiIcon name={expanded?'chevron-down':'arrow-right'}/><strong>{step.test}</strong>
         </button>
         {step.condition && <span className="c6-step-condition">{step.condition}</span>}
@@ -113,14 +115,14 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
         <Summary {...{entry,rows,step,review}}/>
       </td>
     </tr>
-    {problem && <tr className="c6-detail-row"><td colSpan={width}><CompareDetails {...{entry,edits}}/></td></tr>}
+    {problem && <tr className="c6-detail-row"><td colSpan={width}><CompareDetails {...{entry,edits,step}}/></td></tr>}
     {menu && <tr className="c6-detail-row"><td colSpan={width}>
       {open && <PlanActions open={open} details/>}
       <HistoricalDecision record={entry.saved?.historical_decision}/>
       {sources}
     </td></tr>}
     {expanded && rows.map((row,i)=>{
-      const token=step.token+'-'+(i+1);
+      const token=stepNumber(step)+'-'+(i+1);
       const removalBlocked=open?.detailsBlocked || detailRemovalBlocker(row,!!entry.saved?.detail_origin && rows.length===1);
       const visible=active?.id===row.detail_id;
       const excluded=!!row.exclusion_reason;
@@ -157,7 +159,7 @@ export function ExecutionDetailRows({index,headers,entry,edits,revision,value,st
             <span className="rs-step">{token}
               {open && <IconButton icon="trash" className="rs-remove" variant="quiet" label={'Remove execution detail '+token}
                 disabled={locked || !!removalBlocked} title={removalBlocked || 'Remove detail '+token+' from Chapter 6'}
-                onClick={event=>open.launch('structure',event.currentTarget,row.detail_id)}/>}
+                onClick={event=>open.launch('structure',event.currentTarget,{removeDetailId:row.detail_id})}/>}
             </span>
             <button type="button" className="c6-step-open" aria-label={'Details for step '+token} aria-expanded={visible}
               onClick={()=>visible?show(undefined):review(row)}>Details</button></td>

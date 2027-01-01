@@ -4,7 +4,7 @@ import {ActionBar,ActionButton,IconButton} from '../../components/common/Actions
 import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import {detailHasData,detailRemovalBlocker,newDetail,parseDetailRows,suggestedAdoption,withSavedReadings} from './executionDetails';
 import {StepPanel} from './StepPanel';
-import {copiedFields} from './reportStepPlan';
+import {copiedFields,stepNumber} from './reportStepPlan';
 
 type Props={
   plan:WorksheetPlan;step:WorksheetRow;value:Row;edits:WorksheetEdits;entry?:Entry;anchor:HTMLElement;
@@ -17,7 +17,7 @@ function sources(plan:WorksheetPlan,edits:WorksheetEdits,current:Row) {
     const rows=entry?.saved?.execution_details;
     if (!rows?.length || id===rowKey(current) || entry?.status) return [];
     const groupName=/^group\b/i.test(group.label)?group.label:'Group '+group.label;
-    return [{id,label:groupName+' · '+step.token+' · '+step.test+' ('+rows.length+')',rows}];
+    return [{id,label:groupName+' · '+stepNumber(step)+' · '+step.test+' ('+rows.length+')',rows}];
   }));
 }
 
@@ -33,7 +33,7 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
     const index=prior.findIndex(row=>row.detail_id===removeDetailId);
     const row=prior[index];
     if (!row || detailRemovalBlocker(row,!!base?.detail_origin && prior.length===1)) return;
-    return {row,label:step.token+'-'+(index+1)+' · '+row.test};
+    return {row,label:stepNumber(step)+'-'+(index+1)+' · '+row.test};
   });
   const [rows,set]=useState<ExecutionDetail[]>(()=>{
     if (removal) return prior.filter(row=>row!==removal.row);
@@ -124,9 +124,9 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
       wait(true);
     else report('Finish saving this step and try again. Your entries are still here.');
   }
-  const token=(i:number)=>step.token+'-'+(i+1);
+  const token=(i:number)=>stepNumber(step)+'-'+(i+1);
   const title=removal?'Remove execution detail '+removal.label:
-    (prior.length?'Edit execution details':'Add execution detail')+' · Step '+step.token+' · '+step.test;
+    (append?'Add substep '+token(prior.length):'Edit substeps')+' · Step '+stepNumber(step)+' · '+step.test;
   function cancel() {
     if (!priorInput && entry?.detailWrite && !entry.latest && !entry.uncertainWrite &&
         (entry.status==='rejected' || entry.status==='conflict')) edits.discard(rowKey(value));
@@ -134,7 +134,7 @@ export function ExecutionStructure({plan,step,value,edits,entry,anchor,append,te
   }
   return <StepPanel anchor={anchor} title={title} close={cancel} wide busy={submitted}>
     <fieldset className="rs-form" disabled={submitted}>
-      <small>Chapter 6 only · Matrix and Chapters 4–5 keep Step {step.token}.</small>
+      <small>Chapter 6 only · Matrix and Chapters 4–5 keep Step {stepNumber(step)}.</small>
       {!removeDetailId && <>
       <div className="rs-structure" ref={list}>
         {rows.map((row,i)=><div className="rs-detail" key={row.detail_id}>

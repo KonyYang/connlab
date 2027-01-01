@@ -70,6 +70,42 @@ def insert(plan, **fields):
                 test=VISUAL, **fields)
 
 
+def test_numeric_footnote_is_not_a_step_or_detail_number(workspace, render):
+    from tests.integration.test_report_execution_details import DETAILS, save, seven, tables
+
+    def with_notes(data):
+        qualification(data)
+        for cell in data['cells']:
+            if cell['draft_group_id'] != 'group8' and cell['cell_value'] in ('3', '4'):
+                cell['cell_value'] += '(1)'
+
+    client = workspace['client']
+    publish(client, with_notes)
+    enter(client)
+    plan = read(client)
+    original = plan['groups'][0]['steps'][2]
+    ok(client.post(DETAILS, json=save(plan, seven())))
+    added = ok(apply(client, plan, **insert(plan)))
+
+    def check(expected, number):
+        reopened = read(client)
+        step = reopened['groups'][0]['steps'][number - 1]
+        assert step['step_id'] == original['step_id'] and step['scope_id'] == original['scope_id']
+        sheet = ok(client.get(DRAFTS.removesuffix('/drafts')))['groups'][0]['rows']
+        assert sheet[number - 1]['token'] == step['token'] == f'{number}(1)'
+        assert sheet[number - 1]['display_number'] == str(number)
+        ok(preview(workspace))
+        first, second = tables(render.docs[-1])
+        assert [row[0] for row in first] == expected.split()
+        assert [row[0] for row in second] == list('12345')
+        assert first[number][4:] == ['≤12.6°C @75A', 'Pass']
+        assert first[-2][3] == VOLTAGE + ' (1)'
+
+    check('1 2 3 4-1 4-2 4-3 5 6', 4)
+    ok(apply(client, added, action='remove', step_ids=[added['groups'][0]['steps'][2]['step_id']]))
+    check('1 2 3-1 3-2 3-3 4 5', 3)
+
+
 def test_insert_preserves_original_source_fee_and_two_groups_on_repeated_row(case):
     from backend.infrastructure.storage.repositories.report_authoring import ReportAuthoringRepository
     from tests.integration.test_current_matrix_links import _check_current_charge

@@ -1,3 +1,4 @@
+import {stepNumber} from './reportStepPlan';
 import {memo,useLayoutEffect,useState,type ReactNode} from 'react';
 import type {WorksheetRow as Step} from '../../api/resultsWorksheet';
 import {TestedCell,useTestedStep} from './TestedProgress';
@@ -8,7 +9,7 @@ import {quickHints} from './worksheetQuick';
 import {decisionFor,resultOptions} from './worksheetCurrent';
 import {resultTemplates} from './worksheetResultTemplates';
 import {isExclusionMarker} from './worksheetReplies';
-import {StepControls,type StepActions} from './WorksheetStepActions';
+import {StepControls,useStepMenu,type StepActions} from './WorksheetStepActions';
 import './worksheetDirect.css';
 
 type Props=WorksheetContext & {
@@ -82,7 +83,9 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const failed=decisionFor(value.comment)==='fail' || props.readback?.reported_fail || (signed && decision?.outcome==='fail');
   const outcome=effective && !status.reviewCurrent && (measurements?.outcome ?? decision?.outcome);
   const toggle=()=>props.toggle(props.index);
-  const label='Details for step '+step.token;
+  const popup=useStepMenu();
+  const number=stepNumber(step);
+  const label='Details for step '+number;
   const reviewData=measurements?.status==='review';
   const hintId='result-help-'+props.index;
   return <>
@@ -90,14 +93,14 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
       data-conflict={!!conflict && conflict===issue || undefined}
       data-outcome={na?undefined:failed?'Fail':outcome==='pass'?'Pass':undefined}
       data-unconfirmed={!effective} data-suggested={!!(hints.result || hints.comment || candidate || templates?.length)}
-      className={selected?'is-target':undefined} onFocus={()=>props.select(match)}>
+      className={selected?'is-target':undefined} onFocus={()=>props.select(match)} onContextMenu={popup.contextMenu}>
       {values.map((text,i)=>{
         const field=i===4?'result':i===5?'comment':undefined;
         return <td key={i} data-label={headers[i]} data-result={i===4?'':undefined} data-column={field}
           className={field && allowed?'c6-entry':undefined} tabIndex={i===4?-1:undefined}
-          aria-label={i===4?'Step '+step.token+' Result':undefined}
+          aria-label={i===4?'Step '+number+' Result':undefined}
           onClick={event=>{if(event.target===event.currentTarget) props.select(match);}}>
-          {field && edits && (allowed || excluded) ? <CellInput field={field} value={value} edits={edits} excluded={excluded}
+          {field && edits && (allowed || excluded) ? <CellInput field={field} value={value} edits={edits} displayNumber={number} excluded={excluded}
             locked={excluded || !!locked || tested.savingExecution || !!entry?.retry?.applicability || !!(props.applicability && na)}
             onExclude={props.applicability?()=>props.toggle(props.index,true):undefined}
             help={issue?hintId:undefined}
@@ -107,8 +110,8 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
             onChoice={manualDone?()=>setMissedChoice(true):tested.markDone}
             normalResult={hints.comment==='Pass'?hints.result:undefined}
             reading={status.reading} hint={hint(field)}/> :
-            i===0 && props.openStep ? <span className="rs-step">{text}
-              <StepControls token={step.token} busy={tested.savingExecution} open={props.openStep}/>
+            i===0 ? <span className="rs-step">
+              {props.openStep?<StepControls popup={popup} token={number} busy={tested.savingExecution} open={props.openStep}/>:step.display_number ?? text}
             </span> :
             i===1 ? <strong>{text}</strong> :
             field && entry && !unmatched && !measurements?.adopted ? value[field] : text}
@@ -120,7 +123,7 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           </span>}
           {i===4 && reviewData && <div className="c6-difference c6-direct-problem">
             {props.openMeasurement ? <button type="button" className="c6-step-open"
-              aria-label={'Review data · '+step.token} onClick={props.openMeasurement}>Review data</button> :
+              aria-label={'Review data · '+number} onClick={props.openMeasurement}>Review data</button> :
               <span>Review data</span>}
           </div>}
           {i===0 && edits && <button type="button" className="c6-step-open" aria-label={label}
@@ -128,14 +131,14 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
           {i===4 && issue && <div className="c6-difference c6-direct-problem" role={error?'alert':undefined}
             data-error={error} id={hintId}>
             <span>{issue}</span>{!detail && <button type="button" className="c6-step-open"
-              aria-label={(error?'Resolve':'Review')+' step '+step.token} onClick={toggle}>
+              aria-label={(error?'Resolve':'Review')+' step '+number} onClick={toggle}>
               {error?'Resolve':'Review step'}</button>}
           </div>}
           {i===5 && na && !excluded && <span className="c6-note">Not applicable</span>}
         </td>;
       })}
       <td className="c6-sign" data-label="Done">
-        <div><TestedCell identity={key} token={step.token}
+        <div><TestedCell identity={key} token={number}
           excluded={na} changingApplicability={!!entry?.retry?.applicability}/></div>
       </td>
     </tr>

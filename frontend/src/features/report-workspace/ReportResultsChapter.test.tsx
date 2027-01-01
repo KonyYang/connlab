@@ -286,8 +286,7 @@ it('assigns a retained observation once, then previews and generates from the sa
     return saved;
   });
   render(<ReportWorkspace projectId="P" evidenceStep={{...target,token:'1'}} onBack={vi.fn()}/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Add at step 1'}));
-  fireEvent.click(button(/Add execution detail/));
+  fireEvent.click(await screen.findByRole('button',{name:'Add substep 1-1'}));
   edit('1-1 Test','Initial');
   fireEvent.click(button('Add detail'));
   edit('1-2 Test','Final');

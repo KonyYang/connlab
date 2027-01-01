@@ -1,6 +1,6 @@
 import {useId,useMemo} from 'react';
 import type {PlanGroup,PlanStep,StepChange,StepFields} from '../../api/reportStepPlan';
-import {emptyFields,fieldVariants,groupName,methodFields,relatedSteps,renumbered,stepFields,stepName,type PlanItem} from './reportStepPlan';
+import {emptyFields,fieldVariants,groupName,methodFields,relatedSteps,renumbered,stepNumber,stepFields,stepName,type PlanItem} from './reportStepPlan';
 
 type Scope='step'|'group'|'pick'|'all';
 export type PlanScope={scope:Scope;ids:string[]};
@@ -84,7 +84,7 @@ export function PlanImpact({group,groups,step,action,fields,position,selected}:{
   const reuse=action==='insert' && relatedSteps(groups,fields).length>0;
   return <div className="rs-impact">
     <strong>{groupName(group)} · {action==='insert'?'New Step '+position:action==='move'?
-      'Step '+step?.token+' → '+position:'Remove Step '+step?.token}</strong>
+      'Step '+(step?stepNumber(step):'')+' → '+position:'Remove Step '+(step?stepNumber(step):'')}</strong>
     {action!=='move' && start<=total && <span> · Steps {range(start,total)} → {range(start+shift,total+shift)}</span>}
     <div>Matrix · Ch. 4{test?' '+test+' '+(before || '—')+' → '+(after || '—'):''} · Ch. 5 {reuse?'reuse method':'update methods'} · Ch. 6 update results</div>
     {action==='remove' && <div>Recorded results and linked data are protected.</div>}

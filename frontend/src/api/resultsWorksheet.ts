@@ -4,7 +4,7 @@ import {requestJson} from './client';
 
 export type WorksheetRow = {
   current_applicability?:boolean;
-  row_id: string; token: string; test: string; requirement: string; description: string; qualitative: boolean;
+  row_id: string; token: string; display_number?: string; test: string; requirement: string; description: string; qualitative: boolean;
   metrics?: string[]; condition?: string; wordings?: string[]; normal_result?: string;
   result_templates?: string[];
   current_normal_result?: string;

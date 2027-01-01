@@ -5,6 +5,7 @@ import type {ReportEdition,ReportStepPlan,StepChange} from '../../api/reportStep
 import type {ReportAuthoringState} from '../../api/reportAuthoring';
 import type {WorksheetPlan,WorksheetRow} from '../../api/resultsWorksheet';
 import {ReportPlanEditor} from './ReportPlanEditor';
+import {UiIcon} from '../../components/common/UiIcon';
 import {StepPanel} from './StepPanel';
 import {ExecutionStructure} from './ExecutionStructure';
 import {useTestedStep} from './TestedProgress';
@@ -12,11 +13,13 @@ import {rowKey,type Entry,type Row,type WorksheetEdits} from './worksheetEdits';
 import type {StepLink} from './stepLink';
 
 type Action=StepChange['action']|'duplicate'|'append'|'structure';
-export type StepOperation={action:Action;anchor:HTMLElement;value:Row;step:WorksheetRow;removeDetailId?:string};
+type StepOptions={removeDetailId?:string;position?:number};
+export type StepOperation=StepOptions & {action:Action;anchor:HTMLElement;value:Row;step:WorksheetRow};
 export type StepActions={
+  group:string;number:number;total:number;nextDetail:number;
   planBlocked?:string;
   detailsBlocked?:string;
-  launch:(action:Action,anchor:HTMLElement,removeDetailId?:string)=>void;
+  launch:(action:Action,anchor:HTMLElement,options?:StepOptions)=>void;
 };
 
 export function protectedDetailReason(saved?:Entry['saved']) {
@@ -24,29 +27,45 @@ export function protectedDetailReason(saved?:Entry['saved']) {
     return 'This step has protected results. Review the original record in Details first.';
 }
 
-export function StepControls({token,open,busy}:{
-  token:string;open:StepActions;busy?:boolean;
+export function useStepMenu() {
+  const button=useRef<HTMLButtonElement>(null);
+  const [shown,show]=useState<'plan'|'blocked'>();
+  const contextMenu=(event:React.MouseEvent<HTMLTableRowElement>)=>{
+    const target=event.target as HTMLElement;
+    if (!button.current || !event.currentTarget.contains(target) ||
+        target.closest('input,textarea,select,[contenteditable],a,button:not(.rs-number):not(.rs-parent-test)')) return;
+    event.preventDefault();
+    button.current.focus({preventScroll:true});
+    show('plan');
+  };
+  return {button,shown,show,contextMenu};
+}
+
+export function StepControls({token,open,busy,popup}:{
+  token:string;open:StepActions;busy?:boolean;popup:ReturnType<typeof useStepMenu>;
 }) {
   const waiting=busy?'Wait for this step to finish saving, then try again.':undefined;
   const plan=waiting || open.planBlocked;
   const details=waiting || open.detailsBlocked;
-  const shared=plan===details?plan:undefined;
-  const button=useRef<HTMLButtonElement>(null);
+  const {button,shown,show}=popup;
+  const add=useRef<HTMLButtonElement>(null);
   const menu=useRef<HTMLDivElement>(null);
-  const [shown,show]=useState(false);
   const id=useId();
+  const substep='Add substep '+token+'-'+open.nextDetail;
+  const anchor=shown==='blocked'?add:button;
   useLayoutEffect(()=>{
-    const anchor=button.current;
+    const trigger=anchor.current;
     const panel=menu.current;
-    if (!shown || !anchor || !panel) return;
+    if (!shown || !trigger || !panel) return;
+    if (shown==='blocked' && !details) {show(undefined);return;}
     const position=()=>{
-      const rect=anchor.getBoundingClientRect();
+      const rect=trigger.getBoundingClientRect();
       panel.style.left=Math.max(6,Math.min(rect.left,window.innerWidth-panel.offsetWidth-8))+'px';
       panel.style.top=Math.max(6,rect.bottom+panel.offsetHeight+8>window.innerHeight?
         rect.top-panel.offsetHeight-3:rect.bottom+3)+'px';
     };
     function leave(event:Event) {
-      if (!panel!.contains(event.target as Node) && !anchor!.contains(event.target as Node)) show(false);
+      if (!panel!.contains(event.target as Node) && !trigger!.contains(event.target as Node)) show(undefined);
     }
     position();
     (panel.querySelector<HTMLButtonElement>('button:enabled') ?? panel).focus({preventScroll:true});
@@ -60,32 +79,50 @@ export function StepControls({token,open,busy}:{
       document.removeEventListener('pointerdown',leave,true);
       document.removeEventListener('focusin',leave,true);
     };
-  },[shown,plan,details]);
-  function launch(action:'insert'|'append') {
-    if (action==='insert'?plan:details) return;
-    show(false);
-    if (button.current) open.launch(action,button.current);
+  },[shown,plan,details,anchor,show]);
+  const {number,total}=open;
+  const label='Group step '+token+' actions';
+  function item(text:string,action:Action,position?:number,reason?:string) {
+    return <button type="button" disabled={!!(plan || reason)} title={plan || reason} onClick={()=>{
+      show(undefined);
+      if (button.current) open.launch(action,button.current,{position});
+    }}>{text}</button>;
   }
   return <>
-    <IconButton ref={button} icon="plus" className="rs-plus" label={'Add at step '+token} title="Insert test step or add execution detail"
-      variant="quiet" aria-expanded={shown} aria-controls={shown?id:undefined} onClick={()=>show(!shown)}/>
+    <button type="button" className="rs-number" ref={button} aria-label={label}
+      title="Group step actions · Click or right-click" aria-expanded={shown==='plan'}
+      aria-controls={shown==='plan'?id:undefined} onClick={()=>show(shown==='plan'?undefined:'plan')}
+      onKeyDown={e=>{
+        if (e.key==='ArrowDown' || e.key==='ContextMenu' || (e.shiftKey && e.key==='F10')) {
+          e.preventDefault();show('plan');
+        }
+      }}>{token}<UiIcon name="chevron-down"/></button>
+    <IconButton ref={add} icon="plus" className="rs-plus" label={substep} title={details || substep+' · Chapter 6 only'}
+      variant="quiet" aria-disabled={!!details} aria-describedby={shown==='blocked'?id:undefined}
+      onClick={e=>details?show(shown==='blocked'?undefined:'blocked'):open.launch('append',e.currentTarget)}/>
     <IconButton icon="trash" className="rs-remove" variant="quiet" label={'Remove test step '+token}
-      title={plan || 'Remove test step '+token+' from Matrix and Chapters 4–6'} disabled={!!plan}
+      title={plan || 'Delete group step '+token+' from Matrix and Chapters 4–6'} disabled={!!plan}
       onClick={event=>open.launch('remove',event.currentTarget)}/>
-    {shown && createPortal(<div ref={menu} id={id} role="group" aria-label={'Add at step '+token}
-      tabIndex={-1} aria-describedby={shared?id+'-reason':undefined} className="rs-add-menu" onKeyDown={event=>{
-        if (event.key==='Escape') {event.preventDefault();event.stopPropagation();show(false);button.current?.focus();}
+    {shown && createPortal(<div ref={menu} id={id} role="group" aria-label={shown==='plan'?label:substep}
+      tabIndex={-1} className="rs-step-menu" onKeyDown={event=>{
+        if (event.key==='Escape') {event.preventDefault();event.stopPropagation();show(undefined);anchor.current?.focus();}
         if (event.key==='ArrowDown' || event.key==='ArrowUp') {
           event.preventDefault();
-          const items=event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled');
-          if (items.length===2) items[event.target===items[0]?1:0].focus();
+          const items=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
+          const index=items.findIndex(b=>b===event.target);
+          if (items.length) items[(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
         }
       }}>
-      <button type="button" disabled={!!plan} onClick={()=>launch('insert')}>Insert test step
-        {!shared && <small>{plan || 'Update Matrix and Chapters 4–6'}</small>}</button>
-      <button type="button" disabled={!!details} onClick={()=>launch('append')}>Add execution detail
-        {!shared && <small>{details || 'Expand this step in Chapter 6'}</small>}</button>
-      {shared && <small id={id+'-reason'}>{shared}</small>}
+      {shown==='plan'?<>
+        <span>{open.group} · Step {token}</span>
+        {item('Insert above','insert',number)}
+        {item('Insert below','insert',number+1)}
+        {item('Duplicate step','duplicate')}
+        {item('Move up','move',number-1,number===1?'Already first in this group.':undefined)}
+        {item('Move down','move',number+1,number===total?'Already last in this group.':undefined)}
+        {item('Delete step','remove',undefined,total===1?'Keep at least one step in this group.':undefined)}
+        {plan && <small>{plan}</small>}
+      </>:<small>{details}</small>}
     </div>,document.body)}
   </>;
 }
@@ -119,7 +156,7 @@ export function WorksheetStepEditor({operation,plan,edits,report,blocked,close,a
   const {row}=useTestedStep(rowKey(value));
   if (action==='append' || action==='structure') {
     if (!current?.detailWrite && (current?.status==='pending' || current?.status==='saving'))
-      return <StepPanel anchor={anchor} close={close} busy={false} title="Add execution detail">
+      return <StepPanel anchor={anchor} close={close} busy={false} title="Add substep">
         <span role="status">Saving the current result…</span>
         <ActionButton size="compact" variant="quiet" onClick={close}>Cancel</ActionButton>
       </StepPanel>;
@@ -131,7 +168,7 @@ export function WorksheetStepEditor({operation,plan,edits,report,blocked,close,a
   }
   const {project_id:project,matrix_id:matrix}=plan;
   return <ReportPlanEditor {...{project,matrix,anchor,close,blocked,report}}
-    origin={{kind:'step',revision:plan.revision,step:value,action:action==='duplicate'?'insert':action,copy:action==='duplicate'}}
+    origin={{kind:'step',position:operation.position,revision:plan.revision,step:value,action:action==='duplicate'?'insert':action,copy:action==='duplicate'}}
     begin={async()=>{
       await flush?.(new AbortController().signal);
       if (edits.matrixMoved || !edits.beginApply(edits.snapshot))
