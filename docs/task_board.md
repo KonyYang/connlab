@@ -2066,7 +2066,55 @@
       "closed_at": "2026-12-31T15:50:55.937670Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_REPORT_MATRIX_DETAILS": {
+      "slot": "main",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
+      "branch": "codex/report-matrix-details",
+      "resources": [
+        "current-matrix",
+        "isolated-legacy-workspace",
+        "project-report-workspace",
+        "report-office-validation"
+      ],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_REPORT_MATRIX_DETAILS",
+        "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
+        "tier": "high_risk",
+        "route": "full_chain",
+        "scope": "原编号续修。保留旧计划历史及既有数据，支持安全的第6章明细和适用的计划联动，＋常驻，使用 DL-2026-12-006 一致性隔离副本完成实际网页和 Word 验收。",
+        "scope_paths": [
+          "backend/api",
+          "backend/application",
+          "backend/domain",
+          "backend/infrastructure",
+          "backend/interfaces",
+          "backend/modules/test_plan",
+          "backend/main.py",
+          "frontend/src",
+          "tests/integration",
+          "tests/unit",
+          "tests/fixtures",
+          "tests/manual",
+          "docs/architecture",
+          "docs/operational",
+          "docs/PROJECT_CONTEXT.md",
+          "docs/FRONTEND_GUIDE.md",
+          "PRODUCT.md"
+        ],
+        "risk_reasons": [
+          "跨计划步骤、结果身份与报告结构调整，影响执行数据持久化、进度和 Word 输出"
+        ],
+        "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
+        "started_at": "2027-01-01T00:27:58.243577Z",
+        "updated_at": "2027-01-01T00:27:58.243577Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
