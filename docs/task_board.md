@@ -2219,12 +2219,13 @@
           "frontend/src/features/project-workbench/matrixProgress.test.ts",
           "frontend/src/features/project-workbench/matrixProgress.ts",
           "frontend/src/features/project-workbench/workbenchMatrix.css",
-          "tests/integration/test_current_execution.py"
+          "tests/integration/test_current_execution.py",
+          "tests/integration/test_current_step_applicability.py"
         ],
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T09:29:09.714655Z",
+        "updated_at": "2027-01-01T09:32:59.215400Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
