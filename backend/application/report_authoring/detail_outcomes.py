@@ -20,10 +20,17 @@ _THERMAL_MARK = re.compile(r'[°℃℉@]|[Δ∆]\s*T|\d\s*[CF]\b', re.I)
 _BARE_READING = re.compile(r'[<>≤≥=+-]*\s*\d+(?:\.\d+)?(?:[.,;]?\s*(?:details see )?table[ -]?\d+)?', re.I)
 _CURRENT = re.compile(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*A(?:\s*DC)?\b', re.I)
 _PROFILE = re.compile(r'\bvoltage[- ]+drop[- ]+(?:profil(?:e|ing)|curve)\b|压降曲线', re.I)
-_LABEL = r'(?:tables?|fig(?:ure)?s?\.?|表|图)\s*-?\s*'
 _CITATION = re.compile(
-    rf'(?:(?:details?\s+)?(?:see|refer to)\s+|(?:详见|参见|见)\s*)?{_LABEL}\d+'
-    rf'(?:\s*(?:and|to|[,;、&/~\-])\s*(?:{_LABEL})?\d+)*', re.I)
+    r'(?:(?:details?\s+)?(?:see|refer to)\s+|(?:详见|参见|见)\s*)?'
+    r'(?:tables?|fig(?:ure)?s?\.?|表|图)\s*-?\s*\d+', re.I)
+_LIST_REMAINDER = re.compile(r'(?:and|or|to|[\d\s.,;:、&/~()和或及与至\-])*', re.I)
+
+
+def _references_only(result):
+    # Word also places labels on separate lines. Keep any actual observation
+    # surrounding them, but a list of numbers and separators adds no finding.
+    remainder, count = _CITATION.subn(' ', measurement_text(result))
+    return count > 0 and _LIST_REMAINDER.fullmatch(remainder) is not None
 
 
 def _rise(name):
@@ -115,7 +122,7 @@ def _status(item, step):
             return 'review', 'Check the measurement format, units and requirement before marking Done.'
         if _PROFILE.search(measurement_text(item['test'])):
             return 'review', 'Use Refer for this profile and check the voltage limit on its own test step.'
-        if _CITATION.fullmatch(measurement_text(result)):
+        if _references_only(result):
             return 'review', 'Use Refer for a reference alone or enter the observed result.'
     outcome = step_progress(dict(
         restriction=None, effective_tested=True, verified_pass=False, verified_fail=False,

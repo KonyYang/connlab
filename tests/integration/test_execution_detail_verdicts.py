@@ -134,7 +134,10 @@ def test_compact_table_number_preserves_the_reading_and_load_in_group_seven(case
 
 def test_multiple_references_alone_cannot_replace_a_finding(case, render):
     client, original = case['client'], seven()[0]
-    citations = ('Tables 1 and 2', 'Table 1, Table 2', 'Fig. 19 and Fig. 20', 'Details see Fig.19&20', '详见表 2、表 3')
+    citations = (
+        'Tables 1 and 2', 'Table 1, Table 2', 'Fig. 19 and Fig. 20', 'Details see Fig.19&20', '详见表 2、表 3',
+        'Table 1\nTable 2', 'Fig. 19\nFig. 20', '表1和表2', 'See Tables 1, 2, and 3',
+    )
     rows = [dict(original, detail_id=str(uuid4()), result=text, comment='Pass') for text in citations]
     rows[1]['comment'] = 'Acceptable'
     rows.append(original)
