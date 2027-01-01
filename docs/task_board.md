@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
-    "tier": "micro",
-    "subject": "b800c98291d285290f2e5d254b712c416070c226",
-    "summary": "精简第 6 章主步骤编号旁的操作，保留加号并移除主步骤垃圾桶",
+    "task_id": "TASK_QA_SCRATCH_LIFECYCLE",
+    "tier": "standard",
+    "subject": "2fb3ee213f7b4070e8a27b6e8e1945a506cf3c31",
+    "summary": "Unify QA scratch and guard disk capacity",
     "disposition": "completed",
-    "decision_ref": "用户明确选择本地关闭「主步骤加号」，登记本次只显示已 Done 的 Result 微任务。",
-    "closed_at": "2027-01-01T08:52:00.555754Z"
+    "decision_ref": "用户对一并关闭 QA 临时目录及磁盘空间保护任务并推送的确认明确回复“是”。",
+    "closed_at": "2027-01-01T12:36:02.900567Z"
   },
   "retained_history": [
     {
@@ -2109,95 +2109,18 @@
       "disposition": "completed",
       "decision_ref": "用户对刚交付的工作台冲突步骤配色微任务明确回复“关闭任务”。",
       "closed_at": "2027-01-01T07:27:49.756764Z"
+    },
+    {
+      "task_id": "TASK_REPORT_MAIN_STEP_PLUS_ONLY",
+      "tier": "micro",
+      "subject": "b800c98291d285290f2e5d254b712c416070c226",
+      "summary": "精简第 6 章主步骤编号旁的操作，保留加号并移除主步骤垃圾桶",
+      "disposition": "completed",
+      "decision_ref": "用户明确选择本地关闭「主步骤加号」，登记本次只显示已 Done 的 Result 微任务。",
+      "closed_at": "2027-01-01T08:52:00.555754Z"
     }
   ],
   "tasks": {
-    "TASK_QA_SCRATCH_LIFECYCLE": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "D:\\PythonProject\\connlab-worktrees\\qa-scratch-270101",
-      "branch": "codex/qa-scratch-270101",
-      "resources": [
-        "qa-scratch"
-      ],
-      "integrated_head": "f361510d2b1d7fd8af992c0aafe92e50abf4581c",
-      "task": {
-        "task_id": "TASK_QA_SCRATCH_LIFECYCLE",
-        "summary": "Unify QA scratch and guard disk capacity",
-        "tier": "standard",
-        "route": "sol_build_review_qa",
-        "scope": "Shared fixed Windows managed QA roots, dedicated batch launcher, isolated per-run paths, capacity stop and focused regression protection. Preserve existing ownership/retention and explicit non-QA caller compatibility. No legacy deletion, business data, or global OS settings.",
-        "scope_paths": [
-          "AGENTS.md",
-          "conftest.py",
-          "docs/operational/pytest_artifact_management.md",
-          "docs/python_testing.md",
-          "scripts/pytest_artifacts.py",
-          "scripts/run_qa.py",
-          "scripts/run_tests.ps1",
-          "tests/integration/test_pytest_artifact_lifecycle.py",
-          "tests/unit/test_packaging_notes.py",
-          "tests/unit/test_pytest_artifacts.py"
-        ],
-        "risk_reasons": [],
-        "activation_head": "6e2df1bfcce318c636ab012902769e3021271633",
-        "started_at": "2027-01-01T07:50:46.238630Z",
-        "updated_at": "2027-01-01T08:03:14.278008Z",
-        "checkpoint": null,
-        "report": {
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "2fb3ee213f7b4070e8a27b6e8e1945a506cf3c31",
-            "primary_before": "d4663c9ee001ec451dc446479e2593b8f1b02bce",
-            "integrated_head": "f361510d2b1d7fd8af992c0aafe92e50abf4581c",
-            "recovered": false
-          },
-          "validation": [
-            {
-              "summary": "Windows focused gate: 58 passed, one existing symlink-permission skip; one release-fixture parent setup failure corrected and rerun alone (1 passed). 59 distinct passing checks. Native Office and full repository suite not run.",
-              "status": "passed"
-            },
-            {
-              "summary": "Real sequential/overlap launchers preserve active and external evidence; direct legacy tmp and user Temp rejection, configured basetemp rejection, low-space before launch and between tests, and default direct pytest temp red/green verified. Fixed a/p/t stores 3.71 MiB, separate isolated test validation 0.672 MiB; no new legacy marker root observed.",
-              "status": "passed"
-            }
-          ],
-          "changed_paths": [
-            "AGENTS.md",
-            "conftest.py",
-            "docs/operational/pytest_artifact_management.md",
-            "docs/python_testing.md",
-            "scripts/pytest_artifacts.py",
-            "scripts/run_qa.py",
-            "scripts/run_tests.ps1",
-            "tests/integration/test_pytest_artifact_lifecycle.py",
-            "tests/unit/test_packaging_notes.py",
-            "tests/unit/test_pytest_artifacts.py"
-          ],
-          "task_id": "TASK_QA_SCRATCH_LIFECYCLE",
-          "version": 1,
-          "roles": {
-            "developer": {
-              "summary": "Implemented within reserved paths with targeted red/green checks.",
-              "status": "passed"
-            },
-            "reviewer": {
-              "summary": "Same-agent focused standards and spec review: no business, Office, global Temp, cleanup ownership or retention policy changes; exact release compatibility exception retained; git diff --check passed.",
-              "status": "passed"
-            },
-            "qa": {
-              "summary": "Same-agent final Windows focused gate plus one corrected fixture rerun (59 passed, one symlink permission skip). No duplicate full suite.",
-              "status": "passed"
-            }
-          },
-          "subject": "2fb3ee213f7b4070e8a27b6e8e1945a506cf3c31",
-          "scope_ok": true,
-          "summary": "Fixed QA scratch parent, process-local temp, serial launch lease, legacy direct path rejection, 15 GiB Windows disk reserve, and preserved existing ownership/retention.",
-          "schema": "connlab.sol-task-report"
-        }
-      }
-    },
     "TASK_WORKBENCH_DONE_RESULT_HINT": {
       "slot": "micro",
       "state": "ready_for_close",
