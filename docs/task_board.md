@@ -12,13 +12,13 @@
   "mode": "sol_native",
   "wip_limit": 2,
   "last_closed": {
-    "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+    "task_id": "TASK_REPORT_MATRIX_DETAILS",
     "tier": "high_risk",
-    "subject": "a87f114e74d3a3fd9e9840a1ea277bcb2e827ce5",
-    "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
+    "subject": "3caa0f34ed8d026d2e6d3b1bcbc00aa28e365ea5",
+    "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5",
     "disposition": "completed",
-    "decision_ref": "确认关闭 TASK_CURRENT_MATRIX_FOUNDATION，暂时不要推送。",
-    "closed_at": "2026-12-31T15:50:55.937670Z"
+    "decision_ref": "用户明确确认验收通过并要求关闭原任务 TASK_REPORT_MATRIX_DETAILS，按仓库正常 Close 执行受保护的快进发布。侧窗独立复验 36 项通过，四组 20 页预览与生成一致。",
+    "closed_at": "2027-01-01T00:19:21.402921Z"
   },
   "retained_history": [
     {
@@ -2055,136 +2055,18 @@
       "disposition": "completed",
       "decision_ref": "用户明确批准仅在本地正式关闭 TASK_REPORT_DIRECT_EDIT_AND_GENERATE，保留全部验收资料、试用环境及后续跟踪事项，释放主任务名额。不推送，不启动后续专项。交付 tmp/ruf/neutral/Delivery-CN.html，独立复验 tmp/rta/RUI-FR-03-Review-CN.md。",
       "closed_at": "2026-12-30T02:54:08.923736Z"
+    },
+    {
+      "task_id": "TASK_CURRENT_MATRIX_FOUNDATION",
+      "tier": "high_risk",
+      "subject": "a87f114e74d3a3fd9e9840a1ea277bcb2e827ce5",
+      "summary": "ConnLab current Matrix and test workspace refactor, starting with P0 portability baselines and P1 stable step identity",
+      "disposition": "completed",
+      "decision_ref": "确认关闭 TASK_CURRENT_MATRIX_FOUNDATION，暂时不要推送。",
+      "closed_at": "2026-12-31T15:50:55.937670Z"
     }
   ],
-  "tasks": {
-    "TASK_REPORT_MATRIX_DETAILS": {
-      "slot": "main",
-      "state": "ready_for_close",
-      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
-      "branch": "codex/report-matrix-details",
-      "resources": [
-        "current-matrix",
-        "project-report-workspace",
-        "report-office-validation"
-      ],
-      "integrated_head": "f3c516787738da634954b56bac94346dc5e6fa6c",
-      "task": {
-        "task_id": "TASK_REPORT_MATRIX_DETAILS",
-        "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5",
-        "tier": "high_risk",
-        "route": "full_chain",
-        "scope": "从 Report Editor 安全修改当前 Matrix，关联第 4、5、6 章、执行明细、进度、资料、记录表与单向输出，含隔离回归和界面验收。",
-        "scope_paths": [
-          "backend/api",
-          "backend/application",
-          "backend/domain",
-          "backend/infrastructure",
-          "backend/interfaces",
-          "backend/modules/test_plan",
-          "backend/main.py",
-          "frontend/src",
-          "tests/integration",
-          "tests/unit",
-          "tests/fixtures",
-          "tests/manual",
-          "docs/architecture",
-          "docs/operational",
-          "docs/PROJECT_CONTEXT.md",
-          "docs/FRONTEND_GUIDE.md",
-          "PRODUCT.md"
-        ],
-        "risk_reasons": [
-          "跨计划步骤、结果身份与报告结构调整，影响执行数据持久化、进度和 Word 输出"
-        ],
-        "activation_head": "34dacac23aa87ca971ba0b13740a9d20d6bc66fd",
-        "started_at": "2026-12-31T16:18:06.095769Z",
-        "updated_at": "2027-01-01T00:16:00.049517Z",
-        "checkpoint": {
-          "schema": "connlab.sol-task-checkpoint",
-          "version": 1,
-          "task_id": "TASK_REPORT_MATRIX_DETAILS",
-          "stage": "revision",
-          "status": "running",
-          "summary": "用户验收反馈：修复温升阶段和曲线引用误判，核查父电流变更后重新勾选，补回归并重新验收。",
-          "requires_user": false
-        },
-        "report": {
-          "schema": "connlab.sol-task-report",
-          "version": 1,
-          "task_id": "TASK_REPORT_MATRIX_DETAILS",
-          "subject": "3caa0f34ed8d026d2e6d3b1bcbc00aa28e365ea5",
-          "summary": "按验收反馈修正温升与独立阶段、父电流变化和纯图表引用的完成判定。打开旧记录、查看进度和生成工作稿时复核原结论，保留原输入，待核对项不输出结果和评语。",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/report_authoring/current_projection.py",
-            "backend/application/report_authoring/detail_outcomes.py",
-            "backend/application/report_authoring/execution_details.py",
-            "backend/application/report_authoring/result_templates.py",
-            "backend/application/report_authoring/step_execution.py",
-            "backend/application/report_authoring/worksheet_drafts.py",
-            "backend/domain/results_worksheet.py",
-            "docs/architecture/report_matrix_details.md",
-            "tests/integration/test_current_workspace_customer.py",
-            "tests/integration/test_execution_detail_verdicts.py",
-            "tests/integration/test_report_execution_details.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "evidence": "3caa0f34 上最终 4 个文件 49 项通过，0 跳过、0 失败，耗时 94.34 秒，1 条 TestClient 弃用提示。7 组独立 API、进度与 DOCX 对照通过。",
-              "name": "Revision QA"
-            },
-            {
-              "status": "passed",
-              "evidence": "复用 a1a2b83e 的 10 文件 166 项及 341 项补充回归，存在交集，不合并计数。本轮没有重跑全仓、前端、整套 Office。",
-              "name": "Earlier revision coverage"
-            },
-            {
-              "status": "passed",
-              "evidence": "4 组隔离样本跨增量共 20 页，Microsoft Word 输出与预览逐页像素一致。工作树同级 output/word-checks 的 revise-final-valid、revise-final-review、revise-parent-final 和 revise-verified-references。最终提交样本 G7 3-1、3-3 与 G8 3-3 的结果和评语留空。",
-              "name": "Word samples"
-            },
-            {
-              "status": "passed",
-              "evidence": "增量 11 个文件均在已登记范围。两处工作树干净，主仓相对 6065454f 仅看板差异。git diff --check 通过。",
-              "name": "Scope and Git"
-            }
-          ],
-          "roles": {
-            "planner": {
-              "status": "passed",
-              "evidence": "独立核查父步骤条件、旧结论和编辑、进度、输出三处入口的读写边界。"
-            },
-            "developer": {
-              "status": "passed",
-              "evidence": "复现温升、纯引用和父电流调整后再勾选的错误。保护普通行与独立阶段，分批定向 50、20、17、9、8、5 项通过，覆盖有重叠。核对 13 个文档链接。"
-            },
-            "reviewer": {
-              "status": "passed",
-              "evidence": "独立复审 3caa0f34 通过，定性阶段缺陷计数与多图表纯引用已修复，52 组探针通过。"
-            },
-            "qa": {
-              "status": "passed",
-              "evidence": "独立 QA 复核最终提交 3caa0f34，49 项及 7 组对照通过。增量验证和未重跑的套件见 validation。"
-            },
-            "integrator": {
-              "status": "passed",
-              "evidence": "独立核对修订提交、登记范围、评审与 QA、主仓及工作树，重新渲染对比 4 组样本 20 页。由原生 finish 本地集成。"
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "3caa0f34ed8d026d2e6d3b1bcbc00aa28e365ea5",
-            "primary_before": "a87af09d4ea9f62007013c46895e1b74e879028c",
-            "integrated_head": "f3c516787738da634954b56bac94346dc5e6fa6c",
-            "recovered": false
-          }
-        }
-      }
-    }
-  }
+  "tasks": {}
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
