@@ -7,7 +7,7 @@ import {getWorksheet, checkWorksheet,getWorksheetDrafts, type WorksheetPlan, typ
 import {runtimeLocalStorage as storage, storageNamespace} from '../../runtimeEnvironment';
 import type {StepLink} from './stepLink';
 import {compareGroup,locateTarget} from './worksheetComparison';
-import {WorksheetEdits, type Entry} from './worksheetEdits';
+import {rowKey,WorksheetEdits, type Entry} from './worksheetEdits';
 
 type Read = {plan?: WorksheetPlan; word?: WorksheetWord; edits?: WorksheetEdits; error?: string};
 const empty=new Map<string,Entry>();
@@ -179,8 +179,11 @@ export function useWorksheet(projectId:string, target:StepLink|null, matrixId?:s
         }}:drafts,plan.revision,detailBasis);
         // Use the verified plan's wording for editable rows without changing the shared Matrix.
         if (drafts.editable) {
+          // An ordinary wording suggestion cannot authorize a qualitative retest review.
+          const retests=new Set(drafts.retest_reviews?.map(rowKey));
           plan={...plan,groups:plan.groups.map(group=>({...group,rows:group.rows.map(step=>
-            step.current_normal_result && !step.metrics?.length && !step.execution_issue
+            step.current_normal_result && !step.metrics?.length && !step.execution_issue &&
+            !retests.has(rowKey({group_id:group.id,row_id:step.row_id,step_token:step.token}))
               ? {...step,qualitative:true,normal_result:step.current_normal_result} : step)}))};
         }
         setRead({plan,word,edits});

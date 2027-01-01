@@ -313,16 +313,16 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
     (cell?.querySelector<HTMLTextAreaElement>('textarea:enabled') ?? cell)?.focus({preventScroll:true});
     cell?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
-  function startImport(mode:'step'|'all') {
+  function startImport(mode:'step'|'all',step=selected) {
     const grid=table.current;
     const input=lastWorksheetInput.current;
-    if (grid && selected) {
+    if (grid && step) {
       // The import button takes focus before click. Use the last editor if it is still in the selected row.
-      const field=input && grid.contains(input) && input.closest('tr.is-target') &&
+      const field=step===selected && input && grid.contains(input) && input.closest('tr.is-target') &&
         input.dataset.field==='comment' ? 'comment' : 'result';
-      importPosition.current={step:selected,wide,field,top:worksheetScrollRegion(grid).scrollTop,left:grid.scrollLeft};
+      importPosition.current={step:step,wide,field,top:worksheetScrollRegion(grid).scrollTop,left:grid.scrollLeft};
     }
-    if (tool && selected) tool.launch(selected,mode==='step');
+    if (tool && step) tool.launch(step,mode==='step');
     else openImport(mode);
   }
   function closeImport(reload:boolean) {
@@ -579,6 +579,10 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   sources={sources && selected && match===active ? <details><summary>Step sources</summary>
                     {sources(selected)}</details>:undefined}/>{panel}</Fragment>;
               }
+              const openMeasurement=!readOnly && !pending && importAvailable && !tool?.session ? ()=>{
+                select(match);
+                startImport('step',match===active?selected:{projectId,matrix:plan.matrix_id,group:group.id,row:match.step.row_id,token:match.step.token});
+              } : undefined;
               const detail=open && key===activeKey && selected && edits ?
                 <WorksheetStepDetails key={key} step={match.step} link={selected} entry={entry} base={state.base}
                   planActions={openStep && <PlanActions open={openStep}/>}
@@ -587,13 +591,13 @@ function Sheet({projectId,matrixId,target,startAtTarget,retry,onMove,onStepChang
                   showReason={open.showReason}
                   close={closeInline}
                   sources={sources} openEvidence={openEvidence} openData={onDataTools}
-                  openMeasurement={!pending && importAvailable?()=>startImport('step'):undefined}
+                  openMeasurement={openMeasurement}
                   onReviewBasis={basisReview && !pending?reportSave?.onReviewBasis:undefined}
                   manualReview={internal && <ManualWorksheetReview adoption={adoption} entry={entry}
                     disabled={!!(readOnly || pending || importing || adoption.stale || reportSave?.blocked)}/>}/> : undefined;
               return <Fragment key={key}><WorksheetDirectRow {...common} headers={headers} index={index} openStep={openStep}
                 selected={match===active} signed={targets?.[index]?.signed} suggest={!!targets?.[index]?.proposal}
-                select={select} detail={detail} applicability={applicability}
+                select={select} detail={detail} applicability={applicability} openMeasurement={openMeasurement}
                 toggle={(i,showReason)=>detail && !showReason?closeInline():inspect(i,showReason)}/>{panel}</Fragment>;
             })}</tbody>
           </table>

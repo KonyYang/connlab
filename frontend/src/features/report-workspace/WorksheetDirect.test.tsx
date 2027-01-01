@@ -1584,16 +1584,50 @@ it('holds an observed retest across a stale execution response and the next focu
   expect(recordTested).not.toHaveBeenCalled();
 });
 
-it.each(['Pass','Fail','N/A'])('reviews only the exact completed qualitative retest · %s',async comment=>{
-  const retest={...draft(heat,'Surface checked',comment),retest_review:true,
-    ...(comment==='N/A' && {observation_mode:'separate' as const,observation:'Fixture not applicable'})};
-  saved=[draft(blank,'Looks OK',comment),retest];
+async function showCompletedRetest() {
   const data=drafts();
   vi.mocked(checkWorksheet).mockResolvedValueOnce({
     drafts:{...data,retest_reviews:[{group_id:'g',step_token:heat.token,row_id:heat.row_id}]},
     word:{...identity,status:'none',basis:'none',notice:'',file_name:'',groups:[]},
   });
   await show();
+}
+
+it('does not turn an ordinary wording suggestion into qualitative retest eligibility',async()=>{
+  const durability={...heat,qualitative:false,test:'Durability',normal_result:undefined,wordings:undefined,current_normal_result:'No damage'};
+  rows=[blank,durability];
+  saved=[{...draft(durability,'No damage','Pass'),retest_review:true}];
+  await showCompletedRetest();
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  expect(screen.queryByRole('button',{name:/Confirm retest|Separate observation/})).toBeNull();
+  expect(reviewProfessionalResult).not.toHaveBeenCalled();
+});
+
+it('waits for autosave and uses its row version when reviewing a completed retest',async()=>{
+  saved=[{...draft(heat,'Before','Pass'),retest_review:true}];
+  let finish!:()=>void;
+  vi.mocked(saveWorksheetDraft).mockImplementationOnce(async(_,row)=>{
+    await new Promise<void>(resolve=>{finish=resolve;});
+    return {...receipt(row),retest_review:true};
+  });
+  await showCompletedRetest();
+  set('2 Result','After');
+  fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));
+  fireEvent.click(screen.getByRole('button',{name:'Confirm retest · Pass'}));
+  await waitFor(()=>expect(saveWorksheetDraft).toHaveBeenCalledOnce());
+  expect(reviewProfessionalResult).not.toHaveBeenCalled();
+  await act(async()=>finish());
+  await waitFor(()=>expect(reviewProfessionalResult).toHaveBeenCalledOnce());
+  expect(vi.mocked(reviewProfessionalResult).mock.calls[0][1].rows[0]).toMatchObject({
+    result:'After',observation:'After',expected_version:2,row_id:heat.row_id,step_token:heat.token,
+  });
+});
+
+it.each(['Pass','Fail','N/A'])('reviews only the exact completed qualitative retest · %s',async comment=>{
+  const retest={...draft(heat,'Surface checked',comment),retest_review:true,
+    ...(comment==='N/A' && {observation_mode:'separate' as const,observation:'Fixture not applicable'})};
+  saved=[draft(blank,'Looks OK',comment),retest];
+  await showCompletedRetest();
   fireEvent.click(screen.getByRole('button',{name:'Details for step 1'}));
   expect(screen.queryByRole('button',{name:/Confirm retest|Confirm N\/A/})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Details for step 2'}));

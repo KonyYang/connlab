@@ -88,7 +88,7 @@ it('uses the exact step suffix, flags a changed Word basis and only confirms the
     summary:'≥ 800 MΩ',source_name:'IR.xlsx',confirmed_by:'Person',confirmed_at:'2026-01-01',
   }]});
   vi.mocked(api.requestJson).mockResolvedValue({...populated,rows:[row,{...row,id:'other',target_id:'t0',anchor:'A10'}]});
-  renderSheet();
+  render(<ResultsWorksheet projectId="P" target={{...step,token:'10'}}/>);
   await screen.findByText('No project Word report');
   expect(screen.queryByText('Measured · Pass')).toBeNull();
   click('Review data · 10(b)');

@@ -140,6 +140,7 @@ export class WorksheetEdits {
     if (!this.data.plan_editable) return this.data.plan_blocked || 'Open Matrix to check the current plan before editing.';
   }
   get detailsBlocked() {
+    if (this.data.current_execution===false) return 'Recheck the current Matrix before editing execution details.';
     // Older worksheet replies granted both actions through the single plan flag.
     if (!this.data.editable || this.data.details_editable===undefined) return this.planBlocked;
     if (!this.data.details_editable) return this.data.details_blocked || 'Review this step in Details before adding execution details.';

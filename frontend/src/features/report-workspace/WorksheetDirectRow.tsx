@@ -3,6 +3,7 @@ import type {WorksheetRow as Step} from '../../api/resultsWorksheet';
 import {TestedCell,useTestedStep} from './TestedProgress';
 import {context,type WorksheetContext} from './WorksheetCells';
 import {CellInput} from './WorksheetInput';
+import {useInternalReport} from './reportContentMode';
 import {quickHints} from './worksheetQuick';
 import {decisionFor,resultOptions} from './worksheetCurrent';
 import {resultTemplates} from './worksheetResultTemplates';
@@ -11,14 +12,14 @@ import {StepPlus,type StepActions} from './WorksheetStepActions';
 import './worksheetDirect.css';
 
 type Props=WorksheetContext & {
-  openStep?:StepActions;
+  openStep?:StepActions;openMeasurement?:()=>void;
   headers:string[];index:number; selected:boolean;select:(row:{step:Step})=>void;
   signed?:boolean;suggest:boolean;
   detail?:ReactNode; toggle:(index:number,showReason?:boolean)=>void; applicability?:boolean;
 };
 
 function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:ReturnType<typeof useTestedStep>,conflict?:string) {
-  const {match:{step,differences,unmatched},entry,readback,measurements}=props;
+  const {match:{step,differences,unmatched},entry,readback}=props;
   const {value,stale}=state;
   const {row,status}=stepState;
   if (unmatched) return 'Unmatched · Check which result belongs to this step.';
@@ -33,10 +34,11 @@ function rowMessage(props:Props,state:ReturnType<typeof context>,stepState:Retur
   if (entry?.saved?.body_basis_review || readback?.body_basis_review || differences.includes(2))
     return entry?.saved?.word_reason || 'Check test conditions and requirements.';
   if (entry?.saved?.word_state==='conflict') return entry.saved.word_reason || 'Check which result to keep.';
-  return conflict || step.execution_issue || row?.blocked || measurements?.status==='review' && 'Review measurement data.' || '';
+  return conflict || step.execution_issue || row?.blocked || '';
 }
 
 export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
+  const internal=useInternalReport();
   const state=context(props);
   const {key,allowed,value,locked,candidate,stale,review}=state;
   const tested=useTestedStep(key);
@@ -81,9 +83,10 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
   const outcome=effective && !status.reviewCurrent && (measurements?.outcome ?? decision?.outcome);
   const toggle=()=>props.toggle(props.index);
   const label='Details for step '+step.token;
+  const reviewData=measurements?.status==='review';
   const hintId='result-help-'+props.index;
   return <>
-    <tr data-step-row="" data-step-index={props.index} data-attention={!!issue || undefined}
+    <tr data-step-row="" data-step-index={props.index} data-attention={!!issue || reviewData || undefined}
       data-conflict={!!conflict && conflict===issue || undefined}
       data-outcome={na?undefined:failed?'Fail':outcome==='pass'?'Pass':undefined}
       data-unconfirmed={!effective} data-suggested={!!(hints.result || hints.comment || candidate || templates?.length)}
@@ -109,13 +112,17 @@ export const WorksheetDirectRow=memo(function WorksheetDirectRow(props:Props) {
             </span> :
             i===1 ? <strong>{text}</strong> :
             field && entry && !unmatched && !measurements?.adopted ? value[field] : text}
-          {match.differences.includes(i) && <div className="c6-difference">
+          {!internal && match.differences.includes(i) && <div className="c6-difference">
             <span>Matrix</span> <span>{match.baseline[i]}</span>
           </div>}
-          {i===4 && measurements && <span className="c6-note">
-            {measurements.status==='review'?'Review data':'Measured · '+(measurements.outcome==='pass'?'Pass':
-              measurements.outcome==='fail'?'Fail':'Pending')}
+          {i===4 && measurements && !reviewData && <span className="c6-note">
+            Measured · {measurements.outcome==='pass'?'Pass':measurements.outcome==='fail'?'Fail':'Pending'}
           </span>}
+          {i===4 && reviewData && <div className="c6-difference c6-direct-problem">
+            {props.openMeasurement ? <button type="button" className="c6-step-open"
+              aria-label={'Review data · '+step.token} onClick={props.openMeasurement}>Review data</button> :
+              <span>Review data</span>}
+          </div>}
           {i===0 && edits && <button type="button" className="c6-step-open" aria-label={label}
             aria-expanded={!!detail} onClick={toggle}>Details</button>}
           {i===4 && issue && <div className="c6-difference c6-direct-problem" role={error?'alert':undefined}
