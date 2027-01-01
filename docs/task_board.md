@@ -2069,7 +2069,7 @@
   "tasks": {
     "TASK_REPORT_MATRIX_DETAILS": {
       "slot": "main",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\link",
       "branch": "codex/report-matrix-details",
       "resources": [
@@ -2078,7 +2078,7 @@
         "project-report-workspace",
         "report-office-validation"
       ],
-      "integrated_head": "362145aded7e003b6b9aa5c8c22dbcae78bbf98b",
+      "integrated_head": "59e3a0cc3322d825021fc50e1d658288b7d5a92d",
       "task": {
         "task_id": "TASK_REPORT_MATRIX_DETAILS",
         "summary": "Matrix 与 Report Editor 联动及复合测试执行明细 P0–P5，原任务存量项目兼容性续修",
@@ -2109,7 +2109,7 @@
         ],
         "activation_head": "3b109fc90fd084fd6a58c99c850129595be5f384",
         "started_at": "2027-01-01T00:27:58.243577Z",
-        "updated_at": "2027-01-01T03:52:33.428309Z",
+        "updated_at": "2027-01-01T03:55:00.624917Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2119,7 +2119,78 @@
           "summary": "User requested Chapter 6 for 16 previously manual defaults and observation templates, with comparison against the current approved Matrix and Done confirmation. Preserve the previously integrated review behavior. Local integration only.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "changed_paths": [
+            "backend/application/report_authoring/current_results.py",
+            "backend/application/report_authoring/result_templates.py",
+            "backend/application/report_authoring/results_worksheet.py",
+            "backend/domain/inspection_presets.py",
+            "backend/domain/results_worksheet.py",
+            "docs/operational/ux02.md",
+            "frontend/src/api/resultsWorksheet.ts",
+            "frontend/src/features/report-workspace/WorksheetDirect.test.tsx",
+            "frontend/src/features/report-workspace/worksheetCurrent.ts",
+            "tests/integration/test_current_result_presets.py"
+          ],
+          "roles": {
+            "reviewer": {
+              "status": "passed",
+              "summary": "Validated stage separation, incomplete results, wrong current, dual limits and preservation of separate observations."
+            },
+            "qa": {
+              "status": "passed",
+              "summary": "Checked reviewed hashes, API behavior and phase boundaries. Final isolated regression reruns all passed."
+            },
+            "developer": {
+              "status": "passed",
+              "summary": "Implemented staged CR and LLCR formats, dual and single current checks, and optional observations on the final task base."
+            },
+            "integrator": {
+              "status": "passed",
+              "summary": "Verified the exact ready subject, clean states, scope, reviewer manifest and independent QA evidence."
+            },
+            "planner": {
+              "status": "passed",
+              "summary": "Mapped 16 historical combinations and established confirmed-specification and optional-observation boundaries."
+            }
+          },
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "scope_ok": true,
+          "validation": [
+            {
+              "evidence": "96 passed on the exact isolated baseline in ready-python.log",
+              "status": "passed",
+              "name": "Final Python regression"
+            },
+            {
+              "evidence": "137 passed on the exact isolated baseline in ready-frontend.log",
+              "status": "passed",
+              "name": "Final frontend regression"
+            },
+            {
+              "evidence": "7 targeted cases, 109 supporting checks, and stage-specific API checks",
+              "status": "passed",
+              "name": "Independent QA"
+            },
+            {
+              "evidence": "Expected parent, both clean worktrees, exact diff scope, 10 reviewed file hashes, and whitespace check",
+              "status": "passed",
+              "name": "Merge preflight"
+            }
+          ],
+          "task_id": "TASK_REPORT_MATRIX_DETAILS",
+          "summary": "Chapter 6 prefills 16 historical measurement combinations and observation candidates. Confirmed current specifications determine automatic comments. Done confirms the observation while preserving professional evidence rules.",
+          "subject": "239f3dc5b2748f4543419b5b255052a06792ce44",
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "239f3dc5b2748f4543419b5b255052a06792ce44",
+            "primary_before": "e3558acfa2b9f8c1c6f075957786cb612e638faa",
+            "integrated_head": "59e3a0cc3322d825021fc50e1d658288b7d5a92d",
+            "recovered": false
+          }
+        }
       }
     }
   }
