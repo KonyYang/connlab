@@ -2212,16 +2212,19 @@
         "route": "sol_direct",
         "scope": "Only show the saved Result in the step hover and keyboard-focus tooltip when the effective execution state is Done and a result exists. Preserve the full F2 and context-menu details and existing status markers.",
         "scope_paths": [
+          "backend/domain/group_progress.py",
+          "frontend/src/features/project-workbench/GroupStatus.tsx",
           "frontend/src/features/project-workbench/MatrixStep.tsx",
           "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
           "frontend/src/features/project-workbench/matrixProgress.test.ts",
           "frontend/src/features/project-workbench/matrixProgress.ts",
-          "frontend/src/features/project-workbench/workbenchMatrix.css"
+          "frontend/src/features/project-workbench/workbenchMatrix.css",
+          "tests/integration/test_current_execution.py"
         ],
         "risk_reasons": [],
         "activation_head": "2062dc8996bee5648713cacb7553b86ad51f613c",
         "started_at": "2027-01-01T08:52:00.853878Z",
-        "updated_at": "2027-01-01T09:28:46.657016Z",
+        "updated_at": "2027-01-01T09:29:09.714655Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
