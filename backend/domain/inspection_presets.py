@@ -3,11 +3,11 @@ import re
 from decimal import Decimal
 
 
-_VISUAL = re.compile(r'examination of (?:product|connectors?|connector\(s\))|visual exam')
+_VISUAL = re.compile(r'examination(?: of (?:product|connectors?|connector\(s\)))?|visual exam(?:ination)?|visual inspection')
 _DURABILITY = re.compile(
     r'(?:pre[- ]?)?durability(?:\s*\((?:pre\.?|preconditioning(?: \d+ ?cycles?)?|\d+ ?cycles?)\))?')
 _CLIMATE = re.compile(
-    r'(?:thermal|temperature) (?:shock|cycling|disturbance)|low temperature test|dry bake|'
+    r'(?:thermal|temperature) (?:shock|cycling|disturbance)|thermal distrubance|low temperature test|dry bake|'
     r'(?:cycling|cyclic) temperature\s*(?:&|and)\s*humidity|humidity[- ]temperature cycling|'
     r'damp heat|humidity test')
 _LIFE = re.compile(
@@ -16,6 +16,8 @@ _LIFE = re.compile(
 _GAS = re.compile(r'mfg|mixed flowing gas(?: corrosion)?(?: \(mfg\))?')
 _OTHER = re.compile(r're[- ]?seating|salt[- ]spray|dust(?: exposure)?')
 _SHOCK = re.compile(r'(?:random )?vibration(?: random)?|(?:mechanical|physical) shock')
+_CRIMP = 'crimping tensile strength'
+_CRIMP_HOLD = re.compile(r'no damage when exerting a 400\s*n axial force with 6\s*-?\s*seconds? duration')
 _CONTINUITY = re.compile(r'no damage\s*[,;]\s*no discontinuity\s*>\s*1\s*[uμ]s')
 CONTINUITY_RESULT = 'No damage, No discontinuity >1us'
 INGRESS_RESULT = 'No water ingress inside the connector'
@@ -48,11 +50,20 @@ def observation_pair(title, requirement):
         return CONTINUITY_RESULT
     if title == 'ipx5 testing' and requirement == 'no water ingress inside the connector':
         return INGRESS_RESULT
+    if title == _CRIMP and _CRIMP_HOLD.fullmatch(requirement):
+        return 'No damage'
     if requirement == 'no damage' and (
             _DURABILITY.fullmatch(title) or _OTHER.fullmatch(title) or _CLIMATE.fullmatch(title)
             or change_test(title)):
         return 'No damage'
     return None
+
+
+def observation_candidate(title):
+    """A history-backed choice for a step with no recorded criterion."""
+    return (observation_pair(title, 'no detrimental condition') or
+            observation_pair(title, 'no damage') or
+            observation_pair(title, 'no water ingress inside the connector'))
 
 
 # Strip only recognized test settings, leaving any second measurement visible.
@@ -70,6 +81,8 @@ def unperformed_observation(texts):
 
 
 def conflicting_context(title, texts):
+    if title == _CRIMP and any(re.search(r'\b(?:contact retention|un[- ]?mating)\b', value) for value in texts):
+        return True
     if any(_CONTRARY.search(value) for value in texts):
         return True
     counts = {value.split('cycle')[0].strip().lstrip('0')
@@ -108,7 +121,7 @@ def remaining_context(title, field, text):
     if field == 'condition':
         if _CLIMATE.fullmatch(title) or _LIFE.fullmatch(title):
             text = _AMBIENT.sub(' ', text)
-        if _DURABILITY.fullmatch(title):
+        if _DURABILITY.fullmatch(title) or title == _CRIMP:
             text = _SPEED.sub(' ', text)
         if not _VISUAL.fullmatch(title):
             text = _CYCLES.sub(' ', text)

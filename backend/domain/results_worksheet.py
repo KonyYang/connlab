@@ -7,7 +7,8 @@ from unicodedata import normalize
 from backend.domain.electrical_workbook_blocks import step_families
 from backend.domain.force_semantics import is_mis_mating
 from backend.domain.inspection_presets import (
-    check_combined_observation, conflicting_context, observation_pair, remaining_context, unperformed_observation,
+    check_combined_observation, conflicting_context, observation_candidate, observation_pair, remaining_context,
+    unperformed_observation,
 )
 from backend.domain.worksheet_exposure import (
     check_exposure, check_sample_exposure, conflicting_sample_exposure, partial_cycles,
@@ -640,7 +641,8 @@ def current_inspection(step):
     if step.get('qualitative'):
         return step
     title = _phrase(step.get('test'))
-    wording = observation_pair(title, _phrase(step.get('requirement')))
+    requirement = _phrase(step.get('requirement'))
+    wording = observation_pair(title, requirement) if requirement else observation_candidate(title)
     if not wording:
         return step
     samples = _normalized(step.get('samples'))
@@ -658,6 +660,8 @@ def current_inspection(step):
         text = _phrase(raw)
         if PLACEHOLDER.search(text) or _INDETERMINATE.search(text) or _specialist(remaining_context(title, field, text)):
             return step
+    if not requirement:
+        return dict(step, current_observation_options=[wording])
     return dict(step, qualitative=True, normal_result=wording)
 
 

@@ -2,11 +2,12 @@
 import pytest
 
 from backend.infrastructure.storage.models_confirmed_matrix_authority import ConfirmedMatrixRowModel
+from backend.application.report_authoring.result_templates import measured_comment, result_templates
 from tests.integration.test_current_execution import mark, read
 from tests.integration.test_current_execution_output import (
     action, assert_no_release, cells, empty, enter, lab, preview, render, reviewed, step,
 )
-from tests.integration.test_current_matrix_steps import TESTED, command, editor, ok, publish, snapshot, target
+from tests.integration.test_current_matrix_steps import DRAFTS, TESTED, command, edit, editor, ok, publish, snapshot, target
 from tests.integration.test_done_progress import progress, put
 from tests.integration.test_worksheet_drafts import PLAN
 
@@ -35,6 +36,135 @@ def configure(data, cases):
             rows.append(dict(rows[0], draft_row_id=f'r{number}', row_order=number))
             cells.append(dict(cells[0], draft_row_id=f'r{number}', cell_value=str(number)))
         rows[index].update(test_item=name, requirement=requirement, method=method, condition=condition)
+
+
+def test_cr_staged_specification_prefills_and_compares_the_initial_reading(editor):
+    client, factory = editor
+    publish(client, lambda data: configure(data, [
+        ('Contact Resistance', 'Initial: ≤ 0.25 mΩ', 'EIA-364-06C', '20 mV max, 100 mA max'),
+    ]))
+    step = target(snapshot(factory), 1)
+    row = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    assert row['result_templates'][0] == 'Initial ≤   mΩ'
+    assert put(client, step, 0, 'Initial ≤ 0.25 mΩ', '')['comment'] == 'Pass'
+    assert put(client, step, 1, 'Initial ≤ 0.26 mΩ', 'Pass')['comment'] == 'Fail'
+    assert put(client, step, 2, 'Initial ≤ 0.24 mΩ', 'Acceptable', comment_edited=True)['comment'] == 'Acceptable'
+
+
+def test_two_temperature_limits_follow_the_current_and_require_both_readings(editor):
+    client, factory = editor
+    publish(client, lambda data: configure(data, [
+        ('Current Rating', '∆T≤30℃@300A ∆T≤45℃@340A', 'EIA-364-70D', 'Method 2, 300A and 340A'),
+    ]))
+    step = target(snapshot(factory), 1)
+    row = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    assert row['result_templates'] == ['ΔT ≤   °C @ 300 A; ΔT ≤   °C @ 340 A']
+    for version, (reading, before, expected) in enumerate([
+        ('ΔT ≤ 30 °C @ 300 A; ΔT ≤   °C @ 340 A', '', 'Pending'),
+        ('ΔT ≤ 45 °C @ 340 A; ΔT ≤ 30 °C @ 300 A', 'Pending', 'Pass'),
+        ('ΔT ≤ 30.1 °C @ 300 A; ΔT ≤ 44 °C @ 340 A', 'Pass', 'Fail'),
+        ('ΔT ≤ 29 °C @ 300 A; ΔT ≤ 44 °C @ 345 A', 'Fail', 'Pending'),
+        ('ΔT ≤ 29 °C @ 300 A; ΔT ≤ 29 °C @ 300 A', 'Pending', 'Pending'),
+    ]):
+        assert put(client, step, version, reading, before)['comment'] == expected
+
+
+def test_observation_options_without_a_criterion_cannot_be_confirmed_as_prefilled_pass(editor):
+    client, factory = editor
+    publish(client, lambda data: configure(data, [
+        ('Durability (Preconditioning)', '', 'EIA-364-09D', '50 cycles'),
+        ('Thermal distrubance', 'No damage', 'EIA-364-110', '10 minutes'),
+        ('Examination of connector(s)', '', 'EIA-364-18B', '10x'),
+        ('Thermal Shock', '', 'EIA-364-32G', 'No samples tested'),
+    ]))
+    first = target(snapshot(factory), 1)
+    group = first['group_id']
+    rows = ok(client.get(PLAN))['groups'][0]['rows']
+    assert rows[0]['current_observation_options'] == ['No damage']
+    assert rows[1]['current_normal_result'] == 'No damage'
+    assert rows[2]['current_observation_options'] == ['No detriment']
+    assert not rows[3].get('current_observation_options')
+    status, _ = read(client, snapshot(factory))
+    adopted = mark(client, 0, dict(group_id=group, matrix_id=first['matrix_id'], scope=status['scopes'][group]))['adopted']
+    assert [(row['step_token'], row['result'], row['comment']) for row in adopted] == [('2', 'No damage', 'Pass')]
+    assert put(client, first, 0, 'No damage', '', result_selected=True)['comment'] == 'Pending'
+
+
+def test_historical_formats_with_incomplete_specifications_keep_comment_pending(editor):
+    client, factory = editor
+    empty = '\u2007'
+    cases = [
+        ('Contact Resistance', '≤ mΩ', f'≤ {empty} mΩ'),
+        ('Contact Resistance at Low Level', 'initially and 20milliohm final', f'Initial ≤ {empty} mΩ'),
+        ('Contact Resistance(Low Level)', '≤ mΩ', f'Final ≤ {empty} mΩ'),
+        ('Contact Retention Force', 'Header N; Rec. N', f'Header {empty} N; Rec. {empty} N'),
+        ('Contact Retention Force', 'N', f'{empty} N'),
+        ('Contact retention force', 'N', f'{empty} N'),
+        ('Current Rating', 'T-Rise', f'ΔT ≤ {empty} °C'),
+        ('Insulation Resistance', 'MΩ (GΩ)', f'{empty} MΩ'),
+        ('Insulation Resistance', 'initially and 1,000 megohms after environmental exposure', f'{empty} MΩ'),
+        ('Insulation Resistance', 'initially and 500M ohms after environmental exposure', f'{empty} MΩ'),
+        ('Mating / Un-mating Force', 'N', f'Mating Force {empty} N; Un-mating Force {empty} N'),
+        ('Mating/Un-mating Force', 'Mating Force N Un-mating Force N', f'Mating Force {empty} N; Un-mating Force {empty} N'),
+        ('Mating/Unmating Force', 'N', f'Mating Force {empty} N; Un-mating Force {empty} N'),
+        ('Mating/Unmating force', 'N', f'Mating Force {empty} N; Un-mating Force {empty} N'),
+    ]
+    publish(client, lambda data: configure(data, [(t, req, '', '') for t, req, _ in cases]))
+    rows = ok(client.get(PLAN))['groups'][0]['rows']
+    for row, (_, _, expected) in zip(rows, cases, strict=True):
+        assert row['result_templates'][0] == expected
+    for n in (1, 2, 3, 4, 7, 8, 11):
+        reading = cases[n-1][2].replace(empty, '10')
+        assert put(client, target(snapshot(factory), n), 0, reading, '')['comment'] == 'Pending'
+
+
+def test_temperature_degree_typo_uses_the_current_step_current(editor):
+    client, factory = editor
+    publish(client, lambda data: configure(data, [
+        ('Current Rating', 'T-Rise≤30oC', 'EIA-364-70D', 'Method 2, 4x6AWG wires: 250A'),
+    ]))
+    step = target(snapshot(factory), 1)
+    row = ok(client.get(PLAN))['groups'][0]['rows'][0]
+    assert row['result_templates'] == ['ΔT ≤   °C @ 250 A']
+    assert put(client, step, 0, 'ΔT ≤ 30 °C @ 250 A', '')['comment'] == 'Pass'
+    assert put(client, step, 1, 'ΔT ≤ 30.1 °C @ 250 A', 'Pass')['comment'] == 'Fail'
+    put(client, step, 2, 'ΔT ≤ 25 °C @ 400 A', 'Pass', comment_edited=True)
+    mark(client, 0, step)
+    fact = progress(client)['steps'][0]
+    assert 'test current' in fact['result_conflict']
+    assert not fact['verified_pass']
+    ok(client.post(DRAFTS, json=edit(3, **step, current_execution=True, result='ΔT ≤ 31 °C @ 250 A',
+                                   comment='Pass', comment_edited=True, observation='No damage',
+                                   observation_mode='separate')))
+    fact = progress(client)['steps'][0]
+    assert 'indicate Fail' in fact['result_conflict']
+    assert not fact['verified_pass']
+
+
+def test_contact_resistance_keeps_the_current_stage_and_reuses_the_original_short_form():
+    initial = dict(test='LLCR', requirement='≤ 0.25 mΩ', description='Initial LLCR', metrics=['llcr'])
+    final = dict(initial, description='Final LLCR')
+    assert result_templates(initial)[0] == 'Initial ≤ \u2007 mΩ'
+    assert result_templates(final)[0] == 'Final ≤ \u2007 mΩ'
+    assert measured_comment(initial, 'Initial ≤ 0.25 mΩ') == 'Pass'
+    assert measured_comment(initial, '≤ 0.26 mΩ') == 'Fail'
+    assert measured_comment(final, 'Final ≤ 0.25 mΩ') == 'Pass'
+    assert measured_comment(final, 'ΔR ≤ 0.22 mΩ') == 'Pending'
+    after = dict(initial, description='After Thermal Shock', requirement='Final ≤ 0.10 mΩ')
+    assert not result_templates(after)
+    assert not result_templates(dict(initial, requirement='ΔR ≤ 0.10 mΩ'))
+    mixed = dict(initial, description='LLCR', requirement='Initial ≤ 0.25 mΩ; Final ≤ 0.10 mΩ')
+    assert not result_templates(mixed)
+    assert measured_comment(mixed, 'Initial ≤ 0.20 mΩ') is None
+
+
+def test_combination_without_an_ir_limit_cannot_pass_from_a_single_reading():
+    row = dict(test='IR & DWV', metrics=['ir', 'dwv'], requirement=(
+        'MΩ (GΩ); DWV No evidence of arc-over, insulation breakdown, or leakage current >1mA'))
+    format_text = result_templates(row)[0]
+    assert format_text.count('\u2007') == 2
+    assert measured_comment(row, format_text.replace('\u2007', '10', 1)) == 'Pending'
+    assert measured_comment(row, format_text.replace('\u2007', '10')) == 'Pending'
 
 
 def test_current_group_confirms_six_observations_only_and_leaves_all_five_readings_empty(editor):
