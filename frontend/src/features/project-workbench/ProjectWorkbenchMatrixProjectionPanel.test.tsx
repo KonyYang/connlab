@@ -407,6 +407,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     const group=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
     expect(group.textContent?.trim()).toBe("Group 1");
+    expect(group.getAttribute("data-progress")).toBe(status==="in_progress"?"in_progress":"not_started");
+    if (status!=="in_progress") expect(group.hasAttribute("title")).toBe(false);
     expect(screen.getByRole("button",{name:"1"}).textContent).toBe(stepIcon+"1");
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("2");
   });
@@ -425,6 +427,10 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     const group=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
     expect(group.textContent).toBe("Group 1");
+    expect(group.getAttribute("data-progress")).toBe("in_progress");
+    expect(group.getAttribute("title")?.split("\n")).toEqual([
+      "Step 1 · Visual · Acceptable","Step 2 · Visual · On-going","Step 3(a) · Visual · Refer",
+    ]);
     expect(screen.getByText("3/4 completed")).toBeTruthy();
     expect(screen.getByRole("button",{name:/Group 1 · In progress · 3\/4 completed/})).toBeTruthy();
     const first=screen.getByRole("button",{name:"1"});
@@ -453,8 +459,8 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     progressPreview("cm-1",["1","2"]);
     const base={group_id:"ga",row_id:"r1",state:"tested",effective_tested:true,reasons:[]};
     const steps=[
-      {...base,step_token:"1",outcome:"fail",finished:true,verified_fail:true,reported_fail:true},
-      {...base,step_token:"2",outcome:other,finished:other==="refer"},
+      {...base,step_token:"1",outcome:other,finished:other==="refer"},
+      {...base,step_token:"2",outcome:"fail",finished:true,verified_fail:true,reported_fail:true},
     ];
     const summary={...counts,total:2,applicable:2,tested:2,finished,unknown:0,verified_fail:1,reported_fail:1};
     const group={...initial,summary,status,completed:status==="completed",steps};
@@ -463,12 +469,15 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     const header=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
     expect(header.textContent).toBe("Group 1");
     expect(header.getAttribute("data-current-fail")).toBe("true");
-    expect(header.getAttribute("aria-description")).toBe(label+" · Fail");
+    expect(header.getAttribute("aria-description")).toContain(label+" · Fail");
+    expect(header.getAttribute("title")?.split("\n")).toEqual([
+      "Step 2 · Visual · Fail", "Step 1 · Visual · "+(other==="refer"?"Refer":"On-going"),
+    ]);
     const progress=screen.getByRole("button",{name:`Group 1 · ${label} · ${finished}/2 completed · 1 failed · 1 reported`});
     expect(progress.getAttribute("data-state")).toBe(status);
     expect(progress.textContent).toContain("× 1 failed");
-    const failed=screen.getByRole("button",{name:"1"});
-    expect(failed.textContent).toBe("×1");
+    const failed=screen.getByRole("button",{name:"2"});
+    expect(failed.textContent).toBe("×2");
     expect(failed.getAttribute("aria-description")).toContain("Reported failure");
     expect(screen.getByRole("button",{name:"1 reported"})).toBeTruthy();
   });
@@ -489,7 +498,9 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     const header=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
     expect(header.hasAttribute("data-current-fail")).toBe(false);
-    expect(header.getAttribute("aria-description")).toBe("Retest required");
+    expect(header.getAttribute("aria-description")).toMatch(/^Retest required/);
+    expect(header.getAttribute("title")).toContain("Step 4 · Visual · Pending");
+    expect(header.getAttribute("title")).not.toContain("Step 2");
     expect(screen.getByRole("button",{name:/Group 1 · Retest required · 0\/5 completed · 2 failed/})).toBeTruthy();
     for (const [index, label] of ["!1","2","!3","?4","!5"].entries()) {
       const token=screen.getByRole("button",{name:String(index+1)});
@@ -502,21 +513,27 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(key.parentElement?.textContent).not.toMatch(/[⚑↻◎]/);
   });
 
-  it("finishes Refer without awarding a pass or asking for confirmation",async()=>{
+  it.each([
+    ["pass", "completed", 1, null],
+    ["acceptable", "completed_with_exceptions", 1, "Step 1 · Visual · Acceptable"],
+    ["refer", "completed_with_exceptions", 0, "Step 1 · Visual · Refer"],
+  ] as const)("colors the completed %s group while keeping its pass count",async(outcome,tone,passed,hint)=>{
     progressPreview("cm-1",["1"]);
-    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"tested",outcome:"refer",finished:true,reasons:[]}];
-    const summary={...counts,tested:1,finished:1,unknown:0};
-    const group={...initial,summary,status:"completed",completed:true,steps};
+    const steps=[{group_id:"ga",row_id:"r1",step_token:"1",state:"tested",outcome,finished:true,
+      verified_pass:!!passed,reasons:[]}];
+    const summary={...counts,tested:1,finished:1,unknown:0,verified_pass:passed};
+    const group={...initial,summary,status:"completed",completed:true,passed:!!passed,steps};
     apiMocks.getGroupCompletion.mockResolvedValue(snapshot({summary,completed_count:1,groups:[group]}));
     render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
     const header=await screen.findByRole("button",{name:"Open Test Status for Group 1"});
     expect(header.textContent).toBe("Group 1");
-    expect(header.getAttribute("aria-description")).toBe("Completed");
+    expect(header.getAttribute("data-progress")).toBe(tone);
+    expect(header.getAttribute("title")).toBe(hint);
     expect(header.hasAttribute("data-current-fail")).toBe(false);
-    expect(screen.getByText("0 passed")).toBeTruthy();
+    expect(screen.getByText(passed+" passed")).toBeTruthy();
     const status=screen.getByRole("button",{name:/Group 1 · Completed · 1\/1 completed/});
-    expect(status.textContent).toContain("Refer");
-    expect(status.textContent).not.toMatch(/Pass|Review/);
+    expect(status.textContent).toContain(passed?"Pass":"Refer");
+    expect(status.textContent).not.toContain("Review");
   });
 
   it("shows one conflict reason and opens conflict details on click or F2",async()=>{

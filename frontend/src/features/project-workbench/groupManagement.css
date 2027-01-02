@@ -1,14 +1,28 @@
 .wb-progress thead th:has(> .wb-group-trigger) { padding-block: 0; }
 .wb-progress .wb-group-trigger {
-  display: block; width: 100%; min-height: var(--cl-compact); padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: var(--cl-compact); padding: 0;
   border: 0; border-radius: 4px; font: inherit; color: inherit; background: transparent;
   white-space: inherit; overflow-wrap: anywhere; cursor: pointer;
 }
 .wb-progress .wb-group-trigger[data-progress="not_started"] { color: #000; }
 .wb-progress .wb-group-trigger[data-progress="in_progress"] { color: #2057c8; }
 .wb-progress .wb-group-trigger[data-progress="completed"] { color: #11633e; }
+.wb-progress .wb-group-trigger[data-progress="completed_with_exceptions"] { color: #a9530c; }
 .wb-progress .wb-group-trigger[data-progress="not_applicable"] { color: var(--cl-muted); }
 .wb-progress .wb-group-trigger[data-current-fail] { color: #c12733; }
+.wb-progress .wb-group-trigger:is([data-progress="in_progress"],[data-progress="completed"],
+  [data-progress="completed_with_exceptions"],[data-current-fail])::before {
+  content: "";
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 26%, color-mix(in srgb, currentColor 50%, white), currentColor 75%);
+}
+@media (forced-colors: active) {
+  .wb-progress .wb-group-trigger::before { background: ButtonText; forced-color-adjust: none; }
+}
 .wb-progress .wb-group-trigger:is(:hover,:focus-visible) {
   text-decoration: underline; text-underline-offset: 3px;
 }

@@ -167,7 +167,12 @@ export function groupLabel(group:TestGroup){
 }
 
 export function groupProgress(group:TestGroup) {
-  if(group.completed) return "completed";
+  if(group.completed) {
+    const exception=group.steps.some(step=>step.outcome==="acceptable" || step.outcome==="refer" ||
+      (!step.outcome && step.state==="tested" && step.effective_tested!==false && !step.restriction &&
+        /^(acceptable|refer|ref)$/i.test(step.saved_comment?.trim().replace(/[.。]+$/, "") ?? "")));
+    return exception ? "completed_with_exceptions" : "completed";
+  }
   if(group.status==="not_applicable") return "not_applicable";
   return group.status==="in_progress" || group.summary.tested || group.summary.incomplete || group.summary.conflict ||
     group.status==="retest_required" ? "in_progress" : "not_started";
@@ -179,6 +184,30 @@ export function hasCurrentFailure(group:TestGroup) {
   return group.steps.some(step=>step.verified_fail && step.state==="tested" && step.effective_tested!==false &&
     !step.restriction && !step.retest_id && !step.retest_review && step.finished!==false &&
     (step.outcome==null || step.outcome==="fail"));
+}
+
+export function groupStepTooltips(steps:Iterable<StepProgress>) {
+  const groups=new Map<string,{failures:string[];others:string[]}>();
+  for (const step of steps) {
+    const {cell,execution,facts}=step;
+    if (!facts || isNotStarted(step)) continue;
+    const recorded=facts.state==="tested" || facts.effective_tested || execution==="not_applicable" ||
+      facts.written || facts.decision || facts.reported_fail || facts.detail_summary?.finished ||
+      (!facts.suggestion && (facts.saved_result?.trim() || facts.saved_comment?.trim()));
+    if (!recorded) continue;
+    const marker=stepMarker(step);
+    if (marker==="pass" || marker==="not_tested" || marker==="unknown") continue;
+    const reported=facts.reported_fail && !facts.verified_fail && facts.outcome!=="fail";
+    const status=reported ? "Fail reported" : facts.outcome ? stepCaption(step) : markerLabels[marker][1];
+    let group=groups.get(cell.groupKey);
+    if (!group) {
+      group={failures:[],others:[]};
+      groups.set(cell.groupKey,group);
+    }
+    const lines=status==="Fail" ? group.failures : group.others;
+    lines.push(`Step ${cell.rawToken} · ${cell.testItem} · ${status}`);
+  }
+  return new Map(Array.from(groups,([key,{failures,others}])=>[key,[...failures,...others].join("\n")]));
 }
 
 export function reviewCount(summary:TestSummary) {
