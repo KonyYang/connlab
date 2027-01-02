@@ -1,11 +1,12 @@
 import {memo, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState} from "react";
 import type {TestGroup} from "../../api/client";
+import type {StepLink} from "../report-workspace/stepLink";
 import {ActionBar, ActionButton, SearchField} from "../../components/common/Actions";
 import {UiIcon} from "../../components/common/UiIcon";
 import {CaptureMatrixView, LaunchWorksheet, rememberPosition, restorePosition, returnPosition, revealMatch} from "./worksheetNavigation";
 import {buildMatrixProjectionViewModel, type MatrixProjectionTokenCell} from "./projectWorkbenchMatrixProjectionSelectors";
 import {buildProgress, defaultView, stepMarker, markerLabels, groupLabel as groupStatusLabel, groupProgress,
-  executionSummary, reviewCount, filters, matchesProgress, hasCurrentFailure, type Filter, type MatrixView} from "./matrixProgress";
+  executionSummary, reviewCount, filters, matchesProgress, hasCurrentFailure, hasMissingRecords, type Filter, type MatrixView} from "./matrixProgress";
 import {GroupDetails,GroupStatus} from "./GroupStatus";
 import {MatrixStep,StepSymbol} from "./MatrixStep";
 import "../report-workspace/worksheetProgress.css";
@@ -94,7 +95,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
     if (anchor) return restorePosition(origin,anchor);
   },[origin,waiting,loadingGroups]);
 
-  const intent = useRef<{cell:MatrixProjectionTokenCell; button:HTMLButtonElement; panel?:"details"|"sources"|"review"} | null>(null);
+  const intent = useRef<{cell:MatrixProjectionTokenCell; button:HTMLButtonElement; panel?:"details"|"review"} | null>(null);
   const stopRestore = () => { restoring.current = false; intent.current=null; };
   const guard = useCallback(() => {
     if (!saving.current && !dirty.current) return false;
@@ -104,7 +105,7 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
   },[]);
   useGroupEditGuard(guard);
 
-  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,panel?:"details"|"sources"|"review") => {
+  const activate = useCallback((cell:MatrixProjectionTokenCell,button:HTMLButtonElement,panel?:"details"|"review") => {
     stopRestore();
     select(cell);
     const step = cell.evidenceStep;
@@ -124,11 +125,11 @@ function Overview({projectId,reads,plan,origin,target,onTokenSelect}:OverviewPro
       return;
     }
     rememberPosition({step},button,view);
-    // Opening a cell means edit here. Open a comparison only from a review
-    // action or when the destination must verify an explicit retest round.
-    const review=facts && (facts.retest_id || panel && (facts.review_required || facts.evidence_review_required ||
+    // Resolve the shortcut after any pending progress read, using the same facts as the marker.
+    const destinationPanel=panel ?? (hasMissingRecords(destination) ? "sources" : undefined);
+    const review=facts && (facts.retest_id || destinationPanel && (facts.review_required || facts.evidence_review_required ||
       facts.reported_fail || facts.previous_fail || facts.verified_fail || facts.retest_review));
-    const target=panel && panel!=="review"?{...step,panel}:step;
+    const target:StepLink = destinationPanel && destinationPanel!=="review" ? {...step,panel:destinationPanel} : step;
     launch(review ? {...target,basis:true,...(facts.retest_id?{retest:facts.retest_id}:{})} : target);
   },[guard,launch,navigation,projectId,view,loadingGroups,completionError,reads.refreshGroups]);
 
