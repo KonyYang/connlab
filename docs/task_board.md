@@ -2226,16 +2226,18 @@
         "route": "sol_direct",
         "scope": "Add actionable guidance for unverified manual measurements in existing step details and review tooltips, and hide redundant leading exclamation marks when the review bell is visible. Preserve all status and qualification decisions.",
         "scope_paths": [
+          "backend/application/group_completion_service.py",
           "backend/application/report_authoring/original_records.py",
           "backend/application/report_authoring/status_evidence.py",
-          "backend/application/group_completion_service.py",
+          "frontend/src/features/project-workbench/MatrixStep.test.tsx",
+          "frontend/src/features/project-workbench/MatrixStep.tsx",
           "frontend/src/features/project-workbench/workbenchMatrix.css",
           "tests/integration/test_current_execution.py"
         ],
         "risk_reasons": [],
         "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
         "started_at": "2027-01-02T06:38:13.859228Z",
-        "updated_at": "2027-01-02T06:48:17.314426Z",
+        "updated_at": "2027-01-02T06:48:17.878988Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
