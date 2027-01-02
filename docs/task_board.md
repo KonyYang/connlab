@@ -2129,7 +2129,37 @@
       "closed_at": "2027-01-01T12:36:02.900567Z"
     }
   ],
-  "tasks": {}
+  "tasks": {
+    "TASK_WORKBENCH_REVIEW_BELL": {
+      "slot": "micro",
+      "state": "running",
+      "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2ccba-4ce8-7070-872b-7403cb59a26a\\workbench-review-bell",
+      "branch": "codex/workbench-review-bell",
+      "resources": [],
+      "integrated_head": null,
+      "task": {
+        "task_id": "TASK_WORKBENCH_REVIEW_BELL",
+        "summary": "Unify workbench review and missing-record indicators",
+        "tier": "micro",
+        "route": "sol_direct",
+        "scope": "Show one review bell per workbench step, one combined count, retain the missing-record filter and exact Chapter 6 routing.",
+        "scope_paths": [
+          "docs/architecture/report_matrix_details.md",
+          "frontend/src/features/project-workbench/MatrixStep.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+          "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+          "frontend/src/features/project-workbench/matrixProgress.ts",
+          "frontend/src/features/project-workbench/workbenchMatrix.css"
+        ],
+        "risk_reasons": [],
+        "activation_head": "c6ff13d3f956c061c18a447810e143cbd173c983",
+        "started_at": "2027-01-02T04:56:15.102107Z",
+        "updated_at": "2027-01-02T04:56:15.102107Z",
+        "checkpoint": null,
+        "report": null
+      }
+    }
+  }
 }
 ```
 <!-- CONNLAB_EXECUTION_CONTROL_END -->
