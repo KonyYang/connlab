@@ -312,7 +312,8 @@ def _current_progress(item):
         if blocked:
             item.pop('missing_records', None)
         item.update(outcome=outcome, finished=not blocked and detail_complete(summary),
-                    verified_pass=outcome == 'pass' and not item.get('requires_original'), verified_fail=bool(item.get('verified_fail') or summary['failed']),
+                    verified_pass=outcome in ('pass', 'acceptable') and not item.get('requires_original'),
+                    verified_fail=bool(item.get('verified_fail') or summary['failed']),
                     pending=outcome == 'pending', review_required=outcome == 'review')
         return
     ordinary = item.pop('current_result', False)
@@ -327,7 +328,8 @@ def _current_progress(item):
             or item['linked'] or item.get('confirmation_issue')):
         item.pop('missing_records', None)
     # A checked manual transcription is the operator's conclusion, never a measurement attestation.
-    outcome = step_progress(item, ordinary=ordinary or bool(item.get('missing_records')))
+    current_reference = item.pop('current_reference', False)
+    outcome = step_progress(item, ordinary=ordinary or current_reference or bool(item.get('missing_records')))
     reading_hint = item.pop('unverified_reading_hint', '')
     if outcome == 'review' and reading_hint and not item['reasons']:
         item['reasons'].append(reading_hint)
@@ -338,6 +340,8 @@ def _current_progress(item):
     if ordinary and item['effective_tested'] and not item['review_required']:
         if outcome in ('pass', 'acceptable', 'fail') and not item.get('word_unverified'):
             item.update(verified_pass=outcome != 'fail', verified_fail=outcome == 'fail')
+            if outcome == 'fail':
+                item['reported_fail'] = False
         if outcome in FINISHED_OUTCOMES or outcome in ('pending', 'ongoing'):
             item['draft'] = False
     item.update(outcome=outcome, finished=outcome in FINISHED_OUTCOMES)

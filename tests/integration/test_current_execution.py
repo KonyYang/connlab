@@ -266,6 +266,20 @@ def test_unlinked_professional_reading_does_not_become_a_verified_pass(editor):
     assert summary["tested"] == 1 and summary["verified_pass"] == 0
 
 
+def test_completed_ordinary_fail_does_not_stay_in_reported_failure_queue(editor):
+    client, factory = editor
+    step = target(snapshot(factory), 1)
+    ok(client.post(DRAFTS, json=edit(
+        **step, current_execution=True, result="Damage", comment="Fail", comment_edited=True,
+    )))
+    mark(client, 0, step)
+    group, = ok(client.get("/api/projects/P1/group-completion"))["groups"]
+    row = group["steps"][0]
+    assert row["outcome"] == "fail" and row["verified_fail"]
+    assert not row["reported_fail"] and not row["review_required"]
+    assert not group["summary"]["reported_fail"] and not group["summary"]["review_required"]
+
+
 def test_dwv_review_explains_what_to_record_after_done(editor):
     client, factory = editor
     publish(client, lambda data: data["rows"][2].update(
@@ -303,3 +317,12 @@ def test_dwv_review_explains_what_to_record_after_done(editor):
     assert complete["outcome"] == "pass" and not complete["verified_pass"]
     assert complete["missing_records"] == [{"label": "Dielectric withstand voltage"}]
     assert not complete["reasons"]
+
+    result = "No arc-over or insulation breakdown, leakage current = 250 nA"
+    ok(client.post(DRAFTS, json=edit(
+        draft["version"] + 1, **step, current_execution=True, comment="Refer",
+        result=result, comment_edited=True,
+    )))
+    referenced = status()
+    assert referenced["outcome"] == "refer" and referenced["finished"]
+    assert not referenced["verified_pass"] and not referenced["verified_fail"]

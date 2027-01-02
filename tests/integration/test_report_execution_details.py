@@ -285,6 +285,29 @@ def test_shared_multiline_requirement_preserves_both_groups_in_preview(case, ren
     assert after['groups'][1]['steps'][1]['requirement'] == g8[1][2]
 
 
+@pytest.mark.parametrize(
+    ('comment', 'done', 'child', 'parent', 'verified'),
+    [('Acceptable', True, 'acceptable', 'acceptable', True),
+     ('On-going', True, 'ongoing', 'ongoing', False),
+     ('', False, 'not_started', 'not_started', False)],
+)
+def test_parent_progress_distinguishes_confirmed_and_unstarted_detail_outcomes(case, comment, done, child, parent, verified):
+    client = case['client']
+    rows = [
+        detail('MFG', 'No detriment' if comment else '', comment, done=done,
+               condition=condition, requirement='No detrimental condition')
+        for condition in ('96h, unmated', '48h, mated')
+    ]
+    saved = ok(client.post(DETAILS, json=save(read(client), rows)))
+    assert [row['outcome'] for row in saved['execution_details']] == [child, child]
+    group = progress(client)
+    row = group['steps'][2]
+    assert row['outcome'] == parent and row['verified_pass'] is verified
+    assert row['finished'] is verified and not row['review_required']
+    if parent == 'ongoing':
+        assert group['status'] == 'in_progress'
+
+
 def test_case_report_details_renumber_without_rotating_results_or_changing_fees(case, render):
     client = case['client']
     plan = read(client)
@@ -292,7 +315,8 @@ def test_case_report_details_renumber_without_rotating_results_or_changing_fees(
     request = save(plan, first)
     saved = ok(client.post(DETAILS, json=request))
     assert saved == ok(client.post(DETAILS, json=request))
-    assert saved['detail_summary'] == dict(finished=3, applicable=3, total=3, failed=0, references=1, passed=2, review=0)
+    assert saved['detail_summary'] == dict(finished=3, applicable=3, total=3, failed=0, references=1, passed=2, review=0,
+                                          acceptable=1, ongoing=0, pending=0, not_started=0)
     assert saved['done'] and not saved['comment'] and not saved['result']
     ok(client.post(DETAILS, json=save(plan, second, group=1)))
     assert read(client) == plan and len(snapshot(case['factory']).step_quantities) == 10

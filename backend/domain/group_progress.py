@@ -118,7 +118,8 @@ def group_progress(steps, *, attested, stale, prior_conflict, reliable):
         status = 'check_execution'
     elif stale:
         status = 'review_required'
-    elif counts['tested'] or counts['incomplete']:
+    elif (counts['tested'] or counts['incomplete'] or
+          any(s.get('detail_summary') and s.get('outcome') in ('ongoing', 'pending', 'review') for s in steps)):
         status = 'in_progress'
     elif counts['not_tested']:
         status = 'not_tested'
@@ -130,7 +131,9 @@ def group_progress(steps, *, attested, stale, prior_conflict, reliable):
     # The review queue is for current conclusions, so a running step does not add work.
     reviewable = [s for s in steps if not _awaiting_done(s) and s.get('outcome') != 'ongoing']
     counts.update(historical=int(historical), na_groups=int(status == 'not_applicable'),
-                  review_required=sum(bool(s['review_required']) for s in reviewable),
+                  review_required=sum(bool(s['review_required'] or s.get('outcome') == 'review' or
+                                           s.get('missing_records') or s['reported_fail'] and not s['verified_fail'])
+                                      for s in reviewable),
                   pending_review=sum(s['restriction'] != 'not_applicable' and
                                      (s['review_required'] or (s['effective_tested'] and s.get('outcome') != 'refer' and not
                                       (s['verified_pass'] or s['verified_fail'])))

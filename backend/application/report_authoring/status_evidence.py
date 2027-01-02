@@ -302,6 +302,9 @@ def _worksheet(plan, drafts, linked, *, comparison=None, has_word=False, interna
                 row.update(saved_result=draft['result'] if 'result' in fields else '',
                            saved_comment=draft['comment'] if 'comment' in fields else '',
                            draft=True, current_result='comment' in fields and supports_ordinary_entry(step))
+                if (workspace_entry and not row['linked'] and {'result', 'comment'} <= fields.keys()
+                        and row['saved_comment'].strip().rstrip('.。').casefold() in ('refer', 'ref')):
+                    row['current_reference'] = True
                 if workspace_entry and comparison:
                     # Report text is useful for the saved-in-report count. Its comparison cannot replace this draft.
                     document = _empty(draft, row['linked'])

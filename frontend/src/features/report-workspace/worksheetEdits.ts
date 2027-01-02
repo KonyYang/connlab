@@ -284,7 +284,7 @@ export class WorksheetEdits {
   }
   progressEpoch=0;
   editCell(before:Row,field:Field,text:string,options:{menu?:boolean;
-    commentStart?:number;resultSelected?:boolean;normalResult?:string}={}) {
+    commentStart?:number;resultSelected?:boolean;normalResult?:string;typing?:boolean}={}) {
     const current=this.entries.get(rowKey(before));
     if (this.locked || current?.needsRefresh || conflictLocked(current) ||
         current?.detailWrite || current?.saved?.execution_details?.length) return;
@@ -297,12 +297,18 @@ export class WorksheetEdits {
       ...(!before.result && options.normalResult && {result:options.normalResult}),
       ...(options.commentStart!==undefined && {commentStart:options.commentStart})});
 
-    this.history.add({before,after,field,initial:!current},!!options.menu);
+    this.history.add({before,after,field,initial:!current},!!options.typing);
     this.change(after,field,options.resultSelected);
     if (after.result!==before.result && field==='comment') this.onCellAction?.(after,'result',false);
     if (clearComment) this.onCellAction?.(after,'comment');
     if (options.menu) this.onCellAction?.(after,field);
     return true;
+  }
+  endCellEdit() {
+    this.history.endTyping();
+  }
+  canUndoCell(group:string) {
+    return !this.locked && !this.composing.size && !!this.history.peek(group,this.entries);
   }
   undoCell(group:string) {
     if(this.locked || this.composing.size)return;

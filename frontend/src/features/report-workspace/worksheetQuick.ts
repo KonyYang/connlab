@@ -27,17 +27,24 @@ export function quickHints(status:QuickStatus,step:WorksheetRow,entry:Entry|unde
 }
 
 type Edit={before:Row;after:Row;field:Field;initial:boolean};
-// Synthetic accepts do not enter the browser's native undo stack. Record edits
-// following them in the mounted worksheet only, never a Tested or review command.
+// A focused typing session is one Undo action, even across autosaves.
 export class QuickHistory {
   private stack:Edit[]=[];
-  add(edit:Edit,synthetic:boolean) {
-    if (!synthetic && !this.stack.length) return;
-    this.stack.push(edit);
-    if(this.stack.length>150)this.stack.shift();
+  private typing=false;
+  add(edit:Edit,typing:boolean) {
+    const last=this.stack.at(-1);
+    if (this.typing && typing && last?.field===edit.field &&
+        rowKey(last.after)===rowKey(edit.before) && sameText(last.after,edit.before)) {
+      last.after=edit.after;
+    } else {
+      this.stack.push(edit);
+      if (this.stack.length>150) this.stack.shift();
+    }
+    this.typing=typing;
   }
-  clear(){this.stack=[];}
-  take(group:string,entries:Map<string,Entry>) {
+  endTyping(){this.typing=false;}
+  clear(){this.stack=[];this.endTyping();}
+  peek(group:string,entries:Map<string,Entry>) {
     const latest=this.stack.at(-1);
     if(!latest || latest.after.group_id!==group) return;
     const entry=entries.get(rowKey(latest.after));
@@ -48,10 +55,15 @@ export class QuickHistory {
     if (!entry || entry.needsRefresh || entry.uncertainWrite ||
         !editing && (entry.saved?.decision || entry.saved?.body_written || entry.saved?.word_state==='written') ||
         entry.status && !editing ||
-        !sameText(entry.value,latest.after)) {
-      this.clear();
+        !sameText(entry.value,latest.after)) return;
+    return latest;
+  }
+  take(group:string,entries:Map<string,Entry>) {
+    if (!this.peek(group,entries)) {
+      if (this.stack.at(-1)?.after.group_id===group) this.clear();
       return;
     }
+    this.endTyping();
     return this.stack.pop();
   }
 }

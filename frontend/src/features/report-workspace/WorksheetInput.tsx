@@ -86,15 +86,17 @@ export function CellInput({field,value,edits,locked,hint,help,wordings,reading,d
   const display=excluded ? (comment?'N/A':'') : value[field];
   const [focused,setFocused]=useState(false);
   const [chosen,setChosen]=useState<string|null>();
+  const [replacement,setReplacement]=useState<{before:string;format:string}>();
   const formatted=!comment && !excluded && !!templates.length;
-  // Never put an untouched format into the worksheet draft. Once any real
-  // text exists, a template cannot replace it without an explicit clear.
-  const preview=formatted && !display && chosen!==null ?
+  // Re-selecting a template previews it in the cell. The saved text remains
+  // the source of truth until a reading is entered in the new format.
+  const replacing=formatted && focused && replacement?.before===display && templates.includes(replacement.format);
+  const preview=replacing ? replacement.format : formatted && !display && chosen!==null ?
     (chosen && templates.includes(chosen)?chosen:cleared?undefined:templates[0]):undefined;
   const partial=formatted && display.includes(gap);
   const visible=focused && preview || display;
   const items=excluded?[]:comment?comments:
-    formatted && !display?[...templates,...(wordings??[])]:wordings??[];
+    formatted?[...templates,...(wordings??[])]:wordings??[];
   const opened=active!==undefined && active<items.length && !locked;
   const label=comment?'Comment options':'Result options';
   // Match the worksheet's failure aliases without rewriting the original text.
@@ -115,8 +117,9 @@ export function CellInput({field,value,edits,locked,hint,help,wordings,reading,d
     if (locked || composing.current) return;
     if (formatted && templates.includes(text)) {
       const area=input.current;
-      if (!area || display) return;
+      if (!area) return;
       setChosen(text);
+      if (display) setReplacement({before:display,format:text});
       area.focus({preventScroll:true});
       if (text===preview) selectBlank(area,false,true);
       return;
@@ -172,7 +175,17 @@ export function CellInput({field,value,edits,locked,hint,help,wordings,reading,d
         return;
       }
     }
+    if (replacing && event.key==='Escape') {
+      event.preventDefault();
+      setReplacement(undefined);
+      return;
+    }
     if (!detail && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase()==='z') {
+      if (replacing) {
+        event.preventDefault();
+        setReplacement(undefined);
+        return;
+      }
       const prior=edits.undoCell(value.group_id);
       if (prior) {
         event.preventDefault();
@@ -217,9 +230,11 @@ export function CellInput({field,value,edits,locked,hint,help,wordings,reading,d
       setActive(undefined);
       let next=event.target.value;
       const position=event.target.selectionStart;
+      if (replacing) setReplacement(undefined);
       if (preview && !composing.current) {
         const reading=startReading(preview,next);
         next=reading.text;
+        if (replacing && !next) return;
         setChosen(preview);
         if (reading.cursor!==undefined) cursor.current=[reading.cursor,reading.cursor];
       } else if (formatted && next.length<display.length && !composing.current) {
@@ -262,12 +277,21 @@ export function CellInput({field,value,edits,locked,hint,help,wordings,reading,d
         commentStart.current=(entry?.saved?.version ?? 0)+(entry?.status==='saving'?1:0);
       }
       edits.editCell(value,field,next,{menu:!!preview || partial || next!==event.target.value,
-        commentStart:commentStart.current});
+        typing:true,commentStart:commentStart.current});
     }}
     onCompositionStart={()=>{composing.current=true;edits.compose(key,true);}}
     onCompositionEnd={()=>{composing.current=false;edits.compose(key,false);}}
     onKeyDown={keyDown}
-    onBlur={()=>{setFocused(false);commentStart.current=undefined;setActive(undefined);composing.current=false;edits.compose(key,false);edits.flush(key);}}/>;
+    onBlur={()=>{
+      setFocused(false);
+      setReplacement(undefined);
+      commentStart.current=undefined;
+      setActive(undefined);
+      composing.current=false;
+      if (!detail) edits.endCellEdit();
+      edits.compose(key,false);
+      edits.flush(key);
+    }}/>;
   if (!items.length && !formatted) return textarea;
   return <div className="c6-comment-field">
     {textarea}
