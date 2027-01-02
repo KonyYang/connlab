@@ -2150,11 +2150,11 @@
   "tasks": {
     "TASK_WORKBENCH_GROUP_INDICATORS": {
       "slot": "micro",
-      "state": "running",
+      "state": "ready_for_close",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-group-indicators",
       "branch": "codex/workbench-group-indicators",
       "resources": [],
-      "integrated_head": "9d460d3b001051c0620756cd1ba04de9b6fe34c4",
+      "integrated_head": "5717e44f1e5a7228915c50febf97053344c08607",
       "task": {
         "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
         "summary": "工作台组别状态圆点和非 Pass 步骤提示",
@@ -2172,7 +2172,7 @@
         "risk_reasons": [],
         "activation_head": "7e41bb581983315c6babdc01c70230753ceaf712",
         "started_at": "2027-01-02T06:02:36.128566Z",
-        "updated_at": "2027-01-02T07:05:29.280617Z",
+        "updated_at": "2027-01-02T07:10:50.527133Z",
         "checkpoint": {
           "schema": "connlab.sol-task-checkpoint",
           "version": 1,
@@ -2182,7 +2182,40 @@
           "summary": "User requests the audit fixes for group status, review bell, legend and counts.",
           "requires_user": false
         },
-        "report": null
+        "report": {
+          "schema": "connlab.sol-task-report",
+          "version": 1,
+          "task_id": "TASK_WORKBENCH_GROUP_INDICATORS",
+          "subject": "40e99bc4ecf458c75d94adb04b08af0833efa510",
+          "summary": "Unify review count, legend and group hover; keep clear failures out of the review queue.",
+          "scope_ok": true,
+          "validation": [
+            {
+              "status": "passed",
+              "summary": "138 targeted workbench tests and Vite production build."
+            }
+          ],
+          "roles": {
+            "developer": {
+              "status": "passed",
+              "summary": "Reviewed the badge, group views, filters and navigation against current recorded and verified outcomes."
+            }
+          },
+          "integration": {
+            "status": "passed",
+            "mode": "serial_local_merge",
+            "subject": "40e99bc4ecf458c75d94adb04b08af0833efa510",
+            "primary_before": "eef5446b4f7588b37eab04ef06cc4a756aabb376",
+            "integrated_head": "5717e44f1e5a7228915c50febf97053344c08607",
+            "recovered": false
+          },
+          "changed_paths": [
+            "frontend/src/features/project-workbench/GroupStatus.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.test.tsx",
+            "frontend/src/features/project-workbench/ProjectWorkbenchMatrixProjectionPanel.tsx",
+            "frontend/src/features/project-workbench/matrixProgress.ts"
+          ]
+        }
       }
     },
     "TASK_WORKBENCH_REVIEW_GUIDANCE": {
