@@ -2214,7 +2214,7 @@
     },
     "TASK_WORKBENCH_REVIEW_GUIDANCE": {
       "slot": "main",
-      "state": "ready_for_close",
+      "state": "running",
       "worktree": "C:\\Users\\White\\.codex\\visualizations\\2026\\12\\31\\01a2cb66-c04b-7492-ba14-f69d44a09384\\wb-review-guidance",
       "branch": "codex/workbench-review-guidance",
       "resources": [],
@@ -2235,47 +2235,17 @@
         "risk_reasons": [],
         "activation_head": "aae10d8a3633a0eed1f976742aa7a86fc430cddf",
         "started_at": "2027-01-02T06:38:13.859228Z",
-        "updated_at": "2027-01-02T06:41:51.764562Z",
-        "checkpoint": null,
-        "report": {
-          "schema": "connlab.sol-task-report",
+        "updated_at": "2027-01-02T06:48:17.314426Z",
+        "checkpoint": {
+          "schema": "connlab.sol-task-checkpoint",
           "version": 1,
           "task_id": "TASK_WORKBENCH_REVIEW_GUIDANCE",
-          "subject": "785e0103f833e9ed8d83bf8563ceb95376296cf6",
-          "summary": "Show actionable guidance for unverified handwritten measurements in existing Chapter 6 details and review tooltips. Hide the leading exclamation mark when the review bell already conveys that status.",
-          "scope_ok": true,
-          "changed_paths": [
-            "backend/application/group_completion_service.py",
-            "backend/application/report_authoring/original_records.py",
-            "backend/application/report_authoring/status_evidence.py",
-            "frontend/src/features/project-workbench/workbenchMatrix.css",
-            "tests/integration/test_current_execution.py"
-          ],
-          "validation": [
-            {
-              "status": "passed",
-              "summary": "59 execution and evidence integration tests passed. Rechecked the DWV result and original-data regression on the final wording."
-            },
-            {
-              "status": "passed",
-              "summary": "177 Workbench and Chapter 6 Vitest cases and the TypeScript/Vite build passed."
-            }
-          ],
-          "roles": {
-            "developer": {
-              "status": "passed",
-              "summary": "Self-reviewed the exact diff. UI guidance is emitted only for unresolved current readings and uses existing reason rendering; no qualification, report or execution rules changed."
-            }
-          },
-          "integration": {
-            "status": "passed",
-            "mode": "serial_local_merge",
-            "subject": "785e0103f833e9ed8d83bf8563ceb95376296cf6",
-            "primary_before": "44109e64730366fe31066b01c1420d411a398020",
-            "integrated_head": "7c59941f20ed217ddb5391556b97d26e2575b009",
-            "recovered": false
-          }
-        }
+          "stage": "revision",
+          "status": "running",
+          "summary": "User reports that a Done Pass should show a green checkmark plus the review bell. Keep qualification and review facts unchanged.",
+          "requires_user": false
+        },
+        "report": null
       }
     }
   }
