@@ -66,6 +66,8 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
   const hide = () => { clearTimeout(timer.current); setShow(false); };
   useLayoutEffect(() => () => clearTimeout(timer.current),[]);
   const {cell,unique} = step;
+  const number=cell.rawToken.match(/^\p{Decimal_Number}+/u)?.[0] ?? cell.rawToken;
+  const note=cell.rawToken.slice(number.length);
   const main=stepMarker(step,loading);
   const description=describeStep(step,loading);
   const result=!loading && step.execution==="tested" ? step.facts?.saved_result?.trim() : undefined;
@@ -77,6 +79,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
       data-conflict={main!=="not_tested" && stepConflict(step) ? true : undefined}
       className={`runtime-console-matrix-token${selected ? " is-selected" : ""}`}
       data-step-link={unique ? `Open ${cell.groupLabel} · Step ${cell.rawToken} in Test Results` : undefined}
+      aria-label={cell.rawToken}
       aria-description={[cell.groupLabel,cell.testItem,description,result,cell.method,cell.condition,cell.requirement].filter(Boolean).join(" · ")}
       aria-keyshortcuts="F2"
       onFocus={() => { if (result && !restoring.current) setShow(true); }}
@@ -92,7 +95,7 @@ export const MatrixStep = memo(function MatrixStep({step,loading,selected,activa
       onClick={event => { hide(); activate(cell,event.currentTarget); }}>
       <span className="wb-step-core">
         <StepSymbol marker={main}/>
-        <span className="wb-step-number">{cell.rawToken}</span>
+        <span className="wb-step-number">{number}{note && <sup>{note}</sup>}</span>
       </span>
     </button>
     {hasMissingRecords(step) && <button type="button" className="wb-missing" title="Original test data missing"

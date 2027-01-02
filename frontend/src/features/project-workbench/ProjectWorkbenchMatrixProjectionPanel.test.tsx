@@ -621,7 +621,9 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(screen.getByText("3/3 tested · 1 decision pending")).toBeTruthy();
     expect(one.textContent).toBe("?1");
     expect(one.hasAttribute("data-conflict")).toBe(false);
-    expect(screen.getByRole("button",{name:"3(a)"}).textContent).toBe("✓3(a)");
+    const marked=screen.getByRole("button",{name:"3(a)"});
+    expect(marked.textContent).toBe("✓3(a)");
+    expect(marked.querySelector("sup")?.textContent).toBe("(a)");
     expect(screen.getByRole("button",{name:"2"}).textContent).toBe("×2");
     expect(one.getAttribute("aria-description")?.match(/Pending/g)).toHaveLength(1);
     expect(one.getAttribute("aria-description")?.match(/Review required/g)).toHaveLength(1);
@@ -637,6 +639,20 @@ describe("ProjectWorkbenchMatrixProjectionPanel", () => {
     expect(key.parentElement?.textContent).toMatch(/\?\s*Pending/);
     fireEvent.click(screen.getByRole("button",{name:"3(a)"}));
     expect(open).toHaveBeenCalledWith({projectId:"P1",matrix:"cm-1",group:"ga",row:"r1",token:"3(a)"});
+  });
+
+  it("raises numeric and symbol notes while continuing to match the full token in search",async()=>{
+    progressPreview("cm-1",["10","5(1)","6#","7*"]);
+    render(<ProjectWorkbenchMatrixProjectionPanel projectId="P1"/>);
+    const plain=await screen.findByRole("button",{name:"10"});
+    expect(plain.querySelector("sup")).toBeNull();
+    for (const [token,note] of [["5(1)","(1)"],["6#","#"],["7*","*"]]) {
+      const button=screen.getByRole("button",{name:token});
+      expect(button.querySelector("sup")?.textContent).toBe(note);
+    }
+    fireEvent.change(screen.getByRole("searchbox",{name:"Search Matrix"}),{target:{value:"5(1)"}});
+    expect(screen.getByRole("button",{name:"5(1)"})).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"10"})).toBeNull();
   });
 
   it("dismisses the result tooltip on window resize without changing keyboard focus",async()=>{
